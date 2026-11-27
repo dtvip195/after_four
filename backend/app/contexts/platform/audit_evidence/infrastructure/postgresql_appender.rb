@@ -64,10 +64,12 @@ module Platform
         def build_receipt(row:, registration:, request:)
           disposition = row&.fetch("disposition", nil)
           raise Application::Errors::StorageUnavailable unless DISPOSITIONS.include?(disposition)
+          recorded_at = row.fetch("recorded_at")
+          recorded_at = recorded_at.is_a?(Time) ? recorded_at.utc : Time.parse(recorded_at).utc
 
           Application::Contracts::PendingAppendReceipt.new(
             event_id: row.fetch("event_id"),
-            recorded_at: Time.parse(row.fetch("recorded_at")).utc,
+            recorded_at: recorded_at,
             registration_id: registration.registration_id.to_s,
             producer_key: registration.producer_key,
             event_type: registration.event_type,

@@ -121,6 +121,16 @@ class DisposableMigrationDatabase
     @owned_roles.concat(roles)
   end
 
+  def rails_configuration(username:, password:)
+    connection_options.merge(
+      adapter: "postgresql",
+      database: name,
+      username: username,
+      password: password,
+      pool: 3
+    )
+  end
+
   def migrate!(target: nil, allow_failure: false)
     command = [ "bin/rails", "db:migrate" ]
     command << "VERSION=#{target}" if target
