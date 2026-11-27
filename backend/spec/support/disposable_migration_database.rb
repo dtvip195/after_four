@@ -96,6 +96,7 @@ class DisposableMigrationDatabase
 
   def initialize
     @name = "#{DATABASE_PREFIX}#{Process.pid}_#{SecureRandom.hex(6)}"
+    @owned_roles = []
   end
 
   def create!
@@ -108,7 +109,16 @@ class DisposableMigrationDatabase
     validate_name!
     with_admin_connection do |connection|
       connection.exec("DROP DATABASE IF EXISTS #{quoted_name} WITH (FORCE)")
+      @owned_roles.reverse_each do |role|
+        connection.exec("DROP ROLE IF EXISTS #{PG::Connection.quote_ident(role)}")
+      end
     end
+  end
+
+  def track_owned_roles!(*roles)
+    raise "Unsafe role identifier" unless roles.all? { |role| role.match?(/\A[a-z0-9_]+\z/) }
+
+    @owned_roles.concat(roles)
   end
 
   def migrate!(target: nil, allow_failure: false)
@@ -398,6 +408,15 @@ class DisposableMigrationDatabase
   def execute(sql, params = [])
     with_connection do |connection|
       params.empty? ? connection.exec(sql) : connection.exec_params(sql, params)
+    end
+  end
+
+  def execute_as(role, sql)
+    raise "Unsafe role identifier" unless role.match?(/\A[a-z0-9_]+\z/)
+
+    with_connection do |connection|
+      connection.exec("SET SESSION AUTHORIZATION #{PG::Connection.quote_ident(role)}")
+      connection.exec(sql)
     end
   end
 
