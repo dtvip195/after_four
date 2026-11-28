@@ -18,6 +18,10 @@ module Platform
           @ledger.start_attempt(**attributes, started_at: @clock.call)
         end
 
+        def synchronize_attempt(attempt_id:, &block)
+          @ledger.synchronize_attempt(attempt_id:, &block)
+        end
+
         def begin_restore(attempt_id:)
           @ledger.transition(attempt_id:, operation: :begin_restore, at: @clock.call)
         end
@@ -54,6 +58,10 @@ module Platform
 
         def accepted_generation(target_identity:, target_generation:)
           @ledger.accepted_generation(target_identity:, target_generation:)
+        end
+
+        def evidence_manifest(attempt_id:)
+          @ledger.evidence_manifest(attempt_id:)
         end
       end
     end

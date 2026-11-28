@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+
+require "json"
+require "openssl"
+require "open3"
+require "socket"
+
+host = ENV.fetch("BRIDGE_HOST", "127.0.0.1")
+port = Integer(ENV.fetch("BRIDGE_PORT"))
+source_password = ENV.fetch("SOURCE_POSTGRES_PASSWORD")
+expected_token = ENV.fetch("BRIDGE_AUTH_TOKEN")
+script = File.expand_path("security_trust_physical_restore_acceptance", __dir__)
+server = TCPServer.new(host, port)
+
+socket = server.accept
+request = JSON.parse(socket.gets || raise("missing bridge request"))
+actual_token = request.delete("authorization")
+actual_digest = actual_token && OpenSSL::Digest.digest("SHA256", actual_token)
+expected_digest = OpenSSL::Digest.digest("SHA256", expected_token)
+authorized = actual_digest && actual_digest.bytes.zip(expected_digest.bytes).reduce(0) do |difference, (left, right)|
+  difference | (left ^ right)
+end.zero?
+raise "unauthorized bridge request" unless authorized
+
+required = %w[
+  attempt_id invocation_id target_identity target_generation fencing_token restore_class
+  producer_identity source_digest evidence_manifest_id
+]
+raise "incomplete bridge request" unless required.all? { |key| request.key?(key) }
+raise "wrong restore class" unless request.fetch("restore_class") == "physical"
+
+run_id = "unified-#{request.fetch('invocation_id').delete('-')[0, 16]}"
+environment = {
+  "SOURCE_CONTAINER" => ENV.fetch("SOURCE_CONTAINER", "af-st-7efb60b-db"),
+  "SOURCE_NETWORK" => ENV.fetch("SOURCE_NETWORK", "af-st-7efb60b-net"),
+  "SOURCE_POSTGRES_PASSWORD" => source_password,
+  "RESTORE_RUN_ID" => run_id
+}
+stdin, stdout, stderr, wait_thread = Open3.popen3(environment, script)
+stdin.close
+out_reader = Thread.new { stdout.read }
+err_reader = Thread.new { stderr.read }
+status = wait_thread.value
+response = {
+  "request_binding" => request,
+  "process_identity" => "host-pid:#{wait_thread.pid}",
+  "exit_status" => status.exitstatus,
+  "stdout" => out_reader.value,
+  "stderr" => err_reader.value
+}
+socket.puts(JSON.generate(response))
+socket.close
+server.close

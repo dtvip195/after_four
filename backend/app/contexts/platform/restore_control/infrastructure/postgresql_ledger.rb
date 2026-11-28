@@ -17,6 +17,17 @@ module Platform
           with_connection { |connection| connection.exec(PostgresqlSchema::SQL) }
         end
 
+        def synchronize_attempt(attempt_id:)
+          with_connection do |connection|
+            connection.exec_params("SELECT pg_advisory_lock(hashtextextended($1 COLLATE \"C\", 230411))", [ attempt_id ])
+            yield
+          ensure
+            connection&.exec_params(
+              "SELECT pg_advisory_unlock(hashtextextended($1 COLLATE \"C\", 230411))", [ attempt_id ]
+            ) unless connection&.finished?
+          end
+        end
+
         def create_generation(target_identity:, target_generation:, producer_identity:, created_at:)
           transaction do |connection|
             row = connection.exec_params(
@@ -26,7 +37,7 @@ module Platform
             if row && row.fetch("current_generation") == target_generation
               existing_producer = connection.exec_params(
                 "SELECT producer_identity FROM restore_control.generations " \
-                "WHERE target_identity = $1 COLLATE \"C\" AND target_generation = $2 AND state = 'quarantined'",
+                "WHERE target_identity = $1 COLLATE \"C\" AND target_generation = $2",
                 [ target_identity, target_generation ]
               ).first
               unless existing_producer&.fetch("producer_identity") == producer_identity
@@ -65,6 +76,14 @@ module Platform
         def start_attempt(attempt_id:, invocation_id:, target_identity:, target_generation:, fencing_token:,
           restore_class:, producer_identity:, source_digest:, evidence_manifest_id:, started_at:)
           transaction do |connection|
+            existing = load_attempt_if_present(connection, attempt_id, lock: true)
+            if existing
+              verify_attempt_replay!(
+                existing, invocation_id:, target_identity:, target_generation:, fencing_token:, restore_class:,
+                producer_identity:, source_digest:, evidence_manifest_id:
+              )
+              next restore_attempt(existing)
+            end
             target = locked_target(connection, target_identity)
             verify_generation!(target, target_generation, fencing_token)
             parameters = [
@@ -82,13 +101,11 @@ module Platform
           end
         rescue PG::UniqueViolation
           existing = find_attempt(attempt_id)
-          expected = [ invocation_id, target_identity, target_generation, fencing_token.to_s, restore_class,
-            producer_identity, source_digest, evidence_manifest_id ]
-          actual = existing && existing.values_at("invocation_id", "target_identity", "target_generation",
-            "fencing_token", "restore_class", "producer_identity", "source_digest", "evidence_manifest_id")
-          return restore_attempt(existing) if actual == expected
-
-          raise Application::ConflictingReplay, "restore attempt identity conflicts with prior use"
+          verify_attempt_replay!(
+            existing, invocation_id:, target_identity:, target_generation:, fencing_token:, restore_class:,
+            producer_identity:, source_digest:, evidence_manifest_id:
+          )
+          restore_attempt(existing)
         end
 
         def transition(attempt_id:, operation:, at:, reason: nil)
@@ -217,6 +234,19 @@ module Platform
           end
         end
 
+        def evidence_manifest(attempt_id:)
+          with_connection do |connection|
+            connection.exec_params(<<~SQL, [ attempt_id ]).map { |row| row.transform_values(&:freeze).freeze }.freeze
+              SELECT evidence_id, evidence_type, invocation_id::text, target_generation::text,
+                     producer_identity, content_digest, provenance_signature, requirement,
+                     verification_result, validation_outcome, tool_metadata::text, collected_at
+              FROM restore_control.evidence
+              WHERE attempt_id = $1
+              ORDER BY evidence_type COLLATE "C", evidence_id COLLATE "C"
+            SQL
+          end
+        end
+
         private
 
         def transaction(isolation: nil)
@@ -266,6 +296,25 @@ module Platform
           with_connection { |connection| load_attempt(connection, attempt_id) }
         rescue Application::ControlFailure
           nil
+        end
+
+        def load_attempt_if_present(connection, attempt_id, lock: false)
+          load_attempt(connection, attempt_id, lock:)
+        rescue Application::ControlFailure
+          nil
+        end
+
+        def verify_attempt_replay!(existing, invocation_id:, target_identity:, target_generation:, fencing_token:,
+          restore_class:, producer_identity:, source_digest:, evidence_manifest_id:)
+          expected = [ invocation_id, target_identity, target_generation, fencing_token.to_s, restore_class,
+            producer_identity, source_digest, evidence_manifest_id ]
+          actual = existing&.values_at(
+            "invocation_id", "target_identity", "target_generation", "fencing_token", "restore_class",
+            "producer_identity", "source_digest", "evidence_manifest_id"
+          )
+          return if actual == expected
+
+          raise Application::ConflictingReplay, "restore attempt identity conflicts with prior use"
         end
 
         def restore_attempt(row)
