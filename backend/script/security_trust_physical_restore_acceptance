@@ -1,0 +1,92 @@
+#!/bin/sh
+set -eu
+
+source_container="${SOURCE_CONTAINER:-af-st-7efb60b-db}"
+source_network="${SOURCE_NETWORK:-af-st-7efb60b-net}"
+source_password="${SOURCE_POSTGRES_PASSWORD:?SOURCE_POSTGRES_PASSWORD is required}"
+run_id="${RESTORE_RUN_ID:-$(date +%s)-$$}"
+case "$run_id" in *[!a-zA-Z0-9-]*) echo "unsafe run id" >&2; exit 64;; esac
+
+prefix="af-st-restore-${run_id}"
+restored_container="${prefix}-accepted"
+failed_container="${prefix}-failed"
+restored_volume="${prefix}-pgdata"
+failed_volume="${prefix}-failed-pgdata"
+source_database="af_restore_source_$(printf '%s' "$run_id" | tr '-' '_')"
+container_backup="/tmp/${prefix}-basebackup"
+host_backup="$(mktemp -d "/tmp/${prefix}.XXXXXX")"
+
+cleanup() {
+  docker rm -f "$restored_container" "$failed_container" >/dev/null 2>&1 || true
+  docker exec -e PGPASSWORD="$source_password" "$source_container" \
+    dropdb --if-exists --force -U postgres "$source_database" >/dev/null 2>&1 || true
+  docker exec "$source_container" rm -rf "$container_backup" >/dev/null 2>&1 || true
+  case "$host_backup" in /tmp/af-st-restore-*) rm -rf "$host_backup";; esac
+  for volume in "$restored_volume" "$failed_volume"; do
+    owner="$(docker volume inspect "$volume" --format '{{ index .Labels "after_four.workstream" }}' 2>/dev/null || true)"
+    [ "$owner" = "security-trust-restore-acceptance" ] && docker volume rm "$volume" >/dev/null
+  done
+}
+trap cleanup EXIT INT TERM
+
+[ "$(docker inspect "$source_container" --format '{{ index .Config.Labels "after_four.workstream" }}')" = "security-trust" ]
+[ "$(docker inspect "$source_container" --format '{{json .HostConfig.PortBindings}}')" = "{}" ]
+docker network inspect "$source_network" >/dev/null
+
+docker exec -e PGPASSWORD="$source_password" "$source_container" \
+  createdb -U postgres "$source_database"
+marker="$(printf '%s' "$run_id" | shasum -a 256 | awk '{print $1}')"
+docker exec -e PGPASSWORD="$source_password" "$source_container" \
+  psql -v ON_ERROR_STOP=1 -U postgres -d "$source_database" \
+  -c "CREATE TABLE physical_restore_evidence(marker text PRIMARY KEY); INSERT INTO physical_restore_evidence VALUES ('$marker');" >/dev/null
+
+for volume in "$restored_volume" "$failed_volume"; do
+  docker volume create \
+    --label after_four.workstream=security-trust-restore-acceptance \
+    --label after_four.restore_run="$run_id" "$volume" >/dev/null
+  docker run --rm -v "$volume":/restore postgres:18.7 chown -R postgres:postgres /restore
+done
+
+docker exec "$source_container" mkdir -p "$container_backup"
+docker exec "$source_container" chown postgres:postgres "$container_backup"
+docker exec --user postgres "$source_container" \
+  pg_basebackup -h /var/run/postgresql -U postgres -D "$container_backup" -Fp -Xs -c fast >/dev/null
+docker cp "$source_container:$container_backup/." "$host_backup/"
+docker run --rm -v "$host_backup":/source:ro -v "$restored_volume":/restore postgres:18.7 \
+  sh -c 'mkdir -p /restore/18/docker && cp -a /source/. /restore/18/docker/ && chown -R postgres:postgres /restore'
+
+docker run --rm -v "$restored_volume":/source:ro -v "$failed_volume":/target postgres:18.7 \
+  sh -c 'cp -a /source/. /target/ && rm -f /target/18/docker/global/pg_control'
+
+docker run -d --name "$restored_container" --network "$source_network" \
+  --label after_four.workstream=security-trust-restore-acceptance \
+  --label after_four.restore_run="$run_id" \
+  -v "$restored_volume":/var/lib/postgresql postgres:18.7 >/dev/null
+
+ready=false
+for _iteration in 1 2 3 4 5 6 7 8 9 10; do
+  if docker exec "$restored_container" pg_isready -U postgres -d "$source_database" >/dev/null 2>&1; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+[ "$ready" = true ]
+observed="$(docker exec "$restored_container" psql -At -U postgres -d "$source_database" \
+  -c 'SELECT marker FROM physical_restore_evidence')"
+[ "$observed" = "$marker" ]
+version="$(docker exec "$restored_container" psql -At -U postgres -d "$source_database" -c 'SHOW server_version')"
+encoding="$(docker exec "$restored_container" psql -At -U postgres -d "$source_database" -c 'SHOW server_encoding')"
+[ "$encoding" = "UTF8" ]
+
+docker run -d --name "$failed_container" --network "$source_network" \
+  --label after_four.workstream=security-trust-restore-acceptance \
+  --label after_four.restore_run="$run_id" \
+  -v "$failed_volume":/var/lib/postgresql postgres:18.7 >/dev/null
+sleep 2
+[ "$(docker inspect "$failed_container" --format '{{.State.Running}}')" = "false" ]
+
+printf 'restore_run=%s\npostgresql=%s\nencoding=%s\nmarker_digest=%s\n' \
+  "$run_id" "$version" "$encoding" "$marker"
+printf 'success_target=%s\nfailure_target=%s\nphysical_failure=pg_control_missing_rejected\n' \
+  "$restored_container" "$failed_container"

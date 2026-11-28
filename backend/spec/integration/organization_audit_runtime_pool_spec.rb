@@ -9,6 +9,7 @@ RSpec.describe "Organization audit Rails runtime credential and pool" do
   end
 
   it "authenticates a LOGIN runtime and preserves the boundary across pool lifecycle" do
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash.deep_dup
     DisposableMigrationDatabase.open do |database|
       database.migrate!
       ids = install_fixture(database)
@@ -72,7 +73,9 @@ RSpec.describe "Organization audit Rails runtime credential and pool" do
         expect(connection.select_value("SELECT current_user")).to eq(roles.fetch(:runtime))
       end
     ensure
-      record_class&.connection_pool&.disconnect!
+      record_class&.remove_connection
+      ActiveRecord::Base.establish_connection(original_configuration)
+      ActiveRecord::Base.connection
     end
   end
 
