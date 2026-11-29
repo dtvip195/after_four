@@ -160,7 +160,8 @@ Require recent password/MFA reauthentication for Owner-level identity administra
 
 | Logical record/change | Purpose | Status |
 |---|---|---|
-| Existing User and Role Assignment (Identity); Employee and Employee Branch Assignment (Workforce) | Core identity/employment/authorization separation | Approved logical concepts and `OWNER_CONFIRMED` architecture ownership; no new physical schema approved |
+| Existing User (Identity) and Employee / Employee Branch Assignment (Workforce) foundations | Core identity/employment separation and authoritative work-eligibility history | Bounded physical foundations implemented; Employee Branch Assignment is exposed through a read-only Workforce Application contract for authorization input. No writer API, runtime POS activation, or Milestone 2B workflow is authorized. |
+| Role Assignment (Identity) | Effective-dated authorization template and scope | Approved logical concept and `OWNER_CONFIRMED` Identity ownership; no physical Role Assignment schema or runtime assignment workflow approved |
 | Expanded User lifecycle values and normalized identifier columns | Invitation, lock, suspension, stable uniqueness | Invitation and username policy `OWNER_CONFIRMED`; physical fields/transitions `TECHNICAL_PROPOSAL` |
 | Authentication Credential | Separate password/PIN digest and lifecycle metadata | `TECHNICAL_PROPOSAL`, security review required |
 | Session | Server-side token verifier, expiry, revocation, assurance, optional Device | `TECHNICAL_PROPOSAL`, security review required |
