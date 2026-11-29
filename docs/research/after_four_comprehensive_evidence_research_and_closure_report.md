@@ -19,7 +19,7 @@ The principal conclusions are:
 - current Vietnamese legal instruments can be identified, but applicability and operational conclusions require actual entity, premises, menu, staffing, data-use, and workflow facts plus qualified Vietnamese professional review; and
 - the shortest path is real evidence collection: one Owner input session, bounded field tests, supplier documents after authorization, and parallel qualified professional reviews. Another generic readiness sprint would not close these gaps.
 
-The companion [machine-readable evidence register](after_four_comprehensive_evidence_register.csv) contains 61 material evidence items and is the row-level source for classification, provenance, limitations, provider, next action, and blocking scope.
+The companion [machine-readable evidence register](after_four_comprehensive_evidence_register.csv) currently contains 77 material evidence items and is the row-level source for classification, provenance, limitations, provider, next action, and blocking scope. The earlier 61-item count is historical and was superseded as the register expanded; this does not alter the governing 32-gap count.
 
 ## 2. Baseline, method, and authority boundary
 
