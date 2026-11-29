@@ -31,22 +31,20 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     expect(source).not_to include("Organization::Infrastructure")
   end
 
-  it "has no production caller or composition registration for business authorization" do
+  it "registers business authorization only in the Identity composition root" do
     references = references_to("AuthorizeBusinessOperation")
     expected_definition = backend_root.join(
       "app/contexts/identity/application/use_cases/authorize_business_operation.rb"
     ).to_s
+    expected_composition = backend_root.join("app/composition/identity_composition.rb").to_s
 
-    expect(references.keys).to eq([ expected_definition ])
-    expect(File.read(backend_root.join("app/composition/identity_composition.rb")))
-      .not_to match(/BusinessAuthorization|BranchScope|PosCapability/)
+    expect(references.keys.sort).to eq([ expected_composition, expected_definition ].sort)
   end
 
   it "keeps the remaining deferred evidence Interfaces test-only" do
     deferred_ports = %w[
       RoleAssignmentReader
       UserEmployeeLinkReader
-      EmployeeBranchScope
       SessionMfaAssurance
     ]
 
@@ -87,7 +85,7 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
 
   it "eager-loads without activating the module" do
     expect { Rails.application.eager_load! }.not_to raise_error
-    expect(references_to("AuthorizeBusinessOperation").keys.length).to eq(1)
+    expect(references_to("AuthorizeBusinessOperation").keys.length).to eq(2)
   end
 
   def references_to(text)

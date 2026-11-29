@@ -11,6 +11,20 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
+-- Name: btree_gist; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+
+
+--
 -- Name: assert_payment_successful_total_consistent(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -687,6 +701,193 @@ END;
 $$;
 
 
+--
+-- Name: workforce_protect_employee_branch_assignment(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.workforce_protect_employee_branch_assignment() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  termination_changed boolean;
+  supersession_changed boolean;
+  incoming_count integer;
+  predecessor_generation integer;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.terminated_at IS NOT NULL
+       OR NEW.termination_approval_reference IS NOT NULL
+       OR NEW.ended_by_actor_reference IS NOT NULL
+       OR NEW.superseded_by_assignment_id IS NOT NULL
+       OR NEW.superseded_at IS NOT NULL
+       OR NEW.lock_version <> 0
+       OR NEW.created_at <> NEW.updated_at THEN
+      RAISE EXCEPTION USING ERRCODE = 'P2A04',
+        MESSAGE = 'invalid initial employee branch assignment lifecycle';
+    END IF;
+
+    SELECT count(*), min(supersession_generation)
+      INTO incoming_count, predecessor_generation
+      FROM public.employee_branch_assignments
+     WHERE superseded_by_assignment_id = NEW.id
+       AND organization_id = NEW.organization_id
+       AND employee_id = NEW.employee_id;
+
+    IF incoming_count = 0 THEN
+      IF NEW.supersession_generation <> 0 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P2A04',
+          MESSAGE = 'root employee branch assignment generation must be zero';
+      END IF;
+    ELSIF incoming_count = 1 THEN
+      IF predecessor_generation = 2147483647 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P2A02',
+          MESSAGE = 'employee branch assignment generation overflow';
+      END IF;
+      IF NEW.supersession_generation <> predecessor_generation + 1 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P2A02',
+          MESSAGE = 'invalid employee branch assignment successor generation';
+      END IF;
+    ELSE
+      RAISE EXCEPTION USING ERRCODE = 'P2A03',
+        MESSAGE = 'invalid employee branch assignment predecessor count';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A04',
+      MESSAGE = 'employee branch assignment history cannot be deleted';
+  END IF;
+
+  IF ROW(NEW.id, NEW.organization_id, NEW.brand_id, NEW.employee_id, NEW.branch_id,
+         NEW.assignment_kind, NEW.effective_from, NEW.effective_until, NEW.reason,
+         NEW.owner_approval_reference, NEW.approved_by_actor_reference,
+         NEW.supersession_generation, NEW.created_at)
+     IS DISTINCT FROM
+     ROW(OLD.id, OLD.organization_id, OLD.brand_id, OLD.employee_id, OLD.branch_id,
+         OLD.assignment_kind, OLD.effective_from, OLD.effective_until, OLD.reason,
+         OLD.owner_approval_reference, OLD.approved_by_actor_reference,
+         OLD.supersession_generation, OLD.created_at) THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A04',
+      MESSAGE = 'immutable employee branch assignment fact changed';
+  END IF;
+
+  termination_changed :=
+    ROW(NEW.terminated_at, NEW.termination_approval_reference, NEW.ended_by_actor_reference)
+    IS DISTINCT FROM
+    ROW(OLD.terminated_at, OLD.termination_approval_reference, OLD.ended_by_actor_reference);
+  supersession_changed := ROW(NEW.superseded_by_assignment_id, NEW.superseded_at)
+    IS DISTINCT FROM ROW(OLD.superseded_by_assignment_id, OLD.superseded_at);
+
+  IF termination_changed AND supersession_changed THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A06',
+      MESSAGE = 'termination and supersession cannot transition together';
+  ELSIF termination_changed THEN
+    IF OLD.terminated_at IS NOT NULL
+       OR OLD.termination_approval_reference IS NOT NULL
+       OR OLD.ended_by_actor_reference IS NOT NULL
+       OR NEW.terminated_at IS NULL
+       OR NEW.termination_approval_reference IS NULL
+       OR NEW.ended_by_actor_reference IS NULL
+       OR OLD.superseded_by_assignment_id IS NOT NULL THEN
+      RAISE EXCEPTION USING ERRCODE = 'P2A05',
+        MESSAGE = 'invalid employee branch assignment termination transition';
+    END IF;
+  ELSIF supersession_changed THEN
+    IF OLD.superseded_by_assignment_id IS NOT NULL
+       OR OLD.superseded_at IS NOT NULL
+       OR NEW.superseded_by_assignment_id IS NULL
+       OR NEW.superseded_at IS NULL THEN
+      RAISE EXCEPTION USING ERRCODE = 'P2A01',
+        MESSAGE = 'invalid employee branch assignment supersession transition';
+    END IF;
+  ELSE
+    RAISE EXCEPTION USING ERRCODE = 'P2A04',
+      MESSAGE = 'update changes no authorized lifecycle fact';
+  END IF;
+
+  IF NEW.lock_version <> OLD.lock_version + 1 OR NEW.updated_at <= OLD.updated_at THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A04',
+      MESSAGE = 'lifecycle update lacks exact lock/timestamp advance';
+  END IF;
+  IF supersession_changed AND NEW.superseded_at <> NEW.updated_at THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A04',
+      MESSAGE = 'supersession timestamp must equal update timestamp';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: workforce_validate_assignment_supersession(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.workforce_validate_assignment_supersession() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  subject public.employee_branch_assignments%ROWTYPE;
+  successor_generation integer;
+  incoming_count integer;
+  predecessor_generation integer;
+BEGIN
+  SELECT * INTO subject
+    FROM public.employee_branch_assignments
+   WHERE id = NEW.id
+   FOR KEY SHARE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  IF subject.superseded_by_assignment_id IS NOT NULL THEN
+    SELECT supersession_generation
+      INTO successor_generation
+      FROM public.employee_branch_assignments
+     WHERE id = subject.superseded_by_assignment_id
+       AND organization_id = subject.organization_id
+       AND employee_id = subject.employee_id;
+
+    IF FOUND THEN
+      IF subject.supersession_generation = 2147483647 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P2A02',
+          MESSAGE = 'employee branch assignment generation overflow';
+      END IF;
+      IF successor_generation <> subject.supersession_generation + 1 THEN
+        RAISE EXCEPTION USING ERRCODE = 'P2A02',
+          MESSAGE = 'invalid employee branch assignment successor generation';
+      END IF;
+    END IF;
+  END IF;
+
+  SELECT count(*), min(supersession_generation)
+    INTO incoming_count, predecessor_generation
+    FROM public.employee_branch_assignments
+   WHERE superseded_by_assignment_id = subject.id
+     AND organization_id = subject.organization_id
+     AND employee_id = subject.employee_id;
+
+  IF incoming_count > 1 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A03',
+      MESSAGE = 'invalid employee branch assignment predecessor count';
+  ELSIF incoming_count = 1 THEN
+    IF predecessor_generation = 2147483647 THEN
+      RAISE EXCEPTION USING ERRCODE = 'P2A02',
+        MESSAGE = 'employee branch assignment generation overflow';
+    END IF;
+    IF subject.supersession_generation <> predecessor_generation + 1 THEN
+      RAISE EXCEPTION USING ERRCODE = 'P2A02',
+        MESSAGE = 'invalid employee branch assignment successor generation';
+    END IF;
+  ELSIF subject.supersession_generation <> 0 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P2A03',
+      MESSAGE = 'non-root employee branch assignment has no predecessor';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -800,6 +1001,53 @@ CREATE TABLE public.categories (
     CONSTRAINT categories_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT categories_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT categories_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: employee_branch_assignments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.employee_branch_assignments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    employee_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    assignment_kind character varying(20) NOT NULL,
+    effective_from timestamp(6) with time zone NOT NULL,
+    effective_until timestamp(6) with time zone,
+    terminated_at timestamp(6) with time zone,
+    reason text NOT NULL,
+    owner_approval_reference uuid NOT NULL,
+    approved_by_actor_reference uuid CONSTRAINT employee_branch_assignments_approved_by_actor_referenc_not_null NOT NULL,
+    termination_approval_reference uuid,
+    ended_by_actor_reference uuid,
+    supersession_generation integer DEFAULT 0 NOT NULL,
+    superseded_by_assignment_id uuid,
+    superseded_at timestamp(6) with time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT employee_branch_assignments_approved_by_actor_reference_nonzero CHECK ((approved_by_actor_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
+    CONSTRAINT employee_branch_assignments_effective_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT employee_branch_assignments_ended_by_actor_reference_nonzero CHECK (((ended_by_actor_reference IS NULL) OR (ended_by_actor_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
+    CONSTRAINT employee_branch_assignments_generation_nonnegative CHECK ((supersession_generation >= 0)),
+    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY (ARRAY[('primary'::character varying)::text, ('temporary'::character varying)::text]))),
+    CONSTRAINT employee_branch_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT employee_branch_assignments_not_self_superseded CHECK (((superseded_by_assignment_id IS NULL) OR (superseded_by_assignment_id <> id))),
+    CONSTRAINT employee_branch_assignments_owner_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
+    CONSTRAINT employee_branch_assignments_reason_nonblank CHECK (((reason <> ''::text) AND (reason !~ '^[[:space:]]*$'::text))),
+    CONSTRAINT employee_branch_assignments_supersession_pair CHECK (((superseded_by_assignment_id IS NULL) = (superseded_at IS NULL))),
+    CONSTRAINT employee_branch_assignments_supersession_recorded_at_update CHECK (((superseded_at IS NULL) OR (superseded_at = updated_at))),
+    CONSTRAINT employee_branch_assignments_temporary_duration_bounded CHECK ((((assignment_kind)::text <> 'temporary'::text) OR (effective_until <= (effective_from + '2160:00:00'::interval)))),
+    CONSTRAINT employee_branch_assignments_temporary_end_required CHECK ((((assignment_kind)::text <> 'temporary'::text) OR (effective_until IS NOT NULL))),
+    CONSTRAINT employee_branch_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
+    CONSTRAINT employee_branch_assignments_termination_approval_ref_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
+    CONSTRAINT employee_branch_assignments_termination_before_schedule_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
+    CONSTRAINT employee_branch_assignments_termination_not_after_recording CHECK (((terminated_at IS NULL) OR (terminated_at <= updated_at))),
+    CONSTRAINT employee_branch_assignments_termination_triplet CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND ((terminated_at IS NULL) = (ended_by_actor_reference IS NULL)))),
+    CONSTRAINT employee_branch_assignments_updated_at_not_before_created_at CHECK ((updated_at >= created_at))
 );
 
 
@@ -1738,6 +1986,30 @@ ALTER TABLE ONLY public.categories
 
 
 --
+-- Name: employee_branch_assignments employee_branch_assignments_no_overlapping_employee_branch; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT employee_branch_assignments_no_overlapping_employee_branch EXCLUDE USING gist (organization_id WITH =, employee_id WITH =, branch_id WITH =, tstzrange(effective_from, COALESCE(terminated_at, effective_until), '[)'::text) WITH &&) WHERE ((superseded_by_assignment_id IS NULL)) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: employee_branch_assignments employee_branch_assignments_no_overlapping_primary; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT employee_branch_assignments_no_overlapping_primary EXCLUDE USING gist (organization_id WITH =, employee_id WITH =, tstzrange(effective_from, COALESCE(terminated_at, effective_until), '[)'::text) WITH &&) WHERE ((((assignment_kind)::text = 'primary'::text) AND (superseded_by_assignment_id IS NULL))) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: employee_branch_assignments employee_branch_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT employee_branch_assignments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: employees employees_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2483,6 +2755,48 @@ CREATE UNIQUE INDEX index_users_on_unlock_token ON public.users USING btree (unl
 
 
 --
+-- Name: ix_employee_branch_assignments_branch_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_employee_branch_assignments_branch_time ON public.employee_branch_assignments USING btree (organization_id, branch_id, effective_from);
+
+
+--
+-- Name: ix_employee_branch_assignments_scope_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_employee_branch_assignments_scope_time ON public.employee_branch_assignments USING btree (organization_id, employee_id, branch_id, effective_from);
+
+
+--
+-- Name: uq_branches_id_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_branches_id_brand ON public.branches USING btree (id, brand_id);
+
+
+--
+-- Name: INDEX uq_branches_id_brand; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public.uq_branches_id_brand IS 'POS-2A-B2:20261128121000:MIGRATION_OWNED';
+
+
+--
+-- Name: uq_brands_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_brands_id_organization ON public.brands USING btree (id, organization_id);
+
+
+--
+-- Name: INDEX uq_brands_id_organization; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public.uq_brands_id_organization IS 'POS-2A-B2:20261128121000:MIGRATION_OWNED';
+
+
+--
 -- Name: uq_categories_brand_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2494,6 +2808,34 @@ CREATE UNIQUE INDEX uq_categories_brand_code ON public.categories USING btree (b
 --
 
 CREATE UNIQUE INDEX uq_categories_id_brand ON public.categories USING btree (id, brand_id);
+
+
+--
+-- Name: uq_employee_branch_assignments_id_organization_employee; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_id_organization_employee ON public.employee_branch_assignments USING btree (id, organization_id, employee_id);
+
+
+--
+-- Name: uq_employee_branch_assignments_successor_target; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_successor_target ON public.employee_branch_assignments USING btree (superseded_by_assignment_id) WHERE (superseded_by_assignment_id IS NOT NULL);
+
+
+--
+-- Name: uq_employees_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employees_id_organization ON public.employees USING btree (id, organization_id);
+
+
+--
+-- Name: INDEX uq_employees_id_organization; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON INDEX public.uq_employees_id_organization IS 'POS-2A-B2:20261128121000:MIGRATION_OWNED';
 
 
 --
@@ -2585,6 +2927,20 @@ CREATE TRIGGER categories_purge_forbidden BEFORE DELETE ON public.categories FOR
 --
 
 CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.categories FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_category_scope_change();
+
+
+--
+-- Name: employee_branch_assignments employee_branch_assignments_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER employee_branch_assignments_protect_history BEFORE INSERT OR DELETE OR UPDATE ON public.employee_branch_assignments FOR EACH ROW EXECUTE FUNCTION public.workforce_protect_employee_branch_assignment();
+
+
+--
+-- Name: employee_branch_assignments employee_branch_assignments_supersession_consistent; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER employee_branch_assignments_supersession_consistent AFTER INSERT OR UPDATE ON public.employee_branch_assignments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.workforce_validate_assignment_supersession();
 
 
 --
@@ -2716,6 +3072,46 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 ALTER TABLE ONLY public.preparation_dispatches
     ADD CONSTRAINT fk_dispatches_payment_order FOREIGN KEY (payment_id, order_id) REFERENCES public.payments(id, order_id);
+
+
+--
+-- Name: employee_branch_assignments fk_employee_branch_assignments_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT fk_employee_branch_assignments_branch_brand FOREIGN KEY (branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+
+--
+-- Name: employee_branch_assignments fk_employee_branch_assignments_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT fk_employee_branch_assignments_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+
+--
+-- Name: employee_branch_assignments fk_employee_branch_assignments_employee_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT fk_employee_branch_assignments_employee_organization FOREIGN KEY (employee_id, organization_id) REFERENCES public.employees(id, organization_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+
+--
+-- Name: employee_branch_assignments fk_employee_branch_assignments_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT fk_employee_branch_assignments_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+
+
+--
+-- Name: employee_branch_assignments fk_employee_branch_assignments_successor; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employee_branch_assignments
+    ADD CONSTRAINT fk_employee_branch_assignments_successor FOREIGN KEY (superseded_by_assignment_id, organization_id, employee_id) REFERENCES public.employee_branch_assignments(id, organization_id, employee_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 
 --
@@ -2941,6 +3337,8 @@ ALTER TABLE ONLY public.organization_audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261128121000'),
+('20261128120000'),
 ('20261127100000'),
 ('20261126120000'),
 ('20261126090000'),

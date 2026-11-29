@@ -30,6 +30,33 @@ module IdentityComposition
     Identity::Application::UseCases::Authorize.new
   end
 
+  def business_authorization_use_case(
+    role_assignment_reader:,
+    user_employee_link_reader:,
+    session_mfa_assurance:,
+    clock: -> { Time.current }
+  )
+    organization_query = Organization::Application::Queries::ResolveBranchAncestry.new(
+      reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
+    )
+    workforce_query = Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAccess.new(
+      reader: Workforce::Infrastructure::Persistence::ActiveRecordEmployeeBranchAssignmentReader.new
+    )
+
+    Identity::Application::UseCases::AuthorizeBusinessOperation.new(
+      branch_scope: Identity::Infrastructure::Adapters::OrganizationBranchScopeAdapter.new(
+        organization_query: organization_query
+      ),
+      role_assignment_reader: role_assignment_reader,
+      user_employee_link_reader: user_employee_link_reader,
+      employee_branch_scope: Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeAdapter.new(
+        workforce_query: workforce_query
+      ),
+      session_mfa_assurance: session_mfa_assurance,
+      clock: clock
+    )
+  end
+
   def read_own_session_use_case
     Identity::Application::UseCases::ReadOwnSession.new
   end
