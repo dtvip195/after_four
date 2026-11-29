@@ -69,7 +69,7 @@ RSpec.describe Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAc
 
   it "returns invalid without reading for a wrong semantic type" do
     reader = instance_double("Reader")
-    result = call(reader, branch_reference: uuid(3))
+    result = call(reader, branch_reference: employee)
 
     expect(result).to be_invalid
   end

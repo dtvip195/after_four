@@ -10,9 +10,17 @@ module Workforce
         end
 
         def call(organization_reference:, employee_id:, branch_reference:, evaluated_at:)
-          return Result.invalid unless valid_arguments?(
-            organization_reference, employee_id, branch_reference, evaluated_at
-          )
+          return Result.invalid unless evaluated_at.instance_of?(Time) && evaluated_at.utc?
+
+          begin
+            organization_reference = normalize_reference(
+              organization_reference, Domain::ValueObjects::OrganizationReference
+            )
+            employee_id = normalize_reference(employee_id, Domain::ValueObjects::EmployeeId)
+            branch_reference = normalize_reference(branch_reference, Domain::ValueObjects::BranchReference)
+          rescue ArgumentError
+            return Result.invalid
+          end
 
           rows = reader.read_complete_lineage(
             organization_reference: organization_reference,
@@ -48,11 +56,11 @@ module Workforce
 
         attr_reader :reader
 
-        def valid_arguments?(organization_reference, employee_id, branch_reference, evaluated_at)
-          organization_reference.instance_of?(Domain::ValueObjects::OrganizationReference) &&
-            employee_id.instance_of?(Domain::ValueObjects::EmployeeId) &&
-            branch_reference.instance_of?(Domain::ValueObjects::BranchReference) &&
-            evaluated_at.instance_of?(Time) && evaluated_at.utc?
+        def normalize_reference(value, type)
+          return value if value.instance_of?(type)
+          raise ArgumentError unless value.instance_of?(String)
+
+          type.new(value)
         end
 
         def valid_graph?(rows, organization_reference:, employee_id:, branch_reference:)

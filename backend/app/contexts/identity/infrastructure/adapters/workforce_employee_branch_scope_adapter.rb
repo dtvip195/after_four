@@ -7,7 +7,6 @@ module Identity
         IdentityContracts = Application::Contracts
         IdentityResult = Application::Ports::EmployeeBranchScope::Result
         WorkforceContracts = Workforce::Application::Contracts
-        WorkforceValues = Workforce::Domain::ValueObjects
 
         def initialize(workforce_query:)
           @workforce_query = workforce_query
@@ -15,9 +14,9 @@ module Identity
 
         def call(employee_id:, organization_id:, branch_id:, evaluated_at:)
           workforce_result = workforce_query.call(
-            organization_reference: WorkforceValues::OrganizationReference.new(organization_id),
-            employee_id: WorkforceValues::EmployeeId.new(employee_id),
-            branch_reference: WorkforceValues::BranchReference.new(branch_id),
+            organization_reference: organization_id,
+            employee_id: employee_id,
+            branch_reference: branch_id,
             evaluated_at: evaluated_at
           )
           map_result(workforce_result, employee_id, organization_id, branch_id)

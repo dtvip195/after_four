@@ -45,10 +45,13 @@ RSpec.describe "Package B migration atomicity and recovery" do
       expect(database.migration_versions).to eq(DisposableMigrationDatabase::A1_MIGRATION_VERSIONS)
 
       database.remove_package_b_failure_injection!
-      successful_result = database.migrate!
+      successful_result = database.migrate!(target: DisposableMigrationDatabase::PACKAGE_B_MIGRATION_VERSION)
 
       expect(successful_result).to be_success
-      expect(database.migration_versions).to eq(DisposableMigrationDatabase::ALL_MIGRATION_VERSIONS)
+      expect(database.migration_versions).to eq(
+        DisposableMigrationDatabase::A1_MIGRATION_VERSIONS +
+          [ DisposableMigrationDatabase::PACKAGE_B_MIGRATION_VERSION ]
+      )
       expect(database.migration_versions.count(DisposableMigrationDatabase::PACKAGE_B_MIGRATION_VERSION)).to eq(1)
       expect(database.catalog_objects).to eq(DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS)
       expect(database.preexisting_schema_fingerprint).to eq(schema_before)

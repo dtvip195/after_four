@@ -4,7 +4,7 @@ require Rails.root.join("spec/support/disposable_migration_database")
 RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
   around do |example|
     unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
-      example.skip("Package B database proof is not authorized")
+      skip("Package B database proof is not authorized")
       next
     end
 
