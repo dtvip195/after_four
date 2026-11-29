@@ -1,6 +1,8 @@
 # AFTER FOUR — POS Milestone 2A Authorization Foundation Technical Design
 
-**Status:** Gate A design baseline approved; Gate B bounded implementation authorization not granted
+**Document status:** ACTIVE
+
+**Governance state:** Gate A design baseline approved; Gate B bounded implementation authorization not granted
 
 **Date:** 2026-11-27
 

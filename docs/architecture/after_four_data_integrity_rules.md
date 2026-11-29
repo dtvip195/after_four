@@ -1,6 +1,8 @@
 # AFTER FOUR Data Integrity Rules v1.0
 
-**Status:** Logical enforcement contract for review; not executable schema  
+**Document status:** CANONICAL
+
+**Governance state:** Logical enforcement contract for review; not executable schema
 **Date:** 2026-11-14  
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Payment Model](after_four_payment_model.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md) · [Background Job ADR](adr/0007-background-jobs-and-outbox.md)
 

@@ -1,5 +1,7 @@
 # AFTER FOUR Reviewer Qualification Questionnaire
 
+**Document status:** ACTIVE
+
 **Template status:** Complete before reviewer selection or evidence access  
 **Related:** [Qualification Framework](../../after_four_identity_professional_review_engagement.md#2-reviewer-profiles-and-qualification-framework)
 

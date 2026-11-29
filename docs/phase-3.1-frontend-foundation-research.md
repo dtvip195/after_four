@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.1 frontend-foundation research
 
+**Document status:** ACTIVE
+
 Checked: 2026-11-13 (Asia/Tokyo)
 
 ## Recommendation

@@ -1,6 +1,8 @@
 # AFTER FOUR — Qualified Professional Review Request for Proposal
 
-**Document status:** `DORMANT CONTINGENCY — NOT TO BE ISSUED UNDER CURRENT OWNER DIRECTION`
+**Document status:** ACTIVE
+
+**Governance state:** `DORMANT CONTINGENCY — NOT TO BE ISSUED UNDER CURRENT OWNER DIRECTION`
 
 **Commissioning status:** `NOT_COMMISSIONED`
 
@@ -183,4 +185,4 @@ This draft creates no provider identity, verified qualification, appointment, qu
 
 **AFTER FOUR — Owner Review Copy**
 
-**Document status:** `DORMANT CONTINGENCY — NOT TO BE ISSUED UNDER CURRENT OWNER DIRECTION` · `NOT_COMMISSIONED`
+**Issuance state:** `DORMANT CONTINGENCY — NOT TO BE ISSUED UNDER CURRENT OWNER DIRECTION` · `NOT_COMMISSIONED`

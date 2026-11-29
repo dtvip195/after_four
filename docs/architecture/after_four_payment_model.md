@@ -1,6 +1,8 @@
 # AFTER FOUR — Canonical Payment Model
 
-**Status:** Accepted correction for MVP foundation; split/partial allocation remains an `OPEN_DECISION`  
+**Document status:** CANONICAL
+
+**Governance state:** Accepted correction for MVP foundation; split/partial allocation remains an `OPEN_DECISION`
 **Date:** 2026-11-14  
 **Scope:** Payment settlement, charge-attempt activity, reconciliation, and preparation eligibility
 

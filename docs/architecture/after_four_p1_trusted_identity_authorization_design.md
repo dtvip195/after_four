@@ -1,6 +1,8 @@
 # AFTER FOUR — P1 Trusted Identity / Authorization Design
 
-**Document status:** `TECHNICAL_PROPOSAL`
+**Document status:** PROPOSED
+
+**Governance state:** `TECHNICAL_PROPOSAL`
 
 **Readiness:** `DESIGN_REVIEW_REQUIRED`
 
@@ -63,19 +65,19 @@ Authoritative sources are the [Owner Decision Baseline](after_four_owner_decisio
 |---|---|
 | Organization reference foundation | Framework-independent Organization/Brand/Branch entities and Active Record persistence records exist under `backend/app/contexts/organization/`. |
 | Catalog foundation | Package B Domain and Infrastructure exist under `backend/app/contexts/catalog/`; no Catalog Application or Presentation lifecycle implementation exists. |
-| HTTP surface | `backend/config/routes.rb` exposes health endpoints and an unmatched `/api/v1` fallback only. |
-| Identity runtime | No User, Session, Role Assignment, Branch Assignment, Catalog delegation, authentication middleware, AuthorizationContext, or authorization provider was found under `backend/app`. |
+| HTTP surface | `backend/config/routes.rb` exposes health endpoints, the bounded `/api/v1/auth/session` resource, and an unmatched `/api/v1` fallback. No Catalog lifecycle or other business-operation route exists. |
+| Identity runtime | Organization-scoped User/session persistence, authentication middleware, a privately constructed trusted context, and deny-by-default authorization foundations exist. Role Assignment, Branch Assignment, Catalog delegation, and Catalog lifecycle integration remain absent. |
 | A1 application contract | None exists. A1 intentionally has no Organization Application layer because no workflow was authorized. |
 | Audit | The Phase 1 AuditEvent implementation is Branch-scoped and does not satisfy P2 or define P1 delegation-administration storage. |
 
-Repository presence proves reference persistence only. It supplies neither authenticated identity nor ownership/capability authority.
+Repository presence now proves a bounded authenticated-session and authorization foundation in addition to reference persistence. It does not prove Catalog lifecycle authority, operational assignments/delegations, ownership administration, Package C integration, or production acceptance.
 
 ### 3.2 Documented but not implemented
 
-- ADR-0006 proposes opaque, revocable, server-side Sessions and remains `Proposed`.
-- The Identity Technical Design proposes authorization/session interfaces and a capability catalog but explicitly leaves Milestone 2B unauthorized.
+- ADR-0006 remains `Proposed`; the bounded opaque-session implementation does not satisfy its full acceptance conditions or authorize Milestone 2B.
+- The Identity Technical Design's broader authorization/session, capability, recovery, MFA, audit, and deployment controls remain incomplete even though the narrow trusted-context foundation exists.
 - Existing Identity capability row `catalog.change` is `BLOCKED`; it predates the later C0 decision that separately confirms Category and Variant lifecycle authority. It must not be treated as the Package C capability contract.
-- The Package C design proposes eight operation-specific capability identifiers and requires a trusted AuthorizationContext, but P1 has no implementation provider.
+- The Package C design proposes eight operation-specific capability identifiers and requires a trusted AuthorizationContext. A generic trusted-context provider foundation exists, but no Package C adapter, capability integration, operational grant source, or lifecycle use case consumes it.
 - Organization owns Brand and Branch in the implemented A1 hierarchy. User ownership relationships and Organization/Brand Owner assignment are not implemented.
 
 ### 3.3 Terminology boundary
@@ -588,9 +590,9 @@ These identifiers are local design questions, not new Owner Decision Baseline ID
 
 ### 15.2 Technical and operational blockers
 
-- ADR-0006 remains Proposed; no authenticated Session producer exists.
-- No User/Session/ownership/assignment/delegation persistence or Application contract exists.
-- Organization A1 has no authorized Application seam for ownership/ancestry queries.
+- ADR-0006 remains Proposed; a bounded authenticated Session producer exists but does not satisfy the broader ADR acceptance conditions or Milestone 2B.
+- User/Session persistence and trusted-context/deny-by-default authorization Application contracts exist. Ownership, Role/Branch Assignment, delegation persistence, and Package C capability integration do not.
+- Organization supplies the bounded I1 Brand-to-Organization ancestry seam. No authorized ownership-resolution or Catalog-target membership seam exists.
 - No P1 audit representation or mutation-plus-audit transaction evidence exists.
 - Revocation linearization, concurrency, clock, and cache invalidation are unproved.
 - MFA evidence semantics are deferred.

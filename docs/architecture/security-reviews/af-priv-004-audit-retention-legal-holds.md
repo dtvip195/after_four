@@ -7,6 +7,8 @@ review_date: null
 
 # AF-PRIV-004: Audit Retention and Legal Holds Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 7 — Audit integrity, access, retention, and privacy  
 **Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied  
 **Reviewer identity:** Not provided  

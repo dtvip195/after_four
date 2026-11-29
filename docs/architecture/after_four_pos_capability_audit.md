@@ -1,6 +1,8 @@
 # AFTER FOUR — Existing DDD Capability Audit and POS Exposure Design
 
-**Status:** Phase 0 audit complete; Phase 1 exposure design proposed; no implementation authorization implied
+**Document status:** ACTIVE
+
+**Governance state:** Phase 0 audit complete; Phase 1 exposure design proposed; no implementation authorization implied
 
 **Audit date:** 2026-11-27
 

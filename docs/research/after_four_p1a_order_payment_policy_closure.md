@@ -1,8 +1,10 @@
 # AFTER FOUR — P1A Order/Payment Policy Closure Preparation
 
+**Document status:** ACTIVE
+
 **Work package:** `P1A`
 
-**Status:** `OWNER_REVIEW_COMPLETED — 3 APPROVED / 5 DEFERRED`
+**Governance state:** `OWNER_REVIEW_COMPLETED — 3 APPROVED / 5 DEFERRED`
 
 **Authorizing decision:** `NW-OR-01` — documentation and logical-design preparation only
 
@@ -69,7 +71,7 @@ This package does not authorize physical persistence, transaction/lock/isolation
 |---|---|---|---|
 | `P1A-R01` | Phase 1 accepts exact balance only, while Payment vocabulary reserves `partially_paid` and the API/Payment Model call partial/split an open decision. | Exact balance is an implementation limitation for the current command seam, not a permanent Owner prohibition on partial/split tender. | Future partial/split behavior requires Owner policy before design or activation. |
 | `P1A-R02` | Order and Refund state machines describe target transitions; Phase 1 reserves `cancelled`/`closed` but implements no cancellation/refund workflow. | State-machine entries are design evidence, not implemented behavior or approval of unresolved outcomes. | Do not activate cancellation/refund endpoints from documentation alone. |
-| `P1A-R03` | API Contract lists logical Payment/refund/cancellation paths; Phase 1 routes only health endpoints. | API paths are proposed contracts; no public mutation surface or runtime authority exists. | Later endpoint work requires separate design/authorization. |
+| `P1A-R03` | API Contract lists logical Payment/refund/cancellation paths; the active HTTP surface has health endpoints and the bounded Identity session resource, but no Order/Payment business routes. | The listed business paths are proposed contracts; no public business mutation surface or runtime authority exists. | Later endpoint work requires separate design/authorization. |
 | `P1A-R04` | Phase 1 creates durable pending Dispatch/outbox and RetryDispatch requeues it; state-machine worker/tickets/Dispatch Attempts are future proposals. | Pending intent exists; delivery completion and attempt-outcome recording are not implemented. | Paid-but-pending operations need later delivery/operations design without changing Payment truth. |
 | `P1A-R05` | Phase 1 stores opaque actor and Branch UUIDs but does not authenticate or authorize them. | Actor/Branch references are trusted-call prerequisites, not authentication or authorization evidence. | Public/runtime use is blocked on P1/Identity and authoritative Branch scope. |
 | `P1A-R06` | Payment Model permits full financial truth with a late-success review case, while the Order remains Held/Expired. | Payment funding and Order lifecycle remain independent; review cannot silently reactivate or dispatch. | Review-case resolution needs its own policy. |

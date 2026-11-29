@@ -1,5 +1,7 @@
 # AFTER FOUR — Candidate E Frozen Reviewed Baseline Manifest
 
+**Document status:** ACTIVE
+
 **Manifest status:** `FROZEN_REVIEWED_BASELINE_MANIFEST_RECORDED`
 
 **Candidate:** Customer Lifecycle and Phone-Admission Semantic Contract

@@ -1,8 +1,10 @@
 # AFTER FOUR — Commercial V1 Signature Product Practical Test Protocol
 
+**Document status:** PROPOSED
+
 **Prepared:** 2026-11-24; field-readiness synchronization updated 2026-11-25 (Asia/Tokyo)
 
-**Status:** `PLANNED — OWNER_REVIEW_REQUIRED`
+**Governance state:** `PLANNED — OWNER_REVIEW_REQUIRED`
 
 **Scope:** Cà phê muối — Một cỡ; Trà đào cam sả — S/M/L; one unassigned-Variant Bơ xay dừa non R36 benchmark. The R36 benchmark does not establish S/M/L applicability.
 

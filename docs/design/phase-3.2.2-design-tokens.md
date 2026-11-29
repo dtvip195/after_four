@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.2.2 Design Tokens
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: triển khai nền tảng token ban đầu. Hướng thiết kế, font và vai trò palette đã được duyệt; **các giá trị HEX và kích thước cụ thể vẫn là đề xuất triển khai, chưa phải brand values cuối cùng**.
 >
 > Phạm vi: token màu, typography, spacing, radius, border, shadow và quy tắc responsive. Không triển khai screen, navigation, Sidebar, Header hoặc business logic.

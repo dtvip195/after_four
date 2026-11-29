@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0001: Rails API modular monolith
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

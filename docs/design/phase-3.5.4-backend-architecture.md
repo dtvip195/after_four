@@ -1,5 +1,7 @@
 # Phase 3.5.4 — Backend Architecture Proposal
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / PARTIALLY SUPERSEDED.** The modular-monolith direction was later formalized by the Accepted architecture ADRs, and a Rails backend now exists. The route examples, old `PaymentTransaction` terminology, scale assumptions, and module names below are not current implementation authority. Use the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [DDD Foundation](../architecture/after_four_ddd_foundation.md), [API Contract](../architecture/after_four_api_contract.md), and [Phase 1 implementation record](../architecture/after_four_order_payment_implementation_phase1.md). Original proposal text is preserved.
 
 ## 1. Recommendation

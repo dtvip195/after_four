@@ -1,8 +1,10 @@
 # AFTER FOUR — P2B Workforce Domain Discovery Annex
 
+**Document status:** PROPOSED
+
 **Workstream:** `P2B-Workforce`
 
-**Status:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
+**Governance state:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
 
 **Authority:** `NW-OR-01` — discovery only
 

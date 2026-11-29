@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Milestone 2A Gate B Bounded Implementation Authorization Package
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27
 
 **Repository branch:** `development`

@@ -1,6 +1,8 @@
 # AFTER FOUR — Catalog/Pricing Domain Discovery and Decision Closure
 
-**Status:** Discovery complete; original ten MVP decisions and twenty-eight subsequent Catalog Core decisions `OWNER_CONFIRMED`; implementation not authorized
+**Document status:** ACTIVE
+
+**Governance state:** Discovery complete; original ten MVP decisions and twenty-eight subsequent Catalog Core decisions `OWNER_CONFIRMED`; implementation not authorized
 **Repository record created:** 2026-11-14
 **Scope:** Catalog/Pricing discovery, Owner decision closure (`ODB-CAT-01`–`ODB-CAT-10`, `ODB-CAT-14`–`ODB-CAT-41`), and remaining decision boundaries
 

@@ -1,5 +1,7 @@
 # Phase 3.5 — Business Decisions Register
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION.** This register preserves the questions and recommendations known at Phase 3.5; its `pending` labels are not the current decision status. Use the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) for Owner-confirmed decisions and the [DDD Foundation](../architecture/after_four_ddd_foundation.md) for current proposed context vocabulary. Payment-before-preparation, manual bank verification, stage-specific cancellation, shared daily cash float/top-ups, delegated expense limits, and reporting direction have since been answered as recorded there. Completed-Order exception details, partial/split payment, operating-day boundary, and reporting delivery details remain unresolved. Original historical text below is intentionally preserved.
 
 ## 1. How to use this register

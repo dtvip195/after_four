@@ -7,6 +7,8 @@ review_date: null
 
 # AF-PRIV-001: Payroll and Customer Data Visibility Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 7 — Audit integrity, access, retention, and privacy  
 **Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied  
 **Reviewer identity:** Not provided  

@@ -14,13 +14,15 @@ argon_decision_closure: AF-OWNER-001D
 
 # AF-OWNER-001: Password and PIN Security Assessment
 
+**Document status:** ACTIVE
+
 **Assessment type:** Owner-led, non-independent technical/security assessment  
 **Owner/reviewer identity:** AFTER FOUR Owner in the project role; also the backend developer  
 **Historical professional records:** [AF-SEC-001 Password Hashing](../af-sec-001-password-hashing.md) and [AF-SEC-002 PIN Protection](../af-sec-002-pin-protection.md)  
 **Protocol:** [Owner-Led Identity Review Protocol](../../after_four_identity_owner_led_review_protocol.md)  
 **Technical control specification:** [AF-OWNER-001B](../../after_four_identity_password_pin_control_specification.md)  
 **Argon2 evidence, scoped Owner decisions, and validation planning:** [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D Decision Record](af-owner-001d-argon2-owner-decision-proposals.md) · [AF-OWNER-001E Production-Parity Validation Plan](af-owner-001e-production-parity-validation-plan.md) · [AF-OWNER-001F Deployment Inputs Discovery](af-owner-001f-production-deployment-inputs-discovery.md) · Decision Register IDs 29–34  
-**Status:** `OWNER_REVIEW_IN_PROGRESS`  
+**Governance state:** `OWNER_REVIEW_IN_PROGRESS`
 **Independent verification:** `NOT_PERFORMED`  
 **Legal review:** `NOT_PERFORMED`
 
@@ -37,7 +39,7 @@ This assessment is self-review. It is not independent verification, professional
 
 ### Excluded or unavailable
 
-- No Identity implementation, credential model/table, authentication endpoint, rate limiter, enrolled-device model, POS session implementation, reset flow, secret manager, or credential runbook exists.
+- At the 2026-11-14 assessment baseline, no Identity implementation, credential model/table, authentication endpoint, rate limiter, enrolled-device model, POS session implementation, reset flow, secret manager, or credential runbook existed. A later bounded Devise-backed password/session foundation is documented in [Identity & Branch Authorization §7](../../after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26); it does not retroactively change this assessment's evidence or close its findings.
 - No dependency was added and no Argon2/bcrypt/scrypt implementation was installed or executed.
 - No production-like benchmark, load test, distributed guessing test, credential storage inspection, log-capture test, recovery race test, or POS manual test could be executed.
 - MFA, Owner recovery, session/cookie implementation, deployment topology, and legal/privacy conclusions remain in their separate review scopes except where they constrain password/PIN behavior.

@@ -2,6 +2,8 @@
 
 # AFTER FOUR — CORE-02 Fresh Independent Gate A Design Review
 
+**Document status:** ARCHIVED
+
 **Review status:** `COMPLETE — NOT_READY_FOR_OWNER_GATE_A_REVIEW`
 
 **Reviewed baseline:** `main` / local `origin/main` at `541cfb677e748f064a24f52a39a6df791f0e4ea4`

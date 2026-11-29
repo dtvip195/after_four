@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Milestone 2A Gate B B1 Owner Risk Acceptance Ballot
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27
 
 **Repository branch:** `development`

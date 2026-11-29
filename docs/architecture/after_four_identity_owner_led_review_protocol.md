@@ -1,6 +1,8 @@
 # AFTER FOUR Owner-Led Identity Review Protocol
 
-**Status:** Owner-confirmed governance protocol; AF-OWNER-001 is in progress  
+**Document status:** ACTIVE
+
+**Governance state:** Owner-confirmed governance protocol; AF-OWNER-001 is in progress
 **Date:** 2026-11-14  
 **Authority:** ID-20 in the [Identity Decision Register](after_four_identity_decision_register.md)  
 **Scope:** Technical/security assessment, remediation, retest, and residual-risk acceptance for fifteen prepared review scopes  

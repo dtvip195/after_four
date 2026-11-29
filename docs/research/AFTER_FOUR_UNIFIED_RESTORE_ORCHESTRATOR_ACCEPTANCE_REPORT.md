@@ -1,5 +1,7 @@
 # AFTER FOUR Unified Restore Orchestrator Acceptance Report
 
+**Document status:** ACTIVE
+
 **Date:** 2026-11-28
 
 **Branch:** `feat/security-trust-foundation`

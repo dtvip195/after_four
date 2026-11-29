@@ -7,6 +7,8 @@ review_date: null
 
 # AF-PRIV-002: Pre-employment and Offboarding Records Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 5 — Account lifecycle and offboarding; legal/privacy input feeds sequence 7  
 **Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied  
 **Reviewer identity:** Not provided  

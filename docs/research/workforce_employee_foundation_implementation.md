@@ -1,5 +1,7 @@
 # AFTER FOUR — Workforce Employee Foundation Implementation
 
+**Document status:** ACTIVE
+
 **Implementation date:** 2026-11-26
 
 **Authorization:** `APPROVE_EMPLOYEE_FOUNDATION_SCHEMA_AND_IMPLEMENTATION`

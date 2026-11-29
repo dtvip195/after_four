@@ -1,10 +1,12 @@
 # AFTER FOUR — WP-T1 Customer Technical Design
 
+**Document status:** PROPOSED
+
 **Work package:** `WP-T1`
 
 **Design scope:** Candidate E — Customer Lifecycle and Phone-Admission Semantic Contract
 
-**Document status:** `TECHNICAL_PROPOSAL — CORRECTIONS_PREPARED_FOR_INDEPENDENT_RE_REVIEW`
+**Governance state:** `TECHNICAL_PROPOSAL — CORRECTIONS_PREPARED_FOR_INDEPENDENT_RE_REVIEW`
 
 **Gate A approval:** `NOT_GRANTED`
 

@@ -7,6 +7,8 @@ review_date: null
 
 # AF-SEC-007: Trusted Proxy and HTTPS Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 6 — Production HTTPS and trusted-proxy topology  
 **Final status:** `BLOCKED` — unchanged from the canonical checklist  
 **Reviewer identity:** Not provided  

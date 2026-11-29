@@ -1,6 +1,8 @@
 # AFTER FOUR — Order Lifecycle & Payment Safety Implementation
 
-**Status:** Implemented backend command foundation; Ordering Phase 1, Payment Phase 2 and eligible Preparation Phase 3 Dispatch migrations complete; Phase 4 cross-context conformance verified; Ticket/Ticket Item design, public mutation API and frontend integration deferred
+**Document status:** ACTIVE
+
+**Governance state:** Implemented backend command foundation; Ordering Phase 1, Payment Phase 2 and eligible Preparation Phase 3 Dispatch migrations complete; Phase 4 cross-context conformance verified; Ticket/Ticket Item design, public mutation API and frontend integration deferred
 **Date:** 2026-11-14; Payment Phase 2, Preparation Phase 3 and cross-context Phase 4 updates 2026-11-26
 **Scope:** Order creation/confirmation/hold/expiration, exact-balance cash and manual bank-transfer confirmation, late-success review, payment-gated preparation dispatch, audit evidence, and transactional outbox persistence
 

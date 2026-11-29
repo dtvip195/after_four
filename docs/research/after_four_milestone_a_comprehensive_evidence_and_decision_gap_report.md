@@ -1,10 +1,12 @@
 # AFTER FOUR — Milestone A Comprehensive Evidence and Decision Gap Report
 
+**Document status:** ACTIVE
+
 **Assessment date:** 2026-11-25
 
 **Repository baseline:** branch `docs/design-readiness-acceleration`, HEAD `fc95b10bf5a077e37fc440708ea09046bfd3677b`, with pre-existing tracked and untracked work preserved
 
-**Status:** `NOT_DESIGN_READY`
+**Governance state:** `NOT_DESIGN_READY`
 
 **Authority boundary:** research and planning only; no Owner decision, external contact, professional engagement, trial, purchase, implementation, Gate, FOA, or Production Authorization
 

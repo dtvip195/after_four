@@ -1,6 +1,8 @@
 # AFTER FOUR — POS-2A B2 remediated runner-build authorization chain
 
-**Status:** `HISTORICAL_PROVENANCE — RUNNER_BUILD_COMPLETE — GATE_C2_EXECUTION_NOT_AUTHORIZED`
+**Document status:** ARCHIVED
+
+**Governance state:** `HISTORICAL_PROVENANCE — RUNNER_BUILD_COMPLETE — GATE_C2_EXECUTION_NOT_AUTHORIZED`
 
 **Owner:** AFTER FOUR repository maintainers
 

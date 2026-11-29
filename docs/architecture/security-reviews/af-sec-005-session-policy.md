@@ -7,6 +7,8 @@ review_date: null
 
 # AF-SEC-005: Session Policy Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 3 — Cookie, CSRF, session rotation, and revocation  
 **Final status:** `OPEN` — unchanged from the canonical checklist  
 **Reviewer identity:** Not provided  

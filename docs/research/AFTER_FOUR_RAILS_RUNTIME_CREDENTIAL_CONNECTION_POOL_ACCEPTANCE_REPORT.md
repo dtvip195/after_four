@@ -1,12 +1,14 @@
 # AFTER FOUR Rails Runtime Credential & Connection Pool Acceptance Report
 
+**Document status:** ACTIVE
+
 **Date:** 2026-11-27
 
 **Branch:** `feat/security-trust-foundation`
 
 **Starting HEAD:** `3dd237940372edebf0f15b40f7c1a6ee8f876546`
 
-**Status:** `COMPLETE`
+**Acceptance status:** `COMPLETE`
 
 ## Runtime identity and secret handling
 

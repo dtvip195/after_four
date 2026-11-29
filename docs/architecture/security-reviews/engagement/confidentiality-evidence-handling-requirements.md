@@ -1,5 +1,7 @@
 # AFTER FOUR Confidentiality and Evidence-Handling Requirements
 
+**Document status:** ACTIVE
+
 **Template status:** Baseline for proposal and engagement negotiation  
 **No platform or retention duration is selected by this document.**
 

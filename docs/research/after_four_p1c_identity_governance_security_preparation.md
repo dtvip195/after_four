@@ -1,10 +1,14 @@
 # AFTER FOUR — P1C Identity Governance and Security Preparation
 
-**Status:** `OWNER_REVIEW_COMPLETED — P1C-OD-01 DEFERRED`
+**Document status:** ACTIVE
+
+**Governance state:** `OWNER_REVIEW_COMPLETED — P1C-OD-01 DEFERRED`
 
 **Prepared under:** `NW-OR-01` documentation/design preparation only
 
 **Date:** 2026-11-23
+
+**Current implementation reconciliation:** 2026-11-30; later bounded Identity foundation evidence is reflected below without changing the 2026-11-23 Owner decision or granting Milestone 2B
 
 **Implementation authorization:** `NOT_GRANTED`
 
@@ -15,6 +19,8 @@
 ## 1. Purpose and authority boundary
 
 This package prepared the Identity/P1 governance and security decisions required by future trusted authorization consumers. It reconciles current policy, design, implementation evidence, and missing evidence without approving an authentication provider or authorizing implementation. On 2026-11-23, the Owner deferred `P1C-OD-01` per its recommendation; the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md#consolidated-p1-owner-decisions) is authoritative for that outcome.
+
+The package itself created no runtime capability. A separately authorized later slice implemented bounded User/password authentication, opaque Sessions, trusted-context construction, own-session authorization, and a deny-by-default business-authorization foundation. That later evidence does not retroactively authorize this package's broader P1, role/assignment/delegation, Catalog, audit, deployment, or production scope.
 
 This package does not:
 
@@ -32,6 +38,7 @@ This package does not:
 | `OWNER_CONFIRMED` | Explicit Owner policy recorded in a canonical decision source. |
 | `DEFERRED` | Intentionally postponed; no replacement policy may be inferred. |
 | `IMPLEMENTED_AND_OWNER_ACCEPTED_BOUNDED` | Implemented and accepted only within the exact recorded bounded gate. |
+| `BOUNDED_IMPLEMENTED_EVIDENCE` | Later repository implementation/test evidence exists only within its recorded slice; it is not broader gate, security, or production acceptance. |
 | `NOT_IMPLEMENTED` | The required runtime/control capability was not identified in the inspected repository evidence. |
 | `TECHNICAL_PROPOSAL` | Reviewable design direction; not implementation authority or accepted policy. |
 | `EXECUTED_OWNER_LED_EVIDENCE` | Evidence was executed and reviewed by the Owner, without independent verification. |
@@ -54,7 +61,7 @@ Repository presence, a design proposal, or successful bounded I1 evidence does n
 | Package C deferred matters | `C0-R05`, `C0-R08`, and `C0-R11`. | `DEFERRED` | Archive/Restore MFA remains unavailable; no audit-governance or retry policy may be inferred. |
 | I1 Organization Scope contract | Brand ID to authoritative Organization ID only; implementation checkpoint and `AF-OWNER-002` Gate C approval recorded. | `IMPLEMENTED_AND_OWNER_ACCEPTED_BOUNDED` | Reusable ancestry evidence only. It proves no actor identity, ownership, capability, delegation, or authorization. |
 | I1 verification independence | Owner-led evidence exists; independent verification was not performed. FOA and production authorization are not granted. | `EXECUTED_OWNER_LED_EVIDENCE` with explicit limits | Do not generalize I1 acceptance into system security or production readiness. |
-| Runtime Identity foundation | No authenticated Session producer, ownership/role/capability/delegation store, `AuthorizationContext` provider, or runtime P1 consumer was identified. | `NOT_IMPLEMENTED` | Future implementation requires separate Gate A/B/C governance and a bounded manifest. |
+| Runtime Identity foundation | A bounded authenticated Session producer, privately constructed trusted context, own-session authorization, and deny-by-default business-authorization foundation exist. Ownership/role/Branch Assignment/delegation persistence, Catalog capability integration, and a runtime Package C consumer do not. | `BOUNDED_IMPLEMENTED_EVIDENCE`; broader P1 remains incomplete | Treat the implemented slice as evidence only; every broader capability still requires its applicable governance and bounded authorization. |
 | P2 Brand-scoped Catalog audit | Required contract and atomicity are designed. | `TECHNICAL_PROPOSAL`; not implemented | P1 may supply trusted authorization evidence later, but cannot claim durable audit completion. |
 | P3 runtime database security | Role separation, effective privilege analysis, and operation-specific boundary are designed. | `TECHNICAL_PROPOSAL`; not implemented | Application authorization cannot substitute for database least privilege. |
 | Identity Security Review Checklist | Four `OPEN`, six `BLOCKED`; no checklist control accepted. | Open/blocked | Control Acceptance cannot be inferred from documentation. |
@@ -66,7 +73,7 @@ Repository presence, a design proposal, or successful bounded I1 evidence does n
 
 | Ref | Finding | Evidence-based correction | Required action |
 |---|---|---|---|
-| `P1C-REC-01` | The P1 design still says no A1 Application contract exists and that Organization has no authorized ancestry seam. | I1 now supplies an implemented, Gate C-approved Brand-to-Organization ancestry contract and Identity adapter. It supplies no ownership query or authorization meaning. | Reconcile the P1 current-state paragraphs in a separately authorized documentation change; retain the absence of ownership/authority resolution. |
+| `P1C-REC-01` | The earlier P1 design said no A1 Application contract existed and that Organization had no authorized ancestry seam. | I1 supplies an implemented, Gate C-approved Brand-to-Organization ancestry contract and Identity adapter. The P1 current-state section now records that seam while retaining the absence of ownership or Catalog-target authority resolution. | `RESOLVED_DOCUMENTATION_RECONCILIATION`; no implementation or authority change. |
 | `P1C-REC-02` | The I1 design contains forward-looking historical wording that says some implemented constants/files are only proposals, while its header and gate records preserve the current status. | The I1 gate records and exact bounded manifest are authoritative. Historical sections must not be used to deny or expand the accepted implementation. | Consumers must cite the gate records and checkpoint, not isolated historical wording. No edit is made here. |
 | `P1C-REC-03` | Broad historical capability questions such as Catalog administration overlap with narrower C0 Category/Variant lifecycle authority decisions. | C0 decisions govern their exact Package C lifecycle scope; they do not silently resolve broader product, price, recipe, availability, modifier, audit, refund, cash, payroll, or customer-data authority. | Build future capability decisions operation by operation and preserve unresolved BA matters. |
 
@@ -74,9 +81,9 @@ Repository presence, a design proposal, or successful bounded I1 evidence does n
 
 | Concern | Policy/design owner | Trusted input | Required responsibility | Must not do | Current state |
 |---|---|---|---|---|---|
-| Credential verification | Identity | Server-read credential record and submitted secret at the authentication boundary | Verify by an approved credential control and return a bounded result. | Treat client identity claims as authenticated identity; downgrade Argon2 requirements silently. | Design/evidence incomplete; implementation unauthorized. |
-| Session validation | Identity | Opaque server-side Session reference under the eventual accepted topology | Establish current actor/session validity, revocation state, and applicable assurance evidence. | Trust client actor, role, Brand, capability, or expiry claims. | ADR-0006 remains `Proposed`; no producer exists. |
-| `TrustedIdentityContext` | Identity Application | Output of trusted server-side identity/session validation | Carry typed actor/session facts and evidence references only for the current operation. | Become durable authority, a client DTO, or a cross-request cache. | P1 `TECHNICAL_PROPOSAL`. |
+| Credential verification | Identity | Server-read credential record and submitted secret at the authentication boundary | Verify by an approved credential control and return a bounded result. | Treat client identity claims as authenticated identity; represent bounded bcrypt evidence as Argon2 or production acceptance. | Devise-backed password verification is implemented in the bounded slice; breached-password, distributed-defense, production-profile, and broader review evidence remain incomplete. |
+| Session validation | Identity | Opaque server-side Session reference under the eventual accepted topology | Establish current actor/session validity, revocation state, and applicable assurance evidence. | Trust client actor, role, Brand, capability, or expiry claims. | Bounded opaque Session production/validation/expiry/revocation exists; ADR-0006 and broader topology/control acceptance remain `Proposed`/open. |
+| `TrustedIdentityContext` | Identity Application | Output of trusted server-side identity/session validation | Carry typed actor/session facts and evidence references only for the current operation. | Become durable authority, a client DTO, or a cross-request cache. | Implemented as the narrower `TrustedAuthorizationContext`; target-specific authority sources and broader P1 integration remain proposals. |
 | Brand ancestry | Organization through I1 | Typed Brand reference | Resolve current persisted Brand-to-Organization ancestry. | Assert ownership, capability, authorization, or entity-to-Brand membership. | Bounded I1 implemented and Gate C approved. |
 | Protected target binding | Target-owning Application context | Controlled persisted entity lookup plus authoritative ancestry | Create a trusted target binding only after verifying entity-to-Brand-to-Organization relationships. | Trust a client-supplied Brand/Organization ID as authority; disclose cross-scope existence. | P1/Package C proposal; no runtime consumer. |
 | Ownership authority | Identity using an approved Organization contract/evidence source | Current, authoritative ownership relationship | Resolve exact Organization/Brand ownership basis and preserve it as authority-source evidence. | Infer ownership from generic role titles, ancestry, or deployment shape. | Representation unresolved under `P1-OD-01`; not implemented. |

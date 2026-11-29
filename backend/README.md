@@ -1,5 +1,7 @@
 # AFTER FOUR Backend
 
+**Document status:** ACTIVE
+
 API-only Rails modular-monolith backend for AFTER FOUR. It includes the internal Ordering/Payment/Preparation DDD foundations, the Organization reference foundation, Catalog integrity foundations, and a bounded Devise-backed Identity authentication foundation. Public business mutation endpoints and frontend integration remain deferred.
 
 ## Runtime baseline

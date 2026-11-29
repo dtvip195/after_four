@@ -1,7 +1,9 @@
 # AFTER FOUR Password/PIN Technical Control Specification
 
+**Document status:** PROPOSED
+
 **Record:** AF-OWNER-001B  
-**Status:** Design only; IDs 29–34 confirm scoped Argon2 validation/admission direction, with no production or implementation approval  
+**Governance state:** Design only; IDs 29–34 confirm scoped Argon2 validation/admission direction, with no production or implementation approval
 **Date:** 2026-11-14  
 **Authority:** Owner-confirmed policies ID-21 through ID-28 and scoped technical/validation directions ID-29 through ID-34; no implementation authorization  
 **Review state:** AF-OWNER-001 remains `OWNER_REVIEW_IN_PROGRESS`; independent verification and legal review are `NOT_PERFORMED`  

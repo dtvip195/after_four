@@ -1,5 +1,7 @@
 # AFTER FOUR — Commercial Phase 1 Owner Acceptance Decision
 
+**Document status:** ACTIVE
+
 **Decision ID:** `COMM-P1-ACCEPT-01`  
 **Decision date:** 2026-11-27  
 **Decision authority:** Project Owner  

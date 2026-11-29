@@ -1,12 +1,14 @@
 # AFTER FOUR Security & Trust Foundation Completion Report
 
+**Document status:** SUPERSEDED
+
 **Assessment date:** 2026-11-27
 
 **Branch:** `feat/security-trust-foundation`
 
 **Base:** `7efb60b028de02126e8fc01762203f385005019e`
 
-**Status:** `PARTIALLY_COMPLETE`
+**Checkpoint status:** `PARTIALLY_COMPLETE`
 
 **Checkpoint classification:** `SUPERSEDED_HISTORICAL_CHECKPOINT`
 

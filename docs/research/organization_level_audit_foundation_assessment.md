@@ -1,5 +1,7 @@
 # AFTER FOUR — Organization-Level Audit Foundation Assessment
 
+**Document status:** ACTIVE
+
 **Assessment date:** 2026-11-26
 
 **Verdict:** `INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`

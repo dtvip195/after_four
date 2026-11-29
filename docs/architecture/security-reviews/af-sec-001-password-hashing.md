@@ -7,6 +7,8 @@ review_date: null
 
 # AF-SEC-001: Password Hashing Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 1 — Password and PIN cryptographic design  
 **Final status:** `OPEN` — unchanged from the canonical checklist  
 **Reviewer identity:** Not provided  

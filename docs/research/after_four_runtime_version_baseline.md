@@ -1,5 +1,7 @@
 # AFTER FOUR runtime-version baseline research
 
+**Document status:** ACTIVE
+
 **As of:** 2026-11-14  
 **Scope:** Evidence for the Ruby, Rails, and PostgreSQL foundation ADRs. This note does not install or configure a runtime.
 

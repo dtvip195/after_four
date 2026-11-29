@@ -1,5 +1,7 @@
 # AFTER FOUR — Candidate E Gate A Readiness Package
 
+**Document status:** ACTIVE
+
 **Candidate:** Customer Lifecycle and Phone-Admission Semantic Contract
 
 **Assessment status:** `ASSESSMENT_COMPLETE — OWNER_DECISIONS_RECORDED`

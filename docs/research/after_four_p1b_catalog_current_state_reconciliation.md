@@ -1,5 +1,7 @@
 # AFTER FOUR — P1B Catalog Current-State Reconciliation
 
+**Document status:** ACTIVE
+
 **Work package:** `P1B — Catalog current-state reconciliation`
 
 **Package status:** `OWNER_REVIEW_COMPLETED — 5 APPROVED`

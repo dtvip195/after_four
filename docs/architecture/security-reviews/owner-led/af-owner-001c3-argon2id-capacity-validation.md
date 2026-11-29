@@ -9,6 +9,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001C.3: Argon2id Capacity Validation
 
+**Document status:** ACTIVE
+
 **Assessment type:** Isolated Owner-led, non-independent capacity experiment  
 **Protocol frozen:** 2026-11-14, before benchmark execution  
 **Execution completed:** 2026-11-14  

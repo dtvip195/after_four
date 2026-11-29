@@ -11,6 +11,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001F: Production Deployment Inputs Discovery
 
+**Document status:** ACTIVE
+
 **Discovery type:** Repository-evidence inventory; non-independent and documentation-only  
 **Completed:** 2026-11-14  
 **Scope:** The 20 production inputs required by [AF-OWNER-001E](af-owner-001e-production-parity-validation-plan.md)  
@@ -94,7 +96,7 @@ The classification in this table is the primary current production-input status.
 | 12 | Application container counts | No production minimum/desired/maximum | No deployment manifest; ADR-0008 Proposed | `OWNER_DECISION_REQUIRED` | High | Yes | Define replica policy and capture actual intended placement | Yes |
 | 13 | Autoscaling signals, bounds, and lag | No policy/configuration | No deployment workflow; ADR-0008 Proposed | `OWNER_DECISION_REQUIRED` | High | Yes | Decide whether autoscaling exists and, if so, its signals/bounds/lag behavior | Yes |
 | 14 | Rollout, restart, and surge behavior | Immutable promotion/readiness/roll-forward proposed; exact mechanics absent | [ADR-0008](../../adr/0008-deployment-environments.md) | `PROPOSED_NOT_APPROVED` | High for proposal, none for actual platform behavior | Yes | Approve deployment strategy and capture graceful shutdown, surge/unavailable, and restart evidence | Yes |
-| 15 | Legitimate authentication traffic | No estimate | No Identity implementation or product traffic forecast in repository | `NOT_PROVIDED` | High | Yes | Supply launch forecast: branches/users, normal and peak login/reset/create patterns | Yes for planning assumptions |
+| 15 | Legitimate authentication traffic | No estimate | At the discovery baseline there was no Identity implementation or product traffic forecast; the later bounded session foundation still supplies no launch forecast | `NOT_PROVIDED` | High | Yes | Supply launch forecast: branches/users, normal and peak login/reset/create patterns | Yes for planning assumptions |
 | 16 | Hostile attempts after Authentication Defense | No executable model or observed traffic | Identity technical design and threat model are proposals; defense unimplemented | `NOT_PROVIDED` | High | Yes | Approve bounded threat/route model after Authentication Defense design and route inventory | Yes |
 | 17 | Authentication latency SLOs | No p50/p95/p99 or timeout objectives | C.3 percentiles are observations, not SLOs | `OWNER_DECISION_REQUIRED` | High | Yes | Set end-to-end objectives separately for create/reset and verification flows | Yes |
 | 18 | Availability/rejection objectives | Generic overload direction only; no availability/rejection budget | IDs 30/33 and AF-OWNER-001D/E | `OWNER_DECISION_REQUIRED` | High | Yes | Define acceptable temporary-unavailable/recovery objectives without selecting HTTP/retry details prematurely | Yes |

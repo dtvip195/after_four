@@ -1,6 +1,8 @@
 # AFTER FOUR — Foundation Decisions and Milestone Plan
 
-**Status:** Foundation decision register; Milestone 1 implemented  
+**Document status:** ACTIVE
+
+**Governance state:** Foundation decision register; Milestone 1 implemented
 **Date:** 2026-11-14  
 **Scope:** Decisions and implementation mapping for Rails Milestones 1–2
 
@@ -79,7 +81,9 @@ Local seeded identities, a test authentication adapter, fake payment adapters, a
 
 ADR-0002 is accepted with revalidated patch versions. ADRs 0001, 0003, 0004, 0005, 0009, and 0010 remain Accepted. No Owner business decision is encoded.
 
-### Exact implementation steps
+### Milestone implementation sequence
+
+The sequence below is a gated milestone target, not a representation that every step is currently absent or authorized. A bounded User/session and own-session authorization slice now implements parts of steps 2–5 under its separate authorization; see [Identity & Branch Authorization §7](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26). It does not satisfy the full Milestone 2B entry gates or authorize the remaining steps.
 
 1. Generate an API-only Rails application in `backend/` using the accepted Ruby/Rails pair and PostgreSQL; do not alter `frontend/`.
 2. Pin Ruby, Rails, Bundler, and PostgreSQL major expectations in repository tooling, lockfile, setup documentation, and CI.
@@ -118,7 +122,7 @@ Milestone 2B remains unauthorized until the Owner separately records the applica
 
 1. Create the minimum UUID schema for Organization, Brand, Branch, User, Employee, Branch Assignment, Role, Role Assignment, and server Session, with restrictive FKs, effective intervals, deactivation fields, and required indexes/uniqueness.
 2. Implement adaptive password hashing only if local passwords are approved. Keep credential handling behind the accepted authentication boundary.
-3. Implement login, logout/current-session revocation, `GET /api/v1/me`, `GET /api/v1/sessions`, and explicit session revocation according to the canonical API and approved lifecycle.
+3. Implement the canonical authentication-session surface. The bounded foundation uses `POST`, `GET`, and `DELETE /api/v1/auth/session`; broader session inventory and explicit other-session revocation remain future gated work.
 4. Rotate session identifiers on authentication and relevant privilege changes; enforce expiry, secure cookie attributes, and CSRF for unsafe requests.
 5. Build trusted request context from the session and database. Never accept User, Organization, role, or authoritative Branch scope from headers/body.
 6. Implement small policy classes that evaluate capability plus effective Branch/Role Assignments. Keep authorization out of React and out of generic model callbacks.

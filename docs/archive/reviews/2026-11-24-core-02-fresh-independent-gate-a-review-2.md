@@ -2,6 +2,8 @@
 
 # AFTER FOUR — CORE-02 Fresh Independent Gate A Review 2
 
+**Document status:** ARCHIVED
+
 **Reviewed baseline:** `7bf418159565a24bfe7589230eedb281b3804ccf`
 
 **Review date:** 2026-11-24 (Asia/Tokyo)

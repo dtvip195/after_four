@@ -1,5 +1,7 @@
 # AFTER FOUR — Organization-Level Audit Executable Acceptance Authorization Package
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27
 
 **Repository branch:** `development`

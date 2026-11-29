@@ -1,7 +1,9 @@
 # AFTER FOUR — CRO / CHE / BRO Pre-Specification Discovery Owner Authorization Package
 
+**Document status:** PROPOSED
+
 **Prepared:** 2026-11-28
-**Document status:** `DRAFT — NOT CANONICAL — NOT EFFECTIVE`
+**Governance state:** `DRAFT — NOT CANONICAL — NOT EFFECTIVE`
 **EXECUTION:** `NOT_AUTHORIZED`
 **Purpose:** Three independent Owner-ready decision records; preparation only
 

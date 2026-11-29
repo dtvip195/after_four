@@ -10,6 +10,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001D: Argon2 Candidate Owner Decision Proposals
 
+**Document status:** ACTIVE
+
 **Assessment type:** Owner-led, non-independent decision preparation  
 **Prepared:** 2026-11-14  
 **Candidate implementation:** `argon2` Ruby gem `2.3.3`  

@@ -1,12 +1,14 @@
 # AFTER FOUR Restore & Recovery Trust Control Plane Acceptance Report
 
+**Document status:** ACTIVE
+
 **Date:** 2026-11-28
 
 **Branch:** `feat/security-trust-foundation`
 
 **Starting HEAD:** `8977c64e5cdef2625ffaaaac46562ce9b1196cbe`
 
-**Status:** `PARTIALLY_COMPLETE`
+**Acceptance status:** `PARTIALLY_COMPLETE`
 
 ## Scope and authority
 

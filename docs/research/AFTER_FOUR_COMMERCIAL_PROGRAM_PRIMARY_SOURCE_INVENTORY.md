@@ -1,5 +1,7 @@
 # AFTER FOUR — Commercial Program Primary-Source Inventory
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27  
 **Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
 **Repository:** `/Users/tad/project/after_four`  

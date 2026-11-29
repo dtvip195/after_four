@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0008: Deployment process and environment separation
 
-**Status:** Proposed
+**Document status:** PROPOSED
+
+**Decision status:** Proposed
 
 ## Context
 

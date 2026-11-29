@@ -1,5 +1,7 @@
 # AFTER FOUR — Package A1 Reference Foundation Implementation Authorization Proposal
 
+**Document status:** SUPERSEDED
+
 **Proposal date:** 2026-11-15
 
 **Package:** A1 — Empty Organization/Brand/Branch Reference Schema
@@ -17,6 +19,8 @@ A1 is technically isolated from `CAT-TRR-001` because it does not attach existin
 The proposal narrows the broader logical [Data Dictionary](../architecture/after_four_data_dictionary.md) shape. Organization/Brand/Branch `code`, lifecycle/status, archive, legal/currency, address, and opening/closing fields are excluded because their business semantics are not Owner-confirmed for A1. The narrower shape follows the persistence approach in [Catalog Core Technical Design §6](../architecture/after_four_catalog_core_technical_design.md#6-proposed-postgresql-schema). This is scope deferral, not a claim that the broader logical fields are invalid.
 
 This document is ready to be reviewed as the basis of a separate implementation-authorization request. It is not that request and grants no authority to implement.
+
+This proposal has since been consumed by the implemented Organization reference foundation. Use the [Project Status Register](../architecture/after_four_project_status_and_milestone_register.md) and current implementation evidence for present state; this retained proposal grants no additional or continuing authority.
 
 ## 2. Authority and design boundary
 

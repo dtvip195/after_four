@@ -1,6 +1,8 @@
 # AFTER FOUR — Milestone A Evidence Intake Workbook
 
-**Status:** `ACTIVE INTAKE PREPARATION — NO EVIDENCE OR AUTHORITY IMPLIED`
+**Document status:** ACTIVE
+
+**Governance state:** `ACTIVE INTAKE PREPARATION — NO EVIDENCE OR AUTHORITY IMPLIED`
 
 **Assessment baseline:** 2026-11-25; branch `docs/design-readiness-acceleration`; HEAD `fc95b10bf5a077e37fc440708ea09046bfd3677b`
 

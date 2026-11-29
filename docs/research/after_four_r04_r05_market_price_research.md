@@ -1,5 +1,7 @@
 # AFTER FOUR — R04/R05 Market Price Research
 
+**Document status:** ACTIVE
+
 **Observation date:** 2026-11-25
 
 **Evidence status:** `MARKET_REFERENCE_ONLY`

@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 2 design-tools research
 
+**Document status:** ACTIVE
+
 Date checked: 2026-11-13 (Asia/Tokyo)
 
 ## Executive findings

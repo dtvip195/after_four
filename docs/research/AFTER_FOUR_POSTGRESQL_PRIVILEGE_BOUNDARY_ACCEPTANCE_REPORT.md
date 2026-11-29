@@ -1,5 +1,7 @@
 # AFTER FOUR PostgreSQL Privilege Boundary Acceptance Report
 
+**Document status:** ACTIVE
+
 **Date:** 2026-11-27
 
 **Branch:** `feat/security-trust-foundation`

@@ -1,6 +1,8 @@
 # AFTER FOUR Identity Technical Design
 
-**Status:** Consolidated technical design; IDs 29–34 confirm scoped Argon2 validation/admission direction while production, implementation, security, legal/privacy, and deployment approvals remain outstanding  
+**Document status:** ACTIVE
+
+**Governance state:** Consolidated technical design; IDs 29–34 confirm scoped Argon2 validation/admission direction while production, implementation, security, legal/privacy, and deployment approvals remain outstanding
 **Date:** 2026-11-14  
 **Scope:** Implementation-ready design inputs for future review; no implementation or schema authorization  
 **Authority:** ADR-0006 remains Proposed. Milestone 2B remains unauthorized.  

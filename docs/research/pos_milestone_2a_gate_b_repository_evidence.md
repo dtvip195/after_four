@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Milestone 2A Gate B Repository Evidence
 
+**Document status:** ACTIVE
+
 **Inspected:** 2026-11-27
 
 **Branch:** `development`

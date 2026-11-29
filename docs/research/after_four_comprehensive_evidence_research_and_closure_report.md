@@ -1,8 +1,10 @@
 # AFTER FOUR — Comprehensive Evidence Research and Closure Report
 
+**Document status:** ACTIVE
+
 **Assessment date:** 2026-11-25 (Asia/Tokyo); regulatory status remains assessed at the explicit 2026-11-24 cutoff stated in §10.
 **Repository baseline:** `91c0ef95a28bd45c08cee4b6dc1289c705592546` (merged PR #106 evidence baseline)
-**Status:** `EVIDENCE_MAP_COMPLETE — MATERIAL INPUTS REMAIN OPEN — NO AUTHORIZATION GRANTED`
+**Governance state:** `EVIDENCE_MAP_COMPLETE — MATERIAL INPUTS REMAIN OPEN — NO AUTHORIZATION GRANTED`
 
 ## 1. Executive summary
 

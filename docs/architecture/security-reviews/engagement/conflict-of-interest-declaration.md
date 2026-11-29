@@ -1,5 +1,7 @@
 # AFTER FOUR Reviewer Conflict-of-Interest Declaration
 
+**Document status:** ACTIVE
+
 **Template status:** Required before selection and evidence access
 
 ## 1. Declaration identity

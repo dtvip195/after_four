@@ -1,6 +1,8 @@
 # AFTER FOUR — Rails/PostgreSQL Foundation Readiness Review
 
-**Status:** Architecture readiness decision; documentation only  
+**Document status:** ACTIVE
+
+**Governance state:** Architecture readiness decision; documentation only
 **Date:** 2026-11-14  
 **Decision:** `READY_WITH_CONDITIONS`  
 **Next phase:** Rails/PostgreSQL foundation planning and implementation, limited by the gates in Section 3

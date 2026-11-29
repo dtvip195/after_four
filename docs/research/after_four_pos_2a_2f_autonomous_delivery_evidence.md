@@ -1,5 +1,7 @@
 # AFTER FOUR POS 2A–2F Autonomous Delivery Evidence
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-28 (Asia/Tokyo)
 **Integration target:** `development`
 **Isolated feature branch:** `feat/pos-2a-2f-delivery`

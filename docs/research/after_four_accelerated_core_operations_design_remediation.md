@@ -1,6 +1,8 @@
 # AFTER FOUR — Accelerated Core Operations Design Remediation
 
-**Status:** `DOCUMENTATION_AND_LOGICAL_DESIGN_REMEDIATION — NO_GATE_GRANTED`
+**Document status:** ACTIVE
+
+**Governance state:** `DOCUMENTATION_AND_LOGICAL_DESIGN_REMEDIATION — NO_GATE_GRANTED`
 
 **Repository baseline:** `main` / `origin/main` at `5d8f489d7e088fd8bded01f759b682454696bc12`
 

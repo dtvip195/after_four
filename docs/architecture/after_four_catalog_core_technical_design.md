@@ -1,10 +1,12 @@
 # AFTER FOUR — Catalog Core Technical Design
 
+**Document status:** PROPOSED
+
 **Document date:** 2026-11-15
 
 **Design scope:** Package B — Catalog schema and integrity foundation
 
-**Status:** `TECHNICAL_PROPOSAL`
+**Governance state:** `TECHNICAL_PROPOSAL`
 
 **Package B verdict:** `READY_FOR_OWNER_APPROVAL`
 

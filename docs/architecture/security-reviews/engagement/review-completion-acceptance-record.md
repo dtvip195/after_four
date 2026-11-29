@@ -7,6 +7,8 @@ review_date: null
 
 # AFTER FOUR Review Completion and Acceptance Record
 
+**Document status:** ACTIVE
+
 **Template status:** Draft until populated with actual reviewer and evidence. A draft does not change canonical status.
 
 ## 1. Review identity

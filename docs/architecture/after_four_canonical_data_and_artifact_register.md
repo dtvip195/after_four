@@ -1,6 +1,8 @@
 # AFTER FOUR — Canonical data and artifact register
 
-**Status:** Canonical data/artifact routing register
+**Document status:** CANONICAL
+
+**Governance state:** Canonical data/artifact routing register
 
 **Owner:** AFTER FOUR repository maintainers
 

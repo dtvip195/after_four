@@ -10,6 +10,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001E: Production-Parity Validation Plan
 
+**Document status:** ACTIVE
+
 **Plan type:** Owner-led, non-independent evidence plan  
 **Prepared:** 2026-11-14  
 **Scope:** P64 password-profile comparison, container-scoped HashingAdmission validation, and resource-budget evidence  

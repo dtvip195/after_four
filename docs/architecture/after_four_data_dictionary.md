@@ -1,6 +1,8 @@
 # AFTER FOUR Data Dictionary v1.0
 
-**Status:** Logical recommendations for review; not a migration specification  
+**Document status:** CANONICAL
+
+**Governance state:** Logical recommendations for review; not a migration specification
 **Date:** 2026-11-14  
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md) · [PostgreSQL ADR](adr/0003-postgresql-version-baseline.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md)
 

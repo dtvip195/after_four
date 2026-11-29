@@ -1,5 +1,7 @@
 # AFTER FOUR — Wave 1 Owner Review and Next-Wave Plan
 
+**Document status:** SUPERSEDED
+
 **Package status:** `OWNER_DECISIONS_RECORDED — NEXT_WAVE_PREPARATION_AUTHORIZED`
 
 **Verified base main:** `cd397884db32d94a49df45cf79f235251d28e461`

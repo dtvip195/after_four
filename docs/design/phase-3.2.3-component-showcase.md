@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.2.3 Component Showcase
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented for internal review.
 >
 > Route: /design-system

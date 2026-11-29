@@ -1,8 +1,10 @@
 # AFTER FOUR — Organization Audit PostgreSQL Design
 
+**Document status:** PROPOSED
+
 **Design date:** 2026-11-26
 
-**Status:** `DESIGN_ONLY`
+**Governance state:** `DESIGN_ONLY`
 
 **Final verdict:** `READY_FOR_NARROW_READ_ONLY_ADVERSARIAL_RE_REVIEW`
 

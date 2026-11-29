@@ -1,9 +1,11 @@
 # AFTER FOUR — Commercial V1 External Ingredient & Supplier Research
 
+**Document status:** ACTIVE
+
 **Research date:** 2026-11-24
 
 **Scope:** Public external evidence for the 28 Owner-approved Commercial V1 Products and 52 priced Product/Variant combinations
-**Status:** `EXTERNAL_RESEARCH_ONLY — NOT_ACTUAL_PURCHASE_COST — NOT_OWNER_APPROVED_BOM`
+**Governance state:** `EXTERNAL_RESEARCH_ONLY — NOT_ACTUAL_PURCHASE_COST — NOT_OWNER_APPROVED_BOM`
 
 ## 1. Executive summary
 

@@ -2,9 +2,11 @@
 
 # AFTER FOUR — Workforce Employee Foundation Independent Review
 
+**Document status:** ARCHIVED
+
 **Review date:** 2026-11-26
 
-**Status:** `INDEPENDENT_REVIEW_PASS_WITH_FOLLOW_UPS`
+**Governance state:** `INDEPENDENT_REVIEW_PASS_WITH_FOLLOW_UPS`
 
 **Branch:** `feat/workforce-employee-foundation`
 

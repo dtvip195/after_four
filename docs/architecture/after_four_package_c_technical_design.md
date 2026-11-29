@@ -1,6 +1,8 @@
 # AFTER FOUR — Package C Technical Design
 
-**Document status:** `TECHNICAL_PROPOSAL`
+**Document status:** PROPOSED
+
+**Governance state:** `TECHNICAL_PROPOSAL`
 
 **Readiness:** `DESIGN_REVIEW_REQUIRED`
 
@@ -35,7 +37,7 @@ Current implementation evidence is deliberately narrower than this design:
 - Package B has local PostgreSQL integrity, concurrency, migration-lifecycle, failure-atomicity, and schema-equivalence specs. These do not prove production roles or Package C behavior.
 - There are no Catalog Application lifecycle use cases or Presentation adapters.
 - The current Phase 1 `AuditEvent` is Branch-scoped and does not satisfy the Brand-scoped C0-R07 envelope.
-- There is no implemented trusted Identity/delegation producer, Package C AuthorizationContext, operational runtime-role topology, or operation-specific database boundary.
+- A bounded trusted session/context and deny-by-default authorization foundation is implemented. There is no operational ownership/role/Branch Assignment/delegation producer, Package C capability integration or AuthorizationContext adapter, operational runtime-role topology, or operation-specific database boundary.
 
 ## 2. Canonical traceability
 

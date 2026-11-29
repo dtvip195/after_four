@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.2 Table Management UI
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: prototype giao diện bàn trong POS. Không có table lifecycle, order linkage, reservation, payment, backend, API hoặc persistence.

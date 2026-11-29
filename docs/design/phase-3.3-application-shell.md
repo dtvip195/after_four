@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.3 Frontend Application Shell
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: application shell, routing, navigation, floor context và placeholder pages. Không có POS workflow, dữ liệu nghiệp vụ, backend, authentication hoặc API.

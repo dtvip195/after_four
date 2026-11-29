@@ -1,6 +1,8 @@
 # AFTER FOUR — Architecture and ADR index
 
-**Status:** Canonical architecture navigation
+**Document status:** CANONICAL
+
+**Governance state:** Canonical architecture navigation
 
 **Owner:** AFTER FOUR architecture maintainers
 

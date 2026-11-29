@@ -1,5 +1,7 @@
 # AFTER FOUR — CE-02 Evidence Intake Integrity & Authorization Package
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27  
 **Workstream:** Commercial Evidence & Unit Economics Foundation  
 **Phase:** CE-02  

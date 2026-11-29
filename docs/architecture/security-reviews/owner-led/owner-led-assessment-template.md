@@ -10,6 +10,8 @@ assessment_completion_date: null
 
 # AFTER FOUR Owner-Led Identity Assessment Record
 
+**Document status:** ACTIVE
+
 **Template status:** Reusable. Copy to a new file per scope; do not overwrite this template.  
 **Protocol:** [Owner-Led Identity Review Protocol](../../after_four_identity_owner_led_review_protocol.md)  
 **Mandatory limitation:** Owner is also backend developer; this assessment is not independent verification, professional certification, legal advice, or implementation authorization.

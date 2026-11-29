@@ -7,6 +7,8 @@ review_date: null
 
 # AF-SEC-009: Owner Recovery Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 2 — MFA, authentication defenses, and recovery  
 **Final status:** `BLOCKED` — unchanged from the canonical checklist  
 **Reviewer identity:** Not provided  

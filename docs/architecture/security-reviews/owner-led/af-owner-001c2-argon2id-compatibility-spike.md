@@ -9,6 +9,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001C.2: Argon2id Compatibility Spike
 
+**Document status:** ACTIVE
+
 **Assessment type:** Isolated Owner-led, non-independent compatibility experiment  
 **Date:** 2026-11-14  
 **Candidate:** `argon2` Ruby gem `2.3.3`  

@@ -7,6 +7,8 @@ review_date: null
 
 # AF-SEC-006: Login Defenses Review
 
+**Document status:** ACTIVE
+
 **Sequence:** 2 — MFA, authentication defenses, and recovery  
 **Final status:** `OPEN` — unchanged from the canonical checklist  
 **Reviewer identity:** Not provided  

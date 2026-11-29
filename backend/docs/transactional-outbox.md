@@ -1,5 +1,7 @@
 # Transactional outbox boundary
 
+**Document status:** ACTIVE
+
 Implementation Phase 1 creates `outbox_events` and writes `preparation.dispatch_requested` in the same transaction as eligible full settlement and the unique Preparation Dispatch. It also schedules the independent pending-payment expiration job through Solid Queue.
 
 The delivery boundary is:

@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.4 Order Management UI
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: local demo order tại `/pos`. Không có backend, persistence, payment, tax, discount, kitchen, inventory hoặc order lifecycle.

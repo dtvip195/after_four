@@ -1,5 +1,7 @@
 # AFTER FOUR — Wave 2 Owner-Managed Evidence Coordination Decision
 
+**Document status:** ACTIVE
+
 **Record status:** `OWNER_SELECTED — OPERATIONAL_COORDINATION_DIRECTION`
 
 **Owner selection:** `OWNER_MANAGED_WAVE_2_EVIDENCE_COORDINATION`

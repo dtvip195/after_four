@@ -1,8 +1,10 @@
 # AFTER FOUR — P2A Promotions Policy Discovery Annex
 
+**Document status:** PROPOSED
+
 **Workstream:** `P2A-Promotions`
 
-**Status:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
+**Governance state:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
 
 **Authority:** `NW-OR-01` — documentation and policy preparation only
 

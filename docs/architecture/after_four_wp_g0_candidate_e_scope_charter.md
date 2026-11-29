@@ -1,5 +1,7 @@
 # AFTER FOUR — WP-G0 Candidate E Scope Charter
 
+**Document status:** ACTIVE
+
 **Work package:** `WP-G0`
 
 **Charter status:** `OWNER_SELECTED_SCOPE — GATE_A_PREPARATION_ONLY`

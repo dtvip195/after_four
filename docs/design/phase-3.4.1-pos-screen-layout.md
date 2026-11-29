@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.1 POS Screen Layout
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: bố cục và hierarchy trực quan cho POS. Không có order lifecycle, table management, payment, inventory, backend, API hoặc persistence.

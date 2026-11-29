@@ -12,6 +12,8 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001G: Owner Deployment Direction Proposals
 
+**Document status:** ACTIVE
+
 **Assessment type:** Owner-led, non-independent decision preparation  
 **Prepared:** 2026-11-14  
 **Decision boundary:** Production deployment direction and planning inputs only  

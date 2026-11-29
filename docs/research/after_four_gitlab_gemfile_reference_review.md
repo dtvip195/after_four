@@ -1,5 +1,7 @@
 # AFTER FOUR — Curated GitLab Gemfile Reference Review
 
+**Document status:** ACTIVE
+
 **Document type:** External dependency reference review
 
 **Review status:** `OWNER_APPROVED — RESEARCH ACCEPTED; DEPENDENCY ADOPTION NOT AUTHORIZED`

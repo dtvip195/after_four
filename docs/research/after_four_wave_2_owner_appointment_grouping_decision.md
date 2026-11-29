@@ -1,5 +1,7 @@
 # AFTER FOUR — Wave 2 Owner Appointment Grouping Decision
 
+**Document status:** ACTIVE
+
 **Record status:** `OWNER_SELECTED — ORGANIZATIONAL_GROUPING_DIRECTION_ONLY`
 
 **Owner selection:** `OPTION_A — SIX_COORDINATOR_SCOPES`

@@ -1,6 +1,8 @@
 # AFTER FOUR — Wave 2 Remaining Evidence Closure Package
 
-**Status:** `EVIDENCE_CLOSURE_PACKAGE_PREPARED — NO_NEW_OWNER_DECISIONS`
+**Document status:** ACTIVE
+
+**Governance state:** `EVIDENCE_CLOSURE_PACKAGE_PREPARED — NO_NEW_OWNER_DECISIONS`
 
 **Authority:** `NW-OR-01` — documentation, research coordination, and evidence planning only
 

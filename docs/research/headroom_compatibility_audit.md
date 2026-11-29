@@ -1,5 +1,7 @@
 # Headroom Research & Compatibility Audit
 
+**Document status:** ACTIVE
+
 **Project:** AFTER FOUR  
 **Date checked:** 2026-11-13 (Asia/Tokyo)  
 **Upstream observed:** [Headroom v0.44.0](https://github.com/headroomlabs-ai/headroom/releases/tag/v0.44.0), released 2026-11-10  

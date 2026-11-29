@@ -1,6 +1,8 @@
 # AFTER FOUR Business Domain Model v1.0
 
-**Status:** Canonical business specification for ERD and Data Dictionary review  
+**Document status:** CANONICAL
+
+**Governance state:** Canonical business specification for ERD and Data Dictionary review
 **Date:** 2026-11-14  
 **Scope:** Business concepts, rules, lifecycles, ownership, and cross-domain invariants. This document is implementation-independent and creates no database or API contract.
 

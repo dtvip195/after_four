@@ -2,6 +2,8 @@
 
 # AFTER FOUR — Independent Core Operations Design Review
 
+**Document status:** ARCHIVED
+
 **Review date:** 2026-11-24 (Asia/Tokyo)
 
 **Repository baseline:** `main` / `origin/main` at `8761a1b1eb6b68514cfc8b9f42d4dfcc5325eb5d`

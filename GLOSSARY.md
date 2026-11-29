@@ -1,5 +1,7 @@
 # AFTER FOUR Glossary
 
+**Document status:** CANONICAL
+
 Stable business language for the AFTER FOUR cafe chain. Implementation and security mechanics belong in the linked architecture documents.
 
 ## Language

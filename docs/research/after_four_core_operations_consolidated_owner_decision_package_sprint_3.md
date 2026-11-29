@@ -1,10 +1,12 @@
 # AFTER FOUR — Core Operations Consolidated Owner Decision Package — Sprint 3
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-24
 
 **Verified baseline:** `main` at `0423cf3c2f38871f105a82fdce04bfbb7383713b`
 
-**Status:** `OWNER_DECISIONS_RECORDED — QUALIFIED_INPUT_DEPENDENCIES_REMAIN — NO_GATE_GRANTED`
+**Governance state:** `OWNER_DECISIONS_RECORDED — QUALIFIED_INPUT_DEPENDENCIES_REMAIN — NO_GATE_GRANTED`
 
 ## 1. How to use this ballot
 

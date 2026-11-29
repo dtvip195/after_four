@@ -13,6 +13,8 @@ legal_review: NOT_APPLICABLE_TO_TECHNICAL_SUBSCOPE
 
 # AF-OWNER-002: I1 Organization Scope Gate C Owner Decision
 
+**Document status:** ACTIVE
+
 **Decision:** `APPROVE`
 **Gate:** I1 Gate C — Control Acceptance
 **Decision date:** 2026-11-16

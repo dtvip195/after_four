@@ -1,5 +1,7 @@
 # AFTER FOUR — B-IMP-1 First Organization Audit Producer Exact Implementation Manifest
 
+**Document status:** PROPOSED
+
 > **Status:** `REVIEW_READY_MANIFEST_ONLY — NOT IMPLEMENTATION AUTHORIZATION — NOT REGISTERED — NOT ACTIVE`
 > **Manifest:** `B-IMP-1`, version `1.1`, prepared 2026-11-28
 > **Implementation baseline:** integrated `development` commit `815614660c27504b3f834b9572d4e79503228d8f`, subject to §14 repository reconciliation.

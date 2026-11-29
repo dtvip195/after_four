@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0004: UUID primary keys for business records
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

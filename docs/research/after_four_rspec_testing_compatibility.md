@@ -1,5 +1,7 @@
 # AFTER FOUR RSpec testing compatibility
 
+**Document status:** ACTIVE
+
 **Evidence date:** 2026-11-14  
 **Target runtime:** Ruby 3.4.12, Rails 8.1.4.1, PostgreSQL 18.7
 

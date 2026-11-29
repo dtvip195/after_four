@@ -1,6 +1,8 @@
 # AFTER FOUR Backend Testing Standards
 
-**Status:** Accepted backend development standard  
+**Document status:** CANONICAL
+
+**Governance state:** Accepted backend development standard
 **Date:** 2026-11-14  
 **Runtime:** Ruby 3.4.13, Rails 8.1.4.1, PostgreSQL 18.7, RSpec Rails 8.1.0
 

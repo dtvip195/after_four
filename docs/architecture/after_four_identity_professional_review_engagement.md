@@ -1,6 +1,8 @@
 # AFTER FOUR Identity Professional Review Engagement Package
 
-**Status:** Dormant contingency governance; under the Owner's 2026-11-25 public-source-only direction, no external professional contact, RFQ issuance, proposal/quotation request, consultant appointment or engagement is authorized or planned
+**Document status:** ACTIVE
+
+**Governance state:** Dormant contingency governance; under the Owner's 2026-11-25 public-source-only direction, no external professional contact, RFQ issuance, proposal/quotation request, consultant appointment or engagement is authorized or planned
 **Date:** 2026-11-14  
 **Scope:** Qualification, proposal evaluation, selection, disclosure, commissioning, evidence, governance, and acceptance framework for qualified professional reviews
 **Authority:** Documentation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  

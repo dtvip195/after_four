@@ -1,6 +1,8 @@
 # AFTER FOUR Identity Security & Privacy Review Package
 
-**Status:** Evidence package retained; ID-20 selects Owner-led technical/security review and legal review remains not performed  
+**Document status:** ACTIVE
+
+**Governance state:** Evidence package retained; ID-20 selects Owner-led technical/security review and legal review remains not performed
 **Date:** 2026-11-14  
 **Scope:** Evidence and acceptance plan for the ten outstanding Identity Security Review Checklist areas  
 **Authority:** Preparation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  
@@ -8,7 +10,7 @@
 
 ## 1. Executive summary
 
-The Owner has confirmed twenty-eight operating/governance policies. IDs 21–28 close password/PIN policy choices while intentionally leaving exact rate limits, delay/lock schedules, Argon2 dependency/profile, secret provider/custody, credential-event matrix, and executed evidence unresolved. No application Identity implementation or professional review evidence exists. [AF-OWNER-001](security-reviews/owner-led/af-owner-001-password-pin-security.md) is an in-progress Owner-led design/repository assessment for password and PIN security; it supplies findings and missing-evidence traceability, not implemented-control evidence or acceptance.
+The Owner has confirmed twenty-eight operating/governance policies. IDs 21–28 close password/PIN policy choices while intentionally leaving exact rate limits, delay/lock schedules, Argon2 dependency/profile, secret provider/custody, credential-event matrix, and executed acceptance evidence unresolved. A bounded Devise-backed User/session and trusted-authorization foundation now exists, but it is not Milestone 2B, production acceptance, or professional review evidence. [AF-OWNER-001](security-reviews/owner-led/af-owner-001-password-pin-security.md) is an in-progress Owner-led design/repository assessment for password and PIN security; its historical baseline and findings remain evidence of the inspected snapshot, not a claim that the later foundation closes them.
 
 This package turns each checklist row into a reviewable claim, test plan, and evidence manifest. It does not change any checklist status:
 
@@ -392,14 +394,14 @@ Security specs must be independently runnable, deterministic, and safe for CI. T
 1. The ordinary and sensitive Branch Manager capability matrix is not enumerated.
 2. IDs 21–28 fix password/PIN policy boundaries, but the hashing dependency/profile, exact password and PIN limits within approved bounds, online-control values, device/source mechanisms, pepper operations, credential-event matrix, and benchmarks remain unselected or unverified.
 3. MFA factors, step-up freshness, enrollment, replacement, recovery, and secret custody are not selected.
-4. Session/cookie/CSRF middleware, storage, token, renewal, inventory, notification, anomaly, and revocation designs are not implemented or reviewed.
+4. Bounded session storage, opaque cookie issuance, exact-origin enforcement, CSRF-protected logout, expiry, and individual-session revocation are implemented. Rotation/renewal policy, inventory/revoke-all, notification, anomaly detection, production-topology evidence, and qualified review remain incomplete.
 5. Rate-limit keys, numeric thresholds/windows, distributed state, and trusted client-source derivation are undecided.
 6. Hosting, domain/DNS, edge/CDN, proxy chain, CIDRs, private connectivity, health monitoring, and operational ownership are unselected.
 7. Audit event catalog, database privilege design, integrity verification, readers, exports, holds, disposition, and external evidence are incomplete.
 8. Owner-recovery proofs, custodians, provider/implementation, storage/rotation, delay/escalation, monitoring, runbooks, and drills are undefined.
 9. Authentication-lock release and Owner-unavailable/offboarding failure procedures are not approved or exercised.
 10. Qualified legal/privacy advice has not supplied retention, visibility, recovery-evidence, hold/export, anonymization, transfer, or data-subject handling requirements.
-11. No Identity implementation exists from which executed application evidence could be collected; this milestone does not authorize creating it.
+11. The bounded Identity foundation supplies repository-level implementation evidence only for its recorded slice. The broader checklist still lacks the executed application, production-parity, operational, independent-review, and legal/privacy evidence needed for acceptance; this package authorizes no extension.
 
 ## 10. Proposed review sequence
 

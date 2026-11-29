@@ -1,5 +1,7 @@
 # AFTER FOUR — Pre-Specification Evidence Discovery Owner Decision Package
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-28
 **Decision-package status:** `PROPOSED_NOT_APPROVED`
 **Execution status:** `NOT_AUTHORIZED`

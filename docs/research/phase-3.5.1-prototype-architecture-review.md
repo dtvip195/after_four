@@ -1,5 +1,7 @@
 # Phase 3.5.1 — Prototype Architecture Review
 
+**Document status:** ACTIVE
+
 ## 1. Purpose and scope
 
 This document reviews the AFTER FOUR frontend prototype after Phases 3.4.1–3.4.6. It is an evidence-based review, not an implementation plan and not approval of the prototype's demo business rules.

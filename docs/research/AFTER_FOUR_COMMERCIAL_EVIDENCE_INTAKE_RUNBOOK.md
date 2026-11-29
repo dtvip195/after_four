@@ -1,5 +1,7 @@
 # AFTER FOUR — Commercial Evidence Intake Runbook
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27  
 **Authority:** Internal documentation and validation only  
 **Execution status:** `NO_EVIDENCE_COLLECTION_OR_CANONICAL_WRITE_AUTHORIZED`

@@ -1,6 +1,8 @@
 # AFTER FOUR Identity Security & Privacy Review Results
 
-**Status:** Professional review records preserved as unexecuted history; AF-OWNER-001 is in progress  
+**Document status:** ACTIVE
+
+**Governance state:** Professional review records preserved as unexecuted history; AF-OWNER-001 is in progress
 **Date:** 2026-11-14  
 **Scope:** Milestone 2A.5 security and legal/privacy review record  
 **Authority:** This document does not authorize implementation. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  

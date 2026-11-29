@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Milestone 2A Gate A Owner Decision
 
+**Document status:** ACTIVE
+
 **Decision ID:** `POS-2A-GATE-A-OWNER-DECISION-001`
 
 **Decision date:** 2026-11-27

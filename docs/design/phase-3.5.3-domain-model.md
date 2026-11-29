@@ -1,5 +1,7 @@
 # Phase 3.5.3 — Logical Domain Model
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION.** Order submission must not create preparation work before verified full settlement. Use the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [DDD Foundation](../architecture/after_four_ddd_foundation.md), [Business Domain Model](../architecture/after_four_business_domain_model.md), [ERD](../architecture/after_four_erd.md), and [Payment Model](../architecture/after_four_payment_model.md). The bounded-module names and pending decisions below are historical proposals, not current authority; original text is preserved.
 
 ## 1. Design stance
