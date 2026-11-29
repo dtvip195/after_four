@@ -1,0 +1,49 @@
+# AFTER FOUR — Architecture and ADR index
+
+**Status:** Canonical architecture navigation
+
+**Owner:** AFTER FOUR architecture maintainers
+
+**Last reconciled:** 2026-11-30
+
+**Scope:** Accepted architecture routing; does not authorize unrelated migration or feature work
+
+## Architectural baseline
+
+The system is a Rails API modular monolith with PostgreSQL and a React/TypeScript/Vite frontend. Backend Bounded Contexts live below `backend/app/contexts/` while retaining top-level Ruby namespaces. [ADR-0011](adr/0011-project-wide-layered-ddd.md) controls Layered DDD responsibility and dependency direction for new or modified source within an authorized task.
+
+| Concern | Canonical source |
+|---|---|
+| Owner-confirmed architecture decisions | [Owner Decision Baseline](after_four_owner_decision_baseline.md) |
+| Domain ownership and terminology | [Business Domain Model](after_four_business_domain_model.md) |
+| Layer responsibilities and application guidance | [DDD Foundation](after_four_ddd_foundation.md) |
+| API contracts and errors | [API Contract](after_four_api_contract.md), [API Error Catalog](after_four_api_error_catalog.md) |
+| Data definitions and integrity | [Data Dictionary](after_four_data_dictionary.md), [Data Integrity Rules](after_four_data_integrity_rules.md), [ERD](after_four_erd.md) |
+| Security boundaries | [Security Threat Model](after_four_security_threat_model.md) plus context-specific accepted reviews |
+
+## ADR register
+
+| ADR | Decision |
+|---|---|
+| [0001](adr/0001-rails-modular-monolith.md) | Rails modular monolith |
+| [0002](adr/0002-ruby-rails-version-baseline.md) | Ruby and Rails version baseline |
+| [0003](adr/0003-postgresql-version-baseline.md) | PostgreSQL version baseline |
+| [0004](adr/0004-uuid-primary-keys.md) | UUID primary keys |
+| [0005](adr/0005-backend-repository-structure.md) | Backend repository structure |
+| [0006](adr/0006-authentication-session-topology.md) | Authentication and session topology |
+| [0007](adr/0007-background-jobs-and-outbox.md) | Background jobs and outbox |
+| [0008](adr/0008-deployment-environments.md) | Deployment environments |
+| [0009](adr/0009-api-conventions-versioning.md) | API conventions and versioning |
+| [0010](adr/0010-database-migrations-and-schema.md) | Database migrations and schema |
+| [0011](adr/0011-project-wide-layered-ddd.md) | Project-wide Layered DDD |
+| [0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md) | Ordering, Payment and Preparation boundaries |
+
+The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
+
+## Source-change checklist
+
+1. Confirm task authorization and the owning Bounded Context.
+2. Apply only responsibilities that exist: Domain rules, Application orchestration, Infrastructure mechanisms and Presentation adaptation.
+3. Preserve inward dependency direction and explicit cross-context contracts.
+4. Add abstractions only for demonstrated seams.
+5. Report encountered legacy violations without expanding scope into wholesale migration.
