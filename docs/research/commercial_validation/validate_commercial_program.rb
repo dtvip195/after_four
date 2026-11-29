@@ -15,6 +15,32 @@ BUY_CSV = ROOT.join("docs/architecture/after_four_commercial_v1_buy_finished_pro
 COSTING_CSV = ROOT.join("docs/architecture/after_four_commercial_v1_costing_input.csv")
 CE03 = ROOT.join("docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md")
 
+ORIGINAL_CE03_BALLOT_IDS = %w[
+  CE03-R04-01 CE03-R04-01Q CE03-R04-01P CE03-R04-01R CE03-R04-02
+  CE03-R04-03 CE03-R04-04 CE03-R04-05 CE03-R04-05R
+  CE03-R05-01 CE03-R05-01Q CE03-R05-01P CE03-R05-01R CE03-R05-02
+  CE03-R05-03 CE03-R05-04 CE03-R05-05 CE03-R05-05R
+  CE03-BUY-CRO-01 CE03-BUY-CHE-01 CE03-BUY-BRO-01 CE03-BUY-MUF-01
+  CE03-BUY-CRO-02 CE03-BUY-CHE-02 CE03-BUY-BRO-02 CE03-BUY-MUF-02
+  CE03-BUY-CRO-03 CE03-BUY-CHE-03 CE03-BUY-BRO-03 CE03-BUY-MUF-03
+  CE03-BUY-CRO-04 CE03-BUY-CHE-04 CE03-BUY-BRO-04 CE03-BUY-MUF-04
+  CE03-BUY-CRO-05 CE03-BUY-CHE-05 CE03-BUY-BRO-05 CE03-BUY-MUF-05
+  CE03-BUY-CRO-01R CE03-BUY-CHE-01R CE03-BUY-BRO-01R CE03-BUY-MUF-01R
+  CE03-BUY-CRO-03R CE03-BUY-CHE-03R CE03-BUY-BRO-03R CE03-BUY-MUF-03R
+  CE03-BUY-CRO-04R CE03-BUY-CHE-04R CE03-BUY-BRO-04R CE03-BUY-MUF-04R
+  CE03-BUY-CRO-05R CE03-BUY-CHE-05R CE03-BUY-BRO-05R CE03-BUY-MUF-05R
+  CE03-PKG-01 CE03-PKG-02 CE03-PKG-03
+  CE03-QPI-01 CE03-QPI-02 CE03-QPI-03 CE03-QPI-04 CE03-QPI-05
+  CE03-QPI-06 CE03-QPI-07 CE03-QPI-08 CE03-QPI-09
+  CE03-IR-E03 CE03-IR-E04 CE03-SYNC-01
+].freeze
+
+DISCOVERY_BALLOT_IDS = %w[
+  CE03-BUY-CRO-00D
+  CE03-BUY-CHE-00D
+  CE03-BUY-BRO-00D
+].freeze
+
 class ValidationFailure < StandardError; end
 
 def assert(condition, message)
@@ -23,6 +49,13 @@ end
 
 def rows(path)
   CSV.read(path, headers: true)
+end
+
+def expand_control_id(pattern)
+  match = pattern.match(/\A(.*)\{([^}]+)\}(.*)\z/)
+  return [pattern] unless match
+
+  match[2].split(",").map { |value| "#{match[1]}#{value}#{match[3]}" }
 end
 
 def decimal(value, name)
@@ -80,17 +113,66 @@ assert(buy.all? { |row| row["verification_status"] == "MISSING_INPUT" },
 ce03 = CE03.read
 section3 = ce03[/## 3\..*?(?=\n## 4\.)/m]
 section4 = ce03[/## 4\..*?(?=\n## 5\.)/m]
-ballot_ids = section3.scan(/^\| `(CE03-[^`]+)` \|/).flatten
-products = %w[CRO CHE BRO MUF]
-buy_control_ids = products.flat_map do |product|
-  %w[01 02 03 04 05 01R 03R 04R 05R].map { |suffix| "CE03-BUY-#{product}-#{suffix}" }
-end
-control_ids = (section4.scan(/^\| `(CE03-[^`]+)` \|/).flatten + buy_control_ids).uniq
+section32 = ce03[/### 3\.2 .*?(?=\n### 3\.3)/m]
+section42 = ce03[/### 4\.2 .*?(?=\n### 4\.3)/m]
+section5 = ce03[/## 5\..*?(?=\n## 6\.)/m]
 
-assert(ballot_ids.length == 69 && ballot_ids.uniq.length == 69, "CE-03 must contain 69 unique stable ballot IDs")
-assert(control_ids.sort == ballot_ids.sort, "Every §3 ballot must have exactly one expanded §4 control")
-assert(section3.lines.grep(/^\| `CE03-/).all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
+assert(section3 && section4 && section32 && section42 && section5,
+       "CE-03 required sections 3, 3.2, 4, 4.2, and 5 must exist")
+
+ballot_ids = section3.scan(/^\| `(CE03-[^`]+)` \|/).flatten
+ballot_lines = section3.lines.grep(/^\| `CE03-/)
+products = %w[CRO CHE BRO MUF]
+control_patterns = section4.scan(/^\| `(CE03-[^`]+)`/).flatten
+control_ids = control_patterns.flat_map { |pattern| expand_control_id(pattern) }
+
+assert(ORIGINAL_CE03_BALLOT_IDS.length == 69 && ORIGINAL_CE03_BALLOT_IDS.uniq.length == 69,
+       "Validator original CE-03 baseline must contain 69 unique IDs")
+assert(DISCOVERY_BALLOT_IDS.length == 3 && DISCOVERY_BALLOT_IDS.uniq.length == 3,
+       "Validator discovery baseline must contain exactly three unique IDs")
+assert(ballot_ids.length == 72 && ballot_ids.uniq.length == 72,
+       "CE-03 §3 must contain exactly 72 unique stable ballot IDs")
+assert((ORIGINAL_CE03_BALLOT_IDS - ballot_ids).empty?, "CE-03 is missing an original stable ballot ID")
+assert((ballot_ids - ORIGINAL_CE03_BALLOT_IDS).sort == DISCOVERY_BALLOT_IDS.sort,
+       "CE-03 additions must be exactly the three approved discovery IDs")
+assert(control_patterns.length == control_patterns.uniq.length, "CE-03 §4 contains a duplicate source control row")
+assert(control_ids.length == 72 && control_ids.uniq.length == 72,
+       "CE-03 §4 must expand to exactly 72 unique controls")
+assert(control_ids.sort == ballot_ids.sort, "CE-03 §3 and §4 controls must have exact parity")
+DISCOVERY_BALLOT_IDS.each do |id|
+  assert(ballot_ids.count(id) == 1, "#{id} must have exactly one §3 entry")
+  assert(control_ids.count(id) == 1, "#{id} must have exactly one §4 counterpart")
+end
+assert(ballot_lines.length == 72, "CE-03 §3 must contain exactly 72 ballot rows")
+assert(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
        "Every ballot must remain unauthorized and pending")
+
+discovery_control_rows = section42.lines.grep(/^\| `CE03-BUY-\{CRO,CHE,BRO\}-00D`/)
+assert(discovery_control_rows.length == 1, "CE-03 §4.2 must contain exactly one three-Product discovery pattern row")
+discovery_control = discovery_control_rows.first
+assert(!control_ids.include?("CE03-BUY-MUF-00D"), "CE-03 must not contain a MUF discovery control")
+assert(section32.include?("The four products remain independent") &&
+       section32.include?("No Product ballot grants authority for another Product"),
+       "CE-03 §3.2 must preserve Product independence")
+assert(discovery_control.include?("exactly one individually named same-Product supplier") &&
+       discovery_control.include?("one identifiable named representative"),
+       "Each discovery control must require one named supplier and one named representative")
+assert(%w[pool substitute affiliate intermediary additional].all? { |term| discovery_control.include?(term) },
+       "Discovery controls must prohibit pools, substitution, affiliates, intermediaries, and additional suppliers")
+assert(discovery_control.include?("maximum one initial request and one clarification") &&
+       discovery_control.include?("stricter Owner cap"),
+       "Discovery contact must be capped at one initial request and one clarification, or a stricter limit")
+assert(discovery_control.include?("PRELIMINARY_DISCOVERY_MATERIAL — NOT_CE02_ACCEPTED — NOT_CANONICAL"),
+       "Preliminary discovery material must remain quarantined from CE-02 acceptance and canonical data")
+assert(discovery_control.include?("Packet may later be submitted only under separate CE-02 authority"),
+       "Preliminary discovery material must use the normal separate CE-02 submission process")
+assert(discovery_control.include?("`-00D` is optional and never a prerequisite for `-01`"),
+       "Discovery controls must remain optional and must not gate -01")
+assert(section5.include?("`ADMISSIBILITY_REVIEW_OPINION` and `TECHNICAL_QUALIFIED_CONCLUSION` are separately authorized and non-interchangeable"),
+       "CE-03 §5 must keep the two qualified-opinion types distinct")
+assert(section5.include?("REJECTED or QUARANTINED") &&
+       section5.include?("no evidentiary edge to a TECHNICAL_QUALIFIED_CONCLUSION or CE03-BUY-P-01"),
+       "Rejected or quarantined discovery material must not support a technical conclusion or -01")
 assert(ce03.include?("never -03R"), "BUY purchase must not depend on quotation recording")
 assert(ce03.include?("never -04R"), "BUY receiving must not depend on transaction recording")
 assert(ce03.include?("CE03-PKG-01 source evidence -> separate CE-02 acquisition-evidence acceptance"),
@@ -120,6 +202,11 @@ products.each do |product|
                 ["#{prefix}-05", "#{prefix}-05R"]])
 end
 edges.concat([["CE03-PKG-01", "CE03-PKG-02"], ["CE03-PKG-02", "CE03-PKG-03"]])
+
+DISCOVERY_BALLOT_IDS.each do |id|
+  assert(edges.none? { |from, to| from == id || to == id },
+         "#{id} must not become a ballot dependency or prerequisite for -01")
+end
 
 adjacency = Hash.new { |hash, key| hash[key] = [] }
 edges.each do |from, to|

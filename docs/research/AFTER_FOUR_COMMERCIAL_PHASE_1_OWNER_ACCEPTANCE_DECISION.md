@@ -66,3 +66,51 @@ Decision recorded from the Owner's explicit instruction:
 > The Owner accepts the Commercial Foundation & Validation Program Phase 1 documentation and governance package as internally complete.
 
 No signature name, timezone, condition, or authority beyond the supplied decision is inferred.
+
+## 6. Subsequent CE-03 Owner decision record
+
+This section records later CE-03 ballot outcomes without changing the historical Phase 1 acceptance in §§1–5. The accepted CE-03 hash in §2 remains the exact version reviewed under `COMM-P1-ACCEPT-01`; it is not rewritten as acceptance of a later version.
+
+| Field | Recorded value |
+|---|---|
+| Ballot ID | `CE03-BUY-MUF-01` |
+| Ballot title | Muffin finished specification |
+| Decision date | 2026-11-28 |
+| Decision | `DEFER` |
+| Reason | Complete product specification is not available. Applicable qualified constraints have not been established. |
+| Scope | This outcome applies only to `CE03-BUY-MUF-01`. The ballot remains `NOT_AUTHORIZED`; any future affirmative authorization requires a new explicit Owner decision after its prerequisites are complete. |
+| Explicit non-authorizations | No CE-02 lane activation or evidence collection; supplier contact, RFQ, purchase or payment; physical trial or professional engagement; canonical CSV or Workbook write; Recipe/BOM approval, costing or margin calculation; or authority for any other CE-03 ballot. |
+| CE-03 SHA-256 after decision cross-reference | `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6` |
+| Provenance | Explicit Owner confirmation in the conversation on 2026-11-28. |
+
+### 6.1 CE-03 version reconciliation
+
+| Version role | SHA-256 | Meaning |
+|---|---|---|
+| Historical Phase 1 acceptance reference | `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8` | Preserved exactly as the CE-03 version reviewed for `COMM-P1-ACCEPT-01`. No later hash is represented as accepted by that decision. |
+| Pre-decision current version | `102df71eeb531ecc518baa2a05599019d251deaca7bce08121ac22d6dbceed3e` | Superseded the accepted reference through narrow R04/R05 CE-02 acceptance and BUY quotation-dependency clarifications only; no ballot was added, removed, renamed, bundled, approved or activated. |
+| Current version after this record cross-reference | `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6` | Adds only the MUF ballot's cross-reference to this non-authorizing decision record and the general status clarification. All 69 ballots remain `NOT_AUTHORIZED` and pending any future affirmative Owner authorization. |
+
+## 7. BUY Owner Decision Package 01 — commercial preferences
+
+This section records the Owner's explicit 2026-11-28 approval of the three proposed BUY Product directions without amendment. The approval establishes Product-scoped commercial preferences only. It is not an authorization of `CE03-BUY-CRO-01`, `CE03-BUY-CHE-01`, `CE03-BUY-BRO-01`, any CE-02 lane, supplier contact, canonical recording or a downstream activity.
+
+| Product / related ballot | Approved Owner commercial preferences | Technical fields still unresolved |
+|---|---|---|
+| Bánh croissant (`CRO`) / `CE03-BUY-CRO-01` | Traditional plain butter croissant; no filling; one whole item per sale; fully baked finished product; ready to serve; preferred qualities are flaky layers, crisp exterior and soft airy interior. | Exact attributable formulation and ingredients/allergens; dimensions and weight; supplier/SKU; packaging; storage/transport; shelf life and remaining shelf life; handling limits; technical receipt and rejection criteria; traceability, labeling and applicable food-safety documentation. |
+| Cheesecake (`CHE`) / `CE03-BUY-CHE-01` | Traditional New York-style cheesecake; one slice per sale; finished product supplied pre-portioned and ready to serve; preferred qualities are smooth texture, moderately firm structure, clear cheese flavor and not excessively sweet. | Exact attributable formulation and ingredients/allergens; slice dimensions and weight; supplier/SKU; packaging; storage/transport; shelf life and remaining shelf life; handling limits; technical receipt and rejection criteria; traceability, labeling and applicable food-safety documentation. |
+| Brownie chocolate (`BRO`) / `CE03-BUY-BRO-01` | Traditional chocolate brownie without added nuts; one piece per sale; finished product supplied pre-portioned and ready to serve; preferred qualities are moist, moderately dense texture and clear chocolate flavor. | Exact attributable formulation and ingredients/allergens, including evidence supporting any allergen statement; piece dimensions and weight; supplier/SKU; packaging; storage/transport; shelf life and remaining shelf life; handling limits; technical receipt and rejection criteria; traceability, labeling and applicable food-safety documentation. |
+
+### 7.1 Decision effect and provenance
+
+| Field | Recorded value |
+|---|---|
+| Decision date | 2026-11-28 |
+| Package outcome | Owner approved all three proposed commercial directions without amendments. |
+| Classification | `OWNER_PREFERENCE_APPROVED` for the exact preferences stated in §7 only. |
+| Provenance | Explicit Owner confirmation in the conversation on 2026-11-28, supplied as the controlling input for BUY Specification Evidence Preparation. |
+| Ballot effect | `CE03-BUY-CRO-01`, `CE03-BUY-CHE-01` and `CE03-BUY-BRO-01` remain `NOT_AUTHORIZED` / `PENDING_OWNER_DECISION`; the approved preferences do not constitute complete technical specifications or ballot authorization. |
+| Evidence effect | No supplier, qualified or physical evidence is created, accepted or admitted. Any future evidence must follow its separately authorized activity and the CE-02 acceptance protocol. |
+| Recording effect | No canonical write is authorized. Any future specification recording requires the applicable Product-scoped `-01R` ballot, an exact file/row/field manifest and its separate Owner authorization. |
+| Other exclusions | No supplier contact/RFQ, quotation decision, purchase/payment, receipt/inspection, professional engagement, Recipe/BOM approval, costing calculation, margin approval, publication or other Product authority. |
+| MUF | `CE03-BUY-MUF-01` remains `DEFER`; no Muffin preference or decision is reopened or modified. |

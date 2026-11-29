@@ -89,7 +89,7 @@ The register separates:
 - professional engagement from independent review; and
 - `CP3-E03`, `CP3-E04`, and one-trigger/one-baseline synchronization authority.
 
-Current post-remediation CE-03 SHA-256: `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`.
+Current post-reconciliation CE-03 SHA-256: `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6`. The Phase 1 Owner acceptance remains historically anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later substantive changes were narrow dependency clarifications only, followed by an administrative cross-reference to a non-authorizing ballot outcome.
 
 The Phase 1 remediation resolved the remaining `CE03-PKG-01` ambiguity: PKG-01 now captures and retains original acquisition evidence independently under CE-02, authorizes no Workbook or CSV write, and defers any canonical recording to a separate exact-manifest Owner-authorized ballot. It is not a recording prerequisite for PKG-02.
 
@@ -181,7 +181,7 @@ The following material requires classification rather than deletion:
 | Governing 32-gap report | `42f87d72bc643ff3d664e8c5fd6364a748b60c10714f0b5e80a3acd8d6dbc0f7` |
 | Signature Practical Test Protocol | `52849ed07bd4d5c4ba72162919ac2fde8cc829258a09b0adb5a36f7edf9806aa` |
 | CE-02 | `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c41e8127fe` |
-| CE-03 | `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8` |
+| CE-03 (current; historical acceptance hash remains recorded separately) | `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6` |
 | Comprehensive evidence register | `8c1306cb976e72b9fcd4de9bfc17f0b79a5c42ffffd01f2c0818a580cd5c29de` |
 
 ## 11. Research verdict

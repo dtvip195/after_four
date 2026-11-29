@@ -6,7 +6,9 @@
 
 **Final verdict:** `READY_FOR_NARROW_READ_ONLY_ADVERSARIAL_RE_REVIEW`
 
-**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
+
+> **Owner accepted-risk governance amendment — 2026-11-27 (`AUD-DEC-15`).** External independent review is optional rather than a universal Audit-development gate. The Owner knowingly accepts the additional risk. Internal project/assistant review, separately authorized PostgreSQL/Rails executable evidence, and provider-specific restore/privilege evidence remain mandatory. This waiver closes no finding, verifies no database behavior, and grants no implementation or Production Authorization.
 
 > **Decision closure — 2026-11-27.** The Owner confirmed local decisions `AUD-DEC-01` through `AUD-DEC-06`. Slice 1 is an empty-catalog, no-producer foundation; uses a narrow exact-signature `SECURITY DEFINER` append function; identifies one attempt by **Organization + Producer + Stable Attempt Key**; forbids Branch; enables only the human actor shape; and adopts separated database duties. These local IDs are not ODB allocations. The complete append-function and role-custody specifications are in [Organization-Level Audit Security Design Closure](organization_level_audit_security_design_closure.md). They supersede the abbreviated function body and proposal labels in this earlier design without authorizing implementation.
 
@@ -22,7 +24,7 @@
 
 > **ISR-AUD-013 remediation round 2 — 2026-11-27.** Projection and hashing now defer to the exact language-neutral `after-four.audit-registration-projection` version-1 binary contract in the [logical contract §10.1.1–10.1.5](organization_level_audit_logical_contract_design.md#1011-authoritative-registration-projection-identity). PostgreSQL values are validated and mapped to typed logical fields; PostgreSQL array text, JSON or ad hoc release serialization is never canonical. This remains documentation-only and pending focused independent review.
 
-> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. This design now makes Empty-Slice runtime isolation, owner/function EXECUTE distinction, RLS/function/trigger-catalog assertions, exact concurrency-safe rollback/owner assumption, the `Platform::AuditEvidence` module boundary and PostgreSQL-compatible text-domain requirements explicit. Internal review is not the required external independent security review.
+> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. This design now makes Empty-Slice runtime isolation, owner/function EXECUTE distinction, RLS/function/trigger-catalog assertions, exact concurrency-safe rollback/owner assumption, the `Platform::AuditEvidence` module boundary and PostgreSQL-compatible text-domain requirements explicit. Internal review remains mandatory; it is not external independent review, which is optional under `AUD-DEC-15`.
 
 > **P0 internal-review remediation — 2026-11-27.** `ISR-AUD-031`–`039` are remediated in design by removing the replay `FOR SHARE`; applying explicit deterministic C collation to all collatable identity/policy storage, indexes and comparisons; correcting global default-function privileges; enumerating all PostgreSQL 18 table privileges; constraining the migrator; defining the module-local shared-pool Active Record base and static/runtime enforcement split; requiring structured SQLSTATE/transaction unwind; and making UTF-8 an install/load/restore invariant. These changes are documentation-only, remain pending review and executable evidence, and create no implementation authority.
 
@@ -684,6 +686,6 @@ No DDL, migration, database, build, service, application test, or security test 
 
 ## Final verdict
 
-`EXTERNAL_INDEPENDENT_REVIEW_REQUIRED`
+`INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`
 
-The Owner selected an empty catalog and no producer, so a catalog entry, failure class and system provenance are not prerequisites to reviewing the empty infrastructure slice. The reconciled package is ready only for genuinely external independent review of all findings. Implementation remains unauthorized pending that disposition and separate written Owner authorization. Disposable implementation evidence can exist only after authorization; production provisioning evidence remains a later deployment prerequisite.
+The Owner selected an empty catalog and no producer, so a catalog entry, failure class and system provenance are not prerequisites to reviewing the empty infrastructure slice. The reconciled package requires complete internal security/architecture review of all findings; external independent review is optional under `AUD-DEC-15`. Implementation remains unauthorized pending the internal disposition and separate written Owner authorization. Disposable implementation evidence can exist only after authorization; production provisioning evidence remains a later deployment prerequisite.

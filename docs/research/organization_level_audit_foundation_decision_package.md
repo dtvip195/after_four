@@ -2,11 +2,13 @@
 
 **Prepared:** 2026-11-26
 
-**Status:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**Status:** `INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_NOT_YET_PERFORMED_OPTIONAL`
 
-**Final verdict:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**Final verdict:** `INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`
 
 > **Owner decision record — 2026-11-27.** The Owner confirmed `AUD-DEC-01` through `AUD-DEC-06` exactly as recommended in this package. These are local review references, not ODB allocations. The decisions approve the bounded design direction only: empty initial catalog/no producer; narrow exact-signature `SECURITY DEFINER`; Organization + Producer + Stable Attempt Key identity; Branch forbidden; human actor shape only; and separated database duties. Security review, an exact role provisioning/custody verification plan, implementation authorization, post-authorization disposable evidence and every production event remain outstanding. Environment-specific provisioning evidence is a later deployment prerequisite. The current review package is [Organization-Level Audit Security Design Closure](organization_level_audit_security_design_closure.md).
+
+> **Owner accepted-risk governance amendment — 2026-11-27 (`AUD-DEC-15`).** The Owner knowingly accepts the additional risk of continuing Audit development without external independent review. External review is optional and may be commissioned later; internal project/assistant security and architecture review plus applicable authorized executable evidence remain mandatory. This governance decision does not close a finding, validate provider/database/runtime behavior, approve any `AUD-EA-AUTH-*` ballot, or grant Empty Slice 1, deployment, or Production Authorization.
 
 > **Independent-review remediation — 2026-11-27.** The original option analysis and finding descriptions remain historical evidence. `ISR-AUD-001`–`003` are remediated in design only in the current security closure: Slice 1 has no Branch representation; outcome/catalog validation is NULL-safe and fail-closed; privilege installation is specified; and one staged prerequisite matrix separates the empty slice from later producers and governance. The findings are not closed until focused independent re-review.
 
@@ -20,7 +22,7 @@
 
 > **ISR-AUD-013 remediation round 2 — 2026-11-27.** The logical contract now supplies the exact version-1 binary registration projection and SHA-256 contract, with Audit Evidence as the existing logical authority and no independent Ruby/JSON/PostgreSQL-text serialization. Fixture bytes/digests remain pending independent review and later authorized generation; no decision or implementation authority changes.
 
-> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. The five-document package now closes those documentation findings, including exact decoder/date/result/NUL semantics, the `Platform::AuditEvidence` boundary, concurrency-safe rollback/owner assumption, no Empty-Slice runtime membership, complete function/trigger catalog assertions and consistent current status/provenance. This is internal review evidence only; an external independent reviewer must still disposition every `ISR-AUD-*` and `AUD-SEC-*` finding.
+> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. The five-document package now closes those documentation findings, including exact decoder/date/result/NUL semantics, the `Platform::AuditEvidence` boundary, concurrency-safe rollback/owner assumption, no Empty-Slice runtime membership, complete function/trigger catalog assertions and consistent current status/provenance. Internal disposition of every `ISR-AUD-*` and `AUD-SEC-*` finding remains mandatory; under `AUD-DEC-15`, external independent disposition is optional and has not occurred.
 
 > **P0 internal-review remediation — 2026-11-27.** Zero-cost adversarial review added `ISR-AUD-031`–`039`. The design now removes unnecessary replay locking; specifies exact C-collation/UTF-8 identity; separates global, per-schema and object function privileges; enumerates every PostgreSQL 18 table privilege; constrains the migrator; defines the shared-pool module-local Rails persistence base; distinguishes static architecture guards from runtime ACLs; and requires structured SQLSTATE plus full transaction unwind. Each finding remains `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED`, not verified or closed.
 
@@ -57,7 +59,7 @@ Production role custody is also unresolved. Current development and CI use the P
 | Initial actor support | Human actor shape only; system provenance schema/contract designed but disabled | `OWNER_CONFIRMED` (`AUD-DEC-05`, 2026-11-27) |
 | Append mechanism | Narrow `SECURITY DEFINER` function, exact-signature `EXECUTE`, no runtime table privileges | `OWNER_CONFIRMED` (`AUD-DEC-02`, 2026-11-27); independent security review required |
 | Idempotency scope | One key per Organization and producer logical attempt, independent of event type/version; changed type/version is conflict | `OWNER_CONFIRMED` (`AUD-DEC-03`, 2026-11-27); design reconciled in security closure |
-| Initial Branch handling | No Branch column, FK, target, validation path, catalog mode, fixture or indirect identity in Organization Slice 1 | `OWNER_CONFIRMED` (`AUD-DEC-04`, 2026-11-27); verified design remediation, external whole-package review still required |
+| Initial Branch handling | No Branch column, FK, target, validation path, catalog mode, fixture or indirect identity in Organization Slice 1 | `OWNER_CONFIRMED` (`AUD-DEC-04`, 2026-11-27); verified design remediation; internal whole-package review still required and external review optional under `AUD-DEC-15` |
 | Metadata profile | Flat JSON object, event-specific keys, no arrays/nesting initially, 2,048-byte candidate maximum | `PROPOSED_NOT_OWNER_APPROVED`, security/privacy review required |
 | Existing producer migration | Defer; review Orders, Payments, and Preparation independently after exact event approval | `PROPOSED_NOT_OWNER_APPROVED` |
 
@@ -363,7 +365,7 @@ No such privilege test was run in this task.
 | Embedded append versus committed Application success | Round 4 makes embedded return provisional and assigns committed-result construction only to the known-committed outermost owner | Re-review the logical boundary; later implementation must prove nested/outer and uncertain-commit behavior |
 | Duplicate catalog-array elements versus stable registration projection | Duplicate outcomes/keys are rejected; the reviewed manifest's order is preserved and projection/hash comparison is exact and positional | Independently review; after authorization test duplicates, case variants, reordered arrays and hash/drift behavior |
 | Idempotency type/version scope can permit semantic duplicate | Historical contradiction, superseded by `AUD-DEC-03` | Preserve Organization + Producer + Stable Attempt Key and cross-type/version conflict tests |
-| Original optional Branch column versus binding prohibition | Original proposal contradicted `AUD-DEC-04` | Verified design remediation removes the column, FK, catalog mode and every indirect Branch identity; external whole-package review still required |
+| Original optional Branch column versus binding prohibition | Original proposal contradicted `AUD-DEC-04` | Verified design remediation removes the column, FK, catalog mode and every indirect Branch identity; internal whole-package review still required and external review optional under `AUD-DEC-15` |
 | Function EXECUTE does not cryptographically bind caller scope | Residual trust-model gap | Security decision: accept trusted monolith model or design stronger assertion/process separation |
 | Existing transaction rollback supports recommended atomic class | Verified behavior, not approval | Owner approves per event before migration |
 | Metadata schemas match actual fields except raw hold reason | One privacy remediation needed | Approve reason-code/reference replacement before migration |
@@ -437,9 +439,10 @@ The IDs below are local review references, not canonical ODB allocations.
 | `AUD-DEC-01` | May Slice 1 create an empty catalog/store/package with no production producer? | Determines whether safe infrastructure can precede business-event policy | Yes | Add characterization event: creates unapproved business evidence; defer all: delays testable foundation | No | Review remains | Security review | `OWNER_CONFIRMED`, 2026-11-27 |
 | `AUD-DEC-02` | Which append mechanism is approved? | Determines privilege surface and replay access | Narrow `SECURITY DEFINER`, exact EXECUTE, no runtime table grants | Direct INSERT: weaker catalog/replay isolation; separate process: operational/transaction complexity | Yes | Review remains | Security review required | `OWNER_CONFIRMED`, 2026-11-27 |
 | `AUD-DEC-03` | What is one logical idempotency scope? | Prevents a changed semantic replay from becoming a second event | Unique by Organization + producer + stable attempt key; type/version changes conflict | Include type/version: semantic duplicate risk; global key: collision/coupling risk | Yes | Review remains | Technical/security review | `OWNER_CONFIRMED`, 2026-11-27 |
-| `AUD-DEC-04` | May Slice 1 contain any Branch reference? | A dormant/nullable reference still creates prohibited scope and coupling | No; no Branch column, FK, target, validation path, catalog mode, fixture or indirect identity | Any future Branch support requires a separate decision/design/review | Yes | Review remains | Security review | `OWNER_CONFIRMED`, 2026-11-27; verified design remediation, external whole-package review still required |
+| `AUD-DEC-04` | May Slice 1 contain any Branch reference? | A dormant/nullable reference still creates prohibited scope and coupling | No; no Branch column, FK, target, validation path, catalog mode, fixture or indirect identity | Any future Branch support requires a separate decision/design/review | Yes | Review remains | Security review | `OWNER_CONFIRMED`, 2026-11-27; verified design remediation; internal whole-package review remains required and external review is optional under `AUD-DEC-15` |
 | `AUD-DEC-05` | Which actor modes are enabled in first foundation? | System activation introduces producer custody and spoofing controls | Human shape only; no event enabled until catalog approval | Human+system: unresolved producer custody; system-only: no current need | No | Review remains | Security review | `OWNER_CONFIRMED`, 2026-11-27 |
 | `AUD-DEC-06` | Approve proposed production role separation/custody model? | Append-only claims depend on ownership and effective privileges | Separate non-login schema/table owner and function owner; NOLOGIN appender is the sole non-owner explicit EXECUTE grantee; runtime membership waits for first-producer authorization | Combined production owner/runtime: defeats protections | Yes | Review remains | Security/operations review and Owner assignment | `OWNER_CONFIRMED`, 2026-11-27 |
+| `AUD-DEC-15` | Is external independent review a universal prerequisite to continued Organization-level Audit development? | Trades additional independent assurance for delivery speed without weakening technical evidence or authorization gates | No. Owner accepts the additional risk; external review is optional, while internal review and applicable executable evidence remain mandatory | Requiring external review universally adds assurance but delays progress; treating the waiver as technical acceptance would create unacceptable false assurance | No | Internal review, evidence and separate authorization remain | Internal security/architecture review remains mandatory; optional external review may be commissioned later | `OWNER_CONFIRMED_ACCEPTED_RISK`, 2026-11-27; no implementation or Production Authorization |
 
 ### B. Must decide before first production event
 
@@ -483,17 +486,17 @@ Unresolved risks include arbitrary in-process caller access to the append functi
 
 ## 13. Recommended next action
 
-Conduct the final narrow read-only verification of `ISR-AUD-036/041`, specifically wrapper-owned participation with ambient rejection and the pre-entry native-error versus in-function `AUE02` boundary. Preserve the latest design-level verification of `ISR-AUD-039/040/042`; executable evidence for all five remains later. The subsequent external review still covers the full remediated Branch-free DDL/function, NULL-safe and ASCII identifier validation, helper replacement/full-revalidation lifecycle, provisional/committed result boundary, complete database/parameter privilege installation, Audit-owned failure-class registration, trust boundary and staged evidence matrix in the security closure. Do not choose the first production event until `AUD-DEC-07` through `AUD-DEC-11` and proportionate qualified review are complete.
+Conduct the final narrow internal read-only verification of `ISR-AUD-036/041`, specifically wrapper-owned participation with ambient rejection and the pre-entry native-error versus in-function `AUE02` boundary. Preserve the latest design-level verification of `ISR-AUD-039/040/042`; executable evidence for all five remains later. If optional external review is commissioned, it should cover the full remediated Branch-free DDL/function, NULL-safe and ASCII identifier validation, helper replacement/full-revalidation lifecycle, provisional/committed result boundary, complete database/parameter privilege installation, Audit-owned failure-class registration, trust boundary and staged evidence matrix in the security closure. Do not choose the first production event until `AUD-DEC-07` through `AUD-DEC-11` and proportionate qualified review are complete.
 
 The follow-up review must also dispose `ISR-AUD-013`: verify duplicate rejection for all three catalog arrays in Application and PostgreSQL; exact case-sensitive comparison; no silent normalization/deduplication/reordering; the complete version-1 header, 21-field type/presence/length framing and scalar/array encodings; SHA-256 input/digest rules; Audit-owned authority boundary; release drift detection; unchanged subset semantics; NULL/empty boundaries; and the pending language-neutral fixture schema. No fixture digest, executable test or implementation has been generated or authorized by this documentation correction.
 
 After focused re-review accepts the corrected empty-infrastructure design, the Owner may separately consider a narrowly scoped Slice 1 implementation authorization. `AUD-DEC-07` through `AUD-DEC-11` are not prerequisites to that empty-slice authorization; they remain mandatory before a first human producer. Do not automatically start implementation, add a catalog row, or migrate an existing producer.
 
-## 14. External independent review handoff package
+## 14. Optional external independent review handoff package
 
 ### 14.1 Review mandate
 
-The external reviewer must inspect the actual five documents in §14.2 and adversarially assess:
+If the Owner later commissions optional external review, the external reviewer must inspect the actual five documents in §14.2 and adversarially assess:
 
 - the Organization-level Audit architecture and Domain/Application/Infrastructure dependency direction;
 - the canonical registration projection, strict decoder, hashing and comparison contract;
@@ -521,7 +524,7 @@ Review baseline: branch `development`, repository HEAD `b49a8827be53797b30ea1d7c
 
 The reviewer must verify all five hashes supplied at handoff and inspect the actual documents, not merely an executive summary, copied finding list or Codex conclusion. Any post-handoff edit creates a new snapshot and must be disclosed.
 
-### 14.3 Required qualifications and reviewer independence
+### 14.3 Qualifications and reviewer independence for optional external review
 
 At least one reviewer must be independent of the original design and implementation team and demonstrate relevant experience in PostgreSQL privilege/security design, `SECURITY DEFINER` hardening, safe database migrations/rollback, application architecture/domain boundaries, transaction semantics, audit-evidence integrity and adversarial review. Separate PostgreSQL-security and application-architecture specialists are recommended when one reviewer cannot credibly cover both.
 
@@ -537,7 +540,7 @@ The signed or otherwise attributable report must disclose:
 
 Internal Codex agents, the authoring agent and a reviewer who only reads this summary do not satisfy this external-independence requirement.
 
-### 14.4 Mandatory reviewer output and dispositions
+### 14.4 Required output if optional external review is commissioned
 
 The report is incomplete unless it contains exactly one explicit disposition for every `ISR-AUD-001`–`042`, every `AUD-SEC-01`–`14`, and every later new finding. Permitted dispositions are:
 
@@ -572,11 +575,11 @@ External findings remain open while Codex or the design team edits documentation
 
 An ambiguous external statement requires reviewer clarification. It must not be interpreted as acceptance.
 
-### 14.7 Authorization staging reviewed by the external reviewer
+### 14.7 Authorization staging for optional external review
 
 | Stage | Scope | Review/decision boundary |
 |---|---|---|
-| A — Empty Slice 1 | Exact `Platform::AuditEvidence` module, empty catalog/store, dormant function/triggers/roles/tests, no runtime appender membership or production caller | Subject of this external review; Owner authorization remains separate |
+| A — Empty Slice 1 | Exact `Platform::AuditEvidence` module, empty catalog/store, dormant function/triggers/roles/tests, no runtime appender membership or production caller | Subject of optional external review if commissioned; mandatory internal review and Owner authorization remain separate |
 | B — First registration | Golden bytes/digests, two independent reproductions, executable parity, catalog-row authorization | Separate future review and authorization |
 | C — First human producer | `AUD-DEC-07`–`11`, event/producer/actor/failure/privacy/operations | Separate future review and authorization |
 | D — Later capabilities | System producers, reader/export, retention/hold/correction/redaction, Branch migration, deployment/Gate/FOA/Production Authorization | Deferred and excluded |
@@ -585,16 +588,16 @@ An ambiguous external statement requires reviewer clarification. It must not be 
 
 Stop the authorization path if the reviewer did not inspect the exact snapshot, lacks the required independence declaration, omits a finding, uses an ambiguous disposition, discovers a material unresolved defect, relies on unexecuted evidence as proof, expands Stage A, or cannot separate post-authorization executable evidence from pre-authorization design review.
 
-## 15. Current external-review state
+## 15. Current external-review state and Owner risk acceptance
 
-`EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+`EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
 
-No external reviewer identity, engagement acceptance, independence declaration, verified-snapshot report or per-finding external disposition has been supplied. This package authorizes no contact, hiring, payment or disclosure. The Owner must select and authorize an appropriate reviewer and provide the exact five-file snapshot plus its complete hash manifest.
+No external reviewer identity, engagement acceptance, independence declaration, verified-snapshot report or per-finding external disposition has been supplied. This package authorizes no contact, hiring, payment or disclosure. Under `AUD-DEC-15`, commissioning such a reviewer is optional. If the Owner later does so, the reviewer must receive the exact five-file snapshot plus its complete hash manifest and satisfy §14; optional review cannot be represented as completed until that evidence exists.
 
-**Separate recommendation — not a decision (`AUD-GOV-ZC-01`).** Because Empty Slice 1 is dormant—empty catalog, no producer, no runtime appender membership, no reader/export and no production data—the Owner could reasonably consider a future, explicit internal-only assurance exception limited to evaluating that dormant infrastructure. Such an exception would need its own written scope, qualified independent internal reviewers, conflict disclosure, complete `ISR-AUD-001`–`042`/`AUD-SEC-01`–`14` dispositions, and a hard stop before any catalog row, producer, runtime grant or deployment. It would not equal external assurance or authorize implementation/production. `AUD-GOV-ZC-01` remains unresolved; this package does not select the exception.
+**Superseded recommendation record (`AUD-GOV-ZC-01`).** The earlier recommendation to consider an internal-only assurance exception is resolved by the narrower governance decision `AUD-DEC-15`: external review is optional, while qualified internal review, complete `ISR-AUD-001`–`042`/`AUD-SEC-01`–`14` disposition, applicable executable evidence and every authorization boundary remain mandatory. This does not equal external assurance or authorize implementation/production.
 
 ## Final verdict
 
-`EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+`INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED`
 
-The Owner-confirmed `AUD-DEC-01`–`06` are not reopened, and `AUD-DEC-07`–`14` are correctly staged after the empty-slice decision point. No implementation authorization follows: after focused re-review of the newest corrections, a genuinely external independent review must disposition all `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`, after which the Owner may consider the exact bounded manifest above. Disposable implementation evidence follows authorization; production provisioning evidence remains a pre-deployment requirement.
+The Owner-confirmed `AUD-DEC-01`–`06` are not reopened, `AUD-DEC-07`–`14` remain correctly staged after the empty-slice decision point, and `AUD-DEC-15` records accepted risk without granting authority. No implementation authorization follows: after focused internal re-review and complete internal disposition of `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`, the Owner may separately consider the exact bounded manifest above. External independent review remains optional and unperformed. Disposable implementation evidence follows authorization; production provisioning evidence remains a pre-deployment requirement.
