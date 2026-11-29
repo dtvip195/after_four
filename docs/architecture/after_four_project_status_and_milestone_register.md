@@ -4,7 +4,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Snapshot:** 2026-11-30 at Git baseline `db27204862ecc1061a906d95bf67f9966a30b95a`
+**Snapshot:** 2026-11-30 after integration baseline `12e244847bf67686d1e1fa6150e6ed4b041c1011`
 
 **Authority boundary:** Reports verified state; does not grant a gate, runtime, database, deployment, or production authorization
 
@@ -12,13 +12,13 @@
 
 | Area | Verified state | Controlling detail | Next authority boundary |
 |---|---|---|---|
-| Repository integration | `development` is the integration branch. The 2026-11-30 consolidation is isolated on `chore/project-consolidation-20261130`. | [Documentation index](../README.md) | Review and merge through a PR targeting `development`; no automatic merge. |
+| Repository integration | `development` is the integration branch. The earlier consolidation was merged as PR #139; this documentation reduction is isolated on `docs/documentation-reduction-20261130`. | [Documentation index](../README.md) | Review and merge through a PR targeting `development`; no automatic merge. |
 | Project-wide architecture | Layered DDD is `ACCEPTED` for new or modified source from 2026-11-15. Existing code is not automatically authorized for wholesale migration. | [ADR-0011](adr/0011-project-wide-layered-ddd.md) | Apply only within an explicitly authorized source-change scope. |
 | POS Milestone 2A | Gate A is approved. B1 was authorized with conditions, implemented within its exact manifest and accepted by the Owner with recorded exceptions; runtime activation remains unauthorized. B2 has exact-specification approval with recorded limitations, while B2 implementation and every downstream B2 activity remain unauthorized. | [POS status](after_four_pos_business_features_status.md), [Gate A decision](after_four_pos_milestone_2a_gate_a_owner_decision.md), [Gate B B1 package](after_four_pos_milestone_2a_gate_b_implementation_authorization_package.md) | Do not extend B1 authority to runtime activation or borrow it for B2. |
 | POS-2A B2 disposable proof | Historical specimen and build evidence are preserved outside the active source tree. The exact remediated runner image build succeeded. Gate C2 execution is `NOT_AUTHORIZED`. | [B2 authorization chain](../archive/pos-2a-b2/2026-11-30-runner-build-authorization-chain.md) | Only a later exact Owner decision matching the final candidate and execution manifest can authorize Gate C2. |
 | Commercial foundation | Phase 1 acceptance is recorded. CE-02/CE-03 governance, BUY discovery preparation and fail-closed validation remain bounded planning/evidence work; they do not establish verified actual costs or menu publication authority. | [Phase 1 Owner acceptance](../research/AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md), [Commercial executive report](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) | Follow the CE-03 ballots and exact implementation manifests; unresolved evidence remains unresolved. |
 | Organization audit foundation | Logical, PostgreSQL and security designs plus executable-acceptance preparation are documented. Design acceptance and risk acceptance do not by themselves authorize implementation, database changes, or operational use. | [Foundation assessment](../research/organization_level_audit_foundation_assessment.md), [Decision package](../research/organization_level_audit_foundation_decision_package.md), [Executable acceptance package](../research/organization_level_audit_executable_acceptance_authorization_package.md) | Require the exact staged authorization described by the packages. |
-| Workforce employee foundation | The bounded employee identity foundation is implemented and documented; later B2 employee-branch-assignment specimens remain historical/noncanonical and inactive. | [Implementation record](../research/workforce_employee_foundation_implementation.md), [independent review](../research/workforce_employee_foundation_independent_review.md) | No employee-branch-assignment activation or B2 database proof is authorized by consolidation. |
+| Workforce employee foundation | The bounded employee identity foundation is implemented and documented; the independent review passed with non-blocking follow-ups now consolidated into the implementation record. Later B2 employee-branch-assignment specimens remain historical/noncanonical and inactive. | [Implementation record](../research/workforce_employee_foundation_implementation.md) | No employee-branch-assignment activation or B2 database proof is authorized by consolidation. |
 | Frontend | React/TypeScript/Vite foundation and historical design phases are present. No new UI behavior is introduced by consolidation. | [`frontend/`](../../frontend/), [`design/`](../design/) | Feature work requires a separately scoped implementation task. |
 
 ## Global constraints

@@ -1,3 +1,5 @@
+> **Archive status:** `HISTORICAL` — retained as original independent-review evidence. It does not grant a Gate or implementation authority. Current routing is in the [documentation index](../../README.md), and the original path is recorded in the [disposition manifest](../document-disposition-2026-11-30.csv).
+
 # AFTER FOUR — CORE-02 Fresh Independent Gate A Design Review
 
 **Review status:** `COMPLETE — NOT_READY_FOR_OWNER_GATE_A_REVIEW`
@@ -41,17 +43,17 @@ This review covers the bounded logical CORE-02 Preparation design only. It disti
 
 Principal sources inspected:
 
-- `AGENTS.md` and [GLOSSARY](../../GLOSSARY.md);
-- [ADR-0011](../architecture/adr/0011-project-wide-layered-ddd.md);
-- [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md);
-- [DDD Foundation](../architecture/after_four_ddd_foundation.md) and [Business Domain Model](../architecture/after_four_business_domain_model.md);
-- [Order and Payment Phase 1](../architecture/after_four_order_payment_implementation_phase1.md);
-- [Accelerated Core Operations Design Package](after_four_accelerated_core_operations_design_package.md);
-- [Accelerated Core Operations Design Remediation](after_four_accelerated_core_operations_design_remediation.md);
-- [CORE-02 Accelerated Design Remediation](after_four_core_02_accelerated_design_remediation.md);
-- [prior Independent Core Operations Design Review](after_four_core_operations_independent_design_review.md);
-- [Next Readiness Sprint](after_four_accelerated_core_operations_next_readiness_sprint.md);
-- [Core Operations Readiness Assessment](after_four_accelerated_core_operations_readiness_assessment.md);
+- `AGENTS.md` and [GLOSSARY](../../../GLOSSARY.md);
+- [ADR-0011](../../architecture/adr/0011-project-wide-layered-ddd.md);
+- [Owner Decision Baseline](../../architecture/after_four_owner_decision_baseline.md);
+- [DDD Foundation](../../architecture/after_four_ddd_foundation.md) and [Business Domain Model](../../architecture/after_four_business_domain_model.md);
+- [Order and Payment Phase 1](../../architecture/after_four_order_payment_implementation_phase1.md);
+- [Accelerated Core Operations Design Package](../../research/after_four_accelerated_core_operations_design_package.md);
+- [Accelerated Core Operations Design Remediation](../../research/after_four_accelerated_core_operations_design_remediation.md);
+- CORE-02 Accelerated Design Remediation (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_02_accelerated_design_remediation.md`);
+- [prior Independent Core Operations Design Review](2026-11-24-core-operations-independent-design-review.md);
+- Next Readiness Sprint (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_accelerated_core_operations_next_readiness_sprint.md`);
+- Core Operations Readiness Assessment (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_accelerated_core_operations_readiness_assessment.md`);
 - current `PreparationDispatch`, request/retry commands, schema and focused checked-in specs referenced by the controlling documents.
 
 Source inspection confirms the executable repository has pending/dispatched `PreparationDispatch`, pending/published Outbox evidence and request/retry commands, but no implemented acceptance consumer, Preparation Ticket/Item execution or handover command. The logical contracts reviewed here are proposals. Checked-in specs were inspected as evidence references but not executed.

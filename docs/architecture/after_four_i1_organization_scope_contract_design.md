@@ -799,7 +799,7 @@ Any demonstrated need to touch an excluded file stops the bounded slice and requ
 
 - [ADR-0011](adr/0011-project-wide-layered-ddd.md) is Accepted and controls layer ownership and dependency direction.
 - [ADR-0006](adr/0006-authentication-session-topology.md) remains Proposed. I1 contains no Session or authentication implementation and neither accepts nor depends on accepting ADR-0006.
-- [Foundation Decisions §5](after_four_foundation_decisions.md#5-milestone-2--identity-branch-scope-and-authorization) defines four separate gates. The Gate A decision record above approves this exact semantic design baseline; the Gate B decision record separately authorizes only its exact bounded manifest.
+- [Foundation Decisions §5](after_four_foundation_decisions.md#5-milestone-2-identity-branch-scope-and-authorization) defines four separate gates. The Gate A decision record above approves this exact semantic design baseline; the Gate B decision record separately authorizes only its exact bounded manifest.
 - Recorded Gate A approval does not itself change ADR/checklist status, prove a control, accept residual risk, or authorize implementation or production.
 - Gate B was separately approved by the Owner with exact files, tests, environment, constraints, exclusions, and prohibited actions. Its implementation checkpoint is `dd5b3804a1db55fbc05b3f5f33142462ad29de5e`.
 - Gate C was approved under `AF-OWNER-002` on 2026-11-16 based on the separately recorded [evidence](security-reviews/owner-led/af-owner-002-i1-organization-scope-gate-c-evidence.md) and [Owner decision](security-reviews/owner-led/af-owner-002-i1-organization-scope-gate-c-decision.md); the implementation checkpoint alone did not grant it.

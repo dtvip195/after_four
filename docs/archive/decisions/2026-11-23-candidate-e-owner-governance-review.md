@@ -1,3 +1,5 @@
+> **Archive status:** `HISTORICAL` — retained as an original decision or independent-review record. It is not current implementation authority. Current routing is in the [documentation index](../../README.md), and the original path is recorded in the [disposition manifest](../document-disposition-2026-11-30.csv).
+
 # AFTER FOUR — Candidate E Owner Governance Review Package
 
 **Candidate:** Customer Lifecycle and Phone-Admission Semantic Contract
@@ -14,7 +16,7 @@
 
 ## 1. Purpose and decision boundary
 
-This package presented the frozen Candidate E evidence for explicit Owner governance review. It did not make or preselect an Owner decision. The Owner later recorded `E-OR-01` as `ACCEPT_BOUNDED_SEMANTIC_DESIGN_BASELINE` and `E-OR-02` as `DEFER_GATE_A` on 2026-11-23; see the [Owner Decision Baseline — Wave 1 decisions](../architecture/after_four_owner_decision_baseline.md#wave-1-semantic-design-gate-and-portfolio-decisions). Historical options below are retained as review provenance and do not override the recorded outcomes.
+This package presented the frozen Candidate E evidence for explicit Owner governance review. It did not make or preselect an Owner decision. The Owner later recorded `E-OR-01` as `ACCEPT_BOUNDED_SEMANTIC_DESIGN_BASELINE` and `E-OR-02` as `DEFER_GATE_A` on 2026-11-23; see the [Owner Decision Baseline — Wave 1 decisions](../../architecture/after_four_owner_decision_baseline.md#wave-1-semantic-design-gate-and-portfolio-decisions). Historical options below are retained as review provenance and do not override the recorded outcomes.
 
 The following milestones are distinct:
 
@@ -28,7 +30,7 @@ The following milestones are distinct:
 
 ## 2. Frozen evidence baseline
 
-The authoritative evidence index is the [Candidate E Frozen Reviewed Baseline Manifest](after_four_candidate_e_frozen_reviewed_baseline_manifest.md).
+The authoritative evidence index is the [Candidate E Frozen Reviewed Baseline Manifest](../../research/after_four_candidate_e_frozen_reviewed_baseline_manifest.md).
 
 | Evidence identity | Commit | Governance meaning |
 |---|---|---|
@@ -37,11 +39,11 @@ The authoritative evidence index is the [Candidate E Frozen Reviewed Baseline Ma
 | B01 terminology correction | `5a8b9750d4b2ba50ea0be2130285bd30d9895e03` | Corrects only the readiness label to “Curated GitLab Gemfile reference review.” It changes no frozen evidence, dependency decision, or authorization. |
 | Current `main` integration point observed during package preflight | `3ae3ca69cd36d2cb437009bcf6726591b1d4ed69` | Merge commit for PR #36; all three commits above are ancestors. It does not replace the frozen baseline identity. |
 
-The [Candidate E Gate A Readiness Package](after_four_candidate_e_gate_a_readiness.md) remains `NOT_READY`, with Gate A `DEFER_GATE_A — NOT_GRANTED` and implementation authorization `NOT_GRANTED`.
+The [Candidate E Gate A Readiness Package](../../research/after_four_candidate_e_gate_a_readiness.md) remains `NOT_READY`, with Gate A `DEFER_GATE_A — NOT_GRANTED` and implementation authorization `NOT_GRANTED`.
 
 ## 3. Owner review item 1 — B01 supporting research
 
-The [Curated GitLab Gemfile Reference Review](after_four_gitlab_gemfile_reference_review.md) was introduced at `a3cb0363386bf7c82d4193712f6bb702b67e6cdb` and corrected at `7f47579ce0bb2d981a42ba74777ed384422704e9`.
+The [Curated GitLab Gemfile Reference Review](../../research/after_four_gitlab_gemfile_reference_review.md) was introduced at `a3cb0363386bf7c82d4193712f6bb702b67e6cdb` and corrected at `7f47579ce0bb2d981a42ba74777ed384422704e9`.
 
 Its current status is `OWNER_APPROVED — RESEARCH ACCEPTED; DEPENDENCY ADOPTION NOT AUTHORIZED`.
 
@@ -62,7 +64,7 @@ The decision adopts no gem, does not select Devise 5 as the authentication found
 
 ## 4. Owner review item 2 — bounded semantic design baseline
 
-The controlling scope is the [WP-G0 Candidate E Scope Charter](../architecture/after_four_wp_g0_candidate_e_scope_charter.md). The reviewed proposal is [WP-T1 Customer Technical Design](../architecture/after_four_customer_technical_design.md), interpreted through the frozen manifest rather than a moving branch.
+The controlling scope is the [WP-G0 Candidate E Scope Charter](../../architecture/after_four_wp_g0_candidate_e_scope_charter.md). The reviewed proposal is [WP-T1 Customer Technical Design](../../architecture/after_four_customer_technical_design.md), interpreted through the frozen manifest rather than a moving branch.
 
 ### 4.1 Design summarized
 

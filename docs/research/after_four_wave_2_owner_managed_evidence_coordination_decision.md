@@ -18,7 +18,7 @@ The Owner selected Option C, `OWNER_MANAGED_WAVE_2_EVIDENCE_COORDINATION`, on 20
 
 This decision changes the initial operational coordination approach only. It does not cancel, supersede, narrow, rewrite, or reapprove the previously recorded [Option A organizational grouping](after_four_wave_2_owner_appointment_grouping_decision.md). Option A continues to define six potential coordinator scopes; Option C establishes that the Owner performs their initial coordination.
 
-The prepared [Human Appointment Session](after_four_wave_2_owner_human_appointment_session.md) remains available if the Owner later chooses to appoint a person for an individual scope. No identity or appointment outcome is recorded by this decision.
+The prepared Human Appointment Session (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_owner_human_appointment_session.md`) remains available if the Owner later chooses to appoint a person for an individual scope. No identity or appointment outcome is recorded by this decision.
 
 ## 2. Preserved six-scope mapping
 
@@ -50,7 +50,7 @@ Within this decision, the Owner may directly:
 - keep request, attachment, recipient, qualification, disclosure, confidentiality and channel prerequisites visibly incomplete until supported; and
 - prepare later decision material without recording delivery, receipt, sufficiency or policy closure prematurely.
 
-Owner-managed tracking may begin without appointing a coordinator. It does not satisfy missing external-recipient, qualification, applicability, confidentiality, sharing-right, channel, version or delivery-authorization prerequisites identified in the [Commissioning Prerequisite Resolution](after_four_wave_2_commissioning_prerequisite_resolution.md).
+Owner-managed tracking may begin without appointing a coordinator. It does not satisfy missing external-recipient, qualification, applicability, confidentiality, sharing-right, channel, version or delivery-authorization prerequisites identified in the Commissioning Prerequisite Resolution (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_commissioning_prerequisite_resolution.md`).
 
 ## 4. Preserved shared-scope safeguards
 

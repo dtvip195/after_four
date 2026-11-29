@@ -61,7 +61,7 @@ These match the CE-02 frozen manifest.
 
 ### 4.1 CE-01
 
-[CE-01 Initialization Report](AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_INITIALIZATION_REPORT.md) correctly reconciles 28/52/48/4, 32 gaps, 52 missing costing rows, 48 unapproved MAKE rows, four incomplete BUY chains, and zero supported results. Its Git snapshot is historical and must not be treated as the current worktree state.
+CE-01 Initialization Report (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_INITIALIZATION_REPORT.md`) correctly reconciles 28/52/48/4, 32 gaps, 52 missing costing rows, 48 unapproved MAKE rows, four incomplete BUY chains, and zero supported results. Its Git snapshot is historical and must not be treated as the current worktree state.
 
 ### 4.2 CE-02
 
@@ -164,8 +164,8 @@ No controlling conflict was found among the Owner Decision Baseline, Real Menu &
 
 The following material requires classification rather than deletion:
 
-- [CORE-01 Qualified Commercial Input — Sprint 1](after_four_core_01_qualified_commercial_input_sprint_1.md) explicitly marks its pre-`CORE-OD-18` missing-price assessment as historical. Its remaining `CORE-OD-03/04` blockers are still current.
-- [CORE-01 Commercial Evidence Closure — Sprint 2](after_four_core_01_commercial_evidence_closure_sprint_2.md) predates the final Commercial V1 reconciliation and is supporting history, not current commercial authority.
+- CORE-01 Qualified Commercial Input — Sprint 1 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_01_qualified_commercial_input_sprint_1.md`) explicitly marks its pre-`CORE-OD-18` missing-price assessment as historical. Its remaining `CORE-OD-03/04` blockers are still current.
+- CORE-01 Commercial Evidence Closure — Sprint 2 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_01_commercial_evidence_closure_sprint_2.md`) predates the final Commercial V1 reconciliation and is supporting history, not current commercial authority.
 - Public Recipe, supplier, packaging, and market documents deliberately retain alternative candidates. These are evidence limitations, not canonical decision conflicts.
 - R04 and R05 repeat similar fields intentionally. Their evidence must remain independent and must not be copied, averaged, or hybridized.
 - The [Comprehensive Evidence Research and Closure Report](after_four_comprehensive_evidence_research_and_closure_report.md) has been reconciled to the current [machine-readable register](after_four_comprehensive_evidence_register.csv): 77 current rows, with its earlier 61-item count explicitly classified as historical. This does not change the canonical 32-gap register.

@@ -186,7 +186,7 @@ This checkpoint does not select a retailer, approve an Ingredient or tool, prove
 
 ## 2. Cà phê muối — independent benchmark tracks
 
-Sources and limitations are documented in [Recipe Research §3.3](after_four_commercial_v1_recipe_quantity_research.md#33-cà-phê-muối--một-cỡ). Track A and Track B have different foam denominators and must not be merged.
+Sources and limitations are documented in [Recipe Research §3.3](after_four_commercial_v1_recipe_quantity_research.md#33-cà-phê-muối-một-cỡ). Track A and Track B have different foam denominators and must not be merged.
 
 ### 2.1 Track A — R04 benchmark
 
@@ -335,7 +335,7 @@ R04 remains **not** a Recipe/BOM candidate and the project remains **0/52 eviden
 
 ## 3. Trà đào cam sả — independent benchmark tracks
 
-Sources and limitations are documented in [Recipe Research §3.2](after_four_commercial_v1_recipe_quantity_research.md#32-trà-đào-cam-sả--sml). Source formulation quantities remain unchanged below.
+Sources and limitations are documented in [Recipe Research §3.2](after_four_commercial_v1_recipe_quantity_research.md#32-trà-đào-cam-sả-sml). Source formulation quantities remain unchanged below.
 
 ### 3.1 Track A — R12 benchmark
 

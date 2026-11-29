@@ -1,3 +1,5 @@
+> **Archive status:** `HISTORICAL` — retained as original independent-review evidence. It does not grant a Gate or implementation authority. Current routing is in the [documentation index](../../README.md), and the original path is recorded in the [disposition manifest](../document-disposition-2026-11-30.csv).
+
 # AFTER FOUR — Independent Core Operations Design Review
 
 **Review date:** 2026-11-24 (Asia/Tokyo)
@@ -28,27 +30,27 @@ The review verified useful foundations but did not execute them. Phase 1 source 
 
 ### 2.1 Governance and architecture
 
-- [`AGENTS.md`](../../AGENTS.md), especially Scope, Project-wide Layered DDD and Verification.
-- [`GLOSSARY.md`](../../GLOSSARY.md), especially Order, Order Item, Payment, Payment Attempt, Preparation Dispatch/Ticket, Cash Session and Operating Day.
-- [ADR-0011 — Project-wide Layered DDD](../architecture/adr/0011-project-wide-layered-ddd.md), especially Decision and Forward-compliance rule.
-- [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), especially Consolidated P1, Wave 2 Cash, Catalog/Pricing and Accelerated Core Operations decisions.
-- [Business Domain Model](../architecture/after_four_business_domain_model.md), especially §§7–8, 10 and 16.
-- [State Machines](../architecture/after_four_state_machines.md), especially §§3–10 and 13.
-- [Data Integrity Rules](../architecture/after_four_data_integrity_rules.md), especially §§5–8, 10–12 and 15–17.
-- [Data Dictionary](../architecture/after_four_data_dictionary.md), Order/Payment/Preparation, Catalog/Pricing and Cash entries.
-- [ERD](../architecture/after_four_erd.md), especially §§6, 8, 10 and 12–15.
+- [`AGENTS.md`](../../../AGENTS.md), especially Scope, Project-wide Layered DDD and Verification.
+- [`GLOSSARY.md`](../../../GLOSSARY.md), especially Order, Order Item, Payment, Payment Attempt, Preparation Dispatch/Ticket, Cash Session and Operating Day.
+- [ADR-0011 — Project-wide Layered DDD](../../architecture/adr/0011-project-wide-layered-ddd.md), especially Decision and Forward-compliance rule.
+- [Owner Decision Baseline](../../architecture/after_four_owner_decision_baseline.md), especially Consolidated P1, Wave 2 Cash, Catalog/Pricing and Accelerated Core Operations decisions.
+- [Business Domain Model](../../architecture/after_four_business_domain_model.md), especially §§7–8, 10 and 16.
+- [State Machines](../../architecture/after_four_state_machines.md), especially §§3–10 and 13.
+- [Data Integrity Rules](../../architecture/after_four_data_integrity_rules.md), especially §§5–8, 10–12 and 15–17.
+- [Data Dictionary](../../architecture/after_four_data_dictionary.md), Order/Payment/Preparation, Catalog/Pricing and Cash entries.
+- [ERD](../../architecture/after_four_erd.md), especially §§6, 8, 10 and 12–15.
 
 ### 2.2 Reviewed package and implementation evidence
 
-- [Accelerated Core Operations Design Package](after_four_accelerated_core_operations_design_package.md), complete document.
-- [Accelerated Core Operations Readiness Assessment](after_four_accelerated_core_operations_readiness_assessment.md), complete document.
-- [Catalog Core Technical Design](../architecture/after_four_catalog_core_technical_design.md), especially §§1–5 and explicit Package B exclusions.
-- [P1B Catalog Current-State Reconciliation](after_four_p1b_catalog_current_state_reconciliation.md), especially current-state and exit assessments.
-- [Order/Payment Phase 1 implementation record](../architecture/after_four_order_payment_implementation_phase1.md), especially §§2–7.
+- [Accelerated Core Operations Design Package](../../research/after_four_accelerated_core_operations_design_package.md), complete document.
+- Accelerated Core Operations Readiness Assessment (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_accelerated_core_operations_readiness_assessment.md`), complete document.
+- [Catalog Core Technical Design](../../architecture/after_four_catalog_core_technical_design.md), especially §§1–5 and explicit Package B exclusions.
+- [P1B Catalog Current-State Reconciliation](../../research/after_four_p1b_catalog_current_state_reconciliation.md), especially current-state and exit assessments.
+- [Order/Payment Phase 1 implementation record](../../architecture/after_four_order_payment_implementation_phase1.md), especially §§2–7.
 - `backend/app/contexts/orders/application/use_cases/create_draft.rb`, `backend/app/contexts/orders/application/use_cases/confirm.rb` and `backend/app/contexts/payments/confirm.rb`.
-- [P2B Cash Domain Discovery](after_four_p2b_cash_domain_discovery.md), especially §§2–5.
-- [P1 Trusted Identity/Authorization Design](../architecture/after_four_p1_trusted_identity_authorization_design.md), especially §§5–8, 11–12 and 14–17.
-- [Identity and Authorization](../architecture/after_four_identity_authorization.md), especially §§1, 3–5 and 7.
+- [P2B Cash Domain Discovery](../../research/after_four_p2b_cash_domain_discovery.md), especially §§2–5.
+- [P1 Trusted Identity/Authorization Design](../../architecture/after_four_p1_trusted_identity_authorization_design.md), especially §§5–8, 11–12 and 14–17.
+- [Identity and Authorization](../../architecture/after_four_identity_authorization.md), especially §§1, 3–5 and 7.
 
 No Rails command, test, build, migration, database command, service or external system was run. Checked-in specs and implementation records are source evidence, not newly executed verification.
 

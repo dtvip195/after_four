@@ -212,7 +212,7 @@ Coverage reconciliation: Cash 8 + Workforce 13 + Inventory 9 + Loyalty 7 + Promo
 
 The source register in §4 is the bibliography and contains every cited URL, title, source type, date availability, supported claim and limitation. Repository governance was cross-checked against:
 
-- [Wave 2 Owner Review Package](after_four_wave_2_owner_review_package.md)
+- Wave 2 Owner Review Package (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_owner_review_package.md`)
 - [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
 ## 13. Explicit limitations and non-authorizations

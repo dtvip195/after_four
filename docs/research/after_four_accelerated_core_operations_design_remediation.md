@@ -12,7 +12,7 @@
 
 ## 1. Executive summary
 
-This package remediates the logical design findings in the [Independent Core Operations Design Review](after_four_core_operations_independent_design_review.md) without changing Owner policy or selecting physical implementation.
+This package remediates the logical design findings in the Independent Core Operations Design Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_operations_independent_design_review.md`) without changing Owner policy or selecting physical implementation.
 
 | Workstream | Logical remediation result | Remaining blocker | Gate A readiness |
 |---|---|---|---|
@@ -29,8 +29,8 @@ Controlling sources:
 - [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), including 28 confirmed and six deferred `CORE-OD-*` references;
 - [ADR-0011](../architecture/adr/0011-project-wide-layered-ddd.md);
 - [Accelerated Core Operations Design Package](after_four_accelerated_core_operations_design_package.md);
-- [Accelerated Core Operations Readiness Assessment](after_four_accelerated_core_operations_readiness_assessment.md);
-- [Independent Design Review](after_four_core_operations_independent_design_review.md);
+- Accelerated Core Operations Readiness Assessment (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_accelerated_core_operations_readiness_assessment.md`);
+- Independent Design Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_operations_independent_design_review.md`);
 - [Proposed Launch Menu v3](../architecture/after_four_proposed_launch_menu_v3.md) and [Real Menu & Pricing Specification](../architecture/after_four_real_menu_pricing_specification.md);
 - [Business Domain Model](../architecture/after_four_business_domain_model.md), [State Machines](../architecture/after_four_state_machines.md), [Data Dictionary](../architecture/after_four_data_dictionary.md) and [Data Integrity Rules](../architecture/after_four_data_integrity_rules.md);
 - [Order/Payment Phase 1](../architecture/after_four_order_payment_implementation_phase1.md), [Catalog Core Technical Design](../architecture/after_four_catalog_core_technical_design.md), and [Cash Domain Discovery](after_four_p2b_cash_domain_discovery.md); and

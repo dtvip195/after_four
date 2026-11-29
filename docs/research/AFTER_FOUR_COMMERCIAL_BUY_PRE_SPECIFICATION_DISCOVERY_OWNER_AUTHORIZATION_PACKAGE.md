@@ -13,9 +13,9 @@
 |---|---|
 | [CE-02 Evidence Intake Integrity and Authorization Package](AFTER_FOUR_COMMERCIAL_CE02_EVIDENCE_INTAKE_INTEGRITY_AUTHORIZATION_PACKAGE.md), Lane 6 and §§6.1–6.3 | Preliminary-material, provenance, quarantine, separate submission and explicit disposition controls. |
 | [CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md), §§3.2, 4.2, 5 and 9 | Stable IDs, execution controls, optionality, Product isolation and non-authorization boundaries. |
-| [BUY Specification Evidence Request Matrix](AFTER_FOUR_COMMERCIAL_BUY_SPECIFICATION_EVIDENCE_REQUEST_MATRIX.md), §§2–5 | Approved preferences and Product-specific technical-document questions. |
-| [Commercial Owner decision record](AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md#7-buy-owner-decision-package-01--commercial-preferences), §7 | Authoritative provenance for the approved CRO, CHE and BRO Commercial preferences. |
-| [Approved bounded-discovery amendment draft](AFTER_FOUR_COMMERCIAL_CE02_CE03_BOUNDED_DISCOVERY_GOVERNANCE_AMENDMENT_DRAFT.md) | Reviewed design history only; current CE-02 and CE-03 control. |
+| BUY Specification Evidence Request Matrix (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_BUY_SPECIFICATION_EVIDENCE_REQUEST_MATRIX.md`), §§2–5 | Approved preferences and Product-specific technical-document questions. |
+| [Commercial Owner decision record](AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md#7-buy-owner-decision-package-01-commercial-preferences), §7 | Authoritative provenance for the approved CRO, CHE and BRO Commercial preferences. |
+| Approved bounded-discovery amendment draft (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_CE02_CE03_BOUNDED_DISCOVERY_GOVERNANCE_AMENDMENT_DRAFT.md`) | Reviewed design history only; current CE-02 and CE-03 control. |
 
 Each record below must be decided separately. Approval of one Product does not decide another. Review in one session is permitted, but a shared signature, supplier pool, substitute supplier, affiliate, intermediary, additional supplier or reusable authority is not.
 
@@ -73,7 +73,7 @@ Each record below must be decided separately. Approval of one Product does not d
 | Representative identity/authority source | `OWNER_INPUT_REQUIRED` — exact source and limits; missing authority fails closed. |
 | Authorized sender | `OWNER_INPUT_REQUIRED` — named individual. |
 | Approved channel and sender account | `OWNER_INPUT_REQUIRED` — exact business channel; no substitution. |
-| Initial request | [CRO communication template](AFTER_FOUR_COMMERCIAL_BUY_CRO_00D_COMMUNICATION_TEMPLATES.md), exact approved version required. |
+| Initial request | CRO communication template (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_BUY_CRO_00D_COMMUNICATION_TEMPLATES.md`), exact approved version required. |
 | Clarification | Same template; maximum one clarification limited to omissions/ambiguities in the initial response. |
 | Template version / revision date | `2026-11-28-r1` / 2026-11-28 |
 | Initial-request template filename / exact hash scope | `AFTER_FOUR_COMMERCIAL_BUY_CRO_00D_COMMUNICATION_TEMPLATES.md`; exact bytes between `INITIAL_REQUEST_TRANSMISSION_TEXT_START` and `INITIAL_REQUEST_TRANSMISSION_TEXT_END`, excluding marker lines and boundary newlines. |
@@ -149,7 +149,7 @@ Prohibited: supplier substitution/pool/affiliate/intermediary/additional supplie
 | Representative identity/authority source | `OWNER_INPUT_REQUIRED` — exact source and limits; missing authority fails closed. |
 | Authorized sender | `OWNER_INPUT_REQUIRED` |
 | Approved channel and sender account | `OWNER_INPUT_REQUIRED`; no substitution. |
-| Initial request | [CHE communication template](AFTER_FOUR_COMMERCIAL_BUY_CHE_00D_COMMUNICATION_TEMPLATES.md); exact approved version required. |
+| Initial request | CHE communication template (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_BUY_CHE_00D_COMMUNICATION_TEMPLATES.md`); exact approved version required. |
 | Clarification | Same template; maximum one clarification limited to omissions/ambiguities in the initial response. |
 | Template version / revision date | `2026-11-28-r1` / 2026-11-28 |
 | Initial-request template filename / exact hash scope | `AFTER_FOUR_COMMERCIAL_BUY_CHE_00D_COMMUNICATION_TEMPLATES.md`; exact bytes between `INITIAL_REQUEST_TRANSMISSION_TEXT_START` and `INITIAL_REQUEST_TRANSMISSION_TEXT_END`, excluding marker lines and boundary newlines. |
@@ -223,7 +223,7 @@ Prohibited: supplier substitution/pool/affiliate/intermediary/additional supplie
 | Supplier identity public source | `OWNER_INPUT_REQUIRED` — exact URL/location, access date and limits. |
 | Representative identity/authority source | `OWNER_INPUT_REQUIRED` — exact source and limits; missing authority fails closed. |
 | Authorized sender / channel | `OWNER_INPUT_REQUIRED` / `OWNER_INPUT_REQUIRED`; no substitution. |
-| Initial request | [BRO communication template](AFTER_FOUR_COMMERCIAL_BUY_BRO_00D_COMMUNICATION_TEMPLATES.md); exact approved version required. |
+| Initial request | BRO communication template (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_BUY_BRO_00D_COMMUNICATION_TEMPLATES.md`); exact approved version required. |
 | Clarification | Same template; maximum one clarification limited to omissions/ambiguities in the initial response. |
 | Template version / revision date | `2026-11-28-r1` / 2026-11-28 |
 | Initial-request template filename / exact hash scope | `AFTER_FOUR_COMMERCIAL_BUY_BRO_00D_COMMUNICATION_TEMPLATES.md`; exact bytes between `INITIAL_REQUEST_TRANSMISSION_TEXT_START` and `INITIAL_REQUEST_TRANSMISSION_TEXT_END`, excluding marker lines and boundary newlines. |

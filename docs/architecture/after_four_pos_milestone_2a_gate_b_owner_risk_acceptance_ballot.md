@@ -57,7 +57,7 @@ B1 includes no schema, migration, `structure.sql`, package dependency, productio
 
 These digests identify the historical R1 bytes. The links resolve to the current working documents, which may carry R2 changes and therefore must not be expected to match the historical R1 package/status digests.
 
-The three R1 reviewer assignments remain optional future-review instructions, not completed reviews: [Architecture/DDD](../research/pos_2a_b1_architecture_ddd_independent_review_assignment.md), [Identity authorization/security](../research/pos_2a_b1_identity_security_independent_review_assignment.md), and [Organization contract](../research/pos_2a_b1_organization_contract_independent_review_assignment.md).
+The three R1 reviewer assignments remain optional future-review instructions, not completed reviews: Architecture/DDD (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/pos_2a_b1_architecture_ddd_independent_review_assignment.md`), Identity authorization/security (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/pos_2a_b1_identity_security_independent_review_assignment.md`), and Organization contract (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/pos_2a_b1_organization_contract_independent_review_assignment.md`).
 
 ### 3.2 R2 process identity
 

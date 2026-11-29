@@ -18,7 +18,7 @@ The Owner selected Option A on 2026-11-24 with no additional conditions. Option 
 
 This decision does not appoint a person, establish a job or organizational position, prove authority or suitability, delegate a capability, or select an external recipient. Every individual appointment remains pending an Owner-supplied identity and verification of organizational authority, scope, suitability, conflicts, and segregation requirements.
 
-The grouping direction is recorded separately from the [Owner Internal Appointment Session](after_four_wave_2_owner_internal_appointment_session.md). The [Commissioning Prerequisite Resolution](after_four_wave_2_commissioning_prerequisite_resolution.md) remains controlling for request accountability and outstanding prerequisites.
+The grouping direction is recorded separately from the Owner Internal Appointment Session (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_owner_internal_appointment_session.md`). The Commissioning Prerequisite Resolution (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_commissioning_prerequisite_resolution.md`) remains controlling for request accountability and outstanding prerequisites.
 
 ## 2. Six-scope decision mapping
 

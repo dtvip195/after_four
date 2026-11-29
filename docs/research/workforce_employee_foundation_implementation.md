@@ -12,9 +12,7 @@
 
 ## 1. Git and scope accounting
 
-The initial working tree contained one pre-existing untracked Owner-review artifact,
-[`workforce_employee_foundation_readiness_review.md`](workforce_employee_foundation_readiness_review.md).
-It was preserved without being folded into another change. Implementation proceeded on the authorized feature branch; no commit, push, merge, pull request, or change to `development` or `main` was performed.
+The initial working tree contained a pre-existing readiness review. It was preserved during implementation and later consolidated into this record; its exact original is addressable through the [documentation disposition manifest](../archive/document-disposition-2026-11-30.csv). The subsequent [independent review](../archive/reviews/2026-11-26-workforce-employee-foundation-independent-review.md) is retained in the controlled archive. Implementation proceeded on the authorized feature branch; no commit, push, merge, pull request, or change to `development` or `main` was performed at that time.
 
 Implementation files:
 
@@ -107,6 +105,8 @@ Test results:
 | Full backend RSpec suite | 383 examples, 0 failures; line coverage 95.79%, branch coverage 79.95% |
 
 ## 6. Architecture, quality, and security validation
+
+The subsequent independent review recorded `INDEPENDENT_REVIEW_PASS_WITH_FOLLOW_UPS`. Its non-blocking follow-ups were: retain direct PostgreSQL contract evidence, keep the production-write/audit boundary explicit, and do not imply broader Workforce lifecycle or Branch Assignment authority. Schema-hardening evidence confirmed the exact PostgreSQL catalog objects, restrictive foreign key behavior, nonnegative lock constraint, and migration/structure equivalence already summarized in §§3–5. No blocking defect or broader authorization was recorded.
 
 | Check | Result |
 |---|---|

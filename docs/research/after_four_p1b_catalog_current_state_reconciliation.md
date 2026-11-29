@@ -42,16 +42,16 @@ The [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline
 
 - [Owner Decision Baseline — Catalog/Pricing](../architecture/after_four_owner_decision_baseline.md#5-catalogpricing-mvp), including `ODB-CAT-01` through `ODB-CAT-41`, `ODB-DATA-01`, `C0-CAT-01` through `C0-CAT-08`, and the applicable `C0-R*` decisions.
 - [Glossary](../../GLOSSARY.md), including Catalog Deactivation, Catalog Archive, Catalog Code, SKU, Purge, and Sold Price.
-- [Next-Wave Execution Plan — P1B](after_four_next_wave_execution_plan.md#5-p1b--catalog-current-state-reconciliation).
+- [Next-Wave Execution Plan — P1B](after_four_next_wave_execution_plan.md#5-p1b-catalog-current-state-reconciliation).
 - [ADR-0011 — Project-wide Layered DDD](../architecture/adr/0011-project-wide-layered-ddd.md).
 - [DDD Foundation](../architecture/after_four_ddd_foundation.md), [Business Domain Model](../architecture/after_four_business_domain_model.md), [Data Dictionary](../architecture/after_four_data_dictionary.md), [Data Integrity Rules](../architecture/after_four_data_integrity_rules.md), [ERD](../architecture/after_four_erd.md), and [State Machines](../architecture/after_four_state_machines.md).
 - [Catalog Core Technical Design](../architecture/after_four_catalog_core_technical_design.md), [Package C Technical Design](../architecture/after_four_package_c_technical_design.md), [P3 Runtime Database Security Design](../architecture/after_four_p3_runtime_database_security_design.md), and [Foundation Decisions](../architecture/after_four_foundation_decisions.md).
 
 ### 2.2 Historical/readiness evidence
 
-- [Catalog Core Architecture & Implementation Readiness Review](after_four_catalog_core_architecture_implementation_readiness_review.md).
-- [Catalog Core Technical Readiness Reassessment](after_four_catalog_core_technical_readiness_reassessment.md).
-- [Catalog Core MVP Scope Closure and Implementation Readiness Plan](after_four_catalog_core_mvp_scope_closure_implementation_readiness_plan.md).
+- Catalog Core Architecture & Implementation Readiness Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_architecture_implementation_readiness_review.md`).
+- Catalog Core Technical Readiness Reassessment (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_technical_readiness_reassessment.md`).
+- Catalog Core MVP Scope Closure and Implementation Readiness Plan (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_mvp_scope_closure_implementation_readiness_plan.md`).
 - [Logical Database Design Inventory](../architecture/after_four_logical_database_design_inventory.md).
 
 These reports retain assessment-time value, but statements that no Catalog source, migration, table, or spec exists were superseded by later merged Package B implementation. Historical findings are not silently rewritten into current facts.

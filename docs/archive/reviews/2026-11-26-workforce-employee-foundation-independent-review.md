@@ -1,3 +1,5 @@
+> **Archive status:** `HISTORICAL` — retained as an original decision or independent-review record. It is not current implementation authority. Current routing is in the [documentation index](../../README.md), and the original path is recorded in the [disposition manifest](../document-disposition-2026-11-30.csv).
+
 # AFTER FOUR — Workforce Employee Foundation Independent Review
 
 **Review date:** 2026-11-26
@@ -16,7 +18,7 @@
 
 The implementation matches the authorized physical schema, but the checked-in Workforce persistence spec does not directly assert every database contract named in the implementation authorization.
 
-[`employee_persistence_spec.rb`](../../backend/spec/domains/workforce/infrastructure/employee_persistence_spec.rb) lines 116–167 exercises real foreign-key failure, restrictive Organization deletion, non-unique Organization index, lock-version default/check, and optimistic locking. It does not directly:
+[`employee_persistence_spec.rb`](../../../backend/spec/domains/workforce/infrastructure/employee_persistence_spec.rb) lines 116–167 exercises real foreign-key failure, restrictive Organization deletion, non-unique Organization index, lock-version default/check, and optimistic locking. It does not directly:
 
 - insert an Employee without an `id` and prove the PostgreSQL UUID default;
 - inspect the Employee primary key;
@@ -24,7 +26,7 @@ The implementation matches the authorized physical schema, but the checked-in Wo
 - assert the exact names `fk_employees_organization` and `employees_lock_version_nonnegative`;
 - perform a Workforce-specific migration down/up cycle and prove rollback removes only `employees`.
 
-Generic migration accounting includes `20261126120000` in [`disposable_migration_database.rb`](../../backend/spec/support/disposable_migration_database.rb) lines 10–23, and static inspection of the migration plus `structure.sql` confirms the intended definitions. The existing helper's down/up methods remain Catalog-specific at lines 26–30 and do not independently establish Workforce rollback behavior. This is an evidence-hardening follow-up, not a schema or runtime blocker.
+Generic migration accounting includes `20261126120000` in [`disposable_migration_database.rb`](../../../backend/spec/support/disposable_migration_database.rb) lines 10–23, and static inspection of the migration plus `structure.sql` confirms the intended definitions. The existing helper's down/up methods remain Catalog-specific at lines 26–30 and do not independently establish Workforce rollback behavior. This is an evidence-hardening follow-up, not a schema or runtime blocker.
 
 ### 1.2 Informational — readiness-report preservation has no Git baseline object
 
@@ -69,7 +71,7 @@ The separate pre-existing untracked readiness report is preserved. This review a
 
 ## 3. Schema verification
 
-[`20261126120000_create_workforce_employee_foundation.rb`](../../backend/db/migrate/20261126120000_create_workforce_employee_foundation.rb) lines 3–16 creates exactly one table and only the authorized controls.
+[`20261126120000_create_workforce_employee_foundation.rb`](../../../backend/db/migrate/20261126120000_create_workforce_employee_foundation.rb) lines 3–16 creates exactly one table and only the authorized controls.
 
 | Requirement | Verified evidence |
 |---|---|
@@ -94,17 +96,17 @@ No pre-existing table, column, constraint, trigger, index, function, or data def
 
 ### 4.1 Employee identity and reconstitution
 
-[`employee_id.rb`](../../backend/app/contexts/workforce/domain/value_objects/employee_id.rb) lines 5–15 and [`organization_reference.rb`](../../backend/app/contexts/workforce/domain/value_objects/organization_reference.rb) lines 5–15 accept only lowercase canonical UUID text, duplicate and freeze the supplied string, and freeze the Value Object.
+[`employee_id.rb`](../../../backend/app/contexts/workforce/domain/value_objects/employee_id.rb) lines 5–15 and [`organization_reference.rb`](../../../backend/app/contexts/workforce/domain/value_objects/organization_reference.rb) lines 5–15 accept only lowercase canonical UUID text, duplicate and freeze the supplied string, and freeze the Value Object.
 
-[`employee.rb`](../../backend/app/contexts/workforce/domain/aggregates/employee.rb) lines 8–18 requires new identity version zero. Lines 20–51 require the two context-local Value Object types and a nonnegative integer version during reconstitution, expose no mutation, and freeze the Aggregate. No Employee existence predicate is interpreted as employment, Branch eligibility, or authorization.
+[`employee.rb`](../../../backend/app/contexts/workforce/domain/aggregates/employee.rb) lines 8–18 requires new identity version zero. Lines 20–51 require the two context-local Value Object types and a nonnegative integer version during reconstitution, expose no mutation, and freeze the Aggregate. No Employee existence predicate is interpreted as employment, Branch eligibility, or authorization.
 
-[`employee_mapper.rb`](../../backend/app/contexts/workforce/infrastructure/persistence/employee_mapper.rb) lines 5–18 passes persisted values directly through strict Value Object/Aggregate constructors. It does not downcase, cast, default, repair, or invent malformed state. Invalid persistence therefore fails rather than becoming a valid Aggregate.
+[`employee_mapper.rb`](../../../backend/app/contexts/workforce/infrastructure/persistence/employee_mapper.rb) lines 5–18 passes persisted values directly through strict Value Object/Aggregate constructors. It does not downcase, cast, default, repair, or invent malformed state. Invalid persistence therefore fails rather than becoming a valid Aggregate.
 
 ### 4.2 Repository contract
 
-[`employee_repository.rb`](../../backend/app/contexts/workforce/application/ports/employee_repository.rb) lines 4–13 exposes only `add` and the Organization-scoped `find`.
+[`employee_repository.rb`](../../../backend/app/contexts/workforce/application/ports/employee_repository.rb) lines 4–13 exposes only `add` and the Organization-scoped `find`.
 
-[`active_record_employee_repository.rb`](../../backend/app/contexts/workforce/infrastructure/persistence/active_record_employee_repository.rb) lines 17–36 requires typed Organization and Employee references and queries on both `organization_id` and `id`. There is no unscoped repository lookup. Wrong-Organization and unknown-Employee lookups both return `nil`, as exercised at `employee_persistence_spec.rb` lines 73–106.
+[`active_record_employee_repository.rb`](../../../backend/app/contexts/workforce/infrastructure/persistence/active_record_employee_repository.rb) lines 17–36 requires typed Organization and Employee references and queries on both `organization_id` and `id`. There is no unscoped repository lookup. Wrong-Organization and unknown-Employee lookups both return `nil`, as exercised at `employee_persistence_spec.rb` lines 73–106.
 
 `add` maps once and performs one `save!` at repository lines 11–15. It translates the current duplicate-ID failure to the port error. Mapper failure occurs before persistence; one SQL insert is atomic, so no partial Employee row is created by this path.
 
@@ -114,7 +116,7 @@ No pre-existing table, column, constraint, trigger, index, function, or data def
 
 ## 5. Context and identity boundaries
 
-[`employee_record.rb`](../../backend/app/contexts/workforce/infrastructure/persistence/employee_record.rb) lines 4–5 contains only the table mapping and declares no `belongs_to` or other Active Record association. The database FK validates Organization existence without a Ruby dependency on Organization Infrastructure.
+[`employee_record.rb`](../../../backend/app/contexts/workforce/infrastructure/persistence/employee_record.rb) lines 4–5 contains only the table mapping and declares no `belongs_to` or other Active Record association. The database FK validates Organization existence without a Ruby dependency on Organization Infrastructure.
 
 Repository-wide production-source searches found:
 
