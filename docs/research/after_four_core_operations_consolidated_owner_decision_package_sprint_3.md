@@ -8,7 +8,7 @@
 
 ## 1. How to use this ballot
 
-This is a self-contained ballot for unresolved CORE-01, CORE-02 and CORE-04 inputs. Supporting sources are the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) and Sprint 3 [CORE-01](after_four_core_01_blocker_closure_sprint_3.md), [CORE-02](after_four_core_02_blocker_closure_sprint_3.md), and [CORE-04](after_four_core_04_blocker_closure_sprint_3.md) reports, but the Owner does not need to open them to understand the choices below.
+This is a self-contained ballot for unresolved CORE-01, CORE-02 and CORE-04 inputs. Supporting sources are the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) and Sprint 3 CORE-01 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_01_blocker_closure_sprint_3.md`), CORE-02 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_02_blocker_closure_sprint_3.md`), and CORE-04 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_core_04_blocker_closure_sprint_3.md`) reports, but the Owner does not need to open them to understand the choices below.
 
 The subsequent Consolidated Owner Decision Session recorded `CORE02-FIR2-02` Model A and the `CORE-OD-11B` initial cutoff. Every other item retains its stated unresolved status and qualified-input dependency; approval of this consolidated handling does not select those policies. `RECOMMENDED` and `RECOMMENDATION_NOT_ESTABLISHED` remain proposals, not decisions. Items marked `QUALIFIED_INPUT_FIRST` or `EVIDENCE_FIRST` are not ready for substantive selection; deferral keeps them fail-closed. This package asks for no reapproval of confirmed policy and grants no Gate or implementation authority.
 

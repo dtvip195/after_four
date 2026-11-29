@@ -21,6 +21,7 @@ Start here. Detailed documents remain authoritative only for the responsibility 
 | Accepted architecture, ADR state and dependency direction | [Architecture and ADR index](architecture/after_four_architecture_and_adr_index.md) |
 | Canonical data, schemas, commercial inputs and original source artifacts | [Canonical data and artifact register](architecture/after_four_canonical_data_and_artifact_register.md) |
 | Superseded and noncanonical historical material | [Controlled historical archive](archive/README.md) |
+| Removed-document provenance and canonical replacements | [Documentation disposition manifest](archive/document-disposition-2026-11-30.csv) |
 
 The registers route readers to detail instead of restating it. If a register conflicts with the Owner Decision Baseline, the baseline controls Owner-confirmed decisions. If implementation evidence conflicts with an older plan, the implementation and its verified evidence control implementation state, while the older plan remains historical.
 
@@ -46,6 +47,8 @@ The registers route readers to detail instead of restating it. If a register con
 ## Maintenance rule
 
 Update the narrow authoritative register and link to detailed evidence. Do not create another project-wide summary. Preserve historical decision wording and evidence hashes; classify superseded records in the controlled archive rather than silently rewriting them.
+
+Historical working documents removed during consolidation remain reproducible from the Git object named in the disposition manifest. Restore one only when its unique detail becomes operationally necessary; do not reintroduce superseded status chains as active navigation.
 
 ## Inherited ownership and status
 

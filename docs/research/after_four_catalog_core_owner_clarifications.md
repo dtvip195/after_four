@@ -10,7 +10,7 @@
 
 ## 1. Purpose and approval boundary
 
-This document preserves all nine resolved Catalog Core clarifications. It is based on the current [Catalog Core Technical Design](../architecture/after_four_catalog_core_technical_design.md), [Technical Design Review](after_four_catalog_core_technical_design_review.md), [Implementation Readiness Review](after_four_catalog_core_implementation_readiness_review.md), and Owner Decision Baseline [§5](../architecture/after_four_owner_decision_baseline.md#5-catalogpricing-mvp) and [§6](../architecture/after_four_owner_decision_baseline.md#6-global-data-retention-and-deletion).
+This document preserves all nine resolved Catalog Core clarifications. It is based on the current [Catalog Core Technical Design](../architecture/after_four_catalog_core_technical_design.md), Technical Design Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_technical_design_review.md`), Implementation Readiness Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_implementation_readiness_review.md`), and Owner Decision Baseline [§5](../architecture/after_four_owner_decision_baseline.md#5-catalogpricing-mvp) and [§6](../architecture/after_four_owner_decision_baseline.md#6-global-data-retention-and-deletion).
 
 This document creates no decision by itself. Explicit Owner tasks recorded `ODB-DATA-01` and `ODB-CAT-27` through `ODB-CAT-41`. `ODB-CAT-39`–`ODB-CAT-41` close the later initial-scope questions without reopening CAT-CLAR-01–09. Historical alternatives remain context only; business closure does not authorize implementation.
 

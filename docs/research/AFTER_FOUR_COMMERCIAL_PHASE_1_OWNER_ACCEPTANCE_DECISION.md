@@ -21,13 +21,13 @@ The accepted package is anchored to these reviewed artifacts and pre-recording h
 
 | Artifact | SHA-256 |
 |---|---|
-| [Phase 1 Completion Report](AFTER_FOUR_COMMERCIAL_PHASE_1_COMPLETION_REPORT.md) | `12c22ab5a26c939029322d0d6b9ca7632c809cc4f3abf80bf68ac9eefa50cfd0` |
-| [Commercial Program Roadmap](AFTER_FOUR_COMMERCIAL_PROGRAM_ROADMAP.md) | `610f220a5a029268db3e98c3945b37531315cbf0b2195485dcef152eed2019da` |
+| Phase 1 Completion Report (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_PHASE_1_COMPLETION_REPORT.md`) | `12c22ab5a26c939029322d0d6b9ca7632c809cc4f3abf80bf68ac9eefa50cfd0` |
+| Commercial Program Roadmap (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_ROADMAP.md`) | `610f220a5a029268db3e98c3945b37531315cbf0b2195485dcef152eed2019da` |
 | [CE-02 Evidence Intake Integrity & Authorization Package](AFTER_FOUR_COMMERCIAL_CE02_EVIDENCE_INTAKE_INTEGRITY_AUTHORIZATION_PACKAGE.md) | `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c41e8127fe` |
 | [CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) | `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8` |
 | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) | `eba01e9b1393effd91b41efebf8889806397b1277623e18f6c624f7be1ea0574` |
 | [Empty Evidence Intake Register](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv) | `bf013b84ebc3695cfbef63031747c0d8ca33f9c278e4de161b7308cd8f42febe` |
-| [Owner Action & Execution Handoff](AFTER_FOUR_COMMERCIAL_OWNER_ACTION_AND_EXECUTION_HANDOFF.md) | `def2ff75929d99abdc59d9ecf98413496f8c6a323488c61a7322c9aaef5597da` |
+| Owner Action & Execution Handoff (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/AFTER_FOUR_COMMERCIAL_OWNER_ACTION_AND_EXECUTION_HANDOFF.md`) | `def2ff75929d99abdc59d9ecf98413496f8c6a323488c61a7322c9aaef5597da` |
 | [Commercial validation harness](commercial_validation/validate_commercial_program.rb) | `87d4a3021ce72d0e77a60fa41230dc624db811efbc8fa7c9dcc44699eb362431` |
 
 Later status-only references to this decision do not change the substantive package that the Owner accepted.

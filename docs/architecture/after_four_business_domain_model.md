@@ -13,7 +13,7 @@
 This specification reconciles three sources:
 
 1. the repository and its applicable instructions;
-2. the [Architecture Gap Analysis](../research/after_four_architecture_gap_analysis.md);
+2. the Architecture Gap Analysis (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_architecture_gap_analysis.md`);
 3. the Owner-workshop outcomes supplied for the original model; and
 4. the later [Owner Decision Baseline](after_four_owner_decision_baseline.md).
 

@@ -18,7 +18,7 @@
 
 ## 1. Executive decision summary
 
-Acceleration Wave 1 established two decision-preparation artifacts: the [Candidate E Owner Review Dossier](after_four_candidate_e_owner_review_dossier.md) and the [Project-wide Logical Database Design Inventory](../architecture/after_four_logical_database_design_inventory.md). On 2026-11-23, the Owner recorded `E-OR-01`, `E-OR-02`, and `NW-OR-01`. These decisions accept the bounded Candidate E semantic baseline, defer Candidate E Gate A, and authorize only the named Next-Wave documentation/design preparation portfolio.
+Acceleration Wave 1 established two decision-preparation artifacts: the Candidate E Owner Review Dossier (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_candidate_e_owner_review_dossier.md`) and the [Project-wide Logical Database Design Inventory](../architecture/after_four_logical_database_design_inventory.md). On 2026-11-23, the Owner recorded `E-OR-01`, `E-OR-02`, and `NW-OR-01`. These decisions accept the bounded Candidate E semantic baseline, defer Candidate E Gate A, and authorize only the named Next-Wave documentation/design preparation portfolio.
 
 | Evidence or governance layer | Current result | Meaning and boundary |
 |---|---|---|
@@ -66,7 +66,7 @@ The five authority-dependent operations remain outside Candidate E:
 
 Existing policy may constrain relevant semantics, but complete use cases, authority assignments, execution flows, and implementation postconditions for these operations are not approved.
 
-`SDP-CUST-18` and `SDP-CUST-19` remain Owner-approved context only. Candidate E neither reviews nor approves an assisted shared/family-phone workflow, anonymous-Order association, or Order-domain implementation. See [Dossier §§2.2–3](after_four_candidate_e_owner_review_dossier.md#22-five-authority-operations-excluded).
+`SDP-CUST-18` and `SDP-CUST-19` remain Owner-approved context only. Candidate E neither reviews nor approves an assisted shared/family-phone workflow, anonymous-Order association, or Order-domain implementation. See Dossier §§2.2–3 (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_candidate_e_owner_review_dossier.md`).
 
 ### 2.3 Decision options
 
@@ -236,10 +236,10 @@ Parallel preparation is limited to logical/domain analysis, evidence reconciliat
 
 ## 11. Source and immutability index
 
-- [Candidate E Owner Review Dossier](after_four_candidate_e_owner_review_dossier.md)
+- Candidate E Owner Review Dossier (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_candidate_e_owner_review_dossier.md`)
 - [Candidate E Gate A Readiness Package](after_four_candidate_e_gate_a_readiness.md)
 - [Candidate E Frozen Reviewed Baseline Manifest](after_four_candidate_e_frozen_reviewed_baseline_manifest.md)
-- [Candidate E Owner Governance Review Package](after_four_candidate_e_owner_governance_review_package.md)
+- Candidate E Owner Governance Review Package (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_candidate_e_owner_governance_review_package.md`)
 - [WP-G0 Candidate E Scope Charter](../architecture/after_four_wp_g0_candidate_e_scope_charter.md)
 - [WP-T1 Customer Technical Design](../architecture/after_four_customer_technical_design.md)
 - [Customer Management Owner Decisions](../architecture/after_four_customer_management_owner_decisions.md)

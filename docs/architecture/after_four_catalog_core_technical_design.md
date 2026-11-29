@@ -23,7 +23,7 @@ This design follows:
 - [Business Domain Model §7](after_four_business_domain_model.md#7-catalog-prices-recipes-and-historical-snapshots);
 - [Data Dictionary §5](after_four_data_dictionary.md#5-catalog-and-recipes), [Data Integrity Rules §5](after_four_data_integrity_rules.md#50-catalogpricing-mvp-rules), [ERD](after_four_erd.md), and [State Machines](after_four_state_machines.md);
 - accepted ADRs [0001](adr/0001-rails-modular-monolith.md), [0003](adr/0003-postgresql-version-baseline.md), [0004](adr/0004-uuid-primary-keys.md), [0005](adr/0005-backend-repository-structure.md), [0009](adr/0009-api-conventions-versioning.md), and [0010](adr/0010-database-migrations-and-schema.md); and
-- the 2026-11-15 [Architecture & Implementation Readiness Review](../research/after_four_catalog_core_architecture_implementation_readiness_review.md).
+- the 2026-11-15 Architecture & Implementation Readiness Review (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_architecture_implementation_readiness_review.md`).
 
 Classification meanings:
 

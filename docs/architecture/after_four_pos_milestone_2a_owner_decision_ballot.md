@@ -438,7 +438,7 @@ The source design expresses each “question” as a decision-topic label rather
 
 **Plain-language meaning:** First decide the design. Then review a separate, exact implementation package. No source work begins merely because this ballot or the master roadmap exists.
 
-**Why this fits:** It applies the repository's established Identity entry gates and prevents documentation readiness from being mistaken for code, security, or production acceptance ([Foundation Decisions §5](after_four_foundation_decisions.md#5-milestone-2--identity-branch-scope-and-authorization)).
+**Why this fits:** It applies the repository's established Identity entry gates and prevents documentation readiness from being mistaken for code, security, or production acceptance ([Foundation Decisions §5](after_four_foundation_decisions.md#5-milestone-2-identity-branch-scope-and-authorization)).
 
 **Consequences:**
 

@@ -143,7 +143,7 @@ These four decisions are business-policy approvals only. `P2B-CASH-OD-03` remain
 
 ### Wave 2 consolidated Owner decisions
 
-**Source:** Owner's twelve explicit selections on 2026-11-23 against the consolidated Wave 2 approval session, supported by the [Wave 2 Owner Review Package](../research/after_four_wave_2_owner_review_package.md). Owner comments and conditions: none.
+**Source:** Owner's twelve explicit selections on 2026-11-23 against the consolidated Wave 2 approval session. The original Wave 2 Owner Review Package is preserved at Git object `12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_wave_2_owner_review_package.md`; the [remaining evidence closure package](../research/after_four_wave_2_remaining_evidence_closure_package.md) routes current unresolved evidence. Owner comments and conditions: none.
 
 The Owner approved the twelve policy directions below but did not approve exact full canonical `ODB-*` allocations. Each reference therefore remains `ID_PENDING_OWNER_GOVERNANCE`; this record neither allocates nor reserves an ID. The confirmed policy is authoritative only within its exact scope.
 
@@ -166,7 +166,7 @@ These twelve decisions are business-policy approvals only. They do not change th
 
 ### Wave 2 conditional-direction and clarification responses
 
-**Source:** Owner's explicit selections on 2026-11-23 against the [Wave 2 Consolidated Owner Review Session](../research/after_four_wave_2_consolidated_owner_review_session.md), prepared from the [Flow A Closure Package](../research/after_four_wave_2_flow_a_closure_package.md). Owner comments and conditions: none.
+**Source:** Owner's explicit selections on 2026-11-23 against the Wave 2 Consolidated Owner Review Session, prepared from the Flow A Closure Package. The originals are preserved at Git object `12e244847bf67686d1e1fa6150e6ed4b041c1011` under their former `docs/research/` paths; the [disposition manifest](../archive/document-disposition-2026-11-30.csv) records the exact paths and replacements. Owner comments and conditions: none.
 
 The Owner approved the twenty-two bounded directions below. Approval does not resolve each row's remaining conditions or change its `CONDITIONALLY_REVIEWABLE` classification automatically. No exact full canonical `ODB-*` allocation was approved, so every reference remains `ID_PENDING_OWNER_GOVERNANCE`; no ID is allocated or reserved here.
 

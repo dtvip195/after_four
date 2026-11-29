@@ -579,7 +579,7 @@ C0 Owner decisions (COMPLETED + MERGED)
 
 ## 13. CAT-TRR-005 through CAT-TRR-008
 
-Canonical statuses remain unchanged in the [Technical Readiness Reassessment](../research/after_four_catalog_core_technical_readiness_reassessment.md). This document neither edits nor closes them.
+Canonical statuses remain unchanged in the Technical Readiness Reassessment (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/research/after_four_catalog_core_technical_readiness_reassessment.md`). This document neither edits nor closes them.
 
 | Finding | Canonical severity/status | Merged evidence now present | Remaining Package C/operational gap |
 |---|---|---|---|
