@@ -2,15 +2,17 @@
 
 **Document status:** ACTIVE
 
-**Updated:** 2026-11-28
+**Updated:** 2026-11-30
 
 **Current process revision:** `POS-2A-B1-CONTROL-ACCEPTANCE-RECONCILIATION-2026-11-28-R3`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2A — B1 Implemented and Owner-Accepted With Recorded Exceptions; Runtime Inactive
+**Current milestone:** Milestone 2A — B1 Policy Core and B2 Workforce Assignment Foundation Implemented; Business Runtime Inactive
 
-**Current verdict:** `B1_IMPLEMENTED — OWNER_CONTROL_ACCEPTANCE_GRANTED_WITH_RECORDED_EXCEPTIONS — RUNTIME_ACTIVATION_NOT_AUTHORIZED`
+**Current verdict:** `B1_POLICY_CORE_IMPLEMENTED — B2_FOUNDATION_IMPLEMENTED_AND_DISPOSABLY_VERIFIED — GATE_C2_EXACT_RUNNER_NOT_EXECUTED — RUNTIME_ACTIVATION_NOT_AUTHORIZED`
+
+> **2026-11-30 implementation update.** Owner mandate `POS-2A AUTONOMOUS COMPLETION MANDATE` authorized the bounded B1/B2 application, database, test, documentation and PR work described in the [completion report](../research/after_four_pos_2a_autonomous_completion_report.md). It did not authorize Milestone 2B, production deployment, production data, assignment mutation workflows, Role Assignment/User–Employee Link persistence, real MFA, Audit producer activation or business HTTP activation. The older preparation and authorization history below is retained for provenance; where it says B2 implementation is absent or unauthorized, this update records the later state.
 
 **Owner decision provenance:** The Owner supplied `APPROVE_WITH_RECORDED_EXCEPTIONS` on 2026-11-28 for the exact authorized B1 technical-evidence scope. No external independent review occurred, and static reachability evidence cannot guarantee every runtime behavior.
 
@@ -19,6 +21,7 @@
 | Item | Value |
 |---|---|
 | B1 implementation commit | `8c217654c99688ad79f6e077e4c410ca0c601b14` |
+| POS-2A completion implementation commit | `206d523d1dec59dff67fd848d9f5441b7307d8ec` |
 | Known integration ref | `origin/development` contains merge `815614660c27504b3f834b9572d4e79503228d8f` |
 | Local worktree observed during reconciliation | `development` at `c05b7ed8994e0fd4c39645db43ba6b0c85bdb165`; dirty concurrent work preserved; not synchronized |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
@@ -39,6 +42,8 @@
 - The three R1 external-review assignments remain preserved as optional future instructions. Their integrity gate applies only to historical R1 bytes; using them against revised R2 documents must stop on hash mismatch and requires a new review bundle revision.
 - Existing DDD contexts, use cases, composition roots, Packwerk direction, and Audit workstream boundaries preserved.
 - No external independent review has yet occurred; no external reviewer, declaration, finding, disposition or approval is represented as complete.
+- The Workforce-owned `EmployeeBranchAssignment` Domain model, closed Application query, read-only persistence adapter, PostgreSQL 18.7 migration pair and exact database/concurrency/lifecycle evidence are implemented.
+- Identity Infrastructure now translates the Workforce Application result into the existing B1 `EmployeeBranchScope` port, and `IdentityComposition` constructs the real Organization and Workforce read paths. Deferred Role Assignment, User–Employee Link and MFA ports remain required injections and fail closed; no endpoint or business command is activated.
 
 All eleven Gate A decisions are `OWNER_DECIDED` under [`POS-2A-GATE-A-OWNER-DECISION-001`](after_four_pos_milestone_2a_gate_a_owner_decision.md). Seven additional Gate B design decisions remain unresolved as listed in Gate B package §16; they do not reopen or downgrade the eleven Gate A decisions. Gate A approval alone does not authorize Gate B; the signed B1 ballot supplies the bounded implementation authorization, and its append-only addendum records the later Owner Control Acceptance. Owner acceptance is not independent external verification. B1 remains runtime-inactive.
 
@@ -73,6 +78,9 @@ The repository evidence appendix and three external-review assignment documents 
 | Markdown links/anchors and whitespace | Passed across the R2 package, ballot, status, evidence, and preserved optional reviewer assignments; 125 local links including two fragment anchors resolved, no trailing whitespace, final newlines present |
 | Backend tests / Packwerk / database commands | Not executed; documentation-only scope |
 | Frontend checks | Not executed; no frontend change |
+| POS-2A focused B1/B2 suite | `61 examples, 0 failures` on Ruby 3.4.13 / Rails 8.1.4.1 / PostgreSQL 18.7 in a disposable Docker resource set |
+| RuboCop | 38 affected files inspected; no offenses |
+| Packwerk | 437 files inspected; no offenses and no stale violations |
 
 Historical evidence only: `backend/spec/examples.txt` records 389 passing examples at 2026-11-26 11:34:44 +0900. This task does not represent them as newly executed.
 
@@ -80,15 +88,16 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 
 - The initial capability catalog and role matrix are approved as design only; activation remains Gate B-gated per capability.
 - User–Employee link ownership, cardinality, and history policy are approved design requirements; their implementation and exceptional workflow remain unauthorized.
-- Role Assignment and Employee Branch Assignment design rules are approved, but physical models, mutation workflows, and migrations are not authorized.
+- Role Assignment and User–Employee Link persistence remain outside B1/B2. Employee Branch Assignment read persistence and its migration are implemented; mutation commands, backfill, production DML and Audit-backed assignment administration remain outside scope.
 - Branch Manager MFA, step-up, POS-device enrollment, PIN controls, and assurance invalidation remain security-gated; the Owner cannot waive the B1 Session-MFA and fail-closed boundaries through risk acceptance.
 - Assignment mutations require future approved Audit integration; the active Audit workstream grants no producer authority.
 - Milestone 2C Order Items, sold-price snapshots, and authoritative Pricing require a separate approved Domain design.
-- Source/test authority was limited to the exact 37-entry B1 controlled manifest and its 35-new / one-protected / one-narrowly-modifiable disposition. No schema, migration, endpoint, production policy, package, runtime activation, Audit producer, Commercial, deployment or production-use authority was granted by B1. B2 now has exact-specification approval with recorded limitations only; B2 implementation and every downstream B2 activity remain unauthorized.
+- The later autonomous-completion mandate authorized the bounded B2 implementation and disposable proof. It did not authorize production runtime activation or any downstream Milestone 2B capability.
+- The immutable historical Gate C2 runner was not executed. Its exact candidate still requires the strict bound Owner attestation JSON, and inspection found three successor-remediation needs: it invokes the unavailable Rails 8 `db:structure:dump` command, omits `B2_DATABASE_PROOF_AUTHORIZED=1` so the database specs would skip, and runs disposable-database specs through a non-`CREATEDB` migration role. These are not reported as PASS.
 
 ## Next milestone action
 
-B1 has completed its exact authorized implementation and technical-evidence scope and has received Owner Control Acceptance with recorded exceptions. Runtime activation, Operational Acceptance, deployment and production use remain separate and unauthorized. B2 has exact-specification approval with recorded limitations only; B2 implementation and every downstream B2 activity remain unauthorized. External review was not made a B1 prerequisite, has not occurred, and may still be required later by the Owner.
+B1 has completed its exact authorized implementation and technical-evidence scope and has received Owner Control Acceptance with recorded exceptions. The later autonomous-completion mandate authorized and produced the bounded B2 read/schema foundation and disposable verification recorded above. Runtime activation, mutation workflows, Operational Acceptance, deployment, production use and every Milestone 2B capability remain separate and unauthorized. External review was not made a B1 prerequisite, has not occurred, and may still be required later by the Owner.
 
 ## Gate and acceptance status
 
@@ -107,7 +116,9 @@ B1 has completed its exact authorized implementation and technical-evidence scop
 | Deployment | `NOT_AUTHORIZED` |
 | Production Authorization | `NOT_GRANTED` |
 | B2 exact specification | `OWNER_APPROVED_WITH_RECORDED_LIMITATIONS` |
-| B2 implementation and downstream activity | `NOT_AUTHORIZED` |
+| B2 read/schema implementation | `IMPLEMENTED_AND_DISPOSABLY_VERIFIED` |
+| B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
+| Topology C Gate C2 exact runner execution | `NOT_EXECUTED_REMEDIATION_AND_EXACT_ATTESTATION_REQUIRED` |
 
 Terminal authorization statuses:
 

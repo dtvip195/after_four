@@ -8,7 +8,7 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_truncate;
       ALTER TABLE organization_audit_event_catalog DISABLE TRIGGER organization_audit_catalog_reject_truncate;
       TRUNCATE TABLE organization_audit_events, organization_audit_event_catalog,
-        authentication_sessions, users, employees, product_variants, products,
+        authentication_sessions, users, employee_branch_assignments, employees, product_variants, products,
         categories, branches, brands, organizations;
       ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_truncate;
       ALTER TABLE organization_audit_event_catalog ENABLE TRIGGER organization_audit_catalog_reject_truncate;

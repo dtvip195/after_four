@@ -21,11 +21,15 @@ class DisposableMigrationDatabase
     20261126090000
     20261126120000
     20261127100000
+    20261128120000
+    20261128121000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
   A1_MIGRATION_VERSION = "20261115200000"
   PACKAGE_B_MIGRATION_VERSION = "20261115210000"
+  B2_EXTENSION_MIGRATION_VERSION = "20261128120000"
+  B2_ASSIGNMENT_MIGRATION_VERSION = "20261128121000"
   NON_PACKAGE_B_MIGRATION_VERSIONS = (
     ALL_MIGRATION_VERSIONS - [ PACKAGE_B_MIGRATION_VERSION ]
   ).freeze
@@ -76,6 +80,61 @@ class DisposableMigrationDatabase
 
   EMPTY_PACKAGE_B_RESIDUE = {
     tables: [], constraints: [], indexes: [], functions: [], triggers: []
+  }.freeze
+
+  EXPECTED_B2_OBJECTS = {
+    extensions: %w[btree_gist],
+    tables: %w[employee_branch_assignments],
+    constraints: %w[
+      employee_branch_assignments_approved_by_actor_reference_nonzero
+      employee_branch_assignments_effective_interval_valid
+      employee_branch_assignments_ended_by_actor_reference_nonzero
+      employee_branch_assignments_generation_nonnegative
+      employee_branch_assignments_kind_check
+      employee_branch_assignments_lock_version_nonnegative
+      employee_branch_assignments_no_overlapping_employee_branch
+      employee_branch_assignments_no_overlapping_primary
+      employee_branch_assignments_not_self_superseded
+      employee_branch_assignments_owner_approval_reference_nonzero
+      employee_branch_assignments_pkey
+      employee_branch_assignments_reason_nonblank
+      employee_branch_assignments_supersession_pair
+      employee_branch_assignments_supersession_recorded_at_update
+      employee_branch_assignments_temporary_duration_bounded
+      employee_branch_assignments_temporary_end_required
+      employee_branch_assignments_termination_after_start
+      employee_branch_assignments_termination_approval_ref_nonzero
+      employee_branch_assignments_termination_before_schedule_end
+      employee_branch_assignments_termination_not_after_recording
+      employee_branch_assignments_termination_triplet
+      employee_branch_assignments_updated_at_not_before_created_at
+      fk_employee_branch_assignments_branch_brand
+      fk_employee_branch_assignments_brand_organization
+      fk_employee_branch_assignments_employee_organization
+      fk_employee_branch_assignments_organization
+      fk_employee_branch_assignments_successor
+    ],
+    indexes: %w[
+      ix_employee_branch_assignments_branch_time
+      ix_employee_branch_assignments_scope_time
+      uq_branches_id_brand
+      uq_brands_id_organization
+      uq_employee_branch_assignments_id_organization_employee
+      uq_employee_branch_assignments_successor_target
+      uq_employees_id_organization
+    ],
+    functions: %w[
+      workforce_protect_employee_branch_assignment
+      workforce_validate_assignment_supersession
+    ],
+    triggers: %w[
+      employee_branch_assignments_protect_history
+      employee_branch_assignments_supersession_consistent
+    ]
+  }.transform_values { |values| values.sort.freeze }.freeze
+
+  EMPTY_B2_RESIDUE = {
+    extensions: [], tables: [], constraints: [], indexes: [], functions: [], triggers: []
   }.freeze
 
   CommandResult = Data.define(:command, :stdout, :stderr, :status) do
@@ -149,8 +208,12 @@ class DisposableMigrationDatabase
     result
   end
 
-  def migrate_up!(version: PACKAGE_B_MIGRATION_VERSION)
-    run_rails!("bin/rails", "db:migrate:up", "VERSION=#{version}")
+  def migrate_up!(version: PACKAGE_B_MIGRATION_VERSION, allow_failure: false)
+    result = run_rails("bin/rails", "db:migrate:up", "VERSION=#{version}")
+    return result if allow_failure
+
+    raise_command_failure(result) unless result.success?
+    result
   end
 
   def load_structure!
@@ -244,6 +307,54 @@ class DisposableMigrationDatabase
     query_value("SHOW server_version")
   end
 
+  def b2_objects
+    tables = %w[employee_branch_assignments]
+    assignment_table_present = existing_tables(tables).any?
+    {
+      extensions: query_values("SELECT extname FROM pg_extension WHERE extname = 'btree_gist' ORDER BY extname"),
+      tables: assignment_table_present ? tables : [],
+      constraints: assignment_table_present ? named_constraints(tables) : [],
+      indexes: query_values(<<~SQL),
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND indexname IN (
+            'ix_employee_branch_assignments_branch_time',
+            'ix_employee_branch_assignments_scope_time',
+            'uq_branches_id_brand',
+            'uq_brands_id_organization',
+            'uq_employee_branch_assignments_id_organization_employee',
+            'uq_employee_branch_assignments_successor_target',
+            'uq_employees_id_organization'
+          )
+        ORDER BY indexname
+      SQL
+      functions: query_values(<<~SQL),
+        SELECT proname
+        FROM pg_proc
+        WHERE proname IN (
+          'workforce_protect_employee_branch_assignment',
+          'workforce_validate_assignment_supersession'
+        )
+        ORDER BY proname
+      SQL
+      triggers: query_values(<<~SQL)
+        SELECT tgname
+        FROM pg_trigger
+        WHERE NOT tgisinternal
+          AND tgname IN (
+            'employee_branch_assignments_protect_history',
+            'employee_branch_assignments_supersession_consistent'
+          )
+        ORDER BY tgname
+      SQL
+    }
+  end
+
+  def b2_absent?
+    b2_objects == EMPTY_B2_RESIDUE
+  end
+
   def semantic_schema
     {
       settings: query_rows(<<~SQL),
@@ -262,9 +373,11 @@ class DisposableMigrationDatabase
         ORDER BY nspname
       SQL
       extensions: query_rows(<<~SQL),
-        SELECT extensions.extname, extensions.extversion, namespaces.nspname
+        SELECT extensions.extname, extensions.extversion, namespaces.nspname, owners.rolname,
+               COALESCE(obj_description(extensions.oid, 'pg_extension'), '')
         FROM pg_extension AS extensions
         JOIN pg_namespace AS namespaces ON namespaces.oid = extensions.extnamespace
+        JOIN pg_roles AS owners ON owners.oid = extensions.extowner
         ORDER BY extensions.extname
       SQL
       tables: query_rows(<<~SQL),
@@ -367,7 +480,7 @@ class DisposableMigrationDatabase
           AND NOT triggers.tgisinternal
         ORDER BY tables.relname, triggers.tgname
       SQL
-      types: query_rows(<<~SQL)
+      types: query_rows(<<~SQL),
         SELECT types.typname, types.typtype::text,
                COALESCE(pg_catalog.format_type(types.typbasetype, types.typtypmod), ''),
                types.typnotnull::text, COALESCE(types.typdefault, '')
@@ -376,6 +489,42 @@ class DisposableMigrationDatabase
         WHERE namespaces.nspname = 'public'
           AND types.typtype IN ('d', 'e', 'm', 'r')
         ORDER BY types.typname
+      SQL
+      ownership_comments_acls: query_rows(<<~SQL)
+        SELECT namespaces.nspname, classes.relname, classes.relkind::text, owners.rolname,
+               COALESCE(obj_description(classes.oid, 'pg_class'), ''),
+               COALESCE(array_to_string(classes.relacl, ','), '')
+        FROM pg_class AS classes
+        JOIN pg_namespace AS namespaces ON namespaces.oid = classes.relnamespace
+        JOIN pg_roles AS owners ON owners.oid = classes.relowner
+        WHERE namespaces.nspname = 'public'
+          AND classes.relkind IN ('r', 'p', 'i', 'v', 'm', 'f', 'S')
+          AND classes.relname IN (
+            'employee_branch_assignments',
+            'employee_branch_assignments_pkey',
+            'employee_branch_assignments_no_overlapping_primary',
+            'employee_branch_assignments_no_overlapping_employee_branch',
+            'ix_employee_branch_assignments_branch_time',
+            'ix_employee_branch_assignments_scope_time',
+            'uq_employee_branch_assignments_id_organization_employee',
+            'uq_employee_branch_assignments_successor_target',
+            'uq_employees_id_organization',
+            'uq_branches_id_brand',
+            'uq_brands_id_organization'
+          )
+        UNION ALL
+        SELECT namespaces.nspname, procedures.proname, 'f', owners.rolname,
+               COALESCE(obj_description(procedures.oid, 'pg_proc'), ''),
+               COALESCE(array_to_string(procedures.proacl, ','), '')
+        FROM pg_proc AS procedures
+        JOIN pg_namespace AS namespaces ON namespaces.oid = procedures.pronamespace
+        JOIN pg_roles AS owners ON owners.oid = procedures.proowner
+        WHERE namespaces.nspname = 'public'
+          AND procedures.proname IN (
+            'workforce_protect_employee_branch_assignment',
+            'workforce_validate_assignment_supersession'
+          )
+        ORDER BY 1, 2, 3
       SQL
     }
   end
@@ -428,6 +577,18 @@ class DisposableMigrationDatabase
       connection.exec("SET SESSION AUTHORIZATION #{PG::Connection.quote_ident(role)}")
       connection.exec(sql)
     end
+  end
+
+  def with_sql_connection
+    with_connection { |connection| yield connection }
+  end
+
+  def with_active_record_connection
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(original_configuration.merge(database: name))
+    yield
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
 
   def query_rows(sql)

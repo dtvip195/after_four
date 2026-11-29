@@ -7,7 +7,7 @@ RSpec.describe "Workforce Employee Foundation migration lifecycle" do
 
   it "rolls back only Employee schema objects and restores them on reapply" do
     DisposableMigrationDatabase.open do |database|
-      database.migrate!
+      database.migrate!(target: WORKFORCE_EMPLOYEE_MIGRATION_VERSION)
       expect(database.server_version).to start_with("18.7")
 
       schema_before = database.semantic_schema
