@@ -1,7 +1,9 @@
 # AFTER FOUR Identity Security Review Checklist
 
-**Status:** Not completed; every item is Open or Blocked  
-**Date:** 2026-11-14  
+**Document status:** ACTIVE
+
+**Governance state:** Not completed; every item is Open or Blocked
+**Date:** 2026-11-14
 **Purpose:** Control Acceptance evidence gate for eventual acceptance of [ADR-0006](adr/0006-authentication-session-topology.md). This checklist does not provide ADR Design Baseline Approval, Bounded Implementation Authorization, or Final Operational Acceptance.
 **Related:** [Owner Decision Register](after_four_identity_decision_register.md) · [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [Identity & Branch Authorization](after_four_identity_authorization.md) · [Threat Model](after_four_security_threat_model.md)
 

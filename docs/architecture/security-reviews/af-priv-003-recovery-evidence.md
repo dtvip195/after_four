@@ -7,10 +7,12 @@ review_date: null
 
 # AF-PRIV-003: Recovery Evidence Legal and Privacy Review
 
-**Sequence:** 2 — Recovery design; legal/privacy input feeds sequence 7  
-**Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied  
-**Reviewer identity:** Not provided  
-**Reviewer qualification:** Not provided  
+**Document status:** ACTIVE
+
+**Sequence:** 2 — Recovery design; legal/privacy input feeds sequence 7
+**Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied
+**Reviewer identity:** Not provided
+**Reviewer qualification:** Not provided
 **Review date:** Not started; no review date recorded
 
 ## Scope and confirmed policy

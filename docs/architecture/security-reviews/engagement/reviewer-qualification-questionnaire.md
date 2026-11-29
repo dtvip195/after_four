@@ -1,6 +1,8 @@
 # AFTER FOUR Reviewer Qualification Questionnaire
 
-**Template status:** Complete before reviewer selection or evidence access  
+**Document status:** ACTIVE
+
+**Template status:** Complete before reviewer selection or evidence access
 **Related:** [Qualification Framework](../../after_four_identity_professional_review_engagement.md#2-reviewer-profiles-and-qualification-framework)
 
 Use factual answers and attach evidence where permitted. Bracketed fields are incomplete.
@@ -59,6 +61,6 @@ For each proposed person:
 - State conditions that would prevent starting, completing, or recommending acceptance.
 - Certify that answers are accurate to the respondent's knowledge and will be updated if circumstances change.
 
-Respondent/authorized signatory: `[RESPONDENT]`  
-Signature/equivalent: `[NOT YET PROVIDED]`  
+Respondent/authorized signatory: `[RESPONDENT]`
+Signature/equivalent: `[NOT YET PROVIDED]`
 Date: `[NOT YET PROVIDED]`

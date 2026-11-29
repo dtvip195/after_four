@@ -1,6 +1,8 @@
 # AFTER FOUR controlled historical archive
 
-**Status:** Canonical archive index
+**Document status:** CANONICAL
+
+**Governance state:** Canonical archive index
 
 **Owner:** AFTER FOUR repository maintainers
 

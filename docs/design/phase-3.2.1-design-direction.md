@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.2.1 Design Direction Research
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: đề xuất nghiên cứu, chưa phải đặc tả đã phê duyệt. Mọi mã màu, kích thước và token trong tài liệu này đều là **đề xuất** và chưa phải giá trị thương hiệu chính thức.
 >
 > Phạm vi: định hướng thị giác, nền tảng design system và application shell. Không định nghĩa chi tiết luồng nghiệp vụ, không triển khai UI.

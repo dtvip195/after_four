@@ -1,5 +1,7 @@
 # AFTER FOUR Reviewer Conflict-of-Interest Declaration
 
+**Document status:** ACTIVE
+
 **Template status:** Required before selection and evidence access
 
 ## 1. Declaration identity
@@ -39,12 +41,12 @@ The declarant agrees to:
 
 ## 4. Project disposition
 
-Owner/project conflict disposition: `[NOT YET REVIEWED]`  
-Permitted scope/mitigation: `[NOT YET DEFINED]`  
+Owner/project conflict disposition: `[NOT YET REVIEWED]`
+Permitted scope/mitigation: `[NOT YET DEFINED]`
 Independent second reviewer required: `[NOT YET DETERMINED]`
 
-Declarant/authorized signatory: `[RESPONDENT]`  
-Signature/equivalent: `[NOT YET PROVIDED]`  
+Declarant/authorized signatory: `[RESPONDENT]`
+Signature/equivalent: `[NOT YET PROVIDED]`
 Date: `[NOT YET PROVIDED]`
 
 Completion of this form does not establish independence until the Owner evaluates it and records disposition.

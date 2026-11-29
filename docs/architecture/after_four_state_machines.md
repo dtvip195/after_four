@@ -1,7 +1,9 @@
 # AFTER FOUR Business State Machines v1.0
 
-**Status:** Canonical transition specification for review; no implementation is authorized  
-**Date:** 2026-11-14  
+**Document status:** CANONICAL
+
+**Governance state:** Canonical transition specification for review; no implementation is authorized
+**Date:** 2026-11-14
 **Sources:** [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [API Contract](after_four_api_contract.md) · [Payment Model](after_four_payment_model.md)
 
 Owner-confirmed policy is sourced from the [Owner Decision Baseline](after_four_owner_decision_baseline.md). The [DDD Foundation](after_four_ddd_foundation.md) proposes context ownership and coordination boundaries.

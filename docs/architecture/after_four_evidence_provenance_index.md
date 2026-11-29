@@ -1,6 +1,8 @@
 # AFTER FOUR — Evidence provenance index
 
-**Status:** Canonical evidence-routing index
+**Document status:** CANONICAL
+
+**Governance state:** Canonical evidence-routing index
 
 **Owner:** AFTER FOUR repository maintainers
 

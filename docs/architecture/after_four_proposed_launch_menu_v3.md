@@ -1,5 +1,7 @@
 # AFTER FOUR — Proposed Launch Menu v3
 
+**Document status:** ACTIVE
+
 **Target:** 28 Products (`OWNER_CONFIRMED`, `ODB-CAT-11`)
 **Menu status:** `OWNER_CONFIRMED_BY_REFERENCE` — draft launch-menu baseline under `CORE-OD-01`
 **Pricing direction:** entry-level around VND 23,000; mid-tier around VND 33,000; premium around VND 43,000–49,000. Individual Product/Variant Price mapping remains `TBD`.

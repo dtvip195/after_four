@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.5 Payment UI
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: Payment UI prototype tại `/pos`. Không có giao dịch thật, backend, persistence, payment gateway, QR thật, tài khoản ngân hàng thật hoặc order lifecycle chính thức.

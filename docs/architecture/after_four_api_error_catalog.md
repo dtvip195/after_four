@@ -1,7 +1,9 @@
 # AFTER FOUR API Error Catalog v1.0
 
-**Status:** Stable logical error contract for review; no implementation is authorized  
-**Date:** 2026-11-14  
+**Document status:** CANONICAL
+
+**Governance state:** Stable logical error contract; the bounded authentication-session adapter implements `authentication_required` and `invalid_request`, while the remaining catalog is not represented as implemented
+**Date:** 2026-11-14
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [API Contract](after_four_api_contract.md) · [State Machines](after_four_state_machines.md) · [Data Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Error contract
@@ -9,6 +11,8 @@
 Clients branch on `error.code`, never message text. Codes remain stable within `/api/v1`; messages may improve without a breaking version change.
 
 Unless a row protects a labeled business invariant, error names, HTTP mappings, retry metadata, and envelope mechanics are `TECHNICAL_PROPOSAL`. The `OWNER_CONFIRMED` full-payment-before-preparation rule is represented by `payment_not_fully_settled`, safe unknown-payment errors, and the separation of dispatch failure from payment failure. Codes ending in `_policy_unresolved` deliberately surface an `OPEN_DECISION`; they do not choose a business default.
+
+Implementation is intentionally partial. The current authentication-session HTTP adapter emits `authentication_required` for generic credential/session failure and `invalid_request` for same-origin or CSRF rejection. That evidence does not activate other codes, guarantee that every implemented internal domain error is publicly routed, or authorize the proposed business endpoints.
 
 ```json
 {

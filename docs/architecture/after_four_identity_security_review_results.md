@@ -1,9 +1,11 @@
 # AFTER FOUR Identity Security & Privacy Review Results
 
-**Status:** Professional review records preserved as unexecuted history; AF-OWNER-001 is in progress  
-**Date:** 2026-11-14  
-**Scope:** Milestone 2A.5 security and legal/privacy review record  
-**Authority:** This document does not authorize implementation. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  
+**Document status:** ACTIVE
+
+**Governance state:** Professional review records preserved as unexecuted history; AF-OWNER-001 is in progress
+**Date:** 2026-11-14
+**Scope:** Milestone 2A.5 security and legal/privacy review record
+**Authority:** This document does not authorize implementation. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.
 **Related:** [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [Review Package](after_four_identity_security_review_package.md) · [Security Review Checklist](after_four_identity_security_review_checklist.md) · [Decision Register](after_four_identity_decision_register.md) · [ADR-0006](adr/0006-authentication-session-topology.md)
 
 ## 1. Result summary

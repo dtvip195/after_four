@@ -1,6 +1,8 @@
 # AFTER FOUR — 2026-11-30 consolidation recovery manifest
 
-**Status:** `VERIFIED_RECOVERY_CHECKPOINT`
+**Document status:** ARCHIVED
+
+**Governance state:** `VERIFIED_RECOVERY_CHECKPOINT`
 
 **Owner:** AFTER FOUR repository maintainers
 

@@ -1,8 +1,10 @@
 # AFTER FOUR Identity & Branch Authorization v1.0
 
-**Status:** Owner policies confirmed; bounded authentication foundation implemented; production and business-authorization prerequisites remain open
+**Document status:** ACTIVE
 
-**Date:** 2026-11-14; implementation note updated 2026-11-26
+**Governance state:** Owner policies confirmed; bounded authentication foundation implemented; production and business-authorization prerequisites remain open
+
+**Date:** 2026-11-14; implementation reconciliation updated 2026-11-30
 
 **Scope:** Identity, authentication, sessions, authorization, Branch scope, and security audit only. The 2026-11-26 Security & Trust Foundation task authorizes only the bounded implementation recorded in §7; Milestone 2B and production use remain unauthorized.
 **Related:** [ADR-0006](adr/0006-authentication-session-topology.md) · [Decision Register](after_four_identity_decision_register.md) · [Threat Model](after_four_security_threat_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [API Contract](after_four_api_contract.md)
@@ -11,8 +13,8 @@
 
 ### 1.1 Verified implementation facts
 
-- Rails 8.1.4.1 is an API-only application under `backend/`. It has health/readiness endpoints and a structured JSON error foundation, but no identity endpoints, models, migrations, policy objects, or audit persistence.
-- API-only middleware currently omits cookies and sessions. CORS exists only as a commented template; `rack-cors` is not active. No CSRF/authentication configuration exists.
+- Rails 8.1.4.1 is an API-only application under `backend/`. In addition to health/readiness and structured JSON errors, it has an Organization-scoped Identity User record, opaque authentication-session persistence, sign-in/current-session/sign-out endpoints, trusted session authentication, and deny-by-default own-session authorization. Authentication audit persistence remains absent.
+- The bounded adapter uses a host-only `HttpOnly`, `SameSite=Lax` cookie, exact browser-origin checks for sign-in/sign-out, and a session-bound CSRF token for sign-out. It does not establish a deployed CORS/proxy topology, public recovery, MFA, PIN, invitation acceptance, or business-operation HTTP authorization.
 - Production forces and assumes TLS. Logs are tagged with request ID, use a structured formatter, and filter password-, email-, phone-, authorization-, cookie-, CSRF-, secret-, token-, OTP-, and payment-sensitive parameter names.
 - The frontend is a local prototype with no authentication state or API client. No executable deployment topology establishes same-origin or cross-origin operation.
 - RSpec is the sole backend testing framework. PostgreSQL 18, UUID keys, UTC persistence, `/api/v1`, and `structure.sql` are accepted foundations.
@@ -31,7 +33,7 @@
 2. `users.status` previously defaulted to `active`. ID-08 confirms invitation-only creation, so implementation must not bypass invitation acceptance. ID-15 now separates authentication lock, suspension, reactivation, and deactivation and assigns administrative lifecycle authority to the Owner; physical states and transitions remain technical design.
 3. Branch Assignment is sometimes described as “branch access,” but the ERD correctly calls it work assignment. Authorization must require the appropriate Role Assignment too.
 4. The API previously described direct User creation. Invitation-only policy is now confirmed, but invitation acceptance, suspension/reactivation, lock/unlock, credential reset, and MFA implementation contracts still require design/security review.
-5. Server sessions are proposed in architecture documents but no Session entity is present in the logical ERD/dictionary and no middleware implements them.
+5. The implemented opaque authentication-session record and HTTP adapter are a bounded foundation. The broader logical ERD/dictionary, session inventory/revoke-all, deployment topology, business authorization, and security-review requirements remain incomplete and must not be inferred from that slice.
 6. Audit fields cover sensitive actions, but unauthenticated failures need a safe subject hint and event outcome without fabricating an actor or storing a raw login identifier.
 7. ID-17 approves the one-origin production policy, but the deployment ADR and authentication ADR remain Proposed because exact infrastructure and security controls are unselected or unreviewed.
 
@@ -202,8 +204,8 @@ The authorized slice implements a backend authentication foundation without gran
 2. Add failing RSpec policy/request/model tests for lifecycle, session revocation, default denial, IDOR, Branch intersection, and redaction.
 3. Under separately bounded authorization, add physical changes only in their owning contexts and approved dependency order: Identity owns User and any later fixed Role/Role Assignment persistence; Workforce owns any later Employee and Employee Branch Assignment persistence; credentials, Sessions, invitation/recovery records and Audit Logs remain governed by their own approved slices. Do not add Region/MFA records unless approved for the slice.
 4. Implement User lifecycle in Identity and keep Employee lifecycle in Workforce; any future offboarding workflow uses composition-wired Application contracts rather than cross-context persistence access.
-5. Implement password login, opaque session issuance/rotation/revocation/expiry, cookie/CSRF middleware, rate limiting, and generic errors.
-6. Implement authorization context and explicit policies with Organization/Branch-scoped queries; seed fixed role templates and capabilities.
+5. Extend the implemented password/session/cookie/CSRF foundation only for separately approved controls such as distributed rate limiting, invitation/recovery delivery, session inventory, and broader revocation operations.
+6. Extend the implemented trusted authorization context and deny-by-default policy foundation with approved Organization/Branch-scoped business policies; seed fixed role templates and capabilities only when their persistence and assignment sources are authorized.
 7. Implement invitation, employee recovery, PIN, and MFA only after their technical controls pass security review; do not implement Owner recovery until its exact reviewed procedure is approved.
 8. Add audit immutability/redaction, operational cleanup, monitoring, and incident/recovery runbooks.
 9. Run the full RSpec, RuboCop, Brakeman, dependency audit, migration-from-empty, and frontend checks. Perform a focused security review before any production identity is created.

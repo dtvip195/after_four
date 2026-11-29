@@ -1,5 +1,7 @@
 # AFTER FOUR — SDP-SCOPE-01 Owner Decision
 
+**Document status:** ACTIVE
+
 **Local decision reference:** `SDP-SCOPE-01`
 
 **Decision date:** 2026-11-16

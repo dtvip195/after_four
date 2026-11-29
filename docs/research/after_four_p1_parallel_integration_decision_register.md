@@ -1,8 +1,10 @@
 # AFTER FOUR — P1 Parallel Integration and Owner Decision Register
 
+**Document status:** ACTIVE
+
 **Package:** `P1A + P1B + P1C`
 
-**Status:** `OWNER_REVIEW_COMPLETED — GOVERNANCE_SYNCHRONIZED`
+**Governance state:** `OWNER_REVIEW_COMPLETED — GOVERNANCE_SYNCHRONIZED`
 
 **Authorizing decision:** `NW-OR-01` — documentation and logical-design preparation only
 

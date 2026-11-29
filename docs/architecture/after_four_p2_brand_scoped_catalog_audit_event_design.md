@@ -1,6 +1,8 @@
 # AFTER FOUR — P2 Brand-scoped Catalog AuditEvent Design
 
-**Document status:** `TECHNICAL_PROPOSAL`
+**Document status:** PROPOSED
+
+**Governance state:** `TECHNICAL_PROPOSAL`
 
 **Readiness:** `DESIGN_REVIEW_REQUIRED`
 

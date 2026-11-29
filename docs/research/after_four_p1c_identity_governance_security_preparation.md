@@ -1,6 +1,8 @@
 # AFTER FOUR — P1C Identity Governance and Security Preparation
 
-**Status:** `OWNER_REVIEW_COMPLETED — P1C-OD-01 DEFERRED`
+**Document status:** ACTIVE
+
+**Governance state:** `OWNER_REVIEW_COMPLETED — P1C-OD-01 DEFERRED`
 
 **Prepared under:** `NW-OR-01` documentation/design preparation only
 

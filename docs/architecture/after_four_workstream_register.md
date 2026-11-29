@@ -1,6 +1,8 @@
 # AFTER FOUR — Workstream register
 
-**Status:** Canonical workstream-routing register
+**Document status:** CANONICAL
+
+**Governance state:** Canonical workstream-routing register
 
 **Owner:** AFTER FOUR repository maintainers
 

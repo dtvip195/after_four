@@ -1,7 +1,9 @@
 # AFTER FOUR Infrastructure Security Review Request Template
 
-**Template status:** Reusable; complete bracketed fields before issue  
-**Primary record:** [AF-SEC-007](../af-sec-007-trusted-proxy-https.md)  
+**Document status:** ACTIVE
+
+**Template status:** Reusable; complete bracketed fields before issue
+**Primary record:** [AF-SEC-007](../af-sec-007-trusted-proxy-https.md)
 **Governing package:** [Professional Review Engagement](../../after_four_identity_professional_review_engagement.md)
 
 ## 1. Request identity

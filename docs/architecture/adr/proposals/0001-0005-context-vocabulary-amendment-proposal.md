@@ -6,7 +6,9 @@ applied: false
 
 # ADR-0001/ADR-0005 context vocabulary amendment proposal
 
-**Status:** Proposed amendment only; awaiting explicit Owner approval  
+**Document status:** PROPOSED
+
+**Decision status:** Proposed amendment only; awaiting explicit Owner approval
 **Applied:** No
 
 ## Context

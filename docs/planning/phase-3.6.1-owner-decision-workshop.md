@@ -1,5 +1,7 @@
 # Phase 3.6.1 — Owner Business Decisions Workshop
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION.** This was a workshop-preparation snapshot, not the current decision register. Use the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) and [Identity Decision Register](../architecture/after_four_identity_decision_register.md). Later Owner decisions answer a subset of the questions that this document described as pending; unresolved details remain explicit in the baseline. The statement below that no `GLOSSARY.md` exists is historical and is not current repository guidance. Original workshop text is preserved.
 
 ## 1. Document status

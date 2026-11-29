@@ -2,6 +2,8 @@
 
 # AFTER FOUR — Sprint 3 Independent Content Review and Owner Session Readiness
 
+**Document status:** ARCHIVED
+
 **Reviewed commit:** `a3d96df19a61b4d47b15a23b262ad902de533790`
 
 **Base:** `0423cf3c2f38871f105a82fdce04bfbb7383713b`

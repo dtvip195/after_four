@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0006: Server-side authentication and session topology
 
-**Status:** Proposed
+**Document status:** PROPOSED
+
+**Decision status:** Proposed
 
 ## Context
 

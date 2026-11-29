@@ -10,6 +10,8 @@ assessment_completion_date: null
 
 # AF-OWNER-002: I1 Organization Scope Gate C Evidence
 
+**Document status:** ACTIVE
+
 **Record status:** Evidence capture completed; Owner Gate C review pending
 **Execution completion recorded:** 2026-11-16T00:02:35+0900 JST
 **Assessor identity/role:** Organization Owner/operator (role-based; personal name not supplied)

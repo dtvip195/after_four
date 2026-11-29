@@ -1,7 +1,9 @@
 # AFTER FOUR Identity Decision Register
 
-**Status:** Twenty-eight Owner policies and six scoped technical/validation directions confirmed; Owner-led security review evidence remains required before Milestone 2B  
-**Date:** 2026-11-14  
+**Document status:** ACTIVE
+
+**Governance state:** Twenty-eight Owner policies and six scoped technical/validation directions confirmed; Owner-led security review evidence remains required before Milestone 2B
+**Date:** 2026-11-14
 **Related:** [Identity & Branch Authorization](after_four_identity_authorization.md) · [Threat Model](after_four_security_threat_model.md) · [ADR-0006](adr/0006-authentication-session-topology.md)
 
 ## Decision status

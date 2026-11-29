@@ -1,6 +1,8 @@
 # AFTER FOUR — Cross-Workstream Gap Closure & Owner Decision Package
 
-**Status:** NON-CANONICAL — REVIEW PACKAGE — NO AUTHORITY GRANTED
+**Document status:** ACTIVE
+
+**Governance state:** NON-CANONICAL — REVIEW PACKAGE — NO AUTHORITY GRANTED
 
 **Prepared:** 2026-11-28 (Asia/Tokyo)
 

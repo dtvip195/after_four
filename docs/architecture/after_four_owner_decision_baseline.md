@@ -1,6 +1,8 @@
 # AFTER FOUR — Owner Decision Baseline
 
-**Status:** Canonical source of truth for Owner-confirmed business decisions
+**Document status:** CANONICAL
+
+**Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
 **Latest decision update:** 2026-11-24
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation

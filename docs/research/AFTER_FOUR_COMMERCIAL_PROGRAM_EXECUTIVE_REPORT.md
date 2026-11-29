@@ -1,6 +1,8 @@
 # AFTER FOUR — Commercial foundation and validation status
 
-**Status:** Canonical commercial status summary
+**Document status:** CANONICAL
+
+**Governance state:** Canonical commercial status summary
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 

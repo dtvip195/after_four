@@ -1,8 +1,10 @@
 # AFTER FOUR — Organization-Level Audit Security Design Closure
 
+**Document status:** ACTIVE
+
 **Closure date:** 2026-11-27
 
-**Status:** `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED — NO_IMPLEMENTATION_AUTHORIZATION`
+**Governance state:** `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED — NO_IMPLEMENTATION_AUTHORIZATION`
 
 **Review verdict:** `READY_FOR_NARROW_READ_ONLY_ADVERSARIAL_RE_REVIEW`
 

@@ -1,6 +1,8 @@
 # AFTER FOUR — Project-wide Logical Database Design Inventory
 
-**Document status:** `TECHNICAL_ANALYSIS — LOGICAL_INVENTORY`
+**Document status:** ACTIVE
+
+**Governance state:** `TECHNICAL_ANALYSIS — LOGICAL_INVENTORY`
 
 **Physical database design approval:** `NOT_GRANTED`
 

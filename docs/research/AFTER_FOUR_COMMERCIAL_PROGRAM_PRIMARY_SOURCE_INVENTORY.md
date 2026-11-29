@@ -1,9 +1,11 @@
 # AFTER FOUR — Commercial Program Primary-Source Inventory
 
-**Prepared:** 2026-11-27  
-**Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
-**Repository:** `/Users/tad/project/after_four`  
-**Branch / HEAD inspected:** `development` / `7efb60b028de02126e8fc01762203f385005019e`  
+**Document status:** ACTIVE
+
+**Prepared:** 2026-11-27
+**Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance
+**Repository:** `/Users/tad/project/after_four`
+**Branch / HEAD inspected:** `development` / `7efb60b028de02126e8fc01762203f385005019e`
 **Authority:** Documentation research only; no evidence collection, commercial execution, canonical write, external contact, purchase, trial, professional engagement, independent review, or other-workstream change
 
 ## 1. Current-state conclusion

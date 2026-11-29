@@ -1,10 +1,12 @@
 # AFTER FOUR — Commercial Phase 1 Owner Acceptance Decision
 
-**Decision ID:** `COMM-P1-ACCEPT-01`  
-**Decision date:** 2026-11-27  
-**Decision authority:** Project Owner  
-**Decision:** `ACCEPT_PHASE_1_DOCUMENTATION_ONLY`  
-**Recorded status:** `ACCEPTED_DOCUMENTATION_ONLY`  
+**Document status:** ACTIVE
+
+**Decision ID:** `COMM-P1-ACCEPT-01`
+**Decision date:** 2026-11-27
+**Decision authority:** Project Owner
+**Decision:** `ACCEPT_PHASE_1_DOCUMENTATION_ONLY`
+**Recorded status:** `ACCEPTED_DOCUMENTATION_ONLY`
 **Repository branch / HEAD:** `development` / `7efb60b028de02126e8fc01762203f385005019e`
 
 ## 1. Owner decision

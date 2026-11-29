@@ -1,6 +1,8 @@
 # AFTER FOUR — Wave 2 Vietnam POS Comparative Evidence
 
-**Status:** `COMPARATIVE_RESEARCH — DESIGN_INPUT_ONLY — NO_GOVERNANCE_CHANGE`
+**Document status:** ACTIVE
+
+**Governance state:** `COMPARATIVE_RESEARCH — DESIGN_INPUT_ONLY — NO_GOVERNANCE_CHANGE`
 
 **Repository baseline:** `894071a484c5045303666aaeea52886eb41427ee`
 

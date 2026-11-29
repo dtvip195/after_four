@@ -1,5 +1,7 @@
 # AFTER FOUR — C-IMP-1 Price Publication Exact Implementation Manifest
 
+**Document status:** PROPOSED
+
 > **Status:** `REVIEW_READY_MANIFEST_ONLY — NOT IMPLEMENTATION AUTHORIZATION — NO PRICES APPROVED — NOT ACTIVE`
 > **Manifest:** `C-IMP-1`, version `1.1`, prepared 2026-11-28
 > **Implementation baseline:** integrated `development` commit `815614660c27504b3f834b9572d4e79503228d8f`, subject to §16 repository reconciliation.

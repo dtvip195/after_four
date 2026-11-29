@@ -1,6 +1,8 @@
 # AFTER FOUR — I1 Organization Scope Contract Technical Design
 
-**Document status:** `TECHNICAL_PROPOSAL`
+**Document status:** PROPOSED
+
+**Governance state:** `TECHNICAL_PROPOSAL`
 
 **Readiness:** `GATE_C_CONTROL_ACCEPTANCE_APPROVED`
 

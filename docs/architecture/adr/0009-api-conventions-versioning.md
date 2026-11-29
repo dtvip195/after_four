@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0009: Versioned REST/JSON API conventions
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

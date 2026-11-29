@@ -1,5 +1,7 @@
 # AFTER FOUR — A-IMP-1 Owner Recovery Exact Implementation Manifest
 
+**Document status:** PROPOSED
+
 > **Status:** `REVIEW_READY_MANIFEST_ONLY — NOT_IMPLEMENTED — NOT_ACTIVATABLE — NOT IMPLEMENTATION AUTHORIZATION`
 > **Manifest:** `A-IMP-1`, version `1.2`, prepared 2026-11-28; high-risk separation decision recorded 2026-11-28
 > **Implementation baseline:** integrated `development` commit `815614660c27504b3f834b9572d4e79503228d8f`, subject to the repository-sync gate in §15. The active worktree was inspected separately and was not changed except for this documentation artifact.

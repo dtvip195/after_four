@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0002: Ruby 3.4 and Rails 8.1 version baseline
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

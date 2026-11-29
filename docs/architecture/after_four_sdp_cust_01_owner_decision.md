@@ -1,5 +1,7 @@
 # AFTER FOUR — SDP-CUST-01 Owner Decision
 
+**Document status:** ACTIVE
+
 **Local review reference:** `SDP-CUST-01`
 
 **Decision date:** 2026-11-16

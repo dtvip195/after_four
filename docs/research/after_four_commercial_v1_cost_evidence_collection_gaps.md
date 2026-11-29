@@ -1,5 +1,7 @@
 # AFTER FOUR — Commercial V1 Cost Evidence Collection Gaps
 
+**Document status:** ACTIVE
+
 **Assessment date:** 2026-11-24 (Asia/Tokyo)
 
 **Baseline:** 28 approved Products, 52 priced Product/Variant combinations, and confirmed 24 MAKE / 4 BUY allocation.

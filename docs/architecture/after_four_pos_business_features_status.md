@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Business Features Workstream Status
 
+**Document status:** ACTIVE
+
 **Updated:** 2026-11-28
 
 **Current process revision:** `POS-2A-B1-CONTROL-ACCEPTANCE-RECONCILIATION-2026-11-28-R3`

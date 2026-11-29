@@ -1,6 +1,8 @@
 # AFTER FOUR — DDD Foundation
 
-**Status:** Layered DDD is `OWNER_CONFIRMED`; Ordering/Payment/Preparation boundaries `OPP-ARCH-06`–`OPP-ARCH-12` are `OWNER_CONFIRMED_TECHNICAL_ARCHITECTURE`; the Workforce/Identity/Organization ownership boundary is an `OWNER_CONFIRMED` architecture decision; all other context topology and detailed patterns retain their stated status
+**Document status:** CANONICAL
+
+**Governance state:** Layered DDD is `OWNER_CONFIRMED`; Ordering/Payment/Preparation boundaries `OPP-ARCH-06`–`OPP-ARCH-12` are `OWNER_CONFIRMED_TECHNICAL_ARCHITECTURE`; the Workforce/Identity/Organization ownership boundary is an `OWNER_CONFIRMED` architecture decision; all other context topology and detailed patterns retain their stated status
 **Date:** 2026-11-14; Layered DDD decision recorded 2026-11-15; Ordering/Payment/Preparation architecture recorded 2026-11-25; Workforce/Identity/Organization ownership recorded 2026-11-26
 **Scope:** Layered DDD, Bounded Context vocabulary, ownership, dependencies, transactions, events, idempotency, and recovery
 
@@ -163,7 +165,7 @@ The arrows express allowed information/dependency direction, not unrestricted mo
 - **Allowed dependencies:** Organization/Branch scope.
 - **Forbidden dependencies:** Order/Payment mutation; accepting a client-calculated total as truth.
 - **Unresolved/future scope:** tax inclusion/treatment, service charge, rounding, zero/free pricing, Modifier price effects, time-based availability, manual sold-price overrides/approval, Catalog publication authority, Product lifecycle policy and commands beyond the initial exclusion, any future Product reassignment capability, future SKU normalization/support, future Soft Delete mechanics if separately authorized, identifier reuse after hypothetical physical Draft deletion, delegated-authority representation/enforcement, inventory, and media storage/vendor selection. MFA freshness/assurance/session details, audit retention/legal hold/read/export governance, and advanced retry/idempotency policy are explicitly deferred (`C0-R05`, `C0-R08`, `C0-R11`).
-- **Current state:** Package B schema/integrity infrastructure exists. Trusted authorization, Brand-scoped lifecycle audit, operational role evidence, and Package C Application/Domain operations are not implemented or authorized.
+- **Current state:** Package B schema/integrity infrastructure and a bounded trusted authorization foundation exist. Catalog lifecycle integration with that foundation, Brand-scoped lifecycle audit, operational role/delegation evidence, and Package C Application/Domain operations are not implemented or authorized.
 
 The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_discovery.md) traces these constraints to the canonical [Owner Decision Baseline §5](after_four_owner_decision_baseline.md#5-catalogpricing-mvp). They do not approve the proposed aggregate shape, API, schema, or a change to Phase 1 Payment creation timing.
 

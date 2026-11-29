@@ -1,5 +1,7 @@
 # AFTER FOUR — Playwright setup
 
+**Document status:** ACTIVE
+
 > Phase 3.2.4 · Chromium-only end-to-end browser checks for the frontend.
 
 ## Scope

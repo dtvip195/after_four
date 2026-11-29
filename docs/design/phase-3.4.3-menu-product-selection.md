@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.3 Menu & Product Selection UI
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: prototype duyệt, lọc, chọn và xem chi tiết sản phẩm tại `/pos`. Không có order mutation, modifier, pricing engine, inventory, backend, API hoặc persistence.

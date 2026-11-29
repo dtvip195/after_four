@@ -1,8 +1,10 @@
 # AFTER FOUR — Catalog Core Owner Clarifications
 
+**Document status:** ACTIVE
+
 **Document date:** 2026-11-15
 
-**Status:** `OWNER_CLARIFICATIONS_RECORDED`
+**Governance state:** `OWNER_CLARIFICATIONS_RECORDED`
 
 **Readiness verdict:** `NOT_READY`
 

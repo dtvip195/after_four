@@ -1,7 +1,9 @@
 # AFTER FOUR — Canonical Payment Model
 
-**Status:** Accepted correction for MVP foundation; split/partial allocation remains an `OPEN_DECISION`  
-**Date:** 2026-11-14  
+**Document status:** CANONICAL
+
+**Governance state:** Accepted correction for MVP foundation; split/partial allocation remains an `OPEN_DECISION`
+**Date:** 2026-11-14
 **Scope:** Payment settlement, charge-attempt activity, reconciliation, and preparation eligibility
 
 Owner-confirmed business direction is recorded in the [Owner Decision Baseline](after_four_owner_decision_baseline.md). Phase 1 implementation remains exact-balance-only; later excess/refund evidence is not implemented by this documentation correction.

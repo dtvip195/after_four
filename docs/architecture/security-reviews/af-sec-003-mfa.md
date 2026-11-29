@@ -7,11 +7,13 @@ review_date: null
 
 # AF-SEC-003: MFA and Step-up Review
 
-**Sequence:** 2 — MFA, authentication defenses, and recovery  
-**Cross-cutting sequence dependency:** 4 — capability enforcement, Branch scope, and delegation  
-**Final status:** `BLOCKED` — unchanged from the canonical checklist  
-**Reviewer identity:** Not provided  
-**Reviewer qualification:** Not provided  
+**Document status:** ACTIVE
+
+**Sequence:** 2 — MFA, authentication defenses, and recovery
+**Cross-cutting sequence dependency:** 4 — capability enforcement, Branch scope, and delegation
+**Final status:** `BLOCKED` — unchanged from the canonical checklist
+**Reviewer identity:** Not provided
+**Reviewer qualification:** Not provided
 **Review date:** Not started; no review date recorded
 
 ## Scope and confirmed policy

@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0005: Backend repository and directory structure
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

@@ -1,8 +1,10 @@
 # AFTER FOUR — Rails/PostgreSQL Foundation Readiness Review
 
-**Status:** Architecture readiness decision; documentation only  
-**Date:** 2026-11-14  
-**Decision:** `READY_WITH_CONDITIONS`  
+**Document status:** ACTIVE
+
+**Governance state:** Architecture readiness decision; documentation only
+**Date:** 2026-11-14
+**Decision:** `READY_WITH_CONDITIONS`
 **Next phase:** Rails/PostgreSQL foundation planning and implementation, limited by the gates in Section 3
 
 > **Resolution update — 2026-11-14:** The Payment-axis condition identified by this review is resolved by the [Canonical Payment Model](after_four_payment_model.md) and synchronized canonical documents. Foundation choices are now recorded in [ADRs](adr/) and summarized in [Foundation Decisions](after_four_foundation_decisions.md). ADR-0002 is Accepted after exact-runtime verification; ADR-0006 and ADR-0008 remain Proposed. The findings below preserve the evidence and reasoning at the time of review.

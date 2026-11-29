@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0003: PostgreSQL 18 version baseline
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

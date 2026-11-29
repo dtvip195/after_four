@@ -1,8 +1,10 @@
 # AFTER FOUR — Customer Domain Boundary and Responsibilities
 
+**Document status:** PROPOSED
+
 **Work package:** WP4.1
 
-**Document status:** `DOMAIN DESIGN PROPOSAL`
+**Governance state:** `DOMAIN DESIGN PROPOSAL`
 
 **Owner-approved inputs:** `SDP-CUST-01` through `SDP-CUST-22`, including `SDP-CUST-12A` and `SDP-CUST-12B`; `SDP-CUST-A2`; `SDP-SCOPE-01`
 

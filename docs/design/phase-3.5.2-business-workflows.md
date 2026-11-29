@@ -1,5 +1,7 @@
 # Phase 3.5.2 — Business Workflows
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION.** Any flow below that submits or dispatches preparation before verified full payment is not authoritative. Use the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [Business Domain Model](../architecture/after_four_business_domain_model.md), [Payment Model](../architecture/after_four_payment_model.md), and [State Machines](../architecture/after_four_state_machines.md). Held/Expired Orders never auto-dispatch after late settlement. Later decisions also supersede stale guidance on manual bank verification, stage-specific cancellation, daily cash float/top-ups, delegated expenses, and reporting direction; unresolved details remain explicit in the baseline. Original proposal text is preserved as history.
 
 ## 1. Status and conventions

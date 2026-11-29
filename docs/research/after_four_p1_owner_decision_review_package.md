@@ -1,6 +1,8 @@
 # AFTER FOUR — P1 Owner Decision Review Package
 
-**Status:** `OWNER_REVIEW_COMPLETED — 8 APPROVED / 6 DEFERRED`
+**Document status:** ACTIVE
+
+**Governance state:** `OWNER_REVIEW_COMPLETED — 8 APPROVED / 6 DEFERRED`
 
 **Authorizing portfolio decision:** `NW-OR-01` — documentation and logical-design preparation only
 

@@ -12,9 +12,11 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001G: Owner Deployment Direction Proposals
 
-**Assessment type:** Owner-led, non-independent decision preparation  
-**Prepared:** 2026-11-14  
-**Decision boundary:** Production deployment direction and planning inputs only  
+**Document status:** ACTIVE
+
+**Assessment type:** Owner-led, non-independent decision preparation
+**Prepared:** 2026-11-14
+**Decision boundary:** Production deployment direction and planning inputs only
 **Related:** [Decision Register](../../after_four_identity_decision_register.md) · [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D](af-owner-001d-argon2-owner-decision-proposals.md) · [AF-OWNER-001E](af-owner-001e-production-parity-validation-plan.md) · [AF-OWNER-001F](af-owner-001f-production-deployment-inputs-discovery.md) · [Foundation Decisions](../../after_four_foundation_decisions.md) · [ADR-0008](../../adr/0008-deployment-environments.md)
 
 This package prepares five decisions for the Owner. It records no Owner approval. `ID-35` through `ID-39` are the next available identifiers as of preparation and are proposal placeholders only: they are not reserved or canonical Decision Register rows. Recheck the register before recording any later approval.
@@ -49,7 +51,7 @@ There is no evidence of a production provider, budget, region, CPU class, contai
 
 ## 3. Candidate ID-35 — provider and deployment shape
 
-**Status:** `NOT_APPROVED`  
+**Status:** `NOT_APPROVED`
 **Decision question:** Which vendor-neutral deployment shape should constrain later provider selection and production-parity validation?
 
 ### Current evidence and constraints
@@ -87,7 +89,7 @@ Provider, region, residency constraints, budget, support level, production domai
 
 > `ID-35` — The Owner selects a managed container deployment shape with managed PostgreSQL and a managed HTTPS edge terminating one origin in front of a private Rails origin. Provider selection requires documented evidence against the AF-OWNER-001G criteria. This direction does not select a vendor, approve resource values, make ADR-0008 Accepted, or authorize provisioning or implementation.
 
-**Approval scope:** Deployment shape and provider-selection criteria only.  
+**Approval scope:** Deployment shape and provider-selection criteria only.
 **Exclusions:** Provider/vendor, account, contract, region, price, resource size, service tier, topology, SLO, production readiness, implementation, or residual-risk acceptance.
 
 ### Consequence for AF-OWNER-001E
@@ -96,7 +98,7 @@ Approval would narrow the target shape, but AF-OWNER-001E remains blocked until 
 
 ## 4. Candidate ID-36 — resource and process envelope method
 
-**Status:** `NOT_APPROVED`  
+**Status:** `NOT_APPROVED`
 **Decision question:** What method should determine container resources, Rails/Puma topology, replicas, database pools, and HashingAdmission budget inputs?
 
 ### Alternatives
@@ -143,7 +145,7 @@ All numeric resource values; Puma threads/workers; job placement; database pool;
 
 > `ID-36` — The Owner approves the AF-OWNER-001G evidence-first method for selecting production container resources and process topology. Development defaults and provider templates are hypotheses only. Every numeric resource, Puma, replica, database-pool, reserve/headroom, and HashingAdmission value requires provider evidence, production-parity measurement, and separate explicit approval. HashingAdmission must remain authoritative across all relevant Puma workers within each container.
 
-**Approval scope:** Sizing and validation method only.  
+**Approval scope:** Sizing and validation method only.
 **Exclusions:** Any numeric value, provider size, Puma topology, replica/autoscaling/rollout policy, database pool, admission mechanism, or implementation.
 
 ### Consequence for AF-OWNER-001E
@@ -152,7 +154,7 @@ Approval defines how inputs 1–14 contribute to the benchmark but supplies none
 
 ## 5. Candidate ID-37 — initial launch demand framework
 
-**Status:** `NOT_APPROVED`  
+**Status:** `NOT_APPROVED`
 **Decision question:** What minimum demand forecast should the Owner approve for sizing and authentication validation?
 
 ### Alternatives
@@ -189,7 +191,7 @@ Every count, rate, burst duration, timing pattern, growth horizon, forecast conf
 
 > `ID-37` — The Owner approves maintaining a dated launch demand forecast and credible planning upper bound for branches, active employees, concurrent POS devices, back-office users, authentication lifecycle operations, and time-correlated login/reauthentication bursts. Values and assumptions are recorded separately and reviewed when branch, staffing, device, flow, or observed-demand conditions materially change. This framework approves no forecast value.
 
-**Approval scope:** Forecast structure and revision triggers only.  
+**Approval scope:** Forecast structure and revision triggers only.
 **Exclusions:** Counts, rates, growth claims, hostile traffic, capacity, or resource approval.
 
 ### Consequence for AF-OWNER-001E
@@ -198,7 +200,7 @@ Owner-supplied values would resolve the planning assumptions for legitimate dema
 
 ## 6. Candidate ID-38 — experience and availability objective framework
 
-**Status:** `NOT_APPROVED`  
+**Status:** `NOT_APPROVED`
 **Decision question:** What measurable objective structure should govern authentication and general API behavior without inventing numeric SLOs?
 
 ### Alternatives
@@ -244,7 +246,7 @@ All numeric latency, availability, rejection, wait, timeout, detection, incident
 
 > `ID-38` — The Owner approves separate measurable experience and availability objective classes for POS authentication, back-office authentication, credential lifecycle/recovery, and the general authenticated API. Each class requires later explicit numeric objectives and measurement definitions. Capacity exhaustion remains bounded and generic under ID-33; no HTTP status, retry behavior, deadline, queue, threshold, or objective value is approved by this direction.
 
-**Approval scope:** Objective classes, measures to define, and qualitative incident-impact ordering only.  
+**Approval scope:** Objective classes, measures to define, and qualitative incident-impact ordering only.
 **Exclusions:** Any SLO/SLA value, HTTP contract, retry policy, incident response time, monitoring tool, production configuration, or residual-risk acceptance.
 
 ### Consequence for AF-OWNER-001E
@@ -253,7 +255,7 @@ Approval supplies the structure for inputs 17–18 but not the numeric gates req
 
 ## 7. Candidate ID-39 — operational ownership
 
-**Status:** `NOT_APPROVED`  
+**Status:** `NOT_APPROVED`
 **Decision question:** What is the minimum viable responsibility model for production operation under current Owner-led governance?
 
 ### Alternatives
@@ -294,7 +296,7 @@ Assignees, availability windows, support contract, access model, escalation cont
 
 > `ID-39` — Before production, the Owner will record a named Owner/accountable risk approver, Operations Primary, and backup/escalation role, and will assign deployment, database recovery, monitoring, incident, secrets, provider-escalation, capacity, and ID-34 revalidation duties. One person may hold multiple roles only when concentration and absence risks and an escalation/recovery path are documented. This direction does not claim independent verification or professional operations coverage.
 
-**Approval scope:** Minimum responsibility model and assignment gate only.  
+**Approval scope:** Minimum responsibility model and assignment gate only.
 **Exclusions:** Named assignees, staffing/service purchase, coverage hours, support vendor, access grants, runbook acceptance, legal compliance, independent verification, or residual-risk acceptance.
 
 ### Consequence for AF-OWNER-001E

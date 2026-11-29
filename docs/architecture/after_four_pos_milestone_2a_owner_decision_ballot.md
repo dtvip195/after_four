@@ -1,5 +1,7 @@
 # AFTER FOUR — POS Milestone 2A Owner Decision Ballot
 
+**Document status:** ACTIVE
+
 **Document version:** 1.0
 
 **Prepared:** 2026-11-27

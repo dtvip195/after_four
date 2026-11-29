@@ -1,7 +1,9 @@
 # AFTER FOUR Business Domain Model v1.0
 
-**Status:** Canonical business specification for ERD and Data Dictionary review  
-**Date:** 2026-11-14  
+**Document status:** CANONICAL
+
+**Governance state:** Canonical business specification for ERD and Data Dictionary review
+**Date:** 2026-11-14
 **Scope:** Business concepts, rules, lifecycles, ownership, and cross-domain invariants. This document is implementation-independent and creates no database or API contract.
 
 **Payment clarification:** [Canonical Payment Model](after_four_payment_model.md) separates funding truth from attempt activity; it does not change the Owner-confirmed paid-before-preparation rule.
@@ -46,19 +48,19 @@ Rules explicitly called Owner-confirmed in the supplied workshop outcomes use `O
 
 ### Organization and access
 
-**Organization**: The legal or operating enterprise that owns Brands.  
+**Organization**: The legal or operating enterprise that owns Brands.
 _Avoid:_ Tenant, account.
 
-**Brand**: The customer-facing cafe identity operated by the Organization.  
+**Brand**: The customer-facing cafe identity operated by the Organization.
 _Avoid:_ Store, company.
 
-**Branch**: A physical cafe location with its own operations, staff access, cash, inventory, and reporting scope.  
+**Branch**: A physical cafe location with its own operations, staff access, cash, inventory, and reporting scope.
 _Avoid:_ Floor, warehouse, tenant.
 
-**User**: A sign-in identity that authenticates a person and can be activated or deactivated.  
+**User**: A sign-in identity that authenticates a person and can be activated or deactivated.
 _Avoid:_ Employee, staff record.
 
-**Employee**: A person with an employment relationship, profile, compensation, assignments, attendance, and payroll history.  
+**Employee**: A person with an employment relationship, profile, compensation, assignments, attendance, and payroll history.
 _Avoid:_ User, role.
 
 **Branch Assignment**: An effective-dated work-eligibility relationship between an Employee and a Branch. It may be primary or temporary and grants no authorization capability by itself.
@@ -69,7 +71,7 @@ _Avoid:_ User, role.
 
 **Order Item**: A historically stable sold configuration containing product, variant, modifier, quantity, and price snapshots.
 
-**Payment**: The settlement aggregate for an Order. Its funding status is separate from the activity/outcome of its Payment Attempts.  
+**Payment**: The settlement aggregate for an Order. Its funding status is separate from the activity/outcome of its Payment Attempts.
 _Avoid:_ Order transaction, checkout state.
 
 **Payment Attempt**: One cash/provider charge attempt with its own method, requested amount, idempotency identity, and authoritative outcome. It does not by itself mean the Order is fully settled.

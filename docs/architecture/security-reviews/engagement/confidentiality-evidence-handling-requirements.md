@@ -1,6 +1,8 @@
 # AFTER FOUR Confidentiality and Evidence-Handling Requirements
 
-**Template status:** Baseline for proposal and engagement negotiation  
+**Document status:** ACTIVE
+
+**Template status:** Baseline for proposal and engagement negotiation
 **No platform or retention duration is selected by this document.**
 
 ## 1. Evidence classifications
@@ -63,5 +65,5 @@ The engagement records purpose-specific retention/return/destruction and backup 
 - `[ ]` Incident route tested or acknowledged.
 - `[ ]` Return/destruction/hold terms recorded.
 
-Owner approval: `[NOT YET PROVIDED]`  
+Owner approval: `[NOT YET PROVIDED]`
 Reviewer acceptance/exceptions: `[NOT YET PROVIDED]`

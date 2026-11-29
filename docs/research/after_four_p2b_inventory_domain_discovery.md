@@ -1,8 +1,10 @@
 # AFTER FOUR — P2B Inventory Domain Discovery Annex
 
+**Document status:** PROPOSED
+
 **Workstream:** `P2B-Inventory`
 
-**Status:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
+**Governance state:** `DISCOVERY_PREPARED — OWNER_REVIEW_REQUIRED`
 
 **Authority:** `NW-OR-01` — discovery only
 

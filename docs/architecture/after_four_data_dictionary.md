@@ -1,7 +1,9 @@
 # AFTER FOUR Data Dictionary v1.0
 
-**Status:** Logical recommendations for review; not a migration specification  
-**Date:** 2026-11-14  
+**Document status:** CANONICAL
+
+**Governance state:** Logical recommendations for review; not a migration specification
+**Date:** 2026-11-14
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md) · [PostgreSQL ADR](adr/0003-postgresql-version-baseline.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md)
 
 ## 1. Reading conventions
@@ -38,22 +40,22 @@ Branch timezone is `branches.timezone_name varchar(100)` using an IANA identifie
 
 ### `organizations` — enterprise root (`OWNER_CONFIRMED`, `ODB-CAT-14`)
 
-Fields: `code varchar(50) R`; `name varchar(200) R`; `legal_name varchar(250) O`; `status varchar(40) R default 'active'`; `default_currency char(3) R`; `archived_at timestamptz O`; mutable common fields.  
+Fields: `code varchar(50) R`; `name varchar(200) R`; `legal_name varchar(250) O`; `status varchar(40) R default 'active'`; `default_currency char(3) R`; `archived_at timestamptz O`; mutable common fields.
 Keys/indexes: UQ `code`; index `status`. History: archive/deactivate, never delete after references exist. Initial deployment has one Organization, but the schema permits multiple Organization rows and has no permanent single-row constraint.
 
 ### `brands` — customer-facing brand (`OWNER_CONFIRMED`, `ODB-CAT-14`)
 
-Fields: `organization_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `status varchar(40) R default 'active'`; `archived_at timestamptz O`; mutable common fields.  
+Fields: `organization_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `status varchar(40) R default 'active'`; `archived_at timestamptz O`; mutable common fields.
 Keys/indexes: UQ `(organization_id, code)`; index `organization_id`. Organization is immutable after use. Initial deployment has one Brand, but the schema permits multiple Brand rows; maximum Brands per Organization remains unresolved.
 
 ### `branches` — physical cafe (`WORKSHOP_AGREED`)
 
-Fields: `brand_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `timezone_name varchar(100) R`; `address_text text O`; `status varchar(40) R default 'active'`; `opened_on date O`; `closed_on date O`; mutable common fields.  
+Fields: `brand_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `timezone_name varchar(100) R`; `address_text text O`; `status varchar(40) R default 'active'`; `opened_on date O`; `closed_on date O`; mutable common fields.
 Keys/indexes: UQ `(brand_id, code)`; index `(brand_id, status)`. Historical operational rows retain this Branch.
 
 ### `users` — authentication identity (`WORKSHOP_AGREED`)
 
-Approved logical fields: `organization_id uuid R FK`; unique username login identifier; email as contact/recovery data and never a login identifier; `display_name varchar(200) R`; lifecycle status; `deactivated_at timestamptz O`; `last_authenticated_at timestamptz O`; mutable common fields.  
+Approved logical fields: `organization_id uuid R FK`; unique username login identifier; email as contact/recovery data and never a login identifier; `display_name varchar(200) R`; lifecycle status; `deactivated_at timestamptz O`; `last_authenticated_at timestamptz O`; mutable common fields.
 Keys/indexes: `OWNER_CONFIRMED` username is unique and accounts are invitation-only. `TECHNICAL_PROPOSAL`: UQ `(organization_id, normalized_username)`, preserve entered and normalized username separately, and model lifecycle values as `invited`, `active`, `locked`, `suspended`, `deactivated`. Authentication lock is temporary/automated; suspension/reactivation and deactivation are Owner-controlled; reactivation is explicit/audited; deactivation has no automatic return and preserves history. Exact normalization, email verification, physical lifecycle representation, lock release, and initial state require review; no default may bypass invitation acceptance. Credential secrets do not belong on this record.
 
 ### Authentication support records (`TECHNICAL_PROPOSAL`, not approved physical schema)
@@ -69,103 +71,103 @@ MFA scope is `OWNER_CONFIRMED` for Owner and every Branch Manager; sensitive cap
 
 ### `employees` — Workforce-owned employment identity (`WORKSHOP_AGREED` concept; ownership `OWNER_CONFIRMED` architecture)
 
-Fields: `organization_id uuid R FK`; `user_id uuid O FK`; `employee_code varchar(50) R`; `display_name varchar(200) R`; `employment_status varchar(40) R`; `hired_on date R`; `ended_on date O`; `contact_phone varchar(50) O`; `archived_at timestamptz O`; mutable common fields.  
+Fields: `organization_id uuid R FK`; `user_id uuid O FK`; `employee_code varchar(50) R`; `display_name varchar(200) R`; `employment_status varchar(40) R`; `hired_on date R`; `ended_on date O`; `contact_phone varchar(50) O`; `archived_at timestamptz O`; mutable common fields.
 Keys/indexes: UQ `(organization_id, employee_code)`; UQ `user_id` when non-null; indexes `(organization_id, employment_status)`. Personal-data fields/retention: `LEGAL_VALIDATION`.
 
 The fields above remain logical recommendations, not approved physical schema. The ownership decision does not approve Employee Code policy, employment lifecycle or rehire representation, User–Employee linkage, personal-data fields, a table, migration, persistence record, or runtime operation.
 
 ### `branch_assignments` — Workforce-owned effective Employee/Branch relationship (`WORKSHOP_AGREED` concept; ownership `OWNER_CONFIRMED` architecture)
 
-Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `assignment_type varchar(40) R` (`primary`, `temporary`); `effective_from timestamptz R`; `effective_to timestamptz O`; `assigned_by_user_id uuid R FK`; `reason text O`; immutable after supersession.  
+Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `assignment_type varchar(40) R` (`primary`, `temporary`); `effective_from timestamptz R`; `effective_to timestamptz O`; `assigned_by_user_id uuid R FK`; `reason text O`; immutable after supersession.
 Keys/indexes: index `(employee_id, effective_from)` and `(branch_id, effective_from)`; exclusion/transaction rule prevents overlapping primary assignments. End by setting `effective_to` through an audited command. `OWNER_CONFIRMED` Every create/change/end requires Owner approval.
 
 ### `roles` — Identity-owned small authorization templates (`WORKSHOP_AGREED`, mechanism `TECHNICAL_PROPOSAL`, ownership `OWNER_CONFIRMED` architecture)
 
-Fields: `organization_id uuid R FK`; `key varchar(50) R`; `name varchar(100) R`; `capabilities jsonb R default '[]'`; `status varchar(40) R default 'active'`; mutable common fields.  
+Fields: `organization_id uuid R FK`; `key varchar(50) R`; `name varchar(100) R`; `capabilities jsonb R default '[]'`; `status varchar(40) R default 'active'`; mutable common fields.
 Keys/indexes: UQ `(organization_id, key)`. `OWNER_CONFIRMED` Active keys are Owner/Branch Manager/Staff; Regional Manager remains reserved and inactive.
 
 ### `role_assignments` — Identity-owned effective User authorization scope (`WORKSHOP_AGREED` concept; ownership `OWNER_CONFIRMED` architecture)
 
-Fields: `user_id uuid R FK`; `role_id uuid R FK`; `branch_id uuid O FK`; `effective_from timestamptz R`; `effective_to timestamptz O`; `granted_by_user_id uuid R FK`; `reason text O`; immutable interval history.  
+Fields: `user_id uuid R FK`; `role_id uuid R FK`; `branch_id uuid O FK`; `effective_from timestamptz R`; `effective_to timestamptz O`; `granted_by_user_id uuid R FK`; `reason text O`; immutable interval history.
 Keys/indexes: index `(user_id, effective_from)`; index `(branch_id, effective_from)`. Application validates Organization consistency and whether null Branch is allowed for that role. `OWNER_CONFIRMED` Every create/change/end requires Owner approval.
 
 ### `configurations` — stable configuration key and scope (`TECHNICAL_PROPOSAL`)
 
-Fields: `organization_id uuid O FK`; `brand_id uuid O FK`; `branch_id uuid O FK`; `key varchar(100) R`; `value_kind varchar(40) R`; `description text O`; `status varchar(40) R default 'active'`; mutable common fields.  
+Fields: `organization_id uuid O FK`; `brand_id uuid O FK`; `branch_id uuid O FK`; `key varchar(100) R`; `value_kind varchar(40) R`; `description text O`; `status varchar(40) R default 'active'`; mutable common fields.
 Keys/indexes: check exactly one scope FK; UQ per `(scope, key)` using partial unique indexes. Core prices, recipes, pay terms, and transactions must not be stored here.
 
 ### `configuration_versions` — effective configuration value (`WORKSHOP_AGREED` history; structure `TECHNICAL_PROPOSAL`)
 
-Fields: `configuration_id uuid R FK`; `version integer R`; `value jsonb R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `created_by_user_id uuid R FK`; `reason text O`; immutable.  
+Fields: `configuration_id uuid R FK`; `version integer R`; `value jsonb R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `created_by_user_id uuid R FK`; `reason text O`; immutable.
 Keys/indexes: UQ `(configuration_id, version)`; index `(configuration_id, effective_from)`; non-overlapping effective intervals.
 
 ## 4. Workforce and payroll
 
 ### `employee_availabilities` — weekly availability (`WORKSHOP_AGREED`)
 
-Fields: `employee_id uuid R FK`; `week_start_date date R`; `available_from timestamptz R`; `available_to timestamptz R`; `preference varchar(40) O`; `note text O`; `submitted_at timestamptz R`; mutable until planning cutoff.  
+Fields: `employee_id uuid R FK`; `week_start_date date R`; `available_from timestamptz R`; `available_to timestamptz R`; `preference varchar(40) O`; `note text O`; `submitted_at timestamptz R`; mutable until planning cutoff.
 Keys/indexes: index `(employee_id, week_start_date)`; check `available_to > available_from`.
 
 ### `shifts` — planned work assignment (`WORKSHOP_AGREED`)
 
-Fields: `branch_id uuid R FK`; `employee_id uuid R FK`; `starts_at timestamptz R`; `ends_at timestamptz R`; `status varchar(40) R default 'draft'`; `published_at timestamptz O`; `published_by_user_id uuid O FK`; `note text O`; mutable common fields.  
+Fields: `branch_id uuid R FK`; `employee_id uuid R FK`; `starts_at timestamptz R`; `ends_at timestamptz R`; `status varchar(40) R default 'draft'`; `published_at timestamptz O`; `published_by_user_id uuid O FK`; `note text O`; mutable common fields.
 Keys/indexes: indexes `(branch_id, starts_at)`, `(employee_id, starts_at)`; check end after start; overlap policy is `OPEN_DECISION`.
 
 ### `shift_duties` — operational role within a Shift (`WORKSHOP_AGREED`)
 
-Fields: `shift_id uuid R FK`; `duty_key varchar(40) R` (`cashier`, `barista`, `server`, `cleaning`); `starts_at timestamptz O`; `ends_at timestamptz O`; `note text O`.  
+Fields: `shift_id uuid R FK`; `duty_key varchar(40) R` (`cashier`, `barista`, `server`, `cleaning`); `starts_at timestamptz O`; `ends_at timestamptz O`; `note text O`.
 Keys/indexes: UQ `(shift_id, duty_key, starts_at)` with normalized null handling; index `shift_id`. Duties do not grant authorization.
 
 `OWNER_CONFIRMED` Employee Shift Handover is a separate Operations concept whose exact logical record and physical representation remain unresolved. Under `WS-OPS-01`, recorded custody remains explicit while handover is pending; the Owner may assign a named interim custodian where needed; and without a valid custodian the handover remains pending under controlled hold and custody-changing operations pause. Scheduled shift end does not transfer custody automatically, including to a Branch Manager, and the record does not require indefinite physical presence or employment. This policy defines no new fields, entity, capability or Inventory mechanism and remains distinct from customer custody transfer and Cash Session handover.
 
 ### `shift_swap_requests` — published-shift change (`WORKSHOP_AGREED`)
 
-Fields: `shift_id uuid R FK`; `requested_by_employee_id uuid R FK`; `replacement_employee_id uuid O FK`; `status varchar(40) R`; `reason text O`; `requested_at timestamptz R`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; mutable until decision.  
+Fields: `shift_id uuid R FK`; `requested_by_employee_id uuid R FK`; `replacement_employee_id uuid O FK`; `status varchar(40) R`; `reason text O`; `requested_at timestamptz R`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; mutable until decision.
 Keys/indexes: index `(shift_id, status)` and `(replacement_employee_id, status)`. Exact approval rules: `OPEN_DECISION`.
 
 ### `attendance_records` — actual worked time/Branch (`WORKSHOP_AGREED`)
 
-Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `shift_id uuid O FK`; `clocked_in_at timestamptz R`; `clocked_out_at timestamptz O`; `status varchar(40) R`; `original_values jsonb O`; `corrected_by_user_id uuid O FK`; `correction_reason text O`; `corrected_at timestamptz O`; mutable with audit.  
+Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `shift_id uuid O FK`; `clocked_in_at timestamptz R`; `clocked_out_at timestamptz O`; `status varchar(40) R`; `original_values jsonb O`; `corrected_by_user_id uuid O FK`; `correction_reason text O`; `corrected_at timestamptz O`; mutable with audit.
 Keys/indexes: indexes `(employee_id, clocked_in_at)`, `(branch_id, clocked_in_at)`; check clock-out after clock-in. Corrections retain original values and Audit Log.
 
 ### `leave_requests` — employee leave (`OWNER_CONFIRMED` approval split; details open)
 
-Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `leave_type varchar(40) R`; `starts_on date R`; `ends_on date R`; `status varchar(40) R`; `is_exception boolean R default false`; `reason text O`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; mutable until final.  
+Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `leave_type varchar(40) R`; `starts_on date R`; `ends_on date R`; `status varchar(40) R`; `is_exception boolean R default false`; `reason text O`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; mutable until final.
 Keys/indexes: index `(employee_id, starts_on)` and `(branch_id, status)`; check end not before start. Leave types/balances: `OPEN_DECISION`, `LEGAL_VALIDATION`.
 
 ### `overtime_requests` — Branch Manager proposal/Owner decision (`OWNER_CONFIRMED`)
 
-Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `attendance_record_id uuid O FK`; `proposed_minutes integer R`; `proposed_by_user_id uuid R FK`; `status varchar(40) R`; `reason text R`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; immutable after decision except explicit supersession.  
+Fields: `employee_id uuid R FK`; `branch_id uuid R FK`; `attendance_record_id uuid O FK`; `proposed_minutes integer R`; `proposed_by_user_id uuid R FK`; `status varchar(40) R`; `reason text R`; `decided_by_user_id uuid O FK`; `decided_at timestamptz O`; `decision_reason text O`; immutable after decision except explicit supersession.
 Keys/indexes: index `(employee_id, status)` and `(branch_id, status)`; check positive minutes.
 
 ### `compensation_agreements` — effective pay terms (`OWNER_CONFIRMED` methods; `WORKSHOP_AGREED` history)
 
-Fields: `employee_id uuid R FK`; `method varchar(40) R` (`monthly`, `hourly`, `per_shift`); `rate_amount bigint R`; `currency_code char(3) R`; `effective_from date R`; `effective_to date O`; `created_by_user_id uuid R FK`; `reason text O`; immutable.  
+Fields: `employee_id uuid R FK`; `method varchar(40) R` (`monthly`, `hourly`, `per_shift`); `rate_amount bigint R`; `currency_code char(3) R`; `effective_from date R`; `effective_to date O`; `created_by_user_id uuid R FK`; `reason text O`; immutable.
 Keys/indexes: index `(employee_id, effective_from)`; no overlapping effective intervals; non-negative amount. Statutory composition: `LEGAL_VALIDATION`.
 
 ### `payroll_periods` — monthly calculation/close (`OWNER_CONFIRMED`)
 
-Fields: `organization_id uuid R FK`; `period_start date R`; `period_end date R`; `payment_due_date date R`; `status varchar(40) R default 'draft'`; `manager_reviewed_by_user_id uuid O FK`; `manager_reviewed_at timestamptz O`; `owner_closed_by_user_id uuid O FK`; `closed_at timestamptz O`; `lock_version integer R default 0`; `created_at`, `updated_at`.  
+Fields: `organization_id uuid R FK`; `period_start date R`; `period_end date R`; `payment_due_date date R`; `status varchar(40) R default 'draft'`; `manager_reviewed_by_user_id uuid O FK`; `manager_reviewed_at timestamptz O`; `owner_closed_by_user_id uuid O FK`; `closed_at timestamptz O`; `lock_version integer R default 0`; `created_at`, `updated_at`.
 Keys/indexes: UQ `(organization_id, period_start, period_end)`; index `(organization_id, status)`; check first/last day and payment date after period. Closed fields immutable.
 
 ### `payrolls` — one Employee calculation in a Period (`OWNER_CONFIRMED`)
 
-Fields: `payroll_period_id uuid R FK`; `employee_id uuid R FK`; `currency_code char(3) R`; `base_amount bigint R`; `overtime_amount bigint R default 0`; `allowance_amount bigint R default 0`; `deduction_amount bigint R default 0`; `adjustment_amount bigint R default 0`; `net_amount bigint R`; `calculation_snapshot jsonb R`; `status varchar(40) R`; `lock_version integer R default 0`; timestamps.  
+Fields: `payroll_period_id uuid R FK`; `employee_id uuid R FK`; `currency_code char(3) R`; `base_amount bigint R`; `overtime_amount bigint R default 0`; `allowance_amount bigint R default 0`; `deduction_amount bigint R default 0`; `adjustment_amount bigint R default 0`; `net_amount bigint R`; `calculation_snapshot jsonb R`; `status varchar(40) R`; `lock_version integer R default 0`; timestamps.
 Keys/indexes: UQ `(payroll_period_id, employee_id)`; index `(employee_id, payroll_period_id)`; arithmetic/check rules plus application calculation. Frozen when Period closes.
 
 ### `payslips` — detailed downloadable artifact (`OWNER_CONFIRMED`)
 
-Fields: `payroll_id uuid R FK`; `version integer R default 1`; `storage_key text R`; `content_hash varchar(128) R`; `generated_at timestamptz R`; `generated_by_user_id uuid O FK`; immutable.  
+Fields: `payroll_id uuid R FK`; `version integer R default 1`; `storage_key text R`; `content_hash varchar(128) R`; `generated_at timestamptz R`; `generated_by_user_id uuid O FK`; immutable.
 Keys/indexes: UQ `(payroll_id, version)`; UQ `content_hash` optional by storage policy. PDF retention/security: `LEGAL_VALIDATION`.
 
 ### `payroll_adjustments` — post-close correction (`WORKSHOP_AGREED`)
 
-Fields: `payroll_id uuid R FK`; `adjustment_type varchar(40) R`; `amount bigint R`; `currency_code char(3) R`; `reason text R`; `created_by_user_id uuid R FK`; `approved_by_user_id uuid O FK`; `effective_payment_date date O`; `reverses_adjustment_id uuid O FK`; immutable.  
+Fields: `payroll_id uuid R FK`; `adjustment_type varchar(40) R`; `amount bigint R`; `currency_code char(3) R`; `reason text R`; `created_by_user_id uuid R FK`; `approved_by_user_id uuid O FK`; `effective_payment_date date O`; `reverses_adjustment_id uuid O FK`; immutable.
 Keys/indexes: index `(payroll_id, created_at)`; check nonzero amount and currency consistency. Approval/reopening policy: `OPEN_DECISION`.
 
 ### `payroll_payments` — payment history independent of close (`WORKSHOP_AGREED`)
 
-Fields: `payroll_id uuid R FK`; `amount bigint R`; `currency_code char(3) R`; `method varchar(40) R`; `status varchar(40) R`; `reference varchar(200) O`; `idempotency_key varchar(200) R`; `paid_at timestamptz O`; `recorded_by_user_id uuid R FK`; immutable outcome rows.  
+Fields: `payroll_id uuid R FK`; `amount bigint R`; `currency_code char(3) R`; `method varchar(40) R`; `status varchar(40) R`; `reference varchar(200) O`; `idempotency_key varchar(200) R`; `paid_at timestamptz O`; `recorded_by_user_id uuid R FK`; immutable outcome rows.
 Keys/indexes: UQ `(payroll_id, idempotency_key)`; index `(payroll_id, status)`; check positive amount. Legal/accounting fields: `LEGAL_VALIDATION`.
 
 ## 5. Catalog and recipes
@@ -182,12 +184,12 @@ Keys/indexes: UQ `(payroll_id, idempotency_key)`; index `(payroll_id, status)`; 
 
 ### `branch_product_availabilities` — effective Branch override (`OWNER_CONFIRMED`, `ODB-CAT-06`)
 
-Fields: `branch_id uuid R FK`; `product_variant_id uuid R FK`; `is_available boolean R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `reason text O`; `changed_by_user_id uuid R FK`; immutable versions.  
+Fields: `branch_id uuid R FK`; `product_variant_id uuid R FK`; `is_available boolean R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `reason text O`; `changed_by_user_id uuid R FK`; immutable versions.
 Keys/indexes: index `(branch_id, product_variant_id, effective_from)`; non-overlap per Branch/Variant. An effective row is an explicit available/unavailable override; no effective row means inherit the chain default. Time-based menu policy and publishing authority remain unresolved.
 
 ### `product_prices` — immutable chain default/Branch override versions (`OWNER_CONFIRMED`, `ODB-CAT-07`, `ODB-CAT-08`)
 
-Fields: `product_variant_id uuid R FK`; `branch_id uuid O FK`; `amount bigint R`; `currency_code char(3) R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `created_by_user_id uuid R FK`; `approval_request_id uuid O FK`; immutable.  
+Fields: `product_variant_id uuid R FK`; `branch_id uuid O FK`; `amount bigint R`; `currency_code char(3) R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `created_by_user_id uuid R FK`; `approval_request_id uuid O FK`; immutable.
 Keys/indexes: index `(product_variant_id, branch_id, effective_from)`; non-overlap per nullable Branch scope; check amount non-negative. Null Branch means chain default; an effective Branch row explicitly overrides it. Price versions are immutable. Zero/free pricing, Price composition, publication authority, and manual sold-price overrides remain unresolved, so `amount >= 0` is a structural proposal rather than an approved free-item policy.
 
 `OWNER_CONFIRMED`, `SCOPE_RECONCILED` `CORE-OD-18` records 52 exact Commercial V1 costing inputs scoped directly to the First Branch/first Price Version with no chain default or Branch override. Those inputs are not published `product_prices`. The Owner's 2026-11-25 reconciliation preserves `ODB-CAT-07` as a future direction that requires a separate explicit Owner decision before application; it grants no Price-publication, schema-finalization, or implementation authority.
@@ -228,7 +230,7 @@ At the logical policy level, a new Profile requires a valid phone under `SDP-CUS
 
 ### `customer_consents`
 
-Fields: `customer_id uuid R FK`; `consent_type varchar(50) R`; `status varchar(40) R`; `policy_version varchar(50) R`; `captured_at timestamptz R`; `withdrawn_at timestamptz O`; `capture_source varchar(50) R`; `evidence_reference text O`; immutable events.  
+Fields: `customer_id uuid R FK`; `consent_type varchar(50) R`; `status varchar(40) R`; `policy_version varchar(50) R`; `captured_at timestamptz R`; `withdrawn_at timestamptz O`; `capture_source varchar(50) R`; `evidence_reference text O`; immutable events.
 Keys/indexes: index `(customer_id, consent_type, captured_at)`; current consent derived from latest valid event. `LEGAL_VALIDATION`.
 
 ### `loyalty_accounts`, `loyalty_transactions`
@@ -250,7 +252,7 @@ Keys/indexes: index `(customer_id, consent_type, captured_at)`; current consent 
 
 ### `orders` — commercial aggregate (`WORKSHOP_AGREED`)
 
-Fields: `branch_id uuid R FK`; `order_number varchar(50) R`; `channel varchar(40) R`; `customer_id uuid O FK`; `table_session_id uuid O FK`; `created_by_user_id uuid R FK`; `status varchar(40) R default 'draft'`; `currency_code char(3) R`; `subtotal_amount bigint R default 0`; `discount_amount bigint R default 0`; `tax_amount bigint R default 0`; `service_charge_amount bigint R default 0`; `total_amount bigint R default 0`; `creation_idempotency_key varchar(200) R`; `creation_request_fingerprint varchar(64) R`; `confirmed_at timestamptz O`; `payment_expires_at timestamptz O`; `expired_at timestamptz O`; `held_at timestamptz O`; `hold_reason text O`; `closed_at timestamptz O`; `cancelled_at timestamptz O`; `cancellation_reason text O`; mutable common.  
+Fields: `branch_id uuid R FK`; `order_number varchar(50) R`; `channel varchar(40) R`; `customer_id uuid O FK`; `table_session_id uuid O FK`; `created_by_user_id uuid R FK`; `status varchar(40) R default 'draft'`; `currency_code char(3) R`; `subtotal_amount bigint R default 0`; `discount_amount bigint R default 0`; `tax_amount bigint R default 0`; `service_charge_amount bigint R default 0`; `total_amount bigint R default 0`; `creation_idempotency_key varchar(200) R`; `creation_request_fingerprint varchar(64) R`; `confirmed_at timestamptz O`; `payment_expires_at timestamptz O`; `expired_at timestamptz O`; `held_at timestamptz O`; `hold_reason text O`; `closed_at timestamptz O`; `cancelled_at timestamptz O`; `cancellation_reason text O`; mutable common.
 Keys/indexes: UQ `(branch_id, order_number)`; UQ `(branch_id, creation_idempotency_key)`; indexes `(branch_id, status, created_at)`, customer/time, table session. Creation fingerprint is lowercase SHA-256 over normalized actor/channel/total/currency and supports replay/conflict decisions without retaining the raw request. Checks nonnegative components and approved total formula. Number namespace/formula: `OPEN_DECISION`.
 
 ### `order_items`, `order_item_modifiers` — immutable sale snapshots after confirmation
@@ -262,12 +264,12 @@ Keys/indexes: UQ `(branch_id, order_number)`; UQ `(branch_id, creation_idempoten
 
 ### `payments` — Order settlement aggregate (`WORKSHOP_AGREED`)
 
-Fields: `order_id uuid R FK`; `currency_code char(3) R`; `target_amount bigint R`; `successful_amount bigint R default 0`; `refunded_amount bigint R default 0`; `funding_status varchar(40) R default 'unpaid'`; `attempt_activity varchar(40) R default 'idle'`; `fully_settled_at timestamptz O`; mutable common.  
+Fields: `order_id uuid R FK`; `currency_code char(3) R`; `target_amount bigint R`; `successful_amount bigint R default 0`; `refunded_amount bigint R default 0`; `funding_status varchar(40) R default 'unpaid'`; `attempt_activity varchar(40) R default 'idle'`; `fully_settled_at timestamptz O`; mutable common.
 Keys/indexes: UQ `order_id`; Phase 1 also has UQ `(id, order_id)` as the referenced key for aggregate-consistency FKs; queue index `(attempt_activity, updated_at)`; amounts nonnegative; refunded ≤ successful; currency equals Order. Checks allow funding values `unpaid`, `partially_paid`, `fully_paid`, `partially_refunded`, `fully_refunded`; activity values `idle`, `processing`, `reconciliation_required`; `fully_paid` and refunded funding states require `idle`, while `unpaid`/`partially_paid` may use any activity value. Deferred PostgreSQL constraint triggers require `successful_amount` to equal the sum of succeeded Phase 1 Attempt confirmed amounts at commit and require exact `target_amount` equality for `fully_paid`; they lock the Payment row to serialize concurrent checks. Arithmetic mapping and transitions follow the [Payment Model](after_four_payment_model.md). MVP commands accept exact balance only; `partially_paid` is reserved/unreachable and future allocation remains `OPEN_DECISION`.
 
 ### `payment_attempts` — attempts with immutable terminal outcome (Phase 1 implemented)
 
-Fields: `payment_id uuid R FK`; `method varchar(40) R`; `status varchar(40) R`; `requested_amount bigint R`; `confirmed_amount bigint O`; `currency_code char(3) R`; `idempotency_key varchar(200) R`; `confirmed_by_actor_id uuid O`; `confirmed_at timestamptz O`; `failure_code varchar(100) O`; timestamps. Pending/unknown may move only through verified reconciliation. After a stored Payment Attempt is terminal (`succeeded`, `failed`, `cancelled`), its payment identity, status, amounts, method, currency, idempotency identity, confirming actor/time, and failure evidence are immutable through both the Rails model and PostgreSQL trigger; deliberate superuser/owner bypass remains outside that guarantee.  
+Fields: `payment_id uuid R FK`; `method varchar(40) R`; `status varchar(40) R`; `requested_amount bigint R`; `confirmed_amount bigint O`; `currency_code char(3) R`; `idempotency_key varchar(200) R`; `confirmed_by_actor_id uuid O`; `confirmed_at timestamptz O`; `failure_code varchar(100) O`; timestamps. Pending/unknown may move only through verified reconciliation. After a stored Payment Attempt is terminal (`succeeded`, `failed`, `cancelled`), its payment identity, status, amounts, method, currency, idempotency identity, confirming actor/time, and failure evidence are immutable through both the Rails model and PostgreSQL trigger; deliberate superuser/owner bypass remains outside that guarantee.
 Keys/indexes: UQ `(payment_id, idempotency_key)`; UQ `(id, payment_id)` as the referenced key for review-case consistency; indexes `(payment_id, status)` and Payment FK. Requested amount is positive; confirmed amount is null or positive. In Phase 1, `status='succeeded'` requires non-null confirming actor/time/amount, `confirmed_amount=requested_amount`, and null `failure_code` at the database layer.
 
 Historical terminology/enrichment: older logical proposals named this record `payment_transactions` and proposed additional `kind`, request fingerprint, provider/reference, cash tender/change, initiating User, and provider timing fields. No `PaymentTransaction` model or `payment_transactions` physical table exists. Those additions remain deferred provider/cash-design proposals; they do not define a second implemented entity and must not be read as Phase 1 columns.
@@ -278,29 +280,29 @@ First Branch planning boundary (Owner-confirmed 2026-11-25): intended receipts a
 
 ### `payment_provider_events` — provider replay evidence (`TECHNICAL_PROPOSAL`)
 
-Fields: `payment_attempt_id uuid O FK`; `provider varchar(80) R`; `provider_event_id varchar(200) R`; `event_type varchar(100) R`; `signature_verified boolean R`; `payload_digest varchar(128) R`; `provider_occurred_at timestamptz O`; `received_at timestamptz R`; `applied_at timestamptz O`; `application_status varchar(40) R`; `safe_metadata jsonb O`; immutable.  
+Fields: `payment_attempt_id uuid O FK`; `provider varchar(80) R`; `provider_event_id varchar(200) R`; `event_type varchar(100) R`; `signature_verified boolean R`; `payload_digest varchar(128) R`; `provider_occurred_at timestamptz O`; `received_at timestamptz R`; `applied_at timestamptz O`; `application_status varchar(40) R`; `safe_metadata jsonb O`; immutable.
 Keys/indexes: UQ `(provider, provider_event_id)`; index `(application_status, received_at)`. Do not retain unsafe raw secrets/card data.
 
 ### `payment_review_cases` — late/exception settlement review (`OWNER_CONFIRMED`)
 
-Fields: `order_id uuid R FK`; `payment_id uuid R FK`; `payment_attempt_id uuid R FK`; `kind varchar(40) R`; `status varchar(40) R default 'open'`; `recorded_by_actor_id uuid R`; `opened_at timestamptz R`; timestamps. Proposed resolution fields remain deferred.  
+Fields: `order_id uuid R FK`; `payment_id uuid R FK`; `payment_attempt_id uuid R FK`; `kind varchar(40) R`; `status varchar(40) R default 'open'`; `recorded_by_actor_id uuid R`; `opened_at timestamptz R`; timestamps. Proposed resolution fields remain deferred.
 Keys/indexes: UQ `payment_attempt_id` for the late-success case; indexes status/opened time and Order. Phase 1 composite FKs require `(payment_id, order_id)` to identify the Payment for that Order and `(payment_attempt_id, payment_id)` to identify an Attempt of that Payment. A case records financial truth that arrived after the dispatch window or while the Order was held. It never creates Dispatch or automatically changes the Order back to Confirmed. Resolution authority and outcomes remain outside Implementation Phase 1.
 
 ### `refunds` — linked financial adjustment (`WORKSHOP_AGREED`)
 
-Fields: `payment_attempt_id uuid R FK`; `order_id uuid R FK`; `amount bigint R`; `currency_code char(3) R`; `status varchar(40) R`; `reason text R`; `requested_by_user_id uuid R FK`; `approved_by_user_id uuid O FK`; `idempotency_key varchar(200) R`; `provider_reference varchar(200) O`; `completed_at timestamptz O`. Pending may move only through verified result handling; terminal outcome is immutable.  
+Fields: `payment_attempt_id uuid R FK`; `order_id uuid R FK`; `amount bigint R`; `currency_code char(3) R`; `status varchar(40) R`; `reason text R`; `requested_by_user_id uuid R FK`; `approved_by_user_id uuid O FK`; `idempotency_key varchar(200) R`; `provider_reference varchar(200) O`; `completed_at timestamptz O`. Pending may move only through verified result handling; terminal outcome is immutable.
 Keys/indexes: UQ `(payment_attempt_id, idempotency_key)`; indexes Order/time and status; positive amount; locked cumulative refund rule. Refund remains unimplemented. Owner approval is mandatory. Under `WS-REFUND-01`, an otherwise eligible request received while the Owner is unreachable is recorded/acknowledged, retains eligibility/amount evidence, remains pending and unexecuted, is notified/escalated to Owner, and is communicated to the customer as pending. Timeout, silence, receipt, acknowledgement and elapsed time never imply approval; there is no automatic threshold or emergency delegate. Request eligibility, review sufficiency, execution actor, method, accounting treatment and partial allocation remain `OPEN_DECISION`; no physical fields or workflow are selected here.
 
 `OWNER_CONFIRMED` Excess received above the target requires evidence and Refund and is not revenue. This dictionary does not select whether that evidence extends Payment Attempt/Refund or uses a separate exception record. Required information includes received/excess amount, method, reason, actor/approver, time, and linked Payment/Order. Physical keys, allocation, original-tender/provider behavior, and lifecycle remain deferred; implemented Phase 1 columns and exact-balance constraints are unchanged.
 
 ### `preparation_dispatches` — paid-order durable handoff (`OWNER_CONFIRMED`)
 
-Fields: `order_id uuid R FK`; `payment_id uuid R FK`; `branch_id uuid R FK`; `status varchar(40) R default 'pending'`; `idempotency_key varchar(200) R`; `requested_at timestamptz R`; `dispatched_at timestamptz O`; mutable business state.  
+Fields: `order_id uuid R FK`; `payment_id uuid R FK`; `branch_id uuid R FK`; `status varchar(40) R default 'pending'`; `idempotency_key varchar(200) R`; `requested_at timestamptz R`; `dispatched_at timestamptz O`; mutable business state.
 Keys/indexes: UQ `order_id`; UQ `(branch_id, idempotency_key)`; index `(status, requested_at)`. Phase 1 composite FKs require `(payment_id, order_id)` to identify the Payment belonging to that Order and `(order_id, branch_id)` to identify the Branch already recorded by that Order. This enforces relational consistency without defining Branch ownership or authorization. Application proves Payment fully settled and deadline eligibility before insert; same transaction as settlement intent.
 
 ### `preparation_dispatch_attempts` — technical delivery/retry history (`TECHNICAL_PROPOSAL`)
 
-Fields: `preparation_dispatch_id uuid R FK`; `attempt_number integer R`; `status varchar(40) R`; `started_at timestamptz R`; `completed_at timestamptz O`; `error_code varchar(100) O`; `safe_error_detail text O`; immutable.  
+Fields: `preparation_dispatch_id uuid R FK`; `attempt_number integer R`; `status varchar(40) R`; `started_at timestamptz R`; `completed_at timestamptz O`; `error_code varchar(100) O`; `safe_error_detail text O`; immutable.
 Keys/indexes: UQ `(preparation_dispatch_id, attempt_number)`; index `(status, started_at)`. Attempt failure never changes Payment or creates a new Dispatch.
 
 Implementation note: the physical table is retained through the namespaced Infrastructure `DispatchAttemptRecord`, but no writer exists for this record. The reserved physical subset adds `idempotency_key` and `actor_id` plus uniqueness support and does not yet implement the proposed `safe_error_detail` field above. `Preparation::Application::UseCases::RetryDispatch` only resets the existing Outbox Event and appends an Audit Event. Numbered delivery-attempt creation is deferred with the outbox consumer/Preparation Ticket implementation; the schema's presence is not evidence that retry attempts are currently recorded.
@@ -323,7 +325,7 @@ Customer custody transfer is a later, separate Preparation/Ordering fact. For th
 
 ### `preparation_deviations` — remake/waste/cancellation record (`WORKSHOP_AGREED`)
 
-Fields: `preparation_item_id uuid R FK`; `type varchar(40) R`; `quantity integer R`; `reason text R`; `recorded_by_user_id uuid R FK`; `related_stock_movement_id uuid O FK`; `occurred_at timestamptz R`; `reverses_deviation_id uuid O FK`; immutable.  
+Fields: `preparation_item_id uuid R FK`; `type varchar(40) R`; `quantity integer R`; `reason text R`; `recorded_by_user_id uuid R FK`; `related_stock_movement_id uuid O FK`; `occurred_at timestamptz R`; `reverses_deviation_id uuid O FK`; immutable.
 Keys/indexes: index `(preparation_item_id, occurred_at)`; positive quantity; application enforces allowed effect and authorization.
 
 ### `deliveries`, `delivery_items`, `delivery_events` — internal fulfillment (`WORKSHOP_AGREED`)
@@ -346,7 +348,7 @@ Keys/indexes: index `(preparation_item_id, occurred_at)`; positive quantity; app
 
 ### `stock_movements` — immutable stock/cost ledger (`WORKSHOP_AGREED`)
 
-Fields: `inventory_position_id uuid R FK`; `inventory_lot_id uuid O FK`; `movement_type varchar(40) R`; `quantity_delta numeric(18,6) R`; `unit_cost_amount numeric(24,8) R`; `total_cost_amount numeric(24,8) R`; `currency_code char(3) R`; `source_type varchar(50) R`; `source_id uuid R`; `idempotency_key varchar(200) R`; `occurred_at timestamptz R`; `recorded_at timestamptz R`; `actor_user_id uuid R FK`; `reason text O`; `reverses_movement_id uuid O FK`; `resulting_on_hand_quantity numeric(18,6) R`; `resulting_average_cost_amount numeric(24,8) R`; immutable.  
+Fields: `inventory_position_id uuid R FK`; `inventory_lot_id uuid O FK`; `movement_type varchar(40) R`; `quantity_delta numeric(18,6) R`; `unit_cost_amount numeric(24,8) R`; `total_cost_amount numeric(24,8) R`; `currency_code char(3) R`; `source_type varchar(50) R`; `source_id uuid R`; `idempotency_key varchar(200) R`; `occurred_at timestamptz R`; `recorded_at timestamptz R`; `actor_user_id uuid R FK`; `reason text O`; `reverses_movement_id uuid O FK`; `resulting_on_hand_quantity numeric(18,6) R`; `resulting_average_cost_amount numeric(24,8) R`; immutable.
 Keys/indexes: UQ `(inventory_position_id, idempotency_key)`; indexes position/time, lot/time, `(source_type, source_id)`; nonzero delta; reversal uniqueness as policy requires.
 
 ### `stock_transfers`, items, receipts
@@ -452,19 +454,19 @@ Future reporting records retain one idempotent report generation identity for re
 
 ### `audit_logs` — sensitive-action evidence (`OWNER_CONFIRMED`)
 
-Fields: `organization_id uuid R FK`; `branch_id uuid O FK`; `actor_user_id uuid O FK`; `action_code varchar(100) R`; `outcome varchar(30) R`; `subject_type varchar(60) R`; `subject_id uuid O`; `reason_code varchar(100) O`; `reason text O`; `effective_role_key varchar(50) O`; `effective_capability varchar(100) O`; `before_summary jsonb O`; `after_summary jsonb O`; `request_id varchar(100) O`; `occurred_at timestamptz R`; `schema_version integer R`; `safe_metadata jsonb O`; immutable. `TECHNICAL_PROPOSAL`: unauthenticated events keep actor null and may use a keyed identifier digest only if retention/security review approves it.  
+Fields: `organization_id uuid R FK`; `branch_id uuid O FK`; `actor_user_id uuid O FK`; `action_code varchar(100) R`; `outcome varchar(30) R`; `subject_type varchar(60) R`; `subject_id uuid O`; `reason_code varchar(100) O`; `reason text O`; `effective_role_key varchar(50) O`; `effective_capability varchar(100) O`; `before_summary jsonb O`; `after_summary jsonb O`; `request_id varchar(100) O`; `occurred_at timestamptz R`; `schema_version integer R`; `safe_metadata jsonb O`; immutable. `TECHNICAL_PROPOSAL`: unauthenticated events keep actor null and may use a keyed identifier digest only if retention/security review approves it.
 Keys/indexes: indexes `(subject_type, subject_id, occurred_at)`, actor/time, action/time, Branch/time. Audit data is append-only and read access is restricted (`OWNER_CONFIRMED`). The implemented Phase 1 `audit_events` subset permits INSERT/SELECT and rejects UPDATE/DELETE through both Rails callbacks and a PostgreSQL row trigger, including bulk and direct SQL mutation. Inserts remain part of their parent transaction and roll back with it. This enforcement does not prevent a table owner or superuser from deliberately disabling/dropping the trigger, changing privileges/ownership, or truncating the table. Development/test currently uses one privileged `postgres` role; production runtime/schema-owner separation and least-privilege grants are not yet implemented. Exact reader roles, integrity verification, retention, export, privacy, and redaction require security/deployment/legal review.
 
 Passwords, PINs, raw session/invitation/recovery tokens, MFA seeds/codes, CSRF values, cookies/authorization headers, and unrestricted request bodies are forbidden in all audit fields.
 
 ### `idempotency_records` — command deduplication (`TECHNICAL_PROPOSAL`)
 
-Fields: `organization_id uuid R FK`; `scope varchar(100) R`; `idempotency_key varchar(200) R`; `request_fingerprint varchar(128) R`; `status varchar(40) R`; `actor_user_id uuid O FK`; `device_id uuid O FK`; `resource_type varchar(60) O`; `resource_id uuid O`; `response_status integer O`; `started_at timestamptz R`; `completed_at timestamptz O`; `expires_at timestamptz O`; mutable technical state.  
+Fields: `organization_id uuid R FK`; `scope varchar(100) R`; `idempotency_key varchar(200) R`; `request_fingerprint varchar(128) R`; `status varchar(40) R`; `actor_user_id uuid O FK`; `device_id uuid O FK`; `resource_type varchar(60) O`; `resource_id uuid O`; `response_status integer O`; `started_at timestamptz R`; `completed_at timestamptz O`; `expires_at timestamptz O`; mutable technical state.
 Keys/indexes: UQ `(organization_id, scope, idempotency_key)`; status/started index; same key/different fingerprint is conflict. Financial/domain unique keys remain too.
 
 ### `outbox_events` — reliable post-commit delivery (`TECHNICAL_PROPOSAL`)
 
-Fields: `organization_id uuid R FK`; `aggregate_type varchar(60) R`; `aggregate_id uuid R`; `event_type varchar(100) R`; `event_version integer R`; `payload jsonb R`; `occurred_at timestamptz R`; `published_at timestamptz O`; `attempt_count integer R default 0`; `next_attempt_at timestamptz O`; `last_error_code varchar(100) O`; mutable technical delivery state.  
+Fields: `organization_id uuid R FK`; `aggregate_type varchar(60) R`; `aggregate_id uuid R`; `event_type varchar(100) R`; `event_version integer R`; `payload jsonb R`; `occurred_at timestamptz R`; `published_at timestamptz O`; `attempt_count integer R default 0`; `next_attempt_at timestamptz O`; `last_error_code varchar(100) O`; mutable technical delivery state.
 Keys/indexes: UQ `(aggregate_type, aggregate_id, event_type, event_version)`; queue index `(published_at, next_attempt_at)`. Payload excludes secrets and unnecessary PII.
 
 ## 12. Index and historical summary

@@ -1,6 +1,8 @@
 # AFTER FOUR API Contract v1.0
 
-**Status:** Canonical logical HTTP contract for review; no implementation is authorized
+**Document status:** CANONICAL
+
+**Governance state:** Canonical logical HTTP contract; the bounded authentication-session subset is implemented, while listed business mutation routes remain inactive and unauthorized
 **Date:** 2026-11-14
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
@@ -12,7 +14,7 @@ Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICA
 
 The current React prototype has no API client, persistence, identity, or production state. Its fixture types and UI status labels are not request/response contracts.
 
-**Implementation Phase 1 activation note:** the Order/Payment command and persistence seam is implemented internally, but these planned mutation routes are not activated. Identity/authorization and server-authoritative item pricing do not yet exist, so exposing controller routes would invent a trust boundary. Health/readiness endpoints remain the only public backend routes. See [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md).
+**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. Server-authoritative item pricing and public POS business-operation authorization are still absent, so the remaining routes in this contract stay logical proposals rather than an active surface. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
 
 ## 2. Global conventions
 

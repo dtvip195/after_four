@@ -1,5 +1,7 @@
 # AFTER FOUR — Wave 2 Owner-Managed Evidence Register
 
+**Document status:** ACTIVE
+
 **Register status:** `INTERNAL_WORKING_REGISTER — OWNER_MANAGED`
 
 **Initialized:** 2026-11-24

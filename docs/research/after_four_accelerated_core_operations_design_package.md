@@ -1,5 +1,7 @@
 # AFTER FOUR — Accelerated Core Operations Design Package
 
+**Document status:** ACTIVE
+
 **Current package status:** `OWNER_REVIEW_RECORDED — CORE_02_CUSTODY_TRANSFER_INPUT_BLOCKED — CORE_01_04_INPUT_BLOCKED — CORE_02_NOT_READY_FOR_OWNER_GATE_A_REVIEW`
 
 **Repository baseline:** `main` / `origin/main` at `d1d8807faa1234fc7924bd522fa26363d1e3a414`
@@ -39,7 +41,7 @@ Repository presence is not authority. No Gate, implementation, production, exter
 - Late success on Held/Expired Orders records financial truth plus a review case without automatic dispatch or reactivation (`backend/spec/services/payments/late_success_spec.rb`).
 - `Preparation::RequestDispatch` and `Preparation::RetryDispatch` create/requeue the durable pending handoff; no ticket worker or kitchen lifecycle exists (`backend/app/contexts/preparation/`).
 - Category/Product/Variant records and integrity mechanisms exist as the empty Catalog foundation; no Pricing, Availability or runtime Catalog operation follows ([P1B §3 and §11](after_four_p1b_catalog_current_state_reconciliation.md#3-current-state-reconciliation-matrix)).
-- Rails has no business routes; only health and API-not-found routes exist (`backend/config/routes.rb:1-9`). POS and delivery pages remain local demos (`frontend/src/features/pos/hooks/use-demo-order.ts`; `frontend/src/features/upstairs-delivery/hooks/use-demo-delivery-queue.ts`).
+- Rails exposes health endpoints and the bounded Identity session resource, plus API-not-found handling; it has no POS, Ordering, Payment, or delivery business routes (`backend/config/routes.rb`). POS and delivery pages remain local demos (`frontend/src/features/pos/hooks/use-demo-order.ts`; `frontend/src/features/upstairs-delivery/hooks/use-demo-delivery-queue.ts`).
 
 ### 2.2 Gate and authorization baseline
 

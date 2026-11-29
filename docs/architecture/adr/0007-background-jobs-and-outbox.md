@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0007: Active Job, Solid Queue, and transactional outbox
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

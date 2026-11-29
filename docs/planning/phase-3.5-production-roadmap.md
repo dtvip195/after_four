@@ -1,5 +1,7 @@
 # Phase 3.5 — Prototype-to-Production Roadmap
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION.** Milestones that place preparation before verified payment are not authoritative. Current decisions and implementation follow the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [DDD Foundation](../architecture/after_four_ddd_foundation.md), [Payment Model](../architecture/after_four_payment_model.md), and [Phase 1 implementation record](../architecture/after_four_order_payment_implementation_phase1.md). This roadmap does not authorize a later milestone, including Identity Milestone 2B. Original sequencing is preserved as history.
 
 ## 1. Roadmap principles

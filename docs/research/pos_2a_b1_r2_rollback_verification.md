@@ -1,5 +1,7 @@
 # POS-2A B1 R2 CA-16 Rollback Verification
 
+**Document status:** ACTIVE
+
 **Scope:** Disposable code-and-spec rollback verification only.
 **Base:** `c05b7ed8994e0fd4c39645db43ba6b0c85bdb165`
 **Authorization boundary:** This evidence does not claim production rollback, database rollback, deployment authorization, Control Acceptance, Operational Acceptance, or independent external review.

@@ -1,5 +1,7 @@
 # AFTER FOUR — Customer Management Owner Decisions
 
+**Document status:** ACTIVE
+
 **Decision status:** `OWNER_DECIDED` / `OWNER_CONFIRMED`
 
 **Decision dates:** 2026-11-16 (`SDP-CUST-03` through `SDP-CUST-14`, including `SDP-CUST-12A`, `SDP-CUST-12B`, and `SDP-CUST-A2`); 2026-11-23 (`SDP-CUST-15` through `SDP-CUST-22`)

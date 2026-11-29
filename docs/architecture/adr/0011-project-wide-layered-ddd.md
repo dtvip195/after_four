@@ -5,7 +5,9 @@ date: 2026-11-15
 
 # ADR-0011: Project-wide Layered DDD
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 **Owner classification:** `OWNER_CONFIRMED`
 **Decision date:** 2026-11-15
 

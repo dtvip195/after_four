@@ -2,6 +2,8 @@
 
 # AFTER FOUR — Candidate E Owner Governance Review Package
 
+**Document status:** ARCHIVED
+
 **Candidate:** Customer Lifecycle and Phone-Admission Semantic Contract
 
 **Package status:** `HISTORICAL_REVIEW_PACKAGE — OWNER_DECISIONS_RECORDED`

@@ -1,5 +1,7 @@
 # AFTER FOUR — Next-Wave Documentation and Design Execution Plan
 
+**Document status:** SUPERSEDED
+
 **Plan status:** `AUTHORIZED_FOR_DOCUMENTATION_DESIGN_PREPARATION`
 
 **Authorizing decision:** `NW-OR-01` — 2026-11-23
@@ -19,6 +21,8 @@
 ## 1. Purpose and authority boundary
 
 This plan translates the portfolio approved by `NW-OR-01` into bounded documentation and design-preparation work packages. The canonical decision and its limits are recorded in the [Owner Decision Baseline — Wave 1 decisions](../architecture/after_four_owner_decision_baseline.md#wave-1-semantic-design-gate-and-portfolio-decisions). The [Wave 1 Owner Review and Next-Wave Plan](after_four_wave_1_owner_review_and_next_wave_plan.md) supplies the reviewed rationale and domain inventory.
+
+This execution plan is retained as the authorization and sequencing record for work that has since produced the P1/P2/P3 artifacts routed by the [Workstream Register](../architecture/after_four_workstream_register.md). Use that register and the [Project Status Register](../architecture/after_four_project_status_and_milestone_register.md) for current state; this superseded plan grants no unconsumed implementation authority.
 
 `NW-OR-01` authorizes preparation of the named artifacts only. It does not preselect any substantive Owner decision inside a package and does not authorize physical database design, database objects, schema, migrations, application or test code, dependencies, runtime configuration, deployment, FOA, or Production Authorization.
 

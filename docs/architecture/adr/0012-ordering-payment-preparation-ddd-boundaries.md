@@ -5,7 +5,9 @@ date: 2026-11-25
 
 # ADR-0012: Ordering, Payment, and Preparation DDD boundaries
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 **Owner classification:** `OWNER_CONFIRMED_TECHNICAL_ARCHITECTURE`
 **Decision date:** 2026-11-25
 **Provenance:** Explicit Owner approval of `OPP-ARCH-06` through `OPP-ARCH-12` on 2026-11-25

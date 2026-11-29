@@ -1,6 +1,8 @@
 # AFTER FOUR — Real Menu & Pricing Specification
 
-**Document status:** `OWNER_CONFIRMED_COSTING_BASELINE_V1 — COST_INPUT_COLLECTION_OPEN`
+**Document status:** ACTIVE
+
+**Governance state:** `OWNER_CONFIRMED_COSTING_BASELINE_V1 — COST_INPUT_COLLECTION_OPEN`
 **Purpose:** Thu thập menu và quy tắc kinh doanh thực tế làm đầu vào cho Catalog/Pricing MVP.
 **Implementation authorization:** Không
 

@@ -1,6 +1,8 @@
 # AFTER FOUR documentation index
 
-**Status:** Canonical documentation entry point
+**Document status:** CANONICAL
+
+**Governance state:** Canonical documentation entry point
 
 **Owner:** AFTER FOUR repository maintainers
 
@@ -37,12 +39,15 @@ The registers route readers to detail instead of restating it. If a register con
 
 ## Status language
 
+Every maintained Markdown document except the repository's `AGENTS.md` instruction file declares exactly one lifecycle value in `Document status`:
+
 - `CANONICAL`: controls the responsibility expressly assigned to the document.
-- `ACCEPTED`: approved architecture or decision within its stated boundary.
-- `IMPLEMENTED`: code exists for the stated boundary; it does not imply production authorization.
-- `PREPARED_NOT_AUTHORIZED`: a package or candidate exists but its execution gate has not been granted.
-- `HISTORICAL`: retained for provenance and reconstruction, not current implementation authority.
-- `EXTERNAL_EVIDENCE`: immutable evidence stored outside Git and identified by path and digest.
+- `ACTIVE`: current supporting guidance, evidence, implementation record, or work package; it is authoritative only where a canonical source explicitly assigns that responsibility.
+- `PROPOSED`: candidate design, decision, or authorization that has not received its required approval.
+- `SUPERSEDED`: retained in place for historical context but replaced by a named or registered current source.
+- `ARCHIVED`: retained under the controlled archive for provenance or recovery, never as current authority.
+
+Lifecycle status is separate from a document's decision, implementation, review, or workstream state. Values such as `Accepted`, `OWNER_CONFIRMED`, `IMPLEMENTED`, or `NOT_AUTHORIZED` keep their narrower meaning in `Decision status`, `Governance state`, or the relevant body text; they are not document lifecycle values. `EXTERNAL_EVIDENCE` describes evidence custody, not a document status.
 
 ## Maintenance rule
 
@@ -52,15 +57,15 @@ Historical working documents removed during consolidation remain reproducible fr
 
 ## Inherited ownership and status
 
-Explicit metadata inside a document takes precedence. A document without explicit `Owner` or `Status` metadata inherits the following classification, so absence of front matter never makes it an unclassified authority:
+Explicit authority metadata inside a document takes precedence. The lifecycle value classifies the document but never grants an implementation gate, Owner approval, or broader authority:
 
 | Location or registration | Inherited owner | Inherited status and relationship |
 |---|---|---|
 | Documents named in the canonical control-plane table | Owner named by the linked register, otherwise repository maintainers | `CANONICAL` only for the responsibility assigned by that register. |
 | Accepted ADRs under `architecture/adr/` | AFTER FOUR architecture maintainers | The status declared inside the ADR; related architecture documents are supporting guidance. |
-| Other `architecture/` documents | AFTER FOUR architecture maintainers | `SUPPORTING_REFERENCE`; authoritative only where a canonical register or accepted ADR expressly assigns responsibility. |
-| `research/` | Accountable workstream in the [workstream register](architecture/after_four_workstream_register.md) | `EVIDENCE_OR_PREPARATION`; never an Owner decision or implementation authorization by location alone. |
-| `design/`, `planning/`, `development/`, and `testing/` | AFTER FOUR repository maintainers | `SUPPORTING_REFERENCE`; historical phases remain evidence of prior thinking when a canonical source supersedes them. |
-| `archive/` | AFTER FOUR repository maintainers | `HISTORICAL` or `RECOVERY_ONLY`; never active implementation authority. |
+| Other `architecture/` documents | AFTER FOUR architecture maintainers | Usually `ACTIVE` or `PROPOSED`; authoritative only where a canonical register or accepted ADR expressly assigns responsibility. |
+| `research/` | Accountable workstream in the [workstream register](architecture/after_four_workstream_register.md) | `ACTIVE` evidence or `PROPOSED` preparation; never an Owner decision or implementation authorization by location alone. |
+| `design/`, `planning/`, `development/`, and `testing/` | AFTER FOUR repository maintainers | Current standards may be `CANONICAL` or `ACTIVE`; replaced design phases are `SUPERSEDED`. |
+| `archive/` | AFTER FOUR repository maintainers | The archive index is `CANONICAL` for historical routing; archived records are `ARCHIVED` and never active implementation authority. |
 
 Only the control-plane documents, accepted ADRs, executable repository artifacts, and sources explicitly assigned by those records are active authorities. Every other retained document is supporting or historical and must be interpreted through the applicable register.

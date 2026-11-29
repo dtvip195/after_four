@@ -7,10 +7,12 @@ review_date: null
 
 # AF-SEC-004: Cookie and CSRF Review
 
-**Sequence:** 3 — Cookie, CSRF, session rotation, and revocation  
-**Final status:** `BLOCKED` — unchanged from the canonical checklist  
-**Reviewer identity:** Not provided  
-**Reviewer qualification:** Not provided  
+**Document status:** ACTIVE
+
+**Sequence:** 3 — Cookie, CSRF, session rotation, and revocation
+**Final status:** `BLOCKED` — unchanged from the canonical checklist
+**Reviewer identity:** Not provided
+**Reviewer qualification:** Not provided
 **Review date:** Not started; no review date recorded
 
 ## Scope and confirmed policy

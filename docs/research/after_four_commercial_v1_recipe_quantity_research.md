@@ -1,5 +1,7 @@
 # AFTER FOUR — Commercial V1 public recipe and quantity research
 
+**Document status:** ACTIVE
+
 ## 1. Purpose and authority boundary
 
 This document records public recipe evidence for the 24 Owner-confirmed `MAKE_IN_HOUSE` Products in Commercial V1. It covers all 48 approved Product/Variant combinations (six one-size coffee drinks, twelve S/M/L drinks, four other one-size drinks, and two one-portion foods). It does **not** approve a Recipe, BOM, Ingredient, substitute, portion, yield, waste rate, packaging allocation, supplier or cost.

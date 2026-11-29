@@ -10,12 +10,14 @@ legal_review: NOT_PERFORMED
 
 # AF-OWNER-001D: Argon2 Candidate Owner Decision Proposals
 
-**Assessment type:** Owner-led, non-independent decision preparation  
-**Prepared:** 2026-11-14  
-**Candidate implementation:** `argon2` Ruby gem `2.3.3`  
-**Decision boundary:** Candidate password profile, hashing admission, and resource-budget policy only  
-**Related evidence:** [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [AF-OWNER-001B Control Specification](../../after_four_identity_password_pin_control_specification.md) · [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [Identity Decision Register](../../after_four_identity_decision_register.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md)  
-**Follow-on planning:** [AF-OWNER-001E Production-Parity Validation Plan](af-owner-001e-production-parity-validation-plan.md)  
+**Document status:** ACTIVE
+
+**Assessment type:** Owner-led, non-independent decision preparation
+**Prepared:** 2026-11-14
+**Candidate implementation:** `argon2` Ruby gem `2.3.3`
+**Decision boundary:** Candidate password profile, hashing admission, and resource-budget policy only
+**Related evidence:** [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [AF-OWNER-001B Control Specification](../../after_four_identity_password_pin_control_specification.md) · [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [Identity Decision Register](../../after_four_identity_decision_register.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md)
+**Follow-on planning:** [AF-OWNER-001E Production-Parity Validation Plan](af-owner-001e-production-parity-validation-plan.md)
 
 This document began as decision preparation. On 2026-11-14 the Owner approved all six proposals within their explicit limitations; the canonical approvals are ID-29 through ID-34 in the [Identity Decision Register](../../after_four_identity_decision_register.md). The approval fixes candidate-validation and resource/admission direction only. No Argon2 dependency, production profile, PIN profile, numeric budget/limit, implementation, deployment topology, or residual risk is approved. AF-OWNER-001 findings remain `OPEN`, ADR-0006 remains Proposed, and Milestone 2B remains unauthorized.
 

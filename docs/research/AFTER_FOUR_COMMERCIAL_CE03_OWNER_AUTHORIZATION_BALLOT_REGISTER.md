@@ -1,5 +1,7 @@
 # AFTER FOUR — CE-03 Owner Authorization Ballot Register
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-27<br>
 **Workstream:** Commercial Evidence & Unit Economics Foundation<br>
 **Phase:** CE-03<br>

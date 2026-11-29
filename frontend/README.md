@@ -1,5 +1,7 @@
 # AFTER FOUR Frontend
 
+**Document status:** ACTIVE
+
 React and TypeScript frontend for the AFTER FOUR cafe POS and management system.
 
 ## Commands

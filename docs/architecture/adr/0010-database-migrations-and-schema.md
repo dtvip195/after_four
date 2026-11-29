@@ -5,7 +5,9 @@ date: 2026-11-14
 
 # ADR-0010: PostgreSQL migrations and SQL schema management
 
-**Status:** Accepted
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
 
 ## Context
 

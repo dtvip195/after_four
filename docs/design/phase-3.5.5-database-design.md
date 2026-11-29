@@ -1,5 +1,7 @@
 # Phase 3.5.5 — PostgreSQL Logical Database Design
 
+**Document status:** SUPERSEDED
+
 > **HISTORICAL / SUPERSEDED_FOR_IMPLEMENTATION — not the implementation schema.** Its preparation-before-payment relationships and stale pending labels are superseded by the canonical [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [ERD](../architecture/after_four_erd.md), [Data Dictionary](../architecture/after_four_data_dictionary.md), and [Data Integrity Rules](../architecture/after_four_data_integrity_rules.md). The current exact-balance Phase 1 schema remains authoritative for implemented behavior; future excess/refund evidence, Cash, Expense, and Reporting structures require separate design. Original proposal text is preserved.
 
 ## 1. Status

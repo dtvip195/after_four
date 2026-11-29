@@ -1,5 +1,7 @@
 # AFTER FOUR — Phase 3.4.6 Upstairs Delivery UI
 
+**Document status:** SUPERSEDED
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: UI prototype tại `/upstairs-delivery`, dùng local state và fixture độc lập. Không có delivery workflow, order lifecycle, backend, realtime hoặc persistence.
