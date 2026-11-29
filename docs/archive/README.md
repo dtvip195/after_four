@@ -15,6 +15,8 @@ This directory contains historical records needed for provenance or reconstructi
 | [2026-11-30 consolidation recovery manifest](consolidation/2026-11-30-recovery-manifest.md) | Identifies the complete machine-local checkpoint taken before worktree and branch cleanup. | Recovery only. |
 | [POS-2A B2 runner-build authorization chain](pos-2a-b2/2026-11-30-runner-build-authorization-chain.md) | Reconstructs the initial authorization, fail-closed stop, explicit reauthorization, successful image build and final Gate C2 state. | Historical provenance; Gate C2 execution is not authorized. |
 | [Documentation disposition manifest](document-disposition-2026-11-30.csv) | Maps 77 superseded documents to canonical replacements and immutable Git originals. | Historical provenance only; replacements control current navigation. |
+| [Candidate E Owner governance review](decisions/2026-11-23-candidate-e-owner-governance-review.md) | Preserves the original `E-OR-01`/`E-OR-02` Owner decision record after its result was synchronized to the canonical baseline. | Historical decision provenance; the Owner Decision Baseline controls current decision routing. |
+| [Workforce employee foundation independent review](reviews/2026-11-26-workforce-employee-foundation-independent-review.md) | Preserves unique independently reproduced checks, limitations, hashes, and follow-ups after the result was consolidated into the implementation record. | Historical review evidence; no broader Workforce or runtime authority. |
 
 ## Retention policy
 

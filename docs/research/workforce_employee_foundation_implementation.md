@@ -12,7 +12,7 @@
 
 ## 1. Git and scope accounting
 
-The initial working tree contained a pre-existing readiness review. It was preserved during implementation and later consolidated into this record; its exact original is addressable through the [documentation disposition manifest](../archive/document-disposition-2026-11-30.csv). Implementation proceeded on the authorized feature branch; no commit, push, merge, pull request, or change to `development` or `main` was performed at that time.
+The initial working tree contained a pre-existing readiness review. It was preserved during implementation and later consolidated into this record; its exact original is addressable through the [documentation disposition manifest](../archive/document-disposition-2026-11-30.csv). The subsequent [independent review](../archive/reviews/2026-11-26-workforce-employee-foundation-independent-review.md) is retained in the controlled archive. Implementation proceeded on the authorized feature branch; no commit, push, merge, pull request, or change to `development` or `main` was performed at that time.
 
 Implementation files:
 
