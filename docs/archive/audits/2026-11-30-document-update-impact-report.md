@@ -2,10 +2,14 @@
 
 **Document status:** ARCHIVED
 
-**Audit date:** 2026-11-30  
-**Baseline:** `origin/development` at `ececfeb2632316ca9b4112c68fb2573e70162ed3`  
-**Review branch:** `docs/documentation-quality-audit-20261130`  
-**Scope:** Every Markdown document changed by this branch, including this report  
+**Audit date:** 2026-11-30
+
+**Baseline:** `origin/development` at `ececfeb2632316ca9b4112c68fb2573e70162ed3`
+
+**Review branch:** `docs/documentation-quality-audit-20261130`
+
+**Scope:** Every Markdown document changed by this branch, including this report
+
 **Authority:** Review evidence only; this artifact creates no business, architecture, security, implementation, or deployment authority
 
 ## Executive conclusion
