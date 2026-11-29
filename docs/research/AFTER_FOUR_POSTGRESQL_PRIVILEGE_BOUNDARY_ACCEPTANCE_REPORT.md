@@ -59,6 +59,10 @@ Default privileges for the schema owner revoke table privileges and function exe
 - RuboCop for changed acceptance files: 2 files, no offenses.
 - `git diff --check`: passed.
 
+## Later bounded follow-up
+
+The later [Rails runtime credential and connection-pool acceptance](AFTER_FOUR_RAILS_RUNTIME_CREDENTIAL_CONNECTION_POOL_ACCEPTANCE_REPORT.md) at checkpoint `8977c64e5cdef2625ffaaaac46562ce9b1196cbe` supplied disposable LOGIN-credential, checkout/checkin, reconnection, rollback, stale-capability and Thread/Fiber evidence for the pooled Rails scenario. That later evidence addresses finding 2 and the pooled-runtime portion of finding 4 below; it does not alter this report's `391b02a` snapshot, prove deployment provisioning/default-ACL coverage, or grant Production authority.
+
 ## Remaining findings
 
 1. Repository production/development database configuration still defaults to one `POSTGRES_USER`; no separately reviewed deployment provisioning mechanism installs these roles or ensures Rails runtime credentials select only the runtime role.

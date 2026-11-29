@@ -6,7 +6,7 @@
 
 **Baseline HEAD:** `0ea96a2ca9dfaae9fb156aeee5bb998030385c24`
 
-**Final HEAD:** the checkpoint commit containing this report; its non-self-referential SHA is recorded in the final delivery.
+**Final HEAD:** `5b0779cf3765ec6aa2cadf18c7cfadd648e5c1b9`
 
 **Verdict:** `COMPLETE`
 

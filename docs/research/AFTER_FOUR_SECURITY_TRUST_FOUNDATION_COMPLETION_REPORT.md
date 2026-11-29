@@ -8,6 +8,10 @@
 
 **Status:** `PARTIALLY_COMPLETE`
 
+**Checkpoint classification:** `SUPERSEDED_HISTORICAL_CHECKPOINT`
+
+> **Historical-scope notice:** This report preserves the Security & Trust workstream state at checkpoint `391b02ad35928f1b8d4653afbc19a39dff2cdc51`. Later PR #142 checkpoints supplied bounded [PostgreSQL privilege](AFTER_FOUR_POSTGRESQL_PRIVILEGE_BOUNDARY_ACCEPTANCE_REPORT.md), [Rails runtime-pool](AFTER_FOUR_RAILS_RUNTIME_CREDENTIAL_CONNECTION_POOL_ACCEPTANCE_REPORT.md), [Restore Control](AFTER_FOUR_RESTORE_RECOVERY_TRUST_CONTROL_PLANE_ACCEPTANCE_REPORT.md), and [Unified Restore Orchestrator](AFTER_FOUR_UNIFIED_RESTORE_ORCHESTRATOR_ACCEPTANCE_REPORT.md) evidence. Use those later reports for their exact accepted scopes. The original findings below remain historical and this notice grants no producer activation, deployment, recovery operation or Production authority.
+
 ## Executive summary
 
 This workstream implemented and database-verified the empty Organization-level Audit Evidence slice and its transaction-participating Application boundary. It did not activate an event catalog, add a producer, grant an audit reader, or change existing Branch-level Audit behavior. PostgreSQL readiness now fails closed unless both server and client encodings are `UTF8` on the checked connection.

@@ -86,6 +86,10 @@ No global order is claimed between the control ledger, Organization Audit Eviden
 
 The Rails runtime-pool acceptance spec now removes its temporary connection specification and restores the original test connection. This prevents a dropped disposable LOGIN credential from leaking into later examples; it changes test isolation only.
 
+## Later bounded follow-up
+
+The later [Unified Restore Orchestrator acceptance](AFTER_FOUR_UNIFIED_RESTORE_ORCHESTRATOR_ACCEPTANCE_REPORT.md) at checkpoint `5b0779cf3765ec6aa2cadf18c7cfadd648e5c1b9` persisted actual restore-command output and its bound evidence through the ledger in the same local disposable acceptance runs. That later milestone addresses limitation 1 below for its stated local scope; limitations 2–5 and all Production, deployment and network-exposure boundaries remain unchanged. This report's original `8977c64` snapshot and `PARTIALLY_COMPLETE` verdict are preserved as historical evidence.
+
 ## Remaining limitations and NOT_VERIFIED items
 
 1. The four restore tools and the ledger protocol have executable evidence, but one unified orchestrator has not yet persisted each real restore command's tool output directly into the ledger within the same acceptance run. That end-to-end binding is `NOT_VERIFIED`; this is why the milestone is `PARTIALLY_COMPLETE`.
