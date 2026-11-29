@@ -9,8 +9,13 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
 
   after do
     ActiveRecord::Base.connection.execute(<<~SQL)
-      TRUNCATE TABLE authentication_sessions, users, employees,
-        product_variants, products, categories, branches, brands, organizations
+      ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE organization_audit_event_catalog DISABLE TRIGGER organization_audit_catalog_reject_truncate;
+      TRUNCATE TABLE organization_audit_events, organization_audit_event_catalog,
+        authentication_sessions, users, employees, product_variants, products,
+        categories, branches, brands, organizations;
+      ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE organization_audit_event_catalog ENABLE TRIGGER organization_audit_catalog_reject_truncate;
     SQL
   end
 

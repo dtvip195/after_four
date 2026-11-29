@@ -20,6 +20,7 @@ class DisposableMigrationDatabase
     20261115210000
     20261126090000
     20261126120000
+    20261127100000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -95,6 +96,7 @@ class DisposableMigrationDatabase
 
   def initialize
     @name = "#{DATABASE_PREFIX}#{Process.pid}_#{SecureRandom.hex(6)}"
+    @owned_roles = []
   end
 
   def create!
@@ -107,7 +109,26 @@ class DisposableMigrationDatabase
     validate_name!
     with_admin_connection do |connection|
       connection.exec("DROP DATABASE IF EXISTS #{quoted_name} WITH (FORCE)")
+      @owned_roles.reverse_each do |role|
+        connection.exec("DROP ROLE IF EXISTS #{PG::Connection.quote_ident(role)}")
+      end
     end
+  end
+
+  def track_owned_roles!(*roles)
+    raise "Unsafe role identifier" unless roles.all? { |role| role.match?(/\A[a-z0-9_]+\z/) }
+
+    @owned_roles.concat(roles)
+  end
+
+  def rails_configuration(username:, password:)
+    connection_options.merge(
+      adapter: "postgresql",
+      database: name,
+      username: username,
+      password: password,
+      pool: 3
+    )
   end
 
   def migrate!(target: nil, allow_failure: false)
@@ -400,6 +421,15 @@ class DisposableMigrationDatabase
     end
   end
 
+  def execute_as(role, sql)
+    raise "Unsafe role identifier" unless role.match?(/\A[a-z0-9_]+\z/)
+
+    with_connection do |connection|
+      connection.exec("SET SESSION AUTHORIZATION #{PG::Connection.quote_ident(role)}")
+      connection.exec(sql)
+    end
+  end
+
   def query_rows(sql)
     with_connection { |connection| connection.exec(sql).values }
   end
@@ -412,7 +442,8 @@ class DisposableMigrationDatabase
         WHERE table_schema = 'public'
           AND table_name NOT IN (
             'schema_migrations', 'ar_internal_metadata', 'categories', 'products', 'product_variants',
-            'users', 'authentication_sessions', 'employees'
+            'users', 'authentication_sessions', 'employees',
+            'organization_audit_event_catalog', 'organization_audit_events'
           )
         ORDER BY table_name, ordinal_position
       SQL
@@ -423,7 +454,7 @@ class DisposableMigrationDatabase
           AND conrelid <> 0
           AND conrelid::regclass::text NOT IN (
             'categories', 'products', 'product_variants', 'users', 'authentication_sessions',
-            'employees'
+            'employees', 'organization_audit_event_catalog', 'organization_audit_events'
           )
         ORDER BY conrelid::regclass::text, conname
       SQL
@@ -433,7 +464,8 @@ class DisposableMigrationDatabase
         WHERE schemaname = 'public'
           AND tablename NOT IN (
             'schema_migrations', 'ar_internal_metadata', 'categories', 'products', 'product_variants',
-            'users', 'authentication_sessions', 'employees'
+            'users', 'authentication_sessions', 'employees',
+            'organization_audit_event_catalog', 'organization_audit_events'
           )
         ORDER BY tablename, indexname
       SQL
@@ -443,6 +475,7 @@ class DisposableMigrationDatabase
         WHERE pronamespace = 'public'::regnamespace
           AND proname NOT LIKE 'catalog_%'
           AND proname NOT LIKE 'cat_trr_008_%'
+          AND proname NOT LIKE 'audit_evidence_%'
         ORDER BY proname, oid
       SQL
       triggers: query_rows(<<~SQL)
@@ -451,7 +484,7 @@ class DisposableMigrationDatabase
         WHERE NOT tgisinternal
           AND tgrelid::regclass::text NOT IN (
             'categories', 'products', 'product_variants', 'users', 'authentication_sessions',
-            'employees'
+            'employees', 'organization_audit_event_catalog', 'organization_audit_events'
           )
         ORDER BY tgrelid::regclass::text, tgname
       SQL
