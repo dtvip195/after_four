@@ -9,10 +9,10 @@ review_date: null
 
 **Document status:** ACTIVE
 
-**Sequence:** 1 — Password and PIN cryptographic design
-**Final status:** `OPEN` — unchanged from the canonical checklist
-**Reviewer identity:** Not provided
-**Reviewer qualification:** Not provided
+**Sequence:** 1 — Password and PIN cryptographic design  
+**Final status:** `OPEN` — unchanged from the canonical checklist  
+**Reviewer identity:** Not provided  
+**Reviewer qualification:** Not provided  
 **Review date:** Not started; no review date recorded
 
 ## Scope and confirmed policy

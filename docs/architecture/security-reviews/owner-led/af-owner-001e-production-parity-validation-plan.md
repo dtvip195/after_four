@@ -12,10 +12,10 @@ legal_review: NOT_PERFORMED
 
 **Document status:** ACTIVE
 
-**Plan type:** Owner-led, non-independent evidence plan
-**Prepared:** 2026-11-14
-**Scope:** P64 password-profile comparison, container-scoped HashingAdmission validation, and resource-budget evidence
-**Authority:** Decision Register IDs 29–34; approval is limited to validation direction
+**Plan type:** Owner-led, non-independent evidence plan  
+**Prepared:** 2026-11-14  
+**Scope:** P64 password-profile comparison, container-scoped HashingAdmission validation, and resource-budget evidence  
+**Authority:** Decision Register IDs 29–34; approval is limited to validation direction  
 **Related:** [Decision Register](../../after_four_identity_decision_register.md) · [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D Decision Record](af-owner-001d-argon2-owner-decision-proposals.md) · [AF-OWNER-001F Deployment Inputs Discovery](af-owner-001f-production-deployment-inputs-discovery.md) · [Identity Technical Design](../../after_four_identity_technical_design.md) · [Password/PIN Control Specification](../../after_four_identity_password_pin_control_specification.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md) · [ADR-0002](../../adr/0002-ruby-rails-version-baseline.md) · [ADR-0008](../../adr/0008-deployment-environments.md)
 
 This document defines a future validation method. No benchmark, dependency integration, HashingAdmission implementation, production selection, residual-risk acceptance, or Milestone 2B work was performed or authorized. A technical pass under this plan creates an evidence package for a later Owner decision; it never authorizes production use automatically.

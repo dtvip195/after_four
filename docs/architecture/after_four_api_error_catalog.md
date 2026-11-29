@@ -3,7 +3,7 @@
 **Document status:** CANONICAL
 
 **Governance state:** Stable logical error contract; the bounded authentication-session adapter implements `authentication_required` and `invalid_request`, while the remaining catalog is not represented as implemented
-**Date:** 2026-11-14
+**Date:** 2026-11-14  
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [API Contract](after_four_api_contract.md) · [State Machines](after_four_state_machines.md) · [Data Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Error contract

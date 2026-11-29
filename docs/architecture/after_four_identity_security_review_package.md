@@ -3,9 +3,9 @@
 **Document status:** ACTIVE
 
 **Governance state:** Evidence package retained; ID-20 selects Owner-led technical/security review and legal review remains not performed
-**Date:** 2026-11-14
-**Scope:** Evidence and acceptance plan for the ten outstanding Identity Security Review Checklist areas
-**Authority:** Preparation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.
+**Date:** 2026-11-14  
+**Scope:** Evidence and acceptance plan for the ten outstanding Identity Security Review Checklist areas  
+**Authority:** Preparation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  
 **Related:** [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [Identity Decision Register](after_four_identity_decision_register.md) · [ADR-0006](adr/0006-authentication-session-topology.md) · [Identity & Branch Authorization](after_four_identity_authorization.md) · [Threat Model](after_four_security_threat_model.md) · [Security Review Checklist](after_four_identity_security_review_checklist.md)
 
 ## 1. Executive summary
@@ -68,7 +68,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.1 Password hashing
 
-**Current status:** `OPEN` — preserved.
+**Current status:** `OPEN` — preserved.  
 **Policy:** ID-06, ID-07, ID-11, ID-15, and IDs 24–26/28. Passwords must never be reversibly stored, logged, or truncated; NFC and common/compromised-value blocking are required; Argon2id is the preferred candidate but no dependency/profile is approved; a separate password pepper is not mandatory for MVP; credential replacement consequences are required.
 
 **Unresolved decisions:** maintained library/version; algorithm parameter set and production-like calibration target; salt/library behavior; exact character/byte/request limits; blocklist source/update/privacy/outage behavior; parameter versioning/rehash; exact reset/session/recovery matrix; reset token design; secret filtering; operational response to dependency advisories; any future password-pepper design.
@@ -90,7 +90,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.2 PIN protection
 
-**Current status:** `OPEN` — preserved.
+**Current status:** `OPEN` — preserved.  
 **Policy:** ID-01, ID-04, ID-07, ID-13, IDs 21–24, and IDs 27–28. PINs are individual 6–8 digit credentials, never four-digit or store-wide shared, and may authenticate/reauthenticate only the identified employee on an enrolled POS within approved Branch boundaries. They cannot create a general-purpose Session, authorize recovery, replace MFA/step-up, grant roles/assignments, perform Owner/security administration, bypass authorization, or perform other privileged actions. Distributed online defenses and distinct pepper/change/reset consequences are required.
 
 **Unresolved decisions:** exact permitted length within the approved 6–8 digit range; digest dependency/profile/cost separate from passwords; device enrollment/binding; exact account/device/source thresholds and windows; progressive-delay and temporary-lock duration/release; trusted-source derivation; distributed state/capacity/outage behavior; PIN-pepper provider/custody/rotation/compromise/loss procedure; exact change/reset/revocation matrix; observability without secret leakage.
@@ -112,7 +112,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.3 MFA
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-02 and ID-13 require MFA for Owner and every Branch Manager and step-up for sensitive Branch Manager actions. ID-14 prevents invitation delegation from expanding authority. ID-16 sets Owner recovery principles.
 
 **Unresolved decisions:** explicit ordinary/sensitive capability matrix; factor technology and assurance; phishing-resistant primary method and any fallback; enrollment/activation; step-up freshness; replacement/removal; lost-device and recovery behavior; factor-secret encryption/key management; recovery-code storage; notification; device support; support procedure. No provider is selected.
@@ -134,7 +134,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.4 Cookie and CSRF
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-17 fixes one HTTPS origin, one managed edge, a private Rails origin, explicit proxy trust, configured Host Authorization, and no default CORS. IDs 03–05 and 19 define session expiry/revocation outcomes. ADR-0006 proposes opaque host-only cookie sessions and Rails CSRF plus origin checking.
 
 **Unresolved decisions:** final cookie name/flags and `SameSite`; token structure/entropy/verifier lookup; Rails API cookie/session/CSRF middleware; rotation points; cache headers; logout semantics; permitted origins/hosts; error behavior; actual public/edge/origin route; browser support. Exact topology and vendor remain unselected.
@@ -156,7 +156,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.5 Session policy
 
-**Current status:** `OPEN` — preserved.
+**Current status:** `OPEN` — preserved.  
 **Policy:** ID-03 sets 30-minute idle and 12-hour absolute back-office limits; ID-04 sets a two-minute POS idle lock; IDs 05 and 19 allow multiple sessions without a numeric MVP cap and require visibility/Owner all-session revocation; ID-15 makes lifecycle restrictions authoritative.
 
 **Unresolved decisions:** persistence and token lookup; server clock source; idle touch/renewal cadence; POS reauthentication proof; session inventory fields/privacy; individual self-revocation; new-device detection/notification; anomaly signals; cleanup under retention; distributed cache/database behavior; transaction boundary for mass revocation.
@@ -178,7 +178,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.6 Login defenses
 
-**Current status:** `OPEN` — preserved.
+**Current status:** `OPEN` — preserved.  
 **Policy:** ID-07 requires rate limiting and progressive delay and forbids permanent lock from failures alone. ID-11 makes username the only login identifier and email recovery-only. ID-15 separates temporary automated lock from Owner-controlled lifecycle actions.
 
 **Unresolved decisions:** account/source/device keys; thresholds, windows, delay curve, temporary lock and reset conditions; distributed storage/atomicity; trusted client-IP derivation; generic status/body/timing; `Retry-After`; recovery/PIN/MFA endpoint coverage; monitoring/escalation; handling of IPv6/NAT/proxy rotation.
@@ -200,7 +200,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.7 Trusted proxy and HTTPS
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-17 requires one HTTPS origin, one managed edge, private Rails origin, explicit trusted proxies, enabled/configured Host Authorization, no default CORS, and safe health output. ID-07 depends on trustworthy source derivation. No provider is selected.
 
 **Unresolved decisions:** hosting/domain/DNS/edge/CDN/WAF; exact hop order, protocols, ports, CIDRs and header ownership; private connectivity and origin access; TLS versions/ciphers/certificates/HSTS; Rails `force_ssl`/`assume_ssl`; Host allowlist; client-IP derivation; proxy-change ownership; health exposure/monitoring; staging parity.
@@ -222,7 +222,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.8 Audit security
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-12 requires restricted append-only audit. ID-18 defines Security, Account lifecycle, Authorization and assignment, Financial, HR/payroll, and Operational classes, explicit reader authorization, no self-tampering, controlled holds/exports/anonymization, integrity, and accountability. It approves no retention duration.
 
 **Unresolved decisions:** event catalog and required fields; safe failure subject correlation; database roles/privileges; same-transaction or fail-closed delivery; integrity verification; reader roles/scope/self-investigation; redaction; backup/export encryption; external administrator evidence; class-specific retention after legal review; holds/anonymization jobs; monitoring/reconciliation.
@@ -244,7 +244,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.9 Owner recovery
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-06 separates Owner recovery from employee recovery. ID-16 requires at least two independent factors enrolled in advance, preference for passkeys/hardware keys where appropriate, offline material, two independent proofs, dual control, no independent Branch Manager recovery, and an Owner-unavailable emergency procedure.
 
 **Unresolved decisions:** exact proof types and assurance; authentication architecture/provider; custodians and independence; offline storage/rotation; cooling-off and escalation; lost-all-factor and Owner-unavailable flows; notification channels; operator access; session/factor/recovery-material revocation; monitoring/audit; rehearsal frequency and ownership; evidence retention after legal/privacy review.
@@ -266,7 +266,7 @@ The executable evidence baseline is the [GitHub quality workflow](../../.github/
 
 ### 4.10 Offboarding and suspension
 
-**Current status:** `BLOCKED` — preserved.
+**Current status:** `BLOCKED` — preserved.  
 **Policy:** ID-15 separates automated authentication lock from Owner-controlled suspension/reactivation/deactivation; reactivation is explicit and audited; deactivation has no automatic return; rehire/reactivation is Owner-controlled; history remains. ID-09 reserves assignment changes to Owner approval. ID-14 governs delegation revocation and unused invitations. IDs 05 and 19 require all-session revocation.
 
 **Unresolved decisions:** command/transaction boundary; whether suspension preserves assignments; exact ending of current/future Role and Branch Assignments on deactivation; lock-release policy; recovery/PIN/MFA/device revocation; delegation/invitation invalidation; failure/retry/outbox behavior; Owner-unavailable escalation; HR/security coordination and notification; rehire identity linking; operational response time.

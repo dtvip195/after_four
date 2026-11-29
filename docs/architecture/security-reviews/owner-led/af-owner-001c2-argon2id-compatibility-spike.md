@@ -11,10 +11,10 @@ legal_review: NOT_PERFORMED
 
 **Document status:** ACTIVE
 
-**Assessment type:** Isolated Owner-led, non-independent compatibility experiment
-**Date:** 2026-11-14
-**Candidate:** `argon2` Ruby gem `2.3.3`
-**Scope:** Dependency build and functional compatibility only; no production integration or capacity approval
+**Assessment type:** Isolated Owner-led, non-independent compatibility experiment  
+**Date:** 2026-11-14  
+**Candidate:** `argon2` Ruby gem `2.3.3`  
+**Scope:** Dependency build and functional compatibility only; no production integration or capacity approval  
 **Related:** [Password/PIN Technical Control Specification](../../after_four_identity_password_pin_control_specification.md) · [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [Identity Technical Design](../../after_four_identity_technical_design.md) · [ADR-0002](../../adr/0002-ruby-rails-version-baseline.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md)
 
 This is design and experiment evidence, not production approval. It does not select a production gem or work-factor profile, establish capacity or denial-of-service resistance, close any AF-OWNER-001 finding, accept residual risk, accept ADR-0006, or authorize Milestone 2B.

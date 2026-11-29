@@ -11,11 +11,11 @@ legal_review: NOT_PERFORMED
 
 **Document status:** ACTIVE
 
-**Assessment type:** Isolated Owner-led, non-independent capacity experiment
-**Protocol frozen:** 2026-11-14, before benchmark execution
-**Execution completed:** 2026-11-14
-**Candidate:** `argon2` Ruby gem `2.3.3`
-**Scope:** Bounded resource and concurrency evidence only; no application integration or production parameter selection
+**Assessment type:** Isolated Owner-led, non-independent capacity experiment  
+**Protocol frozen:** 2026-11-14, before benchmark execution  
+**Execution completed:** 2026-11-14  
+**Candidate:** `argon2` Ruby gem `2.3.3`  
+**Scope:** Bounded resource and concurrency evidence only; no application integration or production parameter selection  
 **Related:** [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [Password/PIN Control Specification](../../after_four_identity_password_pin_control_specification.md) · [Identity Technical Design](../../after_four_identity_technical_design.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md)
 
 This experiment does not approve a gem, profile, resource budget, concurrency limit, deployment topology, or denial-of-service claim. It changes no Owner decision or finding, accepts no residual risk, leaves ADR-0006 Proposed, and does not authorize Milestone 2B.

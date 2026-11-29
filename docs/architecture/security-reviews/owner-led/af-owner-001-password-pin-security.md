@@ -16,14 +16,14 @@ argon_decision_closure: AF-OWNER-001D
 
 **Document status:** ACTIVE
 
-**Assessment type:** Owner-led, non-independent technical/security assessment
-**Owner/reviewer identity:** AFTER FOUR Owner in the project role; also the backend developer
-**Historical professional records:** [AF-SEC-001 Password Hashing](../af-sec-001-password-hashing.md) and [AF-SEC-002 PIN Protection](../af-sec-002-pin-protection.md)
-**Protocol:** [Owner-Led Identity Review Protocol](../../after_four_identity_owner_led_review_protocol.md)
-**Technical control specification:** [AF-OWNER-001B](../../after_four_identity_password_pin_control_specification.md)
-**Argon2 evidence, scoped Owner decisions, and validation planning:** [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D Decision Record](af-owner-001d-argon2-owner-decision-proposals.md) · [AF-OWNER-001E Production-Parity Validation Plan](af-owner-001e-production-parity-validation-plan.md) · [AF-OWNER-001F Deployment Inputs Discovery](af-owner-001f-production-deployment-inputs-discovery.md) · Decision Register IDs 29–34
+**Assessment type:** Owner-led, non-independent technical/security assessment  
+**Owner/reviewer identity:** AFTER FOUR Owner in the project role; also the backend developer  
+**Historical professional records:** [AF-SEC-001 Password Hashing](../af-sec-001-password-hashing.md) and [AF-SEC-002 PIN Protection](../af-sec-002-pin-protection.md)  
+**Protocol:** [Owner-Led Identity Review Protocol](../../after_four_identity_owner_led_review_protocol.md)  
+**Technical control specification:** [AF-OWNER-001B](../../after_four_identity_password_pin_control_specification.md)  
+**Argon2 evidence, scoped Owner decisions, and validation planning:** [AF-OWNER-001C.2 Compatibility Spike](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3 Capacity Validation](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D Decision Record](af-owner-001d-argon2-owner-decision-proposals.md) · [AF-OWNER-001E Production-Parity Validation Plan](af-owner-001e-production-parity-validation-plan.md) · [AF-OWNER-001F Deployment Inputs Discovery](af-owner-001f-production-deployment-inputs-discovery.md) · Decision Register IDs 29–34  
 **Governance state:** `OWNER_REVIEW_IN_PROGRESS`
-**Independent verification:** `NOT_PERFORMED`
+**Independent verification:** `NOT_PERFORMED`  
 **Legal review:** `NOT_PERFORMED`
 
 This assessment is self-review. It is not independent verification, professional certification, legal advice, a claim that the system is secure, or authorization to implement Milestone 2B. The historical professional records remain unchanged and `OPEN`.

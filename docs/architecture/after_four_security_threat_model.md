@@ -3,8 +3,8 @@
 **Document status:** PROPOSED
 
 **Governance state:** Proposed controls; security review required
-**Date:** 2026-11-14
-**Scope:** Identity, sessions, role/Branch authorization, and audit for the first-party internal application.
+**Date:** 2026-11-14  
+**Scope:** Identity, sessions, role/Branch authorization, and audit for the first-party internal application.  
 **Related:** [Identity & Branch Authorization](after_four_identity_authorization.md) · [Decision Register](after_four_identity_decision_register.md) · [ADR-0006](adr/0006-authentication-session-topology.md)
 
 ## 1. System and trust boundaries

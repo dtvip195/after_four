@@ -9,10 +9,10 @@ review_date: null
 
 **Document status:** ACTIVE
 
-**Sequence:** 7 — Audit integrity, access, retention, and privacy
-**Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied
-**Reviewer identity:** Not provided
-**Reviewer qualification:** Not provided
+**Sequence:** 7 — Audit integrity, access, retention, and privacy  
+**Final status:** `NOT_STARTED` — no qualified legal/privacy review evidence supplied  
+**Reviewer identity:** Not provided  
+**Reviewer qualification:** Not provided  
 **Review date:** Not started; no review date recorded
 
 ## Scope and confirmed policy

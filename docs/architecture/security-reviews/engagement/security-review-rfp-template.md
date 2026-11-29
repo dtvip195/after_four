@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Template status:** Reusable; complete bracketed fields before issue
+**Template status:** Reusable; complete bracketed fields before issue  
 **Governing package:** [Professional Review Engagement](../../after_four_identity_professional_review_engagement.md)
 
 ## 1. Request identity

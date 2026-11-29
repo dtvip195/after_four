@@ -3,9 +3,9 @@
 **Document status:** ACTIVE
 
 **Governance state:** Consolidated technical design; IDs 29–34 confirm scoped Argon2 validation/admission direction while production, implementation, security, legal/privacy, and deployment approvals remain outstanding
-**Date:** 2026-11-14
-**Scope:** Implementation-ready design inputs for future review; no implementation or schema authorization
-**Authority:** ADR-0006 remains Proposed. Milestone 2B remains unauthorized.
+**Date:** 2026-11-14  
+**Scope:** Implementation-ready design inputs for future review; no implementation or schema authorization  
+**Authority:** ADR-0006 remains Proposed. Milestone 2B remains unauthorized.  
 **Related:** [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [Decision Register](after_four_identity_decision_register.md) · [ADR-0006](adr/0006-authentication-session-topology.md) · [Identity & Branch Authorization](after_four_identity_authorization.md) · [Password/PIN Control Specification](after_four_identity_password_pin_control_specification.md) · [Threat Model](after_four_security_threat_model.md) · [Review Package](after_four_identity_security_review_package.md) · [Review Results](after_four_identity_security_review_results.md)
 
 ## 1. Purpose, status, and decision discipline

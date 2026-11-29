@@ -3,9 +3,9 @@
 **Document status:** ACTIVE
 
 **Governance state:** Dormant contingency governance; under the Owner's 2026-11-25 public-source-only direction, no external professional contact, RFQ issuance, proposal/quotation request, consultant appointment or engagement is authorized or planned
-**Date:** 2026-11-14
+**Date:** 2026-11-14  
 **Scope:** Qualification, proposal evaluation, selection, disclosure, commissioning, evidence, governance, and acceptance framework for qualified professional reviews
-**Authority:** Documentation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.
+**Authority:** Documentation only. ADR-0006 remains Proposed and Milestone 2B remains unauthorized.  
 **Related:** [Qualified Professional Review RFQ](after_four_qualified_professional_review_rfq.md) · [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [Technical Design](after_four_identity_technical_design.md) · [Security Review Package](after_four_identity_security_review_package.md) · [Review Results](after_four_identity_security_review_results.md) · [Security Checklist](after_four_identity_security_review_checklist.md) · [Decision Register](after_four_identity_decision_register.md)
 
 ## 1. Purpose and engagement boundary

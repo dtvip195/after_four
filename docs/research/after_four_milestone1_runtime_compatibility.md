@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Evidence date:** 2026-11-14
+**Evidence date:** 2026-11-14  
 **Scope:** Ruby 3.4.12 versus Ruby 4.0.9 for Rails 8.1.4.1, PostgreSQL adapter/native gems, Bundler, tests, lint/security tools, and CI/deployment inputs. No application was scaffolded by this research.
 
 ## Decision recommendation

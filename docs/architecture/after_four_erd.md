@@ -3,8 +3,8 @@
 **Document status:** CANONICAL
 
 **Governance state:** Proposed logical data model for review; no schema or migration is authorized
-**Date:** 2026-11-14
-**Canonical source:** [Business Domain Model v1.0](after_four_business_domain_model.md)
+**Date:** 2026-11-14  
+**Canonical source:** [Business Domain Model v1.0](after_four_business_domain_model.md)  
 **Companion documents:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Data Dictionary](after_four_data_dictionary.md) · [Data Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md)
 
 ## 1. Modeling stance and provenance

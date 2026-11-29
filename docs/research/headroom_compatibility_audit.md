@@ -2,9 +2,9 @@
 
 **Document status:** ACTIVE
 
-**Project:** AFTER FOUR
-**Date checked:** 2026-11-13 (Asia/Tokyo)
-**Upstream observed:** [Headroom v0.44.0](https://github.com/headroomlabs-ai/headroom/releases/tag/v0.44.0), released 2026-11-10
+**Project:** AFTER FOUR  
+**Date checked:** 2026-11-13 (Asia/Tokyo)  
+**Upstream observed:** [Headroom v0.44.0](https://github.com/headroomlabs-ai/headroom/releases/tag/v0.44.0), released 2026-11-10  
 **Scope:** Research and audit only; Headroom was not installed, configured, enabled, or executed.
 
 ## 1. Executive summary

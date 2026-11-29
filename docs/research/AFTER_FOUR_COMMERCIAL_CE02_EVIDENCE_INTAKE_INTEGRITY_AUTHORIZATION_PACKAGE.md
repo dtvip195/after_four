@@ -2,12 +2,12 @@
 
 **Document status:** ACTIVE
 
-**Prepared:** 2026-11-27
-**Workstream:** Commercial Evidence & Unit Economics Foundation
-**Phase:** CE-02
-**Package authority:** Owner-authorized documentation preparation only
-**Repository:** `/Users/tad/project/after_four`
-**Branch / HEAD:** `development` / `7efb60b028de02126e8fc01762203f385005019e`
+**Prepared:** 2026-11-27  
+**Workstream:** Commercial Evidence & Unit Economics Foundation  
+**Phase:** CE-02  
+**Package authority:** Owner-authorized documentation preparation only  
+**Repository:** `/Users/tad/project/after_four`  
+**Branch / HEAD:** `development` / `7efb60b028de02126e8fc01762203f385005019e`  
 **Execution status:** `NOT_AUTHORIZED`
 
 ## 1. Purpose and authority

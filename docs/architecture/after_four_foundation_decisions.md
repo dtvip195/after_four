@@ -3,7 +3,7 @@
 **Document status:** ACTIVE
 
 **Governance state:** Foundation decision register; Milestone 1 implemented
-**Date:** 2026-11-14
+**Date:** 2026-11-14  
 **Scope:** Decisions and implementation mapping for Rails Milestones 1–2
 
 ## 1. Decision register

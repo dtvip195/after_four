@@ -2,11 +2,11 @@
 
 **Document status:** PROPOSED
 
-**Record:** AF-OWNER-001B
+**Record:** AF-OWNER-001B  
 **Governance state:** Design only; IDs 29–34 confirm scoped Argon2 validation/admission direction, with no production or implementation approval
-**Date:** 2026-11-14
-**Authority:** Owner-confirmed policies ID-21 through ID-28 and scoped technical/validation directions ID-29 through ID-34; no implementation authorization
-**Review state:** AF-OWNER-001 remains `OWNER_REVIEW_IN_PROGRESS`; independent verification and legal review are `NOT_PERFORMED`
+**Date:** 2026-11-14  
+**Authority:** Owner-confirmed policies ID-21 through ID-28 and scoped technical/validation directions ID-29 through ID-34; no implementation authorization  
+**Review state:** AF-OWNER-001 remains `OWNER_REVIEW_IN_PROGRESS`; independent verification and legal review are `NOT_PERFORMED`  
 **Related:** [AF-OWNER-001](security-reviews/owner-led/af-owner-001-password-pin-security.md) · [Identity Technical Design](after_four_identity_technical_design.md) · [Decision Register](after_four_identity_decision_register.md) · [Identity & Branch Authorization](after_four_identity_authorization.md) · [Threat Model](after_four_security_threat_model.md) · [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) · [ADR-0006](adr/0006-authentication-session-topology.md) · [Testing Standards](../development/after_four_testing_standards.md)
 
 ## 1. Purpose and control status

@@ -3,10 +3,10 @@
 **Document status:** ACTIVE
 
 **Governance state:** Owner-confirmed governance protocol; AF-OWNER-001 is in progress
-**Date:** 2026-11-14
-**Authority:** ID-20 in the [Identity Decision Register](after_four_identity_decision_register.md)
-**Scope:** Technical/security assessment, remediation, retest, and residual-risk acceptance for fifteen prepared review scopes
-**Limit:** Not independent verification, professional certification, legal advice, legal compliance, or implementation authorization
+**Date:** 2026-11-14  
+**Authority:** ID-20 in the [Identity Decision Register](after_four_identity_decision_register.md)  
+**Scope:** Technical/security assessment, remediation, retest, and residual-risk acceptance for fifteen prepared review scopes  
+**Limit:** Not independent verification, professional certification, legal advice, legal compliance, or implementation authorization  
 **Related:** [Technical Design](after_four_identity_technical_design.md) · [Security Review Package](after_four_identity_security_review_package.md) · [Review Results](after_four_identity_security_review_results.md) · [Canonical Checklist](after_four_identity_security_review_checklist.md)
 
 ## 1. Governance decision and non-independence

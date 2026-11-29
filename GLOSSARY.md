@@ -6,37 +6,37 @@ Stable business language for the AFTER FOUR cafe chain. Implementation and secur
 
 ## Language
 
-**Branch Assignment**:
+**Branch Assignment**:  
 The Workforce-owned, effective-dated relationship showing that an Employee is eligible to work at a Branch, as a primary or temporary assignment. It does not grant capabilities by itself and is not a Role Assignment.
 
-**Branch Manager**:
-An active authorization role limited to explicitly assigned Branches.
+**Branch Manager**:  
+An active authorization role limited to explicitly assigned Branches.  
 _Avoid_: Manager, Store Manager
 
-**Employee**:
+**Employee**:  
 The Workforce-owned employment identity used for work history, Branch Assignments, shifts, attendance, compensation, and offboarding. An Employee may exist without login access.
 _Avoid_: User, account
 
-**Authentication Lock**:
-A temporary automated restriction applied by authentication defenses and released only under an approved security policy. It does not suspend employment or deactivate the User.
+**Authentication Lock**:  
+A temporary automated restriction applied by authentication defenses and released only under an approved security policy. It does not suspend employment or deactivate the User.  
 _Avoid_: suspension, deactivation
 
 **User Deactivation**:
-An Owner-controlled end to User access with no automatic return. Historical Employee, audit, and business records are preserved; later re-employment requires explicit Owner rehire/reactivation.
+An Owner-controlled end to User access with no automatic return. Historical Employee, audit, and business records are preserved; later re-employment requires explicit Owner rehire/reactivation.  
 _Avoid_: deletion, temporary lock
 
-**Invitation Delegation**:
-Time-limited Owner-granted authority for an active Branch Manager to invite Staff to that manager's assigned Branches. It is distinct from Role Assignment and Branch Assignment and grants neither assignment approval nor onward delegation.
+**Invitation Delegation**:  
+Time-limited Owner-granted authority for an active Branch Manager to invite Staff to that manager's assigned Branches. It is distinct from Role Assignment and Branch Assignment and grants neither assignment approval nor onward delegation.  
 _Avoid_: role, Role Assignment, Branch Assignment
 
-**Organization**:
+**Organization**:  
 The chain-level enterprise identity. The Organization context owns Organization, Brand, and Branch reference ancestry; Identity and Workforce separately own their User and Employee facts within that Organization. Initial deployment has one Organization, but the domain permits more than one.
 
 **Brand**: A customer-facing business identity belonging to an Organization. Initial deployment has one Brand, but the domain permits more than one.
 
 **Branch**: A physical cafe location belonging to a Brand.
 
-**Operating Day**:
+**Operating Day**:  
 The business reporting and limit period used for daily cash, Expense, and reporting rules. Each Branch uses its explicitly configured timezone and cutoff. The initial cutoff is `00:00` local time; the first Hoi An Branch uses `Asia/Ho_Chi_Minh`. Future per-Branch cutoff configurability is an approved product direction, not implementation authorization.
 _Avoid_: assuming calendar day, shift
 
@@ -126,63 +126,63 @@ _Avoid_: reactivation, new Profile association
 
 _Avoid_: Customer lookup, Profile restore
 
-**Order**:
+**Order**:  
 The commercial record of requested products for one service interaction. It does not represent Payment, Preparation, printing, or delivery state.
 
-**Order Item**:
-A sold product configuration and quantity whose confirmed description and commercial terms remain historical.
+**Order Item**:  
+A sold product configuration and quantity whose confirmed description and commercial terms remain historical.  
 _Avoid_: current menu item
 
-**Payment**:
+**Payment**:  
 The settlement aggregate for one Order. It owns the target amount and aggregate funding/activity state; it is not one tender or provider attempt.
 
-**Payment Attempt**:
-One cash or provider attempt for a Payment, with its own method, amount, idempotency identity, and authoritative outcome. A successful attempt contributes funding but is not interchangeable with the Payment aggregate.
+**Payment Attempt**:  
+One cash or provider attempt for a Payment, with its own method, amount, idempotency identity, and authoritative outcome. A successful attempt contributes funding but is not interchangeable with the Payment aggregate.  
 _Avoid_: Payment Transaction, transaction (legacy ambiguous labels in historical proposals)
 
-**Preparation Dispatch**:
+**Preparation Dispatch**:  
 The durable, retryable handoff that requests Preparation for an eligible fully paid Order exactly once. It is distinct from delivery retry state and the resulting Preparation Tickets.
 
-**Preparation Ticket**:
+**Preparation Ticket**:  
 A uniquely identified instruction for Preparation work created from an eligible Preparation Dispatch.
 
-**Cash Session**:
-An accountable operating period for one physical cash drawer, with opening/closing counts and immutable movement history. It is distinct from an Employee Shift and from the daily float.
+**Cash Session**:  
+An accountable operating period for one physical cash drawer, with opening/closing counts and immutable movement history. It is distinct from an Employee Shift and from the daily float.  
 _Avoid_: Shift, till balance
 
-**Cash Transaction**:
-An immutable cash inflow, outflow, top-up, adjustment, or correction recorded within Cash Management.
+**Cash Transaction**:  
+An immutable cash inflow, outflow, top-up, adjustment, or correction recorded within Cash Management.  
 _Avoid_: Payment Attempt, editable drawer balance
 
-**Daily Float**:
-The Owner-controlled cash fund assigned to an Operating Day and carried across shift handovers. A new Cash Session or opening count does not create a new float allocation.
+**Daily Float**:  
+The Owner-controlled cash fund assigned to an Operating Day and carried across shift handovers. A new Cash Session or opening count does not create a new float allocation.  
 _Avoid_: per-shift float, revenue
 
-**Expense**:
-An evidenced operating cost with accountable requester/executor and approval where policy requires.
+**Expense**:  
+An evidenced operating cost with accountable requester/executor and approval where policy requires.  
 _Avoid_: Cash Transaction, supplier payable
 
-**Table Session**:
+**Table Session**:  
 The historical service visit associated with one or more physical table assignments. It is distinct from the physical Table and from an Order.
 
-**POS PIN**:
-An individual numeric credential that may authenticate or reauthenticate one employee only on an enrolled POS device. It does not create a general-purpose Session, replace MFA, satisfy step-up or recovery, grant authorization, or permit privileged administration.
+**POS PIN**:  
+An individual numeric credential that may authenticate or reauthenticate one employee only on an enrolled POS device. It does not create a general-purpose Session, replace MFA, satisfy step-up or recovery, grant authorization, or permit privileged administration.  
 _Avoid_: store PIN, shared PIN, convenience code
 
-**Regional Manager**:
-A reserved, inactive future role for an explicit set of Branches. It grants no access until a future Owner decision activates its scope.
+**Regional Manager**:  
+A reserved, inactive future role for an explicit set of Branches. It grants no access until a future Owner decision activates its scope.  
 _Avoid_: treating it as an active role
 
-**Role Assignment**:
+**Role Assignment**:  
 An Identity-owned, effective-dated grant of an authorization role to a User at Organization or Branch scope. It does not prove employment eligibility at a Branch by itself.
 
-**Staff**:
+**Staff**:  
 An active authorization role limited to explicitly assigned Branches and capabilities. Cashier, barista, server, and cleaning are shift duties or capabilities, not separate identity roles.
 
-**Suspension**:
+**Suspension**:  
 An Owner-controlled temporary restriction on User access, distinct from Authentication Lock, Deactivation, and Employee status. Reactivation requires explicit Owner authorization and audit.
 
-**User**:
+**User**:  
 An Identity-owned individual authentication identity with lifecycle, credentials, Sessions, and Role Assignments. It is distinct from the Workforce-owned Employee employment record and must not be shared between people.
 _Avoid_: Employee, shared account
 

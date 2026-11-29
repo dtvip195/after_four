@@ -13,10 +13,10 @@ legal_review: NOT_PERFORMED
 
 **Document status:** ACTIVE
 
-**Discovery type:** Repository-evidence inventory; non-independent and documentation-only
-**Completed:** 2026-11-14
-**Scope:** The 20 production inputs required by [AF-OWNER-001E](af-owner-001e-production-parity-validation-plan.md)
-**Authority:** Decision Register IDs 29–34; no production or implementation approval
+**Discovery type:** Repository-evidence inventory; non-independent and documentation-only  
+**Completed:** 2026-11-14  
+**Scope:** The 20 production inputs required by [AF-OWNER-001E](af-owner-001e-production-parity-validation-plan.md)  
+**Authority:** Decision Register IDs 29–34; no production or implementation approval  
 **Related:** [Decision Register](../../after_four_identity_decision_register.md) · [AF-OWNER-001 Assessment](af-owner-001-password-pin-security.md) · [AF-OWNER-001C.2](af-owner-001c2-argon2id-compatibility-spike.md) · [AF-OWNER-001C.3](af-owner-001c3-argon2id-capacity-validation.md) · [AF-OWNER-001D](af-owner-001d-argon2-owner-decision-proposals.md) · [ADR-0006](../../adr/0006-authentication-session-topology.md) · [ADR-0008](../../adr/0008-deployment-environments.md)
 
 No hosting/cloud provider, production container platform, production resource envelope, Puma topology, replica/autoscaling/rollout configuration, traffic model, SLO, or monitoring owner is selected in the repository. Repository Docker/Compose/Puma settings describe development or framework defaults only and are not production configuration.
