@@ -14,7 +14,7 @@ Package A1 is a deliberately empty reference-schema foundation. It proposes thre
 
 A1 is technically isolated from `CAT-TRR-001` because it does not attach existing Branch-bearing data to the new Branch table. That finding remains open and continues to block Package A2 mapping/integration. A1 is also isolated from the Identity and Brand-scoped AuditEvent dependency because it exposes no business mutation operation.
 
-The proposal narrows the broader logical [Data Dictionary](../architecture/after_four_data_dictionary.md) shape. Organization/Brand/Branch `code`, lifecycle/status, archive, legal/currency, address, and opening/closing fields are excluded because their business semantics are not Owner-confirmed for A1. The narrower shape follows the [Catalog Core Technical Design §12](../architecture/after_four_catalog_core_technical_design.md#12-recommended-persistence-model). This is scope deferral, not a claim that the broader logical fields are invalid.
+The proposal narrows the broader logical [Data Dictionary](../architecture/after_four_data_dictionary.md) shape. Organization/Brand/Branch `code`, lifecycle/status, archive, legal/currency, address, and opening/closing fields are excluded because their business semantics are not Owner-confirmed for A1. The narrower shape follows the persistence approach in [Catalog Core Technical Design §6](../architecture/after_four_catalog_core_technical_design.md#6-proposed-postgresql-schema). This is scope deferral, not a claim that the broader logical fields are invalid.
 
 This document is ready to be reviewed as the basis of a separate implementation-authorization request. It is not that request and grants no authority to implement.
 
