@@ -590,9 +590,9 @@ These identifiers are local design questions, not new Owner Decision Baseline ID
 
 ### 15.2 Technical and operational blockers
 
-- ADR-0006 remains Proposed; no authenticated Session producer exists.
-- No User/Session/ownership/assignment/delegation persistence or Application contract exists.
-- Organization A1 has no authorized Application seam for ownership/ancestry queries.
+- ADR-0006 remains Proposed; a bounded authenticated Session producer exists but does not satisfy the broader ADR acceptance conditions or Milestone 2B.
+- User/Session persistence and trusted-context/deny-by-default authorization Application contracts exist. Ownership, Role/Branch Assignment, delegation persistence, and Package C capability integration do not.
+- Organization supplies the bounded I1 Brand-to-Organization ancestry seam. No authorized ownership-resolution or Catalog-target membership seam exists.
 - No P1 audit representation or mutation-plus-audit transaction evidence exists.
 - Revocation linearization, concurrency, clock, and cache invalidation are unproved.
 - MFA evidence semantics are deferred.

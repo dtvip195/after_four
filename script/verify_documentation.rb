@@ -43,9 +43,27 @@ def github_anchor(text)
   text.strip.gsub(/\s+/, "-")
 end
 
+def without_fenced_code(content)
+  fence = nil
+
+  content.each_line.map do |line|
+    if fence
+      fence = nil if line.match?(/^\s*#{Regexp.escape(fence.fetch(:character))}{#{fence.fetch(:length)},}\s*$/)
+      "\n"
+    elsif (match = line.match(/^\s*(`{3,}|~{3,})/))
+      marker = match[1]
+      fence = { character: marker[0], length: marker.length }
+      "\n"
+    else
+      line
+    end
+  end.join
+end
+
 def anchors_for(path)
   counts = Hash.new(0)
-  anchors = File.read(path).scan(/^#+\s+(.+)$/).each_with_object([]) do |match, result|
+  rendered = without_fenced_code(File.read(path))
+  anchors = rendered.scan(/^#+\s+(.+)$/).each_with_object([]) do |match, result|
     base = github_anchor(match.first.sub(/\s+#+\s*$/, ""))
     next if base.empty?
 
@@ -53,7 +71,7 @@ def anchors_for(path)
     counts[base] += 1
     result << (count.zero? ? base : "#{base}-#{count}")
   end
-  anchors.concat(File.read(path).scan(/<(?:a|[^>]+\sid)\s+[^>]*?(?:name|id)=["']([^"']+)["']/i).flatten)
+  anchors.concat(rendered.scan(/<(?:a|[^>]+\sid)\s+[^>]*?(?:name|id)=["']([^"']+)["']/i).flatten)
   anchors.to_set
 end
 
@@ -98,10 +116,10 @@ end
 anchor_cache = {}
 markdown.each do |relative|
   source = ROOT.join(relative)
-  source.read.scan(/(?<!!)\[[^\]]*\]\(([^)]+)\)/).flatten.each do |raw_target|
+  without_fenced_code(source.read).scan(/!?\[[^\]]*\]\(([^)]+)\)/).flatten.each do |raw_target|
     target = raw_target.strip.sub(/\s+["'][^"']*["']\s*$/, "")
     target = target[1...-1] if target.start_with?("<") && target.end_with?(">")
-    next if target.empty? || target.start_with?("#") && relative == ""
+    next if target.empty?
     next if target.match?(%r{\A(?:https?|mailto|tel):}i)
 
     file_part, fragment = target.split("#", 2)

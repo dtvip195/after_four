@@ -89,6 +89,7 @@ Unknown internal errors use `internal_error` with a generic message and request 
 | 400 | `invalid_filter` | No | Bộ lọc không được hỗ trợ. | Allowed filter names. |
 | 400 | `invalid_sort` | No | Cách sắp xếp không được hỗ trợ. | Allowed sort names. |
 | 400 | `invalid_cursor` | No | Vị trí phân trang không hợp lệ. | No cursor internals. |
+| 422 | `invalid_request` | No | Không thể xác minh yêu cầu. | Implemented by the bounded session adapter for same-origin or CSRF rejection; details deliberately omitted. |
 | 404 | `resource_not_found` | No | Không tìm thấy dữ liệu yêu cầu. | Also hides cross-scope existence. |
 | 409 | `duplicate_resource` | No | Dữ liệu này đã tồn tại. | Safe conflicting field/code. |
 | 409 | `duplicate_request` | No | Yêu cầu này đã được xử lý. | Prefer returning original result for identical idempotent replay. |
