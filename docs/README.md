@@ -46,3 +46,18 @@ The registers route readers to detail instead of restating it. If a register con
 ## Maintenance rule
 
 Update the narrow authoritative register and link to detailed evidence. Do not create another project-wide summary. Preserve historical decision wording and evidence hashes; classify superseded records in the controlled archive rather than silently rewriting them.
+
+## Inherited ownership and status
+
+Explicit metadata inside a document takes precedence. A document without explicit `Owner` or `Status` metadata inherits the following classification, so absence of front matter never makes it an unclassified authority:
+
+| Location or registration | Inherited owner | Inherited status and relationship |
+|---|---|---|
+| Documents named in the canonical control-plane table | Owner named by the linked register, otherwise repository maintainers | `CANONICAL` only for the responsibility assigned by that register. |
+| Accepted ADRs under `architecture/adr/` | AFTER FOUR architecture maintainers | The status declared inside the ADR; related architecture documents are supporting guidance. |
+| Other `architecture/` documents | AFTER FOUR architecture maintainers | `SUPPORTING_REFERENCE`; authoritative only where a canonical register or accepted ADR expressly assigns responsibility. |
+| `research/` | Accountable workstream in the [workstream register](architecture/after_four_workstream_register.md) | `EVIDENCE_OR_PREPARATION`; never an Owner decision or implementation authorization by location alone. |
+| `design/`, `planning/`, `development/`, and `testing/` | AFTER FOUR repository maintainers | `SUPPORTING_REFERENCE`; historical phases remain evidence of prior thinking when a canonical source supersedes them. |
+| `archive/` | AFTER FOUR repository maintainers | `HISTORICAL` or `RECOVERY_ONLY`; never active implementation authority. |
+
+Only the control-plane documents, accepted ADRs, executable repository artifacts, and sources explicitly assigned by those records are active authorities. Every other retained document is supporting or historical and must be interpreted through the applicable register.

@@ -36,3 +36,42 @@ At checkpoint time the shared repository had six live worktrees, 157 local branc
 5. Verify source-material or evidence identities against the relevant SHA-256 inventory before use.
 
 The checkpoint is machine-local. No claim is made that it has an independent off-machine backup.
+
+## Worktree reconciliation result
+
+After verified preservation, the five obsolete registered worktrees were removed: `after_four-commercial-costing`, `after_four_baseline_8156146`, `after_four_commercial_commit1`, `after_four_commercial_integration`, and `after_four_commercial_safety_checkpoint`. Three stale `/private/tmp` registrations whose Git directories no longer existed were pruned. The primary `development` worktree was restored to its clean baseline only after all 33 unique paths were confirmed present in commit `0dd7873`; the three non-identical comparisons were limited to removal of a trailing blank line. The consolidation worktree remained clean.
+
+The resulting live worktree set is:
+
+| Worktree | Branch | Disposition |
+|---|---|---|
+| `/Users/tad/project/after_four` | `development` at `db27204862ecc1061a906d95bf67f9966a30b95a` | Clean integration baseline. |
+| `/Users/tad/project/after_four_consolidation` | `chore/project-consolidation-20261130` | Clean consolidation branch. |
+
+Removed dirty files remain recoverable from the checkpoint's per-worktree archives. No stash, reflog or unreachable object was pruned.
+
+## Branch reconciliation result
+
+| Branch or commit | Evidence-based disposition |
+|---|---|
+| `docs/commercial-costing-validation` | Removed locally after its untracked four-file implementation was preserved and confirmed older than the merged fail-closed implementation. The branch itself pointed at merged baseline `8156146`. |
+| `docs/commercial-evidence-register-count-77` / `4723ebea` | Removed locally; `git cherry` proved its patch equivalent to merged commit `740b942`. |
+| `fix/commercial-unit-economics-safety-checkpoint` / `8f860f4f` | Removed locally; `git cherry` proved its patch equivalent to merged commit `f191e86`. |
+| `integration/commercial-workstream-03` / `f191e86e` | Removed locally as an ancestor of `development`; the remote ref was retained as GitHub history. |
+| `docs/cash-owner-approval-ballot` / `eded71fd` | Retained. It contains unique historical ballot preparation; later Cash decisions in the Owner Decision Baseline control current authority. |
+| `docs/wave-2-consolidated-owner-approval-session` / `f8c9bf27` | Retained. It contains unique historical preparation; the Owner Decision Baseline records the later Wave 2 selections. |
+| `research/commercial-v1-recipe-quantity-baseline` / `e33e1ca2` | Retained. The current research document is materially expanded and more conservative; the branch preserves its earlier research snapshot. |
+| `feat/security-trust-foundation` / `5b0779cf` | Retained but not integrated. Its 67-file database/security/restore implementation is unique, conflicts with the consolidation task's prohibition on activating unauthorized infrastructure, and requires separate authorization and review. |
+| All other local and remote branches | Retained. Their refs are also captured by the recovery bundle; no uninspected unique branch was deleted. |
+
+## Code and duplicate-artifact disposition
+
+| Candidate duplication | Comparison result | Disposition |
+|---|---|---|
+| Four untracked commercial costing model/reconciler files in `after_four-commercial-costing` | Compared file-by-file with `development`. The merged versions add fail-closed unverified-cost handling, explicit waste evidence, bounded conversion validation, negative-cost guards and broader tests. | Older files preserved in the worktree archive, then removed with the obsolete worktree. Current merged files retained. |
+| Commercial safety commits `8f860f4` and `f191e86` | Patch-equivalent by `git cherry`; `f191e86` is merged into `development`. | Duplicate local checkpoint branch/worktree removed; merged implementation retained. |
+| Evidence-count commits `4723ebe` and `740b942` | Patch-equivalent by `git cherry`; `740b942` is merged into `development`. | Duplicate local checkpoint branch/worktree removed. |
+| `validate_commercial_program.rb` dirty-worktree revision | Unique control-ID expansion and CE-03 validation logic; syntax and the full read-only validation program passed under Ruby 3.4.13. | Integrated in `0dd7873`; no parallel validator was introduced. |
+| Detached B2 application/migration specimens | Unique, but not authorized for active implementation or Gate C2 execution. | Preserved in the recovery checkpoint and excluded from the consolidation branch. |
+
+Repository references were checked before each removal. No public runtime interface, application behavior, database schema, dependency or production path changed in the consolidation commits.
