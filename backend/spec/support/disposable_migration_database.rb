@@ -78,6 +78,11 @@ class DisposableMigrationDatabase
     indexes: %w[index_branches_on_brand_id index_brands_on_organization_id]
   }.transform_values { |values| values.sort.freeze }.freeze
 
+  EXPECTED_REFERENCE_OBJECTS_WITH_B2 = EXPECTED_REFERENCE_OBJECTS.merge(
+    indexes: EXPECTED_REFERENCE_OBJECTS.fetch(:indexes) +
+      %w[uq_branches_id_brand uq_brands_id_organization]
+  ).transform_values { |values| values.sort.freeze }.freeze
+
   EMPTY_PACKAGE_B_RESIDUE = {
     tables: [], constraints: [], indexes: [], functions: [], triggers: []
   }.freeze

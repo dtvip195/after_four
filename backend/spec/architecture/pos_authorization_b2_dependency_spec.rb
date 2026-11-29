@@ -92,4 +92,14 @@ RSpec.describe "POS-2A B2 dependency and non-activation boundary" do
     ))
     expect(source).not_to match(/Audit|Identity|UserRecord|approved\?|authorized\?/)
   end
+
+  it "excludes unauthorized B2 database proof before the example lifecycle begins" do
+    database_specs = manifest_paths.grep(%r{\Aspec/(?:domains/workforce/infrastructure|integration/pos_authorization)})
+    database_specs.each do |relative_path|
+      expect(File.read(backend_root.join(relative_path))).not_to include("skip(")
+    end
+
+    rails_helper = File.read(backend_root.join("spec/rails_helper.rb"))
+    expect(rails_helper).to include("filter_run_excluding b2_database: true")
+  end
 end

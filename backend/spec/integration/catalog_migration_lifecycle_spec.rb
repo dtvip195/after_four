@@ -8,13 +8,9 @@ RSpec.describe "Package B migration lifecycle" do
 
       expect(database.server_version).to start_with("18.7")
       expect(database.migration_versions).to eq(DisposableMigrationDatabase::ALL_MIGRATION_VERSIONS)
-      expected_reference_objects = DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS.merge(
-        indexes: (
-          DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS.fetch(:indexes) +
-            %w[uq_branches_id_brand uq_brands_id_organization]
-        ).sort
+      expect(database.reference_objects).to eq(
+        DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS_WITH_B2
       )
-      expect(database.reference_objects).to eq(expected_reference_objects)
       expect(database.catalog_objects).to eq(DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS)
     end
   end

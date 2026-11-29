@@ -8,10 +8,12 @@ RSpec.describe "payment database integrity under concurrency", :concurrency do
     payment = payment_for(order)
     ready = Queue.new
     start = Queue.new
+    backend_pids = Queue.new
 
     threads = 2.times.map do |index|
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
+          backend_pids << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
           ready << true
           start.pop
           begin
@@ -33,6 +35,7 @@ RSpec.describe "payment database integrity under concurrency", :concurrency do
     2.times { start << true }
     results = threads.map(&:value)
 
+    expect(2.times.map { backend_pids.pop }.uniq.length).to eq(2)
     expect(results.count(:committed)).to eq(1)
     expect(results.count { |result| result.is_a?(ActiveRecord::StatementInvalid) }).to eq(1)
     expect(payment.reload).to have_attributes(funding_status: "fully_paid", successful_amount: 80_000)

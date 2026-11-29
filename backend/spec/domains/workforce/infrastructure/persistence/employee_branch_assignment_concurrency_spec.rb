@@ -5,11 +5,6 @@ RSpec.describe "B2 employee branch assignment concurrency", :b2_database do
   self.use_transactional_tests = false
 
   around do |example|
-    unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
-      skip("Package B database proof is not authorized")
-      next
-    end
-
     DisposableMigrationDatabase.open do |database|
       database.migrate!
       @database = database

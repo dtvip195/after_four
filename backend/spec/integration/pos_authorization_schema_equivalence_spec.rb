@@ -3,8 +3,6 @@ require Rails.root.join("spec/support/disposable_migration_database")
 
 RSpec.describe "POS-2A B2 migrated/structure schema equivalence", :b2_database do
   it "compares exact semantic schemas on two fresh disposable targets" do
-    skip("Package B database proof is not authorized") unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
-
     migrated_schema = nil
     structure_schema = nil
     DisposableMigrationDatabase.open do |migrated|

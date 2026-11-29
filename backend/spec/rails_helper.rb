@@ -25,6 +25,7 @@ end
 
 RSpec.configure do |config|
   config.use_transactional_fixtures = true
+  config.filter_run_excluding b2_database: true unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
   config.include FactoryBot::Syntax::Methods
   config.include AuditEventCleanup
   config.include OrderingApplicationTestSupport
