@@ -5,6 +5,15 @@ on:
   push:
 
 jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 3.4.13
+      - run: ruby script/verify_documentation.rb
+
   backend:
     runs-on: ubuntu-latest
     defaults:
