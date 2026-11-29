@@ -27,6 +27,8 @@
 
 The current DDD implementation baseline is governed by the [Owner Decision Baseline](after_four_owner_decision_baseline.md), [ADR-0009](adr/0009-api-conventions-versioning.md), [ADR-0011](adr/0011-project-wide-layered-ddd.md), and [ADR-0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md). The completed [POS capability audit](after_four_pos_capability_audit.md) is current at the observed HEAD; no new runtime evidence invalidates it.
 
+> **Historical-scope reconciliation — 2026-11-30:** This report preserves the repository assessment made at `b49a8827be53797b30ea1d7cb47791e7c74e7231`. PR #142 later implemented the empty-by-default `Platform::AuditEvidence` foundation and local disposable privilege, runtime-pool and restore acceptance evidence. That later work registered or activated no POS/business producer and granted no POS implementation, runtime, deployment or Production authority. It therefore does not change this report's milestone-readiness conclusion; current implementation state is recorded in the [project status register](after_four_project_status_and_milestone_register.md) and [workstream register](after_four_workstream_register.md).
+
 The worktree is not clean because Owner/parallel-workstream documents are untracked. They must not be reset, cleaned, stashed, overwritten, committed, or silently incorporated into a feature branch. A later implementation milestone must re-check branch, HEAD, status, and parallel changes before editing.
 
 ## 2. Current DDD capability status

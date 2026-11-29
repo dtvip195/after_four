@@ -54,6 +54,208 @@ $$;
 
 
 --
+-- Name: audit_evidence_append_organization_event(uuid, uuid, uuid, character varying, character varying, character varying, character varying, smallint, timestamp with time zone, uuid, uuid, uuid, uuid, character varying, uuid, character varying, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_append_organization_event(p_event_id uuid, p_organization_id uuid, p_registration_id uuid, p_registration_failure_class character varying, p_producer_key character varying, p_stable_attempt_key character varying, p_event_type character varying, p_event_version smallint, p_occurred_at timestamp with time zone, p_actor_user_id uuid, p_actor_session_id uuid, p_correlation_id uuid, p_causation_id uuid, p_target_type character varying, p_target_id uuid, p_outcome character varying, p_metadata jsonb) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, disposition character varying)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+  v_catalog public.organization_audit_event_catalog%ROWTYPE;
+  v_existing public.organization_audit_events%ROWTYPE;
+  v_inserted_id uuid;
+  v_inserted_recorded_at timestamptz;
+  v_metadata_keys text[];
+BEGIN
+  IF pg_catalog.current_setting('server_encoding') COLLATE "C" IS DISTINCT FROM 'UTF8' COLLATE "C"
+     OR pg_catalog.current_setting('client_encoding') COLLATE "C" IS DISTINCT FROM 'UTF8' COLLATE "C" THEN
+    RAISE EXCEPTION USING ERRCODE = 'AUE02', MESSAGE = 'organization audit encoding invariant failed';
+  END IF;
+
+  IF p_event_id IS NULL OR p_organization_id IS NULL OR p_registration_id IS NULL
+     OR p_registration_failure_class IS NULL OR char_length(p_registration_failure_class) > 40
+     OR p_registration_failure_class COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'
+     OR p_producer_key IS NULL OR char_length(p_producer_key) > 100
+     OR p_producer_key COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'
+     OR p_stable_attempt_key IS NULL OR char_length(p_stable_attempt_key) > 255
+     OR p_stable_attempt_key COLLATE "C" !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
+     OR p_event_type IS NULL OR char_length(p_event_type) > 160
+     OR p_event_type COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'
+     OR p_event_version IS NULL OR p_event_version <= 0 OR p_occurred_at IS NULL OR NOT isfinite(p_occurred_at)
+     OR p_actor_user_id IS NULL OR p_outcome IS NULL OR char_length(p_outcome) > 24
+     OR p_outcome COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$' OR p_metadata IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit append request';
+  END IF;
+
+  SELECT c.* INTO v_catalog FROM public.organization_audit_event_catalog AS c
+   WHERE c.registration_id = p_registration_id
+     AND c.failure_class = p_registration_failure_class COLLATE "C"
+     AND c.producer_key = p_producer_key COLLATE "C"
+     AND c.event_type = p_event_type COLLATE "C" AND c.event_version = p_event_version;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = 'AUE01', MESSAGE = 'organization audit event is not approved';
+  END IF;
+
+  IF public.audit_evidence_outcomes_well_formed(v_catalog.allowed_outcomes::text[]) IS DISTINCT FROM TRUE
+     OR public.audit_evidence_metadata_keys_well_formed(v_catalog.allowed_metadata_keys::text[]) IS DISTINCT FROM TRUE
+     OR public.audit_evidence_metadata_keys_well_formed(v_catalog.required_metadata_keys::text[]) IS DISTINCT FROM TRUE
+     OR NOT (v_catalog.required_metadata_keys::text[] COLLATE "C" <@ v_catalog.allowed_metadata_keys::text[] COLLATE "C") THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit catalog projection';
+  END IF;
+
+  IF v_catalog.actor_type COLLATE "C" <> 'human' COLLATE "C"
+     OR v_catalog.system_invocation_mode COLLATE "C" <> 'forbidden' COLLATE "C"
+     OR v_catalog.idempotency_mode COLLATE "C" <> 'required' COLLATE "C"
+     OR v_catalog.system_producer_key IS NOT NULL OR v_catalog.system_producer_version IS NOT NULL THEN
+    RAISE EXCEPTION USING ERRCODE = 'AUE01', MESSAGE = 'organization audit catalog entry is outside slice 1';
+  END IF;
+
+  IF (v_catalog.session_reference_mode = 'forbidden' AND p_actor_session_id IS NOT NULL)
+     OR (v_catalog.session_reference_mode = 'required' AND p_actor_session_id IS NULL) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit session reference';
+  END IF;
+  IF (v_catalog.target_reference_mode = 'forbidden' AND (p_target_type IS NOT NULL OR p_target_id IS NOT NULL))
+     OR (v_catalog.target_reference_mode = 'required' AND (p_target_type IS NULL OR p_target_id IS NULL))
+     OR (v_catalog.target_reference_mode = 'optional' AND ((p_target_type IS NULL) <> (p_target_id IS NULL)))
+     OR (p_target_type IS NOT NULL AND (char_length(p_target_type) > 120
+       OR p_target_type COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'
+       OR p_target_type COLLATE "C" IS DISTINCT FROM v_catalog.target_type COLLATE "C")) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit target reference';
+  END IF;
+  IF (v_catalog.correlation_mode = 'forbidden' AND p_correlation_id IS NOT NULL)
+     OR (v_catalog.correlation_mode = 'required' AND p_correlation_id IS NULL)
+     OR (v_catalog.causation_mode = 'forbidden' AND p_causation_id IS NOT NULL)
+     OR (v_catalog.causation_mode = 'required' AND p_causation_id IS NULL) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit trace reference';
+  END IF;
+  IF (p_outcome COLLATE "C" = ANY (v_catalog.allowed_outcomes COLLATE "C")) IS DISTINCT FROM TRUE THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit outcome';
+  END IF;
+  IF jsonb_typeof(p_metadata) COLLATE "C" <> 'object' COLLATE "C"
+     OR pg_column_size(p_metadata) > v_catalog.metadata_max_bytes THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit metadata';
+  END IF;
+  SELECT COALESCE(array_agg(k ORDER BY k COLLATE "C"), ARRAY[]::text[])
+    INTO v_metadata_keys FROM jsonb_object_keys(p_metadata) AS keys(k);
+  IF NOT (v_metadata_keys COLLATE "C" <@ v_catalog.allowed_metadata_keys::text[] COLLATE "C")
+     OR NOT (v_catalog.required_metadata_keys::text[] COLLATE "C" <@ v_metadata_keys COLLATE "C")
+     OR EXISTS (SELECT 1 FROM jsonb_each(p_metadata) AS entry(k, value)
+                 WHERE jsonb_typeof(entry.value) COLLATE "C"
+                       NOT IN ('string' COLLATE "C", 'number' COLLATE "C", 'boolean' COLLATE "C")) THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'invalid organization audit metadata';
+  END IF;
+
+  INSERT INTO public.organization_audit_events (
+    id, organization_id, registration_id, producer_key, event_type, event_version, occurred_at,
+    actor_type, actor_user_id, actor_session_id, system_producer_key, system_producer_version,
+    system_invocation_id, correlation_id, causation_id, target_type, target_id, outcome,
+    idempotency_key, metadata
+  ) VALUES (
+    p_event_id, p_organization_id, p_registration_id, p_producer_key, p_event_type, p_event_version,
+    p_occurred_at, 'human', p_actor_user_id, p_actor_session_id, NULL, NULL, NULL,
+    p_correlation_id, p_causation_id, p_target_type, p_target_id, p_outcome, p_stable_attempt_key, p_metadata
+  ) ON CONFLICT ON CONSTRAINT organization_audit_events_attempt_identity_unique DO NOTHING
+  RETURNING id, organization_audit_events.recorded_at INTO v_inserted_id, v_inserted_recorded_at;
+
+  IF v_inserted_id IS NOT NULL THEN
+    RETURN QUERY SELECT v_inserted_id, v_inserted_recorded_at, 'inserted_in_current_transaction'::varchar;
+    RETURN;
+  END IF;
+
+  SELECT e.* INTO STRICT v_existing FROM public.organization_audit_events AS e
+   WHERE e.organization_id = p_organization_id
+     AND e.producer_key = p_producer_key COLLATE "C"
+     AND e.idempotency_key = p_stable_attempt_key COLLATE "C";
+  IF v_existing.event_type COLLATE "C" IS NOT DISTINCT FROM p_event_type COLLATE "C"
+     AND v_existing.registration_id IS NOT DISTINCT FROM p_registration_id
+     AND v_existing.event_version IS NOT DISTINCT FROM p_event_version
+     AND v_existing.occurred_at IS NOT DISTINCT FROM p_occurred_at
+     AND v_existing.actor_type COLLATE "C" = 'human' COLLATE "C"
+     AND v_existing.actor_user_id IS NOT DISTINCT FROM p_actor_user_id
+     AND v_existing.actor_session_id IS NOT DISTINCT FROM p_actor_session_id
+     AND v_existing.system_producer_key IS NULL AND v_existing.system_producer_version IS NULL
+     AND v_existing.system_invocation_id IS NULL
+     AND v_existing.correlation_id IS NOT DISTINCT FROM p_correlation_id
+     AND v_existing.causation_id IS NOT DISTINCT FROM p_causation_id
+     AND v_existing.target_type COLLATE "C" IS NOT DISTINCT FROM p_target_type COLLATE "C"
+     AND v_existing.target_id IS NOT DISTINCT FROM p_target_id
+     AND v_existing.outcome COLLATE "C" IS NOT DISTINCT FROM p_outcome COLLATE "C"
+     AND v_existing.metadata IS NOT DISTINCT FROM p_metadata THEN
+    RETURN QUERY SELECT v_existing.id, v_existing.recorded_at,
+                        'matched_existing_in_current_snapshot'::varchar;
+    RETURN;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'organization audit replay conflict',
+    CONSTRAINT = 'organization_audit_events_attempt_identity_unique';
+END;
+$_$;
+
+
+--
+-- Name: audit_evidence_metadata_keys_well_formed(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_metadata_keys_well_formed(p_values text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+  SELECT p_values IS NOT NULL
+     AND (
+       (cardinality(p_values) = 0 AND array_ndims(p_values) IS NULL)
+       OR (cardinality(p_values) > 0 AND array_ndims(p_values) = 1 AND array_lower(p_values, 1) = 1)
+     )
+     AND array_position(p_values, NULL) IS NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM unnest(p_values) AS element(value)
+        WHERE value COLLATE "C" !~ '^[a-z][a-z0-9_]*$'
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM unnest(p_values) AS element(value)
+        GROUP BY element.value COLLATE "C" HAVING count(*) > 1
+     );
+$_$;
+
+
+--
+-- Name: audit_evidence_outcomes_well_formed(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_outcomes_well_formed(p_values text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+  SELECT p_values IS NOT NULL
+     AND array_ndims(p_values) = 1
+     AND array_lower(p_values, 1) = 1
+     AND cardinality(p_values) > 0
+     AND array_position(p_values, NULL) IS NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM unnest(p_values) AS element(value)
+        WHERE value COLLATE "C" !~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM unnest(p_values) AS element(value)
+        GROUP BY element.value COLLATE "C" HAVING count(*) > 1
+     );
+$_$;
+
+
+--
+-- Name: audit_evidence_reject_row_mutation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_reject_row_mutation() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Organization audit evidence is append-only' USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
 -- Name: catalog_enforce_category_initial_status(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -645,6 +847,83 @@ CREATE TABLE public.orders (
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
     CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
     CONSTRAINT orders_total_positive CHECK ((total_amount > 0))
+);
+
+
+--
+-- Name: organization_audit_event_catalog; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.organization_audit_event_catalog (
+    registration_id uuid NOT NULL,
+    producer_key character varying(100) NOT NULL COLLATE pg_catalog."C",
+    event_type character varying(160) NOT NULL COLLATE pg_catalog."C",
+    event_version smallint NOT NULL,
+    actor_type character varying(16) NOT NULL COLLATE pg_catalog."C",
+    system_producer_key character varying(120) COLLATE pg_catalog."C",
+    system_producer_version smallint,
+    session_reference_mode character varying(12) CONSTRAINT organization_audit_event_catalo_session_reference_mode_not_null NOT NULL COLLATE pg_catalog."C",
+    target_reference_mode character varying(12) NOT NULL COLLATE pg_catalog."C",
+    target_type character varying(120) COLLATE pg_catalog."C",
+    correlation_mode character varying(12) NOT NULL COLLATE pg_catalog."C",
+    causation_mode character varying(12) NOT NULL COLLATE pg_catalog."C",
+    idempotency_mode character varying(12) NOT NULL COLLATE pg_catalog."C",
+    system_invocation_mode character varying(12) CONSTRAINT organization_audit_event_catalo_system_invocation_mode_not_null NOT NULL COLLATE pg_catalog."C",
+    allowed_outcomes character varying(24)[] NOT NULL COLLATE pg_catalog."C",
+    allowed_metadata_keys character varying(120)[] DEFAULT '{}'::character varying[] NOT NULL COLLATE pg_catalog."C",
+    required_metadata_keys character varying(120)[] DEFAULT '{}'::character varying[] CONSTRAINT organization_audit_event_catalo_required_metadata_keys_not_null NOT NULL COLLATE pg_catalog."C",
+    metadata_max_bytes integer NOT NULL,
+    failure_class character varying(40) NOT NULL COLLATE pg_catalog."C",
+    owner_decision_reference character varying(200) CONSTRAINT organization_audit_event_cata_owner_decision_reference_not_null NOT NULL COLLATE pg_catalog."C",
+    owner_decision_date date NOT NULL,
+    CONSTRAINT organization_audit_event_catalog_actor_allowed CHECK (((actor_type)::text = 'human'::text)),
+    CONSTRAINT organization_audit_event_catalog_allowed_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((allowed_metadata_keys)::text[])),
+    CONSTRAINT organization_audit_event_catalog_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((failure_class)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
+    CONSTRAINT organization_audit_event_catalog_metadata_limit_positive CHECK ((metadata_max_bytes > 0)),
+    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((target_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((correlation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((causation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = 'forbidden'::text))),
+    CONSTRAINT organization_audit_event_catalog_outcomes_nonempty CHECK (public.audit_evidence_outcomes_well_formed((allowed_outcomes)::text[])),
+    CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
+    CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
+    CONSTRAINT organization_audit_event_catalog_system_shape CHECK ((((actor_type)::text = 'human'::text) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND ((system_invocation_mode)::text = 'forbidden'::text))),
+    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY ((ARRAY['optional'::character varying, 'required'::character varying])::text[])) AND (target_type IS NOT NULL)))),
+    CONSTRAINT organization_audit_event_catalog_version_positive CHECK ((event_version > 0))
+);
+
+
+--
+-- Name: organization_audit_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.organization_audit_events (
+    id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    registration_id uuid NOT NULL,
+    producer_key character varying(100) NOT NULL COLLATE pg_catalog."C",
+    event_type character varying(160) NOT NULL COLLATE pg_catalog."C",
+    event_version smallint NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    recorded_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    actor_type character varying(16) NOT NULL COLLATE pg_catalog."C",
+    actor_user_id uuid,
+    actor_session_id uuid,
+    system_producer_key character varying(120) COLLATE pg_catalog."C",
+    system_producer_version smallint,
+    system_invocation_id uuid,
+    correlation_id uuid,
+    causation_id uuid,
+    target_type character varying(120) COLLATE pg_catalog."C",
+    target_id uuid,
+    outcome character varying(24) NOT NULL COLLATE pg_catalog."C",
+    idempotency_key character varying(255) NOT NULL COLLATE pg_catalog."C",
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT organization_audit_events_actor_shape CHECK ((((actor_type)::text = 'human'::text) AND (actor_user_id IS NOT NULL) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND (system_invocation_id IS NULL))),
+    CONSTRAINT organization_audit_events_idempotency_nonblank CHECK ((((idempotency_key)::text COLLATE "C") ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'::text)),
+    CONSTRAINT organization_audit_events_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((outcome)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
+    CONSTRAINT organization_audit_events_metadata_object CHECK ((jsonb_typeof(metadata) = 'object'::text)),
+    CONSTRAINT organization_audit_events_occurred_at_finite CHECK (isfinite(occurred_at)),
+    CONSTRAINT organization_audit_events_recorded_at_finite CHECK (isfinite(recorded_at)),
+    CONSTRAINT organization_audit_events_target_pair CHECK (((target_type IS NULL) = (target_id IS NULL))),
+    CONSTRAINT organization_audit_events_version_positive CHECK ((event_version > 0))
 );
 
 
@@ -1315,7 +1594,7 @@ CREATE TABLE public.users (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT users_failed_attempts_nonnegative CHECK ((failed_attempts >= 0)),
     CONSTRAINT users_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'deactivated'::character varying])::text[])))
+    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('deactivated'::character varying)::text])))
 );
 
 
@@ -1472,6 +1751,46 @@ ALTER TABLE ONLY public.employees
 
 ALTER TABLE ONLY public.orders
     ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: organization_audit_event_catalog organization_audit_event_catalog_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_event_catalog
+    ADD CONSTRAINT organization_audit_event_catalog_pkey PRIMARY KEY (producer_key, event_type, event_version);
+
+
+--
+-- Name: organization_audit_event_catalog organization_audit_event_catalog_registration_tuple_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_event_catalog
+    ADD CONSTRAINT organization_audit_event_catalog_registration_tuple_unique UNIQUE (registration_id, producer_key, event_type, event_version);
+
+
+--
+-- Name: organization_audit_event_catalog organization_audit_event_catalog_registration_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_event_catalog
+    ADD CONSTRAINT organization_audit_event_catalog_registration_unique UNIQUE (registration_id);
+
+
+--
+-- Name: organization_audit_events organization_audit_events_attempt_identity_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_events
+    ADD CONSTRAINT organization_audit_events_attempt_identity_unique UNIQUE (organization_id, producer_key, idempotency_key);
+
+
+--
+-- Name: organization_audit_events organization_audit_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_events
+    ADD CONSTRAINT organization_audit_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -1776,6 +2095,13 @@ CREATE UNIQUE INDEX index_orders_on_id_and_branch_id ON public.orders USING btre
 --
 
 CREATE INDEX index_orders_on_status_and_payment_expires_at ON public.orders USING btree (status, payment_expires_at);
+
+
+--
+-- Name: index_organization_audit_events_on_organization_recorded; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_organization_audit_events_on_organization_recorded ON public.organization_audit_events USING btree (organization_id, recorded_at DESC, id DESC);
 
 
 --
@@ -2262,6 +2588,34 @@ CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.ca
 
 
 --
+-- Name: organization_audit_event_catalog organization_audit_catalog_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_catalog_reject_truncate BEFORE TRUNCATE ON public.organization_audit_event_catalog FOR EACH STATEMENT EXECUTE FUNCTION public.audit_evidence_reject_row_mutation();
+
+
+--
+-- Name: organization_audit_event_catalog organization_audit_catalog_reject_update_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_catalog_reject_update_delete BEFORE DELETE OR UPDATE ON public.organization_audit_event_catalog FOR EACH ROW EXECUTE FUNCTION public.audit_evidence_reject_row_mutation();
+
+
+--
+-- Name: organization_audit_events organization_audit_events_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_events_reject_truncate BEFORE TRUNCATE ON public.organization_audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.audit_evidence_reject_row_mutation();
+
+
+--
+-- Name: organization_audit_events organization_audit_events_reject_update_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_events_reject_update_delete BEFORE DELETE OR UPDATE ON public.organization_audit_events FOR EACH ROW EXECUTE FUNCTION public.audit_evidence_reject_row_mutation();
+
+
+--
 -- Name: payment_attempts payment_attempts_successful_total_consistent; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -2565,12 +2919,29 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: organization_audit_events organization_audit_events_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_events
+    ADD CONSTRAINT organization_audit_events_organization_fk FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: organization_audit_events organization_audit_events_registration_catalog_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organization_audit_events
+    ADD CONSTRAINT organization_audit_events_registration_catalog_fk FOREIGN KEY (registration_id, producer_key, event_type, event_version) REFERENCES public.organization_audit_event_catalog(registration_id, producer_key, event_type, event_version) ON DELETE RESTRICT;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261127100000'),
 ('20261126120000'),
 ('20261126090000'),
 ('20261115210000'),

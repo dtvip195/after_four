@@ -4,7 +4,7 @@
 
 **Audit date:** 2026-11-30
 
-**Baseline:** `origin/development` at `ececfeb2632316ca9b4112c68fb2573e70162ed3`
+**Baseline:** `origin/development` at `6ab7ba9789575cd174785b8c9e204e8eaaba2a41`
 
 **Review branch:** `docs/documentation-quality-audit-20261130`
 
@@ -14,7 +14,7 @@
 
 ## Executive conclusion
 
-The branch changes 198 Markdown documents: 111 ACTIVE, 10 ARCHIVED, 30 CANONICAL, 27 PROPOSED, 20 SUPERSEDED. All are accounted for below. No Owner decision, approved requirement, architecture authority, implementation authorization, milestone boundary, or runtime/API implementation contract was changed. No application source, schema, migration, or production behavior was modified.
+The unified branch changes 203 Markdown documents relative to `origin/development`: 115 ACTIVE, 10 ARCHIVED, 30 CANONICAL, 27 PROPOSED, and 21 SUPERSEDED. The repository contains 204 tracked Markdown files in total; `AGENTS.md` is the sole instruction file excluded from lifecycle enforcement. All changed documents are accounted for below. No Owner decision, approved requirement, architecture authority, implementation authorization, milestone boundary, or runtime/API implementation contract was changed. No application source, schema, migration, or production behavior was modified by the branch diff.
 
 Content-bearing corrections are limited to governance classification and factual reconciliation with repository evidence. Every such correction is listed under **Substantive changes**. No change lacked authoritative support; therefore no document change remains unresolved and no change required reversion.
 
@@ -46,7 +46,7 @@ Each ledger row names one profile. The profile supplies the reason, classificati
 | `GOVERNANCE-SUPERSEDED` | Mark a consumed/historical plan or authorization proposal non-operative and route current authority to canonical sources. | Governance | Project Status Register, Workstream Register, later merged implementation evidence, and the file's existing historical scope. | No additional approval. | No authorization was revoked or granted; stale planning authority was removed from active navigation. |
 | `GOVERNANCE-ARCHIVED` | Label review/evidence records as retained historical evidence. | Governance/editorial | Archive location, dated record scope, and archive index. | No additional approval. | None; archive evidence is explicitly non-operative. |
 | `GOVERNANCE-STATUS` | Clarify lifecycle/non-authorization wording in a proposal or request artifact. | Governance/editorial | Existing proposal/RFQ scope and explicit approval boundaries. | No additional approval. | None. |
-| `FACT-PROJECT` | Reconcile current branch/baseline/milestone facts. | Factual; substantive current-state description | Git history through PR #140, branch commits, Project Status Register, and implemented source/tests. | No additional approval. | No milestone authorization or requirement changed. |
+| `FACT-PROJECT` | Reconcile current branch/baseline/milestone facts. | Factual; substantive current-state description | Git history through PR #143, branch commits, Project Status Register, and implemented source/tests. | No additional approval. | No milestone authorization or requirement changed. |
 | `FACT-API` | Correct obsolete blanket statements about routes/errors while keeping business APIs inactive. | Factual; substantive current-state description | `backend/config/routes.rb`, authentication controllers, error renderer/catalog usage, request tests, and current frontend integration. | No additional approval. | No API was activated, authorized, or redefined by documentation; implemented behavior is described accurately. |
 | `FACT-IDENTITY` | Reconcile pre-implementation prose with the bounded Identity/session/authorization foundation. | Factual; substantive current-state description | Identity source under `backend/app/contexts/identity/`, routes/controllers, migrations/`structure.sql`, request/domain tests, ADR-0011, ADR-0006, Owner Decision Baseline, and Project Status Register. | No additional approval. | Owner decisions, proposed architecture status, remaining security gates, and Milestone 2B non-authorization remain unchanged. |
 | `AUDIT-RECORD` | Add the dated audit trail for scope, findings, remediation, and verification. | Governance/factual | Actual baseline diff, repository inspection, link/status verifier output, and independent review results. | No additional approval. | No normative authority or implementation contract changed. |
@@ -196,6 +196,11 @@ Each ledger row names one profile. The profile supplies the reason, classificati
 | `docs/planning/phase-3.6.1-owner-decision-workshop.md` | Not declared → **SUPERSEDED** | `GOVERNANCE-SUPERSEDED` | Added an explicit superseded lifecycle marker; historical content remains unchanged and non-operative. |
 | `docs/research/AFTER_FOUR_A_IMP_1_OWNER_RECOVERY_EXACT_IMPLEMENTATION_MANIFEST.md` | Not declared → **PROPOSED** | `GOVERNANCE-PROPOSED` | Added an explicit proposed lifecycle marker; proposal content and non-authorization boundary remain unchanged. |
 | `docs/research/AFTER_FOUR_B_IMP_1_FIRST_AUDIT_PRODUCER_EXACT_IMPLEMENTATION_MANIFEST.md` | Not declared → **PROPOSED** | `GOVERNANCE-PROPOSED` | Added an explicit proposed lifecycle marker; proposal content and non-authorization boundary remain unchanged. |
+| `docs/research/AFTER_FOUR_POSTGRESQL_PRIVILEGE_BOUNDARY_ACCEPTANCE_REPORT.md` | Not declared → **ACTIVE** | `GOVERNANCE-ADD` | Added controlled ACTIVE lifecycle metadata; bounded local privilege evidence and production limitations remain unchanged. |
+| `docs/research/AFTER_FOUR_RAILS_RUNTIME_CREDENTIAL_CONNECTION_POOL_ACCEPTANCE_REPORT.md` | Generic `Status` only → **ACTIVE** | `GOVERNANCE-SPLIT` | Added controlled ACTIVE lifecycle metadata and relabeled the unchanged `COMPLETE` value as the specific acceptance status. |
+| `docs/research/AFTER_FOUR_RESTORE_RECOVERY_TRUST_CONTROL_PLANE_ACCEPTANCE_REPORT.md` | Generic `Status` only → **ACTIVE** | `GOVERNANCE-SPLIT` | Added controlled ACTIVE lifecycle metadata and relabeled the unchanged `PARTIALLY_COMPLETE` value as the specific acceptance status; local-only and Production exclusions remain unchanged. |
+| `docs/research/AFTER_FOUR_SECURITY_TRUST_FOUNDATION_COMPLETION_REPORT.md` | `SUPERSEDED_HISTORICAL_CHECKPOINT` without lifecycle metadata → **SUPERSEDED** | `GOVERNANCE-SUPERSEDED` | Added the matching superseded lifecycle metadata and relabeled the unchanged `PARTIALLY_COMPLETE` value as checkpoint status; historical findings remain intact. |
+| `docs/research/AFTER_FOUR_UNIFIED_RESTORE_ORCHESTRATOR_ACCEPTANCE_REPORT.md` | Not declared → **ACTIVE** | `GOVERNANCE-ADD` | Added controlled ACTIVE lifecycle metadata only; local disposable scope and verified historical Final HEAD remain unchanged. |
 | `docs/research/AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md` | `DRAFT — NOT CANONICAL — NOT EFFECTIVE` → **PROPOSED** | `GOVERNANCE-PROPOSED` | Added an explicit proposed lifecycle marker; proposal content and non-authorization boundary remain unchanged. |
 | `docs/research/AFTER_FOUR_COMMERCIAL_CE02_EVIDENCE_INTAKE_INTEGRITY_AUTHORIZATION_PACKAGE.md` | Not declared → **ACTIVE** | `GOVERNANCE-ADD` | Added controlled ACTIVE lifecycle metadata only; document body is unchanged. |
 | `docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md` | Not declared → **ACTIVE** | `GOVERNANCE-ADD` | Added controlled ACTIVE lifecycle metadata only; document body is unchanged. |
@@ -267,11 +272,11 @@ These changed files are not documents, but are included for completeness.
 
 ## Evidence and verification
 
-- Baseline and changed-file inventory: `git diff --name-status origin/development...HEAD`.
+- Baseline and changed-file inventory for this intentionally uncommitted unified review: `git diff --cached --name-status origin/development`.
 - Current implementation evidence: Rails routes/controllers, Identity context source, migrations/`structure.sql`, request/domain tests, and frontend API integration present in the baseline.
 - Authority evidence: `AGENTS.md`, Owner Decision Baseline, ADR-0011, ADR-0006, Business Domain Model, Project Status Register, Workstream Register, and each document's own source/authority declarations.
 - Governance verification: `ruby script/verify_documentation.rb`.
-- Patch hygiene: `git diff --check origin/development...HEAD`.
+- Patch hygiene for the staged unified result: `git diff --cached --check origin/development`.
 - Application/database commands were not run because this is a documentation-only task.
 
 ## Unresolved or reverted changes
