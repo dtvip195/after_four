@@ -6,7 +6,9 @@
 
 **Recommended next-state verdict:** `READY_FOR_NARROW_READ_ONLY_ADVERSARIAL_RE_REVIEW`
 
-**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
+
+> **Owner accepted-risk governance amendment — 2026-11-27 (`AUD-DEC-15`).** External independent review is optional rather than a universal Audit-development gate. The Owner knowingly accepts the additional risk. Internal project/assistant review and all applicable authorized executable evidence remain mandatory; design claims remain distinct from verified runtime/database behavior. This waiver closes no finding and grants no implementation or Production Authorization.
 
 > **Decision closure — 2026-11-27.** The Owner confirmed local decisions `AUD-DEC-01` through `AUD-DEC-06`. For Slice 1, the catalog remains empty, the append seam is a narrow PostgreSQL `SECURITY DEFINER` function, the idempotency identity is **Organization + Producer + Stable Attempt Key**, Branch reference is forbidden, only the human-actor shape is enabled, and database duties are separated. These local references are not canonical ODB allocations. This closure supersedes any proposal wording below for those six decisions; it does not authorize implementation or a production event.
 
@@ -22,7 +24,7 @@
 
 > **ISR-AUD-013 remediation round 2 — 2026-11-27.** The remaining projection/hash ambiguity is addressed by the language-neutral `after-four.audit-registration-projection` format version 1 defined in §10.1.1–10.1.5. It fixes the complete field sequence, binary type/presence/length framing, scalar and array encodings, SHA-256 input and comparison behavior. Audit Evidence remains the logical registration authority; no implementation class, catalog row or producer is authorized. The correction remains pending focused independent review and executable conformance evidence.
 
-> **Authorization-readiness consolidation — 2026-11-27.** Internal protocol, PostgreSQL-security and architecture review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. This contract closes the protocol and module-boundary findings, including PostgreSQL-compatible U+0000 rejection; the security closure records the full register and database/status remediations. Internal review does not replace the external independent review required before Owner implementation authorization may be considered.
+> **Authorization-readiness consolidation — 2026-11-27.** Internal protocol, PostgreSQL-security and architecture review added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. This contract closes the protocol and module-boundary findings, including PostgreSQL-compatible U+0000 rejection; the security closure records the full register and database/status remediations. Under `AUD-DEC-15`, internal review and authorized executable evidence remain required before Owner implementation authorization may be considered; external independent review is optional and has not occurred.
 
 > **P0 internal-review remediation — 2026-11-27.** `ISR-AUD-031`–`039` are remediated in design across replay concurrency, exact identity comparison, PostgreSQL privilege lifecycle, migrator custody, the Rails persistence base, architecture-enforcement claims, structured SQLSTATE handling and UTF-8 installation invariants. Every finding remains `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED`; no executable evidence or external review is claimed.
 
@@ -512,7 +514,7 @@ Existing Orders/Payments/Preparation root `AuditEvent` access should be removed 
 
 ## 12. Staged unresolved Owner decisions
 
-`AUD-DEC-01`–`06` are already Owner-confirmed and are not reopened. The following first-producer and later-feature questions do not block external review of the empty infrastructure:
+`AUD-DEC-01`–`06` are already Owner-confirmed and are not reopened. The following first-producer and later-feature questions do not block mandatory internal review or optional external review of the empty infrastructure:
 
 1. Approve the initial concrete Organization-level event types, versions, producer ownership, targets, outcomes, metadata schemas, and finite-time policy: authoritative clock/source, acceptable past age and future skew, delayed-event and retry treatment.
 2. Assign each approved event to a failure class; specifically decide which ordinary successful events fail closed and which denied/rejected/failed attempts merit separate durable evidence.
@@ -566,6 +568,6 @@ This design does not:
 
 ## Final verdict
 
-`EXTERNAL_INDEPENDENT_REVIEW_REQUIRED`
+`INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`
 
 The logical contract and PostgreSQL design are now synchronized for Empty Slice 1. The remaining pre-authorization condition is independent review of the complete current design/finding register; first-event, reader, retention and legal/privacy decisions remain correctly staged later. No implementation authorization follows from this verdict.

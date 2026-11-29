@@ -50,7 +50,7 @@ This report uses the following per-layer classifications:
 | `T` | Tests exist, but coverage is narrower than the complete capability. |
 | `U` | No relevant automated behavior was found. |
 
-The repository test artifact [`backend/spec/examples.txt`](../../backend/spec/examples.txt) records 389 of 389 examples passing at 2026-11-26 11:34:44 +0900. This audit did not rerun application, database, Packwerk, or frontend commands because it is documentation-only. `V` therefore means verified by present tests and the latest recorded artifact, not independently rerun during this audit.
+The historical repository test artifact `backend/spec/examples.txt` recorded 389 of 389 examples passing at 2026-11-26 11:34:44 +0900; that generated artifact is no longer present in the current tree. This audit did not rerun application, database, Packwerk, or frontend commands because it is documentation-only. `V` therefore means verified by present tests and the latest recorded historical artifact, not independently rerun during this audit.
 
 ## 3. Phase 0 capability matrix
 

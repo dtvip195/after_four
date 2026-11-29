@@ -30,6 +30,8 @@ CE-02 owns this evidence-governance package only. POS Feature Development retain
 
 Package completion is not evidence acceptance, lane activation, Milestone A completion, Gate approval, or implementation authority.
 
+On 2026-11-28 the Owner separately authorized `APPROVE_BOUNDED_CANONICAL_GOVERNANCE_REMEDIATION`, limited to applying the reviewed bounded-discovery governance draft (SHA-256 `429508b52ea5eaefc09d383c421a6c002f884d4433afde089b7575ed3055b660`) to this package and the CE-03 register. That later authority permits only the Lane 6 and evidence-protocol documentation amendments recorded here. It does not activate a lane, authorize contact or professional engagement, submit or accept evidence, execute a ballot, or authorize a canonical data write.
+
 ## 2. Revalidated repository baseline
 
 | Invariant | Read-only result |
@@ -184,13 +186,13 @@ Every lane is dormant. Preparation below grants no activation.
 | Attribute | Specification |
 |---|---|
 | Purpose / included gap | Close gap 28 for four BUY chains. |
-| Prerequisites | Owner accepts exact finished specification first; supplier contact ballot follows; quotation acceptance and purchase/acquisition are later separate ballots. |
-| Permitted evidence | Exact supplier/SKU documents, quote distinct from transaction, purchase unit/conversion, delivery/landed evidence, lot/expiry/storage, receiving, saleable portions and loss. |
-| Rejected evidence | Public seller as verified supplier; retail listing as quote/transaction/cost; unsupported supplier claim. |
-| Provider / authority | Owner, separately authorized procurement contact/acquirer/receiver, supplier records and verifier. Contact never implies purchase. |
+| Prerequisites | Existing path: Owner accepts the exact finished specification first; supplier contact/RFQ follows; quotation acceptance and purchase/acquisition are later separate ballots. Optional pre-specification path for CRO, CHE and BRO only: one separately Owner-authorized `-00D` may request existing technical documents from exactly one individually named supplier through one identifiable named representative, or exact attributable material already lawfully available without new contact may be preserved. Either source remains preliminary until a later separate CE-02 submission authority and explicit disposition. `-00D` is never a prerequisite for `-01`; MUF has no `-00D`. |
+| Permitted evidence | Exact supplier/SKU technical documents, quote distinct from transaction, purchase unit/conversion, delivery/landed evidence, lot/expiry/storage, receiving, saleable portions and loss. Discovery responses are retained only as `PRELIMINARY_DISCOVERY_MATERIAL — NOT_CE02_ACCEPTED — NOT_CANONICAL` until separately submitted and disposed. |
+| Rejected evidence | Public seller as verified supplier; retail listing as quote/transaction/cost; unsupported supplier claim; preliminary material treated as submitted or accepted; material from an unnamed, substituted, affiliate, intermediary or additional supplier under a single-supplier `-00D`; role-only or unverifiable representative identity. |
+| Provider / authority | Owner; separately authorized single-supplier discovery sender, procurement contact, acquirer or receiver; supplier records and verifier. Each `-00D` covers exactly one individually named supplier and one identifiable named representative, with at most one initial request and one clarification unless the Owner records a stricter cap. Another supplier or increased/additional contact requires a new explicit Owner decision and separate authorization record. Contact never implies submission, acceptance, supplier approval or purchase. |
 | Exact destination | BUY CSV accepted-specification, supplier, quote, transaction, delivery, receiving/loss and status fields; costing CSV corresponding evidence lines. |
-| Acceptance / rejection | Identity, document provenance and scope must match; quotation never proves purchase; receipt mismatch fails closed. |
-| Stop / downstream | Stop at each authority boundary or on unverifiable supplier/spec/receipt. Complete chain supports unit cost and A-05. |
+| Acceptance / rejection | Identity, document provenance and scope must match. A separately authorized CE-02 submission receives an explicit `ACCEPTED`, `REJECTED` or `QUARANTINED` disposition. Only an accepted item may support its exact accepted claim/scope; quotation never proves purchase; receipt mismatch fails closed. |
+| Stop / downstream | Stop at each authority boundary; on supplier/representative mismatch, substitution, contact-cap breach, unverifiable supplier/spec/receipt, or rejected/quarantined material. Discovery, receipt, preservation, submission, disposition, later technical conclusion, `-01`, `-02` and canonical recording remain distinct. A complete separately accepted chain may support unit cost and A-05 only under their own authorities. |
 
 ### Lane 7 — Channel packaging fit and cost
 
@@ -254,6 +256,20 @@ Originals remain immutable. Normalized extracts link back to originals and recor
 
 Missing is never zero or not applicable. Uncertainty remains explicit. Conflicting evidence is preserved and blocks the affected claim until an authorized resolver disposes it. Duplicate evidence does not increase confidence or quantity. Reproducibility requires exact inputs, units, conversions, method, version and result. Audit history is append-only and must expose submission, review, rejection, correction, acceptance and supersession.
 
+#### 6.2.1 Lane 6 optional pre-specification discovery and disposition
+
+For each of CRO, CHE and BRO independently, an individually Owner-authorized `-00D` may permit a bounded technical-document request before `-01`. One authorization covers exactly one individually named supplier and one identifiable named representative for that supplier, using the named sender/channel and approved questions, disclosure, dates, limits and confidentiality conditions. A role-only representative placeholder, open supplier pool, substitute supplier, affiliate, intermediary or additional supplier is outside scope. Contacting another supplier requires a separate explicit Owner decision and separate authorization record. The default cap is one initial request and one clarification to the named supplier; the Owner may impose a stricter cap. Any increase, additional contact, renewal or reuse requires a new explicit Owner decision. Discovery is neither RFQ nor supplier approval.
+
+Discovery is optional. Exact attributable pre-existing material already lawfully held or independently accessible without new contact may use the same later submission path. Its original source, custody and acquisition context must be preserved. This path does not retroactively legitimize unauthorized active collection. Unsolicited inbound material must be preserved with its receipt context, quarantined, and neither answered nor acted upon; seek Owner direction if a response is necessary.
+
+Every discovery response is preserved immutably as `PRELIMINARY_DISCOVERY_MATERIAL — NOT_CE02_ACCEPTED — NOT_CANONICAL`, with the Product, discovery authority, one named supplier and its identity source, one named representative, business role and claimed authority, sender/recipient, timestamp/timezone, channel, Product/SKU, issuer, date, version, validity, source location, receipt method, digest where practical, custody/access log, limitations, missing fields and conflicts. Record what each identity source establishes and does not establish. Missing or unverifiable supplier, representative or authority information fails closed. A normalized extract remains preliminary, links to its original and records transformations. Discovery authority supplies neither CE-02 submission authority nor a disposition and permits no canonical write.
+
+A preliminary or independently lawfully available item may enter CE-02 only under later, separately recorded submission authority naming the exact Product, source items, claims, scope, reviewer and validity window. Submission permits review only and does not pre-authorize acceptance. Apply §6.1 and §6.2, then record exactly one explicit `ACCEPTED`, `REJECTED` or `QUARANTINED` disposition with reviewer, date and rationale. Receipt, preservation and indexing are neither submission nor acceptance. Acceptance makes only the supported claim eligible within the exact accepted scope; it does not approve a supplier, decide a specification, make `-01` ready, authorize qualified input, activate `-02` or authorize a write. Rejection or quarantine of one item does not reject an independently attributable source, which must pass through its own separate authority, intake and accepted disposition.
+
+`ADMISSIBILITY_REVIEW_OPINION` is a separately authorized, pre-disposition opinion limited to provenance, identity, authenticity, scope, document status or another exact admissibility question presented to CE-02. When needed, the item remains pending/quarantined while the exact question is reviewed. A validly commissioned opinion may inform and remain in the CE-02 disposition record solely to explain an `ACCEPTED`, `REJECTED` or `QUARANTINED` disposition. It does not establish a Product technical claim, safety conclusion, supplier approval or specification requirement, and discovery or submission never triggers it automatically.
+
+`TECHNICAL_QUALIFIED_CONCLUSION` is a separately authorized, post-acceptance conclusion about a Product technical claim or AFTER FOUR internal specification constraint. Only an `ACCEPTED` item, within its exact accepted claim and scope, may be considered as evidence for that later conclusion. Acceptance alone does not authorize the conclusion or professional engagement. A `REJECTED` or `QUARANTINED` item cannot support a `TECHNICAL_QUALIFIED_CONCLUSION` or `CE03-BUY-{CRO,CHE,BRO}-01` as evidence. The two opinion types have separate authority, timing, purpose and downstream effect; neither implies the other and their ordering creates no circular prerequisite.
+
 ### 6.3 Mandatory rejection rules
 
 Reject:
@@ -268,6 +284,10 @@ Reject:
 - blank fields interpreted as zero/free/not applicable;
 - evidence collected outside an active authorization or after its stop/expiry condition;
 - a quotation represented as purchase, contact represented as supplier approval, or supplier contact represented as purchasing authority.
+- Lane 6 preliminary material represented as submitted, accepted, technically qualified, specification-ready or canonical;
+- material obtained under a `-00D` from a second, substituted, affiliate, intermediary or additional supplier, an open supplier list, an unnamed representative or a role-only representative identity;
+- a `REJECTED` or `QUARANTINED` item presented as support for a technical qualified conclusion or BUY `-01`; or
+- an `ADMISSIBILITY_REVIEW_OPINION` presented as establishing a Product technical claim, safety conclusion, supplier approval or specification requirement.
 
 ## 7. Proposed Owner authorization ballot architecture
 
@@ -347,9 +367,9 @@ CE-02 package preparation is complete only when:
 2. The controlling artifacts and canonical CSV destinations have path, purpose, authority/status, classification, hash where practical, and permitted role.
 3. Exactly 32 gap rows retain the governing identity/count/class and include all twelve required intake dimensions.
 4. The matrix states that row 30 alone is closed and the other 31 are not internally closable.
-5. Exactly nine independent lanes include purpose, gaps, prerequisites, accepted/rejected evidence, provider, authority, destinations, acceptance/rejection, stop conditions and downstream dependencies.
+5. Exactly nine independent lanes include purpose, gaps, prerequisites, accepted/rejected evidence, provider, authority, destinations, acceptance/rejection, stop conditions and downstream dependencies; Lane 6 also preserves the optional, single-supplier pre-specification discovery/quarantine path for CRO, CHE and BRO without changing MUF or the existing post-specification path.
 6. R04/R05, readiness/trial, contact/acquisition, professional engagement/independent review and Recipe review/approval are unbundled.
-7. The evidence protocol preserves provenance, originals, versions, conflicts, duplicates, reproducibility, independent verification and audit history.
+7. The evidence protocol preserves provenance, originals, versions, conflicts, duplicates, reproducibility, independent verification and audit history; separates receipt, preservation, submission and explicit `ACCEPTED`/`REJECTED`/`QUARANTINED` disposition; and keeps `ADMISSIBILITY_REVIEW_OPINION` distinct from separately authorized post-acceptance `TECHNICAL_QUALIFIED_CONCLUSION`.
 8. The ballot architecture pre-approves nothing.
 9. The Commercial V1 contract reproduces 28/52/48/4, 52/52 missing, 48 unapproved MAKE, four incomplete BUY, and zero unsupported results without changing `CORE-OD-01/18`.
 10. Concurrent files remain untouched; only this package is added; nothing is staged.

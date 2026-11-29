@@ -2,13 +2,15 @@
 
 **Assessment date:** 2026-11-26
 
-**Verdict:** `EXTERNAL_INDEPENDENT_REVIEW_REQUIRED`
+**Verdict:** `INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`
 
-**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**Current external-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
 
 **Scope:** Read-only architecture and security assessment. This record does not authorize schema, migration, runtime, API, capability, deployment, Gate, FOA, or Production changes.
 
 > **Current-status note — 2026-11-27.** This assessment predates Owner decisions `AUD-DEC-01`–`06` and the later independent-review remediation rounds. Its comparison of one-store/optional-Branch alternatives is historical analysis, not the current Slice 1 contract. The current Organization-level Slice 1 is a separate empty store with no Branch column, FK, target, validation path, catalog mode, fixture or indirect identity. Existing legacy Branch audit remains unchanged. Round 3 preserves verified `ISR-AUD-001`–`003` and `005/006`, and remediates `ISR-AUD-004` plus `007`–`010` in design pending focused follow-up review. The authoritative function, element-wise catalog grammar, safe error mapping, provisional/committed result boundary, finite-time rule, privilege installation, findings and staged prerequisites are in [Organization-Level Audit Security Design Closure](organization_level_audit_security_design_closure.md).
+
+> **Owner accepted-risk governance amendment — 2026-11-27 (`AUD-DEC-15`).** The Owner knowingly accepts the additional risk of proceeding without external independent review. External review is optional and may be commissioned later; it is no longer a universal prerequisite to continued Audit development. Internal project/assistant review, applicable qualified security/privacy review, separately authorized executable tests and evidence, and every technical and operational safeguard remain mandatory. This decision closes no finding, verifies no runtime/database/provider claim, authorizes no implementation or production use, and does not supersede any finding's technical evidence requirements.
 
 > **Security remediation round 4 — 2026-11-27.** The current closure supersedes this assessment's abbreviated helper and transaction language for `ISR-AUD-011/012`: helper semantic changes require one write-quiesced atomic release that recreates and fully validates every dependent CHECK, while an embedded append returns only `PendingAppendReceipt`; only the outermost transaction owner may create `CommittedAppendResult` after known commit. Both corrections await focused independent re-review.
 
@@ -16,7 +18,7 @@
 
 > **ISR-AUD-013 remediation round 2 — 2026-11-27.** The logical contract now defines one language-neutral version-1 binary registration projection and exact SHA-256 contract rather than permitting Application, PostgreSQL inspection or release tooling to invent serialization. Audit Evidence remains registration authority; fixture bytes/digests and executable parity remain pending focused review and separately authorized implementation evidence.
 
-> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel protocol, PostgreSQL-security and architecture reviews added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. The current five-document package closes their documentation findings by defining strict decoder closure, date/comparison/NUL semantics; the exact `Platform::AuditEvidence` module boundary; concurrency-safe rollback and owner assumption; Empty-Slice privilege staging with no runtime appender membership; complete RLS/function/trigger catalog assertions; consistent status/provenance; and a prerequisite that disposes every `ISR-AUD-*` and `AUD-SEC-*` finding. These internal perspectives are not the required external independent review and create no authorization.
+> **Authorization-readiness consolidation — 2026-11-27.** Internal parallel protocol, PostgreSQL-security and architecture reviews added `ISR-AUD-014`–`023`; re-review added `ISR-AUD-024`–`030`. The current five-document package closes their documentation findings by defining strict decoder closure, date/comparison/NUL semantics; the exact `Platform::AuditEvidence` module boundary; concurrency-safe rollback and owner assumption; Empty-Slice privilege staging with no runtime appender membership; complete RLS/function/trigger catalog assertions; consistent status/provenance; and a prerequisite that disposes every `ISR-AUD-*` and `AUD-SEC-*` finding. These internal perspectives are not external independent review and create no authorization; under `AUD-DEC-15`, external review is optional.
 
 > **P0 internal-review remediation — 2026-11-27.** Later zero-cost adversarial review added `ISR-AUD-031`–`039`. The current package design-remediates replay locking/least privilege, deterministic C-collation identity, global default function privileges, all eight PostgreSQL 18 table privileges, migrator attributes, the module-local shared-pool persistence base, static-versus-runtime enforcement claims, structured SQLSTATE/transaction unwind and UTF-8 installation/load/restore acceptance. These findings remain `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED`; this historical assessment is not executable evidence.
 
@@ -191,7 +193,7 @@ The audit security review remains `BLOCKED`, while audit retention/legal-hold an
 
 ## 12. Decision staging after Owner confirmation
 
-`AUD-DEC-01`–`AUD-DEC-06` were Owner-confirmed on 2026-11-27 and are not reopened. They are sufficient business/design direction for an external reviewer to assess the bounded Empty Slice; no additional Owner policy decision is required before that review. The unresolved decisions below are staged by the capability they govern rather than treated as blockers to the empty infrastructure:
+`AUD-DEC-01`–`AUD-DEC-06` were Owner-confirmed on 2026-11-27 and are not reopened. Together with `AUD-DEC-15`, they are sufficient business/design direction for mandatory internal review of the bounded Empty Slice; no additional Owner policy decision is required before that review. Optional external review remains available. The unresolved decisions below are staged by the capability they govern rather than treated as blockers to the empty infrastructure:
 
 1. **Before first human producer — `AUD-DEC-07`–`11`:** exact event/version and immutable registration; failure class; actor/session evidence; metadata schema/limit; finite-time policy; and acceptance of the trusted-composition residual risk. These do not block the empty store.
 2. **Before any system producer:** approve the producer identity, invocation evidence, credential custody, rotation/revocation, accountable operations owner, retry/failure semantics and trust model. System production remains disabled.
@@ -213,8 +215,8 @@ The audit security review remains `BLOCKED`, while audit retention/legal-hold an
 
 ## 14. Suggested bounded implementation sequence
 
-1. **Final narrow verification, then external independent review:** first verify the micro-remediation for `ISR-AUD-036/041`; preserve the latest design-level verification of `ISR-AUD-039/040/042`. The later external review must disposition every `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14` finding against the exact package. No schema yet.
-2. **Owner authorization decision:** only after accepted or explicitly conditioned external review, consider a manifest limited to `Platform::AuditEvidence`, the empty store/catalog/function/roles and disposable tests, with no production caller or runtime appender membership.
+1. **Final narrow internal verification:** verify the micro-remediation for `ISR-AUD-036/041`; preserve the latest design-level verification of `ISR-AUD-039/040/042`; and internally disposition every `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14` finding against the exact package. External independent review is optional under `AUD-DEC-15`. No schema yet.
+2. **Owner authorization decision:** only after accepted or explicitly conditioned internal security/architecture review, consider a manifest limited to `Platform::AuditEvidence`, the empty store/catalog/function/roles and disposable tests, with no production caller or runtime appender membership.
 3. **Organization-level foundation slice:** only under that separate authorization, implement the empty Audit module/store/catalog and its tests. No catalog fixture, projection encoder for an approved registration, production producer or Employee operation is included.
 5. **Identity/Workforce producer slice:** only after relevant event and authority decisions, connect trusted Identity actor context and approved workflows through narrow contracts.
 6. **Existing producer migration:** move Orders/Payments/Preparation adapters from the root model incrementally with regression and transaction evidence; preserve current behavior.
@@ -228,8 +230,8 @@ Material unresolved risks are cross-Organization access, raw actor spoofing in e
 
 ## Final recommendation
 
-`EXTERNAL_INDEPENDENT_REVIEW_REQUIRED`
+`INTERNAL_REVIEW_AND_EXECUTABLE_EVIDENCE_REQUIRED — EXTERNAL_REVIEW_OPTIONAL`
 
-The documentation package contains the remediation candidate for a bounded Empty Slice review, but an internal Codex perspective is not external independent assurance. After focused re-review of the newest corrections, a qualified independent reviewer must disposition all `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14` findings against the exact five-document package before the Owner can consider implementation authorization. No first catalog, producer, reader, export, retention feature, runtime appender membership, deployment, Gate, FOA or Production Authorization follows.
+The documentation package contains the remediation candidate for a bounded Empty Slice review. Under `AUD-DEC-15`, a complete internal security/architecture disposition of all `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14` findings is mandatory before the Owner can consider implementation authorization; external independent assurance remains optional and has not occurred. No first catalog, producer, reader, export, retention feature, runtime appender membership, deployment, Gate, FOA or Production Authorization follows.
 
-The repository contains enough verified behavior, confirmed Owner direction and reconciled logical/physical design for external review of the empty infrastructure. First-producer, reader/export and production-data policies remain deliberately staged and cannot be inferred from Empty Slice review. This verdict grants no implementation authority.
+The repository contains enough verified behavior, confirmed Owner direction and reconciled logical/physical design for mandatory internal review—and optional later external review—of the empty infrastructure. First-producer, reader/export and production-data policies remain deliberately staged and cannot be inferred from Empty Slice review. This verdict grants no implementation authority.

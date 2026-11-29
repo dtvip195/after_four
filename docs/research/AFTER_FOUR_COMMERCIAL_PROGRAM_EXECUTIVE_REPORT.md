@@ -63,7 +63,7 @@ The controlling artifacts were not changed:
 | BUY CSV | `96e2d877d00b5671af5881c9da352dda64b552c28ec69703bee1390f7e758588` |
 | Costing CSV | `3685a95253c042f7c156ef50546c5af670f4aeb8f533d0c194bee3aa16f1d827` |
 
-CE-03 changed only for the bounded PKG-01 remediation and now has SHA-256 `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`.
+Current CE-03 SHA-256 is `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6`. The historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; subsequent substantive changes were narrow evidence/dependency clarifications only, followed by an administrative cross-reference to the non-authorizing `CE03-BUY-MUF-01` Owner decision record. No later hash is represented as accepted under `COMM-P1-ACCEPT-01`, and no ballot was activated.
 
 ## Git isolation and changed files
 

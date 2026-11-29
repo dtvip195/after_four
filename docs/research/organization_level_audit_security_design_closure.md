@@ -6,11 +6,13 @@
 
 **Review verdict:** `READY_FOR_NARROW_READ_ONLY_ADVERSARIAL_RE_REVIEW`
 
-**External-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+**External-review lifecycle:** `EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
 
-This document consolidates the Organization-level Audit Foundation security design after the Owner confirmed local decisions `AUD-DEC-01` through `AUD-DEC-06`. Those identifiers are review references, not canonical ODB allocations. Nothing here creates a migration, schema object, role, grant, event, producer, reader, runtime capability, Gate approval, FOA, or Production Authorization.
+This document consolidates the Organization-level Audit Foundation security design after the Owner confirmed local decisions `AUD-DEC-01` through `AUD-DEC-06` and the accepted-risk governance decision `AUD-DEC-15`. Those identifiers are review references, not canonical ODB allocations. Nothing here creates a migration, schema object, role, grant, event, producer, reader, runtime capability, Gate approval, FOA, or Production Authorization.
 
-The self-contained external mandate, snapshot requirements, reviewer qualifications/independence declaration, per-finding response template and remediation ledger are authoritative in [Decision Package §14](organization_level_audit_foundation_decision_package.md#14-external-independent-review-handoff-package). No external reviewer or report has yet been supplied.
+The self-contained optional external-review handoff, snapshot requirements, reviewer qualifications/independence declaration, per-finding response template and remediation ledger are authoritative in [Decision Package §14](organization_level_audit_foundation_decision_package.md#14-optional-external-independent-review-handoff-package). No external reviewer or report has yet been supplied.
+
+> **Owner accepted-risk governance amendment — 2026-11-27 (`AUD-DEC-15`).** The Owner knowingly accepts the additional risk of continuing without external independent review. External review is optional and may be commissioned later. Internal project/assistant security and architecture review, complete finding disposition, separately authorized executable evidence, and all provider/restore/privilege/production safeguards remain mandatory. This waiver closes no finding, converts no design claim into runtime evidence, and grants no implementation, deployment, or Production Authorization.
 
 > **Independent-review remediation — 2026-11-27.** `ISR-AUD-001`–`003` are remediated in design only: the Slice 1 schema/function/contract has no Branch representation; catalog arrays and outcome validation are NULL-safe and fail-closed; §6.4 now defines privilege installation/handoff and negative evidence; and §8.8 is the authoritative staged prerequisite matrix. The findings remain open pending focused independent re-review. No SQL or implementation was executed.
 
@@ -968,23 +970,23 @@ The 2026-11-27 independent review added the following local findings. They are r
 | `ISR-AUD-011` | `MEDIUM` | §6.4.4 now requires one write-quiesced transaction, `ACCESS EXCLUSIVE`, drop/recreate as `NOT VALID`, full `VALIDATE`, catalog inspection, zero-violation evidence and atomic rollback for every helper semantic change. | Focused helper-lifecycle re-review; after authorization, successful/failing/concurrent/rollback/restore tests. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
 | `ISR-AUD-012` | `MEDIUM` | §3.4 and the logical contract separate internal `PendingAppendReceipt` from outer-owner-only `CommittedAppendResult`; joined scope reuses the outer receipt context, while real nested scopes fail before SQL and produce no receipt. | Focused transaction-contract re-review; after authorization, outer/joined outcomes, ambient/nested rejection, uncertain-commit and publication tests. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
 | `ISR-AUD-013` | `LOW` | Catalog arrays reject duplicates without normalization; the version-1 binary contract now fixes header/version/algorithm, 21 tagged fields, scalar/array framing, exact SHA-256 bytes, digest display, authority boundary and language-neutral fixture schema. | Focused byte-contract re-review; after authorization, independently generate/check fixture hex/digests and execute duplicate/order/NULL/empty/helper/CHECK/projection/hash/version/drift tests. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
-| `ISR-AUD-014` | `MEDIUM` | Logical contract requires exact fixed widths, checked length arithmetic, tags `1..21` once/in order, exact array consumption, truncation rejection and no trailing bytes. | External protocol review; later independent decoder vectors and fuzz/property evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-015` | `LOW` | `DATE_DAYS` fixes the proleptic-Gregorian algorithm, range `0001-01-01`–`9999-12-31` and accepted count limits. | External protocol review; later boundary/leap/date parity fixtures. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-016` | `LOW` | Comparison outcomes now have one deterministic precedence and fixtures for multi-fault inputs. | External protocol review; later cross-language result-parity fixtures. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-017` | `MEDIUM` | Exact module is `backend/app/contexts/platform/audit_evidence/`, namespace `Platform::AuditEvidence`, inside the existing strict Platform package with only Application exposed and no Empty-Slice producer dependency. | External architecture review; later Packwerk and custom dependency guards. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-018` | `MEDIUM` | All five documents distinguish confirmed `AUD-DEC-01`–`06`, staged `07`–`14`, internal design closure and the still-required external review. | External cross-document status review. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-019` | `HIGH` | Stage 1 requires external disposition of every current `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`, not a selected subset. | External reviewer supplies a complete signed/traceable disposition register. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-020` | `MEDIUM` | Rollback now requires quiescence, one transaction, fixed lock order, under-lock emptiness, exact dependency order, unrelated-object preservation and rollback/reapply evidence. | External database review; later concurrency/nonempty/reapply tests. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-021` | `MEDIUM` | Empty Slice installs the NOLOGIN appender grant but grants no runtime membership; first-producer activation is separately authorized. | External privilege review; later effective-membership denial evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-022` | `LOW` | Acceptance asserts RLS disabled/no policies and exact `pg_proc` security, volatility, parallel, leakproof, owner, ACL, signature/result and configuration facts. | External PostgreSQL review; later normalized catalog evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-023` | `MEDIUM` | Historical provenance is reconciled: `001`–`006` are verified remediated in design; later findings retain their explicit review state. | External reviewer confirms provenance and dispositions without treating design verification as executable evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-024` | `LOW` | Every scalar and array-element `UTF8_TEXT` rejects U+0000 before projection, matching PostgreSQL `text`/`varchar`; `REGP1-15A/B` covers both shapes. | External protocol review; later cross-language invalid-NUL parity fixtures. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-025` | `MEDIUM` | The decision-package header now reflects completed Owner review and the actual next gate: `EXTERNAL_INDEPENDENT_REVIEW_REQUIRED`. | External reviewer confirms all five status headers and terminal verdicts agree. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-026` | `LOW` | Branch-removal references now match the authoritative provenance: verified design remediation, while external whole-package review and executable evidence remain outstanding. | External reviewer confirms provenance without converting design verification into implementation evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-027` | `MEDIUM` | EXECUTE claims distinguish inherent function-owner authority from the sole non-owner explicit grantee; runtime can assume neither. | External privilege review; later `proowner`/ACL/effective-privilege/membership/failed-invocation evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-028` | `MEDIUM` | Installation and rollback identify `af_migrator` as the temporary `SET`-only principal for both owners, prescribe in-transaction role order and revoke/prove both paths absent at handoff. | External database/custody review; later before/during/after role graph, current-user transcript and atomic rollback evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-029` | `LOW` | Function catalog assertions include the append-only trigger function and all four trigger bindings/enabled states, in addition to append/helpers/RLS. | External PostgreSQL review; later normalized `pg_proc`/`pg_trigger` evidence and drift-negative test. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
-| `ISR-AUD-030` | `LOW` | Trigger DDL and catalog assertions explicitly require invoker mode, volatile, parallel-unsafe and non-leakproof values rather than relying on unnamed defaults. | External PostgreSQL review; later exact `pg_proc` parity evidence. | `DESIGN_REMEDIATED_EXTERNAL_REVIEW_REQUIRED` |
+| `ISR-AUD-014` | `MEDIUM` | Logical contract requires exact fixed widths, checked length arithmetic, tags `1..21` once/in order, exact array consumption, truncation rejection and no trailing bytes. | Internal protocol review; later independent decoder vectors and fuzz/property evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-015` | `LOW` | `DATE_DAYS` fixes the proleptic-Gregorian algorithm, range `0001-01-01`–`9999-12-31` and accepted count limits. | Internal protocol review; later boundary/leap/date parity fixtures; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-016` | `LOW` | Comparison outcomes now have one deterministic precedence and fixtures for multi-fault inputs. | Internal protocol review; later cross-language result-parity fixtures; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-017` | `MEDIUM` | Exact module is `backend/app/contexts/platform/audit_evidence/`, namespace `Platform::AuditEvidence`, inside the existing strict Platform package with only Application exposed and no Empty-Slice producer dependency. | Internal architecture review; later Packwerk and custom dependency guards; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-018` | `MEDIUM` | All five documents distinguish confirmed `AUD-DEC-01`–`06`, staged `07`–`14`, accepted-risk governance decision `AUD-DEC-15`, mandatory internal design review and optional external review. | Internal cross-document status review; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-019` | `HIGH` | Stage 1 requires traceable internal disposition of every current `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`, not a selected subset; external disposition is optional under `AUD-DEC-15`. | Qualified internal reviewers supply a complete traceable disposition register; optional external review may be commissioned later. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-020` | `MEDIUM` | Rollback now requires quiescence, one transaction, fixed lock order, under-lock emptiness, exact dependency order, unrelated-object preservation and rollback/reapply evidence. | Internal database review; later concurrency/nonempty/reapply tests; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-021` | `MEDIUM` | Empty Slice installs the NOLOGIN appender grant but grants no runtime membership; first-producer activation is separately authorized. | Internal privilege review; later effective-membership denial evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-022` | `LOW` | Acceptance asserts RLS disabled/no policies and exact `pg_proc` security, volatility, parallel, leakproof, owner, ACL, signature/result and configuration facts. | Internal PostgreSQL review; later normalized catalog evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-023` | `MEDIUM` | Historical provenance is reconciled: `001`–`006` are verified remediated in design; later findings retain their explicit review state. | Internal reviewers confirm provenance and dispositions without treating design verification as executable evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-024` | `LOW` | Every scalar and array-element `UTF8_TEXT` rejects U+0000 before projection, matching PostgreSQL `text`/`varchar`; `REGP1-15A/B` covers both shapes. | Internal protocol review; later cross-language invalid-NUL parity fixtures; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-025` | `MEDIUM` | The decision-package header now reflects completed Owner review and the actual next gate: mandatory internal review and evidence, with external review optional under `AUD-DEC-15`. | Internal reviewers confirm all five status headers and terminal verdicts agree; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-026` | `LOW` | Branch-removal references now match the authoritative provenance: verified design remediation, while mandatory internal review and executable evidence remain outstanding; external whole-package review is optional. | Internal reviewers confirm provenance without converting design verification into implementation evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-027` | `MEDIUM` | EXECUTE claims distinguish inherent function-owner authority from the sole non-owner explicit grantee; runtime can assume neither. | Internal privilege review; later `proowner`/ACL/effective-privilege/membership/failed-invocation evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-028` | `MEDIUM` | Installation and rollback identify `af_migrator` as the temporary `SET`-only principal for both owners, prescribe in-transaction role order and revoke/prove both paths absent at handoff. | Internal database/custody review; later before/during/after role graph, current-user transcript and atomic rollback evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-029` | `LOW` | Function catalog assertions include the append-only trigger function and all four trigger bindings/enabled states, in addition to append/helpers/RLS. | Internal PostgreSQL review; later normalized `pg_proc`/`pg_trigger` evidence and drift-negative test; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
+| `ISR-AUD-030` | `LOW` | Trigger DDL and catalog assertions explicitly require invoker mode, volatile, parallel-unsafe and non-leakproof values rather than relying on unnamed defaults. | Internal PostgreSQL review; later exact `pg_proc` parity evidence; optional external review not performed. | `DESIGN_REMEDIATED_INTERNAL_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL_NOT_PERFORMED` |
 | `ISR-AUD-031` | `HIGH` | Replay now performs an ordinary post-conflict `SELECT`; the unjustified `FOR SHARE` and its ungranted `UPDATE` requirement are removed. Unique insertion serialization plus append-only rows determine insert/replay/conflict. | Focused PostgreSQL concurrency re-review; later identical/conflicting races, winner rollback and stronger-isolation evidence as exact function owner. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
 | `ISR-AUD-032` | `HIGH` | Every collatable identity/policy column, array, constraint/index and comparison now uses deterministic `COLLATE "C"`; Application/projection compare exact UTF-8 bytes. | Focused collation re-review; later catalog/index collation inspection and adversarial tests under a nondeterministic database default. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
 | `ISR-AUD-033` | `MEDIUM` | Global owner default-function revocation is distinguished from per-schema defaults and same-transaction object revocation. | Focused privilege re-review; later `pg_default_acl` plus created-fixture ACL evidence for both function-creating owners. | `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` |
@@ -1176,7 +1178,7 @@ This matrix supersedes stage-ambiguous prerequisite wording in the other four Au
 
 | Stage | Prerequisite | Status | Evidence required | Responsible approval | Blocking scope |
 |---|---|---|---|---|---|
-| 1 — Before empty-Slice implementation authorization | `AUD-DEC-01`–`06` preserved; complete Branch-free/NULL-safe/exact-collation/UTF-8/element-grammar/duplicate-free ordered-registration/privilege/error/transaction/finite-time/helper-lifecycle design; exact `Platform::AuditEvidence` module/migration/function/role/test diff scope; no runtime appender membership; disposable test, rollback and recovery plans; explicit no-producer scope | `EXTERNAL_INDEPENDENT_REVIEW_REQUIRED` | Corrected five-document package and external independent disposition of every `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`; plans only, not unauthorized test output | External independent reviewer, then Owner for bounded implementation authority | Slice 1 implementation authorization |
+| 1 — Before empty-Slice implementation authorization | `AUD-DEC-01`–`06` and accepted-risk decision `AUD-DEC-15` preserved; complete Branch-free/NULL-safe/exact-collation/UTF-8/element-grammar/duplicate-free ordered-registration/privilege/error/transaction/finite-time/helper-lifecycle design; exact `Platform::AuditEvidence` module/migration/function/role/test diff scope; no runtime appender membership; disposable test, rollback and recovery plans; explicit no-producer scope | `INTERNAL_SECURITY_ARCHITECTURE_REVIEW_REQUIRED — EXTERNAL_REVIEW_OPTIONAL` | Corrected five-document package and traceable internal disposition of every `ISR-AUD-001`–`042` and `AUD-SEC-01`–`14`; plans only, not unauthorized test output; optional external report only if separately commissioned | Qualified internal security/architecture reviewers, then Owner for bounded implementation authority | Slice 1 implementation authorization |
 | 2 — After authorization, before implementation acceptance | Implement only the authorized empty package/store/catalog/function/roles/tests; no event, producer, Branch, system actor, reader or production data | `OWNER_AUTHORIZATION_REQUIRED_THEN_EVIDENCE_PENDING` | Disposable PostgreSQL role installation/handoff, effective ACL/parameter tests, identifier/NULL/replay/concurrency/transaction tests, migration up/down, structure-load parity and legacy Branch regression | Owner-defined implementation acceptance plus independent security review | Slice 1 implementation acceptance |
 | 3 — Before first human producer | Exact producer/event/version and immutable registration; failure class, Session evidence and metadata schema/limit (`AUD-DEC-07`–`10`); trust model (`AUD-DEC-11`); finite-time source, acceptable past age/future skew and delayed/replay policy; trusted actor/Organization derivation; privacy/security review and producer activation scope | `OWNER_DECISION_AND_QUALIFIED_REVIEW_REQUIRED` | Decision provenance, one-to-one Application/catalog registration evidence, temporal-policy evidence, adversarial scope/privacy tests and separately accepted producer implementation | Owner plus qualified Security/Privacy input and independent reviewer | First catalog row and production human append |
 | 4 — Before system producer | System remains disabled; exact producer identity, invocation evidence, credential/key custody, rotation/revocation, accountable operations owner, retry/failure semantics and trust model | `OWNER_DECISION_REQUIRED` | Separate Owner decision, provenance/custody design and independent security review | Owner plus qualified Security/Operations input | Any system event |
@@ -1185,11 +1187,139 @@ This matrix supersedes stage-ambiguous prerequisite wording in the other four Au
 
 No Stage 3–5 decision is a prerequisite to authorizing or implementing the empty Stage 2 infrastructure. Stage 1 requires plans and review, not evidence generated by unauthorized implementation. Stage 2 disposable evidence does not authorize a producer or production deployment.
 
+### 8.9 AUTH-17/AUTH-18 selected disposable acceptance-test topology
+
+**Owner decision record — 2026-11-27.** AUTH-17 selects `LOCAL_DOCKER_COMPOSE_POSTGRESQL_18_7_DISPOSABLE_RESTORE_TARGET`. AUTH-18 selects `DOCKER_COMPOSE_NETWORK_EXPOSURE_GATE`. These selections approve architecture/mechanism documentation and acceptance-test design only. They do not authorize provisioning, implementation, privileged operations, restore, scenario execution, promotion, retention, publication, deployment or Production operation. Docker Engine and Docker Compose versions remain `OWNER_INPUT_REQUIRED` before any artifact or infrastructure authorization.
+
+#### 8.9.1 Topology and component boundaries
+
+The selected topology is acceptance-test-only:
+
+- one Owner-controlled Docker Engine hosts one uniquely identified Docker Compose project;
+- one fresh PostgreSQL 18.7 target container uses one newly created disposable data volume;
+- an isolated Rails service may address the target only on an internal network;
+- neither PostgreSQL nor Rails publishes a host port while the target is quarantined;
+- a separate network-exposure gate is the only component permitted to expose the acceptance endpoint after acceptance; and
+- no Production endpoint, credential, data, network route, provider account or operational traffic is in scope.
+
+Docker Engine supplies container/network/volume operations; Docker Compose supplies the disposable project topology and lifecycle grouping. Neither is the authoritative attempt ledger, evidence authority or security boundary against a host/Docker administrator. Docker labels, project names, service names, container names, network aliases and mutable hostnames are observations or routing conveniences only. They cannot prove generation identity, ownership or acceptance.
+
+#### 8.9.2 Restore-attempt and target-generation identity
+
+Each restore uses one non-reusable UUID `restore_attempt_id` and one unique `invocation_id`. Reusing either value is an integrity failure, not idempotent retry. A retry after a failed/uncertain invocation remains within the same attempt only if a later authorized protocol proves that the target generation and prior outcome are known; otherwise a new attempt and fresh generation are required while the earlier attempt remains terminal or unresolved.
+
+`TargetGenerationIdentity` is the exact immutable tuple below. Tuple equality is exact; no service alias, hostname, container name or partial digest substitutes for it.
+
+| Element | Classification | Required meaning |
+|---|---|---|
+| Restore-attempt UUID | Identifier | Non-reusable logical attempt identity |
+| Invocation identity | Identifier | Unique execution invocation within the authorized protocol |
+| Source-artifact digest | Observed evidence | Digest of the exact immutable input artifact |
+| Restore mechanism class | Identifier | One of the four AUTH-17-selected classes |
+| Compose project/environment identity | Identifier plus observed context | Unique disposable project; not a security boundary |
+| Container identity | Observed evidence | Runtime-issued immutable container identity, not a mutable name |
+| Volume identity | Observed evidence | Exact newly created volume identity plus creation observation; labels alone are insufficient |
+| Database-system identity | Observed evidence | Identity read from the exact restored PostgreSQL system using a later authorized method |
+| PostgreSQL version | Observed evidence | Exact server version, required to match the authorized 18.7 target |
+
+A future harness may derive a compact `target_generation_digest` only from a versioned, reviewed canonical encoding of the complete tuple. The byte encoding and digest procedure are not selected here and must be documented before AUTH-07. The security-relevant assertions—exclusive ownership, unchanged source/target binding, complete evidence, quarantine and accepted state—must be proved separately; they are not implied by computing a digest.
+
+#### 8.9.3 Attempt ledger and lifecycle
+
+The design has two related axes so intermediate work cannot accidentally become traffic authority:
+
+1. **Target admission state:** `QUARANTINED -> ACCEPTED` is the sole permitted one-way promotion. A target is created quarantined and remains so throughout restore and reconciliation.
+2. **Attempt execution state:** `CREATED -> RESTORE_IN_PROGRESS -> EVIDENCE_RECONCILIATION -> READY_FOR_PROMOTION -> COMPLETED_ACCEPTED`. From any nonterminal execution state, an attempt may instead become `FAILED`, `CANCELLED`, `TIMED_OUT`, `INTERRUPTED` or `SUPERSEDED`. Those outcomes never promote the target.
+
+Exactly one attempt may actively own one target generation. Repeated submission with the same attempt and invocation may only return the previously recorded state; it may not rerun work. Same-attempt commands with changed source, mechanism, target or evidence conflict. A superseding attempt must use a fresh attempt, invocation and target generation; it cannot inherit evidence or authority. Missing or uncertain outcome remains quarantined until reconciled or terminally failed by a separately authorized action.
+
+The ledger must record append-only state evidence and reject backward transitions, duplicate terminal outcomes, terminal-state mutation and replayed promotion. The durable store, concurrency mechanism and crash-recovery implementation are unresolved; this design does not claim durability or atomicity.
+
+#### 8.9.4 Exclusive ownership and fencing requirements
+
+A future attempt-scoped host lock must:
+
+- bind to the complete target generation and a monotonically distinguishable fencing token or equivalent generation check;
+- allow only one current owner to perform restore, reconciliation or promotion work;
+- record acquisition, renewal where applicable, release and owner/process identity;
+- reject a second concurrent owner rather than wait and later reuse stale authority;
+- never treat elapsed time alone as proof that a stale owner is dead;
+- define process-death and host-crash recovery from independently observed state; and
+- revalidate the fencing token, attempt, invocation, source and target generation immediately before every privileged operation and inside promotion.
+
+Lock-file paths, process IDs and Docker labels alone are inadequate fencing. The actual lock/ledger mechanism, stale-owner adjudication, token ordering and persistence boundary remain unresolved for AUTH-07. A host administrator, root user or Docker daemon administrator can bypass local locks, replace containers/volumes and alter networking; local controls mitigate accidents and unprivileged races but do not protect against that fully privileged actor.
+
+#### 8.9.5 Quarantine and network-exposure gate
+
+The `DOCKER_COMPOSE_NETWORK_EXPOSURE_GATE` starts deny-by-default and fails closed. PostgreSQL and Rails publish no host ports before acceptance. The separate gate is the only component that may expose the acceptance endpoint and may select an upstream only by the complete accepted target-generation identity. A mutable hostname, service alias, health response or container label is insufficient.
+
+`/health/live` and `/health/ready` are observations only. Database reachability cannot approve restore evidence or release traffic. A gate start, restart, reload, configuration parse error, missing ledger, stale configuration, unknown generation or controller failure leaves traffic unavailable. Stale, replayed, superseded, mixed-attempt or generation-mismatched activation requests are rejected. The exact proxy/gate technology, configuration store, control interface, restart semantics and privileged principal remain unresolved and require AUTH-07 documentation and review.
+
+#### 8.9.6 Promotion consistency and fail-closed reconciliation
+
+The authoritative ledger, `QUARANTINED -> ACCEPTED` transition, selected upstream and actual network exposure are separate facts. Sequential calls do not make them atomic. No cross-component atomic primitive is selected, so strict atomic promotion across ledger and gate is currently **unavailable and unverified**.
+
+The later design must use this fail-closed protocol unless it proves a stronger guarantee:
+
+1. Under the current fencing token, revalidate the exact attempt, invocation, source, target generation and complete reconciliation evidence.
+2. Record the one-way ledger transition to `ACCEPTED` only if the target is still `QUARANTINED` and every required observation is current.
+3. Configure the gate for that exact accepted generation.
+4. Independently observe that the gate exposes only that generation; only then record exposure confirmation. Ledger acceptance without exposure confirmation is not service availability.
+5. On any uncertainty, disable/withhold exposure and reconcile ledger, gate and target identities before another action.
+
+Failure handling is mandatory:
+
+- **Ledger accepted; gate activation fails:** leave traffic unavailable; preserve `ACCEPTED_NOT_EXPOSED` operational evidence without changing the immutable acceptance fact; retry requires the same accepted generation and fresh authorized gate invocation.
+- **Gate activation before acceptance:** gate rejects; no exposure.
+- **Crash between transition and network update:** gate restarts deny-by-default; reconciliation may expose only the exact accepted generation.
+- **Gate restarts with stale configuration:** generation comparison fails and exposure remains disabled.
+- **New attempt supersedes a previously current target:** first remove exposure and observe denial; use a fresh generation. The old acceptance record remains historical and grants no authority over the new generation.
+- **Evidence changes after reconciliation:** the target remains or returns operationally unavailable; no automatic re-acceptance or evidence replacement is allowed. Whether an already accepted record can be administratively revoked requires a separately designed policy, but traffic must fail closed meanwhile.
+
+This protocol guarantees only fail-closed availability when identities or state disagree. It does not yet guarantee atomic ledger-plus-network promotion, exactly-once gate activation or survival of a malicious/fully privileged host actor.
+
+#### 8.9.7 Selected restore mechanism classes
+
+| Mechanism class | Required source artifact | Target and creation behavior | Privilege boundary | Completion/evidence | Cleanup and limitations |
+|---|---|---|---|---|---|
+| Fresh-target `structure.sql` load | Reviewed `structure.sql` plus digest and repository/version provenance | Fresh empty PostgreSQL 18.7 target/database created under later authorization | Exact creator/loader principal and required privileges remain unspecified; no grant is inferred | Tool result plus exact target encoding/version, schema/catalog reconciliation and independent observer evidence | Destroy disposable target after authorized evidence handling; does not prove data restore |
+| Logical restore without database creation | Immutable logical archive plus digest and declared database target | Target database already exists and must be positively identified before mutation | Exact restore principal/ownership behavior remains unspecified | Aggregate result is insufficient alone; inspect all available worker/item results, target identity, schema/data reconciliation and failures | Existing-database contamination and ownership drift are risks; incomplete/unknown work remains quarantined |
+| Logical restore with database creation | Immutable logical archive plus digest that supports database creation | Restore creates the database inside the isolated PostgreSQL 18.7 system; created database identity must be observed afterward | Database-creation and restore privileges remain unspecified and independently authorized | Creation and restore phases receive separate observations; resulting server/database encoding and identity are revalidated | Wrong maintenance/system target and partial database creation are risks; failure requires isolated cleanup |
+| Isolated physical restore to new volume | Immutable physical-backup artifact plus digest, provenance and compatibility metadata | Always a newly created disposable volume and target container; never an existing or Production volume | Host/volume/container and PostgreSQL startup privileges remain unspecified | Source/target/version compatibility, complete worker status where applicable, startup, recovery completion, catalog/data reconciliation and target-generation observations | Most host-dependent and least portable; copying a volume is not proof of consistent backup; exact backup method and recovery semantics remain unverified |
+
+No executable command, archive format, physical-backup creation method, principal or grant is approved by this table. Missing, failed, unknown, contradictory or still-running worker evidence prevents acceptance even when an aggregate command reports success.
+
+#### 8.9.8 Evidence manifest and reconciliation
+
+The minimum immutable evidence manifest contains: attempt ID; invocation ID; source digest; restore mechanism class; complete target-generation tuple; PostgreSQL version; start/end observations; aggregate result; every available worker/item result; reconciliation result; observer identity; evidence-artifact digest; relevant timestamps; and explicit missing/unknown fields.
+
+Evidence is acceptable only when all required observations refer to the same attempt, invocation, source and target generation. Missing, unknown, failed, still-running, contradictory, stale, duplicated or mixed-attempt evidence fails closed and keeps traffic unavailable. Aggregate success cannot override a failed/unknown worker or substitute for schema/data/catalog reconciliation. Later evidence is appended with provenance; it cannot silently replace contrary evidence or rewrite a prior outcome.
+
+#### 8.9.9 Threat model and residual risk
+
+| Threat | Required mitigation | Residual risk |
+|---|---|---|
+| Host/root or Docker administrator | Restricted custody, recorded principals/actions, isolated disposable host and independent evidence | Fully privileged host actor can bypass locks, replace volumes/containers, alter evidence or expose ports; not eliminated locally |
+| Volume replacement/copy | Fresh volume, exact observed identity, source/target digests and repeated generation checks | Docker/host identity is not cryptographic provenance; consistent physical backup remains unproved |
+| Stale process or concurrent attempt | Exclusive owner plus fencing token and pre-operation revalidation | Exact durable lock/fencing mechanism unresolved |
+| Replay or mixed evidence | Non-reusable attempt/invocation, exact tuple binding, append-only manifest and conflict rejection | Evidence-store integrity and custody unresolved |
+| Mutable service alias | Bind gate to immutable observed generation tuple, never alias alone | Gate implementation may still resolve a changed endpoint unless executable tests prove otherwise |
+| Gate restart/reload | Deny-by-default startup, exact-generation reconciliation before exposure | Component-specific restart/reload guarantee unresolved |
+| Host crash | Persistent attempt/ledger evidence, quarantine on restart, independent reconciliation | Persistence and crash-consistency mechanism unresolved |
+| Accidental Production target | No Production credentials/routes/data; positive disposable identity before mutation; stop on uncertainty | Privileged operator error remains possible without independently enforced environment boundaries |
+| Credential leakage | Test-only credentials, controlled access, redaction and disposal | Exact secret storage, rotation and incident process unresolved |
+
+#### 8.9.10 Authorization and consistency boundary
+
+AUTH-17 and AUTH-18 are approved only as the selected documentation/design direction. AUTH-01 remains limited to its inert disposable-environment scope. AUTH-02, AUTH-06, AUTH-07, AUTH-09, AUTH-12, AUTH-13, AUTH-14, AUTH-15 and AUTH-16 remain independently controlled; the other ballot boundaries remain unchanged. No provisioning, harness, privileged command, restore, scenario, promotion, retention, publication, deployment or Production operation is authorized.
+
+`AUD-DEC-15` makes external independent review optional; mandatory internal review, technical evidence and every authorization gate remain. This specification closes no `ISR-AUD-*` finding and does not convert design completeness into executable verification. Before AUTH-02 or AUTH-07 can be reconsidered, the repository still needs exact Docker/Compose versions; exact gate technology; ledger/fencing/storage mechanism; canonical target-generation encoding; physical-backup method; restore formats; principal/privilege plan; crash/restart behavior; topology/network/teardown plan; evidence custody; and qualified internal review of those selected mechanisms.
+
 ## 9. Slice 1 authorization gate
 
 The Owner-confirmed design is **not** implementation authorization. A future authorization must name only the empty infrastructure slice and must require all of the following:
 
-1. external independent security/architecture review accepts, rejects or explicitly conditions every `ISR-AUD-001` through `ISR-AUD-042` and `AUD-SEC-01` through `AUD-SEC-14`;
+1. mandatory internal security/architecture review accepts, rejects or explicitly conditions every `ISR-AUD-001` through `ISR-AUD-042` and `AUD-SEC-01` through `AUD-SEC-14`; optional external review remains available under `AUD-DEC-15`;
 2. exact role provisioning/custody and production-parity verification plan are approved;
 3. migration, function, constraints, grants, tests, and rollback are reviewed as one change;
 4. the catalog remains empty and no production producer/writer is wired;
@@ -1233,6 +1363,6 @@ Only documentation-aware, non-mutating validation is authorized: Markdown struct
 
 `ORGANIZATION_AUDIT_EMPTY_SLICE_1_IMPLEMENTATION_AUTHORIZATION_READINESS_REPORT`
 
-`EXTERNAL_REVIEW_NOT_YET_PERFORMED`
+`EXTERNAL_REVIEW_NOT_YET_PERFORMED — OPTIONAL_UNDER_AUD-DEC-15`
 
-Documentation remediation now covers `ISR-AUD-036`, `ISR-AUD-039` and new `ISR-AUD-040`–`042`: wrapper-owned capability issuance, ambient/nested rejection, no-savepoint append, the pre-entry native-error versus in-function `AUE02` boundary, restore attempt/generation fencing and atomic promotion are specified. `ISR-AUD-036/041` remain `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` pending final narrow read-only verification; `ISR-AUD-039/040/042` retain their design-level verification from the latest narrow review, and all five still require their authorized executable evidence. This work does not substitute for an external independent reviewer. Expected fixture bytes/digests, Rails/PostgreSQL parity and all operational evidence remain pending their authorized stages. The package grants no implementation, producer, runtime appender membership, deployment or production authority.
+Documentation remediation now covers `ISR-AUD-036`, `ISR-AUD-039` and new `ISR-AUD-040`–`042`: wrapper-owned capability issuance, ambient/nested rejection, no-savepoint append, the pre-entry native-error versus in-function `AUE02` boundary, restore attempt/generation fencing and atomic promotion are specified. `ISR-AUD-036/041` remain `DESIGN_REMEDIATED_RE_REVIEW_REQUIRED` pending final narrow internal read-only verification; `ISR-AUD-039/040/042` retain their design-level verification from the latest narrow review, and all five still require their authorized executable evidence. Optional external independent review has not occurred. Expected fixture bytes/digests, Rails/PostgreSQL parity, provider guarantees, restore safety, privilege enforcement and all operational evidence remain unverified pending their authorized stages. The package grants no implementation, producer, runtime appender membership, deployment or production authority.

@@ -16,7 +16,7 @@ No application test, build, service, migration or database command was run. This
 
 Current implementation is narrower than the proposed CORE-02 design:
 
-- `PreparationDispatch` implements only `pending` and `dispatched` ([model](../../backend/app/models/preparation_dispatch.rb)).
+- Preparation Dispatch implements only `pending` and `dispatched` ([current Domain aggregate](../../backend/app/contexts/preparation/domain/aggregates/dispatch.rb)).
 - `OutboxEvent` implements only `pending` and `published` ([model](../../backend/app/models/outbox_event.rb)).
 - [Phase 1](../architecture/after_four_order_payment_implementation_phase1.md) creates durable pending Dispatch and Outbox facts but has no publisher/consumer, Ticket/Item execution or delivery-attempt writer.
 - Existing `Payments::Confirm` directly creates Dispatch/Outbox persistence as legacy Phase 1 behavior. The forward design does not represent it as the future ADR-0011 consumer implementation.
