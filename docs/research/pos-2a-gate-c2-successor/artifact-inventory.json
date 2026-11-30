@@ -104,7 +104,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-worksheet.md",
       "schema_version": "gate-c2-owner-decision-worksheet-v1",
-      "sha256": "8b5e85777ea854bd563c463b8aacc7cf6a6486fde1a6522644469b3178df784a",
+      "sha256": "b5b067f38f1b84f108fb630b5998b8a47f6a0f34abb973ea80c35f7cb3eba1a9",
       "status": "OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
       "classification": "current_review_material_not_authorization"
@@ -112,7 +112,7 @@
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_owner_decision_readiness_report.md",
       "schema_version": "gate-c2-owner-decision-readiness-report-v1",
-      "sha256": "82d25b58e9333ad92316bc919ea654c09d54f95e4245dd739278fb7f9927d148",
+      "sha256": "b4259a83b4003c79361f97667c53f6b5504506f6ba830a9848da6aca135b78d3",
       "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
       "classification": "current"

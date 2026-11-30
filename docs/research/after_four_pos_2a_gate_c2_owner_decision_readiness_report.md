@@ -142,7 +142,7 @@ ruby docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb do
 | Packwerk validate/check | Exit 0; validation successful; 438 files; no offenses or stale violations. |
 | Brakeman 8.1.1 | Exit 0; 0 errors, 0 warnings. |
 | Bundler Audit | Exit 0 using installed advisory DB; no vulnerabilities. No network update performed. |
-| RuboCop | Direct binstub used system Ruby and failed before lint; rerun as `rbenv exec bundle exec rubocop` exited 0, inspected 442 files, no offenses. Cache writes were unavailable and non-fatal. |
+| RuboCop | Direct `bin/rubocop` used system Ruby and exited 1 before lint; rerun as `rbenv exec bundle exec rubocop` exited 0, inspected 442 files, no offenses. Cache writes were unavailable and non-fatal. |
 | Ruby syntax | Exit 0 (`Syntax OK`) for the new module, CLI, tests and canonical validator. |
 | Compose rendering | Exit 0; PostgreSQL 18.7 and published port 55432 confirmed. No Docker mutation. |
 | Docker daemon probe | Exit 1; client 29.8.0, daemon unavailable. No Docker mutation. |

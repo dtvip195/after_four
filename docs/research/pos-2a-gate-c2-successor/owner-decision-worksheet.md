@@ -80,6 +80,11 @@ Even a valid `PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE` record produces only
 the exact six-field decision bytes below after independent recomputation. This repository does not
 currently contain issued Authorization B.
 
+A separately issued, exact Authorization B permits only one successor-image build for request
+`POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3`, after fresh preflight, using the exact bound source
+commit, source manifest and build context above. It explicitly does not permit Gate C2 execution,
+runtime proof collection, Authorization C, acceptance of any future candidate or finding, or final PASS.
+
 ```json
 {"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e","source_commit":"099bc60f1c0764681bcfb45a4ba7267ea890267b","source_manifest_sha256":"061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a","build_context_sha256":"0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74"}
 ```
