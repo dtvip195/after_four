@@ -14,7 +14,7 @@ unless ARGV.length == 17
 end
 
 begin
-  evidence = JSON.parse(Pathname(evidence_path).binread)
+  evidence = JSON.parse(Pathname(evidence_path).binread, allow_duplicate_key: false)
   AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
     evidence,
     expected_image_digest: expected_image_digest, expected_platform: expected_platform,

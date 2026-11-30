@@ -106,7 +106,7 @@ module AfterFour
         end
 
         def validate_report_semantics!(raw_report_bytes, syft_sbom_bytes, spdx_sbom_bytes, findings, evidence, configuration)
-          report = JSON.parse(raw_report_bytes)
+          report = JSON.parse(raw_report_bytes, allow_duplicate_key: false)
           raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless report.fetch("source").fetch("type") == "sbom-file"
           raise Failure, "IMAGE_SCAN_REPORT_SOURCE_MISMATCH" unless report.dig("source", "target") == configuration.fetch("syft_sbom_path")
           descriptor = report.fetch("descriptor")
@@ -120,15 +120,15 @@ module AfterFour
           end
           raise Failure, "IMAGE_SCAN_FINDINGS_MISMATCH" unless counts.all? { |key, count| findings.fetch(key) == count }
 
-          syft = JSON.parse(syft_sbom_bytes)
+          syft = JSON.parse(syft_sbom_bytes, allow_duplicate_key: false)
           raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft.fetch("artifacts").is_a?(Array) && syft.fetch("source").is_a?(Hash)
-          sbom = JSON.parse(spdx_sbom_bytes)
+          sbom = JSON.parse(spdx_sbom_bytes, allow_duplicate_key: false)
           valid_spdx = sbom.fetch("spdxVersion") == "SPDX-2.3" && sbom.fetch("packages").is_a?(Array)
           raise Failure, "IMAGE_SCAN_SBOM_INVALID" unless valid_spdx
         end
 
         def validate_configuration!(bytes, evidence)
-          value = JSON.parse(bytes)
+          value = JSON.parse(bytes, allow_duplicate_key: false)
           keys = %w[
             schema_version image_digest platform scanner sbom_generator vulnerability_database_identity
             syft_sbom_path raw_report_sha256 syft_sbom_sha256 spdx_sbom_sha256

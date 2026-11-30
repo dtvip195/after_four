@@ -290,5 +290,19 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "IMAGE_SCAN_REPORT_SOURCE_MISMATCH", error.code
+
+    duplicate_report = raw_report.sub('"matches":', '"matches":[],"matches":')
+    duplicate_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(duplicate_report))
+    duplicate_configuration = scan_configuration(duplicate_evidence)
+    duplicate_evidence = duplicate_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(duplicate_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        duplicate_evidence,
+        **validation.merge(raw_report_bytes: duplicate_report, scan_configuration_bytes: duplicate_configuration)
+      )
+    end
+    assert_equal "IMAGE_SCAN_EVIDENCE_INVALID", error.code
   end
 end
