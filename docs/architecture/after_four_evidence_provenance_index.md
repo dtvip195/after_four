@@ -32,6 +32,8 @@ The complete authorization chain, exact hashes, transcript source, successful bu
 
 The 2026-11-30 closure verification did not modify historical evidence. It confirmed the build-evidence manifest, final candidate SHA-256 `7ac2065458148f58b0ea99810ac67b01cdbd64777b0a1c0529613674e0d1384a`, execution-manifest SHA-256 `440d1680c3f2f9b05897dcaa2e8f1c339d9650b5d487778e7ecf47b187ab249e`, runner image digest `51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f` and PostgreSQL image digest `9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b`. The supplied closure mandate was not the strict candidate-bound JSON required by the preserved protocol, so no runner container, Gate database, proof network, Gate evidence transfer or Gate cleanup action was executed and no PASS is claimed.
 
+The later [Gate C2 successor-runner remediation assessment](../research/after_four_pos_2a_gate_c2_successor_runner_remediation.md) records the current-baseline reconciliation, the three confirmed runner incompatibilities, the additional candidate/host-orchestration/transfer/cleanup blockers, and the exact successor authorization dependency. It does not supersede or mutate historical evidence and does not authorize execution.
+
 ### Commercial source hierarchy
 
 Use the [Commercial Program Primary Source Inventory](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) for the commercial workstream's internal source classifications. Use the [canonical data and artifact register](after_four_canonical_data_and_artifact_register.md) for the original Keynote/PDF identities and current repository data artifacts.
