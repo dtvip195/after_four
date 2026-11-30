@@ -40,3 +40,7 @@ after-four-gate-c2-runner self-check
 The Dockerfile is a build specification only. Do not invoke it until the exact successor build request has Authorization B. Do not invoke `run-proof` until the resulting immutable candidate and execution manifest have the exact Authorization C decision.
 
 `prepare-build-context` materializes only tracked `.dockerignore`, `backend/` and `tools/gate_c2/` files from an exact commit. It rejects symlinks and path traversal, emits a per-file SHA-256/mode manifest and a canonical build-context identity, and never builds an image. Preparing this context does not consume or imply Authorization B.
+
+The successor host provisions the pinned PostgreSQL 18 data volume at the exact `PGDATA` path for UID/GID `999:999` before startup and verifies mode `0700`. It provisions a non-listable work-volume root plus a private runner home, then stages the bounded inventory as `10001:10001` mode `0600`. The helpers accept no arbitrary command and add only `CHOWN`; PostgreSQL and the runner still execute with all capabilities dropped.
+
+`BuildContextBinding` constructs an absolute Dockerfile path from `BUILD_CONTEXT_IDENTITY.json`, verifies its SHA-256, and rejects absolute substitutes, traversal and symlink escape. An authorized request must use that exact absolute Dockerfile and context pair; the current preparation is not build authorization.

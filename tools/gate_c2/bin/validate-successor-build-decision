@@ -4,9 +4,9 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "after_four/gate_c2"
 
-request_path, request_sha256, decision_path, decision_sha256 = ARGV
-unless [request_path, request_sha256, decision_path, decision_sha256].all?
-  warn "usage: validate-successor-build-decision BUILD_REQUEST EXPECTED_REQUEST_SHA256 OWNER_DECISION EXPECTED_DECISION_SHA256"
+request_path, request_sha256, context_root, decision_path, decision_sha256 = ARGV
+unless [request_path, request_sha256, context_root, decision_path, decision_sha256].all?
+  warn "usage: validate-successor-build-decision BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT OWNER_DECISION EXPECTED_DECISION_SHA256"
   exit 64
 end
 
@@ -16,6 +16,7 @@ begin
     raise AfterFour::GateC2::Failure.new("BUILD_REQUEST_HASH_MISMATCH", "Gate C2 build request rejected", 10)
   end
   request = JSON.parse(request_bytes)
+  AfterFour::GateC2::BuildContextBinding.new(context_root: context_root).validate_request!(request)
   decision_bytes = Pathname(decision_path).binread
   validator = AfterFour::GateC2::BuildDecisionValidator.new(
     request_id: request.fetch("request_id"),

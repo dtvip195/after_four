@@ -19,13 +19,15 @@ module AfterFour
           "--pids-limit", "256",
           "--cpus", limits.fetch("cpus").to_s,
           "--memory", limits.fetch("memory_bytes").to_s,
+          "--user", VolumeProvisioner::POSTGRES_UID_GID,
           "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
           "--tmpfs", "/var/run/postgresql:rw,noexec,nosuid,size=16m",
-          "--mount", volume(resources.fetch("postgres_data_volume"), "/var/lib/postgresql"),
+          "--mount", volume(resources.fetch("postgres_data_volume"), VolumeProvisioner::POSTGRES_DATA_DIRECTORY),
           "--mount", volume(resources.fetch("bootstrap_secret_volume"), "/run/secrets/after-four-gate-c2", readonly: true),
           "--mount", volume(resources.fetch("work_volume"), "/after-four/work"),
           "--env", "POSTGRES_USER=#{roles.fetch('bootstrap')}",
           "--env", "POSTGRES_DB=postgres",
+          "--env", "PGDATA=#{VolumeProvisioner::POSTGRES_DATA_DIRECTORY}",
           "--env", "POSTGRES_PASSWORD_FILE=/run/secrets/after-four-gate-c2/bootstrap-password",
           package.postgres_image_digest
         ]

@@ -60,6 +60,9 @@ module AfterFour
         %w[postgres_data_volume bootstrap_secret_volume runner_secret_volume contract_volume work_volume evidence_volume].each do |key|
           create_volume(resources.fetch(key))
         end
+        provisioner = VolumeProvisioner.new(docker: @docker, image: package.postgres_image_digest)
+        provisioner.provision_postgres!(resources.fetch("postgres_data_volume"))
+        provisioner.provision_work!(resources.fetch("work_volume"))
         stage_inputs!
         create_container(resources.fetch("postgres_container"), @command_contract.postgres_create(package))
         inspect_prepared_network!(package, expected_containers: [resources.fetch("postgres_container")])
@@ -74,7 +77,7 @@ module AfterFour
         @docker.run(["container", "start", postgres])
         wait_for_postgres!(postgres, package.manifest.fetch("roles").fetch("bootstrap"))
         create_roles_and_databases!(package, postgres)
-        write_database_inventory!(package, postgres)
+        write_database_inventory!(package)
         version = postgres_query(postgres, "SHOW server_version;").strip
         reject!("POSTGRES_RUNTIME_VERSION_INVALID") unless version == package.manifest.fetch("postgres_version")
         role_rows = postgres_query(
@@ -276,10 +279,10 @@ module AfterFour
 
       def stage_file(volume, name, bytes, mode, owner)
         reject!("HOST_STAGE_FILE_INVALID") unless (CONTRACT_FILES + SECRET_FILES).include?(name)
-        script = "set -eu; umask 077; cat > /payload/$1; chown $2 /payload/$1; chmod $3 /payload/$1"
+        script = "set -eu; umask 077; cat > /payload/$1; chmod $3 /payload/$1; chown $2 /payload/$1"
         @docker.run([
-          "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
-          "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--security-opt", "no-new-privileges",
+          "run", "--rm", "--interactive", "--network", "none", "--read-only", "--cap-drop", "ALL",
+          "--cap-add", "CHOWN", "--security-opt", "no-new-privileges",
           "--pids-limit", "64", "--cpus", "1", "--memory", "134217728",
           "--mount", "type=volume,source=#{volume},target=/payload", "--entrypoint", "/bin/sh",
           @package.postgres_image_digest, "-ceu", script, "stage", name, owner, mode
@@ -318,7 +321,7 @@ module AfterFour
         databases.values_at("migration", "spec_control", "structure") + databases.fetch("pool")
       end
 
-      def write_database_inventory!(package, container)
+      def write_database_inventory!(package)
         @inventory_expires_at = (@clock.now.utc + package.manifest.dig("limits", "execution_timeout_seconds")).iso8601
         inventory = DatabaseInventory.new(
           candidate_sha256: package.candidate_sha256,
@@ -328,10 +331,9 @@ module AfterFour
           expires_at: @inventory_expires_at,
           clock: @clock
         )
-        @docker.run([
-          "container", "exec", "--interactive", container, "/bin/sh", "-ceu",
-          "umask 077; cat > /after-four/work/database-pool.json; chmod 0600 /after-four/work/database-pool.json"
-        ], input: JSON.generate(inventory.evidence) + "\n")
+        VolumeProvisioner.new(docker: @docker, image: package.postgres_image_digest).stage_inventory!(
+          package.manifest.dig("resources", "work_volume"), JSON.generate(inventory.evidence) + "\n"
+        )
       end
 
       def postgres_query(container, sql)

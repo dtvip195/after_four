@@ -54,5 +54,7 @@ class DockerCommandContractTest < Minitest::Test
     refute_includes joined, "POSTGRES_PASSWORD="
     refute_includes joined, "CREATEDB"
     refute_includes joined, "--publish"
+    assert_includes joined, "--user 999:999"
+    assert_includes joined, "PGDATA=/var/lib/postgresql/18/docker"
   end
 end
