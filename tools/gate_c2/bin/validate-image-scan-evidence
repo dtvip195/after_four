@@ -7,14 +7,14 @@ require "after_four/gate_c2/host_controls"
 evidence_path, expected_image_digest, expected_platform, expected_threshold,
   maximum_database_age_seconds, verification_time, scanner_name, scanner_version, scanner_sha256,
   sbom_name, sbom_version, sbom_sha256, database_identity, configuration_path,
-  raw_report_path, sbom_path = ARGV
-unless ARGV.length == 16
-  warn "usage: validate-image-scan-evidence EVIDENCE IMAGE PLATFORM THRESHOLD MAX_DB_AGE VERIFY_TIME SCANNER_NAME SCANNER_VERSION SCANNER_SHA SBOM_NAME SBOM_VERSION SBOM_SHA DB_ID CONFIG RAW_REPORT SBOM"
+  raw_report_path, syft_sbom_path, spdx_sbom_path = ARGV
+unless ARGV.length == 17
+  warn "usage: validate-image-scan-evidence EVIDENCE IMAGE PLATFORM THRESHOLD MAX_DB_AGE VERIFY_TIME SCANNER_NAME SCANNER_VERSION SCANNER_SHA SBOM_NAME SBOM_VERSION SBOM_SHA DB_ID CONFIG RAW_REPORT SYFT_SBOM SPDX_SBOM"
   exit 64
 end
 
 begin
-  evidence = JSON.parse(Pathname(evidence_path).binread)
+  evidence = JSON.parse(Pathname(evidence_path).binread, allow_duplicate_key: false)
   AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
     evidence,
     expected_image_digest: expected_image_digest, expected_platform: expected_platform,
@@ -26,7 +26,8 @@ begin
     expected_database_identity: database_identity,
     scan_configuration_bytes: Pathname(configuration_path).binread,
     raw_report_bytes: Pathname(raw_report_path).binread,
-    sbom_bytes: Pathname(sbom_path).binread
+    syft_sbom_bytes: Pathname(syft_sbom_path).binread,
+    spdx_sbom_bytes: Pathname(spdx_sbom_path).binread
   )
   puts JSON.generate("status" => "PASS", "image_digest" => evidence.fetch("image_digest"))
 rescue AfterFour::GateC2::HostControls::Failure => error

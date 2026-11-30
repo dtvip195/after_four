@@ -9,11 +9,11 @@ module AfterFour
           build_context_sha256 condition_contract_sha256 command_contract_sha256 v8_candidate_sha256
           package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
           base_runner_image_digest postgres_image_digest postgres_version platform target_image_tag
-          evidence_root context_materialization_command authorization_validation_command_template
-          build_command required_pre_build_controls required_post_build_controls operation_limit
-          required_outputs approved_exceptions explicitly_not_authorized
+          evidence_root_token context_materialization_command_template authorization_validation_command_template
+          build_command_template required_pre_build_controls required_post_build_controls operation_limit
+          required_outputs recorded_exceptions_pending_decision explicitly_not_authorized
         ].freeze
-        APPROVED_EXCEPTIONS = [
+        RECORDED_EXCEPTIONS = [
           "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
           "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
           "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
@@ -82,7 +82,7 @@ module AfterFour
             "build_request_sha256" => actual_sha256,
             "proposed_decision_bytes" => decision_bytes,
             "proposed_decision_sha256" => Digest::SHA256.hexdigest(decision_bytes),
-            "approved_exceptions" => request.fetch("approved_exceptions"),
+            "recorded_exceptions_pending_decision" => request.fetch("recorded_exceptions_pending_decision"),
             "scope_boundary" => "Authorization B does not authorize Gate C2 execution"
           }
         rescue JSON::ParserError, KeyError
@@ -102,33 +102,34 @@ module AfterFour
           valid &&= hash_keys.all? do |key|
             request.fetch(key, nil).is_a?(String) && request.fetch(key).match?(/\A[0-9a-f]{64}\z/)
           end
-          exceptions = request.fetch("approved_exceptions", nil)
-          valid &&= exceptions == APPROVED_EXCEPTIONS
+          exceptions = request.fetch("recorded_exceptions_pending_decision", nil)
+          valid &&= exceptions == RECORDED_EXCEPTIONS
           valid &&= IMMUTABLE_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
           valid &&= IMMUTABLE_ARRAYS.all? { |key, expected| request.fetch(key, nil) == expected }
-          evidence_root = request.fetch("evidence_root", nil)
+          evidence_root = request.fetch("evidence_root_token", nil)
           source_commit = request.fetch("source_commit", "")
-          valid &&= evidence_root == "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_#{source_commit[0, 7]}_authorized_1"
+          valid &&= evidence_root == "<ABSOLUTE_EVIDENCE_ROOT>"
           context_root = "#{evidence_root}/build-context"
-          valid &&= request.fetch("context_materialization_command", nil) == [
-            "tools/gate_c2/bin/prepare-build-context", "/Users/tad/project/after_four", source_commit, context_root
+          valid &&= request.fetch("context_materialization_command_template", nil) == [
+            "tools/gate_c2/bin/prepare-build-context", "<REPOSITORY_ROOT>", source_commit, context_root
           ]
           valid &&= request.fetch("authorization_validation_command_template", nil) == [
             "tools/gate_c2/bin/validate-successor-build-decision",
             "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
-            "<EXACT_BUILD_REQUEST_SHA256>", context_root, "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+            "<EXACT_BUILD_REQUEST_SHA256>", "<BUILD_CONTEXT>",
+            "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
           ]
           build_number = request.fetch("request_id", "")[/BUILD-(\d+)\z/, 1]
           tag = "after-four-b2-topology-c-successor:gate-c2-successor-build-#{build_number}"
           valid &&= build_number && request.fetch("target_image_tag", nil) == tag
-          valid &&= request.fetch("build_command", nil) == [
+          valid &&= request.fetch("build_command_template", nil) == [
             "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
-            "#{context_root}/tools/gate_c2/runner/Dockerfile", "--tag", tag,
-            "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", context_root
+            "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
+            "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", "<BUILD_CONTEXT>"
           ]
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
           array_keys = %w[
-            context_materialization_command authorization_validation_command_template build_command
+            context_materialization_command_template authorization_validation_command_template build_command_template
             required_pre_build_controls required_post_build_controls required_outputs explicitly_not_authorized
           ]
           valid &&= array_keys.all? do |key|

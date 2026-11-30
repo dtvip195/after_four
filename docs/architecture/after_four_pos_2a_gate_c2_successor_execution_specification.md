@@ -4,9 +4,9 @@
 
 **Date:** 2026-11-30
 
-**Development baseline:** `c3e8be301df4aedca67c8c6d82ac5751a77a019d`
+**Development baseline:** `1d65c43fb58296fddd13785f228b9409b31c7a83`
 
-**Prepared source commit:** `f6c0b370439a4fca9f219646263d9f5c44229f1e`
+**Prepared source commit:** `6a79245b6cb24a65b7830018ee39e392a19b647f`
 
 **Current state:** `PREPARED — BUILD NOT AUTHORIZED — NOT BUILT — GATE C2 NOT AUTHORIZED — NOT EXECUTED — NO PASS`
 
@@ -42,14 +42,14 @@ No arrow may be skipped. In particular, source readiness is not build authority,
 | Artifact | Exact identity | Classification and validation |
 |---|---|---|
 | Current preparation mandate | attachment SHA-256 `a710c2400991394fecd793d4beaca147ea26d8c7c3b3c0f6bb517849903129c2` | Authorization A only; explicitly not a formal build or execution decision. |
-| Development baseline | Git `c3e8be301df4aedca67c8c6d82ac5751a77a019d` | Canonical integrated starting point; local and `origin/development` matched before branch creation. |
-| Successor source | Git `f6c0b370439a4fca9f219646263d9f5c44229f1e` | Remediated source plus future-build exception controls; build context materialized twice with equal canonical identities. |
-| Source manifest | SHA-256 `fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4`, 575 tracked files | Successor; produced by `prepare-build-context` from the exact source commit. |
-| Build-context identity | SHA-256 `b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3` | Successor; deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
+| Development baseline | Git `1d65c43fb58296fddd13785f228b9409b31c7a83` | Canonical integrated starting point; local and `origin/development` matched before branch creation. |
+| Successor source | Git `6a79245b6cb24a65b7830018ee39e392a19b647f` | Remediated source plus future-build exception controls; build context materialized twice with equal canonical identities. |
+| Source manifest | SHA-256 `8c41227ce96277026088c56cd21c22f8c598ee651cac89bc655a44b4f3cfc11e`, 577 tracked files | Successor; produced by `prepare-build-context` from the exact source commit. |
+| Build-context identity | SHA-256 `dcca038aa04b73f86559ff72fc8819d35e849cb3b69407ca23f26b613a20c82a` | Successor; deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
 | Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842` | Successor; JSON parses and exact runner tests pass. |
 | Condition contract | [`condition-contract.json`](../research/pos-2a-gate-c2-successor/condition-contract.json), SHA-256 `b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2` | Successor; complete C01–C15 machine traceability. |
-| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453` | Exact proposed one-build package with absolute in-context Dockerfile and mandatory future host-control bindings; Authorization B missing. |
-| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `80b48f9da205fa8888a7d1ac8ae86a436d076daebbb9837d16059514ac913f10` | Successor preparation index; null successor outputs are intentional because build is prohibited. |
+| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `22302fabfbb530118a9214e6313afc37cfddc6878b1ec657060d1b5b85285c8b` | Exact proposed one-build package with portable path tokens and mandatory future host-control bindings; Authorization B missing. |
+| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `48d4a89cb3e682d154ec5a3f63987d65e3d6fd3f17fdfc1cb5064a1fcf0e14ac` | Successor preparation index; null successor outputs are intentional because build is prohibited. |
 | Historical V8 proposal | SHA-256 `a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d` | Historical, noncanonical, no execution authority. |
 | Package B ballots | pre-attestation `b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd`; post-attestation `d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41` | Historical approved lineage; successor candidate must preserve both and select the post-attestation ballot as the runner lineage. |
 | Historical immutable runner | `after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f` | Historical base only; not executable for this successor. Upstream signed provenance remains unverified. |
@@ -93,7 +93,7 @@ The full contract—preconditions, stage, input identities, evidence schema, pro
 
 | Requirement | Evidence now | Evidence still missing | Authoritative source | Repository-remediable? | New approval? |
 |---|---|---|---|---|---|
-| Current repository/source binding | Baseline, source commit and deterministic 553-file manifests | Merge identity if Owner merges the PR; build must remain bound to source commit unless re-prepared | Git + coordinator | Complete for prepared source | PR merge is Owner workflow; changed source requires new B package |
+| Current repository/source binding | Baseline, source commit and deterministic 577-file manifests | Merge identity if Owner merges the PR; build must remain bound to source commit unless re-prepared | Git + coordinator | Complete for prepared source | PR merge is Owner workflow; changed source requires new B package |
 | V8 and Package B provenance | Exact V8 and both ballot hashes | Final candidate binding to these exact values | Coordinator-generated post-build package | Generator ready | Authorization B, then C |
 | Runner command/environment remediation | Source and passing exact allowlist tests | Immutable image identity and in-image self-test | Authorized builder | Complete in source | B |
 | Finite database inventory | Expiry, lease, release, exhaustion, duplicate and cross-candidate tests | Runtime catalog/inventory evidence | Host coordinator | Complete in source | C |
@@ -123,7 +123,7 @@ The following approved limitations remain visible and are never reported as pass
 The Owner/coordinator must author the following canonical compact JSON, exactly one line plus LF, with no additional fields. The current mandate is not this artifact.
 
 ```json
-{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453","source_commit":"f6c0b370439a4fca9f219646263d9f5c44229f1e","source_manifest_sha256":"fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4","build_context_sha256":"b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3"}
+{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"22302fabfbb530118a9214e6313afc37cfddc6878b1ec657060d1b5b85285c8b","source_commit":"6a79245b6cb24a65b7830018ee39e392a19b647f","source_manifest_sha256":"8c41227ce96277026088c56cd21c22f8c598ee651cac89bc655a44b4f3cfc11e","build_context_sha256":"dcca038aa04b73f86559ff72fc8819d35e849cb3b69407ca23f26b613a20c82a"}
 ```
 
 Its separately supplied SHA-256 and the exact materialized context path must validate through `validate-successor-build-decision`. That validator re-hashes the complete source manifest, file modes, file set, context identity and absolute in-context Dockerfile/build command before accepting the Owner decision. Authorization is limited to the exact one-build request; a failed preflight or changed source/context requires a fresh decision. It authorizes none of the operations excluded in the request.
