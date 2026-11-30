@@ -1,5 +1,5 @@
 {
-  "schema_version": "after-four-gate-c2-image-scan-evidence-v2",
+  "schema_version": "after-four-gate-c2-image-scan-evidence-v3",
   "status": "PENDING_SUCCESSOR_IMAGE",
   "platform": "linux/arm64",
   "severity_threshold": "HIGH",

@@ -82,6 +82,40 @@ Observed official release candidates on the research date are Syft `1.57.2`, Gry
 
 Syft's conformance statement does not make the repository's lightweight marker/shape checks a full SPDX validator. Full format validation requires the official SPDX 2.3 JSON Schema, whose top-level and nested required fields and `additionalProperties` constraints extend well beyond a few marker checks ([official SPDX 2.3 JSON Schema](https://github.com/spdx/spdx-spec/blob/v2.3/schemas/spdx-schema.json)). Schema validity also does not prove that the document describes the intended candidate: candidate/platform provenance and the relationship between the two Syft outputs still require independent binding and post-build review.
 
+### Post-merge derivability audit for `ImageScanContract`
+
+The following conclusions are based only on the tagged Grype `v0.121.3` and Syft `v1.57.2` data models. They define what the repository validator can derive from real outputs without inventing classifications.
+
+| Requested evidence value | Exact source path and enum | Deterministic conclusion |
+|---|---|---|
+| Severity counts | For each reported finding, `matches[].vulnerability.severity`; the Grype severity vocabulary is `unknown`, `negligible`, `low`, `medium`, `high`, `critical` ([JSON vulnerability metadata](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/vulnerability_metadata.go), [severity enum](https://github.com/anchore/grype/blob/v0.121.3/grype/vulnerability/severity.go)). | `high` and `critical` can be counted deterministically at **match level** after case normalization. This is not a unique-CVE count: a match is one vulnerability/package pairing, keyed internally by vulnerability ID, namespace and package ID ([match model](https://github.com/anchore/grype/blob/v0.121.3/grype/match/match.go)). Missing or out-of-vocabulary severity must fail closed rather than disappear from totals. |
+| Fixed/unfixed disposition | `matches[].vulnerability.fix.state`; exact values are `unknown`, `fixed`, `not-fixed`, `wont-fix` ([JSON fix model](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/vulnerability.go), [fix-state enum](https://github.com/anchore/grype/blob/v0.121.3/grype/vulnerability/fix.go)). | Exact per-state counts are deterministic. A single `unfixed` aggregate is **not** tool-defined: policy must explicitly say whether it means only `not-fixed`, or also `wont-fix` and `unknown`. Do not infer state from `fix.versions`; reject an empty or unknown state. |
+| Disputed disposition | No `disputed` field is serialized in the Grype JSON `Vulnerability`/`VulnerabilityMetadata` models. The internal vulnerability `Status` field is not copied into the JSON presenter ([internal vulnerability model](https://github.com/anchore/grype/blob/v0.121.3/grype/vulnerability/vulnerability.go), [JSON vulnerability model](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/vulnerability.go)). | Cannot be derived reliably from this report. A repository `findings.disputed` value, including zero, is unsupported unless a separately specified, candidate-bound source and normalization rule is added. |
+| Package ecosystem | Grype exposes `matches[].artifact.type` and `.language`; Syft JSON exposes `artifacts[].type` and `.language`. Syft defines `type` as package ecosystem and publishes exact package-type and language enums ([Grype package model](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/package.go), [Syft JSON package model](https://github.com/anchore/syft/blob/v1.57.2/syft/format/syftjson/model/package.go), [package-type enum](https://github.com/anchore/syft/blob/v1.57.2/syft/pkg/type.go), [language enum](https://github.com/anchore/syft/blob/v1.57.2/syft/pkg/language.go)). | Counts by exact `artifact.type` or exact `artifact.language` are deterministic. They are the safe evidence units. |
+| `application` versus `os` | Neither model emits an `application`/`os` category. Syft describes `type` as ecosystem, not this binary grouping ([Syft package model](https://github.com/anchore/syft/blob/v1.57.2/syft/pkg/package.go)). | Derivable only after the repository approves a complete, versioned mapping from every allowed Syft package type to a category, with unknown/new types failing closed. Path, PURL or nonempty language heuristics are insufficient. |
+| `runtime` | No package-level runtime-component boolean/category exists. `language` identifies a package's programming language; it does not establish that the package is the interpreter/runtime itself. | Cannot be derived reliably without an approved inventory/mapping of runtime package identities and versions. |
+| `base_image` | Syft image source metadata describes only the scanned image (`manifestDigest`, layers, repo digests, architecture and OS). Package locations can identify a layer filesystem digest, but no tagged model field marks the base-image boundary or assigns a package to a base image ([image metadata](https://github.com/anchore/syft/blob/v1.57.2/syft/source/image_metadata.go), [location model](https://github.com/anchore/syft/blob/v1.57.2/syft/file/location.go)). | Cannot be derived from the final-image Syft/Grype JSON alone. It requires separately bound base-image identity/lineage and an approved layer-attribution algorithm; otherwise even zero is unsupported. |
+
+Consequently, the former V2 `findings` keys `critical` and `high` were derivable, but its caller-supplied `unfixed`, `disputed`, `application`, `os`, `runtime` and `base_image` counts were not all deterministically defined by the pinned tool outputs. V3 instead derives exact Grype match counts by `vulnerability.severity`, `vulnerability.fix.state`, `artifact.type` and `artifact.language`, and rejects unsupported values or mismatches. Syft `artifacts[]` supplies the package-ID cross-check; those inventory records are not counted as vulnerability findings. Higher-level aggregation remains blocked until its mapping or external evidence source is approved.
+
+#### Descriptor database identity and freshness
+
+Grype constructs `descriptor.db.status` from `ProviderStatus` and `descriptor.db.providers` from database provenance. The exact status fields are `schemaVersion`, optional `from`, `built`, `path`, required `valid`, and optional `error`; each provider entry contains optional `captured` and `input` values ([Grype report construction](https://github.com/anchore/grype/blob/v0.121.3/cmd/grype/cli/commands/root.go), [provider status/provenance model](https://github.com/anchore/grype/blob/v0.121.3/grype/vulnerability/provider.go)). Therefore:
+
+- database freshness can be derived from `descriptor.db.status.built` relative to the bound scan/verification time, provided `valid=true` and age validation remains enabled;
+- `providers.*.captured` is provider input capture time, not a substitute for the database `built` timestamp;
+- `providers.*.input` is an upstream input digest, not necessarily the SHA-256 identity of the installed database/archive;
+- `path`, `from`, `schemaVersion` and timestamps are metadata, not a cryptographic database identity; and
+- the repository must bind its separately calculated database SHA-256 to the same scan environment and compare descriptor status/provider values with the separately captured `grype db status -o json` result.
+
+The effective configuration is material because Grype exposes `db.validate-age`, `db.max-allowed-built-age` and `db.validate-by-hash-on-start`; defaults enable age/hash validation and use five days, but configuration can change them ([Grype database options](https://github.com/anchore/grype/blob/v0.121.3/cmd/grype/cli/options/database.go)). A caller-provided `vulnerability_database.updated_at` that is not proven equal to `descriptor.db.status.built` is not a deterministic freshness input.
+
+#### Suppression and `ignoredMatches`
+
+Grype first separates remaining and ignored matches. JSON `matches` contains only remaining findings; `ignoredMatches[]` embeds the same match fields plus `appliedIgnoreRules[]`, whose possible recorded criteria include vulnerability, namespace, `fix-state`, package selectors, VEX status/justification, match type and reason ([ignore processing](https://github.com/anchore/grype/blob/v0.121.3/grype/match/ignore.go), [ignored-match JSON model](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/ignore.go), [document construction](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/models/document.go)). The JSON presenter serializes the document directly; `--show-suppressed` affects table output only, not whether JSON carries `ignoredMatches` ([presenter selection](https://github.com/anchore/grype/blob/v0.121.3/internal/format/presenter.go), [JSON presenter](https://github.com/anchore/grype/blob/v0.121.3/grype/presenter/json/presenter.go), [CLI options](https://github.com/anchore/grype/blob/v0.121.3/cmd/grype/cli/options/grype.go)).
+
+An absent/empty `ignoredMatches` array alone still does not prove that no suppression occurred: internal matcher suppressions are omitted unless `include-matcher-suppressions=true`, and configured ignore/VEX rules that matched nothing remain invisible in that array. For the repository's no-suppression policy, the scan must set `descriptor.configuration.include-matcher-suppressions=true`, require `ignoredMatches` absent or empty, and independently reject active suppression controls in the effective configuration. The exact serialized Grype option paths include `descriptor.configuration.ignore`, `.only-fixed`, `.only-notfixed`, `.ignore-wontfix` (the JSON tag used by the `--ignore-states` option), `.vex-documents` and `.vex-add` ([tagged option model](https://github.com/anchore/grype/blob/v0.121.3/cmd/grype/cli/options/grype.go)). Severity/fix/ecosystem derivation must state whether it operates on `matches` only or on both collections; with suppressions unsupported, any nonempty `ignoredMatches` must block acceptance rather than be excluded from totals.
+
 ### Required post-build sequence
 
 The placeholders below are deliberately unresolved until the authorized build produces the exact immutable image:
@@ -98,17 +132,17 @@ syft "$IMAGE_REF" --platform "$PLATFORM" \
 grype "sbom:$SYFT_SBOM" -o json > "$REPORT"
 syft version
 grype version -o json
-grype db status -o json
-sha256sum "$SYFT_SBOM" "$SPDX_SBOM" "$REPORT"
+grype db status -o json > grype-db-status.json
+sha256sum grype-db-status.json scan-configuration.json "$SYFT_SBOM" "$SPDX_SBOM" "$REPORT"
 
 tools/gate_c2/bin/validate-image-scan-evidence \
   image-scan-evidence.json "$IMAGE_REF" "$PLATFORM" HIGH 432000 \
   '<VERIFICATION_TIME_ISO8601>' grype 0.121.3 '<GRYPE_BINARY_SHA256>' \
   syft 1.57.2 '<SYFT_BINARY_SHA256>' '<GRYPE_DATABASE_SHA256_IDENTITY>' \
-  scan-configuration.json "$REPORT" "$SYFT_SBOM" "$SPDX_SBOM"
+  grype-db-status.json scan-configuration.json "$REPORT" "$SYFT_SBOM" "$SPDX_SBOM"
 ```
 
-The scan-generation commands above match the version-pinned documented input formats. The v2 validator interface binds the exact Syft JSON used by Grype, the companion SPDX artifact, the Grype report and the configured `sbom-file` source path. The invocation remains a recommended pending policy, not an issued Owner decision. It rejects nonempty suppressions until a separately authorized suppression-artifact verifier exists. Store the effective configuration rather than relying on user defaults. The evidence manifest must bind:
+The scan-generation commands above match the version-pinned documented input formats. The V3 validator interface binds the exact Syft JSON used by Grype, the companion SPDX artifact, the Grype report, the canonical DB-status bytes and the configured `sbom-file` source path. The invocation remains a recommended pending policy, not an issued Owner decision. It rejects nonempty suppressions and active suppression controls until a separately authorized suppression-artifact verifier exists. Store the effective configuration rather than relying on user defaults. The evidence manifest must bind:
 
 - successor RepoDigest and platform-manifest digest;
 - platform/architecture;
@@ -116,11 +150,11 @@ The scan-generation commands above match the version-pinned documented input for
 - vulnerability database schema, build timestamp, provider list and archive checksum/identity;
 - complete scan configuration and environment-variable allowlist;
 - raw Syft JSON, SPDX JSON and Grype report SHA-256 values, including the exact Syft JSON path/hash used as the Grype input;
-- counts by severity, fix state and ecosystem;
+- exact match-level counts by severity, fix state, artifact type and artifact language;
 - scan start/end timestamps and completion status;
 - every suppression, VEX statement or exception as a separate reviewed artifact with owner, rationale and expiry/review date.
 
-The prepared validator is intentionally not represented as a complete Grype/SPDX semantic verifier before real successor output exists. It checks approved external tool/database identities, canonical configuration binding, report/SBOM bytes, chronology, SPDX marker/shape and raw High/Critical counts. The post-build reviewer must additionally validate the SPDX JSON against the complete official schema; verify that `descriptor.name/version/configuration/db/timestamp` match the pinned invocation and captured DB status; verify `source.type=sbom-file` and the exact Syft-input path/hash; establish that the Syft and SPDX documents came from the same completed candidate-bound invocation; and independently derive fix-state and ecosystem/category counts from the raw artifacts. Any missing field needed by policy, mismatch, unsupported schema or unbound artifact blocks Authorization C.
+The prepared validator is intentionally not represented as a complete Grype/SPDX semantic verifier before real successor output exists. It checks approved external tool/database identities, canonical configuration binding, report/SBOM bytes, chronology, DB status/provider metadata, no-suppression controls, Syft package-ID linkage, SPDX marker/shape, and exact match-level severity/fix-state/artifact counts. The post-build reviewer must additionally validate the SPDX JSON against the complete official schema; verify the full effective scanner configuration and environment allowlist; establish that the Syft and SPDX documents came from the same completed candidate-bound invocation; and assess any higher-level category or exception policy the Owner approves. Any missing field needed by policy, mismatch, unsupported schema or unbound artifact blocks Authorization C.
 
 ### What can and cannot be validated before the successor exists
 
@@ -130,7 +164,7 @@ The following cannot be validated before an authorized successor image and real 
 
 ### Classification and policy
 
-Report application dependencies, OS packages, language/runtime components and base-image findings separately. Configuration/secret scanning is a separate control and must not be represented as CVE coverage. “Unfixed,” “disputed,” “not applicable,” and “unreachable” are dispositions, not deletion criteria.
+Do not claim application/OS/runtime/base-image groupings until a complete versioned mapping or additional candidate-bound source is approved. Configuration/secret scanning is a separate control and must not be represented as CVE coverage. “Unfixed,” “disputed,” “not applicable,” and “unreachable” are policy concepts, not deletion criteria; they must not be synthesized from fields that the pinned JSON models do not emit.
 
 Recommended default threshold: fail build-evidence acceptance on any `Critical` or `High` finding unless the Owner/coordinator accepts an exact finding-bound exception after security review. Database age greater than five days, incomplete SBOM generation, scanner error, unknown target digest/platform, report/SBOM digest mismatch or unrecorded suppression must fail closed. `Medium` and lower findings remain visible and require normal triage; an unfixed finding does not automatically become acceptable.
 

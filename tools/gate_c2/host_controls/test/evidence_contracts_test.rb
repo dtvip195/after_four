@@ -58,17 +58,55 @@ class EvidenceContractsTest < Minitest::Test
 
   def scan_configuration(evidence)
     canonical_json(
-      "schema_version" => "after-four-gate-c2-scan-configuration-v2",
+      "schema_version" => "after-four-gate-c2-scan-configuration-v3",
       "image_digest" => evidence.fetch("image_digest"),
       "platform" => evidence.fetch("platform"),
       "scanner" => evidence.fetch("scanner"),
       "sbom_generator" => evidence.fetch("sbom_generator"),
       "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
+      "database_status_sha256" => evidence.dig("vulnerability_database", "status_sha256"),
       "syft_sbom_path" => "evidence/successor.syft.json",
       "raw_report_sha256" => evidence.fetch("raw_report_sha256"),
       "syft_sbom_sha256" => evidence.fetch("syft_sbom_sha256"),
       "spdx_sbom_sha256" => evidence.fetch("spdx_sbom_sha256")
     )
+  end
+
+  def database_status
+    {
+      "schemaVersion" => "v6.1.3",
+      "from" => "https://toolbox-data.anchore.io/grype/databases/listing.json",
+      "built" => "2026-11-30T00:00:00Z",
+      "path" => "/var/lib/grype/db/6",
+      "valid" => true
+    }
+  end
+
+  def scan_report(matches:, target: "evidence/successor.syft.json")
+    JSON.generate(
+      "matches" => matches,
+      "ignoredMatches" => [],
+      "source" => { "type" => "sbom-file", "target" => target },
+      "descriptor" => {
+        "name" => "grype",
+        "version" => "0.121.3",
+        "configuration" => {
+          "include-matcher-suppressions" => true,
+          "ignore" => [],
+          "only-fixed" => false,
+          "only-notfixed" => false,
+          "ignore-wontfix" => false,
+          "vex-documents" => [],
+          "vex-add" => []
+        },
+        "db" => {
+          "status" => database_status,
+          "providers" => {
+            "nvd" => { "captured" => "2026-11-30T00:00:00Z", "input" => "sha256:#{'a' * 64}" }
+          }
+        }
+      }
+    ) + "\n"
   end
 
   def test_prepares_pending_authorization_b_package_without_issuing_decision
@@ -149,11 +187,8 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_image_scan_contract_keeps_candidate_pending_and_validates_exact_post_build_evidence
-    raw_report = JSON.generate(
-      "matches" => [],
-      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
-      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
-    ) + "\n"
+    raw_report = scan_report(matches: [])
+    database_status_bytes = canonical_json(database_status)
     syft_sbom = JSON.generate("artifacts" => [], "source" => { "type" => "image" }) + "\n"
     spdx_sbom = JSON.generate("spdxVersion" => "SPDX-2.3", "packages" => []) + "\n"
     pending = AfterFour::GateC2::HostControls::ImageScanContract.pending(
@@ -167,7 +202,13 @@ class EvidenceContractsTest < Minitest::Test
       "platform_manifest_digest" => "sha256:#{'8' * 64}",
       "scanner" => { "name" => "grype", "version" => "0.121.3", "binary_sha256" => "6" * 64 },
       "sbom_generator" => { "name" => "syft", "version" => "1.57.2", "binary_sha256" => "7" * 64 },
-      "vulnerability_database" => { "identity" => "sha256:#{'2' * 64}", "updated_at" => "2026-11-30T00:00:00Z" },
+      "vulnerability_database" => {
+        "identity" => "sha256:#{'2' * 64}",
+        "status_sha256" => Digest::SHA256.hexdigest(database_status_bytes),
+        "schema_version" => "v6.1.3",
+        "provider_names" => ["nvd"],
+        "built_at" => "2026-11-30T00:00:00Z"
+      },
       "scan_configuration_sha256" => nil,
       "raw_report_sha256" => Digest::SHA256.hexdigest(raw_report),
       "syft_sbom_sha256" => Digest::SHA256.hexdigest(syft_sbom),
@@ -175,8 +216,10 @@ class EvidenceContractsTest < Minitest::Test
       "scan_started_at" => "2026-11-30T00:01:00Z",
       "scan_completed_at" => "2026-11-30T00:02:00Z",
       "findings" => {
-        "critical" => 0, "high" => 0, "unfixed" => 0, "disputed" => 0,
-        "application" => 0, "os" => 0, "runtime" => 0, "base_image" => 0
+        "severity" => { "unknown" => 0, "negligible" => 0, "low" => 0, "medium" => 0, "high" => 0, "critical" => 0 },
+        "fix_state" => { "unknown" => 0, "fixed" => 0, "not-fixed" => 0, "wont-fix" => 0 },
+        "artifact_type" => {},
+        "artifact_language" => {}
       },
       "suppressions" => []
     )
@@ -188,10 +231,41 @@ class EvidenceContractsTest < Minitest::Test
       verification_time: "2026-11-30T00:03:00Z",
       expected_scanner: evidence.fetch("scanner"), expected_sbom_generator: evidence.fetch("sbom_generator"),
       expected_database_identity: evidence.dig("vulnerability_database", "identity"),
+      database_status_bytes: database_status_bytes,
       scan_configuration_bytes: configuration, raw_report_bytes: raw_report,
       syft_sbom_bytes: syft_sbom, spdx_sbom_bytes: spdx_sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
+
+    malformed_findings = evidence.merge(
+      "findings" => evidence.fetch("findings").merge("severity" => "not-an-object")
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(malformed_findings, **validation)
+    end
+    assert_equal "IMAGE_SCAN_FINDINGS_INVALID", error.code
+
+    malformed_provider_report = raw_report.sub(
+      '"nvd":{"captured":"2026-11-30T00:00:00Z","input":"sha256:',
+      '"nvd":{"captured":null,"input":"sha256:'
+    )
+    malformed_provider_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(malformed_provider_report)
+    )
+    malformed_provider_configuration = scan_configuration(malformed_provider_evidence)
+    malformed_provider_evidence = malformed_provider_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(malformed_provider_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        malformed_provider_evidence,
+        **validation.merge(
+          raw_report_bytes: malformed_provider_report,
+          scan_configuration_bytes: malformed_provider_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_DATABASE_PROVIDER_INVALID", error.code
 
     bad = evidence.merge("image_digest" => "runner@sha256:#{'5' * 64}")
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
@@ -201,20 +275,33 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_DIGEST_MISMATCH", error.code
 
-    high_report = JSON.generate(
-      "matches" => [{ "vulnerability" => { "severity" => "High" } }],
-      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
-      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
+    high_match = {
+      "vulnerability" => { "severity" => "High", "fix" => { "state" => "not-fixed" } },
+      "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
+    }
+    high_report = scan_report(matches: [high_match])
+    high_syft_sbom = JSON.generate(
+      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
+      "source" => { "type" => "image" }
     ) + "\n"
     over_threshold = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(high_report),
-      "findings" => evidence.fetch("findings").merge("high" => 1)
+      "syft_sbom_sha256" => Digest::SHA256.hexdigest(high_syft_sbom),
+      "findings" => {
+        "severity" => evidence.dig("findings", "severity").merge("high" => 1),
+        "fix_state" => evidence.dig("findings", "fix_state").merge("not-fixed" => 1),
+        "artifact_type" => { "gem" => 1 },
+        "artifact_language" => { "ruby" => 1 }
+      }
     )
     high_configuration = scan_configuration(over_threshold)
     over_threshold = over_threshold.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(high_configuration))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-        over_threshold, **validation.merge(raw_report_bytes: high_report, scan_configuration_bytes: high_configuration)
+        over_threshold, **validation.merge(
+          raw_report_bytes: high_report, syft_sbom_bytes: high_syft_sbom,
+          scan_configuration_bytes: high_configuration
+        )
       )
     end
     assert_equal "IMAGE_SCAN_THRESHOLD_EXCEEDED", error.code
@@ -233,9 +320,25 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_PLATFORM_MISMATCH", error.code
 
-    stale = evidence.merge("vulnerability_database" => evidence.fetch("vulnerability_database").merge("updated_at" => "2026-11-20T00:00:00Z"))
+    stale_status = database_status.merge("built" => "2026-11-20T00:00:00Z")
+    stale_status_bytes = canonical_json(stale_status)
+    stale = evidence.merge(
+      "vulnerability_database" => evidence.fetch("vulnerability_database").merge(
+        "status_sha256" => Digest::SHA256.hexdigest(stale_status_bytes),
+        "built_at" => "2026-11-20T00:00:00Z"
+      )
+    )
+    stale_report = scan_report(matches: []).sub(JSON.generate(database_status), JSON.generate(stale_status))
+    stale = stale.merge("raw_report_sha256" => Digest::SHA256.hexdigest(stale_report))
+    stale_configuration = scan_configuration(stale)
+    stale = stale.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(stale_configuration))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(stale, **validation)
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        stale, **validation.merge(
+          database_status_bytes: stale_status_bytes, raw_report_bytes: stale_report,
+          scan_configuration_bytes: stale_configuration
+        )
+      )
     end
     assert_equal "IMAGE_SCAN_DATABASE_STALE", error.code
 
@@ -246,18 +349,29 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_RAW_REPORT_MISMATCH", error.code
 
-    critical_report = JSON.generate(
-      "matches" => [{ "vulnerability" => { "severity" => "Critical" } }],
-      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
-      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
+    critical_report = scan_report(
+      matches: [{
+        "vulnerability" => { "severity" => "Critical", "fix" => { "state" => "unknown" } },
+        "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
+      }]
+    )
+    critical_syft_sbom = JSON.generate(
+      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
+      "source" => { "type" => "image" }
     ) + "\n"
-    critical_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(critical_report))
+    critical_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(critical_report),
+      "syft_sbom_sha256" => Digest::SHA256.hexdigest(critical_syft_sbom)
+    )
     critical_configuration = scan_configuration(critical_evidence)
     critical_evidence = critical_evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(critical_configuration))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
         critical_evidence,
-        **validation.merge(raw_report_bytes: critical_report, scan_configuration_bytes: critical_configuration)
+        **validation.merge(
+          raw_report_bytes: critical_report, syft_sbom_bytes: critical_syft_sbom,
+          scan_configuration_bytes: critical_configuration
+        )
       )
     end
     assert_equal "IMAGE_SCAN_FINDINGS_MISMATCH", error.code
@@ -275,11 +389,7 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_SCANNER_MISMATCH", error.code
 
-    wrong_source = JSON.generate(
-      "matches" => [],
-      "source" => { "type" => "sbom-file", "target" => "different.syft.json" },
-      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
-    ) + "\n"
+    wrong_source = scan_report(matches: [], target: "different.syft.json")
     source_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(wrong_source))
     source_configuration = scan_configuration(source_evidence)
     source_evidence = source_evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(source_configuration))
@@ -290,6 +400,76 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "IMAGE_SCAN_REPORT_SOURCE_MISMATCH", error.code
+
+    unknown_severity_report = scan_report(
+      matches: [{
+        "vulnerability" => { "severity" => "Unsupported", "fix" => { "state" => "fixed" } },
+        "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
+      }]
+    )
+    linked_syft = JSON.generate(
+      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
+      "source" => { "type" => "image" }
+    ) + "\n"
+    unknown_severity_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(unknown_severity_report),
+      "syft_sbom_sha256" => Digest::SHA256.hexdigest(linked_syft)
+    )
+    unknown_configuration = scan_configuration(unknown_severity_evidence)
+    unknown_severity_evidence = unknown_severity_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(unknown_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        unknown_severity_evidence,
+        **validation.merge(
+          raw_report_bytes: unknown_severity_report, syft_sbom_bytes: linked_syft,
+          scan_configuration_bytes: unknown_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_REPORT_INVALID", error.code
+
+    hidden_suppression_report = raw_report.sub(
+      '"include-matcher-suppressions":true', '"include-matcher-suppressions":false'
+    )
+    hidden_suppression_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(hidden_suppression_report)
+    )
+    hidden_configuration = scan_configuration(hidden_suppression_evidence)
+    hidden_suppression_evidence = hidden_suppression_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(hidden_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        hidden_suppression_evidence,
+        **validation.merge(
+          raw_report_bytes: hidden_suppression_report,
+          scan_configuration_bytes: hidden_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED", error.code
+
+    mismatched_status = database_status.merge("schemaVersion" => "different")
+    mismatched_report = raw_report.sub(JSON.generate(database_status), JSON.generate(mismatched_status))
+    mismatched_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(mismatched_report)
+    )
+    mismatched_configuration = scan_configuration(mismatched_evidence)
+    mismatched_evidence = mismatched_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(mismatched_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        mismatched_evidence,
+        **validation.merge(
+          raw_report_bytes: mismatched_report,
+          scan_configuration_bytes: mismatched_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_DATABASE_STATUS_MISMATCH", error.code
 
     duplicate_report = raw_report.sub('"matches":', '"matches":[],"matches":')
     duplicate_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(duplicate_report))
