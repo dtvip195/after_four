@@ -5,10 +5,11 @@ module AfterFour
     class HostOrchestrator
       Result = Data.define(:status, :evidence, :failure_code)
 
-      def initialize(package:, authorization:, adapter:)
+      def initialize(package:, authorization:, adapter:, condition_verifier: ConditionVerifier.new)
         @package = package
         @authorization = authorization
         @adapter = adapter
+        @condition_verifier = condition_verifier
       end
 
       def run
@@ -39,6 +40,15 @@ module AfterFour
               status = "FAIL"
               failure_code = "CLEANUP_VERIFICATION_FAILED"
             end
+          end
+        end
+
+        if status == "PASS"
+          begin
+            evidence["condition_verification"] = @condition_verifier.verify!(@adapter.condition_results)
+          rescue Failure => error
+            status = "FAIL"
+            failure_code = error.code
           end
         end
 

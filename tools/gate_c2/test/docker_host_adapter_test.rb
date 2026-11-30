@@ -12,9 +12,11 @@ class DockerHostAdapterTest < Minitest::Test
   class FakeDocker
     attr_reader :calls
 
-    def initialize(image_valid: true)
+    def initialize(image_valid: true, postgres_version: "18.7")
       @image_valid = image_valid
+      @postgres_version = postgres_version
       @calls = []
+      @containers = []
     end
 
     def names(_kind) = []
@@ -33,14 +35,47 @@ class DockerHostAdapterTest < Minitest::Test
 
     def run(arguments, input: "", timeout_seconds: 60, allowed_statuses: [0])
       calls << { arguments: arguments, input: input, timeout_seconds: timeout_seconds, allowed_statuses: allowed_statuses }
+      @containers << arguments.fetch(arguments.index("--name") + 1) if arguments.first(2) == ["container", "create"]
       stdout = if input.include?("SHOW server_version")
-                 "18.7\n"
+                 "#{@postgres_version}\n"
                elsif input.include?("FROM pg_roles")
                  "synthetic_migration:f:f\nsynthetic_runtime:f:f\n"
+               elsif input.include?("pg_get_userbyid")
+                 input.scan(/'(synthetic_[a-z0-9_]+)'/).flatten.sort.map { |name| "#{name}:synthetic_migration" }.join("\n") + "\n"
+               elsif input.include?("SELECT count(*) FROM pg_database")
+                 "0\n"
+               elsif arguments.include?("/proc/net/route")
+                 "Iface Destination Gateway Flags RefCnt Use Metric Mask\neth0 0000000A 00000000 0001 0 0 0 00FFFFFF\n"
                else
                  ""
                end
-      Result.new(argv: arguments, stdout: stdout, stderr: "", exit_status: 0)
+      exit_status = arguments.join(" ").include?("CREATE DATABASE $2") ? 1 : 0
+      exit_status = 1 if arguments.join(" ").include?("/dev/tcp")
+      Result.new(argv: arguments, stdout: stdout, stderr: "", exit_status: exit_status)
+    end
+
+    def json(arguments)
+      if arguments.first(2) == ["network", "inspect"]
+        return [{
+          "Internal" => true,
+          "Labels" => { "after-four.gate-c2.execution" => "synthetic-gate-c2" },
+          "Containers" => @containers.to_h { |name| [name, { "Name" => name }] }
+        }]
+      end
+      if arguments.first(2) == ["container", "inspect"]
+        name = arguments.last
+        return [{
+          "State" => { "ExitCode" => 0 },
+          "Config" => { "User" => name.end_with?("runner") ? "10001:10001" : "" },
+          "HostConfig" => {
+            "PortBindings" => {}, "ReadonlyRootfs" => true, "Privileged" => false,
+            "CapAdd" => [], "SecurityOpt" => ["no-new-privileges"]
+          },
+          "NetworkSettings" => { "Networks" => { "synthetic-gate-c2-network" => {} } },
+          "Mounts" => [{ "Type" => "volume", "Destination" => "/synthetic" }]
+        }]
+      end
+      raise "unexpected JSON call: #{arguments.inspect}"
     end
   end
 
@@ -56,7 +91,8 @@ class DockerHostAdapterTest < Minitest::Test
           "postgres_container" => "#{prefix}-postgres",
           "runner_container" => "#{prefix}-runner",
           "postgres_data_volume" => "#{prefix}-postgres-data",
-          "secret_volume" => "#{prefix}-secret",
+          "bootstrap_secret_volume" => "#{prefix}-bootstrap-secret",
+          "runner_secret_volume" => "#{prefix}-runner-secret",
           "contract_volume" => "#{prefix}-contract",
           "work_volume" => "#{prefix}-work",
           "evidence_volume" => "#{prefix}-evidence"
@@ -70,7 +106,9 @@ class DockerHostAdapterTest < Minitest::Test
           "migration" => "synthetic_migration_db",
           "spec_control" => "synthetic_spec_control",
           "structure" => "synthetic_structure",
-          "pool" => %w[synthetic_pool_01 synthetic_pool_02]
+          "pool" => (1..AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE).map do |number|
+            format("synthetic_gate_c2_pool_%02d", number)
+          end
         },
         "limits" => {
           "command_timeout_seconds" => 900,
@@ -120,9 +158,9 @@ class DockerHostAdapterTest < Minitest::Test
     argv = docker.calls.flat_map { |call| call.fetch(:arguments) }
 
     assert_includes docker.calls.first.fetch(:arguments), "--internal"
-    assert_equal 7, created.length
+    assert_equal 8, created.fetch("ledger").length
     secrets.each_value { |secret| refute_includes argv, secret }
-    assert_equal 3, docker.calls.count { |call| secrets.value?(call.fetch(:input)) }
+    assert_equal 2, docker.calls.count { |call| secrets.value?(call.fetch(:input)) }
   end
 
   def test_bootstrap_creates_only_nocreatedb_task_roles_and_bound_inventory
@@ -138,5 +176,25 @@ class DockerHostAdapterTest < Minitest::Test
     refute_match(/\sCREATEDB\s/, sql)
     assert_includes inventory, SYNTHETIC_MANIFEST_SHA
     refute_includes inventory, secrets.fetch("bootstrap-password")
+  end
+
+  def test_wrong_runtime_postgres_version_fails_closed
+    docker = FakeDocker.new(postgres_version: "18.6")
+    value = adapter(docker)
+    value.create_resources(package)
+
+    assert_gate_failure("POSTGRES_RUNTIME_VERSION_INVALID") { value.bootstrap_databases(package) }
+  end
+
+  def test_runner_network_evidence_contains_the_exact_two_members
+    docker = FakeDocker.new
+    value = adapter(docker)
+    value.create_resources(package)
+    value.run_runner(package)
+
+    assert_equal(
+      %w[synthetic-gate-c2-postgres synthetic-gate-c2-runner],
+      value.condition_results.fetch("C06").fetch("evidence").fetch("network_members")
+    )
   end
 end

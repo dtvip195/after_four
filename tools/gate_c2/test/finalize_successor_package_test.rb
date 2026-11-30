@@ -16,12 +16,15 @@ class FinalizeSuccessorPackageTest < Minitest::Test
       assert status.success?, stderr
       result = JSON.parse(stdout)
       assert_equal "OWNER_DECISION_REQUIRED", result.fetch("status")
-      assert AfterFour::GateC2::ExecutionPackage.load(
+      package = AfterFour::GateC2::ExecutionPackage.load(
         candidate_path: File.join(output, "candidate.json"),
         candidate_sha256: result.fetch("candidate_sha256"),
         manifest_path: File.join(output, "execution-manifest.json"),
         manifest_sha256: result.fetch("execution_manifest_sha256")
       )
+      assert_equal AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE,
+                   package.manifest.dig("databases", "pool").length
+      refute_includes package.manifest.dig("resources", "runner_secret_volume"), "bootstrap"
     end
   end
 
@@ -46,7 +49,6 @@ class FinalizeSuccessorPackageTest < Minitest::Test
       "command_contract_sha256" => "9" * 64,
       "evidence_destination" => "/synthetic/evidence",
       "resource_prefix" => "synthetic-gate-c2",
-      "database_pool" => %w[synthetic_pool_01 synthetic_pool_02],
       "command_timeout_seconds" => 900,
       "execution_timeout_seconds" => 7200,
       "cpus" => 2,

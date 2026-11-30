@@ -49,6 +49,7 @@ module AfterFour
           package: package,
           authorization: authorization,
           command_runner: command_runner,
+          network_verifier: NetworkVerifier.new,
           evidence_root: EVIDENCE_ROOT,
           database_pool_path: WORK_ROOT.join("database-pool.json"),
           migration_password: migration_password

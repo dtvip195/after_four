@@ -46,7 +46,8 @@ class ExecutionPackageTest < Minitest::Test
         "postgres_container" => "af-gate-c2-synthetic-postgres",
         "runner_container" => "af-gate-c2-synthetic-runner",
         "postgres_data_volume" => "af-gate-c2-synthetic-postgres-data",
-        "secret_volume" => "af-gate-c2-synthetic-secret",
+        "bootstrap_secret_volume" => "af-gate-c2-synthetic-bootstrap-secret",
+        "runner_secret_volume" => "af-gate-c2-synthetic-runner-secret",
         "contract_volume" => "af-gate-c2-synthetic-contract",
         "work_volume" => "af-gate-c2-synthetic-work",
         "evidence_volume" => "af-gate-c2-synthetic-evidence"
@@ -55,7 +56,9 @@ class ExecutionPackageTest < Minitest::Test
         "migration" => "af_gate_c2_migration",
         "spec_control" => "af_gate_c2_spec_control",
         "structure" => "af_gate_c2_structure",
-        "pool" => %w[af_gate_c2_pool_01 af_gate_c2_pool_02]
+        "pool" => (1..AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE).map do |number|
+          format("af_gate_c2_synthetic_pool_%02d", number)
+        end
       },
       "roles" => {
         "bootstrap" => "af_gate_c2_bootstrap",
@@ -170,6 +173,32 @@ class ExecutionPackageTest < Minitest::Test
         manifest: value,
         candidate_sha256: "a" * 64,
         manifest_sha256: manifest_sha
+      )
+    end
+  end
+
+  def test_rejects_host_path_escape_and_non_exact_pool_size
+    escaped = JSON.parse(JSON.generate(manifest))
+    escaped["evidence"] = { "destination" => "/synthetic/../escape" }
+    escaped_bytes = canonical_json(escaped)
+    escaped_sha = Digest::SHA256.hexdigest(escaped_bytes)
+    assert_gate_failure("MANIFEST_EVIDENCE_INVALID") do
+      AfterFour::GateC2::ExecutionPackage.new(
+        candidate: candidate(escaped_sha), manifest: escaped,
+        candidate_sha256: "a" * 64, manifest_sha256: escaped_sha
+      )
+    end
+
+    unbounded = JSON.parse(JSON.generate(manifest))
+    unbounded["databases"] = unbounded.fetch("databases").merge(
+      "pool" => unbounded.dig("databases", "pool") + ["af_gate_c2_synthetic_pool_25"]
+    )
+    unbounded_bytes = canonical_json(unbounded)
+    unbounded_sha = Digest::SHA256.hexdigest(unbounded_bytes)
+    assert_gate_failure("MANIFEST_DATABASES_INVALID") do
+      AfterFour::GateC2::ExecutionPackage.new(
+        candidate: candidate(unbounded_sha), manifest: unbounded,
+        candidate_sha256: "a" * 64, manifest_sha256: unbounded_sha
       )
     end
   end

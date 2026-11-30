@@ -14,11 +14,14 @@ class HostOrchestratorTest < Minitest::Test
       @interrupt = interrupt
       @calls = []
       @created_resources = []
+      @condition_results = AfterFour::GateC2::ConditionVerifier::IDS.to_h do |id|
+        [id, { "status" => "PASS", "evidence" => { "synthetic_test_only" => id } }]
+      end
     end
 
     def preflight(_package) = record(:preflight, { "status" => "PASS" })
     def verify_images(_package) = record(:verify_images, { "status" => "PASS" })
-    attr_reader :created_resources
+    attr_reader :created_resources, :condition_results
 
     def create_resources(_package)
       calls << :create_resources
@@ -120,5 +123,17 @@ class HostOrchestratorTest < Minitest::Test
     assert_equal "HOST_INTERRUPTED", result.failure_code
     assert_includes adapter.calls, :cleanup
     assert_includes adapter.calls, :verify_cleanup
+  end
+
+  def test_missing_condition_evidence_prevents_pass
+    adapter = RecordingAdapter.new
+    adapter.condition_results.delete("C14")
+
+    result = AfterFour::GateC2::HostOrchestrator.new(
+      package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter
+    ).run
+
+    assert_equal "FAIL", result.status
+    assert_equal "CONDITION_RESULT_SET_INVALID", result.failure_code
   end
 end

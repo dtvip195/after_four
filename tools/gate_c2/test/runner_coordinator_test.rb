@@ -34,6 +34,12 @@ class RunnerCoordinatorTest < Minitest::Test
     end
   end
 
+  class NetworkVerifier
+    def verify!(postgres_host:, postgres_port:)
+      { "status" => "PASS", "postgres_endpoint" => "#{postgres_host}:#{postgres_port}" }
+    end
+  end
+
   def package
     Package.new(
       manifest: {
@@ -59,6 +65,7 @@ class RunnerCoordinatorTest < Minitest::Test
           package: package,
           authorization: authorization,
           command_runner: runner,
+          network_verifier: NetworkVerifier.new,
           evidence_root: directory,
           database_pool_path: "/after-four/work/database-pool.json",
           migration_password: "synthetic-test-secret"
@@ -85,6 +92,7 @@ class RunnerCoordinatorTest < Minitest::Test
         package: package,
         authorization: Authorization.new(reject: true),
         command_runner: runner,
+        network_verifier: NetworkVerifier.new,
         evidence_root: directory,
         database_pool_path: "/after-four/work/database-pool.json",
         migration_password: "synthetic-test-secret"

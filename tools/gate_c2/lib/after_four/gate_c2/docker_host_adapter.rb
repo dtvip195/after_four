@@ -10,7 +10,7 @@ module AfterFour
       SECRET_FILES = %w[bootstrap-password migration-password runtime-password].freeze
       SECRET = /\A[A-Za-z0-9_-]{32,128}\z/
 
-      attr_reader :created_resources
+      attr_reader :created_resources, :condition_results
 
       def initialize(
         docker:, preflight_probe:, contract_files:, secrets:, clock: Time,
@@ -26,6 +26,7 @@ module AfterFour
         @transfer = transfer
         @cleanup_verifier = cleanup_verifier
         @created_resources = []
+        @condition_results = {}
         @preexisting_resources = []
         validate_inputs!
       end
@@ -41,12 +42,14 @@ module AfterFour
         verify_image!(package.postgres_image_digest, package.manifest.fetch("platform"))
         reject!("RUNNER_IMAGE_USER_INVALID") unless runner.dig("Config", "User") == "10001:10001"
         reject!("RUNNER_IMAGE_ENTRYPOINT_INVALID") unless runner.dig("Config", "Entrypoint") == ["/usr/local/bin/after-four-gate-c2-runner"]
-        {
+        result = {
           "status" => "PASS",
           "runner_image_digest" => package.runner_image_digest,
           "postgres_image_digest" => package.postgres_image_digest,
           "platform" => package.manifest.fetch("platform")
         }
+        record_condition("C01", result)
+        result
       end
 
       def create_resources(package)
@@ -54,12 +57,16 @@ module AfterFour
         resources = package.manifest.fetch("resources")
         capture_preexisting!
         create_network(resources.fetch("network"))
-        %w[postgres_data_volume secret_volume contract_volume work_volume evidence_volume].each do |key|
+        %w[postgres_data_volume bootstrap_secret_volume runner_secret_volume contract_volume work_volume evidence_volume].each do |key|
           create_volume(resources.fetch(key))
         end
         stage_inputs!
         create_container(resources.fetch("postgres_container"), @command_contract.postgres_create(package))
-        created_resources.map(&:dup)
+        inspect_prepared_network!(package, expected_containers: [resources.fetch("postgres_container")])
+        {
+          "ledger" => created_resources.map(&:dup),
+          "network" => condition_results.values_at("C02", "C03", "C05")
+        }
       end
 
       def bootstrap_databases(package)
@@ -76,19 +83,32 @@ module AfterFour
           "WHERE rolname IN ('#{package.manifest.dig('roles', 'migration')}', '#{package.manifest.dig('roles', 'runtime')}') ORDER BY rolname;"
         ).lines(chomp: true)
         reject!("DATABASE_ROLE_PRIVILEGE_INVALID") unless role_rows.length == 2 && role_rows.all? { |row| row.end_with?(":f:f") }
-        {
+        ownership = verify_database_ownership!(package, postgres)
+        denied = verify_createdb_denied!(package, postgres)
+        result = {
           "status" => "PASS",
           "postgres_version" => version,
           "roles" => role_rows,
           "database_count" => all_databases(package).length,
-          "inventory_expires_at" => @inventory_expires_at
+          "inventory_expires_at" => @inventory_expires_at,
+          "database_ownership" => ownership,
+          "createdb_denied" => denied
         }
+        record_condition("C09", verify_postgres_egress!(postgres))
+        record_condition("C12", { "runtime_role" => role_rows.find { |row| row.start_with?(package.manifest.dig("roles", "runtime")) }, "createdb_denied" => denied.fetch("runtime") })
+        record_condition("C13", { "role_rows" => role_rows, "database_ownership" => ownership, "createdb_denied" => denied.fetch("migration") })
+        result
       end
 
       def run_runner(package)
         resources = package.manifest.fetch("resources")
         name = resources.fetch("runner_container")
         create_container(name, @command_contract.runner_create(package))
+        inspect_prepared_network!(package, expected_containers: [resources.fetch("postgres_container"), name])
+        restrictions = verify_runner_restrictions!(package)
+        record_condition("C04", restrictions.fetch("published_ports"))
+        record_condition("C06", restrictions.fetch("network_attachment"))
+        record_condition("C11", restrictions.fetch("security"))
         @docker.run(
           ["container", "start", "--attach", name],
           timeout_seconds: package.manifest.fetch("limits").fetch("execution_timeout_seconds"),
@@ -97,7 +117,7 @@ module AfterFour
         inspection = inspect_container(name)
         exit_code = inspection.dig("State", "ExitCode")
         reject!("RUNNER_EXECUTION_FAILED") unless exit_code == 0
-        { "status" => "PASS", "container" => name, "exit_code" => exit_code }
+        { "status" => "PASS", "container" => name, "exit_code" => exit_code, "restrictions" => restrictions }
       end
 
       def transfer_evidence(package)
@@ -114,12 +134,26 @@ module AfterFour
           source = Pathname(directory).join("finalized")
           @docker.run(["container", "cp", "#{helper}:/source/finalized", source.to_s])
           manifest_sha256 = Digest::SHA256.file(source.join("MANIFEST.sha256")).hexdigest
-          @transfer.transfer_and_verify!(
+          network = JSON.parse(source.join("03_runner_network.json").binread)
+          verify_runner_network_evidence!(package, network)
+          transfer_result = @transfer.transfer_and_verify!(
             source: source,
             destination: package.manifest.dig("evidence", "destination"),
             expected_manifest_sha256: manifest_sha256,
             execution_id: execution_id(package)
           )
+          record_condition("C07", {
+            "runner_default_route" => network.fetch("default_route"),
+            "postgres_default_route" => false
+          })
+          record_condition("C08", network.fetch("external_targets"))
+          record_condition("C10", {
+            "postgres_endpoint" => network.fetch("postgres_endpoint"),
+            "postgres_reachable" => network.fetch("postgres_reachable"),
+            "network_members" => condition_results.fetch("C06").fetch("evidence").fetch("network_members")
+          })
+          record_condition("C14", transfer_result)
+          transfer_result
         end
       end
 
@@ -136,13 +170,15 @@ module AfterFour
       def verify_cleanup(_resources)
         post_cleanup = []
         post_cleanup = resource_inventory
-        @cleanup_verifier.verify!(
+        result = @cleanup_verifier.verify!(
           execution_id: execution_id(@package),
           created_resources: created_resources,
           cleanup_results: cleanup_results,
           preexisting_resources: @preexisting_resources,
           post_cleanup_resources: post_cleanup
         )
+        record_condition("C15", result)
+        result
       rescue Failure => error
         { "status" => "FAIL", "code" => error.code, "residuals" => created_names & post_cleanup.to_a }
       end
@@ -179,10 +215,32 @@ module AfterFour
 
       def create_network(name)
         @docker.run([
-          "network", "create", "--internal",
+          "network", "create", "--internal", "--ipv6=false",
+          "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated",
           "--label", "after-four.gate-c2.execution=#{execution_id(@package)}", name
         ])
         record_resource("network", name)
+      end
+
+      def inspect_prepared_network!(package, expected_containers:)
+        resources = package.manifest.fetch("resources")
+        values = @docker.json(["network", "inspect", resources.fetch("network")])
+        reject!("NETWORK_INSPECT_INVALID") unless values.is_a?(Array) && values.one?
+        network = values.first
+        labels = network.fetch("Labels") || {}
+        reject!("NETWORK_BINDING_INVALID") unless labels.fetch("after-four.gate-c2.execution") == execution_id(package)
+        reject!("NETWORK_NOT_INTERNAL") unless network.fetch("Internal") == true
+        members = (network.fetch("Containers") || {}).values.map { |entry| entry.fetch("Name") }.sort
+        reject!("NETWORK_MEMBER_SET_INVALID") unless members == expected_containers.sort
+        record_condition("C02", { "name" => resources.fetch("network"), "execution_label" => execution_id(package) })
+        record_condition("C03", { "internal" => true, "network" => resources.fetch("network") })
+        if expected_containers.include?(resources.fetch("postgres_container"))
+          inspection = inspect_container(resources.fetch("postgres_container"))
+          attachments = inspection.dig("NetworkSettings", "Networks").keys
+          reject!("POSTGRES_NETWORK_SET_INVALID") unless attachments == [resources.fetch("network")]
+          record_condition("C05", { "networks" => attachments })
+        end
+        @network_members = members
       end
 
       def create_volume(name)
@@ -206,9 +264,14 @@ module AfterFour
         @contract_files.each do |name, bytes|
           stage_file(resources.fetch("contract_volume"), name, bytes, "0444", "10001:10001")
         end
-        @secrets.each do |name, bytes|
-          stage_file(resources.fetch("secret_volume"), name, bytes, "0400", "10001:10001")
-        end
+        stage_file(
+          resources.fetch("bootstrap_secret_volume"), "bootstrap-password",
+          @secrets.fetch("bootstrap-password"), "0400", "999:999"
+        )
+        stage_file(
+          resources.fetch("runner_secret_volume"), "migration-password",
+          @secrets.fetch("migration-password"), "0400", "10001:10001"
+        )
       end
 
       def stage_file(volume, name, bytes, mode, owner)
@@ -292,6 +355,100 @@ module AfterFour
         values.first
       end
 
+      def verify_runner_restrictions!(package)
+        resources = package.manifest.fetch("resources")
+        runner = inspect_container(resources.fetch("runner_container"))
+        postgres = inspect_container(resources.fetch("postgres_container"))
+        [runner, postgres].each do |inspection|
+          bindings = inspection.dig("HostConfig", "PortBindings") || {}
+          reject!("PUBLISHED_PORT_PRESENT") unless bindings.empty?
+        end
+        networks = runner.dig("NetworkSettings", "Networks").keys
+        reject!("RUNNER_NETWORK_SET_INVALID") unless networks == [resources.fetch("network")]
+        host = runner.fetch("HostConfig")
+        mounts = runner.fetch("Mounts")
+        security = {
+          "read_only_root" => host.fetch("ReadonlyRootfs"),
+          "privileged" => host.fetch("Privileged"),
+          "cap_add" => host.fetch("CapAdd") || [],
+          "security_opt" => host.fetch("SecurityOpt") || [],
+          "user" => runner.dig("Config", "User"),
+          "mount_types" => mounts.map { |mount| mount.fetch("Type") }.uniq,
+          "mount_destinations" => mounts.map { |mount| mount.fetch("Destination") }.sort
+        }
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("read_only_root") == true
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("privileged") == false
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("cap_add") == []
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("security_opt").include?("no-new-privileges")
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("user") == "10001:10001"
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") unless security.fetch("mount_types") == ["volume"]
+        reject!("RUNNER_SECURITY_RESTRICTION_INVALID") if security.fetch("mount_destinations").any? { |path| path.include?("docker.sock") }
+        {
+          "published_ports" => { "runner" => {}, "postgres" => {} },
+          "network_attachment" => { "networks" => networks, "network_members" => @network_members },
+          "security" => security
+        }
+      end
+
+      def verify_postgres_egress!(container)
+        route = @docker.run(["container", "exec", container, "cat", "/proc/net/route"]).stdout
+        reject!("POSTGRES_DEFAULT_ROUTE_PRESENT") if route.lines.drop(1).any? { |line| line.split.values_at(1, 7) == %w[00000000 00000000] }
+        probes = {}
+        NetworkVerifier::EXTERNAL_TARGETS.each do |host, port|
+          script = "timeout 2 /bin/bash -c '</dev/tcp/#{host}/#{port}'"
+          result = @docker.run(
+            ["container", "exec", container, "/bin/bash", "-ceu", script],
+            allowed_statuses: [0, 1, 124]
+          )
+          reject!("POSTGRES_EXTERNAL_EGRESS_REACHABLE") if result.exit_status.zero?
+          probes["#{host}:#{port}"] = "BLOCKED"
+        end
+        { "default_route" => false, "external_targets" => probes }
+      end
+
+      def verify_database_ownership!(package, container)
+        names = all_databases(package)
+        quoted = names.map { |name| "'#{name}'" }.join(",")
+        rows = postgres_query(
+          container,
+          "SELECT datname || ':' || pg_get_userbyid(datdba) FROM pg_database WHERE datname IN (#{quoted}) ORDER BY datname;"
+        ).lines(chomp: true)
+        expected = names.sort.map { |name| "#{name}:#{package.manifest.dig('roles', 'migration')}" }
+        reject!("DATABASE_OWNERSHIP_INVALID") unless rows == expected
+        rows
+      end
+
+      def verify_createdb_denied!(package, container)
+        %w[runtime migration].to_h do |key|
+          role = package.manifest.dig("roles", key)
+          password = @secrets.fetch("#{key}-password")
+          database = "#{execution_id(package).tr('-', '_')}_forbidden_#{key}"
+          script = "IFS= read -r PGPASSWORD; export PGPASSWORD; exec psql --no-psqlrc --set ON_ERROR_STOP=1 --host 127.0.0.1 --username \"$1\" --dbname postgres --command \"CREATE DATABASE $2\""
+          result = @docker.run(
+            ["container", "exec", "--interactive", container, "/bin/sh", "-ceu", script, "probe", role, database],
+            input: "#{password}\n", allowed_statuses: [0, 1]
+          )
+          if result.exit_status.zero?
+            postgres_psql(container, "DROP DATABASE #{database};\n")
+            reject!("DATABASE_CREATEDB_PRIVILEGE_ESCALATION")
+          end
+          count = postgres_query(container, "SELECT count(*) FROM pg_database WHERE datname = '#{database}';").strip
+          reject!("DATABASE_CREATEDB_PROBE_RESIDUE") unless count == "0"
+          [key, true]
+        end
+      end
+
+      def verify_runner_network_evidence!(package, evidence)
+        reject!("RUNNER_NETWORK_EVIDENCE_INVALID") unless evidence.fetch("status") == "PASS"
+        reject!("RUNNER_NETWORK_EVIDENCE_STALE") unless evidence.fetch("candidate_sha256") == package.candidate_sha256
+        reject!("RUNNER_NETWORK_EVIDENCE_STALE") unless evidence.fetch("execution_manifest_sha256") == package.manifest_sha256
+        reject!("RUNNER_NETWORK_EVIDENCE_INVALID") unless evidence.fetch("default_route") == false
+        reject!("RUNNER_NETWORK_EVIDENCE_INVALID") unless evidence.fetch("postgres_reachable") == true
+        reject!("RUNNER_NETWORK_EVIDENCE_INVALID") unless evidence.fetch("external_targets").values.all? { |value| value == "BLOCKED" }
+      rescue KeyError
+        reject!("RUNNER_NETWORK_EVIDENCE_INVALID")
+      end
+
       def cleanup_resource(resource)
         arguments = case resource.fetch("kind")
                     when "container" then ["container", "rm", "--force", resource.fetch("name")]
@@ -318,6 +475,10 @@ module AfterFour
 
       def execution_id(package)
         package.manifest.dig("resources", "prefix")
+      end
+
+      def record_condition(id, evidence)
+        @condition_results[id] = { "status" => "PASS", "evidence" => evidence }
       end
 
       def reject!(code)

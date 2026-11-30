@@ -4,14 +4,16 @@ module AfterFour
   module GateC2
     class RunnerCoordinator
       REQUIRED_EVIDENCE = %w[
+        03_runner_network.json
         06_migration_group.json 07_database_specs.json 08_structure_generation.json
         09_structure_load.json 10_schema_equivalence.json coordinator_result.json generated_structure.sql
       ].freeze
 
-      def initialize(package:, authorization:, command_runner:, evidence_root:, database_pool_path:, migration_password:)
+      def initialize(package:, authorization:, command_runner:, network_verifier:, evidence_root:, database_pool_path:, migration_password:)
         @package = package
         @authorization = authorization
         @command_runner = command_runner
+        @network_verifier = network_verifier
         @evidence_root = evidence_root
         @database_pool_path = database_pool_path
         @migration_password = migration_password
@@ -20,6 +22,14 @@ module AfterFour
       def run
         @authorization.validate!
         evidence = EvidenceSet.new(base: @evidence_root, required: REQUIRED_EVIDENCE)
+        network_evidence = @network_verifier.verify!(
+          postgres_host: @package.manifest.fetch("resources").fetch("postgres_container"),
+          postgres_port: 5432
+        ).merge(
+          "candidate_sha256" => @package.candidate_sha256,
+          "execution_manifest_sha256" => @package.manifest_sha256
+        )
+        evidence.write_json("03_runner_network.json", network_evidence)
         structure_path = evidence.path_for("generated_structure.sql").to_s
         evidence.write_json("06_migration_group.json", run_command("migration", database: database("migration")))
         evidence.write_json("07_database_specs.json", run_command("database_specs", database: database("spec_control"), proof: true))

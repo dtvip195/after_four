@@ -21,6 +21,7 @@ module AfterFour
         verify_cleanup
       ].freeze
       CONDITIONS = (1..15).to_h { |number| [ number.to_s, "C#{number.to_s.rjust(2, '0')}" ] }.freeze
+      PROOF_POOL_SIZE = 24
       CANDIDATE_KEYS = %w[
         schema_version status decision_id attestation_token execution_manifest_sha256 repository_head
         source_manifest_sha256 build_context_sha256 build_request_sha256 v8_candidate_sha256
@@ -35,8 +36,8 @@ module AfterFour
         limits immutable_inputs
       ].freeze
       RESOURCE_KEYS = %w[
-        prefix network postgres_container runner_container postgres_data_volume secret_volume contract_volume work_volume
-        evidence_volume
+        prefix network postgres_container runner_container postgres_data_volume bootstrap_secret_volume
+        runner_secret_volume contract_volume work_volume evidence_volume
       ].freeze
       DATABASE_KEYS = %w[migration spec_control structure pool].freeze
       ROLE_KEYS = %w[bootstrap migration runtime].freeze
@@ -155,6 +156,9 @@ module AfterFour
         names = fixed + pool
         reject!("MANIFEST_DATABASES_INVALID") unless names.all? { |name| name.is_a?(String) && name.match?(DATABASE_NAME) }
         reject!("MANIFEST_DATABASES_INVALID") unless names.uniq.length == names.length
+        prefix = manifest.dig("resources", "prefix").tr("-", "_")
+        expected_pool = (1..PROOF_POOL_SIZE).map { |number| format("%s_pool_%02d", prefix, number) }
+        reject!("MANIFEST_DATABASES_INVALID") unless pool == expected_pool
       end
 
       def validate_roles!

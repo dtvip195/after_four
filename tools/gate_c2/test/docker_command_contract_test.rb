@@ -11,7 +11,8 @@ class DockerCommandContractTest < Minitest::Test
       "runner_container" => "synthetic-runner",
       "network" => "synthetic-network",
       "postgres_data_volume" => "synthetic-data",
-      "secret_volume" => "synthetic-secret",
+      "bootstrap_secret_volume" => "synthetic-bootstrap-secret",
+      "runner_secret_volume" => "synthetic-runner-secret",
       "contract_volume" => "synthetic-contract",
       "work_volume" => "synthetic-work",
       "evidence_volume" => "synthetic-evidence"
@@ -37,6 +38,8 @@ class DockerCommandContractTest < Minitest::Test
     assert_includes joined, "--user 10001:10001"
     refute_includes joined, "type=bind"
     refute_includes joined, "docker.sock"
+    assert_includes joined, "synthetic-runner-secret"
+    refute_includes joined, "synthetic-bootstrap-secret"
     assert_equal ["synthetic-runner@sha256:#{'a' * 64}", "run-proof"], command.last(2)
   end
 
@@ -46,6 +49,8 @@ class DockerCommandContractTest < Minitest::Test
 
     assert_includes joined, "--network synthetic-network"
     assert_includes joined, "POSTGRES_PASSWORD_FILE=/run/secrets/after-four-gate-c2/bootstrap-password"
+    assert_includes joined, "synthetic-bootstrap-secret"
+    refute_includes joined, "synthetic-runner-secret"
     refute_includes joined, "POSTGRES_PASSWORD="
     refute_includes joined, "CREATEDB"
     refute_includes joined, "--publish"

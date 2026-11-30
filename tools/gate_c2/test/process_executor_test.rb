@@ -26,4 +26,10 @@ class ProcessExecutorTest < Minitest::Test
       AfterFour::GateC2::ProcessExecutor.new.run("docker info")
     end
   end
+
+  def test_unavailable_command_fails_closed
+    assert_gate_failure("HOST_COMMAND_UNAVAILABLE") do
+      AfterFour::GateC2::ProcessExecutor.new.run(["/synthetic/definitely-missing-command"])
+    end
+  end
 end

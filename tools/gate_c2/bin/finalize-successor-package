@@ -17,7 +17,7 @@ required = %w[
   schema_version repository_head source_manifest_sha256 build_context_sha256 build_request_sha256
   runner_image_digest postgres_image_digest postgres_version sbom_sha256 build_evidence_manifest_sha256
   decision_id attestation_token host_orchestrator_version condition_contract_sha256 command_contract_sha256
-  evidence_destination resource_prefix database_pool command_timeout_seconds execution_timeout_seconds cpus
+  evidence_destination resource_prefix command_timeout_seconds execution_timeout_seconds cpus
   memory_bytes pids
 ]
 abort "configuration keys invalid" unless config.keys == required
@@ -53,7 +53,8 @@ manifest = {
     "postgres_container" => "#{prefix}-postgres",
     "runner_container" => "#{prefix}-runner",
     "postgres_data_volume" => "#{prefix}-postgres-data",
-    "secret_volume" => "#{prefix}-secret",
+    "bootstrap_secret_volume" => "#{prefix}-bootstrap-secret",
+    "runner_secret_volume" => "#{prefix}-runner-secret",
     "contract_volume" => "#{prefix}-contract",
     "work_volume" => "#{prefix}-work",
     "evidence_volume" => "#{prefix}-evidence"
@@ -62,7 +63,9 @@ manifest = {
     "migration" => "#{database_prefix}_migration",
     "spec_control" => "#{database_prefix}_spec_control",
     "structure" => "#{database_prefix}_structure",
-    "pool" => config.fetch("database_pool")
+    "pool" => (1..AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE).map do |number|
+      format("%s_pool_%02d", database_prefix, number)
+    end
   },
   "roles" => {
     "bootstrap" => "#{database_prefix}_bootstrap",
