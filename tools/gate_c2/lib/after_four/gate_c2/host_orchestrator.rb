@@ -3,6 +3,7 @@
 module AfterFour
   module GateC2
     class HostOrchestrator
+      REVIEW_PENDING_STATUS = "EVIDENCE_READY_FOR_INDEPENDENT_REVIEW"
       Result = Data.define(:status, :evidence, :failure_code)
 
       def initialize(package:, authorization:, adapter:, condition_verifier: ConditionVerifier.new)
@@ -46,6 +47,7 @@ module AfterFour
         if status == "PASS"
           begin
             evidence["condition_verification"] = @condition_verifier.verify!(@adapter.condition_results)
+            status = REVIEW_PENDING_STATUS
           rescue Failure => error
             status = "FAIL"
             failure_code = error.code

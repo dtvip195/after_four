@@ -74,8 +74,9 @@ class HostOrchestratorTest < Minitest::Test
 
     result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter).run
 
-    assert_equal "PASS", result.status
+    assert_equal "EVIDENCE_READY_FOR_INDEPENDENT_REVIEW", result.status
     assert_equal %i[preflight verify_images create_resources bootstrap_databases run_runner transfer_evidence cleanup verify_cleanup], adapter.calls
+    assert_equal "PASS", result.evidence.fetch("condition_verification").fetch("status")
   end
 
   def test_runner_failure_still_cleans_up_and_cannot_be_pass

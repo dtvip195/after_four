@@ -21,6 +21,8 @@ module AfterFour
         stdin.close
         stdout_reader = Thread.new { bounded_read(child_stdout) }
         stderr_reader = Thread.new { bounded_read(child_stderr) }
+        stdout_reader.report_on_exception = false
+        stderr_reader.report_on_exception = false
         unless wait_thread.join(@timeout_seconds)
           terminate_group(wait_thread)
           raise Failure.new("COMMAND_TIMEOUT", "Gate C2 allowlisted command timed out", 40)

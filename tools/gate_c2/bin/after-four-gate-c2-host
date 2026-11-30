@@ -31,8 +31,8 @@ module AfterFour
           secrets: secrets
         )
         result = HostOrchestrator.new(package: package, authorization: authorization, adapter: adapter).run
-        write_host_result!(package, result)
-        emit("status" => result.status, "failure_code" => result.failure_code)
+        result_identity = write_host_result!(package, result)
+        emit({ "status" => result.status, "failure_code" => result.failure_code }.merge(result_identity))
       rescue Failure => error
         warn "#{error.code}: #{error.message}"
         error.exit_code
@@ -79,7 +79,10 @@ module AfterFour
       def write_host_result!(package, result)
         destination = Pathname(package.manifest.dig("evidence", "destination"))
         path = destination.sub_ext(".host-execution.json")
-        raise Failure.new("HOST_RESULT_EXISTS", "Gate C2 host result rejected", 50) if path.exist? || path.symlink?
+        sha256_path = path.sub_ext(".sha256")
+        if [path, sha256_path].any? { |target| target.exist? || target.symlink? }
+          raise Failure.new("HOST_RESULT_EXISTS", "Gate C2 host result rejected", 50)
+        end
         value = {
           "schema_version" => "after-four-gate-c2-host-result-v1",
           "status" => result.status,
@@ -89,17 +92,29 @@ module AfterFour
           "finished_at" => Time.now.utc.iso8601,
           "evidence" => result.evidence
         }
-        temporary = path.sub_ext(".partial-#{Process.pid}")
-        temporary.binwrite(JSON.generate(value) + "\n")
+        bytes = JSON.generate(value) + "\n"
+        sha256 = Digest::SHA256.hexdigest(bytes)
+        temporary = Pathname("#{path}.partial-#{Process.pid}")
+        sha256_temporary = Pathname("#{sha256_path}.partial-#{Process.pid}")
+        temporary.binwrite(bytes)
         temporary.chmod(0o400)
+        sha256_temporary.binwrite("#{sha256}\n")
+        sha256_temporary.chmod(0o444)
         temporary.rename(path)
+        sha256_temporary.rename(sha256_path)
+        {
+          "host_result_sha256" => sha256,
+          "host_result_path" => path.to_s,
+          "host_result_sha256_path" => sha256_path.to_s
+        }
       ensure
         temporary&.delete if temporary&.exist?
+        sha256_temporary&.delete if sha256_temporary&.exist?
       end
 
       def emit(value)
         puts JSON.generate(value)
-        value.fetch("status") == "PASS" ? 0 : 40
+        %w[PASS EVIDENCE_READY_FOR_INDEPENDENT_REVIEW].include?(value.fetch("status")) ? 0 : 40
       end
     end
   end

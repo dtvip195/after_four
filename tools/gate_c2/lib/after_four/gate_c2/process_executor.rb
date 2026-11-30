@@ -15,6 +15,8 @@ module AfterFour
         stdin, child_stdout, child_stderr, wait_thread = Open3.popen3(*argv, pgroup: true)
         stdout_reader = Thread.new { bounded_read(child_stdout) }
         stderr_reader = Thread.new { bounded_read(child_stderr) }
+        stdout_reader.report_on_exception = false
+        stderr_reader.report_on_exception = false
         stdin.binmode
         stdin.write(input)
         stdin.close
