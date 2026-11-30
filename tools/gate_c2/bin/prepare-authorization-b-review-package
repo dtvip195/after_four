@@ -1,0 +1,26 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
+require "after_four/gate_c2/host_controls"
+
+request_path, expected_sha256 = ARGV
+unless request_path && expected_sha256
+  warn "usage: prepare-authorization-b-review-package BUILD_REQUEST EXPECTED_SHA256"
+  exit 64
+end
+
+begin
+  bytes = Pathname(request_path).binread
+  package = AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
+    build_request_bytes: bytes,
+    expected_build_request_sha256: expected_sha256
+  )
+  puts JSON.generate(package)
+rescue AfterFour::GateC2::HostControls::Failure => error
+  warn "#{error.code}: #{error.message}"
+  exit 20
+rescue Errno::ENOENT
+  warn "BUILD_REQUEST_INPUT_INVALID: Gate C2 host control rejected"
+  exit 20
+end

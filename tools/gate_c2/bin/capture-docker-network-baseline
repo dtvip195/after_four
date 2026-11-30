@@ -1,0 +1,20 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+$LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
+require "after_four/gate_c2"
+require "after_four/gate_c2/host_controls"
+
+begin
+  value = AfterFour::GateC2::HostControls::DockerNetworkBaseline.capture(
+    docker: AfterFour::GateC2::DockerCLI.new
+  )
+  puts JSON.generate(value)
+rescue AfterFour::GateC2::HostControls::Failure => error
+  warn "#{error.code}: #{error.message}"
+  exit 20
+rescue AfterFour::GateC2::Failure => error
+  warn "#{error.code}: #{error.message}"
+  exit error.exit_code
+end
