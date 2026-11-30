@@ -109,6 +109,22 @@ class EvidenceContractsTest < Minitest::Test
     ) + "\n"
   end
 
+  def syft_sbom(image_digest:, platform_manifest_digest:, platform:, artifacts: [])
+    operating_system, architecture = platform.split("/", 2)
+    JSON.generate(
+      "artifacts" => artifacts,
+      "source" => {
+        "type" => "image",
+        "metadata" => {
+          "repoDigests" => [image_digest],
+          "manifestDigest" => platform_manifest_digest,
+          "os" => operating_system,
+          "architecture" => architecture
+        }
+      }
+    ) + "\n"
+  end
+
   def test_prepares_pending_authorization_b_package_without_issuing_decision
     bytes = request_bytes
     package = AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
@@ -187,19 +203,25 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_image_scan_contract_keeps_candidate_pending_and_validates_exact_post_build_evidence
+    image_digest = "runner@sha256:#{'1' * 64}"
+    platform_manifest_digest = "sha256:#{'8' * 64}"
+    platform = "linux/arm64"
     raw_report = scan_report(matches: [])
     database_status_bytes = canonical_json(database_status)
-    syft_sbom = JSON.generate("artifacts" => [], "source" => { "type" => "image" }) + "\n"
+    syft_sbom = syft_sbom(
+      image_digest: image_digest, platform_manifest_digest: platform_manifest_digest,
+      platform: platform
+    )
     spdx_sbom = JSON.generate("spdxVersion" => "SPDX-2.3", "packages" => []) + "\n"
     pending = AfterFour::GateC2::HostControls::ImageScanContract.pending(
-      platform: "linux/arm64", severity_threshold: "HIGH"
+      platform: platform, severity_threshold: "HIGH"
     )
     assert_equal "PENDING_SUCCESSOR_IMAGE", pending.fetch("status")
 
     evidence = pending.merge(
       "status" => "COMPLETE",
-      "image_digest" => "runner@sha256:#{'1' * 64}",
-      "platform_manifest_digest" => "sha256:#{'8' * 64}",
+      "image_digest" => image_digest,
+      "platform_manifest_digest" => platform_manifest_digest,
       "scanner" => { "name" => "grype", "version" => "0.121.3", "binary_sha256" => "6" * 64 },
       "sbom_generator" => { "name" => "syft", "version" => "1.57.2", "binary_sha256" => "7" * 64 },
       "vulnerability_database" => {
@@ -236,6 +258,43 @@ class EvidenceContractsTest < Minitest::Test
       syft_sbom_bytes: syft_sbom, spdx_sbom_bytes: spdx_sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
+
+    pretty_database_status_bytes = JSON.pretty_generate(database_status) + "\n"
+    pretty_evidence = evidence.merge(
+      "vulnerability_database" => evidence.fetch("vulnerability_database").merge(
+        "status_sha256" => Digest::SHA256.hexdigest(pretty_database_status_bytes)
+      )
+    )
+    pretty_configuration = scan_configuration(pretty_evidence)
+    pretty_evidence = pretty_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(pretty_configuration)
+    )
+    assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+      pretty_evidence,
+      **validation.merge(
+        database_status_bytes: pretty_database_status_bytes,
+        scan_configuration_bytes: pretty_configuration
+      )
+    )
+
+    wrong_syft_source = syft_sbom.sub(image_digest, "other@sha256:#{'9' * 64}")
+    wrong_syft_evidence = evidence.merge(
+      "syft_sbom_sha256" => Digest::SHA256.hexdigest(wrong_syft_source)
+    )
+    wrong_syft_configuration = scan_configuration(wrong_syft_evidence)
+    wrong_syft_evidence = wrong_syft_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(wrong_syft_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        wrong_syft_evidence,
+        **validation.merge(
+          syft_sbom_bytes: wrong_syft_source,
+          scan_configuration_bytes: wrong_syft_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_SYFT_SOURCE_MISMATCH", error.code
 
     malformed_findings = evidence.merge(
       "findings" => evidence.fetch("findings").merge("severity" => "not-an-object")
@@ -280,10 +339,11 @@ class EvidenceContractsTest < Minitest::Test
       "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
     }
     high_report = scan_report(matches: [high_match])
-    high_syft_sbom = JSON.generate(
-      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
-      "source" => { "type" => "image" }
-    ) + "\n"
+    high_syft_sbom = syft_sbom(
+      image_digest: image_digest, platform_manifest_digest: platform_manifest_digest,
+      platform: platform,
+      artifacts: [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }]
+    )
     over_threshold = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(high_report),
       "syft_sbom_sha256" => Digest::SHA256.hexdigest(high_syft_sbom),
@@ -355,10 +415,11 @@ class EvidenceContractsTest < Minitest::Test
         "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
       }]
     )
-    critical_syft_sbom = JSON.generate(
-      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
-      "source" => { "type" => "image" }
-    ) + "\n"
+    critical_syft_sbom = syft_sbom(
+      image_digest: image_digest, platform_manifest_digest: platform_manifest_digest,
+      platform: platform,
+      artifacts: [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }]
+    )
     critical_evidence = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(critical_report),
       "syft_sbom_sha256" => Digest::SHA256.hexdigest(critical_syft_sbom)
@@ -407,10 +468,11 @@ class EvidenceContractsTest < Minitest::Test
         "artifact" => { "id" => "pkg-1", "type" => "gem", "language" => "ruby" }
       }]
     )
-    linked_syft = JSON.generate(
-      "artifacts" => [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }],
-      "source" => { "type" => "image" }
-    ) + "\n"
+    linked_syft = syft_sbom(
+      image_digest: image_digest, platform_manifest_digest: platform_manifest_digest,
+      platform: platform,
+      artifacts: [{ "id" => "pkg-1", "type" => "gem", "language" => "ruby" }]
+    )
     unknown_severity_evidence = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(unknown_severity_report),
       "syft_sbom_sha256" => Digest::SHA256.hexdigest(linked_syft)

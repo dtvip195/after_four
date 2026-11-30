@@ -149,6 +149,7 @@ module AfterFour
 
           syft = JSON.parse(syft_sbom_bytes, allow_duplicate_key: false)
           raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft.fetch("artifacts").is_a?(Array) && syft.fetch("source").is_a?(Hash)
+          validate_syft_source!(syft.fetch("source"), evidence)
           syft_ids = syft.fetch("artifacts").map { |artifact| artifact.fetch("id") }
           raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft_ids.uniq.length == syft_ids.length
 
@@ -200,6 +201,20 @@ module AfterFour
           value
         end
 
+        def validate_syft_source!(source, evidence)
+          raise Failure, "IMAGE_SCAN_SYFT_SOURCE_MISMATCH" unless source.fetch("type") == "image"
+          metadata = source.fetch("metadata")
+          raise Failure, "IMAGE_SCAN_SYFT_SOURCE_MISMATCH" unless metadata.is_a?(Hash)
+          repository_digests = metadata.fetch("repoDigests")
+          expected_os, expected_architecture = evidence.fetch("platform").split("/", 2)
+          matches_candidate = repository_digests.is_a?(Array)
+          matches_candidate &&= repository_digests.include?(evidence.fetch("image_digest"))
+          matches_candidate &&= metadata.fetch("manifestDigest") == evidence.fetch("platform_manifest_digest")
+          matches_candidate &&= metadata.fetch("os") == expected_os
+          matches_candidate &&= metadata.fetch("architecture") == expected_architecture
+          raise Failure, "IMAGE_SCAN_SYFT_SOURCE_MISMATCH" unless matches_candidate
+        end
+
         def validate_database_status!(bytes, database)
           value = JSON.parse(bytes, allow_duplicate_key: false)
           allowed_keys = %w[schemaVersion from built path valid error]
@@ -207,7 +222,6 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_INVALID" unless value.is_a?(Hash)
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_INVALID" unless (value.keys - allowed_keys).empty?
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_INVALID" unless (required_keys - value.keys).empty?
-          raise Failure, "IMAGE_SCAN_DATABASE_STATUS_INVALID" unless bytes == JSON.generate(value) + "\n"
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_INVALID" unless value.fetch("valid") == true && value.fetch("error", nil).nil?
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_MISMATCH" unless value.fetch("schemaVersion") == database.fetch("schema_version")
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_MISMATCH" unless value.fetch("built") == database.fetch("built_at")
