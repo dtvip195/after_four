@@ -5,6 +5,7 @@ module AfterFour
     class ExecutionPackage
       PRE_ATTESTATION_BALLOT = "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd"
       POST_ATTESTATION_BALLOT = "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41"
+      V8_CANDIDATE = "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d"
       POSTGRES_IMAGE = "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b"
       APPROVED_EXCEPTIONS = [
         "EXACT_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE",
@@ -22,7 +23,8 @@ module AfterFour
       CONDITIONS = (1..15).to_h { |number| [ number.to_s, "C#{number.to_s.rjust(2, '0')}" ] }.freeze
       CANDIDATE_KEYS = %w[
         schema_version status decision_id attestation_token execution_manifest_sha256 repository_head
-        source_manifest_sha256 build_context_sha256 runner_image_digest postgres_image_digest postgres_version
+        source_manifest_sha256 build_context_sha256 build_request_sha256 v8_candidate_sha256
+        runner_image_digest postgres_image_digest postgres_version
         sbom_sha256 build_evidence_manifest_sha256 host_orchestrator_version condition_contract_sha256
         command_contract_sha256 package_b_pre_attestation_ballot_sha256
         package_b_post_attestation_ballot_sha256 approved_exceptions
@@ -41,7 +43,8 @@ module AfterFour
       EVIDENCE_KEYS = %w[destination].freeze
       LIMIT_KEYS = %w[command_timeout_seconds execution_timeout_seconds cpus memory_bytes pids].freeze
       IMMUTABLE_INPUT_KEYS = %w[
-        source_manifest_sha256 build_context_sha256 sbom_sha256 build_evidence_manifest_sha256
+        source_manifest_sha256 build_context_sha256 build_request_sha256 v8_candidate_sha256
+        sbom_sha256 build_evidence_manifest_sha256
         host_orchestrator_version condition_contract_sha256 command_contract_sha256
       ].freeze
       SHA256 = /\A[0-9a-f]{64}\z/
@@ -117,6 +120,7 @@ module AfterFour
         reject!("POSTGRES_VERSION_INVALID") unless candidate.fetch("postgres_version") == "18.7"
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_pre_attestation_ballot_sha256") == PRE_ATTESTATION_BALLOT
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_post_attestation_ballot_sha256") == POST_ATTESTATION_BALLOT
+        reject!("CANDIDATE_V8_INVALID") unless candidate.fetch("v8_candidate_sha256") == V8_CANDIDATE
         reject!("CANDIDATE_EXCEPTIONS_INVALID") unless candidate.fetch("approved_exceptions") == APPROVED_EXCEPTIONS
         candidate.each do |key, value|
           next unless key.end_with?("_sha256") && key != "execution_manifest_sha256"

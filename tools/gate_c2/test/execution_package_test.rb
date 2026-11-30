@@ -13,6 +13,8 @@ class ExecutionPackageTest < Minitest::Test
       "repository_head" => "1" * 40,
       "source_manifest_sha256" => "2" * 64,
       "build_context_sha256" => "3" * 64,
+      "build_request_sha256" => "9" * 64,
+      "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
       "runner_image_digest" => "after-four-gate-c2-successor@sha256:#{'4' * 64}",
       "postgres_image_digest" => AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
       "postgres_version" => "18.7",
@@ -73,6 +75,8 @@ class ExecutionPackageTest < Minitest::Test
       "immutable_inputs" => {
         "source_manifest_sha256" => "2" * 64,
         "build_context_sha256" => "3" * 64,
+        "build_request_sha256" => "9" * 64,
+        "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
         "sbom_sha256" => "5" * 64,
         "build_evidence_manifest_sha256" => "6" * 64,
         "host_orchestrator_version" => AfterFour::GateC2::VERSION,
