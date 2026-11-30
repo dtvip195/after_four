@@ -42,13 +42,13 @@ These changes cannot repair the existing image in place. They change coordinator
 
 The three original incompatibilities and all five independent-review blockers are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; pre-owns and verifies the exact PostgreSQL 18 `PGDATA`; installs runner libraries at the executable's canonical load path; stages the inventory as `10001:10001` mode `0600`; binds the build to an absolute Dockerfile whose complete materialized context is re-hashed; keeps executable Rails specs under `spec/integration`; validates strict build and execution decisions before side effects; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
 
-The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Final technical closure advanced the prepared source to `371dac655cf8cb4c816e63dbf076ef6512044873`, which materializes to source-manifest SHA-256 `18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801` and build-context identity `de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f`. No image identity is claimed.
+The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Final technical closure advanced the prepared source to `6a79245b6cb24a65b7830018ee39e392a19b647f`, which materializes to source-manifest SHA-256 `8c41227ce96277026088c56cd21c22f8c598ee651cac89bc655a44b4f3cfc11e` and build-context identity `dcca038aa04b73f86559ff72fc8819d35e849cb3b69407ca23f26b613a20c82a`. No image identity is claimed.
 
 ## Gate C2 requirement matrix
 
 | Requirement | Evidence hiện có | Evidence còn thiếu | Nguồn có thẩm quyền | Remediation trong repository? | Approval mới? |
 |---|---|---|---|---|---|
-| Repository/source binding | Baseline `1d65c43…`, source `371dac6…`, deterministic 577-file source manifest and context identity | None for preparation; authorized-run fingerprints must be freshly captured | Git + coordinator | Complete | B must bind these exact identities |
+| Repository/source binding | Baseline `1d65c43…`, source `6a79245…`, deterministic 577-file source manifest and context identity | None for preparation; authorized-run fingerprints must be freshly captured | Git + coordinator | Complete | B must bind these exact identities |
 | V8 and Package B lineage | Exact V8 and both ballot hashes are carried in build/finalization contracts | Actual post-build candidate binding | Coordinator package | Generator complete | B, then C |
 | Authorization B schema | Strict canonical six-field validator and exact build request | Owner/coordinator-authored decision bytes and separate SHA-256 | Owner/coordinator | Complete | Yes: B |
 | Immutable successor build | Dockerfile, context materializer, exact command and output inventory | RepoDigest, inspection, SBOM, provenance/build evidence and honest CVE coverage | Authorized builder | Source complete; build prohibited | Yes: B |
@@ -68,7 +68,7 @@ The exact technical contract, artifact identities, C01–C15 matrix, threat mode
 
 ## Exact missing Owner/coordinator input
 
-The coordinator review package is complete but explicitly pending. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `d589b3de221770da56e166afcf6fe90fb62b0cacbbdbb297cea591dcb0b5c6da`, after the Owner/coordinator resolves the seven recorded decisions in the [exception-closure report](after_four_pos_2a_gate_c2_exception_closure_report.md). The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
+The coordinator review package is complete but explicitly pending. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `22302fabfbb530118a9214e6313afc37cfddc6878b1ec657060d1b5b85285c8b`, after the Owner/coordinator resolves the seven recorded decisions in the [exception-closure report](after_four_pos_2a_gate_c2_exception_closure_report.md). The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
 
 After an authorized build produces immutable identities, the Owner must provide strict JSON containing exactly these five keys and no others:
 
