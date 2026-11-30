@@ -30,8 +30,12 @@ module AfterFour
           }
         end
 
-        def validate_complete!(evidence, expected_image_digest: nil)
+        def validate_complete!(evidence, expected_image_digest: nil, expected_platform: nil)
+          raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.fetch("schema_version") == "after-four-gate-c2-image-scan-evidence-v1"
           raise Failure, "IMAGE_SCAN_STATUS_INVALID" unless evidence.fetch("status") == "COMPLETE"
+          platform = evidence.fetch("platform")
+          raise Failure, "IMAGE_SCAN_PLATFORM_INVALID" unless platform.match?(/\Alinux\/[a-z0-9_]+\z/)
+          raise Failure, "IMAGE_SCAN_PLATFORM_MISMATCH" if expected_platform && platform != expected_platform
           digest = evidence.fetch("image_digest")
           raise Failure, "IMAGE_SCAN_DIGEST_INVALID" unless digest.match?(IMAGE_DIGEST)
           raise Failure, "IMAGE_SCAN_DIGEST_MISMATCH" if expected_image_digest && digest != expected_image_digest

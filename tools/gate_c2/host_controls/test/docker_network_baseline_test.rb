@@ -6,7 +6,10 @@ class DockerNetworkBaselineTest < Minitest::Test
   def baseline(networks:)
     {
       "schema_version" => "after-four-docker-network-baseline-v1",
-      "daemon" => { "server_version" => "29.8.0", "operating_system" => "Docker Desktop" },
+      "daemon" => {
+        "server_version" => "29.8.0", "operating_system" => "Docker Desktop",
+        "docker_root_dir_sha256" => "c" * 64
+      },
       "networks" => networks
     }
   end
@@ -15,7 +18,9 @@ class DockerNetworkBaselineTest < Minitest::Test
     {
       "id" => "a" * 64, "name" => "bridge", "driver" => "bridge", "scope" => "local",
       "internal" => false, "attachable" => false, "ingress" => false,
-      "options" => {}, "labels" => {}, "ipam" => { "driver" => "default", "config" => [{ "gateway" => gateway }] }
+      "created" => "2026-11-30T00:00:00Z", "config_only" => false, "config_from" => {},
+      "options" => {}, "labels" => {}, "ipam" => { "driver" => "default", "config" => [{ "gateway" => gateway }] },
+      "containers" => {}
     }
   end
 
@@ -47,5 +52,13 @@ class DockerNetworkBaselineTest < Minitest::Test
         before: baseline(networks: [bridge]), after: baseline(networks: [])
       )
     end
+  end
+
+  def test_rejects_incomplete_baseline_even_when_both_inputs_match
+    incomplete = baseline(networks: [bridge]).reject { |key, _value| key == "daemon" }
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(before: incomplete, after: incomplete)
+    end
+    assert_equal "DOCKER_NETWORK_BASELINE_INVALID", error.code
   end
 end

@@ -4,16 +4,16 @@
 $LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
 require "after_four/gate_c2/host_controls"
 
-evidence_path, expected_image_digest = ARGV
+evidence_path, expected_image_digest, expected_platform = ARGV
 unless evidence_path
-  warn "usage: validate-image-scan-evidence EVIDENCE_JSON [EXPECTED_IMAGE_DIGEST]"
+  warn "usage: validate-image-scan-evidence EVIDENCE_JSON [EXPECTED_IMAGE_DIGEST] [EXPECTED_PLATFORM]"
   exit 64
 end
 
 begin
   evidence = JSON.parse(Pathname(evidence_path).binread)
   AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-    evidence, expected_image_digest: expected_image_digest
+    evidence, expected_image_digest: expected_image_digest, expected_platform: expected_platform
   )
   puts JSON.generate("status" => "PASS", "image_digest" => evidence.fetch("image_digest"))
 rescue AfterFour::GateC2::HostControls::Failure => error

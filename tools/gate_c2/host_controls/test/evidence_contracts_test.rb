@@ -97,5 +97,13 @@ class EvidenceContractsTest < Minitest::Test
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(missing_configuration)
     end
     assert_equal "IMAGE_SCAN_EVIDENCE_INVALID", error.code
+
+    wrong_platform = evidence.merge("platform" => "linux/amd64")
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        wrong_platform, expected_platform: "linux/arm64"
+      )
+    end
+    assert_equal "IMAGE_SCAN_PLATFORM_MISMATCH", error.code
   end
 end

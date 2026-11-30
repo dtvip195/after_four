@@ -50,6 +50,7 @@ module AfterFour
           reject!("WORKTREE_SYMLINK_INVALID") unless value.fetch("symlinks", []).empty?
           reject!("WORKTREE_SOURCE_MANIFEST_MISMATCH") unless value.fetch("context_source_manifest_sha256", nil) == @expected_source_manifest_sha256
           reject!("WORKTREE_CONTEXT_IDENTITY_MISMATCH") unless value.fetch("context_identity_sha256", nil) == @expected_context_identity_sha256
+          reject!("WORKTREE_CONTEXT_SOURCE_COMMIT_MISMATCH") unless value.fetch("context_source_commit", nil) == @expected_source_commit
           %w[index_sha256 tracked_inventory_sha256 tracked_worktree_sha256 context_source_manifest_sha256 context_identity_sha256].each do |key|
             reject!("WORKTREE_FINGERPRINT_FIELD_INVALID") unless value.fetch(key, nil)&.match?(SHA256)
           end

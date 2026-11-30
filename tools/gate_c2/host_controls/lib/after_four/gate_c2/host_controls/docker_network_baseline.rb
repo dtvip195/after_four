@@ -39,15 +39,32 @@ module AfterFour
             "id" => value.fetch("Id"), "name" => value.fetch("Name"), "driver" => value.fetch("Driver"),
             "scope" => value.fetch("Scope"), "internal" => value.fetch("Internal"),
             "attachable" => value.fetch("Attachable"), "ingress" => value.fetch("Ingress"),
+            "created" => value.fetch("Created"), "config_only" => value.fetch("ConfigOnly", false),
+            "config_from" => value.fetch("ConfigFrom", {}) || {},
             "options" => value.fetch("Options") || {}, "labels" => value.fetch("Labels") || {},
-            "ipam" => value.fetch("IPAM")
+            "ipam" => value.fetch("IPAM"), "containers" => value.fetch("Containers", {}) || {}
           }
         end
 
         def validate!(value)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.is_a?(Hash)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.fetch("schema_version", nil) == "after-four-docker-network-baseline-v1"
-          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.fetch("networks", nil).is_a?(Array)
+          daemon = value.fetch("daemon", nil)
+          valid_daemon = daemon.is_a?(Hash)
+          valid_daemon &&= daemon.values_at("server_version", "operating_system").all? { |entry| entry.is_a?(String) && !entry.empty? }
+          valid_daemon &&= daemon.fetch("docker_root_dir_sha256", nil)&.match?(/\A[0-9a-f]{64}\z/)
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless valid_daemon
+          networks = value.fetch("networks", nil)
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.is_a?(Array)
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.all? { |network| valid_network?(network) }
+        end
+
+        def valid_network?(network)
+          return false unless network.is_a?(Hash)
+          strings = network.values_at("id", "name", "driver", "scope", "created")
+          return false unless strings.all? { |entry| entry.is_a?(String) && !entry.empty? }
+          return false unless %w[internal attachable ingress config_only].all? { |key| [true, false].include?(network.fetch(key, nil)) }
+          %w[config_from options labels ipam containers].all? { |key| network.fetch(key, nil).is_a?(Hash) }
         end
 
         def sha(value)

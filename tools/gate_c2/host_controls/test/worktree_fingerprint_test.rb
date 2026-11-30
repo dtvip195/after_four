@@ -39,6 +39,7 @@ class WorktreeFingerprintTest < Minitest::Test
       "symlinks" => [],
       "context_source_manifest_sha256" => "7" * 64,
       "context_identity_sha256" => "8" * 64,
+      "context_source_commit" => SOURCE_COMMIT,
       "environment" => { "git_version" => "git version synthetic", "docker_version" => "29.8.0" }
     }.merge(overrides)
   end
@@ -74,6 +75,7 @@ class WorktreeFingerprintTest < Minitest::Test
       ["WORKTREE_SYMLINK_INVALID", [stable_snapshot("symlinks" => [{ "path" => "backend/link", "target" => "/tmp/x" }])]],
       ["WORKTREE_CONTEXT_IDENTITY_MISMATCH", [stable_snapshot("context_identity_sha256" => "9" * 64)]],
       ["WORKTREE_SOURCE_MANIFEST_MISMATCH", [stable_snapshot("context_source_manifest_sha256" => "9" * 64)]],
+      ["WORKTREE_CONTEXT_SOURCE_COMMIT_MISMATCH", [stable_snapshot("context_source_commit" => "9" * 40)]],
       ["WORKTREE_MUTATED_DURING_CAPTURE", [stable_snapshot, stable_snapshot("submodules" => ["+abc module"]) ]],
       ["WORKTREE_REPOSITORY_METADATA_MISSING", [stable_snapshot("repository_identity" => nil)]]
     ]
