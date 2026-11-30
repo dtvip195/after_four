@@ -9,7 +9,8 @@ RSpec.describe "DisposableMigrationDatabase Gate C2 pool mode" do
         candidate_sha256: "b" * 64,
         manifest_sha256: "c" * 64,
         execution_id: "synthetic-test-execution",
-        databases: %w[af_gate_c2_pool_01 af_gate_c2_pool_02]
+        databases: %w[af_gate_c2_pool_01 af_gate_c2_pool_02],
+        expires_at: "2099-01-01T00:00:00Z"
       )
       path = File.join(directory, "pool.json")
       inventory.write(path)

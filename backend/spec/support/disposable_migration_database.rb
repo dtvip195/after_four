@@ -173,7 +173,13 @@ class DisposableMigrationDatabase
   end
 
   def drop!
-    return true if @gate_c2_pool_managed
+    if @gate_c2_pool_managed
+      return true if @gate_c2_released
+
+      @gate_c2_pool.release!(purpose: @gate_c2_lease_purpose)
+      @gate_c2_released = true
+      return true
+    end
 
     validate_name!
     with_admin_connection do |connection|
@@ -750,12 +756,14 @@ class DisposableMigrationDatabase
     missing = required.reject { |name| ENV.fetch(name, "").match?(/\S/) }
     raise "Incomplete Gate C2 database-pool binding: #{missing.join(', ')}" unless missing.empty?
 
-    AfterFour::GateC2::DatabaseInventory::FilePool.new(
+    @gate_c2_pool = AfterFour::GateC2::DatabaseInventory::FilePool.new(
       path: ENV.fetch("AFTER_FOUR_GATE_C2_DATABASE_POOL_PATH"),
       candidate_sha256: ENV.fetch("AFTER_FOUR_GATE_C2_CANDIDATE_SHA256"),
       manifest_sha256: ENV.fetch("AFTER_FOUR_GATE_C2_MANIFEST_SHA256"),
       execution_id: ENV.fetch("AFTER_FOUR_GATE_C2_EXECUTION_ID")
-    ).lease!(purpose: "disposable-#{Process.pid}-#{SecureRandom.hex(6)}")
+    )
+    @gate_c2_lease_purpose = "disposable-#{Process.pid}-#{SecureRandom.hex(6)}"
+    @gate_c2_pool.lease!(purpose: @gate_c2_lease_purpose)
   end
 
   def normalize_constraint_rows(rows)

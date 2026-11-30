@@ -38,14 +38,47 @@ class ExecutionPackageTest < Minitest::Test
       "postgres_image_digest" => AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
       "postgres_version" => "18.7",
       "platform" => "linux/arm64",
-      "resources" => { "prefix" => "af-gate-c2-synthetic" },
-      "databases" => { "pool" => %w[af_gate_c2_pool_01 af_gate_c2_pool_02] },
-      "roles" => { "migration" => "af_gate_c2_migration", "runtime" => "af_gate_c2_runtime" },
+      "resources" => {
+        "prefix" => "af-gate-c2-synthetic",
+        "network" => "af-gate-c2-synthetic-network",
+        "postgres_container" => "af-gate-c2-synthetic-postgres",
+        "runner_container" => "af-gate-c2-synthetic-runner",
+        "postgres_data_volume" => "af-gate-c2-synthetic-postgres-data",
+        "secret_volume" => "af-gate-c2-synthetic-secret",
+        "contract_volume" => "af-gate-c2-synthetic-contract",
+        "work_volume" => "af-gate-c2-synthetic-work",
+        "evidence_volume" => "af-gate-c2-synthetic-evidence"
+      },
+      "databases" => {
+        "migration" => "af_gate_c2_migration",
+        "spec_control" => "af_gate_c2_spec_control",
+        "structure" => "af_gate_c2_structure",
+        "pool" => %w[af_gate_c2_pool_01 af_gate_c2_pool_02]
+      },
+      "roles" => {
+        "bootstrap" => "af_gate_c2_bootstrap",
+        "migration" => "af_gate_c2_migration_role",
+        "runtime" => "af_gate_c2_runtime_role"
+      },
       "actions" => AfterFour::GateC2::ExecutionPackage::ACTIONS,
       "conditions" => AfterFour::GateC2::ExecutionPackage::CONDITIONS,
       "evidence" => { "destination" => "/synthetic/not-real" },
-      "limits" => { "deadline_seconds" => 7200 },
-      "immutable_inputs" => { "source_manifest" => "2" * 64 }
+      "limits" => {
+        "command_timeout_seconds" => 900,
+        "execution_timeout_seconds" => 7200,
+        "cpus" => 2,
+        "memory_bytes" => 4_294_967_296,
+        "pids" => 512
+      },
+      "immutable_inputs" => {
+        "source_manifest_sha256" => "2" * 64,
+        "build_context_sha256" => "3" * 64,
+        "sbom_sha256" => "5" * 64,
+        "build_evidence_manifest_sha256" => "6" * 64,
+        "host_orchestrator_version" => AfterFour::GateC2::VERSION,
+        "condition_contract_sha256" => "7" * 64,
+        "command_contract_sha256" => "8" * 64
+      }
     }
   end
 
@@ -118,6 +151,22 @@ class ExecutionPackageTest < Minitest::Test
           manifest_sha256: manifest_sha
         )
       end
+    end
+  end
+
+  def test_rejects_unbounded_or_ambiguous_resource_contracts
+    value = manifest
+    value["roles"] = value.fetch("roles").merge("migration" => "af_gate_c2_bootstrap")
+    manifest_bytes = canonical_json(value)
+    manifest_sha = Digest::SHA256.hexdigest(manifest_bytes)
+
+    assert_gate_failure("MANIFEST_ROLES_INVALID") do
+      AfterFour::GateC2::ExecutionPackage.new(
+        candidate: candidate(manifest_sha),
+        manifest: value,
+        candidate_sha256: "a" * 64,
+        manifest_sha256: manifest_sha
+      )
     end
   end
 end

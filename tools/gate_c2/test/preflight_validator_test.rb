@@ -3,7 +3,7 @@
 require_relative "test_helper"
 
 class PreflightValidatorTest < Minitest::Test
-  PackageIdentity = Data.define(:candidate_sha256, :manifest_sha256, :repository_head, :runner_image_digest, :postgres_image_digest)
+  PackageIdentity = Data.define(:candidate_sha256, :manifest_sha256, :repository_head, :runner_image_digest, :postgres_image_digest, :manifest)
 
   def package
     PackageIdentity.new(
@@ -11,7 +11,12 @@ class PreflightValidatorTest < Minitest::Test
       manifest_sha256: SYNTHETIC_MANIFEST_SHA,
       repository_head: "1" * 40,
       runner_image_digest: "runner@sha256:#{'2' * 64}",
-      postgres_image_digest: AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE
+      postgres_image_digest: AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
+      manifest: {
+        "platform" => "linux/arm64",
+        "evidence" => { "destination" => "/synthetic/evidence" },
+        "limits" => { "cpus" => 2, "memory_bytes" => 4_294_967_296 }
+      }
     )
   end
 
@@ -34,7 +39,7 @@ class PreflightValidatorTest < Minitest::Test
       "repository_head" => package.repository_head,
       "candidate_sha256" => package.candidate_sha256,
       "execution_manifest_sha256" => package.manifest_sha256,
-      "tool_versions" => { "ruby" => "3.4.13", "docker" => "29.8.0" },
+      "tool_versions" => { "ruby" => "3.4.13", "docker" => "29.8.0", "git" => "2.52.0" },
       "evidence_destination" => "/synthetic/evidence",
       "clock_utc" => "2026-11-30T03:00:00Z",
       "filesystem_permissions" => true,

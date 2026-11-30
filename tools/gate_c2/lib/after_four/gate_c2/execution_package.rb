@@ -32,9 +32,24 @@ module AfterFour
         postgres_image_digest postgres_version platform resources databases roles actions conditions evidence
         limits immutable_inputs
       ].freeze
+      RESOURCE_KEYS = %w[
+        prefix network postgres_container runner_container postgres_data_volume secret_volume contract_volume work_volume
+        evidence_volume
+      ].freeze
+      DATABASE_KEYS = %w[migration spec_control structure pool].freeze
+      ROLE_KEYS = %w[bootstrap migration runtime].freeze
+      EVIDENCE_KEYS = %w[destination].freeze
+      LIMIT_KEYS = %w[command_timeout_seconds execution_timeout_seconds cpus memory_bytes pids].freeze
+      IMMUTABLE_INPUT_KEYS = %w[
+        source_manifest_sha256 build_context_sha256 sbom_sha256 build_evidence_manifest_sha256
+        host_orchestrator_version condition_contract_sha256 command_contract_sha256
+      ].freeze
       SHA256 = /\A[0-9a-f]{64}\z/
       GIT_SHA = /\A[0-9a-f]{40}\z/
       IMAGE_DIGEST = /\A[a-z0-9][a-z0-9._\/-]*@sha256:[0-9a-f]{64}\z/
+      RESOURCE_NAME = /\A[a-z0-9][a-z0-9_.-]{0,62}\z/
+      DATABASE_NAME = /\A[a-z][a-z0-9_]{0,62}\z/
+      ROLE_NAME = DATABASE_NAME
 
       attr_reader :candidate, :manifest, :candidate_sha256, :manifest_sha256
 
@@ -87,6 +102,7 @@ module AfterFour
       private
 
       def validate!
+        reject!("PACKAGE_HASH_INVALID") unless [candidate_sha256, manifest_sha256].all? { |value| value.match?(SHA256) }
         reject!("CANDIDATE_KEYS_INVALID") unless candidate.keys == CANDIDATE_KEYS
         reject!("MANIFEST_KEYS_INVALID") unless manifest.keys == MANIFEST_KEYS
         reject!("CANDIDATE_STATUS_INVALID") unless candidate.fetch("status") == "OWNER_DECISION_REQUIRED"
@@ -108,6 +124,63 @@ module AfterFour
         end
         reject!("MANIFEST_ACTIONS_INVALID") unless manifest.fetch("actions") == ACTIONS
         reject!("MANIFEST_CONDITIONS_INVALID") unless manifest.fetch("conditions") == CONDITIONS
+        validate_resources!
+        validate_databases!
+        validate_roles!
+        validate_evidence!
+        validate_limits!
+        validate_immutable_inputs!
+      end
+
+      def validate_resources!
+        resources = manifest.fetch("resources")
+        reject!("MANIFEST_RESOURCES_INVALID") unless resources.is_a?(Hash) && resources.keys == RESOURCE_KEYS
+        reject!("MANIFEST_RESOURCES_INVALID") unless resources.values.all? { |value| value.is_a?(String) && value.match?(RESOURCE_NAME) }
+        prefix = resources.fetch("prefix")
+        names = resources.except("prefix").values
+        reject!("MANIFEST_RESOURCES_INVALID") unless names.uniq.length == names.length
+        reject!("MANIFEST_RESOURCES_INVALID") unless names.all? { |name| name.start_with?("#{prefix}-") }
+      end
+
+      def validate_databases!
+        databases = manifest.fetch("databases")
+        reject!("MANIFEST_DATABASES_INVALID") unless databases.is_a?(Hash) && databases.keys == DATABASE_KEYS
+        pool = databases.fetch("pool")
+        fixed = databases.values_at("migration", "spec_control", "structure")
+        reject!("MANIFEST_DATABASES_INVALID") unless pool.is_a?(Array) && !pool.empty?
+        names = fixed + pool
+        reject!("MANIFEST_DATABASES_INVALID") unless names.all? { |name| name.is_a?(String) && name.match?(DATABASE_NAME) }
+        reject!("MANIFEST_DATABASES_INVALID") unless names.uniq.length == names.length
+      end
+
+      def validate_roles!
+        roles = manifest.fetch("roles")
+        reject!("MANIFEST_ROLES_INVALID") unless roles.is_a?(Hash) && roles.keys == ROLE_KEYS
+        names = roles.values
+        reject!("MANIFEST_ROLES_INVALID") unless names.all? { |name| name.is_a?(String) && name.match?(ROLE_NAME) }
+        reject!("MANIFEST_ROLES_INVALID") unless names.uniq.length == names.length
+      end
+
+      def validate_evidence!
+        evidence = manifest.fetch("evidence")
+        reject!("MANIFEST_EVIDENCE_INVALID") unless evidence.is_a?(Hash) && evidence.keys == EVIDENCE_KEYS
+        destination = Pathname.new(evidence.fetch("destination"))
+        reject!("MANIFEST_EVIDENCE_INVALID") unless destination.absolute? && destination.cleanpath == destination
+      end
+
+      def validate_limits!
+        limits = manifest.fetch("limits")
+        reject!("MANIFEST_LIMITS_INVALID") unless limits.is_a?(Hash) && limits.keys == LIMIT_KEYS
+        reject!("MANIFEST_LIMITS_INVALID") unless limits.values.all? { |value| value.is_a?(Integer) && value.positive? }
+        reject!("MANIFEST_LIMITS_INVALID") unless limits.fetch("command_timeout_seconds") <= limits.fetch("execution_timeout_seconds")
+      end
+
+      def validate_immutable_inputs!
+        inputs = manifest.fetch("immutable_inputs")
+        reject!("MANIFEST_IMMUTABLE_INPUTS_INVALID") unless inputs.is_a?(Hash) && inputs.keys == IMMUTABLE_INPUT_KEYS
+        IMMUTABLE_INPUT_KEYS.each do |key|
+          reject!("MANIFEST_IMMUTABLE_INPUTS_INVALID") unless inputs.fetch(key) == candidate.fetch(key)
+        end
       end
 
       def reject!(code) = self.class.reject!(code)

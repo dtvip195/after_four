@@ -13,7 +13,7 @@ module AfterFour
 
       def run
         evidence = {}
-        resources = nil
+        resources = @adapter.created_resources if @adapter.respond_to?(:created_resources)
         begin
           @authorization.validate!
           evidence["preflight"] = require_pass!(:preflight, @adapter.preflight(@package))
@@ -28,10 +28,13 @@ module AfterFour
         rescue Failure => error
           status = error.exit_code == 10 ? "BLOCKED" : "FAIL"
           failure_code = error.code
+        rescue Interrupt
+          status = "FAIL"
+          failure_code = "HOST_INTERRUPTED"
         ensure
-          if resources
-            evidence["cleanup"] = @adapter.cleanup(resources)
-            evidence["cleanup_verification"] = @adapter.verify_cleanup(resources)
+          if resources && !resources.empty?
+            evidence["cleanup"] = cleanup(resources)
+            evidence["cleanup_verification"] = verify_cleanup(resources)
             unless evidence.fetch("cleanup").fetch("status") == "PASS" && evidence.fetch("cleanup_verification").fetch("status") == "PASS"
               status = "FAIL"
               failure_code = "CLEANUP_VERIFICATION_FAILED"
@@ -48,6 +51,18 @@ module AfterFour
         return result if result.fetch("status") == "PASS"
 
         raise Failure.new("#{stage.to_s.upcase}_FAILED", "Gate C2 stage failed", 40)
+      end
+
+      def cleanup(resources)
+        @adapter.cleanup(resources)
+      rescue Failure => error
+        { "status" => "FAIL", "code" => error.code }
+      end
+
+      def verify_cleanup(resources)
+        @adapter.verify_cleanup(resources)
+      rescue Failure => error
+        { "status" => "FAIL", "code" => error.code, "residuals" => [] }
       end
     end
   end

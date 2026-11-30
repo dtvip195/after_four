@@ -6,18 +6,34 @@ class HostOrchestratorTest < Minitest::Test
   class RecordingAdapter
     attr_reader :calls
 
-    def initialize(runner_status: "PASS", transfer_status: "PASS", cleanup_residuals: [])
+    def initialize(runner_status: "PASS", transfer_status: "PASS", cleanup_residuals: [], create_failure: false, interrupt: false)
       @runner_status = runner_status
       @transfer_status = transfer_status
       @cleanup_residuals = cleanup_residuals
+      @create_failure = create_failure
+      @interrupt = interrupt
       @calls = []
+      @created_resources = []
     end
 
     def preflight(_package) = record(:preflight, { "status" => "PASS" })
     def verify_images(_package) = record(:verify_images, { "status" => "PASS" })
-    def create_resources(_package) = record(:create_resources, %w[synthetic-network synthetic-volume synthetic-container])
+    attr_reader :created_resources
+
+    def create_resources(_package)
+      calls << :create_resources
+      created_resources << "synthetic-network"
+      raise AfterFour::GateC2::Failure.new("CREATE_FAILED", "synthetic", 40) if @create_failure
+
+      created_resources.concat(%w[synthetic-volume synthetic-container])
+    end
     def bootstrap_databases(_package) = record(:bootstrap_databases, { "status" => "PASS" })
-    def run_runner(_package) = record(:run_runner, { "status" => @runner_status })
+    def run_runner(_package)
+      calls << :run_runner
+      raise Interrupt if @interrupt
+
+      { "status" => @runner_status }
+    end
     def transfer_evidence(_package) = record(:transfer_evidence, { "status" => @transfer_status })
     def cleanup(resources) = record(:cleanup, { "status" => "PASS", "resources" => resources })
     def verify_cleanup(_resources) = record(:verify_cleanup, { "status" => @cleanup_residuals.empty? ? "PASS" : "FAIL", "residuals" => @cleanup_residuals })
@@ -79,5 +95,30 @@ class HostOrchestratorTest < Minitest::Test
     cleanup_result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: cleanup).run
     assert_equal "FAIL", cleanup_result.status
     assert_equal [ "synthetic-volume" ], cleanup_result.evidence.fetch("cleanup_verification").fetch("residuals")
+  end
+
+  def test_partial_resource_creation_is_cleaned_up
+    adapter = RecordingAdapter.new(create_failure: true)
+
+    result = AfterFour::GateC2::HostOrchestrator.new(
+      package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter
+    ).run
+
+    assert_equal "FAIL", result.status
+    assert_includes adapter.calls, :cleanup
+    assert_includes adapter.calls, :verify_cleanup
+  end
+
+  def test_interruption_is_classified_and_cleanup_is_verified
+    adapter = RecordingAdapter.new(interrupt: true)
+
+    result = AfterFour::GateC2::HostOrchestrator.new(
+      package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter
+    ).run
+
+    assert_equal "FAIL", result.status
+    assert_equal "HOST_INTERRUPTED", result.failure_code
+    assert_includes adapter.calls, :cleanup
+    assert_includes adapter.calls, :verify_cleanup
   end
 end

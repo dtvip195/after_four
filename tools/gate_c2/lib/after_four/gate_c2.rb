@@ -1,10 +1,12 @@
 # frozen_string_literal: true
 
 require "digest"
+require "etc"
 require "fileutils"
 require "json"
 require "open3"
 require "pathname"
+require "rbconfig"
 require "tempfile"
 require "time"
 require "timeout"
@@ -21,6 +23,11 @@ require_relative "gate_c2/evidence_transfer"
 require_relative "gate_c2/cleanup_verifier"
 require_relative "gate_c2/command_runner"
 require_relative "gate_c2/runner_coordinator"
+require_relative "gate_c2/process_executor"
+require_relative "gate_c2/docker_cli"
+require_relative "gate_c2/docker_command_contract"
+require_relative "gate_c2/local_preflight_probe"
+require_relative "gate_c2/docker_host_adapter"
 require_relative "gate_c2/host_orchestrator"
 
 module AfterFour
