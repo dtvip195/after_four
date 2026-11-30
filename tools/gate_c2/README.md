@@ -1,5 +1,7 @@
 # AFTER FOUR Gate C2 successor preparation
 
+**Document status:** ACTIVE
+
 **Status:** `PREPARED_SOURCE — NOT_BUILT — NOT_EXECUTED — NO_PASS`
 
 This directory contains the successor runner and host-orchestration contracts prepared under Authorization A. Repository presence is not Authorization B to build an immutable image and is not Authorization C to run Gate C2.
