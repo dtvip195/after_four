@@ -1,0 +1,36 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
+require "after_four/gate_c2/host_controls"
+
+repository_root, build_request_path, context_root = ARGV
+unless repository_root && build_request_path && context_root
+  warn "usage: capture-build-worktree-fingerprint REPOSITORY_ROOT BUILD_REQUEST BUILD_CONTEXT"
+  exit 64
+end
+
+begin
+  request_bytes = Pathname(build_request_path).binread
+  request = JSON.parse(request_bytes)
+  request_sha256 = Digest::SHA256.hexdigest(request_bytes)
+  source = AfterFour::GateC2::HostControls::GitWorktreeSnapshotSource.new(
+    repository_root: repository_root,
+    context_root: context_root,
+    source_commit: request.fetch("source_commit")
+  )
+  result = AfterFour::GateC2::HostControls::WorktreeFingerprint.new(
+    snapshot_source: source,
+    expected_source_commit: request.fetch("source_commit"),
+    expected_source_manifest_sha256: request.fetch("source_manifest_sha256"),
+    expected_context_identity_sha256: request.fetch("build_context_sha256"),
+    build_request_sha256: request_sha256
+  ).capture!
+  puts JSON.generate(result)
+rescue AfterFour::GateC2::HostControls::Failure => error
+  warn "#{error.code}: #{error.message}"
+  exit 20
+rescue Errno::ENOENT, JSON::ParserError, KeyError
+  warn "WORKTREE_FINGERPRINT_INPUT_INVALID: Gate C2 host control rejected"
+  exit 20
+end

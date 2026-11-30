@@ -29,6 +29,19 @@ ruby -Itools/gate_c2/lib -Itools/gate_c2/test \
   -e 'Dir["tools/gate_c2/test/*_test.rb"].sort.each { |file| require_relative file }'
 ```
 
+Future-build host-control tests, also safe before build authorization:
+
+```bash
+ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test \
+  -e 'Dir["tools/gate_c2/host_controls/test/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
+```
+
+The host controls are separate from the authorization-controlled runner. They can capture a request-bound worktree fingerprint, capture and compare exact Docker network baselines, prepare (but never issue) canonical Authorization B review bytes, and validate post-build image-scan evidence. The worktree control records relevant ignored paths but requires the materialized context to come from the exact Git commit; it rejects dirty tracked/index state, untracked build inputs, symlinks, incomplete metadata and mutation during collection. The Docker control is read-only, binds every capture to the exact build-request SHA-256 and `PRE_BUILD`/`POST_BUILD` phase plus timestamp, and fails closed on any added, removed or changed network. Its capture command requires an available daemon and never repairs or resets networking.
+
+`prepare-authorization-b-review-package` emits `PENDING_OWNER_COORDINATOR_DECISION` and `NOT_AUTHORIZED`. Its proposed decision bytes end with exactly one LF (`0x0a`), and the SHA-256 covers those exact bytes. The output is review material only and does not authorize a build or Gate C2.
+
+`validate-image-scan-evidence` requires externally supplied expected image digest, platform, approved threshold, maximum database age and verification time plus the raw Grype JSON report and SPDX JSON SBOM. It accepts only `COMPLETE` evidence whose bytes and hashes match, whose High/Critical counts match the raw report, and whose database/scan/verification chronology is ordered. Suppressions fail closed until a separately authorized artifact-verification contract is implemented. The repository template remains `PENDING_SUCCESSOR_IMAGE` until an authorized build produces the exact candidate.
+
 Runner self-check, after an authorized image exists:
 
 ```bash

@@ -1,0 +1,16 @@
+{
+  "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
+  "status": "PENDING_OWNER_COORDINATOR_DECISION",
+  "authority": "NOT_AUTHORIZED",
+  "build_request_sha256": "d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453",
+  "proposed_decision_bytes": "{\"status\":\"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED\",\"request_id\":\"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3\",\"build_request_sha256\":\"d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453\",\"source_commit\":\"f6c0b370439a4fca9f219646263d9f5c44229f1e\",\"source_manifest_sha256\":\"fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4\",\"build_context_sha256\":\"b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3\"}\n",
+  "proposed_decision_sha256": "422d6f38007b9bf7c497488e4a0bf3616ed0e64cf8df0e6a66c19b957f0f5ede",
+  "approved_exceptions": [
+    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+    "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
+    "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
+    "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
+    "G2-EXC-05 IMAGE_LEVEL_CVE_ANALYSIS: PENDING_SUCCESSOR_IMAGE"
+  ],
+  "scope_boundary": "Authorization B does not authorize Gate C2 execution"
+}

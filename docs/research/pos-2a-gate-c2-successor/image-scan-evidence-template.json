@@ -1,0 +1,17 @@
+{
+  "schema_version": "after-four-gate-c2-image-scan-evidence-v1",
+  "status": "PENDING_SUCCESSOR_IMAGE",
+  "platform": "linux/arm64",
+  "severity_threshold": "HIGH",
+  "image_digest": null,
+  "scanner": null,
+  "sbom_generator": null,
+  "vulnerability_database": null,
+  "scan_configuration_sha256": null,
+  "raw_report_sha256": null,
+  "sbom_sha256": null,
+  "scan_started_at": null,
+  "scan_completed_at": null,
+  "findings": null,
+  "suppressions": []
+}
