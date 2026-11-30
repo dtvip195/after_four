@@ -81,6 +81,8 @@ The validation command above is the recommended pending policy, not an issued Ow
 - scan start/end timestamps and completion status;
 - every suppression, VEX statement or exception as a separate reviewed artifact with owner, rationale and expiry/review date.
 
+The prepared validator is intentionally not represented as a complete Grype/SPDX semantic verifier before real successor output exists. It checks approved external tool/database identities, canonical configuration binding, report/SBOM bytes, chronology, SPDX marker/shape and raw High/Critical counts. The post-build reviewer must additionally verify the actual Grype source/descriptor linkage to the supplied SBOM, full SPDX conformance and candidate provenance, and independently derive the fix-state and ecosystem/category counts from the exact raw artifacts. Any mismatch or unsupported schema blocks Authorization C.
+
 ### Classification and policy
 
 Report application dependencies, OS packages, language/runtime components and base-image findings separately. Configuration/secret scanning is a separate control and must not be represented as CVE coverage. “Unfixed,” “disputed,” “not applicable,” and “unreachable” are dispositions, not deletion criteria.
