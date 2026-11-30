@@ -4,22 +4,29 @@
 $LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
 require "after_four/gate_c2/host_controls"
 
-evidence_path, expected_image_digest, expected_platform = ARGV
-unless evidence_path
-  warn "usage: validate-image-scan-evidence EVIDENCE_JSON [EXPECTED_IMAGE_DIGEST] [EXPECTED_PLATFORM]"
+evidence_path, expected_image_digest, expected_platform, expected_threshold,
+  maximum_database_age_seconds, verification_time, raw_report_path, sbom_path = ARGV
+unless ARGV.length == 8
+  warn "usage: validate-image-scan-evidence EVIDENCE_JSON IMAGE_DIGEST PLATFORM THRESHOLD MAX_DB_AGE_SECONDS VERIFICATION_TIME RAW_REPORT SBOM"
   exit 64
 end
 
 begin
   evidence = JSON.parse(Pathname(evidence_path).binread)
   AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-    evidence, expected_image_digest: expected_image_digest, expected_platform: expected_platform
+    evidence,
+    expected_image_digest: expected_image_digest, expected_platform: expected_platform,
+    expected_severity_threshold: expected_threshold,
+    maximum_database_age_seconds: Integer(maximum_database_age_seconds, 10),
+    verification_time: verification_time,
+    raw_report_bytes: Pathname(raw_report_path).binread,
+    sbom_bytes: Pathname(sbom_path).binread
   )
   puts JSON.generate("status" => "PASS", "image_digest" => evidence.fetch("image_digest"))
 rescue AfterFour::GateC2::HostControls::Failure => error
   warn "#{error.code}: #{error.message}"
   exit 20
-rescue Errno::ENOENT, JSON::ParserError, KeyError
+rescue Errno::ENOENT, JSON::ParserError, KeyError, ArgumentError
   warn "IMAGE_SCAN_INPUT_INVALID: Gate C2 host control rejected"
   exit 20
 end

@@ -3,9 +3,12 @@
 require_relative "test_helper"
 
 class DockerNetworkBaselineTest < Minitest::Test
-  def baseline(networks:)
+  def baseline(networks:, phase: "PRE_BUILD", request_sha: "d" * 64, captured_at: "2026-11-30T00:00:00Z")
     {
       "schema_version" => "after-four-docker-network-baseline-v1",
+      "build_request_sha256" => request_sha,
+      "phase" => phase,
+      "captured_at" => captured_at,
       "daemon" => {
         "server_version" => "29.8.0", "operating_system" => "Docker Desktop",
         "docker_root_dir_sha256" => "c" * 64
@@ -25,8 +28,9 @@ class DockerNetworkBaselineTest < Minitest::Test
   end
 
   def test_accepts_identical_pre_and_post_state
-    value = baseline(networks: [bridge])
-    result = AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(before: value, after: value)
+    before = baseline(networks: [bridge])
+    after = baseline(networks: [bridge], phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z")
+    result = AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(before: before, after: after)
     assert_equal "PASS", result.fetch("status")
     assert_equal [], result.fetch("unexpected_changes")
   end
@@ -35,7 +39,7 @@ class DockerNetworkBaselineTest < Minitest::Test
     changed = baseline(networks: [bridge(gateway: "172.18.0.1")])
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: changed
+        before: baseline(networks: [bridge]), after: changed.merge("phase" => "POST_BUILD")
       )
     end
     assert_equal "DOCKER_NETWORK_BASELINE_CHANGED", error.code
@@ -43,13 +47,13 @@ class DockerNetworkBaselineTest < Minitest::Test
     added = baseline(networks: [bridge, bridge.merge("id" => "b" * 64, "name" => "unexpected")])
     assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: added
+        before: baseline(networks: [bridge]), after: added.merge("phase" => "POST_BUILD")
       )
     end
 
     assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: baseline(networks: [])
+        before: baseline(networks: [bridge]), after: baseline(networks: [], phase: "POST_BUILD")
       )
     end
   end
@@ -60,5 +64,16 @@ class DockerNetworkBaselineTest < Minitest::Test
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(before: incomplete, after: incomplete)
     end
     assert_equal "DOCKER_NETWORK_BASELINE_INVALID", error.code
+  end
+
+
+  def test_rejects_request_mismatch
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
+        before: baseline(networks: [bridge]),
+        after: baseline(networks: [bridge], phase: "POST_BUILD", request_sha: "e" * 64)
+      )
+    end
+    assert_equal "DOCKER_NETWORK_BINDING_MISMATCH", error.code
   end
 end

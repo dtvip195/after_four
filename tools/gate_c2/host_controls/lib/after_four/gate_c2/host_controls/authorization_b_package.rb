@@ -4,8 +4,21 @@ module AfterFour
   module GateC2
     module HostControls
       module AuthorizationBPackage
-        REQUIRED_REQUEST_KEYS = %w[
-          request_id source_commit source_manifest_sha256 build_context_sha256 approved_exceptions
+        REQUEST_KEYS = %w[
+          schema_version status request_id preparation_baseline source_commit source_manifest_sha256
+          build_context_sha256 condition_contract_sha256 command_contract_sha256 v8_candidate_sha256
+          package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
+          base_runner_image_digest postgres_image_digest postgres_version platform target_image_tag
+          evidence_root context_materialization_command authorization_validation_command_template
+          build_command required_pre_build_controls required_post_build_controls operation_limit
+          required_outputs approved_exceptions explicitly_not_authorized
+        ].freeze
+        APPROVED_EXCEPTIONS = [
+          "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+          "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
+          "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
+          "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
+          "G2-EXC-05 IMAGE_LEVEL_CVE_ANALYSIS: PENDING_SUCCESSOR_IMAGE"
         ].freeze
         module_function
 
@@ -13,7 +26,7 @@ module AfterFour
           actual_sha256 = Digest::SHA256.hexdigest(build_request_bytes)
           raise Failure, "BUILD_REQUEST_HASH_MISMATCH" unless actual_sha256 == expected_build_request_sha256
           request = JSON.parse(build_request_bytes)
-          validate_request!(request)
+          validate_request!(request, build_request_bytes)
           decision = {
             "status" => "GATE_C2_SUCCESSOR_BUILD_AUTHORIZED",
             "request_id" => request.fetch("request_id"),
@@ -37,15 +50,32 @@ module AfterFour
           raise Failure, "BUILD_REQUEST_SCHEMA_INVALID"
         end
 
-        def validate_request!(request)
-          valid = request.is_a?(Hash) && REQUIRED_REQUEST_KEYS.all? { |key| request.key?(key) }
+        def validate_request!(request, bytes)
+          valid = request.is_a?(Hash) && request.keys == REQUEST_KEYS
+          valid &&= request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v1"
+          valid &&= request.fetch("status", nil) == "OWNER_AUTHORIZATION_B_REQUIRED"
           valid &&= request.fetch("request_id", nil).is_a?(String) && request.fetch("request_id").match?(/\A[A-Z0-9-]+\z/)
-          valid &&= request.fetch("source_commit", nil).is_a?(String) && request.fetch("source_commit").match?(/\A[0-9a-f]{40}\z/)
-          valid &&= %w[source_manifest_sha256 build_context_sha256].all? do |key|
+          valid &&= %w[preparation_baseline source_commit].all? { |key| request.fetch(key, nil)&.match?(/\A[0-9a-f]{40}\z/) }
+          hash_keys = %w[
+            source_manifest_sha256 build_context_sha256 condition_contract_sha256 command_contract_sha256
+            v8_candidate_sha256 package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
+          ]
+          valid &&= hash_keys.all? do |key|
             request.fetch(key, nil).is_a?(String) && request.fetch(key).match?(/\A[0-9a-f]{64}\z/)
           end
           exceptions = request.fetch("approved_exceptions", nil)
-          valid &&= exceptions.is_a?(Array) && exceptions.all? { |value| value.is_a?(String) && !value.empty? }
+          valid &&= exceptions == APPROVED_EXCEPTIONS
+          valid &&= request.fetch("platform", nil) == "linux/arm64"
+          valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
+          array_keys = %w[
+            context_materialization_command authorization_validation_command_template build_command
+            required_pre_build_controls required_post_build_controls required_outputs explicitly_not_authorized
+          ]
+          valid &&= array_keys.all? do |key|
+            values = request.fetch(key, nil)
+            values.is_a?(Array) && !values.empty? && values.all? { |value| value.is_a?(String) && !value.empty? }
+          end
+          valid &&= JSON.pretty_generate(request) + "\n" == bytes
           raise Failure, "BUILD_REQUEST_SCHEMA_INVALID" unless valid
         end
       end

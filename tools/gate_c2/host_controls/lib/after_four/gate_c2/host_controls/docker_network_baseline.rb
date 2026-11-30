@@ -6,7 +6,13 @@ module AfterFour
       module DockerNetworkBaseline
         module_function
 
-        def capture(docker:)
+        SHA256 = /\A[0-9a-f]{64}\z/
+        PHASES = %w[PRE_BUILD POST_BUILD].freeze
+
+        def capture(docker:, build_request_sha256:, phase:, captured_at: Time.now.utc.iso8601(6))
+          raise Failure, "DOCKER_NETWORK_BINDING_INVALID" unless build_request_sha256.match?(SHA256)
+          raise Failure, "DOCKER_NETWORK_PHASE_INVALID" unless PHASES.include?(phase)
+          Time.iso8601(captured_at)
           networks = docker.names("network").map do |name|
             values = docker.json(["network", "inspect", name])
             raise Failure, "DOCKER_NETWORK_INSPECT_INVALID" unless values.is_a?(Array) && values.one?
@@ -15,6 +21,9 @@ module AfterFour
           info = docker.info
           {
             "schema_version" => "after-four-docker-network-baseline-v1",
+            "build_request_sha256" => build_request_sha256,
+            "phase" => phase,
+            "captured_at" => captured_at,
             "daemon" => {
               "server_version" => info.fetch("ServerVersion"),
               "operating_system" => info.fetch("OperatingSystem"),
@@ -29,9 +38,17 @@ module AfterFour
         def verify!(before:, after:)
           validate!(before)
           validate!(after)
-          changes = before == after ? [] : [{ "before_sha256" => sha(before), "after_sha256" => sha(after) }]
+          raise Failure, "DOCKER_NETWORK_BINDING_MISMATCH" unless before.fetch("build_request_sha256") == after.fetch("build_request_sha256")
+          raise Failure, "DOCKER_NETWORK_PHASE_INVALID" unless before.fetch("phase") == "PRE_BUILD" && after.fetch("phase") == "POST_BUILD"
+          before_state = before.values_at("daemon", "networks")
+          after_state = after.values_at("daemon", "networks")
+          changes = before_state == after_state ? [] : [{ "before_sha256" => sha(before_state), "after_sha256" => sha(after_state) }]
           raise Failure, "DOCKER_NETWORK_BASELINE_CHANGED" unless changes.empty?
-          { "status" => "PASS", "unexpected_changes" => changes, "baseline_sha256" => sha(before) }
+          {
+            "status" => "PASS", "build_request_sha256" => before.fetch("build_request_sha256"),
+            "pre_captured_at" => before.fetch("captured_at"), "post_captured_at" => after.fetch("captured_at"),
+            "unexpected_changes" => changes, "pre_baseline_sha256" => sha(before), "post_baseline_sha256" => sha(after)
+          }
         end
 
         def normalize(value)
@@ -49,6 +66,9 @@ module AfterFour
         def validate!(value)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.is_a?(Hash)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.fetch("schema_version", nil) == "after-four-docker-network-baseline-v1"
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless value.fetch("build_request_sha256", nil)&.match?(SHA256)
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless PHASES.include?(value.fetch("phase", nil))
+          Time.iso8601(value.fetch("captured_at"))
           daemon = value.fetch("daemon", nil)
           valid_daemon = daemon.is_a?(Hash)
           valid_daemon &&= daemon.values_at("server_version", "operating_system").all? { |entry| entry.is_a?(String) && !entry.empty? }
@@ -57,6 +77,8 @@ module AfterFour
           networks = value.fetch("networks", nil)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.is_a?(Array)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.all? { |network| valid_network?(network) }
+        rescue ArgumentError, KeyError
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID"
         end
 
         def valid_network?(network)

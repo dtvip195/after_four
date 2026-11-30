@@ -7,8 +7,13 @@ require "after_four/gate_c2"
 require "after_four/gate_c2/host_controls"
 
 begin
+  build_request_sha256, phase = ARGV
+  unless build_request_sha256 && phase
+    warn "usage: capture-docker-network-baseline BUILD_REQUEST_SHA256 PRE_BUILD|POST_BUILD"
+    exit 64
+  end
   value = AfterFour::GateC2::HostControls::DockerNetworkBaseline.capture(
-    docker: AfterFour::GateC2::DockerCLI.new
+    docker: AfterFour::GateC2::DockerCLI.new, build_request_sha256: build_request_sha256, phase: phase
   )
   puts JSON.generate(value)
 rescue AfterFour::GateC2::HostControls::Failure => error

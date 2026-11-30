@@ -7,16 +7,42 @@ class EvidenceContractsTest < Minitest::Test
 
   def request
     {
+      "schema_version" => "after-four-gate-c2-successor-build-request-v1",
+      "status" => "OWNER_AUTHORIZATION_B_REQUIRED",
       "request_id" => "POS-2A-B2-SYNTHETIC",
+      "preparation_baseline" => "a" * 40,
       "source_commit" => "b" * 40,
       "source_manifest_sha256" => "c" * 64,
       "build_context_sha256" => "d" * 64,
-      "approved_exceptions" => ["SYNTHETIC_EXCEPTION"]
+      "condition_contract_sha256" => "e" * 64,
+      "command_contract_sha256" => "f" * 64,
+      "v8_candidate_sha256" => "1" * 64,
+      "package_b_pre_attestation_ballot_sha256" => "2" * 64,
+      "package_b_post_attestation_ballot_sha256" => "3" * 64,
+      "base_runner_image_digest" => "runner@sha256:#{'4' * 64}",
+      "postgres_image_digest" => "postgres@sha256:#{'5' * 64}",
+      "postgres_version" => "18.7",
+      "platform" => "linux/arm64",
+      "target_image_tag" => "synthetic:build",
+      "evidence_root" => "/synthetic/evidence",
+      "context_materialization_command" => ["prepare", "context"],
+      "authorization_validation_command_template" => ["validate", "authorization"],
+      "build_command" => ["docker", "buildx"],
+      "required_pre_build_controls" => ["fingerprint"],
+      "required_post_build_controls" => ["scan"],
+      "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
+      "required_outputs" => ["evidence"],
+      "approved_exceptions" => AfterFour::GateC2::HostControls::AuthorizationBPackage::APPROVED_EXCEPTIONS,
+      "explicitly_not_authorized" => ["Gate C2"]
     }
   end
 
+  def request_bytes(value = request)
+    JSON.pretty_generate(value) + "\n"
+  end
+
   def test_prepares_pending_authorization_b_package_without_issuing_decision
-    bytes = canonical_json(request)
+    bytes = request_bytes
     package = AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
       build_request_bytes: bytes,
       expected_build_request_sha256: Digest::SHA256.hexdigest(bytes)
@@ -31,7 +57,7 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_rejects_mismatched_build_request
-    bytes = JSON.pretty_generate(request) + "\n"
+    bytes = request_bytes
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
         build_request_bytes: bytes,
@@ -43,7 +69,7 @@ class EvidenceContractsTest < Minitest::Test
 
   def test_rejects_malformed_build_request_contract
     malformed = request.merge("approved_exceptions" => "not-an-array")
-    bytes = canonical_json(malformed)
+    bytes = request_bytes(malformed)
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
         build_request_bytes: bytes,
@@ -51,9 +77,29 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
+
+    extra_bytes = request_bytes(request.merge("unexpected" => true))
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
+        build_request_bytes: extra_bytes,
+        expected_build_request_sha256: Digest::SHA256.hexdigest(extra_bytes)
+      )
+    end
+    assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
+
+    compact_bytes = canonical_json(request)
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
+        build_request_bytes: compact_bytes,
+        expected_build_request_sha256: Digest::SHA256.hexdigest(compact_bytes)
+      )
+    end
+    assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
   end
 
   def test_image_scan_contract_keeps_candidate_pending_and_validates_exact_post_build_evidence
+    raw_report = "synthetic raw report\n"
+    sbom = "synthetic sbom\n"
     pending = AfterFour::GateC2::HostControls::ImageScanContract.pending(
       platform: "linux/arm64", severity_threshold: "HIGH"
     )
@@ -66,8 +112,8 @@ class EvidenceContractsTest < Minitest::Test
       "sbom_generator" => { "name" => "syft", "version" => "1.57.2", "binary_sha256" => "7" * 64 },
       "vulnerability_database" => { "identity" => "sha256:#{'2' * 64}", "updated_at" => "2026-11-30T00:00:00Z" },
       "scan_configuration_sha256" => "8" * 64,
-      "raw_report_sha256" => "3" * 64,
-      "sbom_sha256" => "4" * 64,
+      "raw_report_sha256" => Digest::SHA256.hexdigest(raw_report),
+      "sbom_sha256" => Digest::SHA256.hexdigest(sbom),
       "scan_started_at" => "2026-11-30T00:01:00Z",
       "scan_completed_at" => "2026-11-30T00:02:00Z",
       "findings" => {
@@ -76,34 +122,52 @@ class EvidenceContractsTest < Minitest::Test
       },
       "suppressions" => []
     )
-    assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence)
+    validation = {
+      expected_image_digest: evidence.fetch("image_digest"), expected_platform: "linux/arm64",
+      expected_severity_threshold: "HIGH", maximum_database_age_seconds: 432_000,
+      verification_time: "2026-11-30T00:03:00Z", raw_report_bytes: raw_report, sbom_bytes: sbom
+    }
+    assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
 
     bad = evidence.merge("image_digest" => "runner@sha256:#{'5' * 64}")
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-        bad, expected_image_digest: evidence.fetch("image_digest")
+        bad, **validation
       )
     end
     assert_equal "IMAGE_SCAN_DIGEST_MISMATCH", error.code
 
     over_threshold = evidence.merge("findings" => evidence.fetch("findings").merge("high" => 1))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(over_threshold)
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(over_threshold, **validation)
     end
     assert_equal "IMAGE_SCAN_THRESHOLD_EXCEEDED", error.code
 
     missing_configuration = evidence.reject { |key, _value| key == "scan_configuration_sha256" }
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(missing_configuration)
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(missing_configuration, **validation)
     end
     assert_equal "IMAGE_SCAN_EVIDENCE_INVALID", error.code
 
     wrong_platform = evidence.merge("platform" => "linux/amd64")
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-        wrong_platform, expected_platform: "linux/arm64"
+        wrong_platform, **validation
       )
     end
     assert_equal "IMAGE_SCAN_PLATFORM_MISMATCH", error.code
+
+    stale = evidence.merge("vulnerability_database" => evidence.fetch("vulnerability_database").merge("updated_at" => "2026-11-20T00:00:00Z"))
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(stale, **validation)
+    end
+    assert_equal "IMAGE_SCAN_DATABASE_STALE", error.code
+
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        evidence, **validation.merge(raw_report_bytes: "tampered")
+      )
+    end
+    assert_equal "IMAGE_SCAN_RAW_REPORT_MISMATCH", error.code
   end
 end
