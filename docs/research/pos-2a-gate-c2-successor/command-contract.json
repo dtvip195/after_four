@@ -1,7 +1,7 @@
 {
   "schema_version": "after-four-gate-c2-command-contract-v1",
   "status": "PREPARED_NOT_AUTHORIZED",
-  "runner_version": "successor-preparation-1",
+  "runner_version": "successor-remediation-1",
   "authorization_precondition": "exact five-field Owner/coordinator decision validates before all host, Docker and database side effects",
   "commands": {
     "migration": ["bin/rails", "db:migrate"],
