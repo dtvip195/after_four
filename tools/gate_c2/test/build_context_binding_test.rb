@@ -88,12 +88,13 @@ class BuildContextBindingTest < Minitest::Test
       "platform" => "linux/arm64",
       "target_image_tag" => "synthetic:one"
     }
-    request["build_command"] = binding.build_command(
+    request["build_command_template"] = binding.build_command_template(
       platform: request.fetch("platform"), tag: request.fetch("target_image_tag")
     )
 
     assert binding.validate_request!(request)
-    request.fetch("build_command")[request.fetch("build_command").index("--file") + 1] = "/tmp/Dockerfile"
+    refute request.fetch("build_command_template").join(" ").include?(context.to_s)
+    request.fetch("build_command_template")[request.fetch("build_command_template").index("--file") + 1] = "/tmp/Dockerfile"
     assert_gate_failure("BUILD_REQUEST_COMMAND_INVALID") { binding.validate_request!(request) }
   ensure
     FileUtils.remove_entry(context) if context&.exist?
@@ -128,7 +129,9 @@ class BuildContextBindingTest < Minitest::Test
       "platform" => "linux/arm64",
       "target_image_tag" => "synthetic:one"
     }
-    request["build_command"] = binding.build_command(platform: request.fetch("platform"), tag: request.fetch("target_image_tag"))
+    request["build_command_template"] = binding.build_command_template(
+      platform: request.fetch("platform"), tag: request.fetch("target_image_tag")
+    )
     inputs = Pathname(Dir.mktmpdir("gate-c2-build-decision-"))
     request_path = inputs.join("request.json")
     request_path.binwrite(canonical_json(request))

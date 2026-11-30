@@ -15,6 +15,7 @@ config_bytes = Pathname(config_path).binread
 config = JSON.parse(config_bytes)
 required = %w[
   schema_version repository_head source_manifest_sha256 build_context_sha256 build_request_sha256
+  authorization_b_decision_sha256
   runner_image_digest postgres_image_digest postgres_version sbom_sha256 build_evidence_manifest_sha256
   decision_id attestation_token host_orchestrator_version condition_contract_sha256 command_contract_sha256
   evidence_destination resource_prefix command_timeout_seconds execution_timeout_seconds cpus
@@ -118,7 +119,8 @@ candidate = {
   "command_contract_sha256" => config.fetch("command_contract_sha256"),
   "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
   "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
-  "approved_exceptions" => AfterFour::GateC2::ExecutionPackage::APPROVED_EXCEPTIONS
+  "authorization_b_decision_sha256" => config.fetch("authorization_b_decision_sha256"),
+  "authorization_b_accepted_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
 }
 candidate_bytes = JSON.generate(candidate) + "\n"
 candidate_sha256 = Digest::SHA256.hexdigest(candidate_bytes)

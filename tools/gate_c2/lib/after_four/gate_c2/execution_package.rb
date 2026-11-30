@@ -7,7 +7,7 @@ module AfterFour
       POST_ATTESTATION_BALLOT = "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41"
       V8_CANDIDATE = "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d"
       POSTGRES_IMAGE = "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b"
-      APPROVED_EXCEPTIONS = [
+      RECORDED_EXCEPTIONS = [
         "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
         "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
         "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
@@ -28,7 +28,8 @@ module AfterFour
         runner_image_digest postgres_image_digest postgres_version
         sbom_sha256 build_evidence_manifest_sha256 host_orchestrator_version condition_contract_sha256
         command_contract_sha256 package_b_pre_attestation_ballot_sha256
-        package_b_post_attestation_ballot_sha256 approved_exceptions
+        package_b_post_attestation_ballot_sha256 authorization_b_decision_sha256
+        authorization_b_accepted_exceptions
       ].freeze
       MANIFEST_KEYS = %w[
         schema_version status decision_id attestation_token repository_head runner_image_digest
@@ -122,7 +123,10 @@ module AfterFour
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_pre_attestation_ballot_sha256") == PRE_ATTESTATION_BALLOT
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_post_attestation_ballot_sha256") == POST_ATTESTATION_BALLOT
         reject!("CANDIDATE_V8_INVALID") unless candidate.fetch("v8_candidate_sha256") == V8_CANDIDATE
-        reject!("CANDIDATE_EXCEPTIONS_INVALID") unless candidate.fetch("approved_exceptions") == APPROVED_EXCEPTIONS
+        reject!("CANDIDATE_AUTHORIZATION_B_INVALID") unless candidate.fetch("authorization_b_decision_sha256").match?(SHA256)
+        unless candidate.fetch("authorization_b_accepted_exceptions") == RECORDED_EXCEPTIONS
+          reject!("CANDIDATE_EXCEPTIONS_INVALID")
+        end
         candidate.each do |key, value|
           next unless key.end_with?("_sha256") && key != "execution_manifest_sha256"
           reject!("CANDIDATE_HASH_INVALID") unless value.is_a?(String) && value.match?(SHA256)

@@ -4,6 +4,7 @@ module AfterFour
   module GateC2
     class BuildContextBinding
       DEFAULT_DOCKERFILE = "tools/gate_c2/runner/Dockerfile"
+      BUILD_CONTEXT_TOKEN = "<BUILD_CONTEXT>"
 
       attr_reader :context_root, :dockerfile_path, :identity
 
@@ -24,6 +25,15 @@ module AfterFour
         ]
       end
 
+      def build_command_template(platform:, tag:)
+        [
+          "docker", "buildx", "build", "--platform", platform,
+          "--file", "#{BUILD_CONTEXT_TOKEN}/#{DEFAULT_DOCKERFILE}", "--tag", tag,
+          "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+          BUILD_CONTEXT_TOKEN
+        ]
+      end
+
       def validate_request!(request)
         expected = {
           "source_commit" => identity.fetch("source_commit"),
@@ -31,8 +41,8 @@ module AfterFour
           "build_context_sha256" => Digest::SHA256.file(context_root.join("BUILD_CONTEXT_IDENTITY.json")).hexdigest
         }
         reject!("BUILD_REQUEST_IDENTITY_INVALID") unless request.values_at(*expected.keys) == expected.values
-        command = build_command(platform: request.fetch("platform"), tag: request.fetch("target_image_tag"))
-        reject!("BUILD_REQUEST_COMMAND_INVALID") unless request.fetch("build_command") == command
+        command = build_command_template(platform: request.fetch("platform"), tag: request.fetch("target_image_tag"))
+        reject!("BUILD_REQUEST_COMMAND_INVALID") unless request.fetch("build_command_template") == command
 
         true
       rescue KeyError

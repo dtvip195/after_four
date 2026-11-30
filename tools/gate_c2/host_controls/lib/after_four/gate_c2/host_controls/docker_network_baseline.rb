@@ -13,11 +13,14 @@ module AfterFour
           raise Failure, "DOCKER_NETWORK_BINDING_INVALID" unless build_request_sha256.match?(SHA256)
           raise Failure, "DOCKER_NETWORK_PHASE_INVALID" unless PHASES.include?(phase)
           Time.iso8601(captured_at)
-          networks = docker.names("network").map do |name|
+          names_before = docker.names("network").sort
+          networks = names_before.map do |name|
             values = docker.json(["network", "inspect", name])
             raise Failure, "DOCKER_NETWORK_INSPECT_INVALID" unless values.is_a?(Array) && values.one?
             normalize(values.first)
           end.sort_by { |entry| [entry.fetch("name"), entry.fetch("id")] }
+          names_after = docker.names("network").sort
+          raise Failure, "DOCKER_NETWORK_MUTATED_DURING_CAPTURE" unless names_before == names_after
           info = docker.info
           {
             "schema_version" => "after-four-docker-network-baseline-v1",

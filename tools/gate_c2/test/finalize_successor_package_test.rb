@@ -24,6 +24,9 @@ class FinalizeSuccessorPackageTest < Minitest::Test
       )
       assert_equal AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE,
                    package.manifest.dig("databases", "pool").length
+      assert_equal "a" * 64, package.candidate.fetch("authorization_b_decision_sha256")
+      assert_equal AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS,
+                   package.candidate.fetch("authorization_b_accepted_exceptions")
       refute_includes package.manifest.dig("resources", "runner_secret_volume"), "bootstrap"
     end
   end
@@ -37,6 +40,7 @@ class FinalizeSuccessorPackageTest < Minitest::Test
       "source_manifest_sha256" => "2" * 64,
       "build_context_sha256" => "3" * 64,
       "build_request_sha256" => "4" * 64,
+      "authorization_b_decision_sha256" => "a" * 64,
       "runner_image_digest" => "runner@sha256:#{'5' * 64}",
       "postgres_image_digest" => AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
       "postgres_version" => "18.7",

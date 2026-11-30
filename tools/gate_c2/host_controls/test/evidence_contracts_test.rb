@@ -24,30 +24,30 @@ class EvidenceContractsTest < Minitest::Test
       "postgres_version" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("postgres_version"),
       "platform" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("platform"),
       "target_image_tag" => "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
-      "evidence_root" => "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1",
-      "context_materialization_command" => [
-        "tools/gate_c2/bin/prepare-build-context", "/Users/tad/project/after_four", "b" * 40,
-        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context"
+      "evidence_root_token" => "<ABSOLUTE_EVIDENCE_ROOT>",
+      "context_materialization_command_template" => [
+        "tools/gate_c2/bin/prepare-build-context", "<REPOSITORY_ROOT>", "b" * 40,
+        "<ABSOLUTE_EVIDENCE_ROOT>/build-context"
       ],
       "authorization_validation_command_template" => [
         "tools/gate_c2/bin/validate-successor-build-decision",
         "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
         "<EXACT_BUILD_REQUEST_SHA256>",
-        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context",
+        "<BUILD_CONTEXT>",
         "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
       ],
-      "build_command" => [
+      "build_command_template" => [
         "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
-        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
+        "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile",
         "--tag", "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
         "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
-        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context"
+        "<BUILD_CONTEXT>"
       ],
       "required_pre_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_pre_build_controls"),
       "required_post_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_post_build_controls"),
       "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
       "required_outputs" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_outputs"),
-      "approved_exceptions" => AfterFour::GateC2::HostControls::AuthorizationBPackage::APPROVED_EXCEPTIONS,
+      "recorded_exceptions_pending_decision" => AfterFour::GateC2::HostControls::AuthorizationBPackage::RECORDED_EXCEPTIONS,
       "explicitly_not_authorized" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("explicitly_not_authorized")
     }
   end
@@ -58,14 +58,16 @@ class EvidenceContractsTest < Minitest::Test
 
   def scan_configuration(evidence)
     canonical_json(
-      "schema_version" => "after-four-gate-c2-scan-configuration-v1",
+      "schema_version" => "after-four-gate-c2-scan-configuration-v2",
       "image_digest" => evidence.fetch("image_digest"),
       "platform" => evidence.fetch("platform"),
       "scanner" => evidence.fetch("scanner"),
       "sbom_generator" => evidence.fetch("sbom_generator"),
       "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
+      "syft_sbom_path" => "evidence/successor.syft.json",
       "raw_report_sha256" => evidence.fetch("raw_report_sha256"),
-      "sbom_sha256" => evidence.fetch("sbom_sha256")
+      "syft_sbom_sha256" => evidence.fetch("syft_sbom_sha256"),
+      "spdx_sbom_sha256" => evidence.fetch("spdx_sbom_sha256")
     )
   end
 
@@ -78,6 +80,9 @@ class EvidenceContractsTest < Minitest::Test
 
     assert_equal "PENDING_OWNER_COORDINATOR_DECISION", package.fetch("status")
     assert_equal "NOT_AUTHORIZED", package.fetch("authority")
+    assert_equal request.fetch("recorded_exceptions_pending_decision"),
+                 package.fetch("recorded_exceptions_pending_decision")
+    refute package.key?("approved_exceptions")
     decision_bytes = package.fetch("proposed_decision_bytes")
     assert_equal Digest::SHA256.hexdigest(decision_bytes), package.fetch("proposed_decision_sha256")
     assert_equal "GATE_C2_SUCCESSOR_BUILD_AUTHORIZED", JSON.parse(decision_bytes).fetch("status")
@@ -96,12 +101,21 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_rejects_malformed_build_request_contract
-    malformed = request.merge("approved_exceptions" => "not-an-array")
+    malformed = request.merge("recorded_exceptions_pending_decision" => "not-an-array")
     bytes = request_bytes(malformed)
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
         build_request_bytes: bytes,
         expected_build_request_sha256: Digest::SHA256.hexdigest(bytes)
+      )
+    end
+    assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
+
+    duplicate_bytes = request_bytes.sub('  "status":', '  "status": "WRONG",\n  "status":')
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
+        build_request_bytes: duplicate_bytes,
+        expected_build_request_sha256: Digest::SHA256.hexdigest(duplicate_bytes)
       )
     end
     assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
@@ -135,8 +149,13 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_image_scan_contract_keeps_candidate_pending_and_validates_exact_post_build_evidence
-    raw_report = JSON.generate("matches" => []) + "\n"
-    sbom = JSON.generate("spdxVersion" => "SPDX-2.3", "packages" => []) + "\n"
+    raw_report = JSON.generate(
+      "matches" => [],
+      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
+      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
+    ) + "\n"
+    syft_sbom = JSON.generate("artifacts" => [], "source" => { "type" => "image" }) + "\n"
+    spdx_sbom = JSON.generate("spdxVersion" => "SPDX-2.3", "packages" => []) + "\n"
     pending = AfterFour::GateC2::HostControls::ImageScanContract.pending(
       platform: "linux/arm64", severity_threshold: "HIGH"
     )
@@ -145,12 +164,14 @@ class EvidenceContractsTest < Minitest::Test
     evidence = pending.merge(
       "status" => "COMPLETE",
       "image_digest" => "runner@sha256:#{'1' * 64}",
+      "platform_manifest_digest" => "sha256:#{'8' * 64}",
       "scanner" => { "name" => "grype", "version" => "0.121.3", "binary_sha256" => "6" * 64 },
       "sbom_generator" => { "name" => "syft", "version" => "1.57.2", "binary_sha256" => "7" * 64 },
       "vulnerability_database" => { "identity" => "sha256:#{'2' * 64}", "updated_at" => "2026-11-30T00:00:00Z" },
       "scan_configuration_sha256" => nil,
       "raw_report_sha256" => Digest::SHA256.hexdigest(raw_report),
-      "sbom_sha256" => Digest::SHA256.hexdigest(sbom),
+      "syft_sbom_sha256" => Digest::SHA256.hexdigest(syft_sbom),
+      "spdx_sbom_sha256" => Digest::SHA256.hexdigest(spdx_sbom),
       "scan_started_at" => "2026-11-30T00:01:00Z",
       "scan_completed_at" => "2026-11-30T00:02:00Z",
       "findings" => {
@@ -167,7 +188,8 @@ class EvidenceContractsTest < Minitest::Test
       verification_time: "2026-11-30T00:03:00Z",
       expected_scanner: evidence.fetch("scanner"), expected_sbom_generator: evidence.fetch("sbom_generator"),
       expected_database_identity: evidence.dig("vulnerability_database", "identity"),
-      scan_configuration_bytes: configuration, raw_report_bytes: raw_report, sbom_bytes: sbom
+      scan_configuration_bytes: configuration, raw_report_bytes: raw_report,
+      syft_sbom_bytes: syft_sbom, spdx_sbom_bytes: spdx_sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
 
@@ -179,7 +201,11 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_DIGEST_MISMATCH", error.code
 
-    high_report = JSON.generate("matches" => [{ "vulnerability" => { "severity" => "High" } }]) + "\n"
+    high_report = JSON.generate(
+      "matches" => [{ "vulnerability" => { "severity" => "High" } }],
+      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
+      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
+    ) + "\n"
     over_threshold = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(high_report),
       "findings" => evidence.fetch("findings").merge("high" => 1)
@@ -197,7 +223,7 @@ class EvidenceContractsTest < Minitest::Test
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(missing_configuration, **validation)
     end
-    assert_equal "IMAGE_SCAN_EVIDENCE_INVALID", error.code
+    assert_equal "IMAGE_SCAN_SCHEMA_INVALID", error.code
 
     wrong_platform = evidence.merge("platform" => "linux/amd64")
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
@@ -221,7 +247,9 @@ class EvidenceContractsTest < Minitest::Test
     assert_equal "IMAGE_SCAN_RAW_REPORT_MISMATCH", error.code
 
     critical_report = JSON.generate(
-      "matches" => [{ "vulnerability" => { "severity" => "Critical" } }]
+      "matches" => [{ "vulnerability" => { "severity" => "Critical" } }],
+      "source" => { "type" => "sbom-file", "target" => "evidence/successor.syft.json" },
+      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
     ) + "\n"
     critical_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(critical_report))
     critical_configuration = scan_configuration(critical_evidence)
@@ -246,5 +274,21 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "IMAGE_SCAN_SCANNER_MISMATCH", error.code
+
+    wrong_source = JSON.generate(
+      "matches" => [],
+      "source" => { "type" => "sbom-file", "target" => "different.syft.json" },
+      "descriptor" => { "name" => "grype", "version" => "0.121.3" }
+    ) + "\n"
+    source_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(wrong_source))
+    source_configuration = scan_configuration(source_evidence)
+    source_evidence = source_evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(source_configuration))
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        source_evidence,
+        **validation.merge(raw_report_bytes: wrong_source, scan_configuration_bytes: source_configuration)
+      )
+    end
+    assert_equal "IMAGE_SCAN_REPORT_SOURCE_MISMATCH", error.code
   end
 end

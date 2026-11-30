@@ -3,6 +3,35 @@
 require_relative "test_helper"
 
 class DockerNetworkBaselineTest < Minitest::Test
+  class MutatingDocker
+    def initialize
+      @list_calls = 0
+    end
+
+    def names(kind)
+      raise "unexpected kind" unless kind == "network"
+
+      @list_calls += 1
+      @list_calls == 1 ? ["bridge"] : ["bridge", "appeared-during-capture"]
+    end
+
+    def json(arguments)
+      name = arguments.last
+      [{
+        "Id" => name == "bridge" ? "a" * 64 : "b" * 64,
+        "Name" => name, "Driver" => "bridge", "Scope" => "local",
+        "Internal" => false, "Attachable" => false, "Ingress" => false,
+        "Created" => "2026-11-30T00:00:00Z", "ConfigOnly" => false,
+        "ConfigFrom" => {}, "Options" => {}, "Labels" => {},
+        "IPAM" => {}, "Containers" => {}
+      }]
+    end
+
+    def info
+      { "ServerVersion" => "29.8.0", "OperatingSystem" => "Docker Desktop", "DockerRootDir" => "/synthetic" }
+    end
+  end
+
   def baseline(networks:, phase: "PRE_BUILD", request_sha: "d" * 64, captured_at: "2026-11-30T00:00:00Z")
     {
       "schema_version" => "after-four-docker-network-baseline-v1",
@@ -88,5 +117,15 @@ class DockerNetworkBaselineTest < Minitest::Test
       )
     end
     assert_equal "DOCKER_NETWORK_CHRONOLOGY_INVALID", error.code
+  end
+
+  def test_capture_fails_if_network_inventory_mutates_during_capture
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::DockerNetworkBaseline.capture(
+        docker: MutatingDocker.new, build_request_sha256: "d" * 64, phase: "PRE_BUILD"
+      )
+    end
+
+    assert_equal "DOCKER_NETWORK_MUTATED_DURING_CAPTURE", error.code
   end
 end

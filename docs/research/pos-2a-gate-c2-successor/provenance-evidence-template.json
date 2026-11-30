@@ -1,0 +1,13 @@
+{
+  "schema_version": "after-four-gate-c2-provenance-evidence-v1",
+  "status": "PENDING_OWNER_TRUST_POLICY_AND_VERIFICATION",
+  "image_reference": "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
+  "platform": "linux/arm64",
+  "platform_manifest_digest": null,
+  "verifier": null,
+  "trust_policy": null,
+  "predicate_type": null,
+  "signature_bundle_sha256": null,
+  "attestation_bundle_sha256": null,
+  "verification_output_sha256": null
+}
