@@ -1,15 +1,34 @@
 {
-  "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v1",
+  "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v2",
   "status": "PENDING_OWNER_COORDINATOR_DECISIONS",
   "authority": "NOT_AUTHORIZED",
   "prepared_on": "2026-11-30",
-  "development_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
+  "development_baseline": "c58a3d341dc37e4ed6865be7dc8818c2067d0ee8",
   "build_source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
   "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
   "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
   "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
   "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
   "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+  "decision_record_contract": {
+    "schema_version": "after-four-gate-c2-owner-decision-record-v1",
+    "validator": "docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb",
+    "required_owner_decision_fields": [
+      "outcome",
+      "decision_text",
+      "decided_at",
+      "approval_provenance"
+    ],
+    "required_approval_provenance_fields": [
+      "authority",
+      "actor",
+      "source_type",
+      "source_reference"
+    ],
+    "source_type": "OWNER_PROVIDED_RECORD",
+    "authorization_effect": "NONE_DECISION_RECORD_DOES_NOT_ISSUE_AUTHORIZATION_B_OR_C",
+    "decision_07_dependency": "C2-OWNER-01 through C2-OWNER-06 must be recorded first; PROCEED requires all six exact acceptance outcomes."
+  },
   "decisions": [
     {
       "id": "C2-OWNER-01-LIFECYCLE",
@@ -29,6 +48,12 @@
       "security_operational_consequence": "Acceptance does not make the artifact cryptographically single-use; copied valid bytes remain replayable only within the exact immutable bindings. Declining blocks Authorization B.",
       "required_evidence": [
         "Owner/coordinator decision explicitly accepting the bounded replay limitation or authorizing v2."
+      ],
+      "allowed_outcomes": [
+        "ACCEPT_WITH_RECORDED_LIMITATION",
+        "REQUIRE_STATEFUL_V2_REMEDIATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
       ],
       "blocks": [
         "AUTHORIZATION_B",
@@ -58,6 +83,12 @@
         "Approved signer, issuer, trust-root digest and predicate type.",
         "Exact platform-manifest digest plus captured signature/attestation bundles and verification output."
       ],
+      "allowed_outcomes": [
+        "ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION",
+        "REQUIRE_CRYPTOGRAPHIC_VERIFICATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
       "blocks": [
         "AUTHORIZATION_B",
         "SUCCESSOR_BUILD"
@@ -82,6 +113,12 @@
       "required_evidence": [
         "Owner/coordinator risk acceptance or independently verifiable historical custody/provenance evidence."
       ],
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_CUSTODY_EXCEPTION",
+        "REQUIRE_VERIFIABLE_CUSTODY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
       "blocks": [
         "AUTHORIZATION_B",
         "SUCCESSOR_BUILD"
@@ -105,6 +142,11 @@
       "required_evidence": [
         "Owner/coordinator acceptance of the historical limitation.",
         "Future successful matching pre/post request-bound captures."
+      ],
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
       ],
       "blocks": [
         "AUTHORIZATION_B",
@@ -131,6 +173,12 @@
       "required_evidence": [
         "Owner/coordinator acceptance of the historical limitation.",
         "Future successful PRE_BUILD and POST_BUILD snapshots with no unapproved delta."
+      ],
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "REQUIRE_CLEAN_EXECUTION_ENVIRONMENT",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
       ],
       "blocks": [
         "AUTHORIZATION_B",
@@ -163,6 +211,12 @@
         "Owner-approved database freshness and finding threshold.",
         "Owner-approved finding-bound suppression/VEX workflow.",
         "Future complete candidate-bound scan artifacts and independent review."
+      ],
+      "allowed_outcomes": [
+        "APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED",
+        "REQUIRE_ALTERNATIVE_SCAN_POLICY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
       ],
       "blocks": [
         "AUTHORIZATION_B",
@@ -200,6 +254,11 @@
         "Recorded Owner/coordinator outcomes for C2-OWNER-01 through C2-OWNER-06.",
         "Independent recomputation of request and proposed-decision bytes and SHA-256 values.",
         "Owner/coordinator-authored exact six-field decision or explicit decline."
+      ],
+      "allowed_outcomes": [
+        "PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE",
+        "DECLINE_AUTHORIZATION_B",
+        "DEFER_PENDING_EVIDENCE"
       ],
       "blocks": [
         "SUCCESSOR_BUILD"

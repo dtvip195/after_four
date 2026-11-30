@@ -1,0 +1,131 @@
+{
+  "schema_version": "after-four-gate-c2-owner-decision-record-v1",
+  "status": "OWNER_DECISIONS_PENDING",
+  "authority": "NOT_AUTHORIZED",
+  "decisions": [
+    {
+      "decision_id": "C2-OWNER-01-LIFECYCLE",
+      "exact_scope": "Only request POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3 with build request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "c387d1a205d22f6389bff154b4718a0296a5ca504b8b97899061b755500fb0a9"
+      },
+      "allowed_outcomes": [
+        "ACCEPT_WITH_RECORDED_LIMITATION",
+        "REQUIRE_STATEFUL_V2_REMEDIATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-02-POSTGRES-PROVENANCE",
+      "exact_scope": "Only the canonical PostgreSQL digest above and its future resolved linux/arm64 child manifest.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "10b9217cc90693cfa51bbd8960b6e5c9abe31b2ab9d57adf8a0646979283d3ab"
+      },
+      "allowed_outcomes": [
+        "ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION",
+        "REQUIRE_CRYPTOGRAPHIC_VERIFICATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+      "exact_scope": "Only historical digest sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f as lineage input; no general trust grant.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "917713e4b6623442fee7187133a67144d3729c576d5b4054aedb87957f652725"
+      },
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_CUSTODY_EXCEPTION",
+        "REQUIRE_VERIFIABLE_CUSTODY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+      "exact_scope": "Historical limitation only; no waiver of fresh Build 3 fingerprint controls.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "62638e3c1f13c3d0e27a74bbf706f3f4ee86e16b9df60cbbb5ed57c86ef9f422"
+      },
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-05-HISTORICAL-DOCKER",
+      "exact_scope": "Historical non-attribution only; no waiver of fresh Build 3 Docker baseline controls.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "1773bbd9607cdb2a03150ec579465ea13ea049876fbbc9aca92213fcc1fac3c8"
+      },
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "REQUIRE_CLEAN_EXECUTION_ENVIRONMENT",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-06-SCAN-POLICY",
+      "exact_scope": "Only the future exact Build 3 successor image and its candidate-bound evidence; approval of policy does not approve any future finding.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "60f82a0de67a0dadd2f98c26fe5acd660a922803bd63dab49376f112c8595460"
+      },
+      "allowed_outcomes": [
+        "APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED",
+        "REQUIRE_ALTERNATIVE_SCAN_POLICY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    },
+    {
+      "decision_id": "C2-OWNER-07-AUTHORIZATION-B",
+      "exact_scope": "Exactly one build under request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e and its exact source/manifest/context bindings; it does not authorize Gate C2 execution.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "dd596080d3f494b6c5e891968c346e95103c8c4f0a5e88e4634286c9142bb6e8"
+      },
+      "allowed_outcomes": [
+        "PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE",
+        "DECLINE_AUTHORIZATION_B",
+        "DEFER_PENDING_EVIDENCE"
+      ],
+      "owner_decision": null
+    }
+  ]
+}
