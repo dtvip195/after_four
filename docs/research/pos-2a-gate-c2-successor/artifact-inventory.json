@@ -1,0 +1,102 @@
+{
+  "schema_version": "after-four-gate-c2-artifact-inventory-v1",
+  "status": "TECHNICALLY_PREPARED_AUTHORITY_PENDING",
+  "development_baseline": "1d65c43fb58296fddd13785f228b9409b31c7a83",
+  "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+  "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+  "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+  "artifacts": [
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
+      "schema_version": "after-four-gate-c2-successor-build-request-v1",
+      "sha256": "4f5f82492c46bb3d5c79f8f1022ed0abe7b626fd502bb4b4039db6de30db0df3",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "OWNER_AUTHORIZATION_B_REQUIRED",
+      "authoritative_consumer": "validate-successor-build-decision and authorized build operator",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/authorization-b-review-package.json",
+      "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
+      "sha256": "49dd82a2c92d553e1ff4e4dfd3b0c75429b7b80d80511496e3d66546501ebe77",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "authoritative_consumer": "Owner/coordinator independent review",
+      "classification": "current_pending_not_authorization"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/authorization-c-template.json",
+      "schema_version": "after-four-gate-c2-authorization-c-template-v1",
+      "sha256": "683e6f4c5222c84471597d7c662905fcdf27a316cb73b765da42e47005e1de31",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "NOT_READY_PENDING_ACTUAL_BUILD_OUTPUTS",
+      "authoritative_consumer": "future DecisionValidator after Owner/coordinator issuance",
+      "classification": "current_template_not_authorization"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/condition-contract.json",
+      "schema_version": "after-four-gate-c2-condition-contract-v1",
+      "sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "CURRENT_IMMUTABLE_CONTRACT",
+      "authoritative_consumer": "host and independent C01-C15 verifier",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/command-contract.json",
+      "schema_version": "after-four-gate-c2-command-contract-v1",
+      "sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "CURRENT_IMMUTABLE_CONTRACT",
+      "authoritative_consumer": "runner command planner and reviewer",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/image-scan-evidence-template.json",
+      "schema_version": "after-four-gate-c2-image-scan-evidence-v2",
+      "sha256": "d5311683891a5a3674d4876a50ed3d5298ac1ebcdaa79a322114bec87ab3f150",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "PENDING_SUCCESSOR_IMAGE",
+      "authoritative_consumer": "validate-image-scan-evidence and security reviewer",
+      "classification": "current_template_pending"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/provenance-evidence-template.json",
+      "schema_version": "after-four-gate-c2-provenance-evidence-v1",
+      "sha256": "aaf2c888ee5b011204978b858d18b037e2933b70ba5b81859f3a139b38a5b04c",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "PENDING_OWNER_TRUST_POLICY_AND_VERIFICATION",
+      "authoritative_consumer": "ProvenanceContract and independent security reviewer",
+      "classification": "current_template_pending"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/preparation-manifest.json",
+      "schema_version": "after-four-gate-c2-successor-preparation-v1",
+      "sha256": "31ea0a04eaffeb0d50adca617885a370944ab0dbe12c4b1c89ee72157bb97e44",
+      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
+      "authoritative_consumer": "technical closure reviewer",
+      "classification": "current"
+    }
+  ],
+  "historical_artifacts": {
+    "status": "PRESERVED_OUTSIDE_CURRENT_SUCCESSOR_PACKAGE",
+    "note": "Historical V8, Package B ballots, candidate and execution manifest remain lineage evidence only; none authorizes this successor build."
+  }
+}

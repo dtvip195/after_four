@@ -2,10 +2,10 @@
   "schema_version": "after-four-gate-c2-successor-build-request-v1",
   "status": "OWNER_AUTHORIZATION_B_REQUIRED",
   "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
-  "preparation_baseline": "c3e8be301df4aedca67c8c6d82ac5751a77a019d",
-  "source_commit": "f6c0b370439a4fca9f219646263d9f5c44229f1e",
-  "source_manifest_sha256": "fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4",
-  "build_context_sha256": "b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3",
+  "preparation_baseline": "1d65c43fb58296fddd13785f228b9409b31c7a83",
+  "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
+  "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
+  "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
   "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
   "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
   "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
@@ -16,29 +16,29 @@
   "postgres_version": "18.7",
   "platform": "linux/arm64",
   "target_image_tag": "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
-  "evidence_root": "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1",
-  "context_materialization_command": [
+  "evidence_root_token": "<ABSOLUTE_EVIDENCE_ROOT>",
+  "context_materialization_command_template": [
     "tools/gate_c2/bin/prepare-build-context",
-    "/Users/tad/project/after_four",
-    "f6c0b370439a4fca9f219646263d9f5c44229f1e",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context"
+    "<REPOSITORY_ROOT>",
+    "004d06f901ecb1be16b4831944dc691a6d3256e5",
+    "<ABSOLUTE_EVIDENCE_ROOT>/build-context"
   ],
   "authorization_validation_command_template": [
     "tools/gate_c2/bin/validate-successor-build-decision",
     "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
     "<EXACT_BUILD_REQUEST_SHA256>",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context",
+    "<BUILD_CONTEXT>",
     "<OWNER_DECISION_JSON>",
     "<EXACT_OWNER_DECISION_SHA256>"
   ],
-  "build_command": [
+  "build_command_template": [
     "docker",
     "buildx",
     "build",
     "--platform",
     "linux/arm64",
     "--file",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
+    "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile",
     "--tag",
     "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
     "--load",
@@ -46,7 +46,7 @@
     "--pull=false",
     "--provenance=true",
     "--sbom=true",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context"
+    "<BUILD_CONTEXT>"
   ],
   "required_pre_build_controls": [
     "COMPLETE request-bound worktree fingerprint captured immediately before build",
@@ -73,7 +73,7 @@
     "post-build resource inventory",
     "successor execution manifest and candidate generated only from actual outputs"
   ],
-  "approved_exceptions": [
+  "recorded_exceptions_pending_decision": [
     "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
     "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
     "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
