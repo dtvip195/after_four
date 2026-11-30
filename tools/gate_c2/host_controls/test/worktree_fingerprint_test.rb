@@ -77,6 +77,7 @@ class WorktreeFingerprintTest < Minitest::Test
       ["WORKTREE_SOURCE_MANIFEST_MISMATCH", [stable_snapshot("context_source_manifest_sha256" => "9" * 64)]],
       ["WORKTREE_CONTEXT_SOURCE_COMMIT_MISMATCH", [stable_snapshot("context_source_commit" => "9" * 40)]],
       ["WORKTREE_MUTATED_DURING_CAPTURE", [stable_snapshot, stable_snapshot("submodules" => ["+abc module"]) ]],
+      ["WORKTREE_MUTATED_DURING_CAPTURE", [stable_snapshot, stable_snapshot("ignored_build_paths" => ["backend/tmp/new-input"]) ]],
       ["WORKTREE_REPOSITORY_METADATA_MISSING", [stable_snapshot("repository_identity" => nil)]]
     ]
 

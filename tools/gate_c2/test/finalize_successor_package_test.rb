@@ -48,6 +48,39 @@ class FinalizeSuccessorPackageTest < Minitest::Test
     end
   end
 
+  def test_script_rejects_tampered_authorization_b_before_creating_output
+    Dir.mktmpdir do |directory|
+      config_path = File.join(directory, "config.json")
+      request_path = File.join(directory, "build-request.json")
+      decision_path = File.join(directory, "authorization-b.json")
+      output = File.join(directory, "package")
+      request = build_request
+      request_bytes = JSON.generate(request) + "\n"
+      valid_decision_bytes = JSON.generate(
+        "status" => "GATE_C2_SUCCESSOR_BUILD_AUTHORIZED",
+        "request_id" => request.fetch("request_id"),
+        "build_request_sha256" => Digest::SHA256.hexdigest(request_bytes),
+        "source_commit" => request.fetch("source_commit"),
+        "source_manifest_sha256" => request.fetch("source_manifest_sha256"),
+        "build_context_sha256" => request.fetch("build_context_sha256")
+      ) + "\n"
+      File.binwrite(request_path, request_bytes)
+      File.binwrite(decision_path, valid_decision_bytes.sub("AUTHORIZED", "TAMPERED"))
+      File.binwrite(config_path, JSON.generate(config(
+        request_path: request_path, request_sha256: Digest::SHA256.hexdigest(request_bytes),
+        decision_path: decision_path, decision_sha256: Digest::SHA256.hexdigest(valid_decision_bytes)
+      )) + "\n")
+
+      _stdout, _stderr, status = Open3.capture3(
+        File.expand_path("../bin/finalize-successor-package", __dir__),
+        config_path, output, "--allow-synthetic-test-fixtures"
+      )
+
+      refute status.success?
+      refute File.exist?(output)
+    end
+  end
+
   private
 
   def build_request
