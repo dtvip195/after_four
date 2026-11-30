@@ -33,6 +33,8 @@ target.mkpath
 entries = []
 Gem::Package::TarReader.new(StringIO.new(archive)) do |tar|
   tar.each do |entry|
+    next if entry.header.typeflag == "g" && entry.full_name == "pax_global_header"
+
     name = entry.full_name
     path = Pathname(name)
     abort "unsafe archive path" if path.absolute? || path.each_filename.any? { |part| part == ".." }
