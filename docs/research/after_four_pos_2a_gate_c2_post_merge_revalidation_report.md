@@ -1,6 +1,6 @@
 # AFTER FOUR POS-2A Gate C2 post-merge revalidation
 
-**Prepared:** 2026-11-30  
+**Prepared:** 2026-11-30
 **Status:** `TECHNICALLY_PREPARED — OWNER/COORDINATOR AUTHORITY PENDING — NOT_BUILT — NOT_EXECUTED — NO_PASS`
 
 ## 1. Verified post-merge baseline
@@ -134,4 +134,3 @@ Synthetic/unit success is preparation evidence only. It is not runtime C01–C15
 - Successor image: `NOT_BUILT`.
 - Authorization C: `NOT_READY` and `NOT_AUTHORIZED`.
 - Gate C2: `NOT_EXECUTED — NO_PASS`.
-
