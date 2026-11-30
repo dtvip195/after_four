@@ -1,0 +1,123 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "after_four/gate_c2"
+
+module AfterFour
+  module GateC2
+    module HostCLI
+      module_function
+
+      def call(arguments)
+        command, package_directory, secret_directory = arguments
+        unless %w[validate run].include?(command) && package_directory && (command == "validate" || secret_directory)
+          warn "usage: after-four-gate-c2-host validate PACKAGE_DIR | run PACKAGE_DIR SECRET_DIR"
+          return 64
+        end
+        package, authorization, contract_files = load_contract(package_directory)
+        authorization.validate!
+        return emit("status" => "PASS", "operation" => "validate") if command == "validate"
+
+        secrets = load_secrets(secret_directory)
+        redactor = Redactor.new(secrets.values)
+        executor = ProcessExecutor.new(redactor: redactor)
+        docker = DockerCLI.new(executor: executor)
+        probe = LocalPreflightProbe.new(docker: docker, executor: executor, repository_root: Dir.pwd)
+        adapter = DockerHostAdapter.new(
+          docker: docker,
+          preflight_probe: probe,
+          contract_files: contract_files,
+          secrets: secrets
+        )
+        result = HostOrchestrator.new(package: package, authorization: authorization, adapter: adapter).run
+        result_identity = write_host_result!(package, result)
+        emit({ "status" => result.status, "failure_code" => result.failure_code }.merge(result_identity))
+      rescue Failure => error
+        warn "#{error.code}: #{error.message}"
+        error.exit_code
+      end
+
+      def load_contract(directory)
+        root = exact_directory(directory, "HOST_CONTRACT_DIRECTORY_INVALID")
+        files = DockerHostAdapter::CONTRACT_FILES.to_h { |name| [name, read_file(root.join(name), public: true)] }
+        package = ExecutionPackage.load(
+          candidate_path: root.join("candidate.json"),
+          candidate_sha256: files.fetch("candidate.sha256").strip,
+          manifest_path: root.join("execution-manifest.json"),
+          manifest_sha256: files.fetch("execution-manifest.sha256").strip
+        )
+        authorization = package.authorization(
+          decision_bytes: files.fetch("owner-decision.json"),
+          decision_sha256: files.fetch("owner-decision.sha256").strip
+        )
+        [package, authorization, files]
+      end
+
+      def load_secrets(directory)
+        root = exact_directory(directory, "HOST_SECRET_DIRECTORY_INVALID")
+        DockerHostAdapter::SECRET_FILES.to_h { |name| [name, read_file(root.join(name), public: false).strip] }
+      end
+
+      def exact_directory(directory, code)
+        path = Pathname(directory).expand_path
+        raise Failure.new(code, "Gate C2 host input rejected", 10) if path.symlink? || !path.directory?
+        path
+      end
+
+      def read_file(path, public:)
+        stat = path.lstat
+        required_mode = public ? 0o444 : 0o400
+        unless stat.file? && !stat.symlink? && stat.mode & 0o777 == required_mode
+          raise Failure.new("HOST_INPUT_FILE_INVALID", "Gate C2 host input rejected", 10)
+        end
+        path.binread
+      rescue Errno::ENOENT
+        raise Failure.new("HOST_INPUT_FILE_MISSING", "Gate C2 host input rejected", 10)
+      end
+
+      def write_host_result!(package, result)
+        destination = Pathname(package.manifest.dig("evidence", "destination"))
+        path = destination.sub_ext(".host-execution.json")
+        sha256_path = path.sub_ext(".sha256")
+        if [path, sha256_path].any? { |target| target.exist? || target.symlink? }
+          raise Failure.new("HOST_RESULT_EXISTS", "Gate C2 host result rejected", 50)
+        end
+        value = {
+          "schema_version" => "after-four-gate-c2-host-result-v1",
+          "status" => result.status,
+          "failure_code" => result.failure_code,
+          "candidate_sha256" => package.candidate_sha256,
+          "execution_manifest_sha256" => package.manifest_sha256,
+          "finished_at" => Time.now.utc.iso8601,
+          "evidence" => result.evidence
+        }
+        bytes = JSON.generate(value) + "\n"
+        sha256 = Digest::SHA256.hexdigest(bytes)
+        temporary = Pathname("#{path}.partial-#{Process.pid}")
+        sha256_temporary = Pathname("#{sha256_path}.partial-#{Process.pid}")
+        temporary.binwrite(bytes)
+        temporary.chmod(0o400)
+        sha256_temporary.binwrite("#{sha256}\n")
+        sha256_temporary.chmod(0o444)
+        temporary.rename(path)
+        sha256_temporary.rename(sha256_path)
+        {
+          "host_result_sha256" => sha256,
+          "host_result_path" => path.to_s,
+          "host_result_sha256_path" => sha256_path.to_s
+        }
+      ensure
+        temporary&.delete if temporary&.exist?
+        sha256_temporary&.delete if sha256_temporary&.exist?
+      end
+
+      def emit(value)
+        puts JSON.generate(value)
+        %w[PASS EVIDENCE_READY_FOR_INDEPENDENT_REVIEW].include?(value.fetch("status")) ? 0 : 40
+      end
+    end
+  end
+end
+
+exit AfterFour::GateC2::HostCLI.call(ARGV) if $PROGRAM_NAME == __FILE__

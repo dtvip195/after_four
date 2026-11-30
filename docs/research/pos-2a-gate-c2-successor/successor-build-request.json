@@ -1,0 +1,70 @@
+{
+  "schema_version": "after-four-gate-c2-successor-build-request-v1",
+  "status": "OWNER_AUTHORIZATION_B_REQUIRED",
+  "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-2",
+  "preparation_baseline": "6029c5196f112dd10c05407e08ff6ca63fd52867",
+  "source_commit": "59b64127ff34c8cd709f895ad48d761546ce0e7b",
+  "source_manifest_sha256": "208c8b6c63691b12aef6539ea2fabefd13409e1115b6833ee6f9cdb688f12d54",
+  "build_context_sha256": "ba04c74c754a25b78efcad91e22e92cf1e7b553438831e340c98bf3e010a7fa2",
+  "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
+  "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+  "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
+  "package_b_pre_attestation_ballot_sha256": "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
+  "package_b_post_attestation_ballot_sha256": "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
+  "base_runner_image_digest": "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+  "postgres_image_digest": "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
+  "postgres_version": "18.7",
+  "platform": "linux/arm64",
+  "target_image_tag": "after-four-b2-topology-c-successor:gate-c2-successor-build-2",
+  "evidence_root": "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_59b6412_authorized_1",
+  "context_materialization_command": [
+    "tools/gate_c2/bin/prepare-build-context",
+    "/Users/tad/project/after_four",
+    "59b64127ff34c8cd709f895ad48d761546ce0e7b",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_59b6412_authorized_1/build-context"
+  ],
+  "authorization_validation_command_template": [
+    "tools/gate_c2/bin/validate-successor-build-decision",
+    "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
+    "<EXACT_BUILD_REQUEST_SHA256>",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_59b6412_authorized_1/build-context",
+    "<OWNER_DECISION_JSON>",
+    "<EXACT_OWNER_DECISION_SHA256>"
+  ],
+  "build_command": [
+    "docker", "buildx", "build",
+    "--platform", "linux/arm64",
+    "--file", "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_59b6412_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
+    "--tag", "after-four-b2-topology-c-successor:gate-c2-successor-build-2",
+    "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_59b6412_authorized_1/build-context"
+  ],
+  "operation_limit": "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
+  "required_outputs": [
+    "authorization decision bytes and SHA-256",
+    "pre-build host/tool/image inventory",
+    "materialized SOURCE_SHA256SUMS and BUILD_CONTEXT_IDENTITY.json",
+    "complete build log and exact command",
+    "immutable runner RepoDigest and image inspection",
+    "SPDX SBOM and SHA-256",
+    "build provenance/attestation export and verification status",
+    "dependency audit and image CVE coverage status",
+    "BUILD_EVIDENCE_MANIFEST.sha256",
+    "post-build resource inventory",
+    "successor execution manifest and candidate generated only from actual outputs"
+  ],
+  "approved_exceptions": [
+    "EXACT_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE",
+    "DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE",
+    "OS_IMAGE_CVE_ANALYSIS: INCOMPLETE",
+    "UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
+    "AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION"
+  ],
+  "explicitly_not_authorized": [
+    "starting the successor runner or Gate PostgreSQL containers",
+    "creating Gate proof networks, volumes, roles, databases or credentials",
+    "SQL, migrations, database proof specs or Gate C2 execution",
+    "production, shared or remote infrastructure",
+    "Milestone 2B, runtime activation or deployment"
+  ]
+}

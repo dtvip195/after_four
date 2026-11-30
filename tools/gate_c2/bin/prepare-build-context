@@ -1,0 +1,90 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "digest"
+require "fileutils"
+require "json"
+require "open3"
+require "pathname"
+require "rubygems/package"
+require "stringio"
+
+source_root, source_commit, destination = ARGV
+unless source_root && source_commit&.match?(/\A[0-9a-f]{40}\z/) && destination
+  warn "usage: prepare-build-context SOURCE_ROOT SOURCE_COMMIT NEW_DESTINATION"
+  exit 64
+end
+
+root = Pathname(source_root).expand_path
+target = Pathname(destination).expand_path
+abort "source root is not a Git worktree" unless root.join(".git").exist?
+abort "destination already exists" if target.exist? || target.symlink?
+
+resolved, status = Open3.capture2("git", "-C", root.to_s, "rev-parse", "#{source_commit}^{commit}")
+abort "source commit is unavailable" unless status.success? && resolved.strip == source_commit
+
+archive, error, status = Open3.capture3(
+  "git", "-C", root.to_s, "archive", "--format=tar", source_commit,
+  ".dockerignore", "backend", "tools/gate_c2"
+)
+abort "git archive failed: #{error}" unless status.success?
+
+target.mkpath
+entries = []
+Gem::Package::TarReader.new(StringIO.new(archive)) do |tar|
+  tar.each do |entry|
+    next if entry.header.typeflag == "g" && entry.full_name == "pax_global_header"
+
+    name = entry.full_name
+    path = Pathname(name)
+    abort "unsafe archive path" if path.absolute? || path.each_filename.any? { |part| part == ".." }
+    output = target.join(path).cleanpath
+    abort "archive path escaped destination" unless output.to_s.start_with?("#{target}/")
+    if entry.directory?
+      output.mkpath
+      next
+    end
+    abort "non-regular build input rejected" unless entry.file?
+
+    output.dirname.mkpath
+    output.binwrite(entry.read)
+    output.chmod(entry.header.mode & 0o777)
+    entries << {
+      "path" => name,
+      "mode" => format("%04o", entry.header.mode & 0o777),
+      "sha256" => Digest::SHA256.file(output).hexdigest
+    }
+  end
+end
+
+entries.sort_by! { |entry| entry.fetch("path") }
+source_manifest = entries.map do |entry|
+  "#{entry.fetch('sha256')}  #{entry.fetch('mode')}  #{entry.fetch('path')}\n"
+end.join
+source_manifest_path = target.join("SOURCE_SHA256SUMS")
+source_manifest_path.binwrite(source_manifest)
+source_manifest_path.chmod(0o444)
+source_manifest_sha256 = Digest::SHA256.hexdigest(source_manifest)
+
+identity = {
+  "schema_version" => "after-four-gate-c2-build-context-v1",
+  "source_commit" => source_commit,
+  "source_manifest_sha256" => source_manifest_sha256,
+  "dockerfile" => "tools/gate_c2/runner/Dockerfile",
+  "dockerfile_sha256" => entries.find { |entry| entry.fetch("path") == "tools/gate_c2/runner/Dockerfile" }.fetch("sha256"),
+  "file_count" => entries.length,
+  "selection" => [".dockerignore", "backend", "tools/gate_c2"]
+}
+identity_bytes = JSON.generate(identity) + "\n"
+identity_path = target.join("BUILD_CONTEXT_IDENTITY.json")
+identity_path.binwrite(identity_bytes)
+identity_path.chmod(0o444)
+
+puts JSON.generate(
+  "status" => "PASS",
+  "source_commit" => source_commit,
+  "source_manifest_sha256" => source_manifest_sha256,
+  "build_context_sha256" => Digest::SHA256.hexdigest(identity_bytes),
+  "file_count" => entries.length,
+  "destination" => target.to_s
+)

@@ -1,0 +1,52 @@
+{
+  "schema_version": "after-four-gate-c2-command-contract-v1",
+  "status": "PREPARED_NOT_AUTHORIZED",
+  "runner_version": "successor-remediation-1",
+  "authorization_precondition": "exact five-field Owner/coordinator decision validates before all host, Docker and database side effects",
+  "commands": {
+    "migration": ["bin/rails", "db:migrate"],
+    "database_specs": [
+      "bundle", "exec", "rspec",
+      "spec/domains/workforce/infrastructure/persistence/employee_branch_assignment_persistence_spec.rb",
+      "spec/domains/workforce/infrastructure/persistence/employee_branch_assignment_concurrency_spec.rb",
+      "spec/integration/pos_authorization_schema_spec.rb",
+      "spec/integration/pos_authorization_migration_lifecycle_spec.rb"
+    ],
+    "schema_dump": ["bin/rails", "db:schema:dump"],
+    "schema_load": ["bin/rails", "db:schema:load"],
+    "schema_equivalence": ["bundle", "exec", "rspec", "spec/integration/pos_authorization_schema_equivalence_spec.rb"]
+  },
+  "proof_authorization_environment": {
+    "exact_value": "B2_DATABASE_PROOF_AUTHORIZED=1",
+    "allowed_only_for": ["database_specs", "schema_equivalence"],
+    "forbidden_for": ["migration", "schema_dump", "schema_load"]
+  },
+  "database_pool": {
+    "creation_authority": "bootstrap role before proof",
+    "consumer": "migration role through manifest-bound one-use leases",
+    "exact_size": 24,
+    "exact_naming": "resource_prefix_with_underscores + _pool_01 through _pool_24",
+    "runtime_role_createdb": false,
+    "migration_role_createdb": false,
+    "bootstrap_secret_in_runner_container": false,
+    "runtime_secret_in_runner_container": false,
+    "runner_secret_volume_contains_only": ["migration-password"],
+    "expiry_required": true,
+    "release_does_not_enable_reuse": true
+  },
+  "execution_completion": {
+    "successful_runtime_status": "EVIDENCE_READY_FOR_INDEPENDENT_REVIEW",
+    "host_result_checksum_required": true,
+    "self_issued_final_pass_forbidden": true,
+    "final_verdict_authority": "required independent reviewer/coordinator"
+  },
+  "exit_classes": {
+    "10": "BLOCKED_AUTHORIZATION_OR_BINDING",
+    "20": "PREFLIGHT_OR_INVENTORY_REJECTED",
+    "30": "HOST_OR_DOCKER_FAILURE",
+    "40": "RUNNER_OR_PROOF_FAILURE",
+    "50": "EVIDENCE_OR_TRANSFER_FAILURE",
+    "60": "CLEANUP_VERIFICATION_FAILURE",
+    "64": "USAGE_ERROR"
+  }
+}
