@@ -15,7 +15,7 @@ config_bytes = Pathname(config_path).binread
 config = JSON.parse(config_bytes)
 required = %w[
   schema_version repository_head source_manifest_sha256 build_context_sha256 build_request_sha256
-  authorization_b_decision_sha256
+  authorization_b_build_request_path authorization_b_decision_path authorization_b_decision_sha256
   runner_image_digest postgres_image_digest postgres_version sbom_sha256 build_evidence_manifest_sha256
   decision_id attestation_token host_orchestrator_version condition_contract_sha256 command_contract_sha256
   evidence_destination resource_prefix command_timeout_seconds execution_timeout_seconds cpus
@@ -23,6 +23,29 @@ required = %w[
 ]
 abort "configuration keys invalid" unless config.keys == required
 abort "configuration schema invalid" unless config.fetch("schema_version") == "after-four-gate-c2-finalization-input-v1"
+
+build_request_bytes = Pathname(config.fetch("authorization_b_build_request_path")).binread
+abort "Authorization B build request hash mismatch" unless Digest::SHA256.hexdigest(build_request_bytes) == config.fetch("build_request_sha256")
+build_request = JSON.parse(build_request_bytes)
+expected_request_bindings = config.values_at(
+  "repository_head", "source_manifest_sha256", "build_context_sha256", "build_request_sha256"
+)
+actual_request_bindings = [
+  build_request.fetch("source_commit"), build_request.fetch("source_manifest_sha256"),
+  build_request.fetch("build_context_sha256"), Digest::SHA256.hexdigest(build_request_bytes)
+]
+abort "Authorization B build request binding mismatch" unless actual_request_bindings == expected_request_bindings
+authorization_b_decision_bytes = Pathname(config.fetch("authorization_b_decision_path")).binread
+AfterFour::GateC2::BuildDecisionValidator.new(
+  request_id: build_request.fetch("request_id"),
+  build_request_sha256: config.fetch("build_request_sha256"),
+  source_commit: config.fetch("repository_head"),
+  source_manifest_sha256: config.fetch("source_manifest_sha256"),
+  build_context_sha256: config.fetch("build_context_sha256")
+).validate!(
+  bytes: authorization_b_decision_bytes,
+  sha256: config.fetch("authorization_b_decision_sha256")
+)
 
 owner_fields = config.values_at("decision_id", "attestation_token")
 synthetic = owner_fields.all? { |value| value.start_with?("SYNTHETIC_") }
@@ -120,7 +143,7 @@ candidate = {
   "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
   "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
   "authorization_b_decision_sha256" => config.fetch("authorization_b_decision_sha256"),
-  "authorization_b_accepted_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
+  "authorization_b_recorded_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
 }
 candidate_bytes = JSON.generate(candidate) + "\n"
 candidate_sha256 = Digest::SHA256.hexdigest(candidate_bytes)

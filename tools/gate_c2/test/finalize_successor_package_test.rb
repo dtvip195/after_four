@@ -6,8 +6,25 @@ class FinalizeSuccessorPackageTest < Minitest::Test
   def test_script_requires_owner_fields_and_emits_a_strict_bound_synthetic_fixture
     Dir.mktmpdir do |directory|
       config_path = File.join(directory, "config.json")
+      request_path = File.join(directory, "build-request.json")
+      decision_path = File.join(directory, "authorization-b.json")
       output = File.join(directory, "package")
-      File.binwrite(config_path, JSON.generate(config) + "\n")
+      request = build_request
+      request_bytes = JSON.generate(request) + "\n"
+      decision_bytes = JSON.generate(
+        "status" => "GATE_C2_SUCCESSOR_BUILD_AUTHORIZED",
+        "request_id" => request.fetch("request_id"),
+        "build_request_sha256" => Digest::SHA256.hexdigest(request_bytes),
+        "source_commit" => request.fetch("source_commit"),
+        "source_manifest_sha256" => request.fetch("source_manifest_sha256"),
+        "build_context_sha256" => request.fetch("build_context_sha256")
+      ) + "\n"
+      File.binwrite(request_path, request_bytes)
+      File.binwrite(decision_path, decision_bytes)
+      File.binwrite(config_path, JSON.generate(config(
+        request_path: request_path, request_sha256: Digest::SHA256.hexdigest(request_bytes),
+        decision_path: decision_path, decision_sha256: Digest::SHA256.hexdigest(decision_bytes)
+      )) + "\n")
       stdout, stderr, status = Open3.capture3(
         File.expand_path("../bin/finalize-successor-package", __dir__),
         config_path, output, "--allow-synthetic-test-fixtures"
@@ -24,23 +41,34 @@ class FinalizeSuccessorPackageTest < Minitest::Test
       )
       assert_equal AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE,
                    package.manifest.dig("databases", "pool").length
-      assert_equal "a" * 64, package.candidate.fetch("authorization_b_decision_sha256")
+      assert_equal Digest::SHA256.hexdigest(decision_bytes), package.candidate.fetch("authorization_b_decision_sha256")
       assert_equal AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS,
-                   package.candidate.fetch("authorization_b_accepted_exceptions")
+                   package.candidate.fetch("authorization_b_recorded_exceptions")
       refute_includes package.manifest.dig("resources", "runner_secret_volume"), "bootstrap"
     end
   end
 
   private
 
-  def config
+  def build_request
+    {
+      "request_id" => "SYNTHETIC-TEST-BUILD-1",
+      "source_commit" => "1" * 40,
+      "source_manifest_sha256" => "2" * 64,
+      "build_context_sha256" => "3" * 64
+    }
+  end
+
+  def config(request_path:, request_sha256:, decision_path:, decision_sha256:)
     {
       "schema_version" => "after-four-gate-c2-finalization-input-v1",
       "repository_head" => "1" * 40,
       "source_manifest_sha256" => "2" * 64,
       "build_context_sha256" => "3" * 64,
-      "build_request_sha256" => "4" * 64,
-      "authorization_b_decision_sha256" => "a" * 64,
+      "build_request_sha256" => request_sha256,
+      "authorization_b_build_request_path" => request_path,
+      "authorization_b_decision_path" => decision_path,
+      "authorization_b_decision_sha256" => decision_sha256,
       "runner_image_digest" => "runner@sha256:#{'5' * 64}",
       "postgres_image_digest" => AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
       "postgres_version" => "18.7",

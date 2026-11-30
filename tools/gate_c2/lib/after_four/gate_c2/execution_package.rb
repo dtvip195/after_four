@@ -29,7 +29,7 @@ module AfterFour
         sbom_sha256 build_evidence_manifest_sha256 host_orchestrator_version condition_contract_sha256
         command_contract_sha256 package_b_pre_attestation_ballot_sha256
         package_b_post_attestation_ballot_sha256 authorization_b_decision_sha256
-        authorization_b_accepted_exceptions
+        authorization_b_recorded_exceptions
       ].freeze
       MANIFEST_KEYS = %w[
         schema_version status decision_id attestation_token repository_head runner_image_digest
@@ -124,7 +124,7 @@ module AfterFour
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_post_attestation_ballot_sha256") == POST_ATTESTATION_BALLOT
         reject!("CANDIDATE_V8_INVALID") unless candidate.fetch("v8_candidate_sha256") == V8_CANDIDATE
         reject!("CANDIDATE_AUTHORIZATION_B_INVALID") unless candidate.fetch("authorization_b_decision_sha256").match?(SHA256)
-        unless candidate.fetch("authorization_b_accepted_exceptions") == RECORDED_EXCEPTIONS
+        unless candidate.fetch("authorization_b_recorded_exceptions") == RECORDED_EXCEPTIONS
           reject!("CANDIDATE_EXCEPTIONS_INVALID")
         end
         candidate.each do |key, value|

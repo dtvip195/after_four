@@ -64,7 +64,7 @@ class RunnerEntrypointAuthorizationIntegrationTest < Minitest::Test
       "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
       "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
       "authorization_b_decision_sha256" => "a" * 64,
-      "authorization_b_accepted_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
+      "authorization_b_recorded_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
     }
   end
 

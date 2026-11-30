@@ -24,15 +24,15 @@ module AfterFour
           }
         end
 
-        def validate_verified!(evidence, expected_image_reference:, expected_platform:, approved_policy:,
-                               signature_bundle_bytes:, attestation_bundle_bytes:, verification_output_bytes:)
+        def validate_capture!(evidence, expected_image_reference:, expected_platform:, approved_policy:,
+                              signature_bundle_bytes:, attestation_bundle_bytes:, verification_output_bytes:)
           keys = %w[
             schema_version status image_reference platform platform_manifest_digest verifier trust_policy
             predicate_type signature_bundle_sha256 attestation_bundle_sha256 verification_output_sha256
           ]
           reject!("PROVENANCE_SCHEMA_INVALID") unless evidence.is_a?(Hash) && evidence.keys == keys
           reject!("PROVENANCE_SCHEMA_INVALID") unless evidence.fetch("schema_version") == "after-four-gate-c2-provenance-evidence-v1"
-          reject!("PROVENANCE_STATUS_INVALID") unless evidence.fetch("status") == "VERIFIED"
+          reject!("PROVENANCE_STATUS_INVALID") unless evidence.fetch("status") == "CAPTURED_PENDING_INDEPENDENT_CRYPTOGRAPHIC_REVIEW"
           reject!("PROVENANCE_IMAGE_MISMATCH") unless evidence.fetch("image_reference") == expected_image_reference
           reject!("PROVENANCE_PLATFORM_MISMATCH") unless evidence.fetch("platform") == expected_platform
           reject!("PROVENANCE_PLATFORM_DIGEST_INVALID") unless evidence.fetch("platform_manifest_digest").match?(DIGEST)
@@ -51,14 +51,8 @@ module AfterFour
             reject!("PROVENANCE_EVIDENCE_HASH_INVALID") unless evidence.fetch(key).match?(SHA256)
             reject!("PROVENANCE_EVIDENCE_HASH_MISMATCH") unless Digest::SHA256.hexdigest(bytes) == evidence.fetch(key)
           end
-          result = JSON.parse(verification_output_bytes)
-          reject!("PROVENANCE_VERIFICATION_FAILED") unless result.fetch("verified") == true
-          reject!("PROVENANCE_SUBJECT_MISMATCH") unless result.fetch("subject_digest") == evidence.fetch("platform_manifest_digest")
-          reject!("PROVENANCE_SIGNER_MISMATCH") unless result.fetch("certificate_identity") == policy.fetch("certificate_identity")
-          reject!("PROVENANCE_ISSUER_MISMATCH") unless result.fetch("certificate_oidc_issuer") == policy.fetch("certificate_oidc_issuer")
-          reject!("PROVENANCE_PREDICATE_MISMATCH") unless result.fetch("predicate_type") == policy.fetch("predicate_type")
           true
-        rescue JSON::ParserError, KeyError, NoMethodError
+        rescue KeyError, NoMethodError
           reject!("PROVENANCE_EVIDENCE_INVALID")
         end
 

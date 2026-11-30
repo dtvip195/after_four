@@ -17,7 +17,7 @@ class ProvenanceContractTest < Minitest::Test
   def evidence(output, signature, attestation)
     {
       "schema_version" => "after-four-gate-c2-provenance-evidence-v1",
-      "status" => "VERIFIED",
+      "status" => "CAPTURED_PENDING_INDEPENDENT_CRYPTOGRAPHIC_REVIEW",
       "image_reference" => "registry.example/runner@sha256:#{'1' * 64}",
       "platform" => "linux/arm64",
       "platform_manifest_digest" => "sha256:#{'2' * 64}",
@@ -30,34 +30,28 @@ class ProvenanceContractTest < Minitest::Test
     }
   end
 
-  def test_requires_exact_digest_signer_issuer_policy_and_evidence_bytes
+  def test_captures_exact_policy_and_evidence_bytes_without_self_asserting_verification
     signature = "signature\n"
     attestation = "attestation\n"
-    output = JSON.generate(
-      "verified" => true, "subject_digest" => "sha256:#{'2' * 64}",
-      "certificate_identity" => policy.fetch("certificate_identity"),
-      "certificate_oidc_issuer" => policy.fetch("certificate_oidc_issuer"),
-      "predicate_type" => policy.fetch("predicate_type")
-    ) + "\n"
+    output = "exact externally produced cosign output bytes\n"
     value = evidence(output, signature, attestation)
     args = {
       expected_image_reference: value.fetch("image_reference"), expected_platform: "linux/arm64",
       approved_policy: policy, signature_bundle_bytes: signature,
       attestation_bundle_bytes: attestation, verification_output_bytes: output
     }
-    assert AfterFour::GateC2::HostControls::ProvenanceContract.validate_verified!(value, **args)
+    assert AfterFour::GateC2::HostControls::ProvenanceContract.validate_capture!(value, **args)
 
-    wrong_signer_output = output.sub(policy.fetch("certificate_identity"), "https://wrong.example")
-    wrong = evidence(wrong_signer_output, signature, attestation)
+    wrong_policy = policy.merge("certificate_identity" => "https://wrong.example")
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ProvenanceContract.validate_verified!(
-        wrong, **args.merge(verification_output_bytes: wrong_signer_output)
+      AfterFour::GateC2::HostControls::ProvenanceContract.validate_capture!(
+        value, **args.merge(approved_policy: wrong_policy)
       )
     end
-    assert_equal "PROVENANCE_SIGNER_MISMATCH", error.code
+    assert_equal "PROVENANCE_POLICY_MISMATCH", error.code
 
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ProvenanceContract.validate_verified!(
+      AfterFour::GateC2::HostControls::ProvenanceContract.validate_capture!(
         value, **args.merge(attestation_bundle_bytes: "tampered")
       )
     end
