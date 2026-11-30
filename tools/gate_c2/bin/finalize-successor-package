@@ -1,0 +1,148 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "after_four/gate_c2"
+
+config_path, output_directory, fixture_flag = ARGV
+unless config_path && output_directory
+  warn "usage: finalize-successor-package CONFIG_JSON NEW_OUTPUT_DIRECTORY [--allow-synthetic-test-fixtures]"
+  exit 64
+end
+
+begin
+config_bytes = Pathname(config_path).binread
+config = JSON.parse(config_bytes)
+required = %w[
+  schema_version repository_head source_manifest_sha256 build_context_sha256 build_request_sha256
+  runner_image_digest postgres_image_digest postgres_version sbom_sha256 build_evidence_manifest_sha256
+  decision_id attestation_token host_orchestrator_version condition_contract_sha256 command_contract_sha256
+  evidence_destination resource_prefix database_pool command_timeout_seconds execution_timeout_seconds cpus
+  memory_bytes pids
+]
+abort "configuration keys invalid" unless config.keys == required
+abort "configuration schema invalid" unless config.fetch("schema_version") == "after-four-gate-c2-finalization-input-v1"
+
+owner_fields = config.values_at("decision_id", "attestation_token")
+synthetic = owner_fields.all? { |value| value.start_with?("SYNTHETIC_") }
+if synthetic
+  abort "synthetic fixtures require explicit test flag" unless fixture_flag == "--allow-synthetic-test-fixtures"
+elsif owner_fields.any? { |value| value.match?(/SYNTHETIC|PLACEHOLDER|[<>]/i) }
+  abort "Owner/coordinator fields are not exact final values"
+end
+
+root = Pathname(output_directory).expand_path
+abort "output directory already exists" if root.exist? || root.symlink?
+root.mkpath
+prefix = config.fetch("resource_prefix")
+database_prefix = prefix.tr("-", "_")
+
+manifest = {
+  "schema_version" => "after-four-gate-c2-execution-manifest-v1",
+  "status" => "READY_FOR_OWNER_DECISION",
+  "decision_id" => config.fetch("decision_id"),
+  "attestation_token" => config.fetch("attestation_token"),
+  "repository_head" => config.fetch("repository_head"),
+  "runner_image_digest" => config.fetch("runner_image_digest"),
+  "postgres_image_digest" => config.fetch("postgres_image_digest"),
+  "postgres_version" => config.fetch("postgres_version"),
+  "platform" => "linux/arm64",
+  "resources" => {
+    "prefix" => prefix,
+    "network" => "#{prefix}-network",
+    "postgres_container" => "#{prefix}-postgres",
+    "runner_container" => "#{prefix}-runner",
+    "postgres_data_volume" => "#{prefix}-postgres-data",
+    "secret_volume" => "#{prefix}-secret",
+    "contract_volume" => "#{prefix}-contract",
+    "work_volume" => "#{prefix}-work",
+    "evidence_volume" => "#{prefix}-evidence"
+  },
+  "databases" => {
+    "migration" => "#{database_prefix}_migration",
+    "spec_control" => "#{database_prefix}_spec_control",
+    "structure" => "#{database_prefix}_structure",
+    "pool" => config.fetch("database_pool")
+  },
+  "roles" => {
+    "bootstrap" => "#{database_prefix}_bootstrap",
+    "migration" => "#{database_prefix}_migration_role",
+    "runtime" => "#{database_prefix}_runtime_role"
+  },
+  "actions" => AfterFour::GateC2::ExecutionPackage::ACTIONS,
+  "conditions" => AfterFour::GateC2::ExecutionPackage::CONDITIONS,
+  "evidence" => { "destination" => config.fetch("evidence_destination") },
+  "limits" => {
+    "command_timeout_seconds" => config.fetch("command_timeout_seconds"),
+    "execution_timeout_seconds" => config.fetch("execution_timeout_seconds"),
+    "cpus" => config.fetch("cpus"),
+    "memory_bytes" => config.fetch("memory_bytes"),
+    "pids" => config.fetch("pids")
+  },
+  "immutable_inputs" => {
+    "source_manifest_sha256" => config.fetch("source_manifest_sha256"),
+    "build_context_sha256" => config.fetch("build_context_sha256"),
+    "build_request_sha256" => config.fetch("build_request_sha256"),
+    "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
+    "sbom_sha256" => config.fetch("sbom_sha256"),
+    "build_evidence_manifest_sha256" => config.fetch("build_evidence_manifest_sha256"),
+    "host_orchestrator_version" => config.fetch("host_orchestrator_version"),
+    "condition_contract_sha256" => config.fetch("condition_contract_sha256"),
+    "command_contract_sha256" => config.fetch("command_contract_sha256")
+  }
+}
+manifest_bytes = JSON.generate(manifest) + "\n"
+manifest_sha256 = Digest::SHA256.hexdigest(manifest_bytes)
+
+candidate = {
+  "schema_version" => "after-four-gate-c2-candidate-v1",
+  "status" => "OWNER_DECISION_REQUIRED",
+  "decision_id" => config.fetch("decision_id"),
+  "attestation_token" => config.fetch("attestation_token"),
+  "execution_manifest_sha256" => manifest_sha256,
+  "repository_head" => config.fetch("repository_head"),
+  "source_manifest_sha256" => config.fetch("source_manifest_sha256"),
+  "build_context_sha256" => config.fetch("build_context_sha256"),
+  "build_request_sha256" => config.fetch("build_request_sha256"),
+  "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
+  "runner_image_digest" => config.fetch("runner_image_digest"),
+  "postgres_image_digest" => config.fetch("postgres_image_digest"),
+  "postgres_version" => config.fetch("postgres_version"),
+  "sbom_sha256" => config.fetch("sbom_sha256"),
+  "build_evidence_manifest_sha256" => config.fetch("build_evidence_manifest_sha256"),
+  "host_orchestrator_version" => config.fetch("host_orchestrator_version"),
+  "condition_contract_sha256" => config.fetch("condition_contract_sha256"),
+  "command_contract_sha256" => config.fetch("command_contract_sha256"),
+  "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
+  "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
+  "approved_exceptions" => AfterFour::GateC2::ExecutionPackage::APPROVED_EXCEPTIONS
+}
+candidate_bytes = JSON.generate(candidate) + "\n"
+candidate_sha256 = Digest::SHA256.hexdigest(candidate_bytes)
+
+files = {
+  "execution-manifest.json" => manifest_bytes,
+  "execution-manifest.sha256" => "#{manifest_sha256}\n",
+  "candidate.json" => candidate_bytes,
+  "candidate.sha256" => "#{candidate_sha256}\n"
+}
+files.each do |name, bytes|
+  path = root.join(name)
+  path.binwrite(bytes)
+  path.chmod(0o444)
+end
+
+AfterFour::GateC2::ExecutionPackage.load(
+  candidate_path: root.join("candidate.json"), candidate_sha256: candidate_sha256,
+  manifest_path: root.join("execution-manifest.json"), manifest_sha256: manifest_sha256
+)
+puts JSON.generate(
+  "status" => "OWNER_DECISION_REQUIRED",
+  "candidate_sha256" => candidate_sha256,
+  "execution_manifest_sha256" => manifest_sha256,
+  "output_directory" => root.to_s
+)
+rescue JSON::ParserError, KeyError, Errno::ENOENT => error
+  warn "finalization input rejected: #{error.class}"
+  exit 10
+end
