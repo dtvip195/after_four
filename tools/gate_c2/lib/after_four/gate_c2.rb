@@ -13,6 +13,7 @@ require "timeout"
 
 require_relative "gate_c2/failure"
 require_relative "gate_c2/decision_validator"
+require_relative "gate_c2/build_decision_validator"
 require_relative "gate_c2/execution_package"
 require_relative "gate_c2/database_inventory"
 require_relative "gate_c2/command_plan"

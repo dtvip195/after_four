@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "after_four/gate_c2"
+
+request_path, request_sha256, decision_path, decision_sha256 = ARGV
+unless [request_path, request_sha256, decision_path, decision_sha256].all?
+  warn "usage: validate-successor-build-decision BUILD_REQUEST EXPECTED_REQUEST_SHA256 OWNER_DECISION EXPECTED_DECISION_SHA256"
+  exit 64
+end
+
+begin
+  request_bytes = Pathname(request_path).binread
+  unless Digest::SHA256.hexdigest(request_bytes) == request_sha256
+    raise AfterFour::GateC2::Failure.new("BUILD_REQUEST_HASH_MISMATCH", "Gate C2 build request rejected", 10)
+  end
+  request = JSON.parse(request_bytes)
+  decision_bytes = Pathname(decision_path).binread
+  validator = AfterFour::GateC2::BuildDecisionValidator.new(
+    request_id: request.fetch("request_id"),
+    build_request_sha256: request_sha256,
+    source_commit: request.fetch("source_commit"),
+    source_manifest_sha256: request.fetch("source_manifest_sha256"),
+    build_context_sha256: request.fetch("build_context_sha256")
+  )
+  validator.validate!(bytes: decision_bytes, sha256: decision_sha256)
+  puts JSON.generate("status" => "PASS", "request_id" => request.fetch("request_id"))
+rescue AfterFour::GateC2::Failure => error
+  warn "#{error.code}: #{error.message}"
+  exit error.exit_code
+rescue JSON::ParserError, KeyError, Errno::ENOENT
+  warn "BUILD_DECISION_INPUT_INVALID: Gate C2 build decision input rejected"
+  exit 10
+end
