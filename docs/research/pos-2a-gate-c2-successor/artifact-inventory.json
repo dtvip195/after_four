@@ -83,7 +83,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record.rb",
       "schema_version": "gate-c2-owner-decision-record-validator-v1",
-      "sha256": "fec6b004630b3ed3e904856e81e3d905704a977242a9e323c02c8912fed66736",
+      "sha256": "29e5f983040030ccb39c71b55967277caaeba2c08b282520c957ca2c5e9c920a",
       "status": "CURRENT_READ_ONLY_VALIDATOR_LIBRARY",
       "classification": "current"
     },
@@ -97,14 +97,14 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record-test.rb",
       "schema_version": "gate-c2-owner-decision-record-test-v1",
-      "sha256": "077ae689d931f4654b3a2bac97473b11413a7ef6d4930774bb2b317d79dd4fd8",
+      "sha256": "c433af1fc5b09acf2541d5baef9df7976f67d5ef29d008fa97f620e64e9e1779",
       "status": "CURRENT_TEST_SUITE",
       "classification": "current"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-worksheet.md",
       "schema_version": "gate-c2-owner-decision-worksheet-v1",
-      "sha256": "6bdc08a107d0260990bab916d5059489b2460ce3d114b7e9651da055924b9d67",
+      "sha256": "8b5e85777ea854bd563c463b8aacc7cf6a6486fde1a6522644469b3178df784a",
       "status": "OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
       "classification": "current_review_material_not_authorization"
@@ -112,7 +112,7 @@
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_owner_decision_readiness_report.md",
       "schema_version": "gate-c2-owner-decision-readiness-report-v1",
-      "sha256": "ed1f9de92067876582520860fe66c49fe443ec8fb4fd52c1a857986cd0451307",
+      "sha256": "82d25b58e9333ad92316bc919ea654c09d54f95e4245dd739278fb7f9927d148",
       "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
       "classification": "current"

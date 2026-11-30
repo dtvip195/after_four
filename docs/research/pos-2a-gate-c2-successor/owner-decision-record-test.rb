@@ -254,6 +254,24 @@ class OwnerDecisionRecordTest < Minitest::Test
     assert_equal "OWNER_DECISION_DEPENDENCY_INVALID", error.code
   end
 
+  def test_authorization_b_decline_or_defer_never_reports_ready_for_review
+    %w[DECLINE_AUTHORIZATION_B DEFER_PENDING_EVIDENCE].each do |outcome|
+      record = template
+      record.fetch("decisions").first(6).each do |entry|
+        entry["owner_decision"] = owner_decision(ACCEPTANCE_OUTCOMES.fetch(entry.fetch("decision_id")))
+      end
+      record.fetch("decisions").last["owner_decision"] = owner_decision(outcome)
+      record["status"] = "OWNER_DECISIONS_RECORDED"
+
+      result = assess(record)
+
+      assert_equal "OWNER_DECISIONS_RECORDED", result.fetch("owner_decision_status")
+      assert_equal "OWNER_DECISIONS_PENDING", result.fetch("authorization_b_readiness")
+      assert_equal [IDS.last], result.fetch("blocking_decision_ids")
+      assert_equal "NOT_AUTHORIZED", result.fetch("authority")
+    end
+  end
+
   def test_read_only_cli_reports_pending_without_mutating_inputs
     Dir.mktmpdir("owner-decision-record-test") do |directory|
       package_path = File.join(directory, "package.json")

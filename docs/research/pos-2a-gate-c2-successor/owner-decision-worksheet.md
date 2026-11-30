@@ -1,5 +1,7 @@
 # POS-2A Gate C2 Owner/coordinator decision worksheet
 
+**Document status:** `ACTIVE`
+
 Status: `OWNER_DECISIONS_PENDING`
 
 Authority: `NOT_AUTHORIZED`
@@ -12,12 +14,21 @@ This worksheet presents choices; it does not record approval. The canonical fact
 
 ## Exact active bindings
 
+- Request ID: `POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3`
 - Build request: `00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e`
 - Source commit: `099bc60f1c0764681bcfb45a4ba7267ea890267b`
 - Source manifest: `061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a`
 - Build context: `0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74`
 - Proposed six-field Authorization B decision: `68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a`
 - Review wrapper: `e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510`
+
+Exact request-bound exception states:
+
+- `G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION`
+- `G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED`
+- `G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED`
+- `G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED`
+- `G2-EXC-05 IMAGE_LEVEL_CVE_ANALYSIS: PENDING_SUCCESSOR_IMAGE`
 
 ## Choices
 

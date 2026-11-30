@@ -1,5 +1,7 @@
 # AFTER FOUR POS-2A Gate C2 Owner decision readiness
 
+**Document status:** `ACTIVE`
+
 **Prepared:** 2026-11-30
 
 **Technical status:** `TECHNICAL_PACKAGE_VALIDATED`
@@ -83,11 +85,51 @@ Every `owner_decision` remains `null`.
 
 ## E. Verification executed on 2026-11-30
 
+Commands were run from the repository root except the five `rbenv exec bundle exec` Rails/security
+commands and both RuboCop commands, which were run from `backend/`:
+
+```bash
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test -e 'Dir["tools/gate_c2/test/*_test.rb"].sort.each { |file| require_relative file }'
+ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test -e 'Dir["tools/gate_c2/host_controls/test/*_test.rb"].sort.each { |file| require File.expand_path(file) }'
+ruby docs/research/pos-2a-gate-c2-successor/owner-decision-record-test.rb
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/host_failure_paths_test.rb
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/test/build_decision_validator_test.rb
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/test/finalize_successor_package_test.rb
+ruby -Itools/gate_c2/host_controls/lib tools/gate_c2/host_controls/test/provenance_contract_test.rb
+ruby -Itools/gate_c2/host_controls/lib tools/gate_c2/host_controls/test/evidence_contracts_test.rb
+ruby -Itools/gate_c2/host_controls/lib tools/gate_c2/host_controls/test/worktree_fingerprint_test.rb
+ruby -Itools/gate_c2/host_controls/lib tools/gate_c2/host_controls/test/docker_network_baseline_test.rb
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_entrypoint_authorization_test.rb --verbose
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_inventory_uid_test.rb --verbose
+ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/postgres_role_security_test.rb --verbose
+rbenv exec bundle exec rspec spec/integration/disposable_migration_database_gate_c2_spec.rb --format progress
+rbenv exec bundle exec packwerk validate
+rbenv exec bundle exec packwerk check
+rbenv exec bundle exec brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+rbenv exec bundle exec bundler-audit check
+bin/rubocop
+rbenv exec bundle exec rubocop
+ruby -cw docs/research/pos-2a-gate-c2-successor/owner-decision-record.rb
+ruby -cw docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb
+ruby -cw docs/research/pos-2a-gate-c2-successor/owner-decision-record-test.rb
+ruby -cw docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb
+docker compose -f backend/compose.yml config
+docker version
+mktemp -d /tmp/after-four-owner-readiness-review-one.XXXXXX
+mktemp -d /tmp/after-four-owner-readiness-review-two.XXXXXX
+tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-owner-readiness-review-one.WzN9Ph/context
+tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-owner-readiness-review-two.8KTcyM/context
+diff -qr /tmp/after-four-owner-readiness-review-one.WzN9Ph/context /tmp/after-four-owner-readiness-review-two.8KTcyM/context
+shasum -a 256 /tmp/after-four-owner-readiness-review-one.WzN9Ph/context/SOURCE_SHA256SUMS /tmp/after-four-owner-readiness-review-two.8KTcyM/context/SOURCE_SHA256SUMS /tmp/after-four-owner-readiness-review-one.WzN9Ph/context/BUILD_CONTEXT_IDENTITY.json /tmp/after-four-owner-readiness-review-two.8KTcyM/context/BUILD_CONTEXT_IDENTITY.json
+ruby docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb
+ruby docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json 2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json
+```
+
 | Check | Newly observed result |
 |---|---|
 | Gate C2 pure suite | Exit 0; seed `6610`; 78 runs, 367 assertions, 0 failures/errors/skips. |
 | Host-control suite | Exit 0; seed `15555`; 14 runs, 114 assertions, 0 failures/errors/skips. |
-| Owner decision record/CLI suite | Exit 0; seed `1336`; 12 runs, 88 assertions, 0 failures/errors/skips. |
+| Owner decision record/CLI suite | Exit 0 after review remediation; seed `44203`; 13 runs, 96 assertions, 0 failures/errors/skips. |
 | Host failure paths | Exit 0; seed `53504`; 2 runs, 28 assertions, 0 failures/errors/skips. |
 | Build decision validator | Exit 0; seed `16620`; 3 runs, 17 assertions, 0 failures/errors/skips. |
 | Finalizer | Exit 0; seed `48552`; 2 runs, 9 assertions, 0 failures/errors/skips. |
@@ -105,6 +147,8 @@ Every `owner_decision` remains `null`.
 | Compose rendering | Exit 0; PostgreSQL 18.7 and published port 55432 confirmed. No Docker mutation. |
 | Docker daemon probe | Exit 1; client 29.8.0, daemon unavailable. No Docker mutation. |
 | Two source materializations | Exit 0; each 577 files; directory and identities identical. |
+| Canonical evidence validator | Exit 0; 11 JSON files, 27 inventory hashes, exact B/C bindings, bound Owner template, seven pending decisions, no authority issued. |
+| Canonical Owner template assessment | Exit 0; `TECHNICAL_PACKAGE_VALIDATED`, `OWNER_DECISIONS_PENDING`, `NOT_AUTHORIZED`; seven pending IDs. |
 
 Synthetic/unit results are preparation evidence only. Historical reports were not counted as newly
 executed. The Rails load error and Docker-gated skips are explicitly not PASS evidence.

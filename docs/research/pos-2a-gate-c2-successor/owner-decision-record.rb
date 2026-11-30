@@ -146,11 +146,13 @@ module AfterFour
           outcome = entry.dig("owner_decision", "outcome")
           entry.fetch("decision_id") if outcome && outcome != ACCEPTANCE_OUTCOMES.fetch(entry.fetch("decision_id"))
         end
+        authorization_b_reviewable = authorization_b_decision.nil? ||
+          authorization_b_decision.fetch("outcome") == ACCEPTANCE_OUTCOMES.fetch(IDS.last)
 
         {
           "technical_status" => "TECHNICAL_PACKAGE_VALIDATED",
           "owner_decision_status" => expected_status,
-          "authorization_b_readiness" => accepted_prerequisites ?
+          "authorization_b_readiness" => accepted_prerequisites && authorization_b_reviewable ?
             "READY_FOR_OWNER_AUTHORIZATION_B_REVIEW" : "OWNER_DECISIONS_PENDING",
           "authority" => "NOT_AUTHORIZED",
           "pending_decision_ids" => pending_ids,
