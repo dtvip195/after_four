@@ -20,6 +20,17 @@ module AfterFour
           "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
           "G2-EXC-05 IMAGE_LEVEL_CVE_ANALYSIS: PENDING_SUCCESSOR_IMAGE"
         ].freeze
+        IMMUTABLE_VALUES = {
+          "condition_contract_sha256" => "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
+          "command_contract_sha256" => "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+          "v8_candidate_sha256" => "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
+          "package_b_pre_attestation_ballot_sha256" => "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
+          "package_b_post_attestation_ballot_sha256" => "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
+          "base_runner_image_digest" => "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+          "postgres_image_digest" => "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
+          "postgres_version" => "18.7",
+          "platform" => "linux/arm64"
+        }.freeze
         module_function
 
         def prepare(build_request_bytes:, expected_build_request_sha256:)
@@ -65,7 +76,7 @@ module AfterFour
           end
           exceptions = request.fetch("approved_exceptions", nil)
           valid &&= exceptions == APPROVED_EXCEPTIONS
-          valid &&= request.fetch("platform", nil) == "linux/arm64"
+          valid &&= IMMUTABLE_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
           array_keys = %w[
             context_materialization_command authorization_validation_command_template build_command
