@@ -90,6 +90,53 @@ The delegated validator must report seven recorded assessments, Decision 07 `DEF
 
 The canonical Owner validator must continue reporting `OWNER_DECISIONS_PENDING`. The Authorization C template remains null and explicitly requires an actual image, accepted scan/provenance evidence, candidate and execution manifest before it can be ready (`pos-2a-gate-c2-successor/authorization-c-template.json:2-23`).
 
+## F. Technical verification
+
+Every command below ran from the repository root. None invoked Docker, a database, an image build/pull, a scanner, or Gate C2.
+
+Core validators and tests:
+
+| Exact command | Exit | Observed result |
+|---|---:|---|
+| `ruby docs/research/pos-2a-gate-c2-successor/validate-delegated-decision-assessment.rb docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json 2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json docs/research/pos-2a-gate-c2-successor/delegated-decision-assessment.json a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9` | 0 | Seven outcomes validated; 7/7 canonical decisions null; Decision 07 deferred; no authority/build/C/PASS. |
+| `ruby docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb` | 0 | `PASS`: 12 JSON files, 27 inventory hashes, exact B/C bindings, seven pending decisions, no authority issued. |
+| `ruby docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json 2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json` | 0 | `OWNER_DECISIONS_PENDING`; all seven IDs pending; separate B still required. |
+| `ruby docs/research/pos-2a-gate-c2-successor/delegated-decision-assessment-test.rb --seed 24521` | 0 | 5 runs, 20 assertions, 0 failures, 0 errors, 0 skips; includes generic-approval, impersonation, wrong-selection, dependency and populated-template rejection. |
+| `ruby docs/research/pos-2a-gate-c2-successor/owner-decision-record-test.rb --seed 24521` | 0 | 13 runs, 96 assertions, 0 failures, 0 errors, 0 skips. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test -e 'Dir["tools/gate_c2/test/*_test.rb"].sort.each { \|file\| require_relative file }' -- --seed 24521` | 0 | 78 runs, 367 assertions, 0 failures, 0 errors, 0 skips. |
+| `ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test -e 'Dir["tools/gate_c2/host_controls/test/*_test.rb"].sort.each { \|file\| require File.expand_path(file) }' -- --seed 24521` | 0 | 14 runs, 114 assertions, 0 failures, 0 errors, 0 skips. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/host_failure_paths_test.rb --seed 24521` | 0 | 2 runs, 28 assertions, 0 failures, 0 errors, 0 skips. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_entrypoint_authorization_test.rb --verbose --seed 24521` | 0 | 1 run, 0 assertions, 0 failures, 0 errors, 1 skip: opt-in preparation integration environment variable was not set. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_inventory_uid_test.rb --verbose --seed 24521` | 0 | 1 run, 0 assertions, 0 failures, 0 errors, 1 skip: opt-in preparation integration environment variable was not set. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/postgres_role_security_test.rb --verbose --seed 24521` | 0 | 2 runs, 0 assertions, 0 failures, 0 errors, 2 skips: opt-in preparation integration environment variable was not set. |
+
+Identity and immutability checks:
+
+| Exact command | Exit | Observed result |
+|---|---:|---|
+| `tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /private/tmp/after-four-gate-c2-delegated-20261201-final-one/context` | 0 | 577 files; manifest `061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a`; context `0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74`. |
+| `tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /private/tmp/after-four-gate-c2-delegated-20261201-final-two/context` | 0 | Same 577 files and identities. |
+| `diff -qr /private/tmp/after-four-gate-c2-delegated-20261201-final-one/context /private/tmp/after-four-gate-c2-delegated-20261201-final-two/context` | 0 | No differences. |
+| `shasum -a 256 docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json docs/research/pos-2a-gate-c2-successor/successor-build-request.json docs/research/pos-2a-gate-c2-successor/authorization-b-review-package.json docs/research/pos-2a-gate-c2-successor/preparation-manifest.json docs/research/pos-2a-gate-c2-successor/authorization-c-template.json` | 0 | Exact hashes were respectively `2604f3…`, `a293ee…`, `00f828…`, `e6b92f…`, `a7e041…`, `683e6f…`; all match the inventory. |
+| `git diff --quiet 33c2a432f0bce97910c5f06e7113fd8c112ee0bb -- .dockerignore backend tools/gate_c2 docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json docs/research/pos-2a-gate-c2-successor/successor-build-request.json docs/research/pos-2a-gate-c2-successor/authorization-b-review-package.json docs/research/pos-2a-gate-c2-successor/authorization-c-template.json docs/research/pos-2a-gate-c2-successor/preparation-manifest.json` | 0 | Selected build inputs and canonical machine artifacts are byte-unchanged from baseline. |
+
+The Owner mandate bytes were independently hashed before the delegated artifact was written; their SHA-256 is `a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9`. The local attachment path is intentionally omitted from repository content.
+
+The stale-identity audit enumerated every `docs/**/*.md` file declaring `Document status: ACTIVE`, loaded all 21 identities under `artifact-inventory.json` → `superseded_active_identities`, and required every match to have adjacent `historical`, `superseded`, `obsolete`, or `must not be used` classification. Exact command:
+
+```bash
+ruby -rjson -e 'inventory=JSON.parse(File.read("docs/research/pos-2a-gate-c2-successor/artifact-inventory.json")); stale=inventory.fetch("superseded_active_identities").flat_map{|entry| entry.values.grep(String).grep(/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/)}.uniq; active=Dir["docs/**/*.md"].select{|path| File.read(path).match?(/\*\*Document status:\*\*\s*`?ACTIVE`?/)}; findings=[]; active.each{|path| lines=File.readlines(path); lines.each_with_index{|line,index| stale.each{|identity| next unless line.include?(identity); context=lines[[index-2,0].max..[index+2,lines.length-1].min].join; findings << [path,index+1,identity] unless context.match?(/historical|superseded|obsolete|must not be used/i)}}}; puts "ACTIVE_DOCUMENTS=#{active.length}"; puts "STALE_IDENTITIES=#{stale.length}"; puts "UNCLASSIFIED_STALE_ACTIVE_REFERENCES=#{findings.length}"; exit(findings.empty? ? 0 : 1)'
+```
+
+Exit was 0: 119 ACTIVE documents, 21 superseded identities, and zero unclassified stale ACTIVE references. The increase from the pre-campaign count is the two new ACTIVE campaign/research documents, both routed only to current identities. The relative-link check covered all three changed Markdown files and reported zero missing targets. `git diff --check` exited 0. A sensitive-path/secret-pattern scan returned no matches (the `rg` no-match exit was 1).
+
+## G. Git workflow state
+
+- Baseline: `33c2a432f0bce97910c5f06e7113fd8c112ee0bb`.
+- Feature branch: `docs/pos-2a-gate-c2-delegated-owner-decisions`.
+- The branch contains only the seven intended files described by this report; final commit SHA, push result and PR URL are reported in the external handoff because a commit cannot embed its own SHA without changing it.
+- Direct pushes to `development` and `main` are prohibited; merge remains Owner-controlled.
+
 Final authority state:
 
 - `AUTHORIZATION B: NOT GRANTED`
