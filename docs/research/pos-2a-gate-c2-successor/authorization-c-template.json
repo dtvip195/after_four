@@ -1,0 +1,24 @@
+{
+  "schema_version": "after-four-gate-c2-authorization-c-template-v1",
+  "status": "NOT_READY",
+  "authority": "NOT_AUTHORIZED",
+  "readiness_requirements": [
+    "independently verified Authorization B",
+    "actual immutable successor image digest and platform",
+    "accepted SBOM and image-scan evidence",
+    "accepted build provenance or explicit retained exception",
+    "final candidate SHA-256",
+    "final execution-manifest SHA-256",
+    "completed required post-build reviews"
+  ],
+  "proposed_decision_shape": {
+    "status": "GATE_C2_EXECUTION_AUTHORIZED",
+    "decision_id": null,
+    "attestation_token": null,
+    "candidate_sha256": null,
+    "execution_manifest_sha256": null
+  },
+  "decision_bytes": null,
+  "decision_sha256": null,
+  "warning": "Do not populate, infer or issue Authorization C before every readiness requirement is independently satisfied. Authorization B never implies Authorization C."
+}
