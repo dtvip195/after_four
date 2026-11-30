@@ -68,6 +68,8 @@ Environment: Docker Engine 29.8.0, Ruby 3.4.13, Rails 8.1.4.1, PostgreSQL 18.7 (
 
 ## Gate C2 result
 
+The follow-up [successor-runner remediation assessment](after_four_pos_2a_gate_c2_successor_runner_remediation.md) revalidated the historical lineages against development baseline `6935afee28b29e3147d68a8d001d1856ae17c800`. It confirms that the immutable runner cannot be repaired in place: remediation changes the runner source, manifest, build context, image/SBOM identities and candidate binding. Gate C2 therefore remains blocked pending a separately approved successor package and exact successor-bound Owner decision.
+
 The historical build-evidence manifest validates completely. The local images match:
 
 - runner: `after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f`, Linux/arm64, UID/GID `10001:10001`;
