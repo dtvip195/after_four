@@ -4,12 +4,12 @@
   "authority": "NOT_AUTHORIZED",
   "prepared_on": "2026-11-30",
   "development_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
-  "build_source_commit": "e5959796d3f4d252a93d4ec82957a9e7c2272804",
-  "source_manifest_sha256": "60acd583e2221487f2b099f142ea2ec7778e998b5ca28c81b398fbcffcac5673",
-  "build_context_sha256": "a70a0c45110721e3cc084d35d60b1d796fdd5b63032819f19143a495514d44cb",
-  "build_request_sha256": "bd03b053cfd560311e709d301b7b74af7a6323a50e22d977f5f8ad0dffb88e76",
-  "proposed_authorization_b_decision_sha256": "fab9ed015486aefd4ab2924d08ec601db94f047c518540c3154943e7ceb901f0",
-  "review_wrapper_sha256": "e34d8f3d72af1dc76105b15013295bd7c552101d278e44878a54a758cf64ab9a",
+  "build_source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+  "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
+  "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+  "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+  "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+  "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
   "decisions": [
     {
       "id": "C2-OWNER-01-LIFECYCLE",
@@ -25,7 +25,7 @@
       ],
       "recommended_default": "Accept the limitation only for the exact Build 3 request while keeping G2-EXC-01 open; prohibit procedural reuse and require stateful v2 before reusable or long-lived authorization.",
       "alternative": "Block Authorization B and first authorize a v2 design with trusted time, authoritative state ownership, atomic consume/revoke linearization, concurrency rules, availability behavior and historical-artifact treatment.",
-      "precise_scope_of_acceptance": "Only request POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3 with build request SHA-256 bd03b053cfd560311e709d301b7b74af7a6323a50e22d977f5f8ad0dffb88e76.",
+      "precise_scope_of_acceptance": "Only request POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3 with build request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
       "security_operational_consequence": "Acceptance does not make the artifact cryptographically single-use; copied valid bytes remain replayable only within the exact immutable bindings. Declining blocks Authorization B.",
       "required_evidence": [
         "Owner/coordinator decision explicitly accepting the bounded replay limitation or authorizing v2."
@@ -183,8 +183,8 @@
         "C2-OWNER-06-SCAN-POLICY"
       ],
       "current_factual_evidence": [
-        "Exact current build request SHA-256 is bd03b053cfd560311e709d301b7b74af7a6323a50e22d977f5f8ad0dffb88e76.",
-        "Exact proposed six-field decision SHA-256 is fab9ed015486aefd4ab2924d08ec601db94f047c518540c3154943e7ceb901f0.",
+        "Exact current build request SHA-256 is 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
+        "Exact proposed six-field decision SHA-256 is 68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a.",
         "Review wrapper status is PENDING_OWNER_COORDINATOR_DECISION and authority is NOT_AUTHORIZED.",
         "Authorization C template remains NOT_READY and NOT_AUTHORIZED."
       ],
@@ -194,7 +194,7 @@
       ],
       "recommended_default": "Only after Decisions 01 through 06 are recorded and the exact bytes/hashes are independently recomputed, issue the exact six-field Authorization B or explicitly decline it.",
       "alternative": "Decline Authorization B and leave the successor build prohibited.",
-      "precise_scope_of_acceptance": "Exactly one build under request SHA-256 bd03b053cfd560311e709d301b7b74af7a6323a50e22d977f5f8ad0dffb88e76 and its exact source/manifest/context bindings; it does not authorize Gate C2 execution.",
+      "precise_scope_of_acceptance": "Exactly one build under request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e and its exact source/manifest/context bindings; it does not authorize Gate C2 execution.",
       "security_operational_consequence": "Issuance permits only the exact successor build procedure after fresh preflight. Declining prohibits the build. Neither outcome creates Authorization C or Gate PASS.",
       "required_evidence": [
         "Recorded Owner/coordinator outcomes for C2-OWNER-01 through C2-OWNER-06.",
