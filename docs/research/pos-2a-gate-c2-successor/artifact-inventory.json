@@ -2,17 +2,17 @@
   "schema_version": "after-four-gate-c2-artifact-inventory-v1",
   "status": "TECHNICALLY_PREPARED_AUTHORITY_PENDING",
   "development_baseline": "1d65c43fb58296fddd13785f228b9409b31c7a83",
-  "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-  "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-  "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+  "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+  "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+  "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
   "artifacts": [
     {
       "path": "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
       "schema_version": "after-four-gate-c2-successor-build-request-v1",
-      "sha256": "4f5f82492c46bb3d5c79f8f1022ed0abe7b626fd502bb4b4039db6de30db0df3",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "sha256": "d589b3de221770da56e166afcf6fe90fb62b0cacbbdbb297cea591dcb0b5c6da",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "OWNER_AUTHORIZATION_B_REQUIRED",
       "authoritative_consumer": "validate-successor-build-decision and authorized build operator",
       "classification": "current"
@@ -20,10 +20,10 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/authorization-b-review-package.json",
       "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
-      "sha256": "49dd82a2c92d553e1ff4e4dfd3b0c75429b7b80d80511496e3d66546501ebe77",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "sha256": "917f7d9544dc662499c75025d3f83cdbb1513c3f531231fa32fcf90c450c9a33",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "PENDING_OWNER_COORDINATOR_DECISION",
       "authoritative_consumer": "Owner/coordinator independent review",
       "classification": "current_pending_not_authorization"
@@ -32,9 +32,9 @@
       "path": "docs/research/pos-2a-gate-c2-successor/authorization-c-template.json",
       "schema_version": "after-four-gate-c2-authorization-c-template-v1",
       "sha256": "683e6f4c5222c84471597d7c662905fcdf27a316cb73b765da42e47005e1de31",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "NOT_READY_PENDING_ACTUAL_BUILD_OUTPUTS",
       "authoritative_consumer": "future DecisionValidator after Owner/coordinator issuance",
       "classification": "current_template_not_authorization"
@@ -43,9 +43,9 @@
       "path": "docs/research/pos-2a-gate-c2-successor/condition-contract.json",
       "schema_version": "after-four-gate-c2-condition-contract-v1",
       "sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "CURRENT_IMMUTABLE_CONTRACT",
       "authoritative_consumer": "host and independent C01-C15 verifier",
       "classification": "current"
@@ -54,9 +54,9 @@
       "path": "docs/research/pos-2a-gate-c2-successor/command-contract.json",
       "schema_version": "after-four-gate-c2-command-contract-v1",
       "sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "CURRENT_IMMUTABLE_CONTRACT",
       "authoritative_consumer": "runner command planner and reviewer",
       "classification": "current"
@@ -65,9 +65,9 @@
       "path": "docs/research/pos-2a-gate-c2-successor/image-scan-evidence-template.json",
       "schema_version": "after-four-gate-c2-image-scan-evidence-v2",
       "sha256": "d5311683891a5a3674d4876a50ed3d5298ac1ebcdaa79a322114bec87ab3f150",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "PENDING_SUCCESSOR_IMAGE",
       "authoritative_consumer": "validate-image-scan-evidence and security reviewer",
       "classification": "current_template_pending"
@@ -76,9 +76,9 @@
       "path": "docs/research/pos-2a-gate-c2-successor/provenance-evidence-template.json",
       "schema_version": "after-four-gate-c2-provenance-evidence-v1",
       "sha256": "aaf2c888ee5b011204978b858d18b037e2933b70ba5b81859f3a139b38a5b04c",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "PENDING_OWNER_TRUST_POLICY_AND_VERIFICATION",
       "authoritative_consumer": "ProvenanceContract and independent security reviewer",
       "classification": "current_template_pending"
@@ -86,17 +86,80 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/preparation-manifest.json",
       "schema_version": "after-four-gate-c2-successor-preparation-v1",
-      "sha256": "31ea0a04eaffeb0d50adca617885a370944ab0dbe12c4b1c89ee72157bb97e44",
-      "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-      "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-      "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+      "sha256": "7d128190582110599d2bb778ef4039af20dff946509e010f2f79f9257fa775a0",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
       "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
       "authoritative_consumer": "technical closure reviewer",
       "classification": "current"
     }
   ],
+  "implementation_artifacts": [
+    {
+      "path": "tools/gate_c2/runner/Dockerfile",
+      "schema_version": "dockerfile-source-v1",
+      "sha256": "623bcb19ac957fd29e9b444d878a4191081a444ff0d9e8c93155018763186257",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
+      "status": "CURRENT_SOURCE_NOT_BUILT",
+      "authoritative_consumer": "future authorized docker build",
+      "classification": "current"
+    },
+    {
+      "path": "tools/gate_c2/bin/after-four-gate-c2-runner",
+      "schema_version": "gate-c2-runner-entrypoint-v1",
+      "sha256": "9457596c89672dec98ba4d491604e05567d508b0072c07665e667d45121c4962",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
+      "status": "CURRENT_SOURCE_NOT_EXECUTED",
+      "authoritative_consumer": "future authorized runner container",
+      "classification": "current"
+    },
+    {
+      "path": "tools/gate_c2/host_controls/lib/after_four/gate_c2/host_controls.rb",
+      "schema_version": "gate-c2-host-controls-entrypoint-v1",
+      "sha256": "ccc5ab008f5fd90b131fe024b75a3f0441389282b9a7613593fa2a4831e5f27b",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
+      "status": "CURRENT_TESTED_NO_LIVE_CAPTURE",
+      "authoritative_consumer": "future authorized host operator",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/after_four_pos_2a_gate_c2_exception_closure_report.md",
+      "schema_version": "gate-c2-exception-closure-report-v1",
+      "sha256": "d7375331c6bb1db8ba6b56cd36a440a0ac7c14caa8a4e42cbbbe1cd164997aa6",
+      "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+      "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+      "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
+      "status": "TECHNICAL_CLOSURE_PREPARED_AUTHORITY_PENDING",
+      "authoritative_consumer": "Owner/coordinator and independent reviewer",
+      "classification": "current"
+    }
+  ],
   "historical_artifacts": {
     "status": "PRESERVED_OUTSIDE_CURRENT_SUCCESSOR_PACKAGE",
-    "note": "Historical V8, Package B ballots, candidate and execution manifest remain lineage evidence only; none authorizes this successor build."
+    "note": "Historical V8, Package B ballots, candidate and execution manifest remain lineage evidence only; none authorizes this successor build.",
+    "identities": [
+      {
+        "artifact": "V8 candidate",
+        "sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
+        "classification": "historical_noncanonical_no_authority"
+      },
+      {
+        "artifact": "Package B pre-attestation ballot",
+        "sha256": "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
+        "classification": "historical_lineage_only"
+      },
+      {
+        "artifact": "Package B post-attestation ballot",
+        "sha256": "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
+        "classification": "historical_lineage_only"
+      }
+    ]
   }
 }

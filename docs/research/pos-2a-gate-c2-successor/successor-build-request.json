@@ -3,9 +3,9 @@
   "status": "OWNER_AUTHORIZATION_B_REQUIRED",
   "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
   "preparation_baseline": "1d65c43fb58296fddd13785f228b9409b31c7a83",
-  "source_commit": "004d06f901ecb1be16b4831944dc691a6d3256e5",
-  "source_manifest_sha256": "f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9",
-  "build_context_sha256": "af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae",
+  "source_commit": "371dac655cf8cb4c816e63dbf076ef6512044873",
+  "source_manifest_sha256": "18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801",
+  "build_context_sha256": "de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f",
   "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
   "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
   "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
@@ -20,7 +20,7 @@
   "context_materialization_command_template": [
     "tools/gate_c2/bin/prepare-build-context",
     "<REPOSITORY_ROOT>",
-    "004d06f901ecb1be16b4831944dc691a6d3256e5",
+    "371dac655cf8cb4c816e63dbf076ef6512044873",
     "<ABSOLUTE_EVIDENCE_ROOT>/build-context"
   ],
   "authorization_validation_command_template": [

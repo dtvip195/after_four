@@ -2,9 +2,9 @@
   "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
   "status": "PENDING_OWNER_COORDINATOR_DECISION",
   "authority": "NOT_AUTHORIZED",
-  "build_request_sha256": "4f5f82492c46bb3d5c79f8f1022ed0abe7b626fd502bb4b4039db6de30db0df3",
-  "proposed_decision_bytes": "{\"status\":\"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED\",\"request_id\":\"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3\",\"build_request_sha256\":\"4f5f82492c46bb3d5c79f8f1022ed0abe7b626fd502bb4b4039db6de30db0df3\",\"source_commit\":\"004d06f901ecb1be16b4831944dc691a6d3256e5\",\"source_manifest_sha256\":\"f30f567853ac99c668c060c8f19c964a5c4ee292939620c212be7082aa149ce9\",\"build_context_sha256\":\"af1735f0909eeff20f88633e75b7eba07de57375d61cbc9b39b7230d1840adae\"}\n",
-  "proposed_decision_sha256": "c07216ab4059e0c5b104a36eca7eb0bef1ae336eae6f749726e1c651119a953a",
+  "build_request_sha256": "d589b3de221770da56e166afcf6fe90fb62b0cacbbdbb297cea591dcb0b5c6da",
+  "proposed_decision_bytes": "{\"status\":\"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED\",\"request_id\":\"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3\",\"build_request_sha256\":\"d589b3de221770da56e166afcf6fe90fb62b0cacbbdbb297cea591dcb0b5c6da\",\"source_commit\":\"371dac655cf8cb4c816e63dbf076ef6512044873\",\"source_manifest_sha256\":\"18bcc3e361947aeb99aae1b72a1e5ef2c079a30999f0696d5ce885d2963a2801\",\"build_context_sha256\":\"de66e78a153205e1f9e2863f13de2868d76b0eee4d77916c8e86e6e87047f25f\"}\n",
+  "proposed_decision_sha256": "6e7c7f6652722aa346257ff7b0efe240f7a6d71f240bcf5cbea22835bb935aef",
   "recorded_exceptions_pending_decision": [
     "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
     "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
