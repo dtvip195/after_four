@@ -268,6 +268,14 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_PLATFORM_DIGEST_MISMATCH", error.code
 
+    malformed_platform_digest = evidence.merge("platform_manifest_digest" => nil)
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        malformed_platform_digest, **validation
+      )
+    end
+    assert_equal "IMAGE_SCAN_PLATFORM_DIGEST_INVALID", error.code
+
     pretty_database_status_bytes = JSON.pretty_generate(database_status) + "\n"
     pretty_evidence = evidence.merge(
       "vulnerability_database" => evidence.fetch("vulnerability_database").merge(

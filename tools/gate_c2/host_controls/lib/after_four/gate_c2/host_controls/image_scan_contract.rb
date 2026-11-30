@@ -48,14 +48,14 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.fetch("schema_version") == "after-four-gate-c2-image-scan-evidence-v3"
           raise Failure, "IMAGE_SCAN_STATUS_INVALID" unless evidence.fetch("status") == "COMPLETE"
           platform = evidence.fetch("platform")
-          raise Failure, "IMAGE_SCAN_PLATFORM_INVALID" unless platform.match?(/\Alinux\/[a-z0-9_]+\z/)
+          raise Failure, "IMAGE_SCAN_PLATFORM_INVALID" unless platform.is_a?(String) && platform.match?(/\Alinux\/[a-z0-9_]+\z/)
           raise Failure, "IMAGE_SCAN_PLATFORM_MISMATCH" if expected_platform && platform != expected_platform
           raise Failure, "IMAGE_SCAN_THRESHOLD_MISMATCH" unless evidence.fetch("severity_threshold") == expected_severity_threshold
           digest = evidence.fetch("image_digest")
-          raise Failure, "IMAGE_SCAN_DIGEST_INVALID" unless digest.match?(IMAGE_DIGEST)
+          raise Failure, "IMAGE_SCAN_DIGEST_INVALID" unless digest.is_a?(String) && digest.match?(IMAGE_DIGEST)
           raise Failure, "IMAGE_SCAN_DIGEST_MISMATCH" if expected_image_digest && digest != expected_image_digest
           manifest_digest = evidence.fetch("platform_manifest_digest")
-          raise Failure, "IMAGE_SCAN_PLATFORM_DIGEST_INVALID" unless manifest_digest.match?(/\Asha256:[0-9a-f]{64}\z/)
+          raise Failure, "IMAGE_SCAN_PLATFORM_DIGEST_INVALID" unless manifest_digest.is_a?(String) && manifest_digest.match?(/\Asha256:[0-9a-f]{64}\z/)
           raise Failure, "IMAGE_SCAN_PLATFORM_DIGEST_MISMATCH" unless manifest_digest == expected_platform_manifest_digest
           scanner = evidence.fetch("scanner")
           sbom_generator = evidence.fetch("sbom_generator")
