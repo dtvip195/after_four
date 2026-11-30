@@ -31,6 +31,34 @@ module AfterFour
           "postgres_version" => "18.7",
           "platform" => "linux/arm64"
         }.freeze
+        IMMUTABLE_ARRAYS = {
+          "required_pre_build_controls" => [
+            "COMPLETE request-bound worktree fingerprint captured immediately before build",
+            "COMPLETE Docker network baseline captured immediately before build",
+            "independent validation of exact Authorization B bytes and SHA-256"
+          ],
+          "required_post_build_controls" => [
+            "unchanged request-bound worktree fingerprint",
+            "unchanged Docker network baseline",
+            "COMPLETE exact-candidate SBOM and image CVE evidence",
+            "digest-bound provenance result or explicit retained exception"
+          ],
+          "required_outputs" => [
+            "authorization decision bytes and SHA-256", "pre-build host/tool/image inventory",
+            "materialized SOURCE_SHA256SUMS and BUILD_CONTEXT_IDENTITY.json",
+            "complete build log and exact command", "immutable runner RepoDigest and image inspection",
+            "SPDX SBOM and SHA-256", "build provenance/attestation export and verification status",
+            "dependency audit and image CVE coverage status", "BUILD_EVIDENCE_MANIFEST.sha256",
+            "post-build resource inventory",
+            "successor execution manifest and candidate generated only from actual outputs"
+          ],
+          "explicitly_not_authorized" => [
+            "starting the successor runner or Gate PostgreSQL containers",
+            "creating Gate proof networks, volumes, roles, databases or credentials",
+            "SQL, migrations, database proof specs or Gate C2 execution",
+            "production, shared or remote infrastructure", "Milestone 2B, runtime activation or deployment"
+          ]
+        }.freeze
         module_function
 
         def prepare(build_request_bytes:, expected_build_request_sha256:)
@@ -77,6 +105,7 @@ module AfterFour
           exceptions = request.fetch("approved_exceptions", nil)
           valid &&= exceptions == APPROVED_EXCEPTIONS
           valid &&= IMMUTABLE_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
+          valid &&= IMMUTABLE_ARRAYS.all? { |key, expected| request.fetch(key, nil) == expected }
           evidence_root = request.fetch("evidence_root", nil)
           source_commit = request.fetch("source_commit", "")
           valid &&= evidence_root == "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_#{source_commit[0, 7]}_authorized_1"

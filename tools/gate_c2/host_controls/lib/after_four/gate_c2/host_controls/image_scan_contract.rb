@@ -32,7 +32,9 @@ module AfterFour
 
         def validate_complete!(
           evidence, expected_image_digest:, expected_platform:, expected_severity_threshold:,
-          maximum_database_age_seconds:, verification_time:, raw_report_bytes:, sbom_bytes:
+          maximum_database_age_seconds:, verification_time:, expected_scanner:,
+          expected_sbom_generator:, expected_database_identity:, scan_configuration_bytes:,
+          raw_report_bytes:, sbom_bytes:
         )
           raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.fetch("schema_version") == "after-four-gate-c2-image-scan-evidence-v1"
           raise Failure, "IMAGE_SCAN_STATUS_INVALID" unless evidence.fetch("status") == "COMPLETE"
@@ -51,7 +53,10 @@ module AfterFour
             valid_identity &&= tool.fetch("binary_sha256").match?(SHA256)
             raise Failure, "IMAGE_SCAN_TOOL_INVALID" unless valid_identity
           end
+          raise Failure, "IMAGE_SCAN_SCANNER_MISMATCH" unless scanner == expected_scanner
+          raise Failure, "IMAGE_SCAN_SBOM_GENERATOR_MISMATCH" unless sbom_generator == expected_sbom_generator
           raise Failure, "IMAGE_SCAN_DATABASE_INVALID" unless database.fetch("identity").match?(/\Asha256:[0-9a-f]{64}\z/)
+          raise Failure, "IMAGE_SCAN_DATABASE_MISMATCH" unless database.fetch("identity") == expected_database_identity
           database_time = Time.iso8601(database.fetch("updated_at"))
           verified_at = Time.iso8601(verification_time)
           age = verified_at - database_time
@@ -61,8 +66,10 @@ module AfterFour
           %w[scan_configuration_sha256 raw_report_sha256 sbom_sha256].each do |key|
             raise Failure, "IMAGE_SCAN_EVIDENCE_HASH_INVALID" unless evidence.fetch(key).match?(SHA256)
           end
+          raise Failure, "IMAGE_SCAN_CONFIGURATION_MISMATCH" unless Digest::SHA256.hexdigest(scan_configuration_bytes) == evidence.fetch("scan_configuration_sha256")
           raise Failure, "IMAGE_SCAN_RAW_REPORT_MISMATCH" unless Digest::SHA256.hexdigest(raw_report_bytes) == evidence.fetch("raw_report_sha256")
           raise Failure, "IMAGE_SCAN_SBOM_MISMATCH" unless Digest::SHA256.hexdigest(sbom_bytes) == evidence.fetch("sbom_sha256")
+          validate_configuration!(scan_configuration_bytes, evidence)
           started_at = Time.iso8601(evidence.fetch("scan_started_at"))
           completed_at = Time.iso8601(evidence.fetch("scan_completed_at"))
           valid_chronology = database_time <= started_at && started_at <= completed_at && completed_at <= verified_at
@@ -101,6 +108,25 @@ module AfterFour
           sbom = JSON.parse(sbom_bytes)
           valid_spdx = sbom.fetch("spdxVersion").to_s.start_with?("SPDX-") && sbom.fetch("packages").is_a?(Array)
           raise Failure, "IMAGE_SCAN_SBOM_INVALID" unless valid_spdx
+        end
+
+        def validate_configuration!(bytes, evidence)
+          value = JSON.parse(bytes)
+          keys = %w[
+            schema_version image_digest platform scanner sbom_generator vulnerability_database_identity
+            raw_report_sha256 sbom_sha256
+          ]
+          raise Failure, "IMAGE_SCAN_CONFIGURATION_INVALID" unless value.keys == keys
+          raise Failure, "IMAGE_SCAN_CONFIGURATION_INVALID" unless bytes == JSON.generate(value) + "\n"
+          expected = {
+            "schema_version" => "after-four-gate-c2-scan-configuration-v1",
+            "image_digest" => evidence.fetch("image_digest"), "platform" => evidence.fetch("platform"),
+            "scanner" => evidence.fetch("scanner"), "sbom_generator" => evidence.fetch("sbom_generator"),
+            "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
+            "raw_report_sha256" => evidence.fetch("raw_report_sha256"),
+            "sbom_sha256" => evidence.fetch("sbom_sha256")
+          }
+          raise Failure, "IMAGE_SCAN_CONFIGURATION_MISMATCH" unless value == expected
         end
       end
     end

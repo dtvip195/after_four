@@ -43,17 +43,30 @@ class EvidenceContractsTest < Minitest::Test
         "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
         "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context"
       ],
-      "required_pre_build_controls" => ["fingerprint"],
-      "required_post_build_controls" => ["scan"],
+      "required_pre_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_pre_build_controls"),
+      "required_post_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_post_build_controls"),
       "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
-      "required_outputs" => ["evidence"],
+      "required_outputs" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_outputs"),
       "approved_exceptions" => AfterFour::GateC2::HostControls::AuthorizationBPackage::APPROVED_EXCEPTIONS,
-      "explicitly_not_authorized" => ["Gate C2"]
+      "explicitly_not_authorized" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("explicitly_not_authorized")
     }
   end
 
   def request_bytes(value = request)
     JSON.pretty_generate(value) + "\n"
+  end
+
+  def scan_configuration(evidence)
+    canonical_json(
+      "schema_version" => "after-four-gate-c2-scan-configuration-v1",
+      "image_digest" => evidence.fetch("image_digest"),
+      "platform" => evidence.fetch("platform"),
+      "scanner" => evidence.fetch("scanner"),
+      "sbom_generator" => evidence.fetch("sbom_generator"),
+      "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
+      "raw_report_sha256" => evidence.fetch("raw_report_sha256"),
+      "sbom_sha256" => evidence.fetch("sbom_sha256")
+    )
   end
 
   def test_prepares_pending_authorization_b_package_without_issuing_decision
@@ -93,6 +106,15 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
 
+    weakened_bytes = request_bytes(request.merge("explicitly_not_authorized" => ["NONE"]))
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
+        build_request_bytes: weakened_bytes,
+        expected_build_request_sha256: Digest::SHA256.hexdigest(weakened_bytes)
+      )
+    end
+    assert_equal "BUILD_REQUEST_SCHEMA_INVALID", error.code
+
     extra_bytes = request_bytes(request.merge("unexpected" => true))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
@@ -126,7 +148,7 @@ class EvidenceContractsTest < Minitest::Test
       "scanner" => { "name" => "grype", "version" => "0.121.3", "binary_sha256" => "6" * 64 },
       "sbom_generator" => { "name" => "syft", "version" => "1.57.2", "binary_sha256" => "7" * 64 },
       "vulnerability_database" => { "identity" => "sha256:#{'2' * 64}", "updated_at" => "2026-11-30T00:00:00Z" },
-      "scan_configuration_sha256" => "8" * 64,
+      "scan_configuration_sha256" => nil,
       "raw_report_sha256" => Digest::SHA256.hexdigest(raw_report),
       "sbom_sha256" => Digest::SHA256.hexdigest(sbom),
       "scan_started_at" => "2026-11-30T00:01:00Z",
@@ -137,10 +159,15 @@ class EvidenceContractsTest < Minitest::Test
       },
       "suppressions" => []
     )
+    configuration = scan_configuration(evidence)
+    evidence = evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(configuration))
     validation = {
       expected_image_digest: evidence.fetch("image_digest"), expected_platform: "linux/arm64",
       expected_severity_threshold: "HIGH", maximum_database_age_seconds: 432_000,
-      verification_time: "2026-11-30T00:03:00Z", raw_report_bytes: raw_report, sbom_bytes: sbom
+      verification_time: "2026-11-30T00:03:00Z",
+      expected_scanner: evidence.fetch("scanner"), expected_sbom_generator: evidence.fetch("sbom_generator"),
+      expected_database_identity: evidence.dig("vulnerability_database", "identity"),
+      scan_configuration_bytes: configuration, raw_report_bytes: raw_report, sbom_bytes: sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
 
@@ -157,9 +184,11 @@ class EvidenceContractsTest < Minitest::Test
       "raw_report_sha256" => Digest::SHA256.hexdigest(high_report),
       "findings" => evidence.fetch("findings").merge("high" => 1)
     )
+    high_configuration = scan_configuration(over_threshold)
+    over_threshold = over_threshold.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(high_configuration))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-        over_threshold, **validation.merge(raw_report_bytes: high_report)
+        over_threshold, **validation.merge(raw_report_bytes: high_report, scan_configuration_bytes: high_configuration)
       )
     end
     assert_equal "IMAGE_SCAN_THRESHOLD_EXCEEDED", error.code
@@ -195,9 +224,12 @@ class EvidenceContractsTest < Minitest::Test
       "matches" => [{ "vulnerability" => { "severity" => "Critical" } }]
     ) + "\n"
     critical_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(critical_report))
+    critical_configuration = scan_configuration(critical_evidence)
+    critical_evidence = critical_evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(critical_configuration))
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
-        critical_evidence, **validation.merge(raw_report_bytes: critical_report)
+        critical_evidence,
+        **validation.merge(raw_report_bytes: critical_report, scan_configuration_bytes: critical_configuration)
       )
     end
     assert_equal "IMAGE_SCAN_FINDINGS_MISMATCH", error.code
@@ -207,5 +239,12 @@ class EvidenceContractsTest < Minitest::Test
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(suppressed, **validation)
     end
     assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED", error.code
+
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        evidence, **validation.merge(expected_scanner: evidence.fetch("scanner").merge("version" => "unapproved"))
+      )
+    end
+    assert_equal "IMAGE_SCAN_SCANNER_MISMATCH", error.code
   end
 end
