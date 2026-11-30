@@ -75,7 +75,7 @@
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_post_merge_revalidation_report.md",
       "schema_version": "gate-c2-post-merge-revalidation-report-v1",
-      "sha256": "1f2babbbdc6ba5acb932a397aebca23d754191d7fcd20ae63f79c056e78a50c8",
+      "sha256": "7ff445cb2392ea0d8e08b3c0b55ce693a2c24bfcd86f1fee089bb386a95e13c1",
       "status": "TECHNICALLY_PREPARED_AUTHORITY_PENDING",
       "classification": "current"
     },
@@ -84,6 +84,13 @@
       "schema_version": "gate-c2-provenance-cve-research-v1",
       "sha256": "31e2a8d61e072fc429a11f40782880f7d79be94a57970162b3c8565c5a994890",
       "status": "PRIMARY_SOURCE_AUDIT_COMPLETE_POLICY_PENDING",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb",
+      "schema_version": "gate-c2-canonical-evidence-validator-v1",
+      "sha256": "a4b18a9633b5ada27d101b089468bdbb840eb813ac6eed97a16b50c9777d479d",
+      "status": "CURRENT_READ_ONLY_VALIDATOR",
       "classification": "current"
     }
   ],

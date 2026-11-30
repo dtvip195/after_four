@@ -96,13 +96,14 @@ rbenv exec bundle exec brakeman --quiet --no-pager --exit-on-warn --exit-on-erro
 rbenv exec bundle exec bundler-audit check
 docker compose -f backend/compose.yml config
 docker version
-tools/gate_c2/bin/prepare-build-context <REPOSITORY_ROOT> 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-post-merge-final-one.peNA0e/context
-tools/gate_c2/bin/prepare-build-context <REPOSITORY_ROOT> 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-post-merge-final-two.Pk8uye/context
+tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-post-merge-final-one.peNA0e/context
+tools/gate_c2/bin/prepare-build-context "$PWD" 099bc60f1c0764681bcfb45a4ba7267ea890267b /tmp/after-four-post-merge-final-two.Pk8uye/context
 diff -qr /tmp/after-four-post-merge-final-one.peNA0e/context /tmp/after-four-post-merge-final-two.Pk8uye/context
 shasum -a 256 /tmp/after-four-post-merge-final-{one.peNA0e,two.Pk8uye}/context/{SOURCE_SHA256SUMS,BUILD_CONTEXT_IDENTITY.json}
+ruby docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb
 ```
 
-`<REPOSITORY_ROOT>` replaces only the local personal absolute path; every other argument is exact. JSON duplicate-key, schema, B/C field-shape, generator-equivalence, raw-byte hash and inventory checks were executed as read-only Ruby assertions against the listed canonical files.
+The commands are executable without personal absolute paths. `rbenv exec bundle` records the same selected rbenv shim and Bundler arguments used during execution; `"$PWD"` resolves to the verified repository root. The canonical-evidence validator performs duplicate-key, schema, B/C field-shape, generator-equivalence, raw-byte hash, seven-decision and authority-boundary assertions.
 
 | Check | Result |
 |---|---|
@@ -120,6 +121,7 @@ shasum -a 256 /tmp/after-four-post-merge-final-{one.peNA0e,two.Pk8uye}/context/{
 | PostgreSQL role integration | Exit 0; seed `15562`; 2 runs, 2 explicit skips; opt-in variable absent. |
 | Rails disposable migration DB spec | Exit 1; 0 examples, 1 load error; PostgreSQL connection refused at `127.0.0.1:55432`. Not a pass. |
 | Two source materializations | Exit 0; both 577 files; exact directory, manifest and identity bytes match. |
+| Canonical evidence validator | Exit 0; 10 JSON files, 21 inventory hashes, exact B/C bindings, seven pending decisions, no authority issued. |
 | Packwerk validate/check | Exit 0; validation successful; 438 files; no offenses or stale violations. |
 | Brakeman 8.1.1 | Exit 0; 0 errors, 0 security warnings. |
 | Bundler Audit 0.9.3 | Exit 0 against the installed advisory database; no vulnerabilities found. No network update was performed. |
