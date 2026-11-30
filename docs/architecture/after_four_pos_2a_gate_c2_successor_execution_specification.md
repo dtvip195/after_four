@@ -14,6 +14,8 @@ This is the current technical execution specification and evidence-routing recor
 
 Reviewers must use the current canonical Owner package v2, its bound null decision template and the exact proposed Authorization B bytes identified below. Historical values are retained only in the explicitly labelled historical section and must not be copied into a current decision.
 
+The 2026-12-01 Owner-delegated Codex campaign selected all seven policy outcomes in a separate [delegated assessment](../research/pos-2a-gate-c2-successor/delegated-decision-assessment.json) and [campaign report](../research/after_four_pos_2a_gate_c2_delegated_decision_campaign.md). Decision 06 requires an implementation-compatible scan policy under newly recomputed bindings, and Decision 07 is `DEFER_PENDING_EVIDENCE`; the current request remains blocked. The canonical v1 provenance contract also cannot represent Codex as a delegated decision-maker without falsely identifying it as the human Owner/coordinator, so the canonical package and template remain null and pending. The delegated assessment grants no authority and does not alter the current state above.
+
 ## Ownership and dependency direction
 
 Gate tooling lives under [`tools/gate_c2/`](../../tools/gate_c2/) rather than a Rails Bounded Context. It is proof infrastructure: it may coordinate an authorized disposable environment, but it owns no Payment or Workforce business rule and changes no production transaction boundary. The opt-in test-helper seam leases only a pre-created, manifest-bound database; its default non-Gate behavior remains unchanged.
