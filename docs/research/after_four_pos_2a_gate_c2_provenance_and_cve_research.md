@@ -64,7 +64,9 @@ sha256sum "$SBOM" "$REPORT"
 
 tools/gate_c2/bin/validate-image-scan-evidence \
   image-scan-evidence.json "$IMAGE_REF" "$PLATFORM" HIGH 432000 \
-  '<VERIFICATION_TIME_ISO8601>' "$REPORT" "$SBOM"
+  '<VERIFICATION_TIME_ISO8601>' grype 0.121.3 '<GRYPE_BINARY_SHA256>' \
+  syft 1.57.2 '<SYFT_BINARY_SHA256>' '<GRYPE_DATABASE_SHA256_IDENTITY>' \
+  scan-configuration.json "$REPORT" "$SBOM"
 ```
 
 The validation command above is the recommended pending policy, not an issued Owner decision. It rejects nonempty suppressions until a separately authorized suppression-artifact verifier exists. Before execution, confirm the exact pinned versions support these flags; store the effective configuration rather than relying on user defaults. The evidence manifest must bind:

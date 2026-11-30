@@ -3,9 +3,9 @@
   "status": "OWNER_AUTHORIZATION_B_REQUIRED",
   "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
   "preparation_baseline": "c3e8be301df4aedca67c8c6d82ac5751a77a019d",
-  "source_commit": "e4b1131b586b6c0adf7cc750e80d522ec4f44ddf",
-  "source_manifest_sha256": "abf5f8b131fa654e30251b9338ee5df53492772309f7f801d38cccf3e6665ae2",
-  "build_context_sha256": "d6fd2770f1f07b7115e19cb7c6dd74d47cdd698df234da4fe4e1bdb66eed3d10",
+  "source_commit": "f6c0b370439a4fca9f219646263d9f5c44229f1e",
+  "source_manifest_sha256": "fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4",
+  "build_context_sha256": "b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3",
   "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
   "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
   "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
@@ -16,18 +16,18 @@
   "postgres_version": "18.7",
   "platform": "linux/arm64",
   "target_image_tag": "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
-  "evidence_root": "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_e4b1131_authorized_1",
+  "evidence_root": "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1",
   "context_materialization_command": [
     "tools/gate_c2/bin/prepare-build-context",
     "/Users/tad/project/after_four",
-    "e4b1131b586b6c0adf7cc750e80d522ec4f44ddf",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_e4b1131_authorized_1/build-context"
+    "f6c0b370439a4fca9f219646263d9f5c44229f1e",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context"
   ],
   "authorization_validation_command_template": [
     "tools/gate_c2/bin/validate-successor-build-decision",
     "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
     "<EXACT_BUILD_REQUEST_SHA256>",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_e4b1131_authorized_1/build-context",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context",
     "<OWNER_DECISION_JSON>",
     "<EXACT_OWNER_DECISION_SHA256>"
   ],
@@ -38,7 +38,7 @@
     "--platform",
     "linux/arm64",
     "--file",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_e4b1131_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
     "--tag",
     "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
     "--load",
@@ -46,7 +46,7 @@
     "--pull=false",
     "--provenance=true",
     "--sbom=true",
-    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_e4b1131_authorized_1/build-context"
+    "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_f6c0b37_authorized_1/build-context"
   ],
   "required_pre_build_controls": [
     "COMPLETE request-bound worktree fingerprint captured immediately before build",

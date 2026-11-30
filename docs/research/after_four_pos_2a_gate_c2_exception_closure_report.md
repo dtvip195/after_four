@@ -12,8 +12,8 @@
 - Starting local HEAD and `origin/development`: `c3e8be301df4aedca67c8c6d82ac5751a77a019d`.
 - Starting worktree: clean.
 - Feature branch: `feat/pos-2a-gate-c2-exception-closure`.
-- Technical-control commits: `bb2f3a8087644fc3e53f98680e295f79ee1942f4`, `7d5c8230db095156b60dccd2a60dcca4b294d3fc`, `05070d5e1b872aa6886b9747536099713c4ea3fc`, `f1fd21222786aaaa78b59b2606e8a1c262db4cef`, `e4b1131b586b6c0adf7cc750e80d522ec4f44ddf`.
-- Build source was deliberately advanced from historical `59b64127ff34c8cd709f895ad48d761546ce0e7b` because the new host controls live inside the selected `tools/gate_c2` build source. The new deterministic materialization contains 575 files and binds source-manifest SHA-256 `abf5f8b131fa654e30251b9338ee5df53492772309f7f801d38cccf3e6665ae2` and context-identity SHA-256 `d6fd2770f1f07b7115e19cb7c6dd74d47cdd698df234da4fe4e1bdb66eed3d10`.
+- Technical-control commits: `bb2f3a8087644fc3e53f98680e295f79ee1942f4`, `7d5c8230db095156b60dccd2a60dcca4b294d3fc`, `05070d5e1b872aa6886b9747536099713c4ea3fc`, `f1fd21222786aaaa78b59b2606e8a1c262db4cef`, `e4b1131b586b6c0adf7cc750e80d522ec4f44ddf`, `f6c0b370439a4fca9f219646263d9f5c44229f1e`.
+- Build source was deliberately advanced from historical `59b64127ff34c8cd709f895ad48d761546ce0e7b` because the new host controls live inside the selected `tools/gate_c2` build source. The new deterministic materialization contains 575 files and binds source-manifest SHA-256 `fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4` and context-identity SHA-256 `b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3`.
 - PR target: `development`. PR creation/merge is not evidence in this report; no merge is authorized.
 
 Historical lineage remains unchanged: V8 `a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d`, Package B pre-attestation ballot `b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd`, command contract `bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842`, condition contract `b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2`, and Dockerfile `623bcb19ac957fd29e9b444d878a4191081a444ff0d9e8c93155018763186257`.
@@ -24,7 +24,7 @@ Historical lineage remains unchanged: V8 `a6f0306dbd7d5893784ae2ac194a37582a57ba
 |---|---|---|---|---|---|
 | `G2-EXC-01` | `AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION`. Authorization B has an exact six-field canonical schema and Authorization C has an exact five-field schema, but neither has trusted-clock expiry or an authoritative revocation/atomic-consumption store. | Re-reviewed validators and trust boundary. No fields were silently added. A fail-closed v2 requires Owner policy for trusted time, state owner, atomic consume/revoke linearization, compatibility, and old-artifact treatment. | **Historical limitation retained; not technically closed.** Safe repository-only implementation is not possible without changing the accepted trust contract. | A copied valid artifact remains replayable within its bindings. Owner/coordinator must either accept this for the one exact build/run or authorize a v2 stateful contract. | Blocks B unless explicitly accepted; blocks C/final PASS if policy requires cryptographic lifecycle. |
 | `G2-EXC-02` | `UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED`. Exact PostgreSQL digest/platform are pinned, but no approved signer identity, issuer/trust root, or digest-bound upstream attestation is established. | Primary-source research and a future Cosign/Notation fail-closed verification contract are in [the provenance/CVE report](after_four_pos_2a_gate_c2_provenance_and_cve_research.md). Digest pinning and Docker Official Image curation are classified only as compensating controls. | **Not closed; explicit risk decision required.** | Authentic upstream signer/provenance assurance remains unavailable. Owner/coordinator must approve a trust policy or retain the exception. | Blocks B if provenance is mandatory; otherwise remains a recorded build/final-review exception. |
-| `G2-EXC-03` | Historical exact pre/post fingerprint is `INDETERMINATE` because it was never collected. | Added request-bound, double-snapshot fingerprinting for repository identity, source commit, index, tracked content/modes, untracked/ignored build paths, submodules, symlinks, materialized context and tool identities. Current readiness capture is `COMPLETE`, fingerprint `2e7c12b22c5c683bf7c677e2018e2e381fcc83d4768a785074c3a952f62b8e74`; it is not a substitute for immediate authorized-run pre/post captures. | **Future control implemented/tested; historical exception not closed.** | Historical mutation cannot be disproved. Owner must retain the historical status and require fresh matching captures for Build 3. | Fresh mismatch blocks build/evidence acceptance. Historical acceptance is an Owner decision. |
+| `G2-EXC-03` | Historical exact pre/post fingerprint is `INDETERMINATE` because it was never collected. | Added request-bound, double-snapshot fingerprinting for repository identity, source commit, index, tracked content/modes, untracked/ignored build paths, submodules, symlinks, materialized context and tool identities. Current readiness capture is `COMPLETE`, fingerprint `13653a3d6f720b2c5ea28d111d3915db0a0b70f1f6ce6d32fd6618088cc1516b`; it is not a substitute for immediate authorized-run pre/post captures. | **Future control implemented/tested; historical exception not closed.** | Historical mutation cannot be disproved. Owner must retain the historical status and require fresh matching captures for Build 3. | Fresh mismatch blocks build/evidence acceptance. Historical acceptance is an Owner decision. |
 | `G2-EXC-04` | Docker default bridge is `UNATTRIBUTED_CHANGE`; no complete before/after snapshot or actor audit record exists. | Read-only log review found generic `/networks/create` calls with Docker client user-agent and timestamps, but no request body/network identity/actor sufficient to attribute the bridge change. Current daemon is unavailable, and current baseline capture fails closed with exit 30. Added exact pre/post daemon/network capture and comparison; tests cover added, removed and changed networks. | **Future control implemented/tested; historical exception remains `UNATTRIBUTED_CHANGE`.** | Cause, actor, exact sequence and isolation impact cannot be reconstructed. Owner must accept the historical gap; an authorized future run must stop on any network change. | Missing pre-baseline or any delta blocks the future build evidence. Historical acceptance is required for B. |
 | `G2-EXC-05` | Image-level CVE analysis was incomplete because no successor image exists. Source dependency evidence is not image evidence. | Added a `PENDING_SUCCESSOR_IMAGE` evidence template and fail-closed validator binding exact image digest/platform, scanner and SBOM-generator binary identities, DB identity/time, scan config, timestamps, report/SBOM hashes, categorized findings, threshold and suppressions. Exact future procedure is in the provenance/CVE report. | **Technically prepared; actual status remains `PENDING_SUCCESSOR_IMAGE`.** | OS/runtime/base-image findings remain unknown until Build 3 exists. Owner must approve scanner assets, DB age, threshold and exception workflow. | Does not permit pre-build scanning; complete accepted evidence is required before C and final PASS. |
 
@@ -49,7 +49,7 @@ None of the five historical exceptions has been converted into a retrospective P
 | Runner/host cannot issue final Gate PASS | condition/final status contracts | Pure suite | Preserved. |
 | Successful tooling stops at `EVIDENCE_READY_FOR_INDEPENDENT_REVIEW` | host orchestrator/finalization contracts | Pure suite | Preserved; current status is weaker because no build exists. |
 | New work does not weaken authorization or production logic | diff restricted to `tools/gate_c2` and research/contracts | Source review and scoped tests | No Rails production, Payment, transaction, migration, frontend or Milestone 2B change. |
-| Future host state is bound and fail-closed | new fingerprint/network controls | 11 runs / 74 assertions plus live fingerprint | Implemented/tested. Network live capture pending daemon availability and authorized-run timing. |
+| Future host state is bound and fail-closed | new fingerprint/network controls | 11 runs / 78 assertions plus live fingerprint | Implemented/tested. Network live capture pending daemon availability and authorized-run timing. |
 
 ## 4. Test and verification report
 
@@ -58,13 +58,13 @@ None of the five historical exceptions has been converted into a retrospective P
 | Command / check | Result |
 |---|---|
 | Host-control TDD RED: `ruby ... evidence_contracts_test.rb` | Seed `5900`; 4 runs, 15 assertions, **2 expected failures** before schema enforcement. |
-| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test -e 'Dir[...].each ...'` | Latest run seed `61379`; 76 runs, 354 assertions, 0 failures/errors/skips. |
-| `ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test -e 'Dir[...].each ...'` | Latest run seed `58476`; 11 runs, 74 assertions, 0 failures/errors/skips. |
-| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/host_failure_paths_test.rb` | Latest run seed `24371`; 2 runs, 28 assertions, 0 failures/errors/skips. Synthetic host failure paths only. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test -e 'Dir[...].each ...'` | Latest run seed `18299`; 76 runs, 354 assertions, 0 failures/errors/skips. |
+| `ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test -e 'Dir[...].each ...'` | Latest run seed `30105`; 11 runs, 78 assertions, 0 failures/errors/skips. |
+| `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/host_failure_paths_test.rb` | Latest run seed `49870`; 2 runs, 28 assertions, 0 failures/errors/skips. Synthetic host failure paths only. |
 | `ruby -c` for all five new CLI entrypoints | 5 × `Syntax OK`. |
-| `prepare-build-context` twice from `e4b1131…` | Both produced 575 files, identical source manifest `abf5f8…` and context identity `d6fd27…`; byte comparisons passed. |
+| `prepare-build-context` twice from `f6c0b37…` | Both produced 575 files, identical source manifest `fb51f4…` and context identity `b7425e…`; byte comparisons passed. |
 | Direct `BuildContextBinding#validate_request!` against exact Build 3 materialization | PASS. No image build. |
-| `capture-build-worktree-fingerprint` against request/context | `COMPLETE`; no staged/unstaged/untracked selected input, no submodule/symlink; 15,906 ignored paths recorded; request binding `9dda67…`, fingerprint `2e7c12…`. |
+| `capture-build-worktree-fingerprint` against request/context | `COMPLETE`; no staged/unstaged/untracked selected input, no submodule/symlink; 15,906 ignored paths recorded; request binding `d7c130…`, fingerprint `13653a…`. |
 | `capture-docker-network-baseline` | Fail-closed exit 30, `DOCKER_COMMAND_FAILED`, because daemon unavailable. No network mutation attempted. |
 | JSON parse, SHA-256 recomputation, `git diff --check` | PASS. |
 
@@ -75,17 +75,17 @@ The prior preparation report records exact PostgreSQL role/cleanup integration, 
 ## 5. Canonical Authorization B review package
 
 - Canonical build request: [successor-build-request.json](pos-2a-gate-c2-successor/successor-build-request.json)
-- Exact request SHA-256: `9dda67ea940e95dbc4bc611f0e34183d2382937fd8c28b5ad9b82e90edb473fc`
+- Exact request SHA-256: `d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453`
 - Package status: `PENDING_OWNER_COORDINATOR_DECISION`; authority: `NOT_AUTHORIZED`.
 - Newline contract: compact UTF-8 JSON in the exact key order below, followed by exactly one LF byte (`0x0a`); no BOM or additional whitespace.
 
 Exact proposed bytes, rendered as one line plus the required trailing LF:
 
 ```json
-{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"9dda67ea940e95dbc4bc611f0e34183d2382937fd8c28b5ad9b82e90edb473fc","source_commit":"e4b1131b586b6c0adf7cc750e80d522ec4f44ddf","source_manifest_sha256":"abf5f8b131fa654e30251b9338ee5df53492772309f7f801d38cccf3e6665ae2","build_context_sha256":"d6fd2770f1f07b7115e19cb7c6dd74d47cdd698df234da4fe4e1bdb66eed3d10"}
+{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"d7c13067262b740f51a122dc535eb43787017c8f7169c7b9e90533feed361453","source_commit":"f6c0b370439a4fca9f219646263d9f5c44229f1e","source_manifest_sha256":"fb51f4a2f1a0e2c818f742ea13182e7f41ebdeaf3f046d527d5a5811c3fe74f4","build_context_sha256":"b7425ef66ef3f5cc91b1f41e9e82dc46c8a3c705f7d91e3ecb190d61d01accf3"}
 ```
 
-Independently computed exact decision SHA-256: `dc0555b245efd080d84845a469a1fcf66276f4ef1c7db81e8d6265bb542b8ad4`.
+Independently computed exact decision SHA-256: `422d6f38007b9bf7c497488e4a0bf3616ed0e64cf8df0e6a66c19b957f0f5ede`.
 
 The machine-readable wrapper is [authorization-b-review-package.json](pos-2a-gate-c2-successor/authorization-b-review-package.json). It carries all five exception strings and states that Authorization B does not authorize Gate C2. The separate [Authorization C template](pos-2a-gate-c2-successor/authorization-c-template.json) is `NOT_READY`, contains no candidate identity, and cannot be inferred from B.
 
