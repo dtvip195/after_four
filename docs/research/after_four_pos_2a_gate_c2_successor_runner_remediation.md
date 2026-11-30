@@ -42,39 +42,33 @@ These changes cannot repair the existing image in place. They change coordinator
 
 The three incompatibilities and the host gaps are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; validates strict build and execution decisions before side effects; implements isolated Docker orchestration; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
 
-The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `bfd67650f0e273228e25279ae1687b871b58a361` materializes to source-manifest SHA-256 `1bbb555b03d8a64e4a0484214c2c198491f5165b84ad26ac1d2f91feddc8e407` and build-context identity `8cc80da369d1460e79d8348d384db03a64febbfb724cdc116d432e0b3a8cda18`. No image identity is claimed.
+The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `65fad9be082624cfc66326dc1e25c4bead89f11e` materializes to source-manifest SHA-256 `adbe12d6c2e8b82d05f4ef8d39c147ad69435a32dbe7686ddee47856daf4bf76` and build-context identity `58d16f2003adbac5aa5e99f5a1c7d1b8274ea5997ce9e72d7e1513fa34399f78`. No image identity is claimed.
 
 ## Gate C2 requirement matrix
 
-| Requirement | Existing evidence | Missing evidence | Authoritative source | Repository-remediable now? | New approval required? |
+| Requirement | Evidence hiện có | Evidence còn thiếu | Nguồn có thẩm quyền | Remediation trong repository? | Approval mới? |
 |---|---|---|---|---|---|
-| Current repository binding | Historical manifest binds `8156146...`; integrated baseline is `6935afe...`. | Successor source inventory and baseline hash. | Coordinator package + Owner | Design only | Yes |
-| V8 / Package B provenance | V8 and both ballot identities are traceable. | Explicit successor manifest selection of the post-attestation ballot plus preservation of pre-attestation lineage. | Coordinator/Owner | Yes, in successor package | Yes |
-| Exact decision schema | Five-key strict JSON validator exists. | Actual Owner-authored decision bound to successor candidate and manifest. | Owner | No | Yes |
-| Candidate/validator compatibility | Current candidate states “Canonical attestation token” and “Final execution manifest”; validator requires exact literals “Canonical attestation” and “Execution manifest SHA-256”. | Newly generated candidate passing validator unit tests. | Coordinator package | Yes, successor only | Build/package approval |
-| Immutable runner identity | Historical digest, platform and UID validate. | Successor image digest, platform, user, entrypoint, command, labels, SBOM and build evidence. | Authorized builder + Owner | Source preparation only | Yes |
-| Immutable PostgreSQL identity | Digest `9f4fd4...ae3b`, platform and expected PostgreSQL 18.7 contract are recorded. | Fresh preflight confirmation for the exact execution environment. | Host coordinator | No static substitute | Execution authorization |
-| Action 1 credentials | Three-file secret contract exists. | Fresh task credentials and host creation evidence. | Host coordinator | Host orchestrator missing | Yes |
-| Action 2 runner environment | UID/mount/status checks and preflight hash validation exist. | Fresh host-preflight artifact for successor resources. | Host coordinator | Contract design possible | Yes |
-| Action 3 PostgreSQL wait/isolation | Negative probes are implemented. | Runtime results from both containers. | Coordinator runtime | No | Execution authorization |
-| Action 4 role/bootstrap | Separate roles and six historical databases are specified. | Successor bounded one-use database pool and creation evidence. | Coordinator + database adapter | Requires successor | Yes |
-| Action 5 identity checkpoint | Exact version/host/port check exists. | Runtime evidence. | Coordinator runtime | No | Execution authorization |
-| Actions 6–10 database proof | Commands/spec list exist but have the three confirmed incompatibilities. | Remediated runner, exact inventory, fresh execution output and catalog equivalence. | Successor runner | Yes as a bound successor | Build then execution approval |
-| Actions 11–13 evidence assembly/finalization | Closed lifecycle and checksum rules exist. | Fresh complete finalized artifact set. | Coordinator runtime | Unit-testable only | Execution authorization |
-| Action 14 credential revocation | Runner can revoke roles and delete secret files. | Runtime revocation result plus host-side secret-volume handling. | Coordinator + host coordinator | Host portion missing | Yes |
-| Action 15 transfer readiness | Runner records only `READY_AFTER_FINALIZATION`. | Actual bounded host transfer, checksum comparison and destination identity. | Host coordinator | Host orchestrator missing | Yes |
-| Condition 1 exact images | Historical images validate. | Successor runner image identity and fresh PostgreSQL verification. | Authorized builder/host coordinator | No current-image reuse | Yes |
-| Conditions 2–6 task network/no ports/no extra networks | Manifest specifies them. | Fresh host inspection evidence. | Host coordinator | Orchestrator missing | Yes |
-| Conditions 7–10 no route/egress and only intended DB reachability | Runtime probes partly exist. | Runtime proof plus host-side network inspection. | Runner, PostgreSQL and host coordinator | No static substitute | Execution authorization |
-| Condition 11 no socket/mount/privilege/capabilities | Manifest and runner checks exist. | Fresh container-create/inspect evidence. | Host coordinator | Orchestrator missing | Yes |
-| Conditions 12–13 least privilege/separate roles | Adapter verifies both roles are non-superuser and `NOCREATEDB`. | Successor pool ownership/grants and runtime role evidence. | Database adapter | Requires successor | Yes |
-| Condition 14 bounded verified transfer | Lifecycle validates finalized files only. | Host transfer artifact binding source manifest, exported archive hash, destination and post-transfer verification. | Host coordinator | Orchestrator missing | Yes |
-| Condition 15 complete cleanup | Runner ends before host cleanup. | Positive inventory of task-created resources, ordered removal results, absence verification and preserved pre-existing inventory. | Host coordinator | Orchestrator missing | Yes |
-| Recorded exceptions | Worktree `INDETERMINATE`, default bridge `UNATTRIBUTED_CHANGE`, OS CVE analysis incomplete, upstream signed provenance unverified. | Explicit carry-forward in successor ballot and decision. | Owner | Documentation only | Yes |
+| Repository/source binding | Baseline `6029c5…`, source `65fad9b…`, deterministic 552-file source manifest and context identity | None for preparation; a changed source requires a new package | Git + coordinator | Complete | B must bind these exact identities |
+| V8 and Package B lineage | Exact V8 and both ballot hashes are carried in build/finalization contracts | Actual post-build candidate binding | Coordinator package | Generator complete | B, then C |
+| Authorization B schema | Strict canonical six-field validator and exact build request | Owner/coordinator-authored decision bytes and separate SHA-256 | Owner/coordinator | Complete | Yes: B |
+| Immutable successor build | Dockerfile, context materializer, exact command and output inventory | RepoDigest, inspection, SBOM, provenance/build evidence and honest CVE coverage | Authorized builder | Source complete; build prohibited | Yes: B |
+| Authorization C schema | Strict canonical five-field validator, candidate/manifest binding before side effects | Actual final candidate/manifest values, decision ID, token, decision bytes and SHA-256 | Owner/coordinator after accepted build | Complete | Yes: C |
+| Supported Rails task | Exact allowlist uses `bin/rails db:schema:dump` with bound `SCHEMA` | In-image and runtime result | Successor runner | Complete | B then C |
+| B2 proof authorization flag | Exact `=1` only for database proof/equivalence; forbidden for migration/dump/load | Runtime command evidence | Successor runner | Complete | C |
+| `NOCREATEDB` proof compatibility | Exact 24-database pool, one-use leases, expiry, ownership checks and synthetic PostgreSQL denial test | Authorized bootstrap/catalog/denial evidence | Host coordinator + PostgreSQL | Complete | C |
+| Secret separation | Distinct bootstrap and runner volumes; runner receives only migration password | Fresh container/mount inspection and cleanup evidence | Host coordinator | Complete | C |
+| C01 exact images | Digest/platform/user/entrypoint validators | Fresh successor image and PostgreSQL inspection | Authorized builder + host coordinator | Complete after build output exists | B then C |
+| C02–C06 network/ports/attachments | Internal isolated network contract, exact-member and no-port inspection code; synthetic isolation probe passed | Candidate-bound runtime inspection | Host coordinator | Complete | C |
+| C07–C10 routes/egress/intended DB | Runner and PostgreSQL route/egress probes; exact two-member network; intended endpoint check | Candidate-bound probe artifacts | Runner + host coordinator | Complete | C |
+| C11 runner restrictions | Read-only root, non-privileged, no added caps/socket/bind and exact user checks | Fresh container inspection | Host coordinator | Complete | C |
+| C12–C13 least privilege | Catalog role/owner checks and actual negative `CREATE DATABASE` probes with zero-residue check | Candidate-bound PostgreSQL observations | Host coordinator + PostgreSQL | Complete | C |
+| C14 transfer | Actual copy, exact finalized set, source/destination re-hash and corruption tests | Authorized destination transfer record | Host coordinator | Complete | C |
+| C15 cleanup | Append-only resource ledger, failure/interruption cleanup and fresh absence verifier | Authorized post-run inventory | Host coordinator | Complete | C |
+| Final verdict | Preparation supports only `BLOCKED — NOT EXECUTED — NO PASS` | Complete build and runtime evidence plus independent review | Coordinator/reviewer | No static substitute | B then C |
 
 ## Exact missing Owner/coordinator input
 
-The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `83a70e7fabc4fe443df4febacea490bec2fcd5cfb363f5be2e1caf5d1ee2e5fb`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
+The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `865940f60cda6bd089b693ede504b6c24a45442c649b612dc97fc9ddacb3dded`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
 
 After an authorized build produces immutable identities, the Owner must provide strict JSON containing exactly these five keys and no others:
 
@@ -92,7 +86,9 @@ The actual values must come from the finalized successor candidate and manifest 
 
 ## Verification completed on prepared source
 
-- Pure successor contract/unit/integration/security suite: 53 runs, 240 assertions, 0 failures.
+- Pure successor contract/unit/integration/security suite: 61 runs, 276 assertions, 0 failures.
+- Synthetic PostgreSQL 18.7 role-security integration: 1 run, 4 assertions, 0 failures; both runtime and migration roles were denied `CREATE DATABASE`.
+- Synthetic isolated-network probe: no default route, both external probes blocked, and the temporary network was removed and verified absent.
 - Focused Rails Gate-pool helper integration on disposable PostgreSQL 18.7: 2 examples, 0 failures.
 - Full backend suite on disposable PostgreSQL 18.7 with matching PostgreSQL 18.7 client: 562 examples, 0 failures, randomized seed `14099`.
 - An earlier full-suite attempt with host `pg_dump` 14.9 produced 14 version-mismatch failures against server 18.7; the environment mismatch was corrected by selecting the installed 18.7 client, not by modifying application or test behavior.

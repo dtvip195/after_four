@@ -158,12 +158,12 @@
       "preconditions": "Bootstrap-only initialization",
       "stage": "bootstrap_database_inventory",
       "inputs": ["roles.runtime"],
-      "evidence": "pg_roles shows NOSUPERUSER and NOCREATEDB",
+      "evidence": "pg_roles shows NOSUPERUSER and NOCREATEDB plus an actual CREATE DATABASE denial with zero residue",
       "schema": "host-result-v1.database_bootstrap.roles",
       "producer": "PostgreSQL queried by host coordinator",
       "hash_verification": "host result hash",
       "cleanup": "drop data volume and secret volume",
-      "independent_verification": "fresh pg_roles query"
+      "independent_verification": "fresh pg_roles query and negative CREATE DATABASE probe"
     },
     {
       "id": "C13",
@@ -171,12 +171,12 @@
       "preconditions": "Distinct manifest role names",
       "stage": "bootstrap_database_inventory",
       "inputs": ["roles.bootstrap", "roles.migration", "roles.runtime"],
-      "evidence": "distinct-role validation, pg_roles privilege rows and bounded database owners",
+      "evidence": "distinct-role validation, pg_roles privilege rows, bounded database owners and an actual CREATE DATABASE denial with zero residue",
       "schema": "host-result-v1.database_bootstrap",
       "producer": "PostgreSQL queried by host coordinator",
       "hash_verification": "manifest and host result hashes",
-      "cleanup": "remove database data and secrets; bootstrap secret never enters RSpec",
-      "independent_verification": "role and database-owner catalog queries"
+      "cleanup": "remove database data and both isolated secret volumes; bootstrap and runtime secrets never enter RSpec",
+      "independent_verification": "role and database-owner catalog queries plus negative CREATE DATABASE probe"
     },
     {
       "id": "C14",

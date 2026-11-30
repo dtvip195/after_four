@@ -24,9 +24,13 @@
   "database_pool": {
     "creation_authority": "bootstrap role before proof",
     "consumer": "migration role through manifest-bound one-use leases",
+    "exact_size": 24,
+    "exact_naming": "resource_prefix_with_underscores + _pool_01 through _pool_24",
     "runtime_role_createdb": false,
     "migration_role_createdb": false,
-    "bootstrap_secret_in_child_process": false,
+    "bootstrap_secret_in_runner_container": false,
+    "runtime_secret_in_runner_container": false,
+    "runner_secret_volume_contains_only": ["migration-password"],
     "expiry_required": true,
     "release_does_not_enable_reuse": true
   },
