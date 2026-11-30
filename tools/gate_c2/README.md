@@ -35,3 +35,5 @@ after-four-gate-c2-runner self-check
 `validate-package` and `run-proof` use fixed paths inside the future immutable container. Neither command creates an Owner decision. Both fail closed when the exact package/decision is absent or invalid.
 
 The Dockerfile is a build specification only. Do not invoke it until the exact successor build request has Authorization B. Do not invoke `run-proof` until the resulting immutable candidate and execution manifest have the exact Authorization C decision.
+
+`prepare-build-context` materializes only tracked `.dockerignore`, `backend/` and `tools/gate_c2/` files from an exact commit. It rejects symlinks and path traversal, emits a per-file SHA-256/mode manifest and a canonical build-context identity, and never builds an image. Preparing this context does not consume or imply Authorization B.
