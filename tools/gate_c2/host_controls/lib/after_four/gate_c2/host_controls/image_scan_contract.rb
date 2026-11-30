@@ -33,7 +33,8 @@ module AfterFour
         end
 
         def validate_complete!(
-          evidence, expected_image_digest:, expected_platform:, expected_severity_threshold:,
+          evidence, expected_image_digest:, expected_platform:, expected_platform_manifest_digest:,
+          expected_severity_threshold:,
           maximum_database_age_seconds:, verification_time:, expected_scanner:,
           expected_sbom_generator:, expected_database_identity:, scan_configuration_bytes:,
           database_status_bytes:, raw_report_bytes:, syft_sbom_bytes:, spdx_sbom_bytes:
@@ -55,6 +56,7 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_DIGEST_MISMATCH" if expected_image_digest && digest != expected_image_digest
           manifest_digest = evidence.fetch("platform_manifest_digest")
           raise Failure, "IMAGE_SCAN_PLATFORM_DIGEST_INVALID" unless manifest_digest.match?(/\Asha256:[0-9a-f]{64}\z/)
+          raise Failure, "IMAGE_SCAN_PLATFORM_DIGEST_MISMATCH" unless manifest_digest == expected_platform_manifest_digest
           scanner = evidence.fetch("scanner")
           sbom_generator = evidence.fetch("sbom_generator")
           database = evidence.fetch("vulnerability_database")
@@ -181,7 +183,7 @@ module AfterFour
         def validate_configuration!(bytes, evidence)
           value = JSON.parse(bytes, allow_duplicate_key: false)
           keys = %w[
-            schema_version image_digest platform scanner sbom_generator vulnerability_database_identity
+            schema_version image_digest platform platform_manifest_digest scanner sbom_generator vulnerability_database_identity
             database_status_sha256 syft_sbom_path raw_report_sha256 syft_sbom_sha256 spdx_sbom_sha256
           ]
           raise Failure, "IMAGE_SCAN_CONFIGURATION_INVALID" unless value.keys == keys
@@ -189,6 +191,7 @@ module AfterFour
           expected = {
             "schema_version" => "after-four-gate-c2-scan-configuration-v3",
             "image_digest" => evidence.fetch("image_digest"), "platform" => evidence.fetch("platform"),
+            "platform_manifest_digest" => evidence.fetch("platform_manifest_digest"),
             "scanner" => evidence.fetch("scanner"), "sbom_generator" => evidence.fetch("sbom_generator"),
             "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
             "database_status_sha256" => evidence.dig("vulnerability_database", "status_sha256"),

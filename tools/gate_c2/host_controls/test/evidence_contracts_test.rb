@@ -61,6 +61,7 @@ class EvidenceContractsTest < Minitest::Test
       "schema_version" => "after-four-gate-c2-scan-configuration-v3",
       "image_digest" => evidence.fetch("image_digest"),
       "platform" => evidence.fetch("platform"),
+      "platform_manifest_digest" => evidence.fetch("platform_manifest_digest"),
       "scanner" => evidence.fetch("scanner"),
       "sbom_generator" => evidence.fetch("sbom_generator"),
       "vulnerability_database_identity" => evidence.dig("vulnerability_database", "identity"),
@@ -249,6 +250,7 @@ class EvidenceContractsTest < Minitest::Test
     evidence = evidence.merge("scan_configuration_sha256" => Digest::SHA256.hexdigest(configuration))
     validation = {
       expected_image_digest: evidence.fetch("image_digest"), expected_platform: "linux/arm64",
+      expected_platform_manifest_digest: platform_manifest_digest,
       expected_severity_threshold: "HIGH", maximum_database_age_seconds: 432_000,
       verification_time: "2026-11-30T00:03:00Z",
       expected_scanner: evidence.fetch("scanner"), expected_sbom_generator: evidence.fetch("sbom_generator"),
@@ -258,6 +260,13 @@ class EvidenceContractsTest < Minitest::Test
       syft_sbom_bytes: syft_sbom, spdx_sbom_bytes: spdx_sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
+
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        evidence, **validation.merge(expected_platform_manifest_digest: "sha256:#{'9' * 64}")
+      )
+    end
+    assert_equal "IMAGE_SCAN_PLATFORM_DIGEST_MISMATCH", error.code
 
     pretty_database_status_bytes = JSON.pretty_generate(database_status) + "\n"
     pretty_evidence = evidence.merge(

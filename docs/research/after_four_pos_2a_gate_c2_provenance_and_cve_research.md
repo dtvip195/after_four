@@ -136,7 +136,7 @@ grype db status -o json > grype-db-status.json
 sha256sum grype-db-status.json scan-configuration.json "$SYFT_SBOM" "$SPDX_SBOM" "$REPORT"
 
 tools/gate_c2/bin/validate-image-scan-evidence \
-  image-scan-evidence.json "$IMAGE_REF" "$PLATFORM" HIGH 432000 \
+  image-scan-evidence.json "$IMAGE_REF" "$PLATFORM" '<PLATFORM_MANIFEST_DIGEST>' HIGH 432000 \
   '<VERIFICATION_TIME_ISO8601>' grype 0.121.3 '<GRYPE_BINARY_SHA256>' \
   syft 1.57.2 '<SYFT_BINARY_SHA256>' '<GRYPE_DATABASE_SHA256_IDENTITY>' \
   grype-db-status.json scan-configuration.json "$REPORT" "$SYFT_SBOM" "$SPDX_SBOM"
