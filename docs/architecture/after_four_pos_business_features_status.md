@@ -16,6 +16,8 @@
 
 > **2026-11-30 closure verification.** PR #144 integrated the implementation at development merge `073bedc2231c24db4dac438d11378618132a3a36`. The later `POS-2A FULL AUTONOMOUS COMPLETION & CLOSURE MANDATE` authorized the integrated audit and defect investigation. It corrected B2 proof-spec lifecycle gating, established the Payment failure as false concurrency caused by pinned transactional fixtures, and completed the previously failing/hanging full-suite seeds. Gate C2 remains blocked because the historical candidate requires exact strict JSON that the closure mandate does not supply; no normalization or Gate PASS is claimed.
 
+> **2026-11-30 successor preparation.** Development baseline `6029c5196f112dd10c05407e08ff6ca63fd52867` includes PR #146's remediation assessment. The successor source now implements the supported schema path, bounded proof flag, expiring one-use database pool, strict Authorization B/C validators, restricted host orchestration, verified transfer and independent cleanup. This is preparation only: no successor image, SBOM, final candidate/manifest or runtime evidence exists; Authorization B and later Authorization C remain missing.
+
 **Owner decision provenance:** The Owner supplied `APPROVE_WITH_RECORDED_EXCEPTIONS` on 2026-11-28 for the exact authorized B1 technical-evidence scope. No external independent review occurred, and static reachability evidence cannot guarantee every runtime behavior.
 
 ## Repository baseline
@@ -125,7 +127,7 @@ B1 has completed its exact authorized implementation and technical-evidence scop
 | B2 exact specification | `OWNER_APPROVED_WITH_RECORDED_LIMITATIONS` |
 | B2 read/schema implementation | `IMPLEMENTED_AND_DISPOSABLY_VERIFIED` |
 | B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
-| Topology C Gate C2 exact runner execution | `BLOCKED_MISSING_EXACT_ATTESTATION — STATIC_ARTIFACTS_VALIDATED — NOT_EXECUTED — NO_PASS` |
+| Topology C Gate C2 exact runner execution | `SUCCESSOR_PREPARED — BUILD_AUTHORIZATION_MISSING — NOT_BUILT — EXECUTION_AUTHORIZATION_MISSING — NOT_EXECUTED — NO_PASS` |
 
 Terminal authorization statuses:
 

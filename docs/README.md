@@ -35,6 +35,7 @@ The registers route readers to detail instead of restating it. If a register con
 - Data model: [Data Dictionary](architecture/after_four_data_dictionary.md), [Data Integrity Rules](architecture/after_four_data_integrity_rules.md), and [ERD](architecture/after_four_erd.md).
 - Frontend design history: [`design/`](design/).
 - Testing standards: [Testing Standards](development/after_four_testing_standards.md).
+- POS-2A Gate C2 successor technical contract and current authorization boundary: [Gate C2 successor execution specification](architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md).
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 
 ## Status language

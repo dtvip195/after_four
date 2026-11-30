@@ -34,6 +34,8 @@ The 2026-11-30 closure verification did not modify historical evidence. It confi
 
 The later [Gate C2 successor-runner remediation assessment](../research/after_four_pos_2a_gate_c2_successor_runner_remediation.md) records the current-baseline reconciliation, the three confirmed runner incompatibilities, the additional candidate/host-orchestration/transfer/cleanup blockers, and the exact successor authorization dependency. It does not supersede or mutate historical evidence and does not authorize execution.
 
+The [Gate C2 successor execution specification](after_four_pos_2a_gate_c2_successor_execution_specification.md) now indexes the prepared successor source, deterministic build-context identity, exact build request, command contract and C01–C15 evidence contract. Preparation source is complete, but the successor is explicitly not built and Gate C2 is not executed: Authorization B and then successor-bound Authorization C remain distinct missing Owner/coordinator inputs. Historical candidate, runner, manifest and SBOM hashes are never used to fill successor output fields.
+
 ### Commercial source hierarchy
 
 Use the [Commercial Program Primary Source Inventory](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) for the commercial workstream's internal source classifications. Use the [canonical data and artifact register](after_four_canonical_data_and_artifact_register.md) for the original Keynote/PDF identities and current repository data artifacts.

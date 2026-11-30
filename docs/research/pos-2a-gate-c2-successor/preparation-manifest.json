@@ -1,0 +1,49 @@
+{
+  "schema_version": "after-four-gate-c2-successor-preparation-v1",
+  "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
+  "prepared_on": "2026-11-30",
+  "preparation_authority_source_sha256": "a710c2400991394fecd793d4beaca147ea26d8c7c3b3c0f6bb517849903129c2",
+  "development_baseline": "6029c5196f112dd10c05407e08ff6ca63fd52867",
+  "source_commit": "bfd67650f0e273228e25279ae1687b871b58a361",
+  "source_manifest_sha256": "1bbb555b03d8a64e4a0484214c2c198491f5165b84ad26ac1d2f91feddc8e407",
+  "build_context_sha256": "8cc80da369d1460e79d8348d384db03a64febbfb724cdc116d432e0b3a8cda18",
+  "build_request_sha256": "83a70e7fabc4fe443df4febacea490bec2fcd5cfb363f5be2e1caf5d1ee2e5fb",
+  "condition_contract_sha256": "7b48bb0b2dc2c5bc858c2c67135fdc0ed997093be52487e5712f195ce430f4ae",
+  "command_contract_sha256": "0ee709e68cf7b1105cb7267de528319295b45f0779aa455a04c5908c388f1d9f",
+  "runner_version": "successor-preparation-1",
+  "platform": "linux/arm64",
+  "postgres_image_digest": "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
+  "postgres_version": "18.7",
+  "historical_lineage": {
+    "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
+    "package_b_pre_attestation_ballot_sha256": "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
+    "package_b_post_attestation_ballot_sha256": "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
+    "runner_image_digest": "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+    "candidate_sha256": "7ac2065458148f58b0ea99810ac67b01cdbd64777b0a1c0529613674e0d1384a",
+    "execution_manifest_sha256": "440d1680c3f2f9b05897dcaa2e8f1c339d9650b5d487778e7ecf47b187ab249e",
+    "sbom_sha256": "0474782bbe6ce1a7ff20a75cb98d0e1bf013e07ae52635e7ca70aa08e9372bbb"
+  },
+  "successor_outputs": {
+    "runner_image_digest": null,
+    "sbom_sha256": null,
+    "build_evidence_manifest_sha256": null,
+    "candidate_sha256": null,
+    "execution_manifest_sha256": null,
+    "owner_execution_decision_sha256": null,
+    "runtime_evidence_manifest_sha256": null,
+    "host_execution_result_sha256": null
+  },
+  "authorization": {
+    "preparation_a": "GRANTED_BY_CURRENT_MANDATE_WITHIN_EXISTING_SCOPE",
+    "successor_build_b": "MISSING_EXACT_OWNER_DECISION",
+    "gate_execution_c": "IMPOSSIBLE_UNTIL_AUTHORIZED_BUILD_OUTPUTS_EXIST_THEN_MISSING_EXACT_FIVE_FIELD_DECISION",
+    "production_d": "NOT_AUTHORIZED"
+  },
+  "approved_exceptions": [
+    "EXACT_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE",
+    "DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE",
+    "OS_IMAGE_CVE_ANALYSIS: INCOMPLETE",
+    "UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
+    "AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION"
+  ]
+}

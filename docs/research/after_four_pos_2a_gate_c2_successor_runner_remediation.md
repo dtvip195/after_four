@@ -4,9 +4,9 @@
 
 **Date:** 2026-11-30
 
-**Development baseline:** `6935afee28b29e3147d68a8d001d1856ae17c800` (PR #145 merge)
+**Development baseline:** `6029c5196f112dd10c05407e08ff6ca63fd52867` (PR #146 merge)
 
-**Assessment boundary:** Static inspection and successor design only. Gate C2, its coordinator proof, PostgreSQL, SQL, migrations and evidence export were not executed.
+**Assessment boundary:** Successor preparation implementation, synthetic/fake-host tests and a focused non-Gate disposable PostgreSQL test. The successor image was not built. Gate C2, its coordinator proof, Gate SQL/migrations and Gate evidence export were not executed.
 
 ## Authority and provenance reconciliation
 
@@ -38,6 +38,12 @@ The corresponding causes and minimum successor changes are:
 
 These changes cannot repair the existing image in place. They change coordinator/backend source, manifest schema, build context, image digest, SBOM and candidate binding. A successor runner must therefore receive a new preparation/build authorization and, after immutable artifacts exist, a separate exact execution decision.
 
+## Successor preparation completion
+
+The three incompatibilities and the host gaps are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; validates strict build and execution decisions before side effects; implements isolated Docker orchestration; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
+
+The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `bfd67650f0e273228e25279ae1687b871b58a361` materializes to source-manifest SHA-256 `1bbb555b03d8a64e4a0484214c2c198491f5165b84ad26ac1d2f91feddc8e407` and build-context identity `8cc80da369d1460e79d8348d384db03a64febbfb724cdc116d432e0b3a8cda18`. No image identity is claimed.
+
 ## Gate C2 requirement matrix
 
 | Requirement | Existing evidence | Missing evidence | Authoritative source | Repository-remediable now? | New approval required? |
@@ -68,7 +74,7 @@ These changes cannot repair the existing image in place. They change coordinator
 
 ## Exact missing Owner/coordinator input
 
-No execution decision can be prepared until the coordinator supplies a successor package containing: current baseline SHA; complete source/build-context manifest; exact successor manifest; post-attestation ballot binding; fixed command/environment contracts; bounded one-use database-pool inventory; host preflight schema; host orchestration source; condition-14 transfer evidence contract; condition-15 cleanup evidence contract; image build specification; expected platform/user/entrypoint/command; SBOM and vulnerability-analysis status; and preserved exceptions.
+The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `83a70e7fabc4fe443df4febacea490bec2fcd5cfb363f5be2e1caf5d1ee2e5fb`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
 
 After an authorized build produces immutable identities, the Owner must provide strict JSON containing exactly these five keys and no others:
 
@@ -84,8 +90,23 @@ After an authorized build produces immutable identities, the Owner must provide 
 
 The actual values must come from the finalized successor candidate and manifest and the JSON must be Owner-authored. The current five-field contract implements no expiry, revocation or single-use field; none may be claimed unless a separately approved successor contract adds and enforces it.
 
+## Verification completed on prepared source
+
+- Pure successor contract/unit/integration/security suite: 53 runs, 240 assertions, 0 failures.
+- Focused Rails Gate-pool helper integration on disposable PostgreSQL 18.7: 2 examples, 0 failures.
+- Full backend suite on disposable PostgreSQL 18.7 with matching PostgreSQL 18.7 client: 562 examples, 0 failures, randomized seed `14099`.
+- An earlier full-suite attempt with host `pg_dump` 14.9 produced 14 version-mismatch failures against server 18.7; the environment mismatch was corrected by selecting the installed 18.7 client, not by modifying application or test behavior.
+- Packwerk validation/dependency check: no offenses or stale violations.
+- RuboCop: 442 files, no offenses.
+- Brakeman 8.1.1: 0 errors, 0 security warnings.
+- Bundler Audit: 0 vulnerabilities against ruby-advisory-db commit `c87703e7f2c64f8745ce032711308a17d10cda55`.
+- Documentation verifier: 207 Markdown documents and 30 canonical declarations pass.
+- Build-context materialization repeated twice with identical canonical source/context identities and no accepted symlinks.
+
+These are preparation checks. They are not a successor image build, Gate C2 proof, C01–C15 runtime evidence or PASS verdict.
+
 ## Status and next step
 
 `GATE_C2: BLOCKED — NOT EXECUTED — NO PASS`
 
-The smallest valid next step is coordinator approval of a successor runner/host-orchestrator preparation package that binds the current repository baseline and the remediation above. Only after an authorized build and static acceptance may the Owner issue the exact five-field execution decision.
+The smallest valid next step is Owner/coordinator issuance of the exact Authorization B JSON for the immutable build request. Only after that one build and independent acceptance may the coordinator generate the exact successor candidate/manifest and the Owner issue Authorization C. Static review and synthetic tests are not Gate PASS evidence.
