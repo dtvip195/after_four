@@ -40,15 +40,15 @@ These changes cannot repair the existing image in place. They change coordinator
 
 ## Successor preparation completion
 
-The three incompatibilities and the host gaps are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; validates strict build and execution decisions before side effects; implements isolated Docker orchestration; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
+The three original incompatibilities and all five independent-review blockers are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; pre-owns and verifies the exact PostgreSQL 18 `PGDATA`; installs runner libraries at the executable's canonical load path; stages the inventory as `10001:10001` mode `0600`; binds the build to an absolute Dockerfile whose complete materialized context is re-hashed; keeps executable Rails specs under `spec/integration`; validates strict build and execution decisions before side effects; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
 
-The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `1d87f1b94f7b50b98919447794a00fd7a1c5f454` materializes to source-manifest SHA-256 `55e1d740ac4bb1ac86aad819409e3d78f59bff9f27e7c4f8b4a17f238918aca6` and build-context identity `40f444ce6b73994e33bef9c413729b86fbd7048680550f3b03ff7219610676ca`. No image identity is claimed.
+The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Remediated source commit `59b64127ff34c8cd709f895ad48d761546ce0e7b` materializes to source-manifest SHA-256 `208c8b6c63691b12aef6539ea2fabefd13409e1115b6833ee6f9cdb688f12d54` and build-context identity `ba04c74c754a25b78efcad91e22e92cf1e7b553438831e340c98bf3e010a7fa2`. No image identity is claimed.
 
 ## Gate C2 requirement matrix
 
 | Requirement | Evidence hiện có | Evidence còn thiếu | Nguồn có thẩm quyền | Remediation trong repository? | Approval mới? |
 |---|---|---|---|---|---|
-| Repository/source binding | Baseline `6029c5…`, source `1d87f1b…`, deterministic 553-file source manifest and context identity | None for preparation; a changed source requires a new package | Git + coordinator | Complete | B must bind these exact identities |
+| Repository/source binding | Baseline `6029c5…`, source `59b6412…`, deterministic 560-file source manifest and context identity | None for preparation; a changed source requires a new package | Git + coordinator | Complete | B must bind these exact identities |
 | V8 and Package B lineage | Exact V8 and both ballot hashes are carried in build/finalization contracts | Actual post-build candidate binding | Coordinator package | Generator complete | B, then C |
 | Authorization B schema | Strict canonical six-field validator and exact build request | Owner/coordinator-authored decision bytes and separate SHA-256 | Owner/coordinator | Complete | Yes: B |
 | Immutable successor build | Dockerfile, context materializer, exact command and output inventory | RepoDigest, inspection, SBOM, provenance/build evidence and honest CVE coverage | Authorized builder | Source complete; build prohibited | Yes: B |
@@ -68,7 +68,7 @@ The exact technical contract, artifact identities, C01–C15 matrix, threat mode
 
 ## Exact missing Owner/coordinator input
 
-The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `4407bdbe1cc85d5b054736c1a121799e88287ef953c5635b64ca1adc477f1814`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
+The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `a0d9978969f5000cd4dd74947ca6edc99e82bb3d313f0db249b6170bcc147322`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
 
 After an authorized build produces immutable identities, the Owner must provide strict JSON containing exactly these five keys and no others:
 
@@ -84,21 +84,20 @@ After an authorized build produces immutable identities, the Owner must provide 
 
 The actual values must come from the finalized successor candidate and manifest and the JSON must be Owner-authored. The current five-field contract implements no expiry, revocation or single-use field; none may be claimed unless a separately approved successor contract adds and enforces it.
 
-## Verification completed on prepared source
+## Verification completed on remediated source
 
-- Pure successor contract/unit/integration/security suite: 63 runs, 289 assertions, 0 failures.
-- Synthetic host failure-path integration: 2 runs, 28 assertions, 0 failures; invalid binding, command failure, transfer corruption and cleanup residuals cannot become PASS and produce checksummed non-PASS host results where applicable.
-- Synthetic PostgreSQL 18.7 role-security integration: 1 run, 4 assertions, 0 failures; both runtime and migration roles were denied `CREATE DATABASE`.
-- Synthetic isolated-network probe: no default route, both external probes blocked, and the temporary network was removed and verified absent.
-- Focused Rails Gate-pool helper integration on disposable PostgreSQL 18.7: 2 examples, 0 failures.
-- Full backend suite on disposable PostgreSQL 18.7 with matching PostgreSQL 18.7 client: 562 examples, 0 failures, randomized seed `14099`.
-- An earlier full-suite attempt with host `pg_dump` 14.9 produced 14 version-mismatch failures against server 18.7; the environment mismatch was corrected by selecting the installed 18.7 client, not by modifying application or test behavior.
+- Pure successor contract/unit/security suite: 76 runs, 354 assertions, 0 failures, seed `26718`.
+- Host failure-path integration: 2 runs, 28 assertions, 0 failures, seed `6173`.
+- Exact pinned PostgreSQL 18.7 fresh-volume/role/cleanup integration: 2 runs, 22 assertions, 0 failures, seed `31246`; both runtime and migration roles were actually denied `CREATE DATABASE`.
+- Runner UID/inventory/bootstrap-isolation integration: 1 run, 8 assertions, 0 failures, seed `3524`; UID/GID `10001:10001` performed a real lease while UID/GID `10002:10002` could not read the inventory and the separately populated bootstrap volume was not mounted.
+- Actual installed runner entrypoint authorization integration: 1 run, 3 assertions, 0 failures, seed `10306`; a complete package reached authorization validation and rejected a stale Owner decision.
+- Focused relocated Rails Gate-pool integration on task-owned disposable PostgreSQL 18.7: 2 examples, 0 failures, seed `59247`.
 - Packwerk validation/dependency check: no offenses or stale violations.
-- RuboCop: 442 files, no offenses.
-- Brakeman 8.1.1: 0 errors, 0 security warnings.
-- Bundler Audit: 0 vulnerabilities against ruby-advisory-db commit `c87703e7f2c64f8745ce032711308a17d10cda55`.
-- Documentation verifier: 207 Markdown documents and 30 canonical declarations pass.
-- Build-context materialization repeated twice with identical canonical source/context identities and no accepted symlinks.
+- Focused RuboCop was attempted against Gate tooling using the backend Rails configuration; it reported 1,218 mostly pre-existing/inapplicable style offenses because that configuration is not scoped to `tools/gate_c2/`. No clean RuboCop result is claimed for the tool tree.
+- `git diff --check`, zero executable `_spec.rb` files under `backend/spec/support`, stale-path search, secret-pattern scan and task-resource residue checks passed.
+- Build-context materialization repeated twice with identical 560-file canonical source/context identities. The build-binding validator re-hashed every listed file and mode, rejected unlisted/symlink/traversal inputs in tests, and accepted the exact request context. No image was built.
+
+The prior 562-example backend result, Brakeman result, Bundler Audit result and documentation counts remain historical preparation evidence and were not rerun for this remediation.
 
 These are preparation checks. They are not a successor image build, Gate C2 proof, C01–C15 runtime evidence or PASS verdict.
 

@@ -30,12 +30,14 @@ require_relative "gate_c2/runner_coordinator"
 require_relative "gate_c2/process_executor"
 require_relative "gate_c2/docker_cli"
 require_relative "gate_c2/docker_command_contract"
+require_relative "gate_c2/volume_provisioner"
+require_relative "gate_c2/build_context_binding"
 require_relative "gate_c2/local_preflight_probe"
 require_relative "gate_c2/docker_host_adapter"
 require_relative "gate_c2/host_orchestrator"
 
 module AfterFour
   module GateC2
-    VERSION = "successor-preparation-1"
+    VERSION = "successor-remediation-1"
   end
 end

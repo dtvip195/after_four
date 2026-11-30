@@ -46,6 +46,10 @@ class DockerHostAdapterTest < Minitest::Test
                  "0\n"
                elsif arguments.include?("/proc/net/route")
                  "Iface Destination Gateway Flags RefCnt Use Metric Mask\neth0 0000000A 00000000 0001 0 0 0 00FFFFFF\n"
+               elsif arguments.join(" ").include?("/var/lib/postgresql") && arguments.include?("stat")
+                 "999:999:700:/var/lib/postgresql/18/docker\n"
+               elsif arguments.join(" ").include?("/after-four/work") && arguments.include?("stat")
+                 "0:0:711:/after-four/work\n10001:10001:700:/after-four/work/home\n"
                else
                  ""
                end
@@ -161,6 +165,7 @@ class DockerHostAdapterTest < Minitest::Test
     assert_equal 8, created.fetch("ledger").length
     secrets.each_value { |secret| refute_includes argv, secret }
     assert_equal 2, docker.calls.count { |call| secrets.value?(call.fetch(:input)) }
+    assert docker.calls.any? { |call| call.fetch(:arguments).include?("--cap-add") && call.fetch(:arguments).include?("CHOWN") }
   end
 
   def test_bootstrap_creates_only_nocreatedb_task_roles_and_bound_inventory
@@ -176,6 +181,9 @@ class DockerHostAdapterTest < Minitest::Test
     refute_match(/\sCREATEDB\s/, sql)
     assert_includes inventory, SYNTHETIC_MANIFEST_SHA
     refute_includes inventory, secrets.fetch("bootstrap-password")
+    inventory_stage = docker.calls.find { |call| call.fetch(:arguments).include?("database-pool.json") }
+    assert_includes inventory_stage.fetch(:arguments), "10001:10001"
+    assert_includes inventory_stage.fetch(:arguments), "0600"
   end
 
   def test_wrong_runtime_postgres_version_fails_closed
