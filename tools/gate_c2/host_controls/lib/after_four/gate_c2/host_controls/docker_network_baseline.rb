@@ -40,6 +40,7 @@ module AfterFour
           validate!(after)
           raise Failure, "DOCKER_NETWORK_BINDING_MISMATCH" unless before.fetch("build_request_sha256") == after.fetch("build_request_sha256")
           raise Failure, "DOCKER_NETWORK_PHASE_INVALID" unless before.fetch("phase") == "PRE_BUILD" && after.fetch("phase") == "POST_BUILD"
+          raise Failure, "DOCKER_NETWORK_CHRONOLOGY_INVALID" unless Time.iso8601(after.fetch("captured_at")) > Time.iso8601(before.fetch("captured_at"))
           before_state = before.values_at("daemon", "networks")
           after_state = after.values_at("daemon", "networks")
           changes = before_state == after_state ? [] : [{ "before_sha256" => sha(before_state), "after_sha256" => sha(after_state) }]

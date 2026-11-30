@@ -9,7 +9,7 @@ class EvidenceContractsTest < Minitest::Test
     {
       "schema_version" => "after-four-gate-c2-successor-build-request-v1",
       "status" => "OWNER_AUTHORIZATION_B_REQUIRED",
-      "request_id" => "POS-2A-B2-SYNTHETIC",
+      "request_id" => "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
       "preparation_baseline" => "a" * 40,
       "source_commit" => "b" * 40,
       "source_manifest_sha256" => "c" * 64,
@@ -23,11 +23,26 @@ class EvidenceContractsTest < Minitest::Test
       "postgres_image_digest" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("postgres_image_digest"),
       "postgres_version" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("postgres_version"),
       "platform" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("platform"),
-      "target_image_tag" => "synthetic:build",
-      "evidence_root" => "/synthetic/evidence",
-      "context_materialization_command" => ["prepare", "context"],
-      "authorization_validation_command_template" => ["validate", "authorization"],
-      "build_command" => ["docker", "buildx"],
+      "target_image_tag" => "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
+      "evidence_root" => "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1",
+      "context_materialization_command" => [
+        "tools/gate_c2/bin/prepare-build-context", "/Users/tad/project/after_four", "b" * 40,
+        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context"
+      ],
+      "authorization_validation_command_template" => [
+        "tools/gate_c2/bin/validate-successor-build-decision",
+        "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
+        "<EXACT_BUILD_REQUEST_SHA256>",
+        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context",
+        "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+      ],
+      "build_command" => [
+        "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
+        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context/tools/gate_c2/runner/Dockerfile",
+        "--tag", "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
+        "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+        "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_bbbbbbb_authorized_1/build-context"
+      ],
       "required_pre_build_controls" => ["fingerprint"],
       "required_post_build_controls" => ["scan"],
       "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
@@ -98,8 +113,8 @@ class EvidenceContractsTest < Minitest::Test
   end
 
   def test_image_scan_contract_keeps_candidate_pending_and_validates_exact_post_build_evidence
-    raw_report = "synthetic raw report\n"
-    sbom = "synthetic sbom\n"
+    raw_report = JSON.generate("matches" => []) + "\n"
+    sbom = JSON.generate("spdxVersion" => "SPDX-2.3", "packages" => []) + "\n"
     pending = AfterFour::GateC2::HostControls::ImageScanContract.pending(
       platform: "linux/arm64", severity_threshold: "HIGH"
     )
@@ -137,9 +152,15 @@ class EvidenceContractsTest < Minitest::Test
     end
     assert_equal "IMAGE_SCAN_DIGEST_MISMATCH", error.code
 
-    over_threshold = evidence.merge("findings" => evidence.fetch("findings").merge("high" => 1))
+    high_report = JSON.generate("matches" => [{ "vulnerability" => { "severity" => "High" } }]) + "\n"
+    over_threshold = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(high_report),
+      "findings" => evidence.fetch("findings").merge("high" => 1)
+    )
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
-      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(over_threshold, **validation)
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        over_threshold, **validation.merge(raw_report_bytes: high_report)
+      )
     end
     assert_equal "IMAGE_SCAN_THRESHOLD_EXCEEDED", error.code
 
@@ -169,5 +190,22 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "IMAGE_SCAN_RAW_REPORT_MISMATCH", error.code
+
+    critical_report = JSON.generate(
+      "matches" => [{ "vulnerability" => { "severity" => "Critical" } }]
+    ) + "\n"
+    critical_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(critical_report))
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        critical_evidence, **validation.merge(raw_report_bytes: critical_report)
+      )
+    end
+    assert_equal "IMAGE_SCAN_FINDINGS_MISMATCH", error.code
+
+    suppressed = evidence.merge("suppressions" => [{ "authority_artifact_sha256" => "9" * 64 }])
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(suppressed, **validation)
+    end
+    assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED", error.code
   end
 end

@@ -65,15 +65,17 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_SBOM_MISMATCH" unless Digest::SHA256.hexdigest(sbom_bytes) == evidence.fetch("sbom_sha256")
           started_at = Time.iso8601(evidence.fetch("scan_started_at"))
           completed_at = Time.iso8601(evidence.fetch("scan_completed_at"))
-          raise Failure, "IMAGE_SCAN_TIME_INVALID" if completed_at < started_at
+          valid_chronology = database_time <= started_at && started_at <= completed_at && completed_at <= verified_at
+          raise Failure, "IMAGE_SCAN_TIME_INVALID" unless valid_chronology
           findings = evidence.fetch("findings")
           finding_keys = %w[critical high unfixed disputed application os runtime base_image]
           raise Failure, "IMAGE_SCAN_FINDINGS_INVALID" unless finding_keys.all? { |key| findings.fetch(key).is_a?(Integer) && findings.fetch(key) >= 0 }
+          validate_report_semantics!(raw_report_bytes, sbom_bytes, findings)
           enforce_threshold!(evidence.fetch("severity_threshold"), findings)
           suppressions = evidence.fetch("suppressions")
-          raise Failure, "IMAGE_SCAN_SUPPRESSIONS_INVALID" unless suppressions.is_a?(Array) && suppressions.all? { |entry| valid_suppression?(entry, verified_at) }
+          raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless suppressions == []
           true
-        rescue KeyError, ArgumentError
+        rescue JSON::ParserError, KeyError, ArgumentError
           raise Failure, "IMAGE_SCAN_EVIDENCE_INVALID"
         end
 
@@ -85,14 +87,20 @@ module AfterFour
           end
         end
 
-        def valid_suppression?(entry, verified_at)
-          keys = %w[vulnerability_id package disposition rationale authority_artifact_sha256 expires_at]
-          return false unless entry.is_a?(Hash) && entry.keys == keys
-          return false unless entry.values_at(*keys.first(4)).all? { |value| value.is_a?(String) && !value.empty? }
-          return false unless entry.fetch("authority_artifact_sha256").match?(SHA256)
-          Time.iso8601(entry.fetch("expires_at")) > verified_at
-        rescue ArgumentError
-          false
+        def validate_report_semantics!(raw_report_bytes, sbom_bytes, findings)
+          report = JSON.parse(raw_report_bytes)
+          matches = report.fetch("matches")
+          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless matches.is_a?(Array)
+          counts = { "critical" => 0, "high" => 0 }
+          matches.each do |match|
+            severity = match.fetch("vulnerability").fetch("severity").to_s.downcase
+            counts[severity] += 1 if counts.key?(severity)
+          end
+          raise Failure, "IMAGE_SCAN_FINDINGS_MISMATCH" unless counts.all? { |key, count| findings.fetch(key) == count }
+
+          sbom = JSON.parse(sbom_bytes)
+          valid_spdx = sbom.fetch("spdxVersion").to_s.start_with?("SPDX-") && sbom.fetch("packages").is_a?(Array)
+          raise Failure, "IMAGE_SCAN_SBOM_INVALID" unless valid_spdx
         end
       end
     end

@@ -39,7 +39,8 @@ class DockerNetworkBaselineTest < Minitest::Test
     changed = baseline(networks: [bridge(gateway: "172.18.0.1")])
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: changed.merge("phase" => "POST_BUILD")
+        before: baseline(networks: [bridge]),
+        after: changed.merge("phase" => "POST_BUILD", "captured_at" => "2026-11-30T00:01:00Z")
       )
     end
     assert_equal "DOCKER_NETWORK_BASELINE_CHANGED", error.code
@@ -47,13 +48,15 @@ class DockerNetworkBaselineTest < Minitest::Test
     added = baseline(networks: [bridge, bridge.merge("id" => "b" * 64, "name" => "unexpected")])
     assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: added.merge("phase" => "POST_BUILD")
+        before: baseline(networks: [bridge]),
+        after: added.merge("phase" => "POST_BUILD", "captured_at" => "2026-11-30T00:01:00Z")
       )
     end
 
     assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
-        before: baseline(networks: [bridge]), after: baseline(networks: [], phase: "POST_BUILD")
+        before: baseline(networks: [bridge]),
+        after: baseline(networks: [], phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z")
       )
     end
   end
@@ -75,5 +78,15 @@ class DockerNetworkBaselineTest < Minitest::Test
       )
     end
     assert_equal "DOCKER_NETWORK_BINDING_MISMATCH", error.code
+  end
+
+  def test_rejects_inverted_capture_chronology
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(
+        before: baseline(networks: [bridge], captured_at: "2026-11-30T00:02:00Z"),
+        after: baseline(networks: [bridge], phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z")
+      )
+    end
+    assert_equal "DOCKER_NETWORK_CHRONOLOGY_INVALID", error.code
   end
 end

@@ -77,6 +77,26 @@ module AfterFour
           exceptions = request.fetch("approved_exceptions", nil)
           valid &&= exceptions == APPROVED_EXCEPTIONS
           valid &&= IMMUTABLE_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
+          evidence_root = request.fetch("evidence_root", nil)
+          source_commit = request.fetch("source_commit", "")
+          valid &&= evidence_root == "/Users/tad/.codex/evidence/after_four_pos_2a_gate_c2_successor_build_#{source_commit[0, 7]}_authorized_1"
+          context_root = "#{evidence_root}/build-context"
+          valid &&= request.fetch("context_materialization_command", nil) == [
+            "tools/gate_c2/bin/prepare-build-context", "/Users/tad/project/after_four", source_commit, context_root
+          ]
+          valid &&= request.fetch("authorization_validation_command_template", nil) == [
+            "tools/gate_c2/bin/validate-successor-build-decision",
+            "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
+            "<EXACT_BUILD_REQUEST_SHA256>", context_root, "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+          ]
+          build_number = request.fetch("request_id", "")[/BUILD-(\d+)\z/, 1]
+          tag = "after-four-b2-topology-c-successor:gate-c2-successor-build-#{build_number}"
+          valid &&= build_number && request.fetch("target_image_tag", nil) == tag
+          valid &&= request.fetch("build_command", nil) == [
+            "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
+            "#{context_root}/tools/gate_c2/runner/Dockerfile", "--tag", tag,
+            "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", context_root
+          ]
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
           array_keys = %w[
             context_materialization_command authorization_validation_command_template build_command

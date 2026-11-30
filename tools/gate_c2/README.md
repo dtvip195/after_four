@@ -40,7 +40,7 @@ The host controls are separate from the authorization-controlled runner. They ca
 
 `prepare-authorization-b-review-package` emits `PENDING_OWNER_COORDINATOR_DECISION` and `NOT_AUTHORIZED`. Its proposed decision bytes end with exactly one LF (`0x0a`), and the SHA-256 covers those exact bytes. The output is review material only and does not authorize a build or Gate C2.
 
-`validate-image-scan-evidence` requires externally supplied expected image digest, platform, approved threshold, maximum database age and verification time plus the raw report and SBOM files. It accepts only `COMPLETE` evidence whose bytes and hashes match, with scanner/SBOM-generator binary identities, fresh vulnerability-database identity, scan configuration/timestamps, categorized findings and authority-bound, unexpired suppressions. The repository template remains `PENDING_SUCCESSOR_IMAGE` until an authorized build produces the exact candidate.
+`validate-image-scan-evidence` requires externally supplied expected image digest, platform, approved threshold, maximum database age and verification time plus the raw Grype JSON report and SPDX JSON SBOM. It accepts only `COMPLETE` evidence whose bytes and hashes match, whose High/Critical counts match the raw report, and whose database/scan/verification chronology is ordered. Suppressions fail closed until a separately authorized artifact-verification contract is implemented. The repository template remains `PENDING_SUCCESSOR_IMAGE` until an authorized build produces the exact candidate.
 
 Runner self-check, after an authorized image exists:
 
