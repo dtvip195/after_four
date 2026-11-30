@@ -1,0 +1,97 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "after_four/gate_c2"
+
+module AfterFour
+  module GateC2
+    module RunnerCLI
+      CONTRACT_ROOT = Pathname("/opt/after-four/contract")
+      SECRET_ROOT = Pathname("/run/secrets/after-four-gate-c2")
+      WORK_ROOT = Pathname("/after-four/work")
+      EVIDENCE_ROOT = Pathname("/after-four/evidence")
+
+      module_function
+
+      def call(arguments)
+        return self_check if arguments == ["self-check"]
+        return validate_package if arguments == ["validate-package"]
+        return run_proof if arguments == ["run-proof"]
+
+        warn "usage: after-four-gate-c2-runner self-check|validate-package|run-proof"
+        64
+      rescue Failure => error
+        warn "#{error.code}: #{error.message}"
+        error.exit_code
+      end
+
+      def self_check
+        puts JSON.generate("status" => "PASS", "runner_version" => VERSION)
+        0
+      end
+
+      def validate_package
+        package_and_authorization
+        puts JSON.generate("status" => "PASS")
+        0
+      end
+
+      def run_proof
+        package, authorization = package_and_authorization
+        migration_password = read_secret("migration-password")
+        command_runner = CommandRunner.new(
+          redactor: Redactor.new([migration_password]),
+          workdir: "/opt/after-four/backend",
+          timeout_seconds: package.manifest.fetch("limits").fetch("command_timeout_seconds")
+        )
+        result = RunnerCoordinator.new(
+          package: package,
+          authorization: authorization,
+          command_runner: command_runner,
+          evidence_root: EVIDENCE_ROOT,
+          database_pool_path: WORK_ROOT.join("database-pool.json"),
+          migration_password: migration_password
+        ).run
+        puts JSON.generate(result)
+        result.fetch("status") == "PASS" ? 0 : 40
+      ensure
+        migration_password&.replace("\0" * migration_password.bytesize)
+      end
+
+      def package_and_authorization
+        package = ExecutionPackage.load(
+          candidate_path: CONTRACT_ROOT.join("candidate.json"),
+          candidate_sha256: read_contract("candidate.sha256").strip,
+          manifest_path: CONTRACT_ROOT.join("execution-manifest.json"),
+          manifest_sha256: read_contract("execution-manifest.sha256").strip
+        )
+        decision_bytes = read_contract("owner-decision.json")
+        decision_sha256 = read_contract("owner-decision.sha256").strip
+        authorization = package.authorization(decision_bytes: decision_bytes, decision_sha256: decision_sha256)
+        authorization.validate!
+        [package, authorization]
+      end
+
+      def read_contract(name)
+        read_regular_file(CONTRACT_ROOT.join(name), 0o444, "CONTRACT")
+      end
+
+      def read_secret(name)
+        read_regular_file(SECRET_ROOT.join(name), 0o400, "SECRET").strip
+      end
+
+      def read_regular_file(path, required_mode, prefix)
+        stat = path.lstat
+        raise Failure.new("#{prefix}_PATH_INVALID", "Gate C2 input rejected", 10) unless stat.file? && !stat.symlink?
+        raise Failure.new("#{prefix}_MODE_INVALID", "Gate C2 input rejected", 10) unless stat.mode & 0o777 == required_mode
+
+        path.binread
+      rescue Errno::ENOENT
+        raise Failure.new("#{prefix}_MISSING", "Gate C2 input rejected", 10)
+      end
+    end
+  end
+end
+
+exit AfterFour::GateC2::RunnerCLI.call(ARGV) if $PROGRAM_NAME == __FILE__

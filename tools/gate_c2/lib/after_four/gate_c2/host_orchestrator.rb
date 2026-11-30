@@ -5,8 +5,9 @@ module AfterFour
     class HostOrchestrator
       Result = Data.define(:status, :evidence, :failure_code)
 
-      def initialize(package:, adapter:)
+      def initialize(package:, authorization:, adapter:)
         @package = package
+        @authorization = authorization
         @adapter = adapter
       end
 
@@ -14,7 +15,7 @@ module AfterFour
         evidence = {}
         resources = nil
         begin
-          @package.decision_validator.validate!
+          @authorization.validate!
           evidence["preflight"] = require_pass!(:preflight, @adapter.preflight(@package))
           evidence["images"] = require_pass!(:verify_images, @adapter.verify_images(@package))
           resources = @adapter.create_resources(@package)

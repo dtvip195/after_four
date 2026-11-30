@@ -10,11 +10,11 @@ module AfterFour
           "spec/domains/workforce/infrastructure/persistence/employee_branch_assignment_persistence_spec.rb",
           "spec/domains/workforce/infrastructure/persistence/employee_branch_assignment_concurrency_spec.rb",
           "spec/integration/pos_authorization_schema_spec.rb",
-          "spec/integration/pos_authorization_migration_lifecycle_spec.rb",
-          "spec/integration/pos_authorization_schema_equivalence_spec.rb"
+          "spec/integration/pos_authorization_migration_lifecycle_spec.rb"
         ],
         "schema_dump" => [ "bin/rails", "db:schema:dump" ],
-        "schema_load" => [ "bin/rails", "db:schema:load" ]
+        "schema_load" => [ "bin/rails", "db:schema:load" ],
+        "schema_equivalence" => [ "bundle", "exec", "rspec", "spec/integration/pos_authorization_schema_equivalence_spec.rb" ]
       }.transform_values(&:freeze).freeze
       COMMON_ENVIRONMENT = %w[
         HOME LANG PATH RAILS_ENV POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD
@@ -25,6 +25,7 @@ module AfterFour
         AFTER_FOUR_GATE_C2_CANDIDATE_SHA256 AFTER_FOUR_GATE_C2_MANIFEST_SHA256
         AFTER_FOUR_GATE_C2_EXECUTION_ID
       ].freeze
+      PROOF_COMMANDS = %w[database_specs schema_equivalence].freeze
 
       def commands = COMMANDS
 
@@ -36,10 +37,10 @@ module AfterFour
 
       def environment_for(name, environment)
         fetch(name)
-        allowed = COMMON_ENVIRONMENT + (name == "database_specs" ? SPEC_ENVIRONMENT : [])
+        allowed = COMMON_ENVIRONMENT + (PROOF_COMMANDS.include?(name) ? SPEC_ENVIRONMENT : [])
         reject!("COMMAND_ENVIRONMENT_INVALID") unless environment.keys.all? { |key| allowed.include?(key) }
         result = environment.dup
-        result["B2_DATABASE_PROOF_AUTHORIZED"] = "1" if name == "database_specs"
+        result["B2_DATABASE_PROOF_AUTHORIZED"] = "1" if PROOF_COMMANDS.include?(name)
         result.freeze
       end
 

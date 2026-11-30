@@ -30,11 +30,7 @@ class HostOrchestratorTest < Minitest::Test
     end
   end
 
-  Package = Data.define(:decision_validator)
-
-  def package(validator)
-    Package.new(decision_validator: validator)
-  end
+  Package = Data.define(:identity)
 
   def valid_validator
     Class.new do
@@ -48,7 +44,7 @@ class HostOrchestratorTest < Minitest::Test
       def validate! = raise(AfterFour::GateC2::Failure.new("DECISION_MISSING", "synthetic", 10))
     end.new
 
-    result = AfterFour::GateC2::HostOrchestrator.new(package: package(rejecting), adapter: adapter).run
+    result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: rejecting, adapter: adapter).run
 
     assert_equal "BLOCKED", result.status
     assert_empty adapter.calls
@@ -57,7 +53,7 @@ class HostOrchestratorTest < Minitest::Test
   def test_success_requires_runner_transfer_and_independently_verified_cleanup
     adapter = RecordingAdapter.new
 
-    result = AfterFour::GateC2::HostOrchestrator.new(package: package(valid_validator), adapter: adapter).run
+    result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter).run
 
     assert_equal "PASS", result.status
     assert_equal %i[preflight verify_images create_resources bootstrap_databases run_runner transfer_evidence cleanup verify_cleanup], adapter.calls
@@ -66,7 +62,7 @@ class HostOrchestratorTest < Minitest::Test
   def test_runner_failure_still_cleans_up_and_cannot_be_pass
     adapter = RecordingAdapter.new(runner_status: "FAIL")
 
-    result = AfterFour::GateC2::HostOrchestrator.new(package: package(valid_validator), adapter: adapter).run
+    result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: adapter).run
 
     assert_equal "FAIL", result.status
     assert_includes adapter.calls, :cleanup
@@ -76,11 +72,11 @@ class HostOrchestratorTest < Minitest::Test
 
   def test_transfer_or_cleanup_verification_failure_prevents_pass
     transfer = RecordingAdapter.new(transfer_status: "FAIL")
-    transfer_result = AfterFour::GateC2::HostOrchestrator.new(package: package(valid_validator), adapter: transfer).run
+    transfer_result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: transfer).run
     assert_equal "FAIL", transfer_result.status
 
     cleanup = RecordingAdapter.new(cleanup_residuals: [ "synthetic-volume" ])
-    cleanup_result = AfterFour::GateC2::HostOrchestrator.new(package: package(valid_validator), adapter: cleanup).run
+    cleanup_result = AfterFour::GateC2::HostOrchestrator.new(package: Package.new(identity: "synthetic"), authorization: valid_validator, adapter: cleanup).run
     assert_equal "FAIL", cleanup_result.status
     assert_equal [ "synthetic-volume" ], cleanup_result.evidence.fetch("cleanup_verification").fetch("residuals")
   end
