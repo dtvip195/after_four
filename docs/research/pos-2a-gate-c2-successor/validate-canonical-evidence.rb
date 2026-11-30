@@ -3,6 +3,7 @@
 require "digest"
 require "json"
 require "pathname"
+require_relative "owner-decision-record"
 
 repository_root = Pathname(__dir__).join("../../..").expand_path
 $LOAD_PATH.unshift(repository_root.join("tools/gate_c2/host_controls/lib").to_s)
@@ -46,7 +47,8 @@ authorization_c_keys = %w[status decision_id attestation_token candidate_sha256 
 abort "AUTHORIZATION_C_FIELDS_INVALID" unless authorization_c.fetch("proposed_decision_shape").keys == authorization_c_keys
 abort "AUTHORITY_STATE_INVALID" unless wrapper.fetch("authority") == "NOT_AUTHORIZED" && authorization_c.fetch("authority") == "NOT_AUTHORIZED"
 
-decision_package = JSON.parse(package_root.join("owner-coordinator-decision-package.json").binread, allow_duplicate_key: false)
+decision_package_bytes = package_root.join("owner-coordinator-decision-package.json").binread
+decision_package = JSON.parse(decision_package_bytes, allow_duplicate_key: false)
 expected_ids = %w[
   C2-OWNER-01-LIFECYCLE C2-OWNER-02-POSTGRES-PROVENANCE C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY
   C2-OWNER-04-HISTORICAL-FINGERPRINT C2-OWNER-05-HISTORICAL-DOCKER C2-OWNER-06-SCAN-POLICY
@@ -55,6 +57,7 @@ expected_ids = %w[
 actual_ids = decision_package.fetch("decisions").map { |entry| entry.fetch("id") }
 abort "OWNER_DECISION_IDS_INVALID" unless actual_ids == expected_ids
 abort "OWNER_DECISION_STATE_INVALID" unless decision_package.fetch("decisions").all? { |entry| entry.fetch("owner_decision").nil? }
+abort "OWNER_DECISION_PACKAGE_SCHEMA_INVALID" unless decision_package.fetch("schema_version") == "after-four-gate-c2-owner-coordinator-decision-package-v2"
 expected_boundary = {
   "authorization_b" => "NOT_GRANTED",
   "successor_image" => "NOT_BUILT",
@@ -63,4 +66,29 @@ expected_boundary = {
 }
 abort "AUTHORITY_BOUNDARY_INVALID" unless decision_package.fetch("authority_boundary") == expected_boundary
 
-puts "PASS: #{json_paths.length} JSON files; #{inventory_entries.length} inventory hashes; exact B/C bindings; seven pending decisions; no authority issued"
+decision_package_sha256 = Digest::SHA256.hexdigest(decision_package_bytes)
+decision_record_template_bytes = package_root.join("owner-decision-record-template.json").binread
+expected_decision_record_template = AfterFour::GateC2::OwnerDecisionRecord.prepare(
+  decision_package_bytes: decision_package_bytes,
+  expected_decision_package_sha256: decision_package_sha256
+)
+expected_decision_record_template_bytes = JSON.pretty_generate(expected_decision_record_template) + "\n"
+abort "OWNER_DECISION_RECORD_TEMPLATE_MISMATCH" unless decision_record_template_bytes == expected_decision_record_template_bytes
+
+decision_readiness = AfterFour::GateC2::OwnerDecisionRecord.assess(
+  decision_package_bytes: decision_package_bytes,
+  expected_decision_package_sha256: decision_package_sha256,
+  decision_record_bytes: decision_record_template_bytes
+)
+expected_readiness = {
+  "technical_status" => "TECHNICAL_PACKAGE_VALIDATED",
+  "owner_decision_status" => "OWNER_DECISIONS_PENDING",
+  "authorization_b_readiness" => "OWNER_DECISIONS_PENDING",
+  "authority" => "NOT_AUTHORIZED",
+  "pending_decision_ids" => expected_ids,
+  "blocking_decision_ids" => [],
+  "separate_authorization_b_still_required" => true
+}
+abort "OWNER_DECISION_READINESS_INVALID" unless decision_readiness == expected_readiness
+
+puts "PASS: #{json_paths.length} JSON files; #{inventory_entries.length} inventory hashes; exact B/C bindings; bound Owner record template; seven pending decisions; no authority issued"

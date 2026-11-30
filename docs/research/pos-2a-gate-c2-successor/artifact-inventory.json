@@ -1,7 +1,7 @@
 {
   "schema_version": "after-four-gate-c2-artifact-inventory-v1",
-  "status": "TECHNICALLY_PREPARED_AUTHORITY_PENDING",
-  "development_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
+  "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
+  "development_baseline": "c58a3d341dc37e4ed6865be7dc8818c2067d0ee8",
   "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
   "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
   "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
@@ -66,11 +66,56 @@
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json",
-      "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v1",
-      "sha256": "6b0386c5a24068b8fc1768a3d2f791c3a22a1245320ae381285a30837b5b597a",
+      "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v2",
+      "sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
       "status": "PENDING_OWNER_COORDINATOR_DECISIONS",
       "authority": "NOT_AUTHORIZED",
       "classification": "current_pending_not_authorization"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json",
+      "schema_version": "after-four-gate-c2-owner-decision-record-v1",
+      "sha256": "a293eee6be307e45afdadf50086ce514400bf6b452e79b4ad8426a1e27192447",
+      "status": "OWNER_DECISIONS_PENDING",
+      "authority": "NOT_AUTHORIZED",
+      "classification": "current_bound_template_not_authorization"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record.rb",
+      "schema_version": "gate-c2-owner-decision-record-validator-v1",
+      "sha256": "fec6b004630b3ed3e904856e81e3d905704a977242a9e323c02c8912fed66736",
+      "status": "CURRENT_READ_ONLY_VALIDATOR_LIBRARY",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/validate-owner-decision-record.rb",
+      "schema_version": "gate-c2-owner-decision-record-cli-v1",
+      "sha256": "fb8fca8ad22aca34c57f4d61d23d6315d89ae7387c19cbaee370a97277403977",
+      "status": "CURRENT_READ_ONLY_VALIDATOR",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record-test.rb",
+      "schema_version": "gate-c2-owner-decision-record-test-v1",
+      "sha256": "077ae689d931f4654b3a2bac97473b11413a7ef6d4930774bb2b317d79dd4fd8",
+      "status": "CURRENT_TEST_SUITE",
+      "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-worksheet.md",
+      "schema_version": "gate-c2-owner-decision-worksheet-v1",
+      "sha256": "6bdc08a107d0260990bab916d5059489b2460ce3d114b7e9651da055924b9d67",
+      "status": "OWNER_DECISIONS_PENDING",
+      "authority": "NOT_AUTHORIZED",
+      "classification": "current_review_material_not_authorization"
+    },
+    {
+      "path": "docs/research/after_four_pos_2a_gate_c2_owner_decision_readiness_report.md",
+      "schema_version": "gate-c2-owner-decision-readiness-report-v1",
+      "sha256": "ed1f9de92067876582520860fe66c49fe443ec8fb4fd52c1a857986cd0451307",
+      "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
+      "authority": "NOT_AUTHORIZED",
+      "classification": "current"
     },
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_post_merge_revalidation_report.md",
@@ -89,7 +134,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb",
       "schema_version": "gate-c2-canonical-evidence-validator-v1",
-      "sha256": "a4b18a9633b5ada27d101b089468bdbb840eb813ac6eed97a16b50c9777d479d",
+      "sha256": "1ab07d1576148e851f5a3eede5627af05cac6c1ae3d4a346b986c3a9ae165e22",
       "status": "CURRENT_READ_ONLY_VALIDATOR",
       "classification": "current"
     }
@@ -192,6 +237,14 @@
       "proposed_decision_sha256": "5ece7dd464bc1ba5b92648867a9b417dda17358df30d26f84023710c6844b7b8",
       "review_wrapper_sha256": "e6d494facce75f122afa7f85c3dd97dc89cfaea73e0a0620e82696389e499650",
       "preparation_manifest_sha256": "f3a3d4918ca3fecaabf0cd4987d1911e4cafb44a90f5c02663a69a19386bbf92"
+    }
+  ],
+  "superseded_decision_package_identities": [
+    {
+      "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v1",
+      "sha256": "6b0386c5a24068b8fc1768a3d2f791c3a22a1245320ae381285a30837b5b597a",
+      "status": "SUPERSEDED_UNISSUED_REVIEW_MATERIAL",
+      "reason": "Version 2 added exact per-decision outcome allowlists and evidence-bound recording mechanics without changing build/source identities."
     }
   ],
   "historical_artifacts": {
