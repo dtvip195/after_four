@@ -53,4 +53,28 @@ class BuildDecisionValidatorTest < Minitest::Test
       validator.validate!(bytes: pretty, sha256: Digest::SHA256.hexdigest(pretty))
     end
   end
+
+  def test_rejects_missing_wrong_type_malformed_hash_and_duplicate_key_json
+    missing = decision.tap { |value| value.delete("source_manifest_sha256") }
+    assert_gate_failure("BUILD_DECISION_KEYS_INVALID") do
+      bytes = canonical_json(missing)
+      validator.validate!(bytes: bytes, sha256: Digest::SHA256.hexdigest(bytes))
+    end
+
+    wrong_type = decision.merge("request_id" => 1)
+    assert_gate_failure("BUILD_DECISION_BINDING_MISMATCH") do
+      bytes = canonical_json(wrong_type)
+      validator.validate!(bytes: bytes, sha256: Digest::SHA256.hexdigest(bytes))
+    end
+
+    bytes = canonical_json(decision)
+    assert_gate_failure("BUILD_DECISION_HASH_INVALID") do
+      validator.validate!(bytes: bytes, sha256: "not-a-sha256")
+    end
+
+    duplicate = bytes.sub('"status":', '"status":"WRONG","status":')
+    assert_gate_failure("BUILD_DECISION_JSON_INVALID") do
+      validator.validate!(bytes: duplicate, sha256: Digest::SHA256.hexdigest(duplicate))
+    end
+  end
 end

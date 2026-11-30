@@ -32,6 +32,18 @@ class DockerNetworkBaselineTest < Minitest::Test
     end
   end
 
+  class MalformedInspectDocker < MutatingDocker
+    def names(kind)
+      raise "unexpected kind" unless kind == "network"
+
+      ["bridge"]
+    end
+
+    def json(_arguments)
+      []
+    end
+  end
+
   def baseline(networks:, phase: "PRE_BUILD", request_sha: "d" * 64, captured_at: "2026-11-30T00:00:00Z")
     {
       "schema_version" => "after-four-docker-network-baseline-v1",
@@ -127,5 +139,15 @@ class DockerNetworkBaselineTest < Minitest::Test
     end
 
     assert_equal "DOCKER_NETWORK_MUTATED_DURING_CAPTURE", error.code
+  end
+
+  def test_capture_rejects_malformed_network_inspection
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::DockerNetworkBaseline.capture(
+        docker: MalformedInspectDocker.new, build_request_sha256: "d" * 64, phase: "PRE_BUILD"
+      )
+    end
+
+    assert_equal "DOCKER_NETWORK_INSPECT_INVALID", error.code
   end
 end

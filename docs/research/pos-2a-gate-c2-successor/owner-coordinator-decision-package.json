@@ -1,0 +1,216 @@
+{
+  "schema_version": "after-four-gate-c2-owner-coordinator-decision-package-v1",
+  "status": "PENDING_OWNER_COORDINATOR_DECISIONS",
+  "authority": "NOT_AUTHORIZED",
+  "prepared_on": "2026-11-30",
+  "development_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
+  "build_source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+  "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
+  "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+  "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+  "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+  "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+  "decisions": [
+    {
+      "id": "C2-OWNER-01-LIFECYCLE",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "Authorization B binds an exact request, source commit, source manifest and build context.",
+        "Authorization C binds an exact candidate and execution manifest.",
+        "Neither schema has a trusted-clock expiry, authoritative revocation check or atomic single-use consumption store."
+      ],
+      "unknowns": [
+        "Whether the Owner accepts replay risk within the same immutable bindings for this one Build 3 request.",
+        "Whether a stateful v2 authorization lifecycle is required before any build."
+      ],
+      "recommended_default": "Accept the limitation only for the exact Build 3 request while keeping G2-EXC-01 open; prohibit procedural reuse and require stateful v2 before reusable or long-lived authorization.",
+      "alternative": "Block Authorization B and first authorize a v2 design with trusted time, authoritative state ownership, atomic consume/revoke linearization, concurrency rules, availability behavior and historical-artifact treatment.",
+      "precise_scope_of_acceptance": "Only request POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3 with build request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
+      "security_operational_consequence": "Acceptance does not make the artifact cryptographically single-use; copied valid bytes remain replayable only within the exact immutable bindings. Declining blocks Authorization B.",
+      "required_evidence": [
+        "Owner/coordinator decision explicitly accepting the bounded replay limitation or authorizing v2."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "SUCCESSOR_BUILD"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-02-POSTGRES-PROVENANCE",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "Canonical image reference is postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b.",
+        "Canonical platform is linux/arm64.",
+        "Digest pinning and Docker Official Image curation are compensating controls, not cryptographic signature verification.",
+        "No approved signer, issuer, trust root, platform child digest or captured cryptographic verification evidence exists."
+      ],
+      "unknowns": [
+        "Approved signer identity, certificate issuer, trust root and predicate type.",
+        "Whether the exact linux/arm64 platform manifest has an acceptable signature or attestation."
+      ],
+      "recommended_default": "Retain UPSTREAM_SIGNED_PROVENANCE as UNVERIFIED unless exact digest/platform-bound verification succeeds under an Owner-approved trust policy.",
+      "alternative": "Explicitly accept G2-EXC-02 for this one build using digest pinning and Official Image curation only, or decline and block the build.",
+      "precise_scope_of_acceptance": "Only the canonical PostgreSQL digest above and its future resolved linux/arm64 child manifest.",
+      "security_operational_consequence": "Accepting the exception provides no cryptographic publisher assurance. Requiring verification blocks Authorization B until trust inputs and evidence exist.",
+      "required_evidence": [
+        "Approved verifier identity/version/digest.",
+        "Approved signer, issuer, trust-root digest and predicate type.",
+        "Exact platform-manifest digest plus captured signature/attestation bundles and verification output."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "SUCCESSOR_BUILD"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "Historical base runner is after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f.",
+        "The canonical reference has no registry host, independently verifiable custody chain, signer identity or upstream attestation."
+      ],
+      "unknowns": [
+        "Historical registry custody and publisher identity.",
+        "Whether independent signature/provenance records exist outside the repository."
+      ],
+      "recommended_default": "Accept the historical internal-image custody limitation only for this exact successor lineage while preserving the immutable digest and recorded lineage bindings.",
+      "alternative": "Require independently verifiable custody/signature evidence or commission a new lineage under separate authorization.",
+      "precise_scope_of_acceptance": "Only historical digest sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f as lineage input; no general trust grant.",
+      "security_operational_consequence": "Acceptance preserves an explicit historical supply-chain gap. Declining blocks Authorization B for this lineage.",
+      "required_evidence": [
+        "Owner/coordinator risk acceptance or independently verifiable historical custody/provenance evidence."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "SUCCESSOR_BUILD"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "G2-EXC-03 historical pre/post worktree fingerprint status is INDETERMINATE.",
+        "Future control binds request, repository identity, exact source, index, tracked content/modes, untracked and ignored paths, submodules, symlinks and materialized context using matching double snapshots."
+      ],
+      "unknowns": [
+        "Historical worktree state cannot be reconstructed retrospectively."
+      ],
+      "recommended_default": "Preserve INDETERMINATE and require fresh request-bound matching pre/post captures for any future authorized build.",
+      "alternative": "Reject this lineage because the historical state is unknowable.",
+      "precise_scope_of_acceptance": "Historical limitation only; no waiver of fresh Build 3 fingerprint controls.",
+      "security_operational_consequence": "Acceptance does not repair historical evidence. Any missing or mismatched future capture must stop build-evidence acceptance.",
+      "required_evidence": [
+        "Owner/coordinator acceptance of the historical limitation.",
+        "Future successful matching pre/post request-bound captures."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "SUCCESSOR_BUILD",
+        "AUTHORIZATION_C"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-05-HISTORICAL-DOCKER",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "G2-EXC-04 historical Docker default-bridge status is UNATTRIBUTED_CHANGE.",
+        "Future control binds daemon identity, complete network inventory, request, phase and time; it detects malformed output, inventory races and added/removed/changed networks.",
+        "Current Docker daemon is unavailable, so no fresh live baseline was captured."
+      ],
+      "unknowns": [
+        "Historical actor, request body, exact sequence and isolation impact cannot be reconstructed."
+      ],
+      "recommended_default": "Preserve UNATTRIBUTED_CHANGE and require fresh successful matching pre/post daemon/network snapshots, failing on every unapproved delta.",
+      "alternative": "Reject this lineage or require a separately approved clean execution environment.",
+      "precise_scope_of_acceptance": "Historical non-attribution only; no waiver of fresh Build 3 Docker baseline controls.",
+      "security_operational_consequence": "Acceptance does not identify the historical actor. Missing, ambiguous or changed future state blocks build-evidence acceptance.",
+      "required_evidence": [
+        "Owner/coordinator acceptance of the historical limitation.",
+        "Future successful PRE_BUILD and POST_BUILD snapshots with no unapproved delta."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "SUCCESSOR_BUILD",
+        "AUTHORIZATION_C"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-06-SCAN-POLICY",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "current_factual_evidence": [
+        "Repository proposal identifies Syft 1.57.2 and Grype 0.121.3; no Owner-approved binary or image asset digests are populated.",
+        "V3 binds exact candidate RepoDigest, platform child digest, Syft JSON, SPDX JSON, Grype JSON, canonical database-status bytes, configuration, tool identities, database identity/provider metadata and chronology.",
+        "V3 derives exact match-level severity, fix-state, artifact-type and artifact-language counts and rejects unsupported values, unlinked Syft package IDs and suppression controls.",
+        "No successor image or actual scan evidence exists.",
+        "Nonempty suppressions are rejected until a separate finding-bound authority-artifact verifier exists."
+      ],
+      "unknowns": [
+        "Approved tool asset SHA-256 values or immutable tool image digests.",
+        "Actual vulnerability database provider/status/identity and candidate findings.",
+        "Full SPDX schema result, package completeness, higher-level category policy and human security review."
+      ],
+      "recommended_default": "Approve reviewed pinned Syft and Grype assets; database age no greater than five days; fail on every unaccepted High/Critical; retain Medium and lower findings for triage; require a separate finding-bound reviewed artifact for every suppression or VEX disposition; fail closed on incomplete, stale, malformed or mismatched evidence.",
+      "alternative": "Approve a stricter threshold or another independently reviewed scanner contract with equivalent candidate, platform, tool, database and raw-artifact bindings.",
+      "precise_scope_of_acceptance": "Only the future exact Build 3 successor image and its candidate-bound evidence; approval of policy does not approve any future finding.",
+      "security_operational_consequence": "Declining leaves no accepted post-build review policy and blocks Authorization C. Accepting the policy still requires actual evidence and independent review.",
+      "required_evidence": [
+        "Owner-approved tool assets and SHA-256 values.",
+        "Owner-approved database freshness and finding threshold.",
+        "Owner-approved finding-bound suppression/VEX workflow.",
+        "Future complete candidate-bound scan artifacts and independent review."
+      ],
+      "blocks": [
+        "AUTHORIZATION_B",
+        "AUTHORIZATION_C",
+        "FINAL_PASS"
+      ],
+      "owner_decision": null
+    },
+    {
+      "id": "C2-OWNER-07-AUTHORIZATION-B",
+      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "depends_on": [
+        "C2-OWNER-01-LIFECYCLE",
+        "C2-OWNER-02-POSTGRES-PROVENANCE",
+        "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+        "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+        "C2-OWNER-05-HISTORICAL-DOCKER",
+        "C2-OWNER-06-SCAN-POLICY"
+      ],
+      "current_factual_evidence": [
+        "Exact current build request SHA-256 is 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
+        "Exact proposed six-field decision SHA-256 is 68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a.",
+        "Review wrapper status is PENDING_OWNER_COORDINATOR_DECISION and authority is NOT_AUTHORIZED.",
+        "Authorization C template remains NOT_READY and NOT_AUTHORIZED."
+      ],
+      "unknowns": [
+        "Owner/coordinator outcomes for Decisions 01 through 06.",
+        "Whether the Owner/coordinator will independently recompute and issue or decline the exact six-field decision."
+      ],
+      "recommended_default": "Only after Decisions 01 through 06 are recorded and the exact bytes/hashes are independently recomputed, issue the exact six-field Authorization B or explicitly decline it.",
+      "alternative": "Decline Authorization B and leave the successor build prohibited.",
+      "precise_scope_of_acceptance": "Exactly one build under request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e and its exact source/manifest/context bindings; it does not authorize Gate C2 execution.",
+      "security_operational_consequence": "Issuance permits only the exact successor build procedure after fresh preflight. Declining prohibits the build. Neither outcome creates Authorization C or Gate PASS.",
+      "required_evidence": [
+        "Recorded Owner/coordinator outcomes for C2-OWNER-01 through C2-OWNER-06.",
+        "Independent recomputation of request and proposed-decision bytes and SHA-256 values.",
+        "Owner/coordinator-authored exact six-field decision or explicit decline."
+      ],
+      "blocks": [
+        "SUCCESSOR_BUILD"
+      ],
+      "owner_decision": null
+    }
+  ],
+  "authority_boundary": {
+    "authorization_b": "NOT_GRANTED",
+    "successor_image": "NOT_BUILT",
+    "authorization_c": "NOT_READY",
+    "gate_c2": "NOT_EXECUTED_NO_PASS"
+  }
+}

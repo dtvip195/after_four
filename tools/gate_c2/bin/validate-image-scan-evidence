@@ -4,12 +4,12 @@
 $LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
 require "after_four/gate_c2/host_controls"
 
-evidence_path, expected_image_digest, expected_platform, expected_threshold,
+evidence_path, expected_image_digest, expected_platform, expected_platform_manifest_digest, expected_threshold,
   maximum_database_age_seconds, verification_time, scanner_name, scanner_version, scanner_sha256,
-  sbom_name, sbom_version, sbom_sha256, database_identity, configuration_path,
+  sbom_name, sbom_version, sbom_sha256, database_identity, database_status_path, configuration_path,
   raw_report_path, syft_sbom_path, spdx_sbom_path = ARGV
-unless ARGV.length == 17
-  warn "usage: validate-image-scan-evidence EVIDENCE IMAGE PLATFORM THRESHOLD MAX_DB_AGE VERIFY_TIME SCANNER_NAME SCANNER_VERSION SCANNER_SHA SBOM_NAME SBOM_VERSION SBOM_SHA DB_ID CONFIG RAW_REPORT SYFT_SBOM SPDX_SBOM"
+unless ARGV.length == 19
+  warn "usage: validate-image-scan-evidence EVIDENCE IMAGE PLATFORM PLATFORM_MANIFEST_DIGEST THRESHOLD MAX_DB_AGE VERIFY_TIME SCANNER_NAME SCANNER_VERSION SCANNER_SHA SBOM_NAME SBOM_VERSION SBOM_SHA DB_ID DB_STATUS CONFIG RAW_REPORT SYFT_SBOM SPDX_SBOM"
   exit 64
 end
 
@@ -18,12 +18,14 @@ begin
   AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
     evidence,
     expected_image_digest: expected_image_digest, expected_platform: expected_platform,
+    expected_platform_manifest_digest: expected_platform_manifest_digest,
     expected_severity_threshold: expected_threshold,
     maximum_database_age_seconds: Integer(maximum_database_age_seconds, 10),
     verification_time: verification_time,
     expected_scanner: { "name" => scanner_name, "version" => scanner_version, "binary_sha256" => scanner_sha256 },
     expected_sbom_generator: { "name" => sbom_name, "version" => sbom_version, "binary_sha256" => sbom_sha256 },
     expected_database_identity: database_identity,
+    database_status_bytes: Pathname(database_status_path).binread,
     scan_configuration_bytes: Pathname(configuration_path).binread,
     raw_report_bytes: Pathname(raw_report_path).binread,
     syft_sbom_bytes: Pathname(syft_sbom_path).binread,
