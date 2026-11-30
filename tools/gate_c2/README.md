@@ -12,11 +12,12 @@ The implementation is outside Rails bounded contexts because it is proof infrast
 
 - The exact five-field Owner/coordinator decision is validated before any host, Docker or database side effect.
 - The historical immutable runner and its ballots are provenance only; they do not authorize a successor.
-- Migration/runtime/test roles remain `NOCREATEDB`.
-- A bootstrap-only role pre-creates a finite manifest-bound database inventory. RSpec receives no bootstrap credential.
+- Migration/runtime roles remain `NOCREATEDB`; bootstrap performs actual negative `CREATE DATABASE` probes before proof.
+- A bootstrap-only role pre-creates an exact 24-database manifest-bound inventory. RSpec receives only the migration credential through a separate runner-secret volume; bootstrap/runtime secrets never enter the runner.
 - `B2_DATABASE_PROOF_AUTHORIZED=1` exists only in the bounded database-proof command environments.
 - Evidence transfer requires an actual copy plus source/destination checksum verification.
 - Cleanup requires independent absence checks; a zero exit code alone is insufficient.
+- A final `PASS` also requires nonempty runtime evidence for every condition C01–C15; unit and synthetic preparation tests cannot populate those results.
 - The policy has no cryptographic expiry, revocation or single-use enforcement. This remains a recorded limitation.
 
 ## Commands
