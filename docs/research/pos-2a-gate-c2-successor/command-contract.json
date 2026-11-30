@@ -34,6 +34,12 @@
     "expiry_required": true,
     "release_does_not_enable_reuse": true
   },
+  "execution_completion": {
+    "successful_runtime_status": "EVIDENCE_READY_FOR_INDEPENDENT_REVIEW",
+    "host_result_checksum_required": true,
+    "self_issued_final_pass_forbidden": true,
+    "final_verdict_authority": "required independent reviewer/coordinator"
+  },
   "exit_classes": {
     "10": "BLOCKED_AUTHORIZATION_OR_BINDING",
     "20": "PREFLIGHT_OR_INVENTORY_REJECTED",

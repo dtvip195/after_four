@@ -6,6 +6,7 @@
     "manifest_binding": "execution_manifest_sha256 in every package, preflight, inventory and host result",
     "timestamp": "RFC 3339/ISO 8601 UTC for runtime evidence",
     "failure": "fail closed; no PASS; cleanup still required",
+    "verdict": "successful execution stops at EVIDENCE_READY_FOR_INDEPENDENT_REVIEW; only the required independent reviewer/coordinator may issue the final Gate verdict",
     "authorization": "Authorization C required for runtime evidence; synthetic tests are not Gate evidence"
   },
   "conditions": [
@@ -184,10 +185,10 @@
       "preconditions": "Runner finalized exact evidence set",
       "stage": "transfer_evidence",
       "inputs": ["finalized MANIFEST.sha256", "exact destination"],
-      "evidence": "source/destination identities, transfer timestamp, per-artifact checksums and destination verification",
+      "evidence": "source/destination identities, transfer timestamp, per-artifact checksums and destination verification; post-cleanup host-result SHA-256 binds this transfer record",
       "schema": "EvidenceTransfer result",
       "producer": "host coordinator",
-      "hash_verification": "source manifest hash plus every destination artifact hash",
+      "hash_verification": "source manifest hash plus every destination artifact hash, then host-result SHA-256",
       "cleanup": "no PASS if copy or destination verification fails",
       "independent_verification": "re-hash destination against transferred manifest"
     },
@@ -197,10 +198,10 @@
       "preconditions": "Append-only created-resource ledger and preexisting inventory",
       "stage": "cleanup_resources/verify_cleanup",
       "inputs": ["created resources", "cleanup results", "preexisting inventory", "post-cleanup inventory"],
-      "evidence": "ordered removal results, absence inventory, residual list and preexisting preservation",
-      "schema": "CleanupVerifier result",
+      "evidence": "ordered removal results, absence inventory, residual list and preexisting preservation in a checksummed post-cleanup host result",
+      "schema": "CleanupVerifier result inside after-four-gate-c2-host-result-v1 plus companion SHA-256",
       "producer": "host coordinator",
-      "hash_verification": "host result hash",
+      "hash_verification": "companion SHA-256 over exact canonical host-result bytes",
       "cleanup": "this condition is mandatory on success, failure, timeout and interruption",
       "independent_verification": "fresh Docker inventories; zero exit code alone is insufficient"
     }

@@ -6,7 +6,7 @@
 
 **Development baseline:** `6029c5196f112dd10c05407e08ff6ca63fd52867`
 
-**Prepared source commit:** `65fad9be082624cfc66326dc1e25c4bead89f11e`
+**Prepared source commit:** `1d87f1b94f7b50b98919447794a00fd7a1c5f454`
 
 **Current state:** `PREPARED — BUILD NOT AUTHORIZED — NOT BUILT — GATE C2 NOT AUTHORIZED — NOT EXECUTED — NO PASS`
 
@@ -43,13 +43,13 @@ No arrow may be skipped. In particular, source readiness is not build authority,
 |---|---|---|
 | Current preparation mandate | attachment SHA-256 `a710c2400991394fecd793d4beaca147ea26d8c7c3b3c0f6bb517849903129c2` | Authorization A only; explicitly not a formal build or execution decision. |
 | Development baseline | Git `6029c5196f112dd10c05407e08ff6ca63fd52867` | Canonical integrated starting point; local and `origin/development` matched before branch creation. |
-| Successor source | Git `65fad9be082624cfc66326dc1e25c4bead89f11e` | Prepared feature-branch source; build context materialized twice with equal canonical identities. |
-| Source manifest | SHA-256 `adbe12d6c2e8b82d05f4ef8d39c147ad69435a32dbe7686ddee47856daf4bf76`, 552 tracked files | Successor; produced by `prepare-build-context` from the exact source commit. |
-| Build-context identity | SHA-256 `58d16f2003adbac5aa5e99f5a1c7d1b8274ea5997ce9e72d7e1513fa34399f78` | Successor; deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
-| Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `851898363a0631dab546dde90bb9589aaffd3db8330b8d5a32a4c72665cf5006` | Successor; JSON parses and exact runner tests pass. |
-| Condition contract | [`condition-contract.json`](../research/pos-2a-gate-c2-successor/condition-contract.json), SHA-256 `eaad5ed433bad93e606da9afed7c61bd7faa6be552a47dbe594c2dfd37c66d97` | Successor; complete C01–C15 machine traceability. |
-| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `865940f60cda6bd089b693ede504b6c24a45442c649b612dc97fc9ddacb3dded` | Exact proposed one-build package; Authorization B missing. |
-| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `6e741debc7e0e60af8970720de6d1446510fbd952d289c3e0d88f02e6041b359` | Successor preparation index; null successor outputs are intentional because build is prohibited. |
+| Successor source | Git `1d87f1b94f7b50b98919447794a00fd7a1c5f454` | Prepared feature-branch source; build context materialized twice with equal canonical identities. |
+| Source manifest | SHA-256 `55e1d740ac4bb1ac86aad819409e3d78f59bff9f27e7c4f8b4a17f238918aca6`, 553 tracked files | Successor; produced by `prepare-build-context` from the exact source commit. |
+| Build-context identity | SHA-256 `40f444ce6b73994e33bef9c413729b86fbd7048680550f3b03ff7219610676ca` | Successor; deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
+| Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `d7e122ec46b8781c52e60cc7f43c5b6fd4ff3508b596f16522bd075237bfde3b` | Successor; JSON parses and exact runner tests pass. |
+| Condition contract | [`condition-contract.json`](../research/pos-2a-gate-c2-successor/condition-contract.json), SHA-256 `b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2` | Successor; complete C01–C15 machine traceability. |
+| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `4407bdbe1cc85d5b054736c1a121799e88287ef953c5635b64ca1adc477f1814` | Exact proposed one-build package; Authorization B missing. |
+| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `59f24688f9a1ca0b51ff6fc4cc758e0bed158136038eb7a07858f2e5986b4b4f` | Successor preparation index; null successor outputs are intentional because build is prohibited. |
 | Historical V8 proposal | SHA-256 `a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d` | Historical, noncanonical, no execution authority. |
 | Package B ballots | pre-attestation `b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd`; post-attestation `d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41` | Historical approved lineage; successor candidate must preserve both and select the post-attestation ballot as the runner lineage. |
 | Historical immutable runner | `after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f` | Historical base only; not executable for this successor. Upstream signed provenance remains unverified. |
@@ -73,7 +73,7 @@ The host orchestrator performs the ordered lifecycle required by the mandate: au
 
 Partial resource creation, command failure, timeout and `Interrupt` still enter cleanup. A cleanup command returning zero is not sufficient: C15 requires fresh absence inventory. C14 cannot pass on readiness; it requires the actual source set, destination, timestamp, manifest hash and destination verification from `EvidenceTransfer`.
 
-Only `finalized/` with its exact `MANIFEST.sha256` may transfer. Missing, extra, nested, symlinked, overwritten or corrupted artifacts fail closed. The host writes a separate candidate/manifest-bound result after transfer and cleanup. No runtime evidence exists in the preparation state.
+Only `finalized/` with its exact `MANIFEST.sha256` may transfer. Missing, extra, nested, symlinked, overwritten or corrupted artifacts fail closed. After transfer and cleanup, the host writes a separate candidate/manifest-bound result plus companion SHA-256; it binds the transfer record, C15 and C01–C15 verification. Even a fully successful execution stops at `EVIDENCE_READY_FOR_INDEPENDENT_REVIEW`. The tooling cannot self-issue a final `PASS`; the required independent reviewer/coordinator must validate the checksummed result and provenance. No runtime evidence exists in the preparation state.
 
 ## C01–C15 traceability summary
 
@@ -93,7 +93,7 @@ The full contract—preconditions, stage, input identities, evidence schema, pro
 
 | Requirement | Evidence now | Evidence still missing | Authoritative source | Repository-remediable? | New approval? |
 |---|---|---|---|---|---|
-| Current repository/source binding | Baseline, source commit and deterministic 552-file manifests | Merge identity if Owner merges the PR; build must remain bound to source commit unless re-prepared | Git + coordinator | Complete for prepared source | PR merge is Owner workflow; changed source requires new B package |
+| Current repository/source binding | Baseline, source commit and deterministic 553-file manifests | Merge identity if Owner merges the PR; build must remain bound to source commit unless re-prepared | Git + coordinator | Complete for prepared source | PR merge is Owner workflow; changed source requires new B package |
 | V8 and Package B provenance | Exact V8 and both ballot hashes | Final candidate binding to these exact values | Coordinator-generated post-build package | Generator ready | Authorization B, then C |
 | Runner command/environment remediation | Source and passing exact allowlist tests | Immutable image identity and in-image self-test | Authorized builder | Complete in source | B |
 | Finite database inventory | Expiry, lease, release, exhaustion, duplicate and cross-candidate tests | Runtime catalog/inventory evidence | Host coordinator | Complete in source | C |
@@ -104,7 +104,7 @@ The full contract—preconditions, stage, input identities, evidence schema, pro
 | C01–C13 runtime evidence | Contracts and synthetic/fake-host tests | Fresh authorized runtime observations | Host/runner/PostgreSQL | No static substitute | C |
 | C14 transfer | Actual transfer implementation and corruption tests | Authorized destination transfer result | Host coordinator | Implementation complete | C |
 | C15 cleanup | Resource ledger, failure/interruption cleanup and absence verifier | Authorized post-run inventory | Host coordinator | Implementation complete | C |
-| Final verdict | Preparation evidence supports BLOCKED/NOT EXECUTED only | Complete immutable runtime and independent review evidence | Coordinator/reviewer | No | C |
+| Final verdict | Preparation evidence supports BLOCKED/NOT EXECUTED only; host cannot self-issue PASS | Complete immutable runtime plus checksummed host result and independent review | Coordinator/reviewer | No | C, then independent review |
 
 ## Threat model and retained limitations
 
@@ -123,7 +123,7 @@ The following approved limitations remain visible and are never reported as pass
 The Owner/coordinator must author the following canonical compact JSON, exactly one line plus LF, with no additional fields. The current mandate is not this artifact.
 
 ```json
-{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-1","build_request_sha256":"865940f60cda6bd089b693ede504b6c24a45442c649b612dc97fc9ddacb3dded","source_commit":"65fad9be082624cfc66326dc1e25c4bead89f11e","source_manifest_sha256":"adbe12d6c2e8b82d05f4ef8d39c147ad69435a32dbe7686ddee47856daf4bf76","build_context_sha256":"58d16f2003adbac5aa5e99f5a1c7d1b8274ea5997ce9e72d7e1513fa34399f78"}
+{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-1","build_request_sha256":"4407bdbe1cc85d5b054736c1a121799e88287ef953c5635b64ca1adc477f1814","source_commit":"1d87f1b94f7b50b98919447794a00fd7a1c5f454","source_manifest_sha256":"55e1d740ac4bb1ac86aad819409e3d78f59bff9f27e7c4f8b4a17f238918aca6","build_context_sha256":"40f444ce6b73994e33bef9c413729b86fbd7048680550f3b03ff7219610676ca"}
 ```
 
 Its separately supplied SHA-256 must validate through `validate-successor-build-decision`. Authorization is limited to the exact one-build request; a failed preflight or changed source/context requires a fresh decision. It authorizes none of the operations excluded in the request.
@@ -142,4 +142,4 @@ Those four exact successor values do not exist yet and must not be copied from h
 
 Before Authorization B, the only valid next action is Owner/coordinator review of the exact build request and decision above. After B, re-run source/context hash validation, validate decision bytes, perform one exact build, capture all required evidence, independently review it, then finalize the candidate/manifest. Do not start proof containers.
 
-After Authorization C, the host CLI must run from the exact clean source commit with contract files mode `0444` and secret files mode `0400`. Any mismatch stops before Docker/database effects. On failure, timeout or interruption, preserve the host result and destination evidence if valid, run cleanup, inventory residuals and report `FAIL` or `INDETERMINATE`; never retry with broader privileges or reuse a consumed database lease. Production, runtime activation and Milestone 2B remain out of scope.
+After Authorization C, the host CLI must run from the exact clean source commit with contract files mode `0444` and secret files mode `0400`. Any mismatch stops before Docker/database effects. On failure, timeout or interruption, preserve the checksummed host result and destination evidence if valid, run cleanup, inventory residuals and report `FAIL` or `INDETERMINATE`; never retry with broader privileges or reuse a consumed database lease. On technical success, submit the runner manifest, post-cleanup host result and its SHA-256 to the required independent reviewer/coordinator; only that review may issue the final Gate verdict. Production, runtime activation and Milestone 2B remain out of scope.

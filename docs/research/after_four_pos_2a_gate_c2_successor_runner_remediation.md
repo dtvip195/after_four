@@ -42,13 +42,13 @@ These changes cannot repair the existing image in place. They change coordinator
 
 The three incompatibilities and the host gaps are now remediated in prepared source under `tools/gate_c2/`. The successor uses the valid Rails schema task; scopes the proof flag to bounded proof commands; leases from an expiring candidate/manifest/execution-bound pool; preserves `NOCREATEDB`; validates strict build and execution decisions before side effects; implements isolated Docker orchestration; performs actual checksum-verified transfer; and independently verifies cleanup after success, failure, timeout and interruption.
 
-The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `65fad9be082624cfc66326dc1e25c4bead89f11e` materializes to source-manifest SHA-256 `adbe12d6c2e8b82d05f4ef8d39c147ad69435a32dbe7686ddee47856daf4bf76` and build-context identity `58d16f2003adbac5aa5e99f5a1c7d1b8274ea5997ce9e72d7e1513fa34399f78`. No image identity is claimed.
+The exact technical contract, artifact identities, C01–C15 matrix, threat model and operator boundary are in the [successor execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Prepared source commit `1d87f1b94f7b50b98919447794a00fd7a1c5f454` materializes to source-manifest SHA-256 `55e1d740ac4bb1ac86aad819409e3d78f59bff9f27e7c4f8b4a17f238918aca6` and build-context identity `40f444ce6b73994e33bef9c413729b86fbd7048680550f3b03ff7219610676ca`. No image identity is claimed.
 
 ## Gate C2 requirement matrix
 
 | Requirement | Evidence hiện có | Evidence còn thiếu | Nguồn có thẩm quyền | Remediation trong repository? | Approval mới? |
 |---|---|---|---|---|---|
-| Repository/source binding | Baseline `6029c5…`, source `65fad9b…`, deterministic 552-file source manifest and context identity | None for preparation; a changed source requires a new package | Git + coordinator | Complete | B must bind these exact identities |
+| Repository/source binding | Baseline `6029c5…`, source `1d87f1b…`, deterministic 553-file source manifest and context identity | None for preparation; a changed source requires a new package | Git + coordinator | Complete | B must bind these exact identities |
 | V8 and Package B lineage | Exact V8 and both ballot hashes are carried in build/finalization contracts | Actual post-build candidate binding | Coordinator package | Generator complete | B, then C |
 | Authorization B schema | Strict canonical six-field validator and exact build request | Owner/coordinator-authored decision bytes and separate SHA-256 | Owner/coordinator | Complete | Yes: B |
 | Immutable successor build | Dockerfile, context materializer, exact command and output inventory | RepoDigest, inspection, SBOM, provenance/build evidence and honest CVE coverage | Authorized builder | Source complete; build prohibited | Yes: B |
@@ -63,12 +63,12 @@ The exact technical contract, artifact identities, C01–C15 matrix, threat mode
 | C11 runner restrictions | Read-only root, non-privileged, no added caps/socket/bind and exact user checks | Fresh container inspection | Host coordinator | Complete | C |
 | C12–C13 least privilege | Catalog role/owner checks and actual negative `CREATE DATABASE` probes with zero-residue check | Candidate-bound PostgreSQL observations | Host coordinator + PostgreSQL | Complete | C |
 | C14 transfer | Actual copy, exact finalized set, source/destination re-hash and corruption tests | Authorized destination transfer record | Host coordinator | Complete | C |
-| C15 cleanup | Append-only resource ledger, failure/interruption cleanup and fresh absence verifier | Authorized post-run inventory | Host coordinator | Complete | C |
-| Final verdict | Preparation supports only `BLOCKED — NOT EXECUTED — NO PASS` | Complete build and runtime evidence plus independent review | Coordinator/reviewer | No static substitute | B then C |
+| C15 cleanup | Append-only resource ledger, failure/interruption cleanup, fresh absence verifier and checksummed post-cleanup host result | Authorized post-run inventory | Host coordinator | Complete | C |
+| Final verdict | Preparation supports only `BLOCKED — NOT EXECUTED — NO PASS`; successful tooling stops at `EVIDENCE_READY_FOR_INDEPENDENT_REVIEW` | Complete build/runtime evidence, checksummed host result and independent review | Coordinator/reviewer | No static substitute | B, C, then independent review |
 
 ## Exact missing Owner/coordinator input
 
-The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `865940f60cda6bd089b693ede504b6c24a45442c649b612dc97fc9ddacb3dded`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
+The coordinator preparation package is complete. The immediate missing input is the exact canonical six-field Authorization B JSON bound to build-request SHA-256 `4407bdbe1cc85d5b054736c1a121799e88287ef953c5635b64ca1adc477f1814`, as specified in the successor execution specification. The current mandate does not supply it, so the successor image, SBOM, build evidence, candidate and execution manifest do not exist.
 
 After an authorized build produces immutable identities, the Owner must provide strict JSON containing exactly these five keys and no others:
 
@@ -86,7 +86,8 @@ The actual values must come from the finalized successor candidate and manifest 
 
 ## Verification completed on prepared source
 
-- Pure successor contract/unit/integration/security suite: 61 runs, 276 assertions, 0 failures.
+- Pure successor contract/unit/integration/security suite: 63 runs, 289 assertions, 0 failures.
+- Synthetic host failure-path integration: 2 runs, 28 assertions, 0 failures; invalid binding, command failure, transfer corruption and cleanup residuals cannot become PASS and produce checksummed non-PASS host results where applicable.
 - Synthetic PostgreSQL 18.7 role-security integration: 1 run, 4 assertions, 0 failures; both runtime and migration roles were denied `CREATE DATABASE`.
 - Synthetic isolated-network probe: no default route, both external probes blocked, and the temporary network was removed and verified absent.
 - Focused Rails Gate-pool helper integration on disposable PostgreSQL 18.7: 2 examples, 0 failures.
@@ -105,4 +106,4 @@ These are preparation checks. They are not a successor image build, Gate C2 proo
 
 `GATE_C2: BLOCKED — NOT EXECUTED — NO PASS`
 
-The smallest valid next step is Owner/coordinator issuance of the exact Authorization B JSON for the immutable build request. Only after that one build and independent acceptance may the coordinator generate the exact successor candidate/manifest and the Owner issue Authorization C. Static review and synthetic tests are not Gate PASS evidence.
+The smallest valid next step is Owner/coordinator issuance of the exact Authorization B JSON for the immutable build request. Only after that one build and independent acceptance may the coordinator generate the exact successor candidate/manifest and the Owner issue Authorization C. A technically successful execution then still requires independent reviewer/coordinator validation of the checksummed post-cleanup host result before any final Gate verdict. Static review and synthetic tests are not Gate PASS evidence.
