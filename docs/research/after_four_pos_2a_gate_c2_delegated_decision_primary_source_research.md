@@ -1,6 +1,6 @@
 # POS-2A Gate C2 delegated-decision primary-source research
 
-**Document status:** `ACTIVE`
+**Document status:** ACTIVE
 
 **Research status:** `RESEARCH_COMPLETE — NO_OWNER_DECISION — NO_AUTHORIZATION`
 

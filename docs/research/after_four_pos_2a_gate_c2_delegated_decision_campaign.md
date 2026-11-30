@@ -1,6 +1,6 @@
 # POS-2A Gate C2 delegated seven-decision campaign
 
-**Document status:** `ACTIVE`
+**Document status:** ACTIVE
 
 **Prepared:** 2026-12-01
 
@@ -109,6 +109,7 @@ Core validators and tests:
 | `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_entrypoint_authorization_test.rb --verbose --seed 24521` | 0 | 1 run, 0 assertions, 0 failures, 0 errors, 1 skip: opt-in preparation integration environment variable was not set. |
 | `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/runner_inventory_uid_test.rb --verbose --seed 24521` | 0 | 1 run, 0 assertions, 0 failures, 0 errors, 1 skip: opt-in preparation integration environment variable was not set. |
 | `ruby -Itools/gate_c2/lib -Itools/gate_c2/test tools/gate_c2/integration/postgres_role_security_test.rb --verbose --seed 24521` | 0 | 2 runs, 0 assertions, 0 failures, 0 errors, 2 skips: opt-in preparation integration environment variable was not set. |
+| `ruby script/verify_documentation.rb` | 1 | Both campaign-added documents passed after normalizing `Document status: ACTIVE`. The repository-wide check still reports five baseline lifecycle errors: four files are canonical inventory-hashed artifacts and one is a retained historical closure report. They are not rewritten in this campaign because doing so would alter canonical/historical evidence outside the delegated assessment. |
 
 Identity and immutability checks:
 
