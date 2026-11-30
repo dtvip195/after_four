@@ -159,17 +159,22 @@ class DisposableMigrationDatabase
   attr_reader :name
 
   def initialize
-    @name = "#{DATABASE_PREFIX}#{Process.pid}_#{SecureRandom.hex(6)}"
     @owned_roles = []
+    @gate_c2_pool_managed = gate_c2_pool_path?
+    @name = @gate_c2_pool_managed ? lease_gate_c2_database! : "#{DATABASE_PREFIX}#{Process.pid}_#{SecureRandom.hex(6)}"
   end
 
   def create!
+    return true if @gate_c2_pool_managed
+
     with_admin_connection do |connection|
       connection.exec("CREATE DATABASE #{quoted_name}")
     end
   end
 
   def drop!
+    return true if @gate_c2_pool_managed
+
     validate_name!
     with_admin_connection do |connection|
       connection.exec("DROP DATABASE IF EXISTS #{quoted_name} WITH (FORCE)")
@@ -180,6 +185,7 @@ class DisposableMigrationDatabase
   end
 
   def track_owned_roles!(*roles)
+    raise "Gate C2 pooled proof cannot own roles" if @gate_c2_pool_managed
     raise "Unsafe role identifier" unless roles.all? { |role| role.match?(/\A[a-z0-9_]+\z/) }
 
     @owned_roles.concat(roles)
@@ -727,6 +733,30 @@ class DisposableMigrationDatabase
   end
 
   private
+
+  def gate_c2_pool_path?
+    ENV.key?("AFTER_FOUR_GATE_C2_DATABASE_POOL_PATH")
+  end
+
+  def lease_gate_c2_database!
+    require Rails.root.join("../tools/gate_c2/lib/after_four/gate_c2")
+
+    required = %w[
+      AFTER_FOUR_GATE_C2_DATABASE_POOL_PATH
+      AFTER_FOUR_GATE_C2_CANDIDATE_SHA256
+      AFTER_FOUR_GATE_C2_MANIFEST_SHA256
+      AFTER_FOUR_GATE_C2_EXECUTION_ID
+    ]
+    missing = required.reject { |name| ENV.fetch(name, "").match?(/\S/) }
+    raise "Incomplete Gate C2 database-pool binding: #{missing.join(', ')}" unless missing.empty?
+
+    AfterFour::GateC2::DatabaseInventory::FilePool.new(
+      path: ENV.fetch("AFTER_FOUR_GATE_C2_DATABASE_POOL_PATH"),
+      candidate_sha256: ENV.fetch("AFTER_FOUR_GATE_C2_CANDIDATE_SHA256"),
+      manifest_sha256: ENV.fetch("AFTER_FOUR_GATE_C2_MANIFEST_SHA256"),
+      execution_id: ENV.fetch("AFTER_FOUR_GATE_C2_EXECUTION_ID")
+    ).lease!(purpose: "disposable-#{Process.pid}-#{SecureRandom.hex(6)}")
+  end
 
   def normalize_constraint_rows(rows)
     # PostgreSQL 18 rewrites the same varchar ANY-array check differently after

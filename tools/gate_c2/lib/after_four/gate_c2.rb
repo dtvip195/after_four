@@ -1,0 +1,24 @@
+# frozen_string_literal: true
+
+require "digest"
+require "fileutils"
+require "json"
+require "pathname"
+require "tempfile"
+require "time"
+
+require_relative "gate_c2/failure"
+require_relative "gate_c2/decision_validator"
+require_relative "gate_c2/execution_package"
+require_relative "gate_c2/database_inventory"
+require_relative "gate_c2/command_plan"
+require_relative "gate_c2/preflight_validator"
+require_relative "gate_c2/evidence_transfer"
+require_relative "gate_c2/cleanup_verifier"
+require_relative "gate_c2/host_orchestrator"
+
+module AfterFour
+  module GateC2
+    VERSION = "successor-preparation-1"
+  end
+end
