@@ -3,11 +3,6 @@ require Rails.root.join("spec/support/disposable_migration_database")
 
 RSpec.describe "POS-2A B2 schema contract", :b2_database do
   around do |example|
-    unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
-      skip("Package B database proof is not authorized")
-      next
-    end
-
     DisposableMigrationDatabase.open do |database|
       database.migrate!
       @database = database

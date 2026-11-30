@@ -16,7 +16,9 @@ RSpec.describe "Migration and structure.sql semantic equivalence" do
           actual_rows = structure_schema.fetch(category)
           expect(actual_rows).to eq(expected_rows), schema_difference(category, expected_rows, actual_rows)
         end
-        expect(structure_database.reference_objects).to eq(DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS)
+        expect(structure_database.reference_objects).to eq(
+          DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS_WITH_B2
+        )
         expect(structure_database.catalog_objects).to eq(DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS)
       end
     end

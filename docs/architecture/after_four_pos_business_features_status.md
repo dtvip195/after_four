@@ -10,9 +10,11 @@
 
 **Current milestone:** Milestone 2A — B1 Policy Core and B2 Workforce Assignment Foundation Implemented; Business Runtime Inactive
 
-**Current verdict:** `B1_POLICY_CORE_IMPLEMENTED — B2_FOUNDATION_IMPLEMENTED_AND_DISPOSABLY_VERIFIED — GATE_C2_EXACT_RUNNER_NOT_EXECUTED — RUNTIME_ACTIVATION_NOT_AUTHORIZED`
+**Current verdict:** `B1_B2_IMPLEMENTED_INTEGRATED_AND_VERIFIED — PAYMENT_AND_TRANSACTION_TEST_LIFECYCLE_CORRECTED — GATE_C2_BLOCKED_BY_EXACT_ATTESTATION — RUNTIME_ACTIVATION_NOT_AUTHORIZED`
 
 > **2026-11-30 implementation update.** Owner mandate `POS-2A AUTONOMOUS COMPLETION MANDATE` authorized the bounded B1/B2 application, database, test, documentation and PR work described in the [completion report](../research/after_four_pos_2a_autonomous_completion_report.md). It did not authorize Milestone 2B, production deployment, production data, assignment mutation workflows, Role Assignment/User–Employee Link persistence, real MFA, Audit producer activation or business HTTP activation. The older preparation and authorization history below is retained for provenance; where it says B2 implementation is absent or unauthorized, this update records the later state.
+
+> **2026-11-30 closure verification.** PR #144 integrated the implementation at development merge `073bedc2231c24db4dac438d11378618132a3a36`. The later `POS-2A FULL AUTONOMOUS COMPLETION & CLOSURE MANDATE` authorized the integrated audit and defect investigation. It corrected B2 proof-spec lifecycle gating, established the Payment failure as false concurrency caused by pinned transactional fixtures, and completed the previously failing/hanging full-suite seeds. Gate C2 remains blocked because the historical candidate requires exact strict JSON that the closure mandate does not supply; no normalization or Gate PASS is claimed.
 
 **Owner decision provenance:** The Owner supplied `APPROVE_WITH_RECORDED_EXCEPTIONS` on 2026-11-28 for the exact authorized B1 technical-evidence scope. No external independent review occurred, and static reachability evidence cannot guarantee every runtime behavior.
 
@@ -22,8 +24,8 @@
 |---|---|
 | B1 implementation commit | `8c217654c99688ad79f6e077e4c410ca0c601b14` |
 | POS-2A completion implementation commit | `206d523d1dec59dff67fd848d9f5441b7307d8ec` |
-| Known integration ref | `origin/development` contains merge `815614660c27504b3f834b9572d4e79503228d8f` |
-| Local worktree observed during reconciliation | `development` at `c05b7ed8994e0fd4c39645db43ba6b0c85bdb165`; dirty concurrent work preserved; not synchronized |
+| POS-2A integration merge | PR #144, `073bedc2231c24db4dac438d11378618132a3a36` |
+| Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
 | Runtime/production state | Not wired, activated, deployed or production-authorized |
 
@@ -78,9 +80,14 @@ The repository evidence appendix and three external-review assignment documents 
 | Markdown links/anchors and whitespace | Passed across the R2 package, ballot, status, evidence, and preserved optional reviewer assignments; 125 local links including two fragment anchors resolved, no trailing whitespace, final newlines present |
 | Backend tests / Packwerk / database commands | Not executed; documentation-only scope |
 | Frontend checks | Not executed; no frontend change |
-| POS-2A focused B1/B2 suite | `61 examples, 0 failures` on Ruby 3.4.13 / Rails 8.1.4.1 / PostgreSQL 18.7 in a disposable Docker resource set |
-| RuboCop | 38 affected files inspected; no offenses |
+| POS-2A focused B1/B2/Payment suite | `63 examples, 0 failures`, seed `34924`, on Ruby 3.4.13 / Rails 8.1.4.1 / PostgreSQL 18.7 in a disposable Docker resource set |
+| Full randomized backend suite | `560 examples, 0 failures` at seeds `24707`, former-stall `4653`, and closure confirmation `34924` |
+| Payment concurrency lifecycle regression | Minimized order-dependent reproduction failed `10/10` before correction and passed `10/10` afterward; the isolated Payment control passed `20/20` before correction |
+| Transaction cleanup | Zero idle-in-transaction sessions after the completed suites |
+| RuboCop | 441 files inspected; no offenses detected |
 | Packwerk | 437 files inspected; no offenses and no stale violations |
+| Brakeman / Bundler Audit | 0 security warnings; no vulnerable dependencies found |
+| Documentation verifier | Passed: 204 Markdown documents and 30 canonical declarations |
 
 Historical evidence only: `backend/spec/examples.txt` records 389 passing examples at 2026-11-26 11:34:44 +0900. This task does not represent them as newly executed.
 
@@ -93,7 +100,7 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 - Assignment mutations require future approved Audit integration; the active Audit workstream grants no producer authority.
 - Milestone 2C Order Items, sold-price snapshots, and authoritative Pricing require a separate approved Domain design.
 - The later autonomous-completion mandate authorized the bounded B2 implementation and disposable proof. It did not authorize production runtime activation or any downstream Milestone 2B capability.
-- The immutable historical Gate C2 runner was not executed. Its exact candidate still requires the strict bound Owner attestation JSON, and inspection found three successor-remediation needs: it invokes the unavailable Rails 8 `db:structure:dump` command, omits `B2_DATABASE_PROOF_AUTHORIZED=1` so the database specs would skip, and runs disposable-database specs through a non-`CREATEDB` migration role. These are not reported as PASS.
+- The immutable historical Gate C2 runner was not executed. Its exact candidate still requires strict bound Owner attestation JSON. Closure verification validated every historical build-evidence checksum and both local image identities, then reconfirmed three successor-remediation needs: unavailable Rails 8 `db:structure:dump`, absent `B2_DATABASE_PROOF_AUTHORIZED=1`, and disposable-database specs invoked through a `NOCREATEDB` migration role. Static validation is not Gate execution or PASS.
 
 ## Next milestone action
 
@@ -110,7 +117,7 @@ B1 has completed its exact authorized implementation and technical-evidence scop
 | B1 technical-evidence acceptance | `ACCEPTED_BY_OWNER_WITH_RECORDED_EXCEPTIONS` |
 | B1 Owner Control Acceptance | `APPROVE_WITH_RECORDED_EXCEPTIONS` |
 | External independent review | `NOT_PERFORMED` |
-| Integration | Merge `815614660c27504b3f834b9572d4e79503228d8f` is present at known `origin/development`; local dirty worktree remains at its preserved baseline |
+| Integration | PR #144 merge `073bedc2231c24db4dac438d11378618132a3a36` is the verified `development`/`origin/development` baseline |
 | Runtime activation | `NOT_AUTHORIZED` |
 | Operational Acceptance | `NOT_GRANTED` |
 | Deployment | `NOT_AUTHORIZED` |
@@ -118,7 +125,7 @@ B1 has completed its exact authorized implementation and technical-evidence scop
 | B2 exact specification | `OWNER_APPROVED_WITH_RECORDED_LIMITATIONS` |
 | B2 read/schema implementation | `IMPLEMENTED_AND_DISPOSABLY_VERIFIED` |
 | B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
-| Topology C Gate C2 exact runner execution | `NOT_EXECUTED_REMEDIATION_AND_EXACT_ATTESTATION_REQUIRED` |
+| Topology C Gate C2 exact runner execution | `BLOCKED_MISSING_EXACT_ATTESTATION — STATIC_ARTIFACTS_VALIDATED — NOT_EXECUTED — NO_PASS` |
 
 Terminal authorization statuses:
 

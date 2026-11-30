@@ -20,7 +20,7 @@
 | Codex decision transcripts | `/Users/tad/.codex/sessions/` and `/Users/tad/.codex/attachments/` | Complete checkpoint SHA-256 inventories | Transcripts preserve provenance; the baseline remains the canonical business-decision register. |
 | Commercial original sources | The two distinct Keynote packages and PDF copy in the recovery checkpoint | SHA-256 identities in the canonical artifact register | Originals are retained even when derived reports exist. |
 | Repository research evidence | [`docs/research/`](../research/) | Git object identity and any adjacent `.sha256` manifest | Each document's status and limitations control; research is not automatically accepted evidence. |
-| Historical B2 proof preparation | Dirty detached worktree snapshot plus evidence bundles in the recovery checkpoint | Worktree patches/tars, Git identity `815614660c27504b3f834b9572d4e79503228d8f`, per-bundle hashes | Preserved but inactive. Gate C2 execution remains unauthorized. |
+| Historical B2 proof preparation | Dirty detached worktree snapshot plus evidence bundles in the recovery checkpoint | Worktree patches/tars, Git identity `815614660c27504b3f834b9572d4e79503228d8f`, per-bundle hashes | Preserved but inactive. Closure verification revalidated the build-evidence checksum manifest and local image identities; Gate C2 execution remains blocked by its exact decision contract. |
 
 ## High-risk provenance records
 
@@ -29,6 +29,8 @@
 The complete authorization chain, exact hashes, transcript source, successful build evidence and final nonauthorization state are recorded in the [B2 runner-build authorization chain](../archive/pos-2a-b2/2026-11-30-runner-build-authorization-chain.md). Its final state is:
 
 `GATE_C2_EXECUTION_NOT_AUTHORIZED — PENDING_EXACT_OWNER_DECISION`
+
+The 2026-11-30 closure verification did not modify historical evidence. It confirmed the build-evidence manifest, final candidate SHA-256 `7ac2065458148f58b0ea99810ac67b01cdbd64777b0a1c0529613674e0d1384a`, execution-manifest SHA-256 `440d1680c3f2f9b05897dcaa2e8f1c339d9650b5d487778e7ecf47b187ab249e`, runner image digest `51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f` and PostgreSQL image digest `9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b`. The supplied closure mandate was not the strict candidate-bound JSON required by the preserved protocol, so no runner container, Gate database, proof network, Gate evidence transfer or Gate cleanup action was executed and no PASS is claimed.
 
 ### Commercial source hierarchy
 
