@@ -7,6 +7,7 @@
 
 require "csv"
 require "pathname"
+require_relative "commercial_program_audit"
 
 ROOT = Pathname(__dir__).join("../../..").expand_path
 
@@ -39,6 +40,12 @@ DISCOVERY_BALLOT_IDS = %w[
   CE03-BUY-CRO-00D
   CE03-BUY-CHE-00D
   CE03-BUY-BRO-00D
+].freeze
+
+PACKAGING_RECORDING_BALLOT_IDS = %w[
+  CE03-PKG-01R
+  CE03-PKG-02R
+  CE03-PKG-03R
 ].freeze
 
 class ValidationFailure < StandardError; end
@@ -130,20 +137,23 @@ assert(ORIGINAL_CE03_BALLOT_IDS.length == 69 && ORIGINAL_CE03_BALLOT_IDS.uniq.le
        "Validator original CE-03 baseline must contain 69 unique IDs")
 assert(DISCOVERY_BALLOT_IDS.length == 3 && DISCOVERY_BALLOT_IDS.uniq.length == 3,
        "Validator discovery baseline must contain exactly three unique IDs")
-assert(ballot_ids.length == 72 && ballot_ids.uniq.length == 72,
-       "CE-03 §3 must contain exactly 72 unique stable ballot IDs")
+assert(PACKAGING_RECORDING_BALLOT_IDS.length == 3 && PACKAGING_RECORDING_BALLOT_IDS.uniq.length == 3,
+       "Validator packaging-recording amendment must contain exactly three unique IDs")
+assert(ballot_ids.length == 75 && ballot_ids.uniq.length == 75,
+       "CE-03 §3 must contain exactly 75 unique stable ballot IDs")
 assert((ORIGINAL_CE03_BALLOT_IDS - ballot_ids).empty?, "CE-03 is missing an original stable ballot ID")
-assert((ballot_ids - ORIGINAL_CE03_BALLOT_IDS).sort == DISCOVERY_BALLOT_IDS.sort,
-       "CE-03 additions must be exactly the three approved discovery IDs")
+expected_additions = DISCOVERY_BALLOT_IDS + PACKAGING_RECORDING_BALLOT_IDS
+assert((ballot_ids - ORIGINAL_CE03_BALLOT_IDS).sort == expected_additions.sort,
+       "CE-03 additions must be exactly the three approved discovery and three packaging-recording IDs")
 assert(control_patterns.length == control_patterns.uniq.length, "CE-03 §4 contains a duplicate source control row")
-assert(control_ids.length == 72 && control_ids.uniq.length == 72,
-       "CE-03 §4 must expand to exactly 72 unique controls")
+assert(control_ids.length == 75 && control_ids.uniq.length == 75,
+       "CE-03 §4 must expand to exactly 75 unique controls")
 assert(control_ids.sort == ballot_ids.sort, "CE-03 §3 and §4 controls must have exact parity")
 DISCOVERY_BALLOT_IDS.each do |id|
   assert(ballot_ids.count(id) == 1, "#{id} must have exactly one §3 entry")
   assert(control_ids.count(id) == 1, "#{id} must have exactly one §4 counterpart")
 end
-assert(ballot_lines.length == 72, "CE-03 §3 must contain exactly 72 ballot rows")
+assert(ballot_lines.length == 75, "CE-03 §3 must contain exactly 75 ballot rows")
 assert(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
        "Every ballot must remain unauthorized and pending")
 
@@ -202,6 +212,9 @@ products.each do |product|
                 ["#{prefix}-05", "#{prefix}-05R"]])
 end
 edges.concat([["CE03-PKG-01", "CE03-PKG-02"], ["CE03-PKG-02", "CE03-PKG-03"]])
+edges.concat([["CE03-PKG-01", "CE03-PKG-01R"],
+              ["CE03-PKG-02", "CE03-PKG-02R"],
+              ["CE03-PKG-03", "CE03-PKG-03R"]])
 
 DISCOVERY_BALLOT_IDS.each do |id|
   assert(edges.none? { |from, to| from == id || to == id },
@@ -255,4 +268,6 @@ rescue ValidationFailure => error
   raise unless error.message == "selling_price must be greater than zero"
 end
 
-puts "PASS: commercial baseline, CE-03 controls, and synthetic costing tests"
+audit = AfterFour::CommercialValidation::CommercialProgramAudit.new(root: ROOT).call
+puts "PASS: commercial baseline, CE-03 controls, synthetic costing tests, and exact cross-artifact audit"
+puts "METRICS: #{audit.metrics.map { |key, value| "#{key}=#{value}" }.join(' ')}"

@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-11-30 at repository baseline `12e244847bf67686d1e1fa6150e6ed4b041c1011`
+**Last reconciled:** 2026-12-01 from `development` baseline `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -15,7 +15,7 @@
 | Boundary | Current state | Controlling source |
 |---|---|---|
 | Phase 1 documentation | `PHASE_1_COMPLETE`; Owner acceptance is `ACCEPTED_DOCUMENTATION_ONLY` | [COMM-P1-ACCEPT-01](AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md) |
-| Phase 2 internal validation | `INTERNAL_WORK_COMPLETE_EXTERNAL_EVIDENCE_PENDING` | This report and the [primary-source inventory](AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) |
+| Phase 2 internal validation | `ALL_INTERNALLY_EXECUTABLE_WORK_COMPLETE_EXTERNAL_DEPENDENCIES_REMAIN` | [Execution manifest](AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_EXECUTION_MANIFEST.md) and [primary-source inventory](AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) |
 | Milestone A | `NOT_COMPLETE_BUT_ALL_INTERNAL_WORK_CLOSED` | [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) |
 | Real costs and margins | `NOT_ESTABLISHED` | Read-only validator and canonical commercial CSV inputs |
 | Procurement or evidence collection | `NOT_AUTHORIZED_BY_THIS_REPORT` | Applicable CE-02/CE-03 authorization package and exact Owner decision |
@@ -28,7 +28,7 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 - 48 combinations are MAKE and four are BUY.
 - All 52 costing rows lack accepted cost evidence; 48 MAKE rows remain unapproved and all four BUY chains remain incomplete.
 - No accepted unit cost or gross margin exists. The governing gap count is 32.
-- The CE-03 register contains 69 stable, unique ballot identifiers; every ballot remains pending/unauthorized unless an exact later Owner decision says otherwise.
+- The CE-03 register contains 75 stable, unique ballot identifiers, including three packaging recording-only controls; every ballot remains pending/unauthorized unless an exact later Owner decision says otherwise.
 - The supporting evidence register contains 77 rows. Count reconciliation is not evidence acceptance.
 - Row 30 is closed only for the current baseline and reopens on its stated trigger; 31 gaps remain Owner- or external-evidence-dependent.
 
@@ -41,7 +41,7 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 | Pending authorization choices | [CE-03 ballot register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) |
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
-| Read-only validation | [`commercial_validation/validate_commercial_program.rb`](commercial_validation/validate_commercial_program.rb) |
+| Read-only validation | [`commercial_validation/validate_commercial_program.rb`](commercial_validation/validate_commercial_program.rb) and the exact cross-artifact [`CommercialProgramAudit`](commercial_validation/commercial_program_audit.rb) |
 | Canonical source and data identities | [Canonical data and artifact register](../architecture/after_four_canonical_data_and_artifact_register.md) |
 
 Earlier roadmaps, completion reports, handoffs, status matrices, communication templates, and readiness iterations are consolidated here. Their exact originals remain addressable at Git commit `12e244847bf67686d1e1fa6150e6ed4b041c1011`; the [disposition manifest](../archive/document-disposition-2026-11-30.csv) records every removed path and replacement.
@@ -78,7 +78,7 @@ MAKE and BUY scopes progress independently. Packaging acquisition, fit, and comm
 | BUY CSV | `96e2d877d00b5671af5881c9da352dda64b552c28ec69703bee1390f7e758588` |
 | Costing CSV | `3685a95253c042f7c156ef50546c5af670f4aeb8f533d0c194bee3aa16f1d827` |
 
-The recorded CE-03 control-point hash is `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later narrow clarifications and the non-authorizing `CE03-BUY-MUF-01` decision record are not represented as acceptance under `COMM-P1-ACCEPT-01`.
+The current CE-03 hash is `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`; the exact 52-row readiness projection is `553b1680a930e889c81c602a0345287333b9c9d80298e729c550c6aa81f9b22d`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery and packaging-recording amendments do not retroactively change that historical acceptance.
 
 ## Known risks and completion rule
 
@@ -88,3 +88,5 @@ The recorded CE-03 control-point hash is `f2c50c967d6c923c1a089a3a2314cfc60516c2
 - A successful validator run proves structural consistency only.
 
 Commercial completion requires accepted source evidence, evidence-backed canonical inputs, reproducible calculations, resolved governing gaps, and the exact required Owner approvals. Until then, the program remains evidence- and decision-gated.
+
+The delegated workstream assessment is **`COMPLETE_WITH_EXTERNAL_DEPENDENCIES`**: all repository-internal preparation and validation currently achievable under the mandate is complete, while Milestone A remains **`NOT_COMPLETE`** because the stated external facts, activities, evidence, decisions, professional input, and independent review do not exist.

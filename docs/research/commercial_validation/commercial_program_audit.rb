@@ -1,0 +1,622 @@
+# frozen_string_literal: true
+
+# Read-only, fail-closed integrity audit for Commercial Workstream 03.
+#
+# The module owns cross-artifact validation behind one interface: #call. It
+# never writes a canonical artifact, accepts evidence, or upgrades a missing
+# input to a commercial fact.
+
+require "csv"
+require "date"
+require "digest"
+require "pathname"
+
+module AfterFour
+  module CommercialValidation
+    class ProgramAuditFailure < StandardError; end
+
+    ProgramAuditResult = Data.define(:metrics, :artifact_digests)
+
+    class CommercialProgramAudit
+      FILES = {
+        pricing_specification: "docs/architecture/after_four_real_menu_pricing_specification.md",
+        buy_make: "docs/architecture/after_four_commercial_v1_buy_vs_make_owner_input.csv",
+        make: "docs/architecture/after_four_commercial_v1_make_recipe_bom_input.csv",
+        buy: "docs/architecture/after_four_commercial_v1_buy_finished_procurement_input.csv",
+        costing: "docs/architecture/after_four_commercial_v1_costing_input.csv",
+        readiness: "docs/research/AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv",
+        evidence_inventory: "docs/research/after_four_comprehensive_evidence_register.csv",
+        evidence_intake: "docs/research/AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv",
+        gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
+        ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
+      }.freeze
+
+      BUY_MAKE_DECISION_HEADER =
+        "buy_vs_make_decision_(BUY_FINISHED|MAKE_IN_HOUSE|DEFERRED)"
+
+      SCHEMAS = {
+        buy_make: %w[
+          menu_group product approved_costing_variants external_candidate_source_ids
+          external_candidate_evidence_classification external_evidence_boundary
+          buy_vs_make_decision_(BUY_FINISHED|MAKE_IN_HOUSE|DEFERRED)
+          owner_decision_status owner_decision_date owner_decision_evidence_reference
+          buy_finished_product_specification buy_supplier_candidate
+          buy_accepted_quotation_reference buy_purchase_quantity buy_purchase_unit
+          buy_unit_conversion buy_delivery_landed_cost_evidence
+          make_approved_recipe_reference
+          make_ingredient_specification_and_approved_substitutes
+          make_quantity_and_unit_by_approved_variant
+          make_preparation_yield_by_approved_variant make_waste_remake_assumptions
+          make_dine_in_packaging_allocation make_takeaway_packaging_allocation
+          outstanding_questions_and_missing_evidence
+        ],
+        make: %w[
+          menu_group product approved_variant proposed_selling_price_vnd
+          buy_vs_make_decision required_measurement_status test_run_reference
+          measurement_line_reference ingredient_measurement_status
+          yield_measurement_status waste_measurement_status
+          dine_in_packaging_measurement_status takeaway_packaging_measurement_status
+          shared_preparation_component ingredient_identity_and_specification
+          approved_substitute supplier_or_brand purchase_unit preparation_unit
+          conversion_requirement gross_input_quantity usable_quantity
+          actual_quantity_consumed_per_batch batch_output number_of_saleable_portions
+          portion_quantity_for_variant preparation_loss_or_waste measured_loss_reason
+          dine_in_packaging_components_and_quantities
+          takeaway_packaging_components_and_quantities measurement_date
+          operator_or_observer evidence_or_source_reference
+          notes_and_unresolved_discrepancies recipe_approval_status
+          external_candidate_source_ids external_evidence_boundary missing_evidence
+          next_action
+        ],
+        buy: %w[
+          menu_group product approved_costing_variant proposed_selling_price_vnd
+          channel_scope price_scope buy_vs_make_decision owner_decision_status
+          owner_decision_date owner_decision_evidence_reference
+          finished_product_specification accepted_flavor_and_formulation_identity
+          accepted_physical_size_or_weight accepted_saleable_portion_definition
+          public_listing_product_identity brand_or_manufacturer
+          public_listing_seller_or_provider supplier_identity purchase_quantity
+          purchase_unit packaging_configuration condition_on_receipt pack_size
+          unit_conversion quantity_received number_of_saleable_portions
+          supplier_evidence_classification public_listed_price currency
+          public_price_evidence_date public_price_source_url public_wholesale_evidence
+          accepted_quotation_reference quoted_unit_purchase_price
+          actual_unit_purchase_price freight_and_other_direct_purchase_costs
+          delivery_to_first_branch_evidence delivery_location minimum_order_quantity
+          source_vat_tax_evidence quotation_date quotation_valid_until
+          storage_handling_constraints handling_and_preparation_instructions
+          defect_or_rejection_criteria lot_batch_expiry_traceability_evidence shelf_life
+          required_remaining_shelf_life_on_receipt
+          actual_measured_loss_or_unsaleable_quantity unsaleable_quantity_reason
+          acceptance_specification_status actual_purchase_transaction_reference
+          evidence_quality non_procurement_context_source_ids
+          non_procurement_evidence_boundary verification_status
+          receiving_acceptance_status receiving_acceptance_evidence_reference
+          outstanding_questions
+        ],
+        costing: %w[
+          product approved_variant proposed_selling_price_vnd channel_scope price_scope
+          buy_vs_make_decision bom_line_number direct_cost_classification
+          ingredient_identity_and_specification approved_substitute supplier brand
+          purchase_quantity purchase_unit package_quantity preparation_quantity
+          preparation_unit unit_conversion evidence_reference quoted_price
+          quoted_price_evidence_type quoted_price_source_reference
+          actual_invoiced_or_purchased_price actual_price_evidence_type
+          actual_price_source_reference currency source_tax_information freight
+          delivery_cost discount landed_cost_basis purchase_branch_or_location
+          evidence_date quote_or_invoice_valid_until effective_from effective_to
+          preparation_yield waste_quantity waste_unit waste_or_remake_evidence
+          batch_output_quantity batch_allocation_method dine_in_packaging_identity
+          dine_in_packaging_quantity dine_in_packaging_unit
+          takeaway_packaging_identity takeaway_packaging_quantity
+          takeaway_packaging_unit recipe_or_bom_evidence_status
+          ingredient_cost_evidence_status packaging_cost_evidence_status
+          yield_waste_evidence_status finished_product_purchase_cost_status
+          unit_cost_result_vnd gross_margin_amount_vnd gross_margin_percentage
+          gross_margin_calculation_basis public_candidate_evidence_references
+          public_candidate_evidence_status remaining_evidence_classes
+          future_calculation_eligibility next_concrete_action blocking_inputs
+          calculation_status verification_status missing_input_notes
+        ],
+        readiness: %w[
+          row product variant buy_make source_evidence_references
+          source_evidence_status input_completeness missing_required_inputs
+          verification_status calculation_status calculation_result
+          unit_cost_result_vnd gross_margin_amount_vnd gross_margin_percentage
+          unresolved_dependency next_action
+        ],
+        evidence_inventory: %w[
+          evidence_id workstream domain subject claim_or_question classification
+          source_title publisher source_location_or_url publication_or_access_date
+          summary scope_and_limitations independence_or_conflict supports
+          does_not_support next_action responsible_evidence_provider
+          downstream_dependency blocking_scope
+        ],
+        evidence_intake: %w[
+          evidence_id gap_id lane_id claim product variant channel branch
+          run_or_transaction_reference evidence_class provider_or_attester
+          provider_authority_basis event_date event_timezone received_date
+          original_source_location sha256_digest original_or_normalized
+          normalization_method version supersedes_evidence_id superseded_by_evidence_id
+          limitations_unknowns_conflicts confidentiality_class reviewer review_date
+          disposition disposition_reason canonical_destination_reference
+          recording_ballot_id recording_status change_history_reference
+        ]
+      }.transform_values(&:freeze).freeze
+
+      EXPECTED_GAP_CLASS_COUNTS = {
+        "OWNER_DECISION" => 11,
+        "OWNER_FACT_CONFIRMATION" => 1,
+        "OBSERVED_OPERATIONAL_EVIDENCE" => 2,
+        "DOCUMENTARY_EVIDENCE" => 1,
+        "PHYSICAL_TRIAL_EVIDENCE" => 2,
+        "COMMERCIAL_OR_PROCUREMENT_EVIDENCE" => 3,
+        "QUALIFIED_PROFESSIONAL_INPUT" => 9,
+        "INTERNAL_DOCUMENTATION_GAP" => 1,
+        "INDEPENDENT_REVIEW" => 2
+      }.freeze
+
+      MAKE_MISSING_INPUTS = %w[
+        APPROVED_RECIPE_BOM INGREDIENT_PRICE_EVIDENCE UNIT_CONVERSION
+        MEASURED_YIELD_WASTE BATCH_ALLOCATION CHANNEL_PACKAGING
+        TAX_ACCOUNTING_INPUT
+      ].freeze
+      BUY_MISSING_INPUTS = %w[
+        FINISHED_PRODUCT_SPECIFICATION PURCHASE_PRICE_EVIDENCE
+        LANDED_COST_COMPONENTS SALEABLE_PORTIONS MEASURED_LOSS CHANNEL_PACKAGING
+        TAX_ACCOUNTING_INPUT
+      ].freeze
+
+      EVIDENCE_DISPOSITIONS = %w[PENDING ACCEPTED REJECTED QUARANTINED].freeze
+      REVIEWED_EVIDENCE_DISPOSITIONS = %w[ACCEPTED REJECTED QUARANTINED].freeze
+      EVIDENCE_RECORDING_STATUSES = %w[NOT_RECORDED RECORDED].freeze
+      ACCEPTED_PROVENANCE_FIELDS = %w[
+        product variant channel branch run_or_transaction_reference event_date
+        event_timezone received_date sha256_digest original_or_normalized
+        limitations_unknowns_conflicts confidentiality_class
+      ].freeze
+
+      def initialize(root: Pathname(__dir__).join("../../..").expand_path)
+        @root = Pathname(root).expand_path
+      end
+
+      def call
+        @errors = []
+        tables = load_tables
+        validate_schemas(tables)
+        fail! unless @errors.empty?
+        validate_buy_make(tables.fetch(:buy_make))
+
+        pricing = pricing_inventory
+        allocation = allocation_inventory(tables.fetch(:buy_make))
+        make = row_inventory(tables.fetch(:make), variant_header: "approved_variant")
+        buy = row_inventory(tables.fetch(:buy), variant_header: "approved_costing_variant")
+        costing = row_inventory(tables.fetch(:costing), variant_header: "approved_variant")
+        readiness = readiness_inventory(tables.fetch(:readiness))
+
+        validate_inventory(pricing, allocation, make, buy, costing, readiness)
+        validate_fail_closed_costing(tables.fetch(:costing))
+        validate_make(tables.fetch(:make))
+        validate_buy(tables.fetch(:buy))
+        validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
+        validate_evidence_inventory(tables.fetch(:evidence_inventory))
+
+        gap_metrics = validate_gap_register
+        ce03_metrics = validate_ce03
+        validate_evidence_intake(tables.fetch(:evidence_intake), ce03_metrics)
+        fail! unless @errors.empty?
+
+        metrics = {
+          products: allocation.map { |item| item.fetch(:product) }.uniq.size,
+          combinations: pricing.size,
+          make_combinations: costing.count { |item| item.fetch(:method) == "MAKE_IN_HOUSE" },
+          buy_combinations: costing.count { |item| item.fetch(:method) == "BUY_FINISHED" },
+          verified_costs: tables.fetch(:costing).count { |row| row["verification_status"] == "VERIFIED_ACTUAL_COST" },
+          calculable_costs: tables.fetch(:costing).count { |row| !row["unit_cost_result_vnd"].to_s.empty? },
+          evidence_inventory_items: tables.fetch(:evidence_inventory).size,
+          evidence_intake_items: tables.fetch(:evidence_intake).size,
+          atomic_gaps: gap_metrics.fetch(:count),
+          ce03_ballots: ce03_metrics.fetch(:count)
+        }.freeze
+
+        ProgramAuditResult.new(metrics: metrics, artifact_digests: artifact_digests).freeze
+      end
+
+      private
+
+      def load_tables
+        SCHEMAS.keys.to_h do |key|
+          [key, CSV.read(path(key), headers: true)]
+        rescue CSV::MalformedCSVError, Errno::ENOENT => error
+          @errors << "#{key}: cannot parse CSV: #{error.message}"
+          [key, CSV.parse(SCHEMAS.fetch(key).join(",") + "\n", headers: true)]
+        end
+      end
+
+      def validate_schemas(tables)
+        SCHEMAS.each do |key, expected|
+          actual = tables.fetch(key).headers
+          check(actual == expected, "#{key}: exact CSV schema mismatch")
+          duplicates = actual.compact.tally.select { |_header, count| count > 1 }.keys
+          check(duplicates.empty?, "#{key}: duplicate CSV headers: #{duplicates.join(', ')}")
+        end
+      end
+
+      def pricing_inventory
+        text = path(:pricing_specification).read
+        section = text[/## 4\. Commercial Baseline V1.*?(?=\n## 5\.)/m]
+        unless section
+          @errors << "pricing specification: Commercial Baseline V1 section missing"
+          return []
+        end
+
+        rows = section.lines.filter_map do |line|
+          next unless line.start_with?("| TBD |")
+
+          cells = markdown_cells(line)
+          next unless cells.size == 5
+
+          variants = cells.fetch(3).split(%r{\s*/\s*})
+          prices = cells.fetch(4).split(%r{\s*/\s*}).map { |value| integer(value.delete(","), "pricing amount") }
+          check(variants.size == prices.size, "pricing specification: Variant/price count mismatch for #{cells.fetch(1)}")
+          variants.zip(prices).map do |variant, price|
+            { product: cells.fetch(1), variant: variant, price: price }
+          end
+        end
+        rows.flatten
+      end
+
+      def allocation_inventory(table)
+        table.flat_map do |row|
+          row.fetch("approved_costing_variants").split("|").map do |variant|
+            {
+              product: row.fetch("product"),
+              variant: variant,
+              method: row.fetch(BUY_MAKE_DECISION_HEADER)
+            }
+          end
+        end
+      end
+
+      def row_inventory(table, variant_header:)
+        table.map do |row|
+          {
+            product: row.fetch("product"),
+            variant: row.fetch(variant_header),
+            method: row.fetch("buy_vs_make_decision"),
+            price: integer(row.fetch("proposed_selling_price_vnd"), "proposed_selling_price_vnd")
+          }
+        end
+      end
+
+      def readiness_inventory(table)
+        table.map do |row|
+          {
+            product: row.fetch("product"),
+            variant: row.fetch("variant"),
+            method: row.fetch("buy_make")
+          }
+        end
+      end
+
+      def validate_inventory(pricing, allocation, make, buy, costing, readiness)
+        check(pricing.size == 52, "pricing specification: expected 52 combinations")
+        check(pricing.map { |item| key(item) }.uniq.size == 52, "pricing specification: duplicate combination")
+        check(allocation.size == 52, "buy/make allocation: expected 52 combinations")
+        check(allocation.map { |item| item.fetch(:product) }.uniq.size == 28, "buy/make allocation: expected 28 Products")
+        check(allocation.count { |item| item.fetch(:method) == "MAKE_IN_HOUSE" } == 48,
+              "buy/make allocation: expected 48 MAKE combinations")
+        check(allocation.count { |item| item.fetch(:method) == "BUY_FINISHED" } == 4,
+              "buy/make allocation: expected 4 BUY combinations")
+
+        expected_keys = pricing.map { |item| key(item) }
+        assert_exact_keys("buy/make allocation", allocation, expected_keys)
+        assert_exact_keys("MAKE input", make, expected_keys & allocation.select { |item| item.fetch(:method) == "MAKE_IN_HOUSE" }.map { |item| key(item) })
+        assert_exact_keys("BUY input", buy, expected_keys & allocation.select { |item| item.fetch(:method) == "BUY_FINISHED" }.map { |item| key(item) })
+        assert_exact_keys("costing input", costing, expected_keys)
+        assert_exact_keys("readiness matrix", readiness, expected_keys)
+
+        allocation_by_key = allocation.to_h { |item| [key(item), item.fetch(:method)] }
+        pricing_by_key = pricing.to_h { |item| [key(item), item.fetch(:price)] }
+        (make + buy + costing).each do |item|
+          item_key = key(item)
+          check(item.fetch(:method) == allocation_by_key[item_key], "#{item_key.join(' / ')}: sourcing method mismatch")
+          check(item.fetch(:price) == pricing_by_key[item_key], "#{item_key.join(' / ')}: selling-price mismatch")
+        end
+        readiness.each do |item|
+          check(item.fetch(:method) == allocation_by_key[key(item)], "#{key(item).join(' / ')}: readiness sourcing mismatch")
+        end
+      end
+
+      def validate_buy_make(table)
+        check(table.size == 28, "buy/make allocation: expected 28 Product rows")
+        table.each_with_index do |row, index|
+          label = "buy/make row #{index + 1}"
+          check(row["owner_decision_status"] == "OWNER_CONFIRMED", "#{label}: decision must remain OWNER_CONFIRMED")
+          check(%w[MAKE_IN_HOUSE BUY_FINISHED].include?(row[BUY_MAKE_DECISION_HEADER]), "#{label}: unsupported sourcing method")
+          check(!blank?(row["approved_costing_variants"]), "#{label}: approved costing variants missing")
+        end
+      end
+
+      def validate_fail_closed_costing(table)
+        check(table.size == 52, "costing input: expected 52 rows")
+        table.each_with_index do |row, index|
+          label = "costing row #{index + 1}"
+          check(row["channel_scope"] == "Dine-in + Takeaway", "#{label}: channel scope mismatch")
+          check(row["price_scope"] == "First Branch / first Price Version", "#{label}: price scope mismatch")
+          check(row["verification_status"] == "MISSING_INPUT", "#{label}: unsupported verification status")
+          check(row["calculation_status"] == "NOT_CALCULABLE_MISSING_EVIDENCE", "#{label}: unsupported calculation status")
+          check(row["future_calculation_eligibility"] == "FUTURE_ELIGIBLE_AFTER_REQUIRED_EVIDENCE",
+                "#{label}: future eligibility mismatch")
+          %w[unit_cost_result_vnd gross_margin_amount_vnd gross_margin_percentage].each do |field|
+            check(blank?(row[field]), "#{label}: #{field} must remain blank while evidence is missing")
+          end
+          check(!blank?(row["public_candidate_evidence_references"]), "#{label}: source references missing")
+          check(!blank?(row["blocking_inputs"]), "#{label}: unresolved dependency missing")
+          check(!blank?(row["next_concrete_action"]), "#{label}: next action missing")
+        end
+      end
+
+      def validate_make(table)
+        check(table.size == 48, "MAKE input: expected 48 rows")
+        table.each_with_index do |row, index|
+          label = "MAKE row #{index + 1}"
+          check(row["buy_vs_make_decision"] == "MAKE_IN_HOUSE", "#{label}: sourcing mismatch")
+          check(row["recipe_approval_status"] == "MISSING_INPUT_NOT_OWNER_APPROVED", "#{label}: Recipe approval must remain missing")
+          %w[ingredient_measurement_status yield_measurement_status waste_measurement_status dine_in_packaging_measurement_status takeaway_packaging_measurement_status].each do |field|
+            check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
+          end
+        end
+      end
+
+      def validate_buy(table)
+        check(table.size == 4, "BUY input: expected 4 rows")
+        table.each_with_index do |row, index|
+          label = "BUY row #{index + 1}"
+          check(row["buy_vs_make_decision"] == "BUY_FINISHED", "#{label}: sourcing mismatch")
+          check(row["verification_status"] == "MISSING_INPUT", "#{label}: verification must remain MISSING_INPUT")
+          check(blank?(row["acceptance_specification_status"]), "#{label}: unsupported specification acceptance")
+          check(blank?(row["actual_purchase_transaction_reference"]), "#{label}: unsupported transaction reference")
+        end
+      end
+
+      def validate_readiness(readiness, costing)
+        costing_by_key = costing.to_h { |row| [[row["product"], row["approved_variant"]], row] }
+        readiness.each_with_index do |row, index|
+          label = "readiness row #{index + 1}"
+          source = costing_by_key[[row["product"], row["variant"]]]
+          next @errors << "#{label}: no matching costing row" unless source
+
+          expected_missing = source["buy_vs_make_decision"] == "MAKE_IN_HOUSE" ? MAKE_MISSING_INPUTS : BUY_MISSING_INPUTS
+          check(row["row"] == (index + 1).to_s, "#{label}: row ordinal mismatch")
+          check(row["source_evidence_references"] == source["public_candidate_evidence_references"], "#{label}: source reference mismatch")
+          check(row["source_evidence_status"] == "PUBLIC_CANDIDATE_ONLY_NOT_ACCEPTED", "#{label}: source status mismatch")
+          check(row["input_completeness"] == "INCOMPLETE_MISSING_REQUIRED_EVIDENCE", "#{label}: completeness mismatch")
+          check(row["missing_required_inputs"] == expected_missing.join("|"), "#{label}: missing-input inventory mismatch")
+          check(row["verification_status"] == source["verification_status"], "#{label}: verification mismatch")
+          check(row["calculation_status"] == source["calculation_status"], "#{label}: calculation status mismatch")
+          check(row["calculation_result"] == "NO_RESULT_MISSING_EVIDENCE", "#{label}: calculation result mismatch")
+          %w[unit_cost_result_vnd gross_margin_amount_vnd gross_margin_percentage].each do |field|
+            check(blank?(row[field]), "#{label}: #{field} must remain blank")
+          end
+          check(row["unresolved_dependency"] == source["blocking_inputs"], "#{label}: unresolved dependency mismatch")
+          check(row["next_action"] == source["next_concrete_action"], "#{label}: next action mismatch")
+        end
+      end
+
+      def validate_evidence_inventory(table)
+        check(table.size == 77, "evidence inventory: expected 77 items")
+        ids = table.map { |row| row["evidence_id"] }
+        check(ids.uniq.size == ids.size, "evidence inventory: duplicate evidence ID")
+        SCHEMAS.fetch(:evidence_inventory).each do |field|
+          check(table.none? { |row| blank?(row[field]) }, "evidence inventory: #{field} contains a blank value")
+        end
+      end
+
+      def validate_evidence_intake(table, ce03_metrics)
+        ids = table.map { |row| row["evidence_id"] }
+        rows_by_id = table.to_h { |row| [row["evidence_id"], row] }
+        check(ids.compact.uniq.size == ids.compact.size, "evidence intake: duplicate evidence ID")
+        table.each_with_index do |row, index|
+          label = "evidence intake row #{index + 1}"
+          %w[evidence_id gap_id lane_id claim evidence_class provider_or_attester provider_authority_basis original_source_location version disposition disposition_reason recording_status].each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          disposition = row["disposition"]
+          recording_status = row["recording_status"]
+          check(EVIDENCE_DISPOSITIONS.include?(disposition), "#{label}: invalid disposition")
+          check(EVIDENCE_RECORDING_STATUSES.include?(recording_status), "#{label}: invalid recording status")
+
+          if REVIEWED_EVIDENCE_DISPOSITIONS.include?(disposition)
+            check(!blank?(row["reviewer"]) && valid_iso_date?(row["review_date"]),
+                  "#{label}: reviewed evidence requires reviewer and ISO review date")
+          end
+
+          if disposition == "ACCEPTED"
+            ACCEPTED_PROVENANCE_FIELDS.each do |field|
+              check(!blank?(row[field]), "#{label}: accepted evidence requires #{field}")
+            end
+            check(valid_iso_date?(row["event_date"]), "#{label}: accepted evidence requires an ISO event date")
+            check(valid_iso_date?(row["received_date"]), "#{label}: accepted evidence requires an ISO received date")
+            check(row["sha256_digest"].to_s.match?(/\A[0-9a-f]{64}\z/i),
+                  "#{label}: accepted evidence requires a SHA-256 digest")
+            check(%w[ORIGINAL NORMALIZED].include?(row["original_or_normalized"]),
+                  "#{label}: accepted evidence must identify ORIGINAL or NORMALIZED")
+            if row["original_or_normalized"] == "NORMALIZED"
+              check(!blank?(row["normalization_method"]),
+                    "#{label}: normalized accepted evidence requires a normalization method")
+            end
+            if row["version"].to_s != "1"
+              check(!blank?(row["supersedes_evidence_id"]),
+                    "#{label}: accepted evidence after version 1 requires a supersedes link")
+            end
+          end
+
+          if recording_status == "RECORDED"
+            check(disposition == "ACCEPTED", "#{label}: only accepted evidence may be recorded")
+            %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
+              check(!blank?(row[field]), "#{label}: recorded evidence requires #{field}")
+            end
+            check(ce03_metrics.fetch(:ids).include?(row["recording_ballot_id"]),
+                  "#{label}: recording ballot must be an exact existing CE-03 control")
+            check(ce03_metrics.fetch(:authorized_ids).include?(row["recording_ballot_id"]),
+                  "#{label}: current CE-03 baseline authorizes no canonical recording")
+          elsif recording_status == "NOT_RECORDED"
+            %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
+              check(blank?(row[field]), "#{label}: #{field} must remain blank until separately authorized recording")
+            end
+          end
+        end
+
+        table.each_with_index do |row, index|
+          label = "evidence intake row #{index + 1}"
+          {
+            "supersedes_evidence_id" => "superseded_by_evidence_id",
+            "superseded_by_evidence_id" => "supersedes_evidence_id"
+          }.each do |link_field, reciprocal_field|
+            linked_id = row[link_field]
+            next if blank?(linked_id)
+
+            check(linked_id != row["evidence_id"], "#{label}: #{link_field} cannot self-reference")
+            linked_row = rows_by_id[linked_id]
+            check(!linked_row.nil?, "#{label}: #{link_field} must reference an intake row")
+            check(linked_row.nil? || linked_row[reciprocal_field] == row["evidence_id"],
+                  "#{label}: #{link_field} requires reciprocal supersession linkage")
+          end
+        end
+      end
+
+      def validate_gap_register
+        text = path(:gap_report).read
+        master = markdown_table_rows(text, /## 4\. Master.*?\n(.*?)(?=\n### 4\.1)/m)
+        final = markdown_table_rows(text, /### 4\.1 .*?\n(.*?)(?=\n### 4\.2)/m)
+        master_ids = master.map { |cells| strip_code(cells.fetch(0)) }
+        final_ids = final.map { |cells| strip_code(cells.fetch(0)) }
+        class_counts = master.map { |cells| strip_code(cells.fetch(2)) }.tally
+
+        check(master_ids.size == 32 && master_ids.uniq.size == 32, "gap register: expected 32 unique master rows")
+        check(final_ids.size == 32 && final_ids.uniq.size == 32, "gap register: expected 32 unique disposition rows")
+        check(master_ids == final_ids, "gap register: master/disposition row order or identity mismatch")
+        check(class_counts == EXPECTED_GAP_CLASS_COUNTS, "gap register: classification arithmetic mismatch")
+        check(master.all? { |cells| cells.size == 8 && cells.none? { |cell| blank?(cell) } },
+              "gap register: master row completeness mismatch")
+        check(final.all? { |cells| cells.size == 6 && cells.none? { |cell| blank?(cell) } },
+              "gap register: final disposition row completeness mismatch")
+        { count: master_ids.size, class_counts: class_counts.freeze }.freeze
+      end
+
+      def validate_ce03
+        text = path(:ce03).read
+        section3 = text[/## 3\..*?(?=\n## 4\.)/m]
+        section4 = text[/## 4\..*?(?=\n## 5\.)/m]
+        ids = section3 ? section3.scan(/^\| `(CE03-[^`]+)` \|/).flatten : []
+        control_patterns = section4 ? section4.scan(/^\| `(CE03-[^`]+)`/).flatten : []
+        control_ids = control_patterns.flat_map { |pattern| expand_control_id(pattern) }
+        ballot_lines = section3 ? section3.lines.grep(/^\| `CE03-/) : []
+        packaging_recording_ids = %w[CE03-PKG-01R CE03-PKG-02R CE03-PKG-03R]
+
+        check(ids.size == 75 && ids.uniq.size == 75, "CE-03: expected 75 unique ballots")
+        check(control_patterns.size == control_patterns.uniq.size, "CE-03: duplicate control pattern")
+        check(control_ids.size == 75 && control_ids.uniq.size == 75, "CE-03: expected 75 unique controls")
+        check(control_ids.sort == ids.sort, "CE-03: decision/control parity mismatch")
+        check(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
+              "CE-03: every ballot must remain unauthorized and pending")
+        packaging_recording_ids.each do |id|
+          check(ids.count(id) == 1, "CE-03: #{id} must appear exactly once in the decision register")
+          check(text.scan(/^\| `#{Regexp.escape(id)}` \|/).size == 2, "CE-03: #{id} must have paired decision/control rows")
+          decision_line = ballot_lines.find { |line| line.start_with?("| `#{id}` |") }
+          check(decision_line&.include?("Gap 30 / documentation governance"),
+                "CE-03: #{id} must remain a documentation-governance recording control")
+        end
+        authorized_ids = ballot_lines.filter_map do |line|
+          next unless line.include?("`AUTHORIZED`") && line.include?("`APPROVED`")
+
+          line[/^\| `(CE03-[^`]+)` \|/, 1]
+        end
+        {
+          count: ids.size,
+          ids: ids.freeze,
+          authorized_ids: authorized_ids.freeze
+        }.freeze
+      end
+
+      def artifact_digests
+        FILES.to_h do |key, relative|
+          [key, Digest::SHA256.file(@root.join(relative)).hexdigest.freeze]
+        end.freeze
+      end
+
+      def expand_control_id(pattern)
+        match = pattern.match(/\A(.*)\{([^}]+)\}(.*)\z/)
+        return [pattern] unless match
+
+        match[2].split(",").map { |value| "#{match[1]}#{value}#{match[3]}" }
+      end
+
+      def assert_exact_keys(label, items, expected_keys)
+        actual = items.map { |item| key(item) }
+        check(actual.size == actual.uniq.size, "#{label}: duplicate Product/Variant key")
+        check(actual.sort == expected_keys.sort, "#{label}: exact Product/Variant inventory mismatch")
+      end
+
+      def markdown_table_rows(text, pattern)
+        section = text[pattern, 1]
+        return [] unless section
+
+        section.lines.filter_map do |line|
+          next unless line.start_with?("|")
+          next if line.include?("Existing reference / gap") || line.include?("Atomic gap |")
+
+          cells = markdown_cells(line)
+          next if cells.all? { |cell| cell.match?(/\A:?-+:?\z/) }
+
+          cells unless cells.empty?
+        end
+      end
+
+      def markdown_cells(line)
+        line.strip.split("|", -1)[1...-1].map(&:strip)
+      end
+
+      def strip_code(value)
+        value.gsub(/\A`|`\z/, "")
+      end
+
+      def key(item)
+        [item.fetch(:product), item.fetch(:variant)]
+      end
+
+      def integer(value, name)
+        Integer(value, 10)
+      rescue ArgumentError, TypeError
+        @errors << "#{name}: must be an integer"
+        nil
+      end
+
+      def valid_iso_date?(value)
+        return false if blank?(value)
+
+        Date.iso8601(value)
+        true
+      rescue Date::Error
+        false
+      end
+
+      def blank?(value)
+        value.nil? || value.strip.empty?
+      end
+
+      def check(condition, message)
+        @errors << message unless condition
+      end
+
+      def fail!
+        raise ProgramAuditFailure, @errors.map { |error| "- #{error}" }.join("\n")
+      end
+
+      def path(key)
+        @root.join(FILES.fetch(key))
+      end
+    end
+  end
+end

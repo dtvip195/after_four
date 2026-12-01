@@ -2,8 +2,9 @@
 
 # Read-only bounded snapshot of the canonical 52-row costing input. This file
 # never writes the CSV and never promotes public candidates or caller-provided
-# status labels to accepted or verified evidence. Exact 52-key inventory,
-# complete CSV schema, scope mismatch, and rounding validation remain deferred.
+# status labels to accepted or verified evidence. Exact inventory, schema, and
+# scope parity are enforced by CommercialProgramAudit. Formal VND rounding and
+# publication policy remain externally dependent.
 
 require "csv"
 require_relative "unit_economics_model"
@@ -32,9 +33,6 @@ module AfterFour
       EXPECTED_BUY_COUNT = 4
 
       DEFERRED_LIMITATIONS = %w[
-        EXACT_APPROVED_52_KEY_INVENTORY
-        COMPLETE_CSV_HEADER_AND_ROW_SCHEMA
-        SOURCING_CHANNEL_PRICE_SCOPE_MISMATCHES
         FORMAL_VND_ROUNDING_AND_PUBLICATION_POLICY
       ].freeze
 

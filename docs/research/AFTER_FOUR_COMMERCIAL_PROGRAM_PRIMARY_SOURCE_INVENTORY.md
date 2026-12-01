@@ -3,6 +3,7 @@
 **Document status:** ACTIVE
 
 **Prepared:** 2026-11-27  
+**Reconciled:** 2026-12-01 from `development` baseline `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`
 **Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
 **Repository:** `/Users/tad/project/after_four`  
 **Branch / HEAD inspected:** `development` / `7efb60b028de02126e8fc01762203f385005019e`  
@@ -80,20 +81,20 @@ Current CE-02 SHA-256: `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c4
 
 ### 4.3 CE-03
 
-[CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) currently contains 69 stable ballot definitions and matching execution-control records. Every ballot remains `NOT_AUTHORIZED` and `PENDING_OWNER_DECISION`.
+[CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) currently contains 75 stable ballot definitions and matching execution-control records. Every ballot remains `NOT_AUTHORIZED` and `PENDING_OWNER_DECISION`.
 
 The register separates:
 
 - R04 and R05 procurement, receipt, readiness, trial, review, Recipe/BOM approval, and recording;
 - each BUY Product's specification decision, RFQ/contact, quotation decision, purchase, receiving, evidence acceptance, and Product-scoped recording;
 - operational activity dependencies from recording branches (`-04` does not depend on `-03R`; `-05` does not depend on `-04R`);
-- packaging acquisition, fit evidence, commercial acceptance, and any future exact-manifest canonical recording;
+- packaging acquisition, fit evidence, commercial acceptance, and the three separate exact-manifest recording-only controls;
 - professional engagement from independent review; and
 - `CP3-E03`, `CP3-E04`, and one-trigger/one-baseline synchronization authority.
 
-Current post-reconciliation CE-03 SHA-256: `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6`. The Phase 1 Owner acceptance remains historically anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later substantive changes were narrow dependency clarifications only, followed by an administrative cross-reference to a non-authorizing ballot outcome.
+Current post-reconciliation CE-03 SHA-256: `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`. The Phase 1 Owner acceptance remains historically anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery and packaging-recording controls do not retroactively change that historical acceptance.
 
-The Phase 1 remediation resolved the remaining `CE03-PKG-01` ambiguity: PKG-01 now captures and retains original acquisition evidence independently under CE-02, authorizes no Workbook or CSV write, and defers any canonical recording to a separate exact-manifest Owner-authorized ballot. It is not a recording prerequisite for PKG-02.
+The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-12-01 completion pass then created `CE03-PKG-01R`, `CE03-PKG-02R`, and `CE03-PKG-03R` as recording-only controls. They authorize nothing by existence, require separate evidence acceptance and an exact Owner-approved manifest, and never gate the next packaging activity or decision.
 
 ## 5. Supporting execution and evidence artifacts
 
@@ -140,13 +141,12 @@ The commercial subset is R04/R05 readiness and trials, 48 MAKE combinations, fou
 
 ## 8. Internal work versus external dependency
 
-### Internally resolvable now
+### Internally resolved by the 2026-12-01 completion pass
 
-- Revalidate the remediated PKG-01 authorization boundary after any later CE-03 edit.
-- Consolidate overlapping commercial roadmap/status material while retaining historical provenance.
-- Produce consistent execution packages, status matrices, 52-combination readiness mapping, and reproducible synthetic-only costing validation specifications.
-- Validate links, CSV structure, stable IDs, §3/§4 parity, dependency acyclicity, destination fields, hashes, and missing-input propagation.
-- Document exact canonical-field gaps and separately scoped recommendations without changing canonical CSV headers.
+- Revalidated the PKG-01 boundary and added the three missing recording-only controls without authorizing them.
+- Produced an exact 52-combination readiness projection with source references, missing-input classes, calculation outcome, unresolved dependency, and next action.
+- Added fail-closed exact schema, key, sourcing, selling-price, scope, evidence-register, gap-register, CE-03 parity, and missing-input validation.
+- Preserved historical artifacts and canonical CSV headers while reconciling the current status sources.
 
 These actions improve execution readiness but do not close an evidence gap.
 
@@ -180,14 +180,15 @@ The following material requires classification rather than deletion:
 | Owner Decision Baseline | `dcff89c0e9d8aafdb7be79925ff698453b9229d03f02a59415f7ab322a2cfed3` |
 | Owner Decision Worksheet | `6f88e7526e1e7cfcaf3d1a695018d3d1f4cb8e5c5cde48450ac20768c8a4fe33` |
 | Evidence Intake Workbook | `a1e8dcd635e354bbc922d3acb3f2108f39cc13fe324e28c9ce6455ad6d11fc0a` |
-| Governing 32-gap report | `42f87d72bc643ff3d664e8c5fd6364a748b60c10714f0b5e80a3acd8d6dbc0f7` |
+| Governing 32-gap report | `35e66ace8644dda02a4c5b19aad8a855aa72654526ab85beb97586e3dce464d8` |
 | Signature Practical Test Protocol | `52849ed07bd4d5c4ba72162919ac2fde8cc829258a09b0adb5a36f7edf9806aa` |
 | CE-02 | `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c41e8127fe` |
-| CE-03 (current; historical acceptance hash remains recorded separately) | `f2c50c967d6c923c1a089a3a2314cfc60516c24c9e5fe2e3068708fafe39cdc6` |
+| CE-03 (current; historical acceptance hash remains recorded separately) | `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5` |
+| 52-combination readiness matrix | `553b1680a930e889c81c602a0345287333b9c9d80298e729c550c6aa81f9b22d` |
 | Comprehensive evidence register | `8c1306cb976e72b9fcd4de9bfc17f0b79a5c42ffffd01f2c0818a580cd5c29de` |
 
 ## 11. Research verdict
 
 `PRIMARY_SOURCE_BASELINE_VERIFIED`
 
-The repository contains a coherent and usable commercial governance foundation. It does not contain the real-world evidence required for evidence-backed Recipe/BOM approval, procurement completion, unit-cost calculation, gross-margin calculation, independent review, Phase 2 completion, or Milestone A completion.
+The repository contains a coherent and usable commercial governance foundation. All currently achievable repository-internal work is complete. It does not contain the real-world evidence required for evidence-backed Recipe/BOM approval, procurement completion, unit-cost calculation, gross-margin calculation, external Phase 2 closure, independent review, or Milestone A completion.
