@@ -39,6 +39,6 @@ require_relative "gate_c2/host_orchestrator"
 
 module AfterFour
   module GateC2
-    VERSION = "delegated-authority-1"
+    VERSION = "delegated-authority-2"
   end
 end

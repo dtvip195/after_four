@@ -122,29 +122,56 @@ class DelegatedAuthorityTest < Minitest::Test
       core_path = File.join(directory, "authorization-b-core.json")
       context_path = File.join(directory, "build-context")
       output_path = File.join(directory, "authorization-b")
-      request_path = File.join(PACKAGE_ROOT, "successor-build-request.json")
-      request = JSON.parse(File.binread(request_path))
-      wrapper = JSON.parse(File.binread(File.join(PACKAGE_ROOT, "authorization-b-review-package.json")))
+      request_path = File.join(directory, "successor-build-request.json")
+      canonical_request = JSON.parse(File.binread(File.join(PACKAGE_ROOT, "successor-build-request.json")))
       delegation_bytes = canonical_json(delegation)
       delegation_sha256 = Digest::SHA256.hexdigest(delegation_bytes)
-      decisions_bytes = canonical_json(decision_record(delegation_sha256))
-      core_bytes = wrapper.fetch("proposed_decision_bytes")
       File.binwrite(delegation_path, delegation_bytes)
       File.binwrite(revocations_path, canonical_json(revocations))
-      File.binwrite(decisions_path, decisions_bytes)
       File.binwrite(state_path, canonical_json(initial_authorization_state))
-      File.binwrite(core_path, core_bytes)
       _context_stdout, context_stderr, context_status = Open3.capture3(
         File.join(REPOSITORY_ROOT, "tools/gate_c2/bin/prepare-build-context"),
-        REPOSITORY_ROOT, request.fetch("source_commit"), context_path
+        REPOSITORY_ROOT, canonical_request.fetch("source_commit"), context_path
       )
       assert context_status.success?, context_stderr
+      base_image_digest, base_platform_digest = create_synthetic_base_layout(
+        File.join(directory, "historical-base-oci")
+      )
+      request = canonical_request.merge(
+        "base_runner_image_digest" => base_image_digest,
+        "base_runner_platform_manifest_digest" => base_platform_digest
+      )
+      binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context_path)
+      request["build_command_template"] = binding.build_command_template(
+        platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
+        base_image_digest: request.fetch("base_runner_image_digest")
+      )
+      File.binwrite(request_path, JSON.pretty_generate(request) + "\n")
+      request_sha256 = Digest::SHA256.file(request_path).hexdigest
+      core_bytes = canonical_json(
+        "status" => "GATE_C2_SUCCESSOR_BUILD_AUTHORIZED",
+        "request_id" => request.fetch("request_id"),
+        "build_request_sha256" => request_sha256,
+        "source_commit" => request.fetch("source_commit"),
+        "source_manifest_sha256" => request.fetch("source_manifest_sha256"),
+        "build_context_sha256" => request.fetch("build_context_sha256")
+      )
+      File.binwrite(core_path, core_bytes)
+      package_path = File.join(directory, "decision-package.json")
+      package = JSON.parse(File.binread(DECISION_PACKAGE)).merge(
+        "build_request_sha256" => request_sha256,
+        "proposed_authorization_b_decision_sha256" => Digest::SHA256.hexdigest(core_bytes),
+        "review_wrapper_sha256" => "8" * 64
+      )
+      File.binwrite(package_path, JSON.pretty_generate(package) + "\n")
+      decisions_bytes = canonical_json(decision_record(delegation_sha256, package_path: package_path))
+      File.binwrite(decisions_path, decisions_bytes)
 
       stdout, stderr, status = Open3.capture3(
         CLI, "issue-b", delegation_path, delegation_sha256, revocations_path,
-        DECISION_PACKAGE, Digest::SHA256.file(DECISION_PACKAGE).hexdigest,
+        package_path, Digest::SHA256.file(package_path).hexdigest,
         decisions_path, Digest::SHA256.hexdigest(decisions_bytes),
-        request_path, Digest::SHA256.file(request_path).hexdigest, context_path,
+        request_path, request_sha256, context_path,
         core_path, Digest::SHA256.hexdigest(core_bytes), state_path, output_path,
         "AF-POS-2A-GATE-C2-AUTH-B-1", "2026-12-01T12:05:00+09:00", "2026-12-02T12:05:00+09:00"
       )
@@ -162,9 +189,9 @@ class DelegatedAuthorityTest < Minitest::Test
 
       _duplicate_stdout, duplicate_stderr, duplicate_status = Open3.capture3(
         CLI, "issue-b", delegation_path, delegation_sha256, revocations_path,
-        DECISION_PACKAGE, Digest::SHA256.file(DECISION_PACKAGE).hexdigest,
+        package_path, Digest::SHA256.file(package_path).hexdigest,
         decisions_path, Digest::SHA256.hexdigest(decisions_bytes),
-        request_path, Digest::SHA256.file(request_path).hexdigest, context_path,
+        request_path, request_sha256, context_path,
         core_path, Digest::SHA256.hexdigest(core_bytes), state_path, File.join(directory, "duplicate-b"),
         "AF-POS-2A-GATE-C2-AUTH-B-2", "2026-12-01T12:05:30+09:00", "2026-12-02T12:05:30+09:00"
       )
@@ -173,14 +200,14 @@ class DelegatedAuthorityTest < Minitest::Test
 
       validator = File.join(REPOSITORY_ROOT, "tools/gate_c2/bin/validate-successor-build-decision")
       _legacy_stdout, legacy_stderr, legacy_status = Open3.capture3(
-        validator, request_path, Digest::SHA256.file(request_path).hexdigest, context_path,
+        validator, request_path, request_sha256, context_path,
         core_path, Digest::SHA256.hexdigest(core_bytes)
       )
       refute legacy_status.success?
       assert_includes legacy_stderr, "usage:"
 
       validation_stdout, validation_stderr, validation_status = Open3.capture3(
-        validator, request_path, Digest::SHA256.file(request_path).hexdigest, context_path,
+        validator, request_path, request_sha256, context_path,
         core_path, Digest::SHA256.hexdigest(core_bytes), output_path, state_path,
         "2026-12-01T12:06:00+09:00", "ISSUED"
       )
@@ -253,6 +280,7 @@ class DelegatedAuthorityTest < Minitest::Test
           delegation_path: delegation_path,
           delegation_sha256: delegation_sha256,
           revocations_path: revocations_path,
+          decision_package_path: package_path,
           decisions_path: decisions_path,
           decisions_sha256: Digest::SHA256.hexdigest(decisions_bytes),
           authority_b_path: output_path,
@@ -349,8 +377,52 @@ class DelegatedAuthorityTest < Minitest::Test
     }
   end
 
-  def decision_record(delegation_sha256)
-    package = JSON.parse(File.binread(DECISION_PACKAGE))
+  def create_synthetic_base_layout(root_path)
+    root = Pathname(root_path)
+    blobs = root.join("blobs/sha256")
+    blobs.mkpath
+    config_bytes = JSON.generate("architecture" => "arm64", "os" => "linux")
+    config_sha256 = Digest::SHA256.hexdigest(config_bytes)
+    blobs.join(config_sha256).binwrite(config_bytes)
+    platform_bytes = JSON.generate(
+      "schemaVersion" => 2,
+      "mediaType" => "application/vnd.oci.image.manifest.v1+json",
+      "config" => {
+        "mediaType" => "application/vnd.oci.image.config.v1+json",
+        "digest" => "sha256:#{config_sha256}",
+        "size" => config_bytes.bytesize
+      },
+      "layers" => []
+    )
+    platform_sha256 = Digest::SHA256.hexdigest(platform_bytes)
+    blobs.join(platform_sha256).binwrite(platform_bytes)
+    nested_index_bytes = JSON.generate(
+      "schemaVersion" => 2,
+      "mediaType" => "application/vnd.oci.image.index.v1+json",
+      "manifests" => [{
+        "mediaType" => "application/vnd.oci.image.manifest.v1+json",
+        "digest" => "sha256:#{platform_sha256}",
+        "size" => platform_bytes.bytesize,
+        "platform" => { "architecture" => "arm64", "os" => "linux" }
+      }]
+    )
+    index_sha256 = Digest::SHA256.hexdigest(nested_index_bytes)
+    blobs.join(index_sha256).binwrite(nested_index_bytes)
+    root.join("index.json").binwrite(JSON.generate(
+      "schemaVersion" => 2,
+      "mediaType" => "application/vnd.oci.image.index.v1+json",
+      "manifests" => [{
+        "mediaType" => "application/vnd.oci.image.index.v1+json",
+        "digest" => "sha256:#{index_sha256}",
+        "size" => nested_index_bytes.bytesize
+      }]
+    ))
+    root.join("oci-layout").binwrite(JSON.generate("imageLayoutVersion" => "1.0.0"))
+    ["synthetic-base@sha256:#{index_sha256}", "sha256:#{platform_sha256}"]
+  end
+
+  def decision_record(delegation_sha256, package_path: DECISION_PACKAGE)
+    package = JSON.parse(File.binread(package_path))
     outcomes = %w[
       ACCEPT_WITH_RECORDED_LIMITATION
       ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION
@@ -366,7 +438,7 @@ class DelegatedAuthorityTest < Minitest::Test
       "workstream" => "AFTER_FOUR_POS_2A_B2_TOPOLOGY_C_GATE_C2",
       "delegation_sha256" => delegation_sha256,
       "delegated_principal_id" => "codex",
-      "decision_package_sha256" => Digest::SHA256.file(DECISION_PACKAGE).hexdigest,
+      "decision_package_sha256" => Digest::SHA256.file(package_path).hexdigest,
       "bindings" => {
         "source_commit" => package.fetch("build_source_commit"),
         "source_manifest_sha256" => package.fetch("source_manifest_sha256"),
@@ -383,7 +455,7 @@ class DelegatedAuthorityTest < Minitest::Test
           "delegated_principal_id" => "codex",
           "delegation_sha256" => delegation_sha256,
           "decided_at" => "2026-12-01T12:00:00+09:00",
-          "evidence_sha256" => [Digest::SHA256.file(DECISION_PACKAGE).hexdigest],
+          "evidence_sha256" => [Digest::SHA256.file(package_path).hexdigest],
           "rationale" => "Synthetic public-contract test rationale with exact bounded scope.",
           "alternatives_considered" => ["DECLINE_OR_DEFER"],
           "residual_risks" => ["SYNTHETIC_TEST_ONLY"],
@@ -560,7 +632,8 @@ class DelegatedAuthorityTest < Minitest::Test
   end
 
   def authorization_c_config(
-    delegation_path:, delegation_sha256:, revocations_path:, decisions_path:, decisions_sha256:,
+    delegation_path:, delegation_sha256:, revocations_path:, decision_package_path: DECISION_PACKAGE,
+    decisions_path:, decisions_sha256:,
     authority_b_path:, state_path:, execution_package_path:, candidate_sha256:, manifest_sha256:,
     core_path:, core_sha256:, scan_fixture:, output_path:
   )
@@ -569,8 +642,8 @@ class DelegatedAuthorityTest < Minitest::Test
       "delegation_path" => delegation_path,
       "delegation_sha256" => delegation_sha256,
       "revocations_path" => revocations_path,
-      "decision_package_path" => DECISION_PACKAGE,
-      "decision_package_sha256" => Digest::SHA256.file(DECISION_PACKAGE).hexdigest,
+      "decision_package_path" => decision_package_path,
+      "decision_package_sha256" => Digest::SHA256.file(decision_package_path).hexdigest,
       "decision_record_path" => decisions_path,
       "decision_record_sha256" => decisions_sha256,
       "authorization_b_directory" => authority_b_path,

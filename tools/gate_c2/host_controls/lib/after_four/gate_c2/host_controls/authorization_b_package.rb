@@ -8,7 +8,8 @@ module AfterFour
           schema_version status request_id preparation_baseline source_commit source_manifest_sha256
           build_context_sha256 condition_contract_sha256 command_contract_sha256 v8_candidate_sha256
           package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
-          base_runner_image_digest postgres_image_digest postgres_version platform target_image_tag
+          base_runner_image_digest base_runner_platform_manifest_digest postgres_image_digest postgres_version
+          platform target_image_tag
           evidence_root_token context_materialization_command_template authorization_validation_command_template
           build_command_template required_pre_build_controls required_post_build_controls operation_limit
           required_outputs recorded_exceptions_pending_decision explicitly_not_authorized
@@ -27,6 +28,7 @@ module AfterFour
           "package_b_pre_attestation_ballot_sha256" => "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
           "package_b_post_attestation_ballot_sha256" => "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
           "base_runner_image_digest" => "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+          "base_runner_platform_manifest_digest" => "sha256:9605ee67c719ce9910413d7adeeab9dbabbbb9a2b69caf8c6968d8688a722dcb",
           "postgres_image_digest" => "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
           "postgres_version" => "18.7",
           "platform" => "linux/arm64"
@@ -127,6 +129,8 @@ module AfterFour
           valid &&= request.fetch("build_command_template", nil) == [
             "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
             "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
+            "--build-context",
+            "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
             "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", "<BUILD_CONTEXT>"
           ]
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B"

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # BUILD REQUIRES SEPARATE AUTHORIZATION B. This file does not grant it.
-FROM after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f
+FROM gate-c2-historical-base
 
 USER root
 WORKDIR /opt/after-four
@@ -25,7 +25,7 @@ RUN chmod 0555 /usr/local/bin/after-four-gate-c2-runner \
  && find /usr/local/lib/after_four -type f -exec chmod 0444 {} +
 
 LABEL org.opencontainers.image.title="AFTER FOUR Gate C2 successor runner" \
-      org.opencontainers.image.version="delegated-authority-1" \
+      org.opencontainers.image.version="delegated-authority-2" \
       org.opencontainers.image.revision="PREPARED_NOT_BUILT_NOT_AUTHORIZED" \
       after-four.gate-c2.authority="BUILD_REQUIRES_AUTHORIZATION_B"
 
