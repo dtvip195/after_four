@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Implementation state:** `BOUNDED_FOUNDATION_IMPLEMENTED — AUDIT ACTIVATION DEPENDENCY OPEN`
+**Implementation state:** `EMPLOYEE_CREATE_AUDIT_BOUND — ASSIGNMENT ACTIVATION DEPENDENCY OPEN`
 
 **Evidence date:** 2026-12-01
 
@@ -28,7 +28,7 @@ Workforce remains the sole owner of Employee and Employee Branch Assignment. Ide
 
 ## Dependency and activation boundary
 
-The commands are intentionally not exposed through HTTP or a general composition entry point. Workstream A must wrap the Employee/assignment mutation and its approved Organization Audit Evidence append in one owned PostgreSQL transaction before runtime activation. This prevents a state change from committing without its mandatory security evidence. Merely having an Employee Branch Assignment never grants a POS capability; Identity still requires the code-owned capability, effective Role Assignment, exact resource scope, and, for non-Owner Branch access, an effective User–Employee Link and effective Employee Branch Assignment.
+The commands are intentionally not exposed through HTTP. Workstream A now supplies a composition-only Employee creation entry point that wraps the mutation and its approved Organization Audit Evidence append in one Audit-owned PostgreSQL transaction. Assignment creation, termination, and supersession remain unactivated because they do not yet have approved registrations and transaction-bound producers. Merely having an Employee Branch Assignment never grants a POS capability; Identity still requires the code-owned capability, effective Role Assignment, exact resource scope, and, for non-Owner Branch access, an effective User–Employee Link and effective Employee Branch Assignment.
 
 ## Database impact
 
@@ -41,7 +41,7 @@ Focused Identity/Workforce regression and new authorization/lifecycle tests pass
 ## Limits and unresolved evidence
 
 - No administration route, UI, factor-enrollment ceremony, MFA verifier, invitation flow, or general Role Assignment/User–Employee Link writer is activated.
-- The first runtime mutation remains blocked on Workstream A's transaction-bound producer and approved event catalog.
+- Employee creation has a transaction-bound producer but remains unexposed; assignment mutations remain blocked on their own approved registrations and producers.
 - Numeric MFA assurance lifetime, Production factor technology, recovery custody, live secrets, and operational ownership are not established here.
 - The approval reference is a trusted action correlation bound to the sealed authorization and audit event; it is not a claim of external signature, nonrepudiation, or remote attestation.
 - Employee personal data, employment lifecycle, rehire policy, payroll, retention, legal hold, and export/anonymization require their own business and qualified legal/privacy decisions.

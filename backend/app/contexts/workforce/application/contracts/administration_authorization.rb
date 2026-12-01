@@ -14,7 +14,7 @@ module Workforce
 
         attr_reader :operation, :organization_reference, :approving_actor_reference,
           :session_reference, :owner_approval_reference, :assurance_reference,
-          :authorized_at
+          :role_assignment_reference, :authorized_at
 
         def self.trusted?(value, operation: nil)
           value.instance_of?(self) && value.__send__(:issued_with?, ISSUANCE_MARKER) &&
@@ -40,6 +40,7 @@ module Workforce
           session_reference:,
           owner_approval_reference:,
           assurance_reference:,
+          role_assignment_reference:,
           authorized_at:,
           issuance_marker:
         )
@@ -60,6 +61,9 @@ module Workforce
           unless assurance_reference.is_a?(String) && assurance_reference.match?(UUID_PATTERN)
             raise ArgumentError, "assurance_reference must be a canonical UUID"
           end
+          unless role_assignment_reference.is_a?(String) && role_assignment_reference.match?(UUID_PATTERN)
+            raise ArgumentError, "role_assignment_reference must be a canonical UUID"
+          end
           unless authorized_at.instance_of?(Time) && authorized_at.utc?
             raise ArgumentError, "authorized_at must be a UTC Time"
           end
@@ -70,6 +74,7 @@ module Workforce
           @session_reference = session_reference.dup.freeze
           @owner_approval_reference = owner_approval_reference
           @assurance_reference = assurance_reference.dup.freeze
+          @role_assignment_reference = role_assignment_reference.dup.freeze
           @authorized_at = authorized_at.dup.freeze
           @issuance_marker = issuance_marker
           freeze

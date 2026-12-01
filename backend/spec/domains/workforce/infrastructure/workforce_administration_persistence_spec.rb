@@ -225,6 +225,7 @@ RSpec.describe "Workforce administration persistence" do
       session_reference: SecureRandom.uuid,
       owner_approval_reference: Workforce::Domain::ValueObjects::OwnerApprovalReference.new(SecureRandom.uuid),
       assurance_reference: SecureRandom.uuid,
+      role_assignment_reference: SecureRandom.uuid,
       authorized_at: at
     )
   end

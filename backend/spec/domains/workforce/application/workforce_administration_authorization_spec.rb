@@ -35,6 +35,7 @@ RSpec.describe WorkforceAdministrationAuthorizationAdapter do
     expect(authorization.session_reference).to eq(uuid(2))
     expect(authorization.owner_approval_reference.to_s).to eq(uuid(6))
     expect(authorization.assurance_reference).to eq(uuid(5))
+    expect(authorization.role_assignment_reference).to eq(uuid(4))
   end
 
   it "rejects unsealed, wrong-capability, and unknown-operation inputs" do

@@ -1,10 +1,10 @@
 require "rails_helper"
 
-RSpec.describe "Organization audit evidence empty catalog" do
+RSpec.describe "Organization audit evidence unregistered event" do
   let(:connection) { ActiveRecord::Base.connection }
 
   it "fails closed with AUE01 and writes no event for an unregistered event" do
-    expect(catalog_count).to eq(0)
+    expect(catalog_count).to be >= 1
 
     expect { append_unregistered_event_in_savepoint }
       .to raise_error(ActiveRecord::StatementInvalid) { |error| expect(sqlstate(error)).to eq("AUE01") }

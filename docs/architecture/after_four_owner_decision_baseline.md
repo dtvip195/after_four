@@ -233,6 +233,20 @@ The authorization does not change the historical provenance or business meaning 
 
 **Workforce security implementation decision — delegated 2026-12-01:** Organization-scoped Workforce administration is Owner-only, requires exact Session/action MFA evidence, and does not select or fabricate a Branch to establish authority. The trusted Identity result is translated at composition into a sealed, operation-specific Workforce Application contract. Employee Branch Assignment creation, termination, and supersession retain distinct Owner-approval references; temporary assignments remain bounded to 90 consecutive 24-hour periods; lifecycle transitions are one-way; and supersession is an atomic single-successor generation chain. These records establish work eligibility only and activate no POS capability. State-changing command composition remains fail-closed until the required Organization Audit Evidence producer is transaction-bound. This delegated technical decision resolves the security implementation mechanics left open by `P2B-WF-OD-02`; it does not decide payroll, personal-data, rehire, general employment-lifecycle, or Production operations policy.
 
+**Audit Evidence implementation decision — delegated 2026-12-01:** The first
+approved Organization producer is the composition-only Employee creation operation
+`workforce.employee_administration` / `workforce.employee.created` v1. Its human
+actor, Session, Organization, Owner approval correlation, action-bound MFA assurance,
+and Role Assignment reference come from the sealed Identity and Workforce contracts;
+caller-supplied identifiers cannot create that provenance. Employee persistence and
+Audit append share the Audit-owned outer PostgreSQL transaction. The immutable
+registration is migration/structure managed, exact replay is idempotent, and a
+conflicting replay or append failure fails closed. Separate Organization capabilities
+guard bounded read, deterministic export, and reproducible integrity-manifest
+operations. No Branch is fabricated and no global ordering, cryptographic signature,
+independent custody, retention duration, legal-hold release policy, route activation,
+or Production assurance is implied.
+
 ## 1. Product and launch planning
 
 Planning assumptions guide scenario design and later validation. They are not capacity guarantees, concurrency limits, service objectives, or production topology approvals.

@@ -99,17 +99,22 @@ RSpec.describe "I1 layered dependency boundaries" do
     )
   end
 
-  it "adds no Membership or production Employee write entry point" do
+  it "adds no Membership and limits Employee write wiring to the audited composition" do
     workforce_files = Dir[backend_root.join("app/contexts/workforce/**/*")].select { |path| File.file?(path) }
     migration_files = Dir[backend_root.join("db/migrate/*.rb")]
     composition_files = Dir[backend_root.join("app/composition/**/*.rb")]
+    audited_composition = backend_root.join("app/composition/create_audited_employee.rb").to_s
 
     (workforce_files + migration_files).each do |path|
       expect(File.read(path)).not_to match(/\bMembership\b|create_table\s+:memberships/), path
     end
-    composition_files.each do |path|
+    (composition_files - [ audited_composition ]).each do |path|
       expect(File.read(path)).not_to match(/Workforce::.*(?:EmployeeRepository|EmployeeRecord)/), path
     end
+    source = File.read(audited_composition)
+    expect(source).to include("Platform::AuditEvidence::Infrastructure::OwnedTransaction")
+    expect(source).to include("Workforce::Application::UseCases::CreateEmployee")
+    expect(source).not_to include("EmployeeRecord")
   end
 
   it "detects representative future Workforce persistence bypasses" do

@@ -27,6 +27,7 @@ class WorkforceAdministrationAuthorizationAdapter
         identity_authorization.correlation_reference.to_s
       ),
       assurance_reference: identity_authorization.assurance_reference.to_s,
+      role_assignment_reference: identity_authorization.role_assignment_id,
       authorized_at: identity_authorization.evaluated_at
     )
   rescue KeyError

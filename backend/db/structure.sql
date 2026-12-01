@@ -824,12 +824,15 @@ $$;
 
 CREATE FUNCTION public.prevent_audit_event_mutation() RETURNS trigger
     LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
   RAISE EXCEPTION 'Audit events are append-only: % is forbidden', TG_OP
     USING ERRCODE = '23514';
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC;
 
 
 --
@@ -3174,20 +3177,6 @@ CREATE UNIQUE INDEX uq_categories_id_brand ON public.categories USING btree (id,
 
 
 --
--- Name: uq_employee_branch_assignments_owner_approval; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_employee_branch_assignments_owner_approval ON public.employee_branch_assignments USING btree (owner_approval_reference);
-
-
---
--- Name: uq_employee_branch_assignments_termination_approval; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_employee_branch_assignments_termination_approval ON public.employee_branch_assignments USING btree (termination_approval_reference) WHERE (termination_approval_reference IS NOT NULL);
-
-
---
 -- Name: uq_employee_branch_assignments_id_organization_employee; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3195,10 +3184,24 @@ CREATE UNIQUE INDEX uq_employee_branch_assignments_id_organization_employee ON p
 
 
 --
+-- Name: uq_employee_branch_assignments_owner_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_owner_approval ON public.employee_branch_assignments USING btree (owner_approval_reference);
+
+
+--
 -- Name: uq_employee_branch_assignments_successor_target; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX uq_employee_branch_assignments_successor_target ON public.employee_branch_assignments USING btree (superseded_by_assignment_id) WHERE (superseded_by_assignment_id IS NOT NULL);
+
+
+--
+-- Name: uq_employee_branch_assignments_termination_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_termination_approval ON public.employee_branch_assignments USING btree (termination_approval_reference) WHERE (termination_approval_reference IS NOT NULL);
 
 
 --
@@ -3272,6 +3275,13 @@ CREATE TRIGGER audit_events_append_only BEFORE DELETE OR UPDATE ON public.audit_
 
 
 --
+-- Name: audit_events audit_events_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER audit_events_reject_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.prevent_audit_event_mutation();
+
+
+--
 -- Name: categories catalog_categories_product_final_state; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3328,17 +3338,17 @@ CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.ca
 
 
 --
--- Name: employee_branch_assignments employee_branch_assignments_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER employee_branch_assignments_reject_truncate BEFORE TRUNCATE ON public.employee_branch_assignments FOR EACH STATEMENT EXECUTE FUNCTION public.workforce_reject_history_truncate();
-
-
---
 -- Name: employee_branch_assignments employee_branch_assignments_protect_history; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER employee_branch_assignments_protect_history BEFORE INSERT OR DELETE OR UPDATE ON public.employee_branch_assignments FOR EACH ROW EXECUTE FUNCTION public.workforce_protect_employee_branch_assignment();
+
+
+--
+-- Name: employee_branch_assignments employee_branch_assignments_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER employee_branch_assignments_reject_truncate BEFORE TRUNCATE ON public.employee_branch_assignments FOR EACH STATEMENT EXECUTE FUNCTION public.workforce_reject_history_truncate();
 
 
 --
@@ -3911,12 +3921,49 @@ ALTER TABLE ONLY public.organization_audit_events
 
 
 --
+-- Data for Name: organization_audit_event_catalog; Type: SECURITY CATALOG REGISTRATION; Schema: public; Owner: -
+--
+
+INSERT INTO public.organization_audit_event_catalog (
+    registration_id, producer_key, event_type, event_version, actor_type,
+    system_producer_key, system_producer_version, session_reference_mode,
+    target_reference_mode, target_type, correlation_mode, causation_mode,
+    idempotency_mode, system_invocation_mode, allowed_outcomes,
+    allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+    failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+    'a4000000-0000-4000-8000-000000000001'::uuid,
+    'workforce.employee_administration',
+    'workforce.employee.created',
+    1,
+    'human',
+    NULL,
+    NULL,
+    'required',
+    'required',
+    'workforce.employee',
+    'required',
+    'forbidden',
+    'required',
+    'forbidden',
+    ARRAY['succeeded']::varchar[],
+    ARRAY['assurance_reference', 'role_assignment_reference']::varchar[],
+    ARRAY['assurance_reference', 'role_assignment_reference']::varchar[],
+    1024,
+    'security_critical',
+    'SECURITY_PROGRAM_2026-12-01_WORKSTREAM_A_EMPLOYEE_CREATED',
+    DATE '2026-12-01'
+);
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201110000'),
 ('20261201100000'),
 ('20261201090000'),
 ('20261128121000'),
