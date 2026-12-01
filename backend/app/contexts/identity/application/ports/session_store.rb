@@ -17,6 +17,10 @@ module Identity
         def revoke(cookie_value:, now:, reason:)
           raise NotImplementedError
         end
+
+        def revoke_all(user_id:, organization_id:, now:, reason:)
+          raise NotImplementedError
+        end
       end
     end
   end

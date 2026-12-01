@@ -659,6 +659,166 @@ $$;
 
 
 --
+-- Name: identity_protect_role_assignment(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_protect_role_assignment() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'IAR01', MESSAGE = 'role assignment history cannot be deleted';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF ROW(NEW.id, NEW.user_id, NEW.organization_id, NEW.brand_id, NEW.branch_id,
+           NEW.role_code, NEW.effective_from, NEW.effective_until,
+           NEW.owner_approval_reference, NEW.approved_by_user_id, NEW.created_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.user_id, OLD.organization_id, OLD.brand_id, OLD.branch_id,
+           OLD.role_code, OLD.effective_from, OLD.effective_until,
+           OLD.owner_approval_reference, OLD.approved_by_user_id, OLD.created_at)
+       OR OLD.terminated_at IS NOT NULL
+       OR NEW.terminated_at IS NULL
+       OR NEW.termination_approval_reference IS NULL
+       OR NEW.terminated_by_user_id IS NULL
+       OR NEW.lock_version <> OLD.lock_version + 1
+       OR NEW.updated_at <= OLD.updated_at THEN
+      RAISE EXCEPTION USING ERRCODE = 'IAR02', MESSAGE = 'invalid role assignment lifecycle transition';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: identity_protect_session_mfa_assurance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_protect_session_mfa_assurance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'INSERT' AND NEW.branch_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+      FROM public.branches
+      JOIN public.brands ON brands.id = branches.brand_id
+     WHERE branches.id = NEW.branch_id
+       AND brands.organization_id = NEW.organization_id
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = 'IMA03', MESSAGE = 'MFA assurance Branch scope mismatch';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'IMA01', MESSAGE = 'MFA assurance history cannot be deleted';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF ROW(NEW.id, NEW.session_id, NEW.user_id, NEW.organization_id, NEW.branch_id,
+           NEW.action_code, NEW.factor_class, NEW.verified_at, NEW.expires_at, NEW.created_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.session_id, OLD.user_id, OLD.organization_id, OLD.branch_id,
+           OLD.action_code, OLD.factor_class, OLD.verified_at, OLD.expires_at, OLD.created_at)
+       OR OLD.invalidated_at IS NOT NULL
+       OR NEW.invalidated_at IS NULL
+       OR NEW.invalidation_reference IS NULL
+       OR NEW.updated_at <= OLD.updated_at THEN
+      RAISE EXCEPTION USING ERRCODE = 'IMA02', MESSAGE = 'invalid MFA assurance lifecycle transition';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: identity_protect_user_employee_link(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_protect_user_employee_link() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'IUL01', MESSAGE = 'user employee link history cannot be deleted';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF ROW(NEW.id, NEW.user_id, NEW.employee_id, NEW.organization_id,
+           NEW.effective_from, NEW.effective_until,
+           NEW.owner_approval_reference, NEW.approved_by_user_id, NEW.created_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.user_id, OLD.employee_id, OLD.organization_id,
+           OLD.effective_from, OLD.effective_until,
+           OLD.owner_approval_reference, OLD.approved_by_user_id, OLD.created_at)
+       OR OLD.terminated_at IS NOT NULL
+       OR NEW.terminated_at IS NULL
+       OR NEW.termination_approval_reference IS NULL
+       OR NEW.terminated_by_user_id IS NULL
+       OR NEW.lock_version <> OLD.lock_version + 1
+       OR NEW.updated_at <= OLD.updated_at THEN
+      RAISE EXCEPTION USING ERRCODE = 'IUL02', MESSAGE = 'invalid user employee link lifecycle transition';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: identity_reject_history_truncate(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_reject_history_truncate() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION USING ERRCODE = 'IHT01', MESSAGE = 'Identity authorization history cannot be truncated';
+END
+$$;
+
+
+--
+-- Name: identity_revoke_sessions_after_user_security_change(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_revoke_sessions_after_user_security_change() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  reason text;
+  revoked_time timestamptz;
+BEGIN
+  IF NEW.encrypted_password IS DISTINCT FROM OLD.encrypted_password THEN
+    reason := 'credential_changed';
+  ELSIF NEW.status IS DISTINCT FROM OLD.status AND NEW.status <> 'active' THEN
+    reason := 'account_' || NEW.status;
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  revoked_time := statement_timestamp();
+  UPDATE public.authentication_sessions
+     SET revoked_at = COALESCE(revoked_at, revoked_time),
+         revocation_reason = COALESCE(revocation_reason, reason),
+         updated_at = CASE WHEN revoked_at IS NULL THEN revoked_time ELSE updated_at END
+   WHERE user_id = NEW.id
+     AND revoked_at IS NULL;
+
+  UPDATE public.session_mfa_assurances
+     SET invalidated_at = COALESCE(invalidated_at, revoked_time),
+         invalidation_reference = COALESCE(invalidation_reference, gen_random_uuid()),
+         updated_at = CASE WHEN invalidated_at IS NULL THEN revoked_time ELSE updated_at END
+   WHERE user_id = NEW.id
+     AND invalidated_at IS NULL;
+  RETURN NEW;
+END
+$$;
+
+
+--
 -- Name: prevent_audit_event_mutation(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1128,12 +1288,12 @@ CREATE TABLE public.organization_audit_event_catalog (
     CONSTRAINT organization_audit_event_catalog_allowed_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((allowed_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((failure_class)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
     CONSTRAINT organization_audit_event_catalog_metadata_limit_positive CHECK ((metadata_max_bytes > 0)),
-    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((target_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((correlation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((causation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = 'forbidden'::text))),
+    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((target_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((correlation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((causation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = 'forbidden'::text))),
     CONSTRAINT organization_audit_event_catalog_outcomes_nonempty CHECK (public.audit_evidence_outcomes_well_formed((allowed_outcomes)::text[])),
     CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
     CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_system_shape CHECK ((((actor_type)::text = 'human'::text) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND ((system_invocation_mode)::text = 'forbidden'::text))),
-    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY ((ARRAY['optional'::character varying, 'required'::character varying])::text[])) AND (target_type IS NOT NULL)))),
+    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY (ARRAY[('optional'::character varying)::text, ('required'::character varying)::text])) AND (target_type IS NOT NULL)))),
     CONSTRAINT organization_audit_event_catalog_version_positive CHECK ((event_version > 0))
 );
 
@@ -1370,11 +1530,72 @@ CREATE TABLE public.products (
 
 
 --
+-- Name: role_assignments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.role_assignments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid,
+    branch_id uuid,
+    role_code character varying(32) NOT NULL,
+    effective_from timestamp(6) with time zone NOT NULL,
+    effective_until timestamp(6) with time zone,
+    owner_approval_reference uuid NOT NULL,
+    approved_by_user_id uuid NOT NULL,
+    terminated_at timestamp(6) with time zone,
+    termination_approval_reference uuid,
+    terminated_by_user_id uuid,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT role_assignments_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
+    CONSTRAINT role_assignments_effective_interval CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT role_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT role_assignments_no_self_approval CHECK ((approved_by_user_id <> user_id)),
+    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
+    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
+    CONSTRAINT role_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
+    CONSTRAINT role_assignments_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
+    CONSTRAINT role_assignments_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
+    CONSTRAINT role_assignments_termination_triplet CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND ((terminated_at IS NULL) = (terminated_by_user_id IS NULL))))
+);
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.schema_migrations (
     version character varying NOT NULL
+);
+
+
+--
+-- Name: session_mfa_assurances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.session_mfa_assurances (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    session_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid,
+    action_code character varying(120) NOT NULL,
+    factor_class character varying(32) NOT NULL,
+    verified_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    invalidated_at timestamp(6) with time zone,
+    invalidation_reference uuid,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT session_mfa_assurances_action_code_format CHECK (((action_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
+    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY (ARRAY[('totp'::character varying)::text, ('webauthn'::character varying)::text, ('hardware_key'::character varying)::text, ('recovery_dual_control'::character varying)::text, ('test'::character varying)::text]))),
+    CONSTRAINT session_mfa_assurances_invalidation_after_verification CHECK (((invalidated_at IS NULL) OR (invalidated_at >= verified_at))),
+    CONSTRAINT session_mfa_assurances_invalidation_pair CHECK (((invalidated_at IS NULL) = (invalidation_reference IS NULL))),
+    CONSTRAINT session_mfa_assurances_positive_window CHECK ((expires_at > verified_at)),
+    CONSTRAINT session_mfa_assurances_recorded_after_verification CHECK ((created_at >= verified_at))
 );
 
 
@@ -1822,6 +2043,36 @@ ALTER SEQUENCE public.solid_queue_semaphores_id_seq OWNED BY public.solid_queue_
 
 
 --
+-- Name: user_employee_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_employee_links (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    employee_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    effective_from timestamp(6) with time zone NOT NULL,
+    effective_until timestamp(6) with time zone,
+    owner_approval_reference uuid NOT NULL,
+    approved_by_user_id uuid NOT NULL,
+    terminated_at timestamp(6) with time zone,
+    termination_approval_reference uuid,
+    terminated_by_user_id uuid,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT user_employee_links_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
+    CONSTRAINT user_employee_links_effective_interval CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT user_employee_links_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT user_employee_links_no_self_approval CHECK ((approved_by_user_id <> user_id)),
+    CONSTRAINT user_employee_links_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
+    CONSTRAINT user_employee_links_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
+    CONSTRAINT user_employee_links_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
+    CONSTRAINT user_employee_links_termination_triplet CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND ((terminated_at IS NULL) = (terminated_by_user_id IS NULL))))
+);
+
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2138,11 +2389,35 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: role_assignments role_assignments_no_overlapping_authority; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT role_assignments_no_overlapping_authority EXCLUDE USING gist (organization_id WITH =, user_id WITH =, COALESCE(branch_id, '00000000-0000-0000-0000-000000000000'::uuid) WITH =, tstzrange(effective_from, COALESCE(terminated_at, effective_until), '[)'::text) WITH &&) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: role_assignments role_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT role_assignments_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.schema_migrations
     ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
+
+
+--
+-- Name: session_mfa_assurances session_mfa_assurances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_mfa_assurances
+    ADD CONSTRAINT session_mfa_assurances_pkey PRIMARY KEY (id);
 
 
 --
@@ -2247,6 +2522,30 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 
 ALTER TABLE ONLY public.solid_queue_semaphores
     ADD CONSTRAINT solid_queue_semaphores_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: user_employee_links user_employee_links_no_overlapping_employee; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT user_employee_links_no_overlapping_employee EXCLUDE USING gist (organization_id WITH =, employee_id WITH =, tstzrange(effective_from, COALESCE(terminated_at, effective_until), '[)'::text) WITH &&) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: user_employee_links user_employee_links_no_overlapping_user; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT user_employee_links_no_overlapping_user EXCLUDE USING gist (organization_id WITH =, user_id WITH =, tstzrange(effective_from, COALESCE(terminated_at, effective_until), '[)'::text) WITH &&) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: user_employee_links user_employee_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT user_employee_links_pkey PRIMARY KEY (id);
 
 
 --
@@ -2510,6 +2809,13 @@ CREATE INDEX index_products_on_category_status ON public.products USING btree (c
 
 
 --
+-- Name: index_session_mfa_assurances_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_session_mfa_assurances_on_expires_at ON public.session_mfa_assurances USING btree (expires_at);
+
+
+--
 -- Name: index_solid_queue_batch_executions_on_batch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2769,6 +3075,48 @@ CREATE INDEX ix_employee_branch_assignments_scope_time ON public.employee_branch
 
 
 --
+-- Name: ix_role_assignments_branch_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_role_assignments_branch_effective ON public.role_assignments USING btree (organization_id, branch_id, effective_from);
+
+
+--
+-- Name: ix_role_assignments_user_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_role_assignments_user_effective ON public.role_assignments USING btree (organization_id, user_id, effective_from);
+
+
+--
+-- Name: ix_session_mfa_assurances_lookup; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_session_mfa_assurances_lookup ON public.session_mfa_assurances USING btree (session_id, action_code, branch_id, verified_at);
+
+
+--
+-- Name: ix_user_employee_links_employee_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_user_employee_links_employee_effective ON public.user_employee_links USING btree (organization_id, employee_id, effective_from);
+
+
+--
+-- Name: ix_user_employee_links_user_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_user_employee_links_user_effective ON public.user_employee_links USING btree (organization_id, user_id, effective_from);
+
+
+--
+-- Name: uq_authentication_sessions_id_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_authentication_sessions_id_user ON public.authentication_sessions USING btree (id, user_id);
+
+
+--
 -- Name: uq_branches_id_brand; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2864,6 +3212,27 @@ CREATE UNIQUE INDEX uq_products_brand_code ON public.products USING btree (brand
 --
 
 CREATE UNIQUE INDEX uq_products_id_brand ON public.products USING btree (id, brand_id);
+
+
+--
+-- Name: uq_role_assignments_owner_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_role_assignments_owner_approval ON public.role_assignments USING btree (owner_approval_reference);
+
+
+--
+-- Name: uq_user_employee_links_owner_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_user_employee_links_owner_approval ON public.user_employee_links USING btree (owner_approval_reference);
+
+
+--
+-- Name: uq_users_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_users_id_organization ON public.users USING btree (id, organization_id);
 
 
 --
@@ -3035,6 +3404,62 @@ CREATE TRIGGER products_scope_immutable BEFORE UPDATE OF brand_id, category_id O
 
 
 --
+-- Name: role_assignments role_assignments_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER role_assignments_protect_history BEFORE DELETE OR UPDATE ON public.role_assignments FOR EACH ROW EXECUTE FUNCTION public.identity_protect_role_assignment();
+
+
+--
+-- Name: role_assignments role_assignments_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER role_assignments_reject_truncate BEFORE TRUNCATE ON public.role_assignments FOR EACH STATEMENT EXECUTE FUNCTION public.identity_reject_history_truncate();
+
+
+--
+-- Name: session_mfa_assurances session_mfa_assurances_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER session_mfa_assurances_protect_history BEFORE DELETE OR UPDATE ON public.session_mfa_assurances FOR EACH ROW EXECUTE FUNCTION public.identity_protect_session_mfa_assurance();
+
+
+--
+-- Name: session_mfa_assurances session_mfa_assurances_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER session_mfa_assurances_reject_truncate BEFORE TRUNCATE ON public.session_mfa_assurances FOR EACH STATEMENT EXECUTE FUNCTION public.identity_reject_history_truncate();
+
+
+--
+-- Name: session_mfa_assurances session_mfa_assurances_validate_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER session_mfa_assurances_validate_insert BEFORE INSERT ON public.session_mfa_assurances FOR EACH ROW EXECUTE FUNCTION public.identity_protect_session_mfa_assurance();
+
+
+--
+-- Name: user_employee_links user_employee_links_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER user_employee_links_protect_history BEFORE DELETE OR UPDATE ON public.user_employee_links FOR EACH ROW EXECUTE FUNCTION public.identity_protect_user_employee_link();
+
+
+--
+-- Name: user_employee_links user_employee_links_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER user_employee_links_reject_truncate BEFORE TRUNCATE ON public.user_employee_links FOR EACH STATEMENT EXECUTE FUNCTION public.identity_reject_history_truncate();
+
+
+--
+-- Name: users users_revoke_sessions_after_security_change; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER users_revoke_sessions_after_security_change AFTER UPDATE OF encrypted_password, status ON public.users FOR EACH ROW EXECUTE FUNCTION public.identity_revoke_sessions_after_user_security_change();
+
+
+--
 -- Name: branches fk_branches_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3155,6 +3580,14 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: session_mfa_assurances fk_rails_17b6a76973; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_mfa_assurances
+    ADD CONSTRAINT fk_rails_17b6a76973 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_attempts fk_rails_27bdb573b1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3184,6 +3617,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 ALTER TABLE ONLY public.solid_queue_failed_executions
     ADD CONSTRAINT fk_rails_39bbc7a631 FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: user_employee_links fk_rails_3fbc788a78; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_rails_3fbc788a78 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -3283,6 +3724,14 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 
 
 --
+-- Name: role_assignments fk_rails_d5d049f535; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_rails_d5d049f535 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: users fk_rails_d7b9ff90af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3315,6 +3764,94 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: role_assignments fk_role_assignments_approver_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_approver_organization FOREIGN KEY (approved_by_user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_branch_brand FOREIGN KEY (branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_terminator_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_terminator_organization FOREIGN KEY (terminated_by_user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_user_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_user_organization FOREIGN KEY (user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: session_mfa_assurances fk_session_mfa_assurances_session_user; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_mfa_assurances
+    ADD CONSTRAINT fk_session_mfa_assurances_session_user FOREIGN KEY (session_id, user_id) REFERENCES public.authentication_sessions(id, user_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: session_mfa_assurances fk_session_mfa_assurances_user_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_mfa_assurances
+    ADD CONSTRAINT fk_session_mfa_assurances_user_organization FOREIGN KEY (user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: user_employee_links fk_user_employee_links_approver_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_approver_organization FOREIGN KEY (approved_by_user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: user_employee_links fk_user_employee_links_employee_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_employee_organization FOREIGN KEY (employee_id, organization_id) REFERENCES public.employees(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: user_employee_links fk_user_employee_links_terminator_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_terminator_organization FOREIGN KEY (terminated_by_user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: user_employee_links fk_user_employee_links_user_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_user_organization FOREIGN KEY (user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: organization_audit_events organization_audit_events_organization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3337,6 +3874,7 @@ ALTER TABLE ONLY public.organization_audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201090000'),
 ('20261128121000'),
 ('20261128120000'),
 ('20261127100000'),

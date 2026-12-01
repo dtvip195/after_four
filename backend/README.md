@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-API-only Rails modular-monolith backend for AFTER FOUR. It includes the internal Ordering/Payment/Preparation DDD foundations, the Organization reference foundation, Catalog integrity foundations, and a bounded Devise-backed Identity authentication foundation. Public business mutation endpoints and frontend integration remain deferred.
+API-only Rails modular-monolith backend for AFTER FOUR. It includes the internal Ordering/Payment/Preparation DDD foundations, the Organization reference foundation, Catalog integrity foundations, and bounded Identity authentication and trusted-authorization foundations. Public business mutation endpoints and frontend integration remain deferred.
 
 ## Runtime baseline
 
@@ -83,7 +83,7 @@ docker compose run --rm backend bin/rails db:schema:dump
 docker compose run --rm backend bin/rails db:schema:load
 ```
 
-`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, Organization references, Catalog integrity schema, and the bounded Identity `users` and opaque `authentication_sessions` records. Identity assignment/MFA/invitation records, refund, inventory, pricing, availability, menu data, and KDS tables remain excluded.
+`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, Organization references, Catalog integrity schema, Identity `users` and opaque `authentication_sessions`, effective Role Assignment and User–Employee Link history, and action-bound Session MFA assurance evidence. MFA factor enrollment/verification, invitations, recovery, refund, inventory, pricing, availability, menu data, and KDS tables remain excluded.
 
 To reset only the development database, stop the backend and workers, verify `RAILS_ENV` is not `production`, then run:
 

@@ -41,18 +41,21 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     expect(references.keys.sort).to eq([ expected_composition, expected_definition ].sort)
   end
 
-  it "keeps the remaining deferred evidence Interfaces test-only" do
-    deferred_ports = %w[
-      RoleAssignmentReader
-      UserEmployeeLinkReader
-      SessionMfaAssurance
-    ]
+  it "limits implemented evidence Interfaces to their exact Identity Infrastructure adapters" do
+    implemented_ports = {
+      "RoleAssignmentReader" => "active_record_role_assignment_reader.rb",
+      "UserEmployeeLinkReader" => "active_record_user_employee_link_reader.rb",
+      "SessionMfaAssurance" => "active_record_session_mfa_assurance.rb"
+    }
 
-    deferred_ports.each do |constant_name|
+    implemented_ports.each do |constant_name, adapter_name|
       adapter_references = references_to(constant_name).select do |path, _lines|
         path.include?("/infrastructure/")
       end
-      expect(adapter_references).to be_empty, "#{constant_name}: #{adapter_references.keys.join(', ')}"
+      expect(adapter_references.keys).to include(
+        backend_root.join("app/contexts/identity/infrastructure/adapters/#{adapter_name}").to_s
+      )
+      expect(adapter_references.keys).to all(include("/app/contexts/identity/infrastructure/"))
     end
   end
 

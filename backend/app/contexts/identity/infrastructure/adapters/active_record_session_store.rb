@@ -89,6 +89,28 @@ module Identity
           true
         end
 
+        def revoke_all(user_id:, organization_id:, now:, reason:)
+          user = Persistence::UserRecord.find_by(id: user_id, organization_id: organization_id)
+          return 0 unless user
+
+          Persistence::AuthenticationSessionRecord.transaction do
+            session_ids = user.authentication_sessions.where(revoked_at: nil).lock.pluck(:id)
+            Persistence::AuthenticationSessionRecord.where(id: session_ids).update_all(
+              revoked_at: now,
+              revocation_reason: reason,
+              updated_at: now
+            )
+            Persistence::SessionMfaAssuranceRecord
+              .where(user_id: user_id, organization_id: organization_id, invalidated_at: nil)
+              .update_all(
+                invalidated_at: now,
+                invalidation_reference: SecureRandom.uuid,
+                updated_at: now
+              )
+            session_ids.length
+          end
+        end
+
         private
 
         def split_cookie(value)

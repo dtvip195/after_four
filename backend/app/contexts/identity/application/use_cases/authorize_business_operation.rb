@@ -115,6 +115,15 @@ module Identity
 
         def authorize_role(role_evidence:, branch_evidence:, context:, request:, evaluated_at:)
           if Roles::OWNER.equal?(role_evidence.role_code)
+            assurance_reference = resolve_mfa_assurance(
+              role_evidence,
+              context,
+              request,
+              evaluated_at,
+              organization_scoped: true
+            )
+            return assurance_reference if assurance_reference.is_a?(Result)
+
             return policy_result(
               role_evidence: role_evidence,
               branch_evidence: branch_evidence,
@@ -123,12 +132,18 @@ module Identity
               evaluated_at: evaluated_at,
               scope: Policy::ORGANIZATION_SCOPE,
               employee_id: nil,
-              assurance_reference: nil,
-              session_mfa_satisfied: false
+              assurance_reference: assurance_reference,
+              session_mfa_satisfied: true
             )
           end
 
-          assurance_reference = resolve_manager_assurance(role_evidence, context, request, evaluated_at)
+          assurance_reference = resolve_mfa_assurance(
+            role_evidence,
+            context,
+            request,
+            evaluated_at,
+            organization_scoped: false
+          )
           return assurance_reference if assurance_reference.is_a?(Result)
 
           employee_id = resolve_employee(context, request, evaluated_at)
@@ -147,14 +162,24 @@ module Identity
           )
         end
 
-        def resolve_manager_assurance(role_evidence, context, request, evaluated_at)
-          return nil unless Roles::BRANCH_MANAGER.equal?(role_evidence.role_code)
+        def resolve_mfa_assurance(
+          role_evidence,
+          context,
+          request,
+          evaluated_at,
+          organization_scoped:
+        )
+          requires_mfa = Roles::OWNER.equal?(role_evidence.role_code) ||
+            Roles::BRANCH_MANAGER.equal?(role_evidence.role_code)
+          return nil unless requires_mfa
 
           result = session_mfa_assurance.call(
             user_id: context.user_id,
             session_id: context.session_id,
             organization_id: context.organization_id,
             branch_id: request.branch_id.value,
+            action_code: request.capability.value,
+            organization_scoped: organization_scoped,
             evaluated_at: evaluated_at
           )
           return Result.dependency_unavailable if mfa_result?(result) && result.unavailable?

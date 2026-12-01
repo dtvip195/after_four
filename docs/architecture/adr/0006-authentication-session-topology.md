@@ -76,7 +76,7 @@ The Owner must execute and record the [Owner-Led Review Protocol](../after_four_
 
 A separately recorded ADR Design Baseline Approval may support consideration of a bounded implementation while this ADR remains **Proposed**. A separate Bounded Implementation Authorization is still required before implementation begins. Neither approval changes checklist status, proves a control, accepts residual risk, authorizes production, or changes this ADR's status. Only executed Control Acceptance evidence satisfying the checklist and the conditions above can support a later ADR status review. Final Operational Acceptance remains separate.
 
-Milestone 2B is not authorized by this ADR. The proposed model and sequencing are detailed in [Identity & Branch Authorization](../after_four_identity_authorization.md) and the [Security Threat Model](../after_four_security_threat_model.md).
+This ADR does not itself authorize Milestone 2B. The later Owner-delegated Security Program authorization recorded in [ADR-0013](0013-integrated-security-program-architecture.md) authorizes bounded Identity and trusted-authorization implementation while this ADR remains Proposed. That implementation authority does not accept this ADR, resolve external legal/privacy or Production-control gates, or grant Final Operational Acceptance or Production Authorization. The model and sequencing are detailed in [Identity & Branch Authorization](../after_four_identity_authorization.md) and the [Security Threat Model](../after_four_security_threat_model.md).
 
 ## References
 

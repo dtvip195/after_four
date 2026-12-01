@@ -26,14 +26,18 @@ module IdentityComposition
     Identity::Application::UseCases::SignOut.new(session_store: dependencies.session_store)
   end
 
+  def revoke_own_sessions_use_case
+    Identity::Application::UseCases::RevokeOwnSessions.new(session_store: dependencies.session_store)
+  end
+
   def authorization_use_case
     Identity::Application::UseCases::Authorize.new
   end
 
   def business_authorization_use_case(
-    role_assignment_reader:,
-    user_employee_link_reader:,
-    session_mfa_assurance:,
+    role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
+    user_employee_link_reader: Identity::Infrastructure::Adapters::ActiveRecordUserEmployeeLinkReader.new,
+    session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
     clock: -> { Time.current }
   )
     organization_query = Organization::Application::Queries::ResolveBranchAncestry.new(

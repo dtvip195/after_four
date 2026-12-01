@@ -99,7 +99,7 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.preparation.dispatch.retry" => described_class::DENY
     }
     scenarios = [
-      [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :all ],
+      [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :none ],
       [ "owner organization with MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, true, :all ],
       [ "owner exact Branch without MFA", role_class::OWNER, described_class::EXACT_BRANCH_SCOPE, false, :none ],
       [ "owner exact Branch with MFA", role_class::OWNER, described_class::EXACT_BRANCH_SCOPE, true, :none ],

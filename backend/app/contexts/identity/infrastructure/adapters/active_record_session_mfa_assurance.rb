@@ -1,0 +1,64 @@
+module Identity
+  module Infrastructure
+    module Adapters
+      class ActiveRecordSessionMfaAssurance
+        include Application::Ports::SessionMfaAssurance
+
+        Result = Application::Ports::SessionMfaAssurance::Result
+
+        def call(
+          user_id:,
+          session_id:,
+          organization_id:,
+          branch_id:,
+          action_code:,
+          organization_scoped:,
+          evaluated_at:
+        )
+          return Result.insufficient unless valid_inputs?(
+            user_id, session_id, organization_id, branch_id, action_code, organization_scoped, evaluated_at
+          )
+
+          scope = organization_scoped ? { branch_id: nil } : { branch_id: branch_id }
+          records = Persistence::SessionMfaAssuranceRecord
+            .where(
+              user_id: user_id,
+              session_id: session_id,
+              organization_id: organization_id,
+              action_code: action_code,
+              invalidated_at: nil,
+              **scope
+            )
+            .where("verified_at <= ? AND expires_at > ?", evaluated_at, evaluated_at)
+            .order(verified_at: :desc, id: :desc)
+            .limit(2)
+            .to_a
+          return Result.insufficient if records.empty?
+
+          evidence = Application::Contracts::SessionMfaAssuranceEvidence.new(
+            session_id: session_id,
+            assurance_reference: Application::Contracts::SafeFailureReference.new(records.first.id)
+          )
+          Result.satisfied(evidence)
+        rescue ActiveRecord::ActiveRecordError, ArgumentError
+          raise Application::Errors::UnexpectedFailure,
+            Application::Errors::UnexpectedFailure::MESSAGE,
+            [],
+            cause: nil
+        end
+
+        private
+
+        def valid_inputs?(user_id, session_id, organization_id, branch_id, action_code, organization_scoped, evaluated_at)
+          pattern = Application::Contracts::IdentityOrganizationReference::UUID_PATTERN
+          [ user_id, session_id, organization_id, branch_id ].all? do |value|
+            value.is_a?(String) && pattern.match?(value)
+          end &&
+            action_code.is_a?(String) && action_code.match?(/\A[a-z][a-z0-9_.:-]{2,119}\z/) &&
+            [ true, false ].include?(organization_scoped) &&
+            evaluated_at.instance_of?(Time)
+        end
+      end
+    end
+  end
+end

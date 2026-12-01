@@ -12,12 +12,24 @@ module Identity
           inverse_of: :user,
           dependent: :restrict_with_exception
 
+        has_many :role_assignments,
+          class_name: "Identity::Infrastructure::Persistence::RoleAssignmentRecord",
+          foreign_key: :user_id,
+          inverse_of: :user,
+          dependent: :restrict_with_exception
+
+        has_many :user_employee_links,
+          class_name: "Identity::Infrastructure::Persistence::UserEmployeeLinkRecord",
+          foreign_key: :user_id,
+          inverse_of: :user,
+          dependent: :restrict_with_exception
+
         validates :organization_id, :username, :status, presence: true
         validates :username, length: { maximum: 100 }
         validates :email, length: { maximum: 254 }, allow_nil: true
         validates :status, inclusion: { in: %w[invited active suspended deactivated] }
 
-        after_update :revoke_sessions_after_password_change, if: :saved_change_to_encrypted_password?
+        after_update :revoke_sessions_after_security_change, if: :security_state_changed?
 
         def password=(new_password)
           super(normalize_password(new_password))
@@ -41,10 +53,16 @@ module Identity
           value.is_a?(String) ? value.unicode_normalize(:nfc) : value
         end
 
-        def revoke_sessions_after_password_change
+        def security_state_changed?
+          saved_change_to_encrypted_password? ||
+            (saved_change_to_status? && status != "active")
+        end
+
+        def revoke_sessions_after_security_change
+          reason = saved_change_to_encrypted_password? ? "credential_changed" : "account_#{status}"
           authentication_sessions.where(revoked_at: nil).update_all(
             revoked_at: Time.current,
-            revocation_reason: "credential_changed",
+            revocation_reason: reason,
             updated_at: Time.current
           )
         end

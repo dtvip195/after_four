@@ -252,7 +252,7 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Invariants:** ID-01 through ID-34; client role/Branch/device values are not authority; non-Owner Branch authorization requires the applicable capability plus effective Role Assignment and effective Employee Branch Assignment; missing, stale, unavailable, invalid, or mismatched Workforce evidence fails closed; business contexts decide business approval rules within authorized capabilities.
 - **Allowed dependencies:** Organization Application contracts, future narrow Workforce Application read contracts, and the approved business capability catalog.
 - **Forbidden dependencies:** owning or mutating Employee Branch Assignment; accessing Workforce Infrastructure or Active Record records; falling back to Role Assignment alone; inventing refund, cash, Expense, or cancellation authority from a role title; treating actor UUID validation as authentication.
-- **Current state:** the bounded authentication, Session, trusted-context, and self-session authorization slice is implemented. Role Assignment and Workforce integration are absent; ADR-0006 remains Proposed and broader Milestone 2B remains unauthorized.
+- **Current state:** the bounded authentication, Session, trusted-context, self-session authorization, Role Assignment/User–Employee Link persistence/read interfaces, action-bound MFA-assurance evidence, and real Workforce read integration are implemented. Owner and Branch Manager POS authorization now requires exact Session/action MFA evidence. No factor enrollment/verification ceremony, authorization-administration writer, audit-backed activation, or business-route consumer exists. ADR-0006 remains Proposed; ADR-0013 supplies bounded implementation authority without granting Production Authorization.
 
 ## 4. Critical coordination boundaries
 
@@ -332,5 +332,5 @@ This foundation recommends later incremental slices, but authorizes none:
 3. Cash Management and atomic cash-settlement ledger after Operating Day and remaining cash details;
 4. stage-aware cancellation/Refund orchestration after remaining compensation decisions;
 5. Reporting projections and Telegram delivery after schedule/recipient/formula/privacy decisions;
-6. Identity only under a separately authorized Milestone 2B.
+6. Identity and trusted authorization under the bounded Security Program authority in ADR-0013; business capabilities remain inactive until their owning Application use cases enforce resource scope and their audit/assurance dependencies are satisfied.
 

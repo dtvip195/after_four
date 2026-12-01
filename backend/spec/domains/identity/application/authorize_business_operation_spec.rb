@@ -85,7 +85,7 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
     )
   end
 
-  it "allows effective Organization Owner authority without Employee or MFA evidence" do
+  it "allows effective Organization Owner authority only with action-bound MFA evidence" do
     result = use_case.call(context: context, request: request)
 
     expect(result).to be_allowed
@@ -95,11 +95,21 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
     expect(result.authorization.branch_id).to eq(branch_id)
     expect(result.authorization.capability).to equal(capability)
     expect(result.authorization.authority_kind).to eq(:owner)
+    expect(result.authorization.assurance_reference).to eq(safe_reference(13))
     expect(result.authorization.evaluated_at).to eq(evaluation_time)
     expect(result.authorization).to be_frozen
     expect(link_reader.calls).to be_empty
     expect(workforce_reader.calls).to be_empty
-    expect(mfa_reader.calls).to be_empty
+    expect(mfa_reader.calls.length).to eq(1)
+    expect(mfa_reader.calls.first.fetch(:keywords)).to include(
+      action_code: capability.value,
+      organization_scoped: true
+    )
+
+    mfa_reader.result = Identity::Application::Ports::SessionMfaAssurance::Result.insufficient
+    denied = use_case.call(context: context, request: request)
+    expect(denied).to be_denied
+    expect(denied.reason).to eq(:assurance_insufficient)
   end
 
   it "allows Staff only with effective link and exact-Branch Workforce evidence" do
