@@ -19,4 +19,9 @@ test:
 
 production:
   <<: *default
-  url: <%= ENV["DATABASE_URL"] %>
+  url: <%= ENV[ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime") == "migration" ? "MIGRATION_DATABASE_URL" : "RUNTIME_DATABASE_URL"] %>
+  variables:
+    timezone: UTC
+<% if ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime") == "migration" %>
+    role: <%= ENV["MIGRATION_OBJECT_OWNER_ROLE"].to_s.inspect %>
+<% end %>

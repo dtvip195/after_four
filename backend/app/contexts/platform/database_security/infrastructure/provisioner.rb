@@ -1,0 +1,604 @@
+module Platform
+  module DatabaseSecurity
+    module Infrastructure
+      class Provisioner
+        class PrerequisiteMissing < StandardError; end
+
+        AUDIT_TABLES = %w[audit_events organization_audit_event_catalog organization_audit_events].freeze
+        AUDIT_OWNER_FUNCTIONS = %w[
+          audit_evidence_metadata_keys_well_formed
+          audit_evidence_outcomes_well_formed
+          audit_evidence_reject_row_mutation
+          prevent_audit_event_mutation
+        ].freeze
+        AUDIT_APPEND_FUNCTION = "audit_evidence_append_organization_event".freeze
+        APPLICATION_OWNER_FUNCTIONS = %w[
+          assert_payment_successful_total_consistent catalog_enforce_category_initial_status
+          catalog_enforce_category_transition catalog_enforce_variant_initial_status
+          catalog_enforce_variant_transition catalog_reject_category_scope_change
+          catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
+          catalog_validate_active_product_category catalog_validate_active_product_default
+          enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
+          protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
+          workforce_validate_assignment_supersession
+        ].freeze
+        AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_append_organization_event(
+            uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
+            uuid, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
+          )
+        SQL
+        RUNTIME_READ_ONLY_TABLES = %w[
+          branches brands categories employee_branch_assignments organizations product_variants products
+        ].freeze
+        RUNTIME_READ_WRITE_TABLES = %w[
+          authentication_sessions employees orders outbox_events payment_attempts payment_review_cases
+          payments preparation_dispatch_attempts preparation_dispatches
+          solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions
+          solid_queue_claimed_executions solid_queue_failed_executions solid_queue_jobs solid_queue_pauses
+          solid_queue_processes solid_queue_ready_executions solid_queue_recurring_executions
+          solid_queue_recurring_tasks solid_queue_scheduled_executions solid_queue_semaphores users
+        ].freeze
+        RUNTIME_SEQUENCES = %w[
+          solid_queue_batch_executions_id_seq solid_queue_batches_id_seq
+          solid_queue_blocked_executions_id_seq solid_queue_claimed_executions_id_seq
+          solid_queue_failed_executions_id_seq solid_queue_jobs_id_seq solid_queue_pauses_id_seq
+          solid_queue_processes_id_seq solid_queue_ready_executions_id_seq
+          solid_queue_recurring_executions_id_seq solid_queue_recurring_tasks_id_seq
+          solid_queue_scheduled_executions_id_seq solid_queue_semaphores_id_seq
+        ].freeze
+        MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
+        RESTORE_TABLE_PRIVILEGES = {
+          "targets" => %w[SELECT INSERT UPDATE],
+          "generations" => %w[SELECT INSERT UPDATE],
+          "attempts" => %w[SELECT INSERT UPDATE],
+          "evidence" => %w[SELECT INSERT],
+          "transitions" => %w[SELECT INSERT]
+        }.freeze
+        RESTORE_TABLES = RESTORE_TABLE_PRIVILEGES.keys.freeze
+        RESTORE_FUNCTIONS = %w[enforce_attempt_transition enforce_generation_transition reject_mutation].freeze
+        RESTORE_SEQUENCES = %w[transitions_sequence_seq].freeze
+
+        def initialize(connection:, manifest:, verifier: nil)
+          @connection = connection
+          @manifest = manifest
+          @verifier = verifier || Verifier.new(connection:, manifest:)
+        end
+
+        def apply!(failure_injector: nil)
+          ensure_idle!
+          connection.exec("BEGIN")
+          reconcile_roles!
+          failure_injector&.call(:after_roles)
+          ensure_prerequisites!
+          reconcile_ownership!
+          failure_injector&.call(:after_ownership)
+          reconcile_privileges!
+          reconcile_default_privileges!(include_restore_schema: true)
+          failure_injector&.call(:before_verification)
+          verifier.verify!
+          connection.exec("COMMIT")
+          true
+        rescue StandardError
+          connection.exec("ROLLBACK") unless connection.transaction_status == PG::PQTRANS_IDLE
+          raise
+        end
+
+        def bootstrap!(failure_injector: nil)
+          ensure_idle!
+          connection.exec("BEGIN")
+          reconcile_roles!
+          failure_injector&.call(:after_roles)
+          reconcile_bootstrap_privileges!
+          reconcile_default_privileges!(include_restore_schema: false)
+          failure_injector&.call(:before_verification)
+          verifier.verify_bootstrap!
+          connection.exec("COMMIT")
+          true
+        rescue StandardError
+          connection.exec("ROLLBACK") unless connection.transaction_status == PG::PQTRANS_IDLE
+          raise
+        end
+
+        private
+
+        attr_reader :connection, :manifest, :verifier
+
+        def reconcile_roles!
+          manifest.roles.each do |kind, name|
+            create_role!(name, login: manifest.login_roles.key?(kind)) unless role_exists?(name)
+            alter_role!(name, login: manifest.login_roles.key?(kind))
+          end
+          reconcile_memberships!
+        end
+
+        def create_role!(name, login:)
+          connection.exec(<<~SQL)
+            CREATE ROLE #{identifier(name)}
+              #{login ? "LOGIN" : "NOLOGIN"} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
+              NOREPLICATION NOBYPASSRLS
+          SQL
+        end
+
+        def alter_role!(name, login:)
+          connection.exec(<<~SQL)
+            ALTER ROLE #{identifier(name)}
+              #{login ? "LOGIN" : "NOLOGIN"} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
+              NOREPLICATION NOBYPASSRLS CONNECTION LIMIT -1;
+            ALTER ROLE #{identifier(name)} RESET ALL;
+            ALTER ROLE #{identifier(name)} IN DATABASE #{identifier(connection.db)} RESET ALL;
+          SQL
+        end
+
+        def reconcile_memberships!
+          managed_memberships.each do |membership|
+            connection.exec(<<~SQL)
+              REVOKE #{identifier(membership.fetch("granted_role"))}
+                FROM #{identifier(membership.fetch("member"))} CASCADE
+            SQL
+          end
+          manifest.expected_memberships.each do |member, expected_roles|
+            expected_roles.each do |granted_role|
+              connection.exec(<<~SQL)
+                GRANT #{identifier(granted_role)} TO #{identifier(member)}
+                  WITH INHERIT FALSE, SET TRUE, ADMIN FALSE
+              SQL
+            end
+          end
+        end
+
+        def ensure_prerequisites!
+          missing_audit_tables = AUDIT_TABLES - relation_names("public", kind: "table")
+          current_restore_tables = relation_names("restore_control", kind: "table")
+          missing_restore_tables = RESTORE_TABLES - current_restore_tables
+          unclassified_restore_tables = current_restore_tables - RESTORE_TABLES
+          current_public_sequences = relation_names("public", kind: "sequence")
+          missing_public_sequences = RUNTIME_SEQUENCES - current_public_sequences
+          unclassified_public_sequences = current_public_sequences - RUNTIME_SEQUENCES
+          current_restore_sequences = relation_names("restore_control", kind: "sequence")
+          missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
+          unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
+          expected_public_functions = AUDIT_OWNER_FUNCTIONS + [ AUDIT_APPEND_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
+          current_public_functions = function_names("public")
+          missing_functions = expected_public_functions - current_public_functions
+          unclassified_public_functions = current_public_functions - expected_public_functions
+          current_restore_functions = function_names("restore_control")
+          missing_restore_functions = RESTORE_FUNCTIONS - current_restore_functions
+          unclassified_restore_functions = current_restore_functions - RESTORE_FUNCTIONS
+          unclassified_public_relation_kinds = unsupported_relation_names("public")
+          unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
+          expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
+            RUNTIME_READ_WRITE_TABLES + MIGRATION_METADATA_TABLES
+          current_public_tables = relation_names("public", kind: "table")
+          missing_public_tables = expected_public_tables - current_public_tables
+          unclassified_public_tables = current_public_tables - expected_public_tables
+          missing = missing_audit_tables + missing_restore_tables + missing_functions + missing_public_tables +
+            missing_public_sequences + missing_restore_sequences + missing_restore_functions
+          unless unclassified_public_tables.empty?
+            raise PrerequisiteMissing,
+              "database security manifest does not classify tables: #{unclassified_public_tables.sort.join(', ')}"
+          end
+          unless unclassified_public_relation_kinds.empty?
+            raise PrerequisiteMissing,
+              "database security manifest does not classify relation kinds: " \
+                "#{unclassified_public_relation_kinds.sort.join(', ')}"
+          end
+          unless unclassified_public_functions.empty?
+            raise PrerequisiteMissing,
+              "database security manifest does not classify functions: #{unclassified_public_functions.sort.join(', ')}"
+          end
+          unclassified_restore_objects = unclassified_restore_tables + unclassified_restore_sequences +
+            unclassified_restore_functions + unclassified_restore_relation_kinds
+          unless unclassified_restore_objects.empty?
+            raise PrerequisiteMissing,
+              "database security manifest does not classify restore objects: #{unclassified_restore_objects.sort.join(', ')}"
+          end
+          unless unclassified_public_sequences.empty?
+            raise PrerequisiteMissing,
+              "database security manifest does not classify sequences: #{unclassified_public_sequences.sort.join(', ')}"
+          end
+          return if missing.empty?
+
+          raise PrerequisiteMissing, "database security prerequisites are missing: #{missing.sort.join(', ')}"
+        end
+
+        def reconcile_ownership!
+          public_relations.each do |relation|
+            owner = AUDIT_TABLES.include?(relation.fetch("name")) ? :audit_owner : :application_owner
+            connection.exec(<<~SQL)
+              ALTER #{relation.fetch("type")} #{qualified("public", relation.fetch("name"))}
+              OWNER TO #{identifier(manifest.fetch(owner))}
+            SQL
+          end
+          public_functions.each do |function|
+            owner = function_owner(function.fetch("name"))
+            connection.exec(<<~SQL)
+              ALTER FUNCTION #{function.fetch("identity")}
+              OWNER TO #{identifier(manifest.fetch(owner))}
+            SQL
+          end
+          connection.exec("ALTER SCHEMA restore_control OWNER TO #{identifier(manifest.fetch(:restore_owner))}")
+          restore_relations.each do |relation|
+            connection.exec(<<~SQL)
+              ALTER #{relation.fetch("type")} #{qualified("restore_control", relation.fetch("name"))}
+              OWNER TO #{identifier(manifest.fetch(:restore_owner))}
+            SQL
+          end
+          restore_functions.each do |function|
+            connection.exec(<<~SQL)
+              ALTER FUNCTION #{function.fetch("identity")}
+              OWNER TO #{identifier(manifest.fetch(:restore_owner))}
+            SQL
+          end
+        end
+
+        def reconcile_privileges!
+          revoke_explicit_object_privileges!
+          revocable_roles = manifest.roles.values - manifest.owners.values
+          managed_grantees = [ "PUBLIC", *revocable_roles ].map do |role|
+            role == "PUBLIC" ? role : identifier(role)
+          end.join(", ")
+          all_managed_grantees = [ "PUBLIC", *manifest.roles.values ].map do |role|
+            role == "PUBLIC" ? role : identifier(role)
+          end.join(", ")
+          restore_schema_grantees = [ "PUBLIC", *(manifest.roles.values - [ manifest.fetch(:restore_owner) ]) ].map do |role|
+            role == "PUBLIC" ? role : identifier(role)
+          end.join(", ")
+          database = identifier(connection.db)
+          connection.exec(<<~SQL)
+            REVOKE ALL ON DATABASE #{database} FROM #{all_managed_grantees};
+            GRANT CONNECT ON DATABASE #{database}
+              TO #{identifier(manifest.fetch(:migration_executor))};
+            GRANT CONNECT ON DATABASE #{database}
+              TO #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:restore_controller))};
+
+            REVOKE ALL ON SCHEMA public FROM #{all_managed_grantees};
+            GRANT USAGE, CREATE ON SCHEMA public
+              TO #{identifier(manifest.fetch(:application_owner))},
+                 #{identifier(manifest.fetch(:audit_owner))},
+                 #{identifier(manifest.fetch(:audit_function_owner))};
+            GRANT USAGE ON SCHEMA public
+              TO #{identifier(manifest.fetch(:migration_executor))},
+                 #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:audit_reader))};
+
+            REVOKE ALL ON ALL TABLES IN SCHEMA public FROM #{managed_grantees};
+            REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM #{managed_grantees};
+            REVOKE ALL ON SCHEMA restore_control FROM #{restore_schema_grantees};
+            GRANT USAGE ON SCHEMA restore_control
+              TO #{identifier(manifest.fetch(:migration_executor))},
+                 #{identifier(manifest.fetch(:restore_controller))},
+                 #{identifier(manifest.fetch(:restore_reader))};
+            REVOKE ALL ON ALL TABLES IN SCHEMA restore_control FROM #{managed_grantees};
+            REVOKE ALL ON ALL SEQUENCES IN SCHEMA restore_control FROM #{managed_grantees};
+          SQL
+          revoke_cross_owner_relation_privileges!(public_relations, schema: "public")
+          revoke_cross_owner_relation_privileges!(restore_relations, schema: "restore_control")
+          revoke_cross_owner_function_privileges!(public_functions, schema: "public")
+          revoke_cross_owner_function_privileges!(restore_functions, schema: "restore_control")
+          revoke_function_privileges!(public_functions, managed_grantees)
+          revoke_function_privileges!(restore_functions, managed_grantees)
+          grant_runtime_privileges!
+          grant_audit_privileges!
+          grant_restore_privileges!
+        end
+
+        def reconcile_bootstrap_privileges!
+          revoke_database_and_schema_privileges!(
+            Inventory.new(connection:, manifest:).snapshot,
+            schemas: %w[public]
+          )
+          grantees = [ "PUBLIC", *manifest.roles.values ].map do |role|
+            role == "PUBLIC" ? role : identifier(role)
+          end.join(", ")
+          connection.exec(<<~SQL)
+            REVOKE ALL ON DATABASE #{identifier(connection.db)} FROM #{grantees};
+            GRANT CONNECT ON DATABASE #{identifier(connection.db)}
+              TO #{identifier(manifest.fetch(:migration_executor))},
+                 #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:restore_controller))};
+            GRANT CREATE ON DATABASE #{identifier(connection.db)}
+              TO #{identifier(manifest.fetch(:restore_owner))};
+            REVOKE ALL ON SCHEMA public FROM #{grantees};
+            GRANT USAGE, CREATE ON SCHEMA public
+              TO #{identifier(manifest.fetch(:application_owner))},
+                 #{identifier(manifest.fetch(:audit_owner))},
+                 #{identifier(manifest.fetch(:audit_function_owner))};
+            GRANT USAGE ON SCHEMA public
+              TO #{identifier(manifest.fetch(:migration_executor))},
+                 #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:audit_reader))};
+          SQL
+        end
+
+        def grant_runtime_privileges!
+          runtime = identifier(manifest.fetch(:runtime))
+          readable = (runtime_read_write_tables + RUNTIME_READ_ONLY_TABLES).uniq - AUDIT_TABLES
+          connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
+          if runtime_read_write_tables.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT, UPDATE, DELETE ON #{relation_list("public", runtime_read_write_tables)} TO #{runtime}
+            SQL
+          end
+          connection.exec(<<~SQL)
+            GRANT USAGE, SELECT ON #{relation_list("public", RUNTIME_SEQUENCES)} TO #{runtime}
+          SQL
+        end
+
+        def grant_audit_privileges!
+          runtime = identifier(manifest.fetch(:runtime))
+          reader = identifier(manifest.fetch(:audit_reader))
+          function_owner = identifier(manifest.fetch(:audit_function_owner))
+          connection.exec(<<~SQL)
+            GRANT SELECT, INSERT ON public.audit_events TO #{runtime};
+            GRANT SELECT ON #{relation_list("public", AUDIT_TABLES)} TO #{reader};
+            GRANT SELECT ON public.organization_audit_event_catalog TO #{function_owner};
+            GRANT SELECT, INSERT ON public.organization_audit_events TO #{function_owner};
+            GRANT EXECUTE ON FUNCTION
+              public.audit_evidence_outcomes_well_formed(text[]),
+              public.audit_evidence_metadata_keys_well_formed(text[])
+              TO #{function_owner};
+            GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
+          SQL
+        end
+
+        def grant_restore_privileges!
+          controller = identifier(manifest.fetch(:restore_controller))
+          reader = identifier(manifest.fetch(:restore_reader))
+          RESTORE_TABLE_PRIVILEGES.each do |table, privileges|
+            connection.exec(<<~SQL)
+              GRANT #{privileges.join(', ')} ON #{qualified("restore_control", table)} TO #{controller}
+            SQL
+          end
+          connection.exec("GRANT SELECT ON #{relation_list('restore_control', RESTORE_TABLES)} TO #{reader}")
+          connection.exec(<<~SQL)
+            GRANT USAGE, SELECT ON #{relation_list("restore_control", RESTORE_SEQUENCES)} TO #{controller}
+          SQL
+        end
+
+        def reconcile_default_privileges!(include_restore_schema:)
+          manifest.owners.each do |kind, owner|
+            revoke_external_default_privileges!(owner)
+            schemas = if kind == :restore_owner
+              include_restore_schema ? %w[restore_control] : []
+            else
+              %w[public]
+            end
+            connection.exec(<<~SQL)
+              ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} REVOKE ALL ON TABLES FROM PUBLIC;
+              ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} REVOKE ALL ON SEQUENCES FROM PUBLIC;
+              ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+            SQL
+            schemas.each do |schema|
+              connection.exec(<<~SQL)
+                ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} IN SCHEMA #{identifier(schema)}
+                  REVOKE ALL ON TABLES FROM PUBLIC;
+                ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} IN SCHEMA #{identifier(schema)}
+                  REVOKE ALL ON SEQUENCES FROM PUBLIC;
+                ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)} IN SCHEMA #{identifier(schema)}
+                  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+              SQL
+            end
+          end
+        end
+
+        def revoke_function_privileges!(functions, grantees)
+          functions.each do |function|
+            connection.exec("REVOKE ALL ON FUNCTION #{function.fetch('identity')} FROM #{grantees}")
+          end
+        end
+
+        def revoke_explicit_object_privileges!
+          snapshot = Inventory.new(connection:, manifest:).snapshot
+          revoke_database_and_schema_privileges!(snapshot, schemas: %w[public restore_control])
+          snapshot.fetch("relations").map do |row|
+            [ row.fetch("schema"), row.fetch("name"), row.fetch("kind"), row.fetch("owner"), row.fetch("grantee") ]
+          end.uniq.each do |schema, name, kind, owner, grantee|
+            next if grantee.empty? || grantee == owner
+
+            object_type = kind == "S" ? "SEQUENCE" : "TABLE"
+            connection.exec(<<~SQL)
+              REVOKE ALL ON #{object_type} #{qualified(schema, name)}
+                FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
+          snapshot.fetch("functions").map do |row|
+            [ row.fetch("identity"), row.fetch("owner"), row.fetch("grantee") ]
+          end.uniq.each do |identity, owner, grantee|
+            next if grantee.empty? || grantee == owner
+
+            connection.exec("REVOKE ALL ON FUNCTION #{identity} FROM #{acl_grantee(grantee)} CASCADE")
+          end
+        end
+
+        def revoke_database_and_schema_privileges!(snapshot, schemas:)
+          database_owner = snapshot.fetch("database").fetch("owner")
+          snapshot.fetch("database_acl").filter_map { |row| row.fetch("grantee") }.uniq.each do |grantee|
+            next if grantee.empty? || grantee == database_owner
+
+            connection.exec(<<~SQL)
+              REVOKE ALL ON DATABASE #{identifier(connection.db)} FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
+          snapshot.fetch("schemas").map do |row|
+            [ row.fetch("schema"), row.fetch("owner"), row.fetch("grantee") ]
+          end.uniq.each do |schema, owner, grantee|
+            next unless schemas.include?(schema)
+            next if grantee.empty? || grantee == owner
+
+            connection.exec(<<~SQL)
+              REVOKE ALL ON SCHEMA #{identifier(schema)} FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
+        end
+
+        def revoke_external_default_privileges!(owner)
+          object_types = { "r" => "TABLES", "S" => "SEQUENCES", "f" => "FUNCTIONS" }
+          rows = Inventory.new(connection:, manifest:).snapshot.fetch("default_privileges")
+          rows.select { |row| row.fetch("owner") == owner }.map do |row|
+            [ row.fetch("schema"), row.fetch("object_type"), row.fetch("grantee") ]
+          end.uniq.each do |schema, object_type, grantee|
+            next if grantee == owner
+            next unless object_types.key?(object_type)
+
+            schema_clause = schema == "*" ? "" : " IN SCHEMA #{identifier(schema)}"
+            connection.exec(<<~SQL)
+              ALTER DEFAULT PRIVILEGES FOR ROLE #{identifier(owner)}#{schema_clause}
+                REVOKE ALL ON #{object_types.fetch(object_type)} FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
+        end
+
+        def revoke_cross_owner_relation_privileges!(relations, schema:)
+          relations.each do |relation|
+            expected_owner = if schema == "restore_control"
+              manifest.fetch(:restore_owner)
+            elsif AUDIT_TABLES.include?(relation.fetch("name"))
+              manifest.fetch(:audit_owner)
+            else
+              manifest.fetch(:application_owner)
+            end
+            (manifest.owners.values - [ expected_owner ]).each do |owner|
+              connection.exec(<<~SQL)
+                REVOKE ALL ON #{relation.fetch("type")} #{qualified(schema, relation.fetch("name"))}
+                  FROM #{identifier(owner)}
+              SQL
+            end
+          end
+        end
+
+        def revoke_cross_owner_function_privileges!(functions, schema:)
+          functions.each do |function|
+            expected_owner = if schema == "restore_control"
+              manifest.fetch(:restore_owner)
+            else
+              manifest.fetch(function_owner(function.fetch("name")))
+            end
+            (manifest.owners.values - [ expected_owner ]).each do |owner|
+              connection.exec("REVOKE ALL ON FUNCTION #{function.fetch('identity')} FROM #{identifier(owner)}")
+            end
+          end
+        end
+
+        def runtime_read_write_tables
+          RUNTIME_READ_WRITE_TABLES
+        end
+
+        def function_owner(name)
+          return :audit_function_owner if name == AUDIT_APPEND_FUNCTION
+          return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
+          return :application_owner if APPLICATION_OWNER_FUNCTIONS.include?(name)
+
+          raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
+        end
+
+        def public_relations
+          relations("public")
+        end
+
+        def restore_relations
+          relations("restore_control")
+        end
+
+        def relations(schema)
+          connection.exec_params(<<~SQL, [ schema ]).map do |row|
+            SELECT classes.relname AS name,
+                   CASE classes.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END AS type
+            FROM pg_class AS classes
+            JOIN pg_namespace AS namespaces ON namespaces.oid = classes.relnamespace
+            WHERE namespaces.nspname = $1 AND classes.relkind IN ('r', 'p', 'S')
+            ORDER BY classes.relname
+          SQL
+            row
+          end
+        end
+
+        def public_functions
+          functions("public")
+        end
+
+        def restore_functions
+          functions("restore_control")
+        end
+
+        def functions(schema)
+          connection.exec_params(<<~SQL, [ schema ]).map do |row|
+            SELECT procedures.proname AS name,
+                   format('%I.%I(%s)', namespaces.nspname, procedures.proname,
+                          pg_get_function_identity_arguments(procedures.oid)) AS identity
+            FROM pg_proc AS procedures
+            JOIN pg_namespace AS namespaces ON namespaces.oid = procedures.pronamespace
+            WHERE namespaces.nspname = $1
+              AND NOT EXISTS (
+                SELECT 1 FROM pg_depend AS dependencies
+                WHERE dependencies.classid = 'pg_proc'::regclass
+                  AND dependencies.objid = procedures.oid AND dependencies.deptype = 'e'
+              )
+            ORDER BY procedures.proname, pg_get_function_identity_arguments(procedures.oid)
+          SQL
+            row
+          end
+        end
+
+        def function_names(schema)
+          functions(schema).map { |function| function.fetch("name") }
+        end
+
+        def relation_names(schema, kind:)
+          expected_kind = kind == "sequence" ? "SEQUENCE" : "TABLE"
+          relations(schema).filter_map { |relation| relation.fetch("name") if relation.fetch("type") == expected_kind }
+        end
+
+        def unsupported_relation_names(schema)
+          connection.exec_params(<<~SQL, [ schema ]).map { |row| row.fetch("name") }
+            SELECT classes.relname AS name
+            FROM pg_class AS classes
+            JOIN pg_namespace AS namespaces ON namespaces.oid = classes.relnamespace
+            WHERE namespaces.nspname = $1 AND classes.relkind IN ('v', 'm', 'f')
+            ORDER BY classes.relname
+          SQL
+        end
+
+        def role_exists?(name)
+          connection.exec_params("SELECT 1 FROM pg_roles WHERE rolname = $1", [ name ]).ntuples == 1
+        end
+
+        def managed_memberships
+          connection.exec_params(<<~SQL, [ "{#{manifest.roles.values.join(',')}}" ]).map(&:to_h)
+            SELECT granted.rolname AS granted_role,
+                   member.rolname AS member
+            FROM pg_auth_members AS memberships
+            JOIN pg_roles AS granted ON granted.oid = memberships.roleid
+            JOIN pg_roles AS member ON member.oid = memberships.member
+            WHERE member.rolname = ANY($1::name[])
+               OR granted.rolname = ANY($1::name[])
+            ORDER BY member.rolname, granted.rolname
+          SQL
+        end
+
+        def relation_list(schema, names)
+          names.map { |name| qualified(schema, name) }.join(", ")
+        end
+
+        def qualified(schema, name)
+          "#{identifier(schema)}.#{identifier(name)}"
+        end
+
+        def acl_grantee(value)
+          value == "PUBLIC" ? value : identifier(value)
+        end
+
+        def identifier(value)
+          connection.quote_ident(value)
+        end
+
+        def ensure_idle!
+          return if connection.transaction_status == PG::PQTRANS_IDLE
+
+          raise ArgumentError, "provisioning requires an idle PostgreSQL connection"
+        end
+      end
+    end
+  end
+end
