@@ -81,7 +81,7 @@ Final pre-commit validation passed with the following exact results:
 | Check | Result |
 |---|---|
 | `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS; metrics 28/52/48/4, 77 evidence items, 0 intake items, 32 gaps, 75 ballots. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 8 runs, 45 assertions, 0 failures/errors/skips, including accepted-evidence provenance, supersession, and separate-recording regressions. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 10 runs, 63 assertions, 0 failures/errors/skips, including accepted-evidence scope/provenance, supersession, fabricated-ballot rejection, and current-baseline recording denial. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 31002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
 | Ruby syntax checks | Exit 0; all seven commercial validation Ruby files reported `Syntax OK`. |

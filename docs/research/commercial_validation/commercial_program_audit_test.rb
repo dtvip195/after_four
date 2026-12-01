@@ -7,12 +7,9 @@ require "pathname"
 require "tmpdir"
 require_relative "commercial_program_audit"
 
-module Model
-  include AfterFour::CommercialValidation
-end
-
 class CommercialProgramAuditTest < Minitest::Test
   ROOT = Pathname(__dir__).join("../../..").expand_path
+  Model = AfterFour::CommercialValidation
 
   def test_canonical_program_has_exact_fail_closed_inventory
     result = Model::CommercialProgramAudit.new(root: ROOT).call
@@ -107,6 +104,11 @@ class CommercialProgramAuditTest < Minitest::Test
           "event_timezone" => nil,
           "received_date" => nil,
           "sha256_digest" => nil,
+          "product" => nil,
+          "variant" => nil,
+          "channel" => nil,
+          "branch" => nil,
+          "run_or_transaction_reference" => nil,
           "original_or_normalized" => "NORMALIZED",
           "normalization_method" => nil,
           "version" => "2",
@@ -120,6 +122,8 @@ class CommercialProgramAuditTest < Minitest::Test
       end
       assert_includes error.message, "accepted evidence requires event_date"
       assert_includes error.message, "accepted evidence requires a SHA-256 digest"
+      assert_includes error.message, "accepted evidence requires product"
+      assert_includes error.message, "accepted evidence requires run_or_transaction_reference"
       assert_includes error.message, "normalized accepted evidence requires a normalization method"
       assert_includes error.message, "accepted evidence after version 1 requires a supersedes link"
       assert_includes error.message, "accepted evidence requires limitations_unknowns_conflicts"
@@ -136,6 +140,48 @@ class CommercialProgramAuditTest < Minitest::Test
       assert_includes error.message, "recorded evidence requires canonical_destination_reference"
       assert_includes error.message, "recorded evidence requires recording_ballot_id"
       assert_includes error.message, "recorded evidence requires change_history_reference"
+      assert_includes error.message, "recording ballot must be an exact existing CE-03 control"
+      assert_includes error.message, "current CE-03 baseline authorizes no canonical recording"
+    end
+  end
+
+  def test_rejects_fabricated_recording_ballot_even_with_complete_manifest
+    with_program_copy do |root|
+      append_evidence(
+        root,
+        valid_evidence_attributes.merge(
+          "recording_status" => "RECORDED",
+          "canonical_destination_reference" => "costing.csv/Product/Variant/field",
+          "recording_ballot_id" => "CE03-FAKE-999",
+          "change_history_reference" => "SYNTHETIC-CHANGE-001"
+        )
+      )
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "recording ballot must be an exact existing CE-03 control"
+      assert_includes error.message, "current CE-03 baseline authorizes no canonical recording"
+    end
+  end
+
+  def test_rejects_existing_but_unauthorized_recording_ballot
+    with_program_copy do |root|
+      append_evidence(
+        root,
+        valid_evidence_attributes.merge(
+          "recording_status" => "RECORDED",
+          "canonical_destination_reference" => "costing.csv/Product/Variant/field",
+          "recording_ballot_id" => "CE03-PKG-01R",
+          "change_history_reference" => "SYNTHETIC-CHANGE-002"
+        )
+      )
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      refute_includes error.message, "recording ballot must be an exact existing CE-03 control"
+      assert_includes error.message, "current CE-03 baseline authorizes no canonical recording"
     end
   end
 

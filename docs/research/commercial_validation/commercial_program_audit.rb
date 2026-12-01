@@ -171,7 +171,8 @@ module AfterFour
       REVIEWED_EVIDENCE_DISPOSITIONS = %w[ACCEPTED REJECTED QUARANTINED].freeze
       EVIDENCE_RECORDING_STATUSES = %w[NOT_RECORDED RECORDED].freeze
       ACCEPTED_PROVENANCE_FIELDS = %w[
-        event_date event_timezone received_date sha256_digest original_or_normalized
+        product variant channel branch run_or_transaction_reference event_date
+        event_timezone received_date sha256_digest original_or_normalized
         limitations_unknowns_conflicts confidentiality_class
       ].freeze
 
@@ -199,10 +200,10 @@ module AfterFour
         validate_buy(tables.fetch(:buy))
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
-        validate_evidence_intake(tables.fetch(:evidence_intake))
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
+        validate_evidence_intake(tables.fetch(:evidence_intake), ce03_metrics)
         fail! unless @errors.empty?
 
         metrics = {
@@ -412,7 +413,7 @@ module AfterFour
         end
       end
 
-      def validate_evidence_intake(table)
+      def validate_evidence_intake(table, ce03_metrics)
         ids = table.map { |row| row["evidence_id"] }
         rows_by_id = table.to_h { |row| [row["evidence_id"], row] }
         check(ids.compact.uniq.size == ids.compact.size, "evidence intake: duplicate evidence ID")
@@ -456,8 +457,10 @@ module AfterFour
             %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
               check(!blank?(row[field]), "#{label}: recorded evidence requires #{field}")
             end
-            check(row["recording_ballot_id"].to_s.start_with?("CE03-"),
-                  "#{label}: recording ballot must be a CE-03 control")
+            check(ce03_metrics.fetch(:ids).include?(row["recording_ballot_id"]),
+                  "#{label}: recording ballot must be an exact existing CE-03 control")
+            check(ce03_metrics.fetch(:authorized_ids).include?(row["recording_ballot_id"]),
+                  "#{label}: current CE-03 baseline authorizes no canonical recording")
           elsif recording_status == "NOT_RECORDED"
             %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
               check(blank?(row[field]), "#{label}: #{field} must remain blank until separately authorized recording")
@@ -525,7 +528,16 @@ module AfterFour
           check(decision_line&.include?("Gap 30 / documentation governance"),
                 "CE-03: #{id} must remain a documentation-governance recording control")
         end
-        { count: ids.size }.freeze
+        authorized_ids = ballot_lines.filter_map do |line|
+          next unless line.include?("`AUTHORIZED`") && line.include?("`APPROVED`")
+
+          line[/^\| `(CE03-[^`]+)` \|/, 1]
+        end
+        {
+          count: ids.size,
+          ids: ids.freeze,
+          authorized_ids: authorized_ids.freeze
+        }.freeze
       end
 
       def artifact_digests
