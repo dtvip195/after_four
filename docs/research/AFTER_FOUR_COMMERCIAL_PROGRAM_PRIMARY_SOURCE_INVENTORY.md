@@ -77,7 +77,7 @@ CE-01 Initialization Report (`git:12e244847bf67686d1e1fa6150e6ed4b041c1011:docs/
 
 The package is operationally usable as an intake protocol. Its own verdict is `READY_FOR_OWNER_CE02_PACKAGE_REVIEW`; the CE-03 register records that the Owner later accepted CE-02 as `ACCEPT_DOCUMENTATION_ONLY`. That acceptance authorizes documentation preparation only and does not activate any lane.
 
-Current CE-02 SHA-256: `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c41e8127fe`.
+Current CE-02 SHA-256: `c71f05ae7888b5ede0564ec3e23a098f742f45050c2d49fb48970d6c25293ce5`. Historical evidence anchors recorded inside CE-02 remain point-in-time control values rather than hashes of later preparation amendments.
 
 ### 4.3 CE-03
 
@@ -107,10 +107,13 @@ The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-
 | Broader evidence map | [Comprehensive evidence report](after_four_comprehensive_evidence_research_and_closure_report.md); [evidence register](after_four_comprehensive_evidence_register.csv) | Supporting cross-domain research index. Current authority and gap state remain in the baseline, workbook, and governing gap report. |
 | External dependency closure | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv); [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) | Exact planning inventory across trials, MAKE, BUY, packaging, qualified conclusions, independent reviews, and unit economics. It grants no execution authority and supplies no external evidence. |
 | Trial machine controls | [48-row R04/R05 checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) | Exact scope/material/tool/run/deviation/review/handoff checks; all evidence is `NONE_SUBMITTED` and all results `NOT_RECORDED`. |
+| MAKE shared-component controls | [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv) | Exact MAKE identity/order; 0 approved shared components and 48 non-identifiable states because no accepted Recipe/BOM exists. Cross-Variant reuse remains prohibited. |
 | Packaging machine controls | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping; no material specification, declaration, inspection, commercial evidence or cost is accepted. |
+| Independent-review machine controls | [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) | Ten exact items per E03/E04 review; upstream gaps, absent reviewer and absent signed output remain explicit. Indexing is not review performance. |
+| Campaign task controls | [21-row task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) | Twenty internal tasks are documentation-only or structurally verified; external execution remains blocked. No internal completion closes an external dependency. |
 | Official tax/packaging/qualification research | [Primary-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md); [CORE-OD-04 paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) | Current-source questions and proposed internal controls only; no legal/tax/compliance/professional conclusion or Owner policy. |
 
-Protocol SHA-256 is `52849ed07bd4d5c4ba72162919ac2fde8cc829258a09b0adb5a36f7edf9806aa`. The Workbook SHA-256 is `a1e8dcd635e354bbc922d3acb3f2108f39cc13fe324e28c9ce6455ad6d11fc0a`; both match CE-02.
+Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147`. Current Workbook SHA-256 is `37cf65f0a7b22e5f098de2628d8f43ee6935ab970225617eef2f04cbfad25c9b`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness and review-index content; this does not rewrite the historical anchors or claim new evidence.
 
 ## 6. Accepted Owner decisions and unresolved decisions
 
@@ -152,6 +155,8 @@ The commercial subset is R04/R05 readiness and trials, 48 MAKE combinations, fou
 - Added fail-closed exact schema, key, sourcing, selling-price, scope, evidence-register, gap-register, CE-03 parity, and missing-input validation.
 - Added a fail-closed 22-row external-dependency register with exact group counts, required evidence, acceptance criteria, responsibility, prerequisites, authorization state, next action, destination, and blocker validation.
 - Added exact trial, packaging and all-52 campaign-state validation, plus adversarial rejection of unsupported Recipe quantity, public-listing quotation, trial result, packaging compliance and readiness claims.
+- Added an exact 48-row MAKE shared-component assessment, recording zero approved components and explicit non-identifiability until accepted Recipe/BOM evidence exists; adversarial validation rejects fabricated reuse approval.
+- Added a 20-row E03/E04 evidence index and 21-row campaign task ledger; adversarial validation rejects fabricated signed review, task-state upgrades and false external completion.
 - Preserved historical artifacts and canonical CSV headers while reconciling the current status sources.
 
 These actions improve execution readiness but do not close an evidence gap.
@@ -185,12 +190,12 @@ The following material requires classification rather than deletion:
 |---|---|
 | Owner Decision Baseline | `dcff89c0e9d8aafdb7be79925ff698453b9229d03f02a59415f7ab322a2cfed3` |
 | Owner Decision Worksheet | `6f88e7526e1e7cfcaf3d1a695018d3d1f4cb8e5c5cde48450ac20768c8a4fe33` |
-| Evidence Intake Workbook | `a1e8dcd635e354bbc922d3acb3f2108f39cc13fe324e28c9ce6455ad6d11fc0a` |
+| Evidence Intake Workbook (current campaign content) | `37cf65f0a7b22e5f098de2628d8f43ee6935ab970225617eef2f04cbfad25c9b` |
 | Governing 32-gap report | `35e66ace8644dda02a4c5b19aad8a855aa72654526ab85beb97586e3dce464d8` |
-| Signature Practical Test Protocol | `52849ed07bd4d5c4ba72162919ac2fde8cc829258a09b0adb5a36f7edf9806aa` |
-| CE-02 | `fd48325dc3e89fcc34bb0c633f230bafca268dfc955d2f411ad8b7c41e8127fe` |
+| Signature Practical Test Protocol (current campaign content) | `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147` |
+| CE-02 (current file; its embedded historical anchors remain unchanged) | `c71f05ae7888b5ede0564ec3e23a098f742f45050c2d49fb48970d6c25293ce5` |
 | CE-03 (current; historical acceptance hash remains recorded separately) | `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5` |
-| 52-combination readiness matrix | `553b1680a930e889c81c602a0345287333b9c9d80298e729c550c6aa81f9b22d` |
+| 52-combination readiness matrix | `161231af822ab0b1ab62bdf950cc8ec93fd3b0712e79b0a0fc4f96da376ae8a7` |
 | Comprehensive evidence register | `8c1306cb976e72b9fcd4de9bfc17f0b79a5c42ffffd01f2c0818a580cd5c29de` |
 
 ## 11. Research verdict

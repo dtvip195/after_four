@@ -404,6 +404,8 @@ Required manifest: exact baseline; provenance for `CORE-OD-12/13/16B/16F`, resid
 
 Review questions: authority/delegation/separation; immutable correction; handover disagreement; discrepancy investigation/disposition; reconciliation truth; report issuance/read/export/delivery; cross-midnight allocation; records governance; and absence of inferred capability or implementation.
 
+The machine-readable [independent-review evidence index](../research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) contains ten exact items for each review: final baseline, decision provenance, qualified input, operational evidence, canonical synchronization, prior findings, blocker register, static validation, reviewer independence and signed output. Its 20 rows preserve the exact current state. In particular, reviewer independence and signed output remain `NOT_STARTED`; the register does not identify a reviewer or claim a review occurred.
+
 For both reviews, the reviewer must be independent of authoring/remediation, disclose organizational/financial/referral/self-review conflicts, cite exact evidence, classify each prior/current finding `RESOLVED`, `PARTIALLY_RESOLVED`, or `OPEN`, assign severity to new findings, and issue exactly one bounded readiness verdict. Internal adversarial review is insufficient. No review grants Gate A.
 
 ### 10.3 Common review procedure and findings register
@@ -423,7 +425,7 @@ Use this finding schema:
 
 `CRITICAL` means the reviewed objective cannot be trusted or a foundational authority/integrity guarantee is bypassed; `HIGH` is a material blocker without a demonstrated compensating control; `MEDIUM` is a bounded weakness requiring remediation; `LOW` is limited impact; `INFORMATIONAL` is no defect. Every Critical/High and every prior material finding must be resolved or the verdict is not ready.
 
-Both evidence indexes remain incomplete because their upstream decisions, qualified input and operational evidence are not closed. Therefore `CP3-E03` and `CP3-E04` are `BLOCKED_EXTERNAL_EVIDENCE`, not ready for reviewer handoff; no reviewer is appointed or funded and no signature or conclusion exists.
+Both review evidence indexes remain incomplete because their upstream decisions, qualified input and operational evidence are not closed. Therefore `CP3-E03` and `CP3-E04` are `BLOCKED_EXTERNAL_EVIDENCE`, not ready for reviewer handoff; no reviewer is appointed or funded and no signature or conclusion exists.
 
 ## 11. Canonical final execution register
 

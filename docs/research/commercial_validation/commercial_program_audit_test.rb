@@ -25,6 +25,9 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 22, result.metrics.fetch(:external_dependency_items)
     assert_equal 48, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
+    assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
+    assert_equal 20, result.metrics.fetch(:independent_review_index_items)
+    assert_equal 21, result.metrics.fetch(:campaign_tasks)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -212,6 +215,64 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "food_contact_declaration_evidence must remain MISSING_INPUT"
+    end
+  end
+
+  def test_rejects_fabricated_approved_shared_component
+    with_program_copy do |root|
+      mutate_csv(root, :make_shared_components) do |table|
+        table.first["approved_shared_component_ids"] = "FABRICATED-SHARED-COMPONENT"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "no shared component may be claimed approved"
+    end
+  end
+
+  def test_rejects_fabricated_signed_independent_review
+    with_program_copy do |root|
+      mutate_csv(root, :independent_review_index) do |table|
+        signed_output = table.find { |row| row["index_item_id"] == "CP3-E03-10-SIGNED-OUTPUT" }
+        signed_output["current_state"] = "COMPLETED_VERIFIED"
+        signed_output["evidence_reference"] = "FABRICATED-SIGNED-REVIEW"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "current state does not match the exact evidence boundary"
+      assert_includes error.message, "no signed review output may be claimed"
+    end
+  end
+
+  def test_rejects_documentation_task_upgraded_to_verified
+    with_program_copy do |root|
+      mutate_csv(root, :campaign_task_ledger) do |table|
+        table.first["task_state"] = "COMPLETED_VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "task state does not match the exact campaign boundary"
+    end
+  end
+
+  def test_rejects_false_external_activity_completion
+    with_program_copy do |root|
+      mutate_csv(root, :campaign_task_ledger) do |table|
+        external = table.find { |row| row["task_id"] == "X-04" }
+        external["task_state"] = "COMPLETED_VERIFIED"
+        external["verification_evidence"] = "External work complete"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "task state does not match the exact campaign boundary"
+      assert_includes error.message, "external activity must remain unperformed"
     end
   end
 

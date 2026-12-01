@@ -14,7 +14,7 @@
 
 ## 1. Purpose and authority boundary
 
-This plan continues Commercial Workstream 03 after PRs #168 and #169. It converts every requested external dependency family into an exact, actionable record without manufacturing the external fact or granting execution authority. The machine-readable [closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) is the campaign execution ledger and controlling 22-row inventory.
+This plan continues Commercial Workstream 03 after PRs #168 and #169. It converts every requested external dependency family into an exact, actionable record without manufacturing the external fact or granting execution authority. The machine-readable [closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) is the controlling 22-row external inventory. The separate [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) records repository-internal work at its exact documentation-only, verified, or blocked state; internal completion never upgrades an external row.
 
 Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packaging acquisition, physical inspection, trial, professional engagement, independent review, evidence acceptance, canonical recording, cost calculation, price publication or production action. Every CE-03 control remains `NOT_AUTHORIZED` and `PENDING_OWNER_DECISION`. A plan row is neither a ballot outcome nor evidence.
 
@@ -23,11 +23,11 @@ Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packa
 | Group | Register rows | Current state | Internal closure now |
 |---|---:|---|---|
 | R04/R05 trials | 2 | Both tracks lack exact physical readiness, authority and real run evidence. | Protocol and 48-row machine checklist complete; three-run designs, failure handling, scope and handoff are explicit. |
-| MAKE Recipe/BOM evidence | 1 aggregate controlling 48 combinations | 48/48 remain unapproved and non-calculable. | All 48 exact canonical MAKE/readiness rows reconcile; completeness and contradiction checks are automated. |
+| MAKE Recipe/BOM evidence | 1 aggregate controlling 48 combinations | 48/48 remain unapproved and non-calculable; no shared Ingredient or reusable sub-recipe can be identified without accepted Recipe/BOM evidence. | All 48 exact canonical MAKE/readiness rows reconcile; the [shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv) records 0 approved components and 48 explicit non-identifiable states; completeness and contradiction checks are automated. |
 | BUY procurement chains | 4 Product-scoped rows | All specifications, contact/procurement evidence and receiving chains remain incomplete. | Four readiness records, specification/equivalence rules, dormant RFQ, comparison fields and landed-cost validation are complete. |
 | Packaging evidence | 3 separate acquisition, fit and commercial rows | No physical fit or actual packaging cost is proven. | Three-stage protocol and 104 exact Product/Variant/channel readiness rows are complete and validated. |
 | Qualified professional conclusions | 9 exact QPI rows | No engagement or accepted qualified conclusion exists. | Nine scopes, qualification/independence controls, terms of reference and handover/acceptance criteria are complete. |
-| Independent reviews | 2 exact E03/E04 rows | Upstream baselines are not closed and no independent reviewer is authorized. | Both manifests, reviewer criteria, procedures, sampling, finding/severity schema and sign-off boundary are complete. |
+| Independent reviews | 2 exact E03/E04 rows | Upstream baselines are not closed and no independent reviewer is authorized. | Both manifests, reviewer criteria, procedures, sampling, finding/severity schema and sign-off boundary are complete; the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) records every missing or completed input without claiming a review. |
 | Unit cost and gross margin verification | 1 aggregate controlling 52 combinations | 0/52 verified and 0/52 calculable. | All 52 rows carry exact campaign state, source reference and unresolved rounding/publication status; formula/audit controls are complete. |
 
 The 22 register rows are the counting unit. The MAKE and ECON rows aggregate exact per-combination detail already governed by the [52-combination readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv); aggregation does not allow cross-Product, cross-Variant or cross-channel evidence reuse.
@@ -42,17 +42,20 @@ The 22 register rows are the counting unit. The MAKE and ECON rows aggregate exa
 
 No register row is `COMPLETED_VERIFIED`, `READY_FOR_AUTHORIZATION` or execution-ready. Documentation completeness is recorded in this plan, not substituted for the row's external closure state.
 
+The campaign task ledger uses the mandated task-state taxonomy. Twenty internal tasks are exactly classified as `COMPLETED_DOCUMENTATION_ONLY` or `COMPLETED_VERIFIED`; the sole external-execution task, `X-04`, is `BLOCKED_OWNER_DECISION`. No task is `READY_FOR_AUTHORIZATION`, and no completed internal task has any external-completion effect.
+
 ### 2.2 Authoritative deliverable map
 
 | Workstream | Authoritative internal package |
 |---|---|
 | A — R04/R05 | [Signature Practical Test Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [Workbook §7](../architecture/after_four_milestone_a_evidence_intake_workbook.md#7-r04r05-physical-evidence-routing), and [48-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv). |
-| B — MAKE | Canonical [MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv) and the 48 MAKE rows in the [readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv). |
+| B — MAKE | Canonical [MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), the 48 MAKE rows in the [readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), and the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv). |
 | C — BUY | Canonical [BUY CSV](../architecture/after_four_commercial_v1_buy_finished_procurement_input.csv) and [Workbook §8.2](../architecture/after_four_milestone_a_evidence_intake_workbook.md#82-four-buy-evidence-checklists). |
 | D — Packaging | [Packaging specification and evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv). |
 | E — Qualified conclusions | [Workbook §9](../architecture/after_four_milestone_a_evidence_intake_workbook.md#9-nine-qualified-input-packages) and the nine QPI ledger rows. |
-| F — Independent reviews | [Workbook §10](../architecture/after_four_milestone_a_evidence_intake_workbook.md#10-independent-review-intake-manifests), the E03/E04 ledger rows and the existing independent-review contract. |
+| F — Independent reviews | [Workbook §10](../architecture/after_four_milestone_a_evidence_intake_workbook.md#10-independent-review-intake-manifests), the E03/E04 ledger rows, the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv), and the existing independent-review contract. |
 | G — CORE-OD-04 / economics | [CORE-OD-04 decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md), canonical Costing CSV, readiness matrix, unit-economics model and reconciler. |
+| Cross-workstream task state | [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv), which distinguishes verified structure from documentation-only preparation and blocked external execution. |
 
 ## 3. Required closure sequence
 
@@ -110,10 +113,12 @@ The following internally achievable work is complete:
 - complete CE-02 intake/provenance and CE-03 activity/decision/recording boundaries;
 - automated schema, row-identity, completeness and non-authorization validation for this register;
 - exact 48-row trial evidence checklist and 104-row packaging mapping with fail-closed evidence/result fields;
+- exact 48-row MAKE shared-component assessment: zero identified/approved shared components and 48 explicit `NOT_IDENTIFIABLE_NO_ACCEPTED_RECIPE_BOM` results, with cross-Variant reuse prohibited until accepted applicability evidence exists;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
-- nine qualified-conclusion terms of reference and two independent-review readiness packages;
+- nine qualified-conclusion terms of reference, two independent-review readiness packages, and 20 exact E03/E04 evidence-index rows that remain fail-closed for reviewer selection and signed output;
 - CORE-OD-04 options, recommendation and fixed-point/formula boundary without an Owner policy decision;
 - explicit campaign state, authoritative source, rounding status and no-external-action fields on all 52 readiness rows;
+- a 21-task campaign ledger that records 20 internal documentation/verification completions and one blocked external-execution task without implying external closure;
 - documentation and repository integrity validation.
 
 Future internal work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, or prepare the exact immutable baseline for a genuinely independent review. None may be performed before its stated trigger.
