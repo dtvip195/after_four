@@ -3,6 +3,15 @@
 require_relative "test_helper"
 
 class RunnerInstalledLayoutTest < Minitest::Test
+  def test_dockerfile_in_image_test_suite_loads_installed_library
+    dockerfile = Pathname(__dir__).join("../runner/Dockerfile").expand_path.binread
+
+    assert_match(
+      /ruby -I\/usr\/local\/lib -I\/opt\/after-four\/test \\\n\s+-e 'Dir\["\/opt\/after-four\/test\/\*_test\.rb"\]/,
+      dockerfile
+    )
+  end
+
   def install_layout
     root = Pathname(Dir.mktmpdir("gate-c2-runner-layout-"))
     bin = root.join("usr/local/bin")

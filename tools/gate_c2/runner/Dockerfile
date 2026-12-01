@@ -17,7 +17,7 @@ RUN chmod 0555 /usr/local/bin/after-four-gate-c2-runner \
  && /usr/local/bin/after-four-gate-c2-runner self-check \
  && cd /opt/after-four/backend \
  && bundle check \
- && ruby -I/opt/after-four/test \
+ && ruby -I/usr/local/lib -I/opt/after-four/test \
       -e 'Dir["/opt/after-four/test/*_test.rb"].sort.each { |file| require file }' \
  && find /opt/after-four -type d -exec chmod 0555 {} + \
  && find /opt/after-four -type f -exec chmod 0444 {} + \
@@ -25,7 +25,7 @@ RUN chmod 0555 /usr/local/bin/after-four-gate-c2-runner \
  && find /usr/local/lib/after_four -type f -exec chmod 0444 {} +
 
 LABEL org.opencontainers.image.title="AFTER FOUR Gate C2 successor runner" \
-      org.opencontainers.image.version="delegated-authority-2" \
+      org.opencontainers.image.version="delegated-authority-3" \
       org.opencontainers.image.revision="PREPARED_NOT_BUILT_NOT_AUTHORIZED" \
       after-four.gate-c2.authority="BUILD_REQUIRES_AUTHORIZATION_B"
 
