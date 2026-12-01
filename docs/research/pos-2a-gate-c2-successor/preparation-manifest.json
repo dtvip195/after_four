@@ -11,6 +11,7 @@
   "delegation_sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c",
   "delegated_decision_package_sha256": "dcf500a97218940bfa41fa286090c3e369268d5c0197281216ff07db9b9a02f9",
   "delegated_decision_record_sha256": "1a7bb26c7e0dfd9bcbe96dded76f0bdfd095c8872bc0b0a45de2104e4dfb8d1b",
+  "scan_asset_manifest_sha256": "009f75c7424b4a7bfaf12e5068e6f2c124069c7ea90b0c0dfd121e44ff7f56b4",
   "proposed_authorization_b_core_sha256": "81a92496cbda61db681bd70851d8dac7039497a8d16c13d7c97df9cd97de67da",
   "authorization_b_review_wrapper_sha256": "42e0b483b8281f70f8a31decccd5c84007f0bbd8aeff5dabe3f981563d002c77",
   "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",

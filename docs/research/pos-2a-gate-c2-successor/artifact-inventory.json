@@ -60,7 +60,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/preparation-manifest.json",
       "schema_version": "after-four-gate-c2-successor-preparation-v1",
-      "sha256": "c81c8269d78e55bac88d165cbf7f74b4a47250e0e1b4574c7d540c7b1f7358b1",
+      "sha256": "001dc5963afe2efe530439e6b881fdb654c3809e61fcb15b163241571bd1a53b",
       "status": "DELEGATED_DECISIONS_COMPLETE_AUTHORIZATION_B_PENDING",
       "classification": "current"
     },
@@ -134,7 +134,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb",
       "schema_version": "gate-c2-canonical-evidence-validator-v1",
-      "sha256": "717d2355e80457d388aa405956922bac7a133addbf08132e333121d74f68eb25",
+      "sha256": "f067ec4d2f02fe5440b041f32506f30b6341d64db338e3d6345a1a05a79c0398",
       "status": "CURRENT_READ_ONLY_VALIDATOR",
       "classification": "current"
     },
@@ -220,6 +220,14 @@
       "status": "CURRENT_HISTORICAL_REGRESSION_TEST",
       "classification": "historical_regression_test",
       "sha256": "c28983b27cd599ba5046da6215e4fbe7a54a3511a3efd8129c0c592ea89668a3"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/scan-asset-manifest.json",
+      "schema_version": "after-four-gate-c2-scan-asset-manifest-v1",
+      "status": "PINNED_BINARY_ASSETS_VERIFIED_DATABASE_PENDING_POST_BUILD",
+      "authority": "DELEGATED_SCAN_POLICY_DECISION",
+      "classification": "current_scan_asset_policy",
+      "sha256": "009f75c7424b4a7bfaf12e5068e6f2c124069c7ea90b0c0dfd121e44ff7f56b4"
     }
   ],
   "implementation_artifacts": [

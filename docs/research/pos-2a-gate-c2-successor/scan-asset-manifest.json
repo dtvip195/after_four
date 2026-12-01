@@ -1,0 +1,58 @@
+{
+  "schema_version": "after-four-gate-c2-scan-asset-manifest-v1",
+  "status": "PINNED_BINARY_ASSETS_VERIFIED_DATABASE_PENDING_POST_BUILD",
+  "authority": "DELEGATED_SCAN_POLICY_DECISION",
+  "workstream": "AFTER_FOUR_POS_2A_B2_TOPOLOGY_C_GATE_C2",
+  "delegation_sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c",
+  "decision_record_sha256": "1a7bb26c7e0dfd9bcbe96dded76f0bdfd095c8872bc0b0a45de2104e4dfb8d1b",
+  "verified_at": "2026-12-01T12:40:55+09:00",
+  "host_platform": "darwin/arm64",
+  "tools": [
+    {
+      "name": "syft",
+      "version": "1.57.2",
+      "release_url": "https://github.com/anchore/syft/releases/tag/v1.57.2",
+      "archive_name": "syft_1.57.2_darwin_arm64.tar.gz",
+      "archive_sha256": "38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224",
+      "checksum_manifest_sha256": "73e421a829285be9a2af92d56ff93d8287c34f0515eaac7c2081f06031cab4bd",
+      "binary_sha256": "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+      "version_output_platform": "darwin/arm64",
+      "checksum_match": true
+    },
+    {
+      "name": "grype",
+      "version": "0.121.3",
+      "release_url": "https://github.com/anchore/grype/releases/tag/v0.121.3",
+      "archive_name": "grype_0.121.3_darwin_arm64.tar.gz",
+      "archive_sha256": "54336f2cd8cdee8b3d8ea83462561ff7fa9293498054c7c53a193db44bfea4c8",
+      "checksum_manifest_sha256": "1f8cea030e00f362d6b0bb0d1843b123af1d6baad70975dff1cf6fe14096866f",
+      "binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
+      "version_output_platform": "darwin/arm64",
+      "checksum_match": true
+    }
+  ],
+  "database_policy": {
+    "supported_schema": 6,
+    "maximum_age_seconds": 432000,
+    "validate_age": true,
+    "validate_by_hash_on_start": true,
+    "actual_database_identity": null,
+    "status": "MUST_BE_CAPTURED_AND_VALIDATED_WITH_THE_EXACT_POST_BUILD_SCAN"
+  },
+  "suppression_policy": {
+    "severity_threshold": "HIGH",
+    "ignore_rules": [],
+    "only_fixed": false,
+    "only_notfixed": false,
+    "ignore_wontfix": "",
+    "vex_documents": [],
+    "vex_add": [],
+    "include_matcher_suppressions": true,
+    "nonempty_ignored_matches": "REJECT"
+  },
+  "residual_limitations": [
+    "CHECKSUM_MANIFEST_AND_ARCHIVE_WERE_RETRIEVED_OVER_HTTPS_FROM_THE_SAME_GITHUB_RELEASE_CHANNEL",
+    "NO_SEPARATE_DIGITAL_SIGNATURE_OR_TRANSPARENCY_PROOF_WAS_VERIFIED_FOR_THE_TOOL_ASSETS",
+    "DATABASE_IDENTITY_AND_FRESHNESS_CAN_ONLY_BE_ESTABLISHED_IN_THE_ACTUAL_SCAN_ENVIRONMENT"
+  ]
+}
