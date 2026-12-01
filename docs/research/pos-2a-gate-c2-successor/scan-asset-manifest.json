@@ -4,8 +4,8 @@
   "authority": "DELEGATED_SCAN_POLICY_DECISION",
   "workstream": "AFTER_FOUR_POS_2A_B2_TOPOLOGY_C_GATE_C2",
   "delegation_sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c",
-  "decision_record_sha256": "76720b71ebf79bb762e29fe89ac784b63f2aa69730d93477921ecc9025d6ad72",
-  "verified_at": "2026-12-01T13:10:00+09:00",
+  "decision_record_sha256": "f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f62947ccfd874500011",
+  "verified_at": "2026-12-01T13:30:00+09:00",
   "host_platform": "darwin/arm64",
   "tools": [
     {
