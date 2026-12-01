@@ -23,7 +23,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
     assert_equal 22, result.metrics.fetch(:external_dependency_items)
-    assert_equal 48, result.metrics.fetch(:trial_checklist_items)
+    assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
@@ -33,6 +33,19 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
     assert result.artifact_digests.frozen?
+  end
+
+  def test_rejects_stale_trial_checklist_count_in_documentation
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:trial_protocol))
+      path.write(path.read.sub("52 exact evidence checks: 25 for R04 and 27 for R05",
+                               "48 exact evidence checks: 23 for R04 and 25 for R05"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "trial_protocol must state the reconciled 52-check inventory"
+    end
   end
 
   def test_rejects_cross_artifact_sourcing_mismatch

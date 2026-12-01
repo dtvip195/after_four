@@ -26,7 +26,7 @@ Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packa
 
 | Group | Register rows | Current state | Internal closure now |
 |---|---:|---|---|
-| R04/R05 trials | 2 | Both tracks lack exact physical readiness, authority and real run evidence. | Protocol and 48-row machine checklist complete; three-run designs, failure handling, scope and handoff are explicit. |
+| R04/R05 trials | 2 | Both tracks lack exact physical readiness, authority and real run evidence. | Protocol and 52-row machine checklist complete; three-run designs, failure handling, scope and handoff are explicit. |
 | MAKE Recipe/BOM evidence | 1 aggregate controlling 48 combinations | 48/48 remain unapproved and non-calculable; no shared Ingredient or reusable sub-recipe can be identified without accepted Recipe/BOM evidence. | All 48 exact canonical MAKE/readiness rows reconcile; the [shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv) records 0 approved components and 48 explicit non-identifiable states; completeness and contradiction checks are automated. |
 | BUY procurement chains | 4 Product-scoped rows | All specifications, contact/procurement evidence and receiving chains remain incomplete. | Four readiness records, specification/equivalence rules, dormant RFQ, comparison fields and landed-cost validation are complete. |
 | Packaging evidence | 3 separate acquisition, fit and commercial rows | No physical fit or actual packaging cost is proven. | Three-stage protocol and 104 exact Product/Variant/channel readiness rows are complete and validated. |
@@ -52,7 +52,7 @@ The campaign task ledger uses the mandated task-state taxonomy. Twenty internal 
 
 | Workstream | Authoritative internal package |
 |---|---|
-| A — R04/R05 | [Signature Practical Test Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [Workbook §7](../architecture/after_four_milestone_a_evidence_intake_workbook.md#7-r04r05-physical-evidence-routing), and [48-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv). |
+| A — R04/R05 | [Signature Practical Test Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [Workbook §7](../architecture/after_four_milestone_a_evidence_intake_workbook.md#7-r04r05-physical-evidence-routing), [52-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md). |
 | B — MAKE | Canonical [MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), the 48 MAKE rows in the [readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), and the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv). |
 | C — BUY | Canonical [BUY CSV](../architecture/after_four_commercial_v1_buy_finished_procurement_input.csv) and [Workbook §8.2](../architecture/after_four_milestone_a_evidence_intake_workbook.md#82-four-buy-evidence-checklists). |
 | D — Packaging | [Packaging specification and evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv). |
@@ -125,7 +125,7 @@ The following internally achievable work is complete:
 - exact 52-combination readiness reconciliation and fail-closed unit-economics model;
 - complete CE-02 intake/provenance and CE-03 activity/decision/recording boundaries;
 - automated schema, row-identity, completeness and non-authorization validation for this register;
-- exact 48-row trial evidence checklist and 104-row packaging mapping with fail-closed evidence/result fields;
+- exact 52-row trial evidence checklist and 104-row packaging mapping with fail-closed evidence/result fields;
 - exact 48-row MAKE shared-component assessment: zero identified/approved shared components and 48 explicit `NOT_IDENTIFIABLE_NO_ACCEPTED_RECIPE_BOM` results, with cross-Variant reuse prohibited until accepted applicability evidence exists;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
 - one consolidated five-row Owner decision packet with exact response wording and no implied execution/recording authority;

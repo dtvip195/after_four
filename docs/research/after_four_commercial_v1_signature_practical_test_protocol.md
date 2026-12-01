@@ -543,7 +543,7 @@ A test is complete only when its source identity, exact inputs, equipment/settin
 
 ### 11.1 Seven-workstream campaign readiness assessment
 
-The [machine-readable R04/R05 Trial Evidence Checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) projects this protocol into 48 exact evidence checks: 23 for R04 and 25 for R05. It adds no new formulation fact and never replaces this protocol or Workbook §7.
+The [machine-readable R04/R05 Trial Evidence Checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) projects this protocol into 52 exact evidence checks: 25 for R04 and 27 for R05. It adds no new formulation fact and never replaces this protocol or Workbook §7.
 
 | Trial | Objective | Controlled variables and scope | Documentation sample design | Current state | Exact blocker |
 |---|---|---|---|---|---|
