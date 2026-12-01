@@ -24,7 +24,7 @@ raise "unauthorized bridge request" unless authorized
 
 required = %w[
   attempt_id invocation_id target_identity target_generation fencing_token restore_class
-  producer_identity source_digest evidence_manifest_id
+  producer_identity evidence_manifest_id restore_plan
 ]
 raise "incomplete bridge request" unless required.all? { |key| request.key?(key) }
 raise "wrong restore class" unless request.fetch("restore_class") == "physical"

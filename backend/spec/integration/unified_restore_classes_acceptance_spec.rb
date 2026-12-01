@@ -12,9 +12,12 @@ RSpec.describe "Unified restore class orchestration" do
     DisposableMigrationDatabase.open do |control_database|
       DisposableMigrationDatabase.open do |target|
         control, authenticator = installed_control_plane(control_database)
-        request = request_attributes("structure_sql", Digest::SHA256.file(Rails.root.join("db/structure.sql")).hexdigest)
+        source_path = Rails.root.join("db/structure.sql")
+        request = request_attributes("structure_sql")
         tool = process_tool(
           command: [ "psql", "--dbname", target.name, "--set", "ON_ERROR_STOP=1", "--file", "db/structure.sql" ],
+          source_path:, source_kind: "structure_sql", source_identity: "repository.structure_sql",
+          storage_identity: "database.#{target.name}",
           preflight: -> { target.query_value("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") },
           postflight: -> { target.query_value("SELECT to_regclass('public.organization_audit_events')::text") }
         )
@@ -33,9 +36,12 @@ RSpec.describe "Unified restore class orchestration" do
     DisposableMigrationDatabase.open do |control_database|
       DisposableMigrationDatabase.open do |target|
         control, authenticator = installed_control_plane(control_database)
-        request = request_attributes("structure_sql", "f" * 64)
+        source_path = Rails.root.join("db/structure.sql")
+        request = request_attributes("structure_sql")
         tool = process_tool(
           command: [ "psql", "--dbname", target.name, "--set", "ON_ERROR_STOP=1", "--command", "CREATE TABLE broken(" ],
+          source_path:, source_kind: "structure_sql", source_identity: "repository.structure_sql",
+          storage_identity: "database.#{target.name}",
           preflight: -> { target.query_value("SELECT current_database()") },
           postflight: -> { raise "postflight must not run after failed restore" }
         )
@@ -70,9 +76,11 @@ RSpec.describe "Unified restore class orchestration" do
       DisposableMigrationDatabase.open do |control_database|
         DisposableMigrationDatabase.open do |target|
           control, authenticator = installed_control_plane(control_database)
-          request = request_attributes("logical_existing", Digest::SHA256.file(archive).hexdigest)
+          request = request_attributes("logical_existing")
           tool = process_tool(
             command: [ "pg_restore", "--exit-on-error", "--dbname", target.name, archive ],
+            source_path: archive, source_kind: "logical_archive", source_identity: "acceptance.logical_existing",
+            storage_identity: "database.#{target.name}",
             preflight: -> { target.query_value("SELECT to_regclass('public.organizations') IS NULL") },
             postflight: -> { target.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'") }
           )
@@ -101,9 +109,11 @@ RSpec.describe "Unified restore class orchestration" do
 
         DisposableMigrationDatabase.open do |control_database|
           control, authenticator = installed_control_plane(control_database)
-          request = request_attributes("logical_create", Digest::SHA256.file(archive).hexdigest)
+          request = request_attributes("logical_create")
           tool = process_tool(
             command: [ "pg_restore", "--exit-on-error", "--create", "--dbname", "postgres", archive ],
+            source_path: archive, source_kind: "logical_archive", source_identity: "acceptance.logical_create",
+            storage_identity: "database.#{source.name}",
             preflight: -> { database_exists?(source.name).to_s },
             postflight: -> { source.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'") }
           )
@@ -138,9 +148,27 @@ RSpec.describe "Unified restore class orchestration" do
     [ control, authenticator ]
   end
 
-  def process_tool(command:, preflight:, postflight:)
+  def process_tool(command:, preflight:, postflight:, source_path:, source_kind:, source_identity:, storage_identity:)
     Platform::RestoreControl::Infrastructure::LocalProcessRestoreTool.new(
       command_builder: ->(_) { command },
+      source_artifact: lambda do |_context|
+        Platform::RestoreControl::Infrastructure::FileSourceArtifactDescriptor.call(
+          path: source_path,
+          kind: source_kind,
+          identity: source_identity
+        )
+      end,
+      target_attestation: lambda do |context|
+        Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+          target_identity: context.fetch(:target_identity),
+          target_generation: context.fetch(:target_generation),
+          environment_identity: "local.acceptance",
+          database_system_identity: "postgres.cluster.acceptance",
+          storage_identity:,
+          postgresql_version: "18.7",
+          observer_identity: "postgresql.acceptance"
+        )
+      end,
       environment_builder: ->(_) { command_environment },
       preflight: ->(_) { evidence("preflight", preflight.call) },
       postflight: lambda do |_context, invocation|
@@ -173,7 +201,7 @@ RSpec.describe "Unified restore class orchestration" do
     )
   end
 
-  def request_attributes(restore_class, source_digest)
+  def request_attributes(restore_class)
     {
       attempt_id: SecureRandom.uuid,
       invocation_id: SecureRandom.uuid,
@@ -181,7 +209,6 @@ RSpec.describe "Unified restore class orchestration" do
       target_generation: SecureRandom.uuid,
       restore_class:,
       producer_identity: "security_trust.restore_orchestrator",
-      source_digest:,
       evidence_manifest_id: SecureRandom.uuid
     }
   end

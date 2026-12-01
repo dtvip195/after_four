@@ -16,7 +16,8 @@ module Platform
 
         attr_reader :attempt_id, :invocation_id, :target_identity, :target_generation,
           :fencing_token, :restore_class, :producer_identity, :source_digest,
-          :evidence_manifest_id, :state, :started_at, :completed_at, :failure_reason
+          :source_artifact, :target_attestation, :evidence_manifest_id, :state, :started_at,
+          :completed_at, :failure_reason
 
         def self.start(**attributes)
           new(**attributes, state: :started, completed_at: nil, failure_reason: nil)
@@ -39,8 +40,8 @@ module Platform
         end
 
         def initialize(attempt_id:, invocation_id:, target_identity:, target_generation:, fencing_token:,
-          restore_class:, producer_identity:, source_digest:, evidence_manifest_id:, state:, started_at:,
-          completed_at:, failure_reason:)
+          restore_class:, producer_identity:, source_artifact:, target_attestation:, evidence_manifest_id:,
+          state:, started_at:, completed_at:, failure_reason:)
           validate_uuid(attempt_id, "attempt_id")
           validate_uuid(invocation_id, "invocation_id")
           validate_uuid(target_generation, "target_generation")
@@ -49,7 +50,14 @@ module Platform
           validate_machine(producer_identity, "producer_identity")
           raise ArgumentError, "invalid fencing_token" unless fencing_token.is_a?(Integer) && fencing_token.positive?
           raise ArgumentError, "invalid restore_class" unless RESTORE_CLASSES.include?(restore_class)
-          raise ArgumentError, "invalid source_digest" unless source_digest.is_a?(String) && source_digest.match?(/\A[0-9a-f]{64}\z/)
+          unless source_artifact.is_a?(SourceArtifactDescriptor) &&
+              target_attestation.is_a?(TargetGenerationAttestation)
+            raise ArgumentError, "invalid restore source or target attestation"
+          end
+          unless target_attestation.target_identity == target_identity &&
+              target_attestation.target_generation == target_generation
+            raise ArgumentError, "restore plan target binding does not match the attempt"
+          end
           raise ArgumentError, "invalid state" unless TRANSITIONS.key?(state)
           raise ArgumentError, "invalid started_at" unless started_at.is_a?(Time) && started_at.to_f.finite?
 
@@ -60,7 +68,9 @@ module Platform
           @fencing_token = fencing_token
           @restore_class = restore_class.dup.freeze
           @producer_identity = producer_identity.dup.freeze
-          @source_digest = source_digest.dup.freeze
+          @source_artifact = source_artifact
+          @target_attestation = target_attestation
+          @source_digest = source_artifact.content_digest
           @evidence_manifest_id = evidence_manifest_id.dup.freeze
           @state = state
           @started_at = started_at.dup.freeze
@@ -81,7 +91,7 @@ module Platform
 
           self.class.new(
             attempt_id:, invocation_id:, target_identity:, target_generation:, fencing_token:,
-            restore_class:, producer_identity:, source_digest:, evidence_manifest_id:,
+            restore_class:, producer_identity:, source_artifact:, target_attestation:, evidence_manifest_id:,
             state: next_state, started_at:, completed_at: %i[complete reject].include?(operation) ? at : completed_at,
             failure_reason: operation == :reject ? reason : failure_reason
           )
