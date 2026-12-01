@@ -22,6 +22,10 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
       replay = orchestrator.execute(**request)
 
       expect(first).to have_attributes(status: :accepted, attempt_id: request.fetch(:attempt_id))
+      expect(first).to have_attributes(
+        exposure_status: :withheld,
+        exposure_reference: "deployment-exposure-gate-not-configured"
+      )
       expect(replay).to have_attributes(status: :accepted, attempt_id: request.fetch(:attempt_id), replay: true)
       expect(tool.invocations).to eq(1)
       expect(control.accepted_generation(
@@ -49,6 +53,31 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
       expect(results.map(&:status)).to eq(%i[accepted accepted])
       expect(results.map(&:replay).sort_by(&:to_s)).to eq([ false, true ])
       expect(tool.invocations).to eq(1)
+    end
+  end
+
+  it "keeps ledger acceptance separate from deployment exposure and reconciles exact accepted generations" do
+    DisposableMigrationDatabase.open do |database|
+      ledger, control, authenticator = build_control_plane(database)
+      ledger.install!
+      request = request_attributes
+      gate = RecordingExposureGate.new
+      orchestrator = build_orchestrator(
+        control,
+        authenticator,
+        RecordingTool.new(request),
+        exposure_gate: gate
+      )
+
+      result = orchestrator.execute(**request)
+      replay = orchestrator.execute(**request)
+
+      expect(result).to have_attributes(status: :accepted, exposure_status: :exposed)
+      expect(replay).to have_attributes(status: :accepted, exposure_status: :exposed, replay: true)
+      expect(gate.accepted_generations).to all include(
+        "target_generation" => request.fetch(:target_generation),
+        "state" => "accepted"
+      )
     end
   end
 
@@ -124,9 +153,10 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
       orchestrator = build_orchestrator(control, authenticator, tool)
       orchestrator.execute(**request)
 
-      expect do
-        orchestrator.execute(**request.merge(source_digest: "b" * 64))
-      end.to raise_error(Platform::RestoreControl::Application::ConflictingReplay)
+      expect { orchestrator.execute(**request.merge(producer_identity: "other.restore_orchestrator")) }
+        .to raise_error(Platform::RestoreControl::Application::ConflictingReplay)
+      expect { orchestrator.execute(**request.merge(source_digest: "b" * 64)) }
+        .to raise_error(ArgumentError, /computed by the restore adapter/)
     end
 
     expect do
@@ -203,7 +233,6 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
       target_generation: SecureRandom.uuid,
       restore_class: "structure_sql",
       producer_identity: "security_trust.restore_orchestrator",
-      source_digest: "a" * 64,
       evidence_manifest_id: SecureRandom.uuid
     }
   end
@@ -213,11 +242,12 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
     -> { now += 1 }
   end
 
-  def build_orchestrator(control, authenticator, tool, failure_injector: nil)
+  def build_orchestrator(control, authenticator, tool, failure_injector: nil, exposure_gate: nil)
     described_class.new(
       control_plane: control,
       authenticator:,
       restore_tools: { "structure_sql" => tool },
+      exposure_gate:,
       clock: ticking_clock,
       failure_injector:
     )
@@ -226,6 +256,24 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
   def local_process_tool(command, postflight:)
     Platform::RestoreControl::Infrastructure::LocalProcessRestoreTool.new(
       command_builder: ->(_) { command },
+      source_artifact: lambda do |_context|
+        Platform::RestoreControl::Infrastructure::FileSourceArtifactDescriptor.call(
+          path: command.first,
+          kind: "test_executable",
+          identity: "ruby.test_executable"
+        )
+      end,
+      target_attestation: lambda do |context|
+        Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+          target_identity: context.fetch(:target_identity),
+          target_generation: context.fetch(:target_generation),
+          environment_identity: "local.spec",
+          database_system_identity: "postgres.cluster.spec",
+          storage_identity: "database.restore_spec",
+          postgresql_version: "18.7",
+          observer_identity: "local_process.spec"
+        )
+      end,
       preflight: lambda do |_context|
         { content: "preflight-pass", tool_metadata: { "collector" => "process_spec" } }
       end,
@@ -238,9 +286,32 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
   class RecordingTool
     attr_reader :invocations
 
-    def initialize(request)
+    def initialize(request, source_digest: "a" * 64)
       @request = request
       @invocations = 0
+      @plan = Platform::RestoreControl::Application::RestorePlan.new(
+        source_artifact: Platform::RestoreControl::Domain::SourceArtifactDescriptor.new(
+          kind: "structure_sql",
+          identity: "repository.structure_sql",
+          content_digest: source_digest,
+          byte_size: 42
+        ),
+        target_attestation: Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+          target_identity: request.fetch(:target_identity),
+          target_generation: request.fetch(:target_generation),
+          environment_identity: "local.spec",
+          database_system_identity: "postgres.cluster.spec",
+          storage_identity: "database.restore_spec",
+          postgresql_version: "18.7",
+          observer_identity: "recording_tool.spec"
+        )
+      )
+    end
+
+    def plan(context:)
+      raise "wrong plan target" unless context.fetch(:target_generation) == @request.fetch(:target_generation)
+
+      @plan
     end
 
     def invoke(context:)
@@ -284,6 +355,24 @@ RSpec.describe Platform::RestoreControl::Application::UnifiedOrchestrator do
             tool_metadata: entry.tool_metadata
           }
         end
+      )
+    end
+  end
+
+  class RecordingExposureGate
+    include Platform::RestoreControl::Application::Ports::ExposureGate
+
+    attr_reader :accepted_generations
+
+    def initialize
+      @accepted_generations = []
+    end
+
+    def reconcile(accepted_generation:)
+      @accepted_generations << accepted_generation
+      Platform::RestoreControl::Application::Contracts::ExposureResult.new(
+        state: :exposed,
+        reference: "acceptance-gate-observation"
       )
     end
   end

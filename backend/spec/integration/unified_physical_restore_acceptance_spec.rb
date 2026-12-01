@@ -72,7 +72,6 @@ RSpec.describe "Unified physical restore orchestration" do
       target_generation: SecureRandom.uuid,
       restore_class: "physical",
       producer_identity: "security_trust.restore_orchestrator",
-      source_digest: Digest::SHA256.file(Rails.root.join("script/security_trust_physical_restore_acceptance")).hexdigest,
       evidence_manifest_id: SecureRandom.uuid
     }
   end

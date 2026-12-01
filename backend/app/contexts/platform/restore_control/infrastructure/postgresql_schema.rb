@@ -19,11 +19,15 @@ module Platform
             fencing_token bigint NOT NULL CHECK (fencing_token > 0),
             state varchar(16) COLLATE "C" NOT NULL CHECK (state IN ('quarantined', 'accepted', 'superseded')),
             producer_identity varchar(160) COLLATE "C" NOT NULL,
+            target_attestation jsonb NOT NULL CHECK (jsonb_typeof(target_attestation) = 'object'),
             accepted_attempt_id uuid,
             created_at timestamptz NOT NULL,
             accepted_at timestamptz,
             PRIMARY KEY (target_identity, target_generation),
             UNIQUE (target_identity, fencing_token),
+            CHECK (target_attestation ->> 'version' = 'after-four.restore-target.v1'),
+            CHECK (target_attestation ->> 'target_identity' = target_identity),
+            CHECK (target_attestation ->> 'target_generation' = target_generation::text),
             CHECK ((state = 'accepted') = (accepted_attempt_id IS NOT NULL AND accepted_at IS NOT NULL))
           );
 
@@ -38,6 +42,8 @@ module Platform
             ),
             producer_identity varchar(160) COLLATE "C" NOT NULL,
             source_digest char(64) COLLATE "C" NOT NULL CHECK (source_digest ~ '^[0-9a-f]{64}$'),
+            source_artifact jsonb NOT NULL CHECK (jsonb_typeof(source_artifact) = 'object'),
+            target_attestation jsonb NOT NULL CHECK (jsonb_typeof(target_attestation) = 'object'),
             evidence_manifest_id uuid NOT NULL UNIQUE,
             state varchar(16) COLLATE "C" NOT NULL CHECK (
               state IN ('started', 'restoring', 'validating', 'completed', 'rejected', 'accepted')
@@ -49,6 +55,11 @@ module Platform
             UNIQUE (target_identity, target_generation),
             FOREIGN KEY (target_identity, target_generation)
               REFERENCES restore_control.generations(target_identity, target_generation) ON DELETE RESTRICT,
+            CHECK (source_artifact ->> 'version' = 'after-four.restore-source.v1'),
+            CHECK (source_digest = source_artifact ->> 'content_digest'),
+            CHECK (target_attestation ->> 'version' = 'after-four.restore-target.v1'),
+            CHECK (target_attestation ->> 'target_identity' = target_identity),
+            CHECK (target_attestation ->> 'target_generation' = target_generation::text),
             CHECK ((state IN ('completed', 'rejected', 'accepted')) = (completed_at IS NOT NULL)),
             CHECK ((state = 'accepted') = (accepted_at IS NOT NULL))
           );
@@ -90,11 +101,11 @@ module Platform
           BEGIN
             IF ROW(NEW.attempt_id, NEW.invocation_id, NEW.target_identity, NEW.target_generation,
                    NEW.fencing_token, NEW.restore_class, NEW.producer_identity, NEW.source_digest,
-                   NEW.evidence_manifest_id, NEW.started_at)
+                   NEW.source_artifact, NEW.target_attestation, NEW.evidence_manifest_id, NEW.started_at)
                IS DISTINCT FROM
                ROW(OLD.attempt_id, OLD.invocation_id, OLD.target_identity, OLD.target_generation,
                    OLD.fencing_token, OLD.restore_class, OLD.producer_identity, OLD.source_digest,
-                   OLD.evidence_manifest_id, OLD.started_at) THEN
+                   OLD.source_artifact, OLD.target_attestation, OLD.evidence_manifest_id, OLD.started_at) THEN
               RAISE EXCEPTION 'restore attempt identity is immutable' USING ERRCODE = '23514';
             END IF;
             IF NOT (
@@ -117,10 +128,10 @@ module Platform
           RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog, pg_temp AS $function$
           BEGIN
             IF ROW(NEW.target_identity, NEW.target_generation, NEW.fencing_token,
-                   NEW.producer_identity, NEW.created_at)
+                   NEW.producer_identity, NEW.target_attestation, NEW.created_at)
                IS DISTINCT FROM
                ROW(OLD.target_identity, OLD.target_generation, OLD.fencing_token,
-                   OLD.producer_identity, OLD.created_at) THEN
+                   OLD.producer_identity, OLD.target_attestation, OLD.created_at) THEN
               RAISE EXCEPTION 'restore generation identity is immutable' USING ERRCODE = '23514';
             END IF;
             IF OLD.state <> 'quarantined' OR NEW.state NOT IN ('accepted', 'superseded') THEN
@@ -133,6 +144,49 @@ module Platform
           CREATE TRIGGER restore_control_generation_transition
             BEFORE UPDATE ON restore_control.generations
             FOR EACH ROW EXECUTE FUNCTION restore_control.enforce_generation_transition();
+
+          CREATE FUNCTION restore_control.enforce_target_transition()
+          RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog, pg_temp AS $function$
+          BEGIN
+            IF NEW.target_identity IS DISTINCT FROM OLD.target_identity THEN
+              RAISE EXCEPTION 'restore target identity is immutable' USING ERRCODE = '23514';
+            END IF;
+            IF NEW.current_generation = OLD.current_generation
+               AND NEW.current_fencing_token = OLD.current_fencing_token
+               AND OLD.state = 'quarantined' AND NEW.state = 'accepted' THEN
+              IF NOT EXISTS (
+                SELECT 1 FROM restore_control.generations AS generation
+                 WHERE generation.target_identity = NEW.target_identity COLLATE "C"
+                   AND generation.target_generation = NEW.current_generation
+                   AND generation.fencing_token = NEW.current_fencing_token
+                   AND generation.state = 'accepted'
+                   AND generation.accepted_attempt_id IS NOT NULL
+              ) THEN
+                RAISE EXCEPTION 'restore target acceptance lacks an accepted generation' USING ERRCODE = '23514';
+              END IF;
+              RETURN NEW;
+            END IF;
+            IF NEW.current_generation IS DISTINCT FROM OLD.current_generation
+               AND NEW.current_fencing_token = OLD.current_fencing_token + 1
+               AND NEW.state = 'quarantined' THEN
+              IF NOT EXISTS (
+                SELECT 1 FROM restore_control.generations AS generation
+                 WHERE generation.target_identity = NEW.target_identity COLLATE "C"
+                   AND generation.target_generation = NEW.current_generation
+                   AND generation.fencing_token = NEW.current_fencing_token
+                   AND generation.state = 'quarantined'
+              ) THEN
+                RAISE EXCEPTION 'restore target replacement lacks a quarantined generation' USING ERRCODE = '23514';
+              END IF;
+              RETURN NEW;
+            END IF;
+            RAISE EXCEPTION 'invalid restore target transition' USING ERRCODE = '23514';
+          END;
+          $function$;
+
+          CREATE TRIGGER restore_control_target_transition
+            BEFORE UPDATE ON restore_control.targets
+            FOR EACH ROW EXECUTE FUNCTION restore_control.enforce_target_transition();
 
           CREATE FUNCTION restore_control.reject_mutation()
           RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog, pg_temp AS $function$
@@ -152,6 +206,24 @@ module Platform
             FOR EACH ROW EXECUTE FUNCTION restore_control.reject_mutation();
           CREATE TRIGGER restore_control_transitions_no_truncate
             BEFORE TRUNCATE ON restore_control.transitions
+            FOR EACH STATEMENT EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_targets_no_delete
+            BEFORE DELETE ON restore_control.targets
+            FOR EACH ROW EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_targets_no_truncate
+            BEFORE TRUNCATE ON restore_control.targets
+            FOR EACH STATEMENT EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_generations_no_delete
+            BEFORE DELETE ON restore_control.generations
+            FOR EACH ROW EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_generations_no_truncate
+            BEFORE TRUNCATE ON restore_control.generations
+            FOR EACH STATEMENT EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_attempts_no_delete
+            BEFORE DELETE ON restore_control.attempts
+            FOR EACH ROW EXECUTE FUNCTION restore_control.reject_mutation();
+          CREATE TRIGGER restore_control_attempts_no_truncate
+            BEFORE TRUNCATE ON restore_control.attempts
             FOR EACH STATEMENT EXECUTE FUNCTION restore_control.reject_mutation();
         SQL
       end

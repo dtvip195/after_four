@@ -9,12 +9,34 @@ class PhysicalRestoreBridgeTool
     @authorization = authorization
   end
 
+  def plan(context:)
+    Platform::RestoreControl::Application::RestorePlan.new(
+      source_artifact: Platform::RestoreControl::Infrastructure::FileSourceArtifactDescriptor.call(
+        path: Rails.root.join("script/security_trust_physical_restore_acceptance"),
+        kind: "physical_backup_harness",
+        identity: "repository.physical_restore_harness"
+      ),
+      target_attestation: Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+        target_identity: context.fetch(:target_identity),
+        target_generation: context.fetch(:target_generation),
+        environment_identity: "local.physical_acceptance",
+        database_system_identity: "postgres.cluster.physical_acceptance",
+        storage_identity: "volume.fresh_restore_target",
+        postgresql_version: "18.7",
+        observer_identity: "physical_restore_bridge"
+      )
+    )
+  end
+
   def invoke(context:)
+    raise "physical restore plan changed" unless plan(context:) == context.fetch(:restore_plan)
+
     request = context.slice(
       :attempt_id, :invocation_id, :target_identity, :target_generation,
-      :fencing_token, :restore_class, :producer_identity, :source_digest,
+      :fencing_token, :restore_class, :producer_identity,
       :evidence_manifest_id
     ).transform_keys(&:to_s)
+    request["restore_plan"] = context.fetch(:restore_plan).to_h
     socket = TCPSocket.new(@host, @port)
     socket.puts(JSON.generate(request.merge("authorization" => @authorization)))
     response = JSON.parse(socket.gets || raise("physical restore bridge returned no response"))

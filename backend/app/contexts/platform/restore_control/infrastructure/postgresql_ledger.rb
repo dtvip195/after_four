@@ -9,8 +9,9 @@ module Platform
           target_preflight restore_execution target_postflight inventory_reconciliation
         ].freeze
 
-        def initialize(connection_factory:)
+        def initialize(connection_factory:, reader_connection_factory: connection_factory)
           @connection_factory = connection_factory
+          @reader_connection_factory = reader_connection_factory
         end
 
         def install!
@@ -28,19 +29,26 @@ module Platform
           end
         end
 
-        def create_generation(target_identity:, target_generation:, producer_identity:, created_at:)
+        def create_generation(target_identity:, target_generation:, producer_identity:, target_attestation:, created_at:)
+          unless target_attestation.is_a?(Domain::TargetGenerationAttestation) &&
+              target_attestation.target_identity == target_identity &&
+              target_attestation.target_generation == target_generation
+            raise ArgumentError, "generation requires its exact target attestation"
+          end
+
           transaction do |connection|
             row = connection.exec_params(
               "SELECT current_generation, current_fencing_token FROM restore_control.targets " \
               "WHERE target_identity = $1 COLLATE \"C\" FOR UPDATE", [ target_identity ]
             ).first
             if row && row.fetch("current_generation") == target_generation
-              existing_producer = connection.exec_params(
-                "SELECT producer_identity FROM restore_control.generations " \
+              existing_generation = connection.exec_params(
+                "SELECT producer_identity, target_attestation::text FROM restore_control.generations " \
                 "WHERE target_identity = $1 COLLATE \"C\" AND target_generation = $2",
                 [ target_identity, target_generation ]
               ).first
-              unless existing_producer&.fetch("producer_identity") == producer_identity
+              unless existing_generation&.fetch("producer_identity") == producer_identity &&
+                  JSON.parse(existing_generation.fetch("target_attestation")) == target_attestation.to_h
                 raise Application::ConflictingReplay, "generation identity conflicts with prior use"
               end
               next row.fetch("current_fencing_token").to_i
@@ -53,10 +61,19 @@ module Platform
                 [ target_identity, row.fetch("current_generation") ]
               )
             end
-            connection.exec_params(<<~SQL, [ target_identity, target_generation, token, producer_identity, created_at ])
+            generation_parameters = [
+              target_identity,
+              target_generation,
+              token,
+              producer_identity,
+              JSON.generate(target_attestation.to_h),
+              created_at
+            ]
+            connection.exec_params(<<~SQL, generation_parameters)
               INSERT INTO restore_control.generations
-                (target_identity, target_generation, fencing_token, state, producer_identity, created_at)
-              VALUES ($1, $2, $3, 'quarantined', $4, $5)
+                (target_identity, target_generation, fencing_token, state, producer_identity,
+                 target_attestation, created_at)
+              VALUES ($1, $2, $3, 'quarantined', $4, $5::jsonb, $6)
             SQL
             connection.exec_params(<<~SQL, [ target_identity, target_generation, token, created_at ])
               INSERT INTO restore_control.targets
@@ -74,13 +91,17 @@ module Platform
         end
 
         def start_attempt(attempt_id:, invocation_id:, target_identity:, target_generation:, fencing_token:,
-          restore_class:, producer_identity:, source_digest:, evidence_manifest_id:, started_at:)
+          restore_class:, producer_identity:, restore_plan:, evidence_manifest_id:, started_at:)
+          raise ArgumentError, "attempt requires a RestorePlan" unless restore_plan.is_a?(Application::RestorePlan)
+
+          source_artifact = restore_plan.source_artifact
+          target_attestation = restore_plan.target_attestation
           transaction do |connection|
             existing = load_attempt_if_present(connection, attempt_id, lock: true)
             if existing
               verify_attempt_replay!(
                 existing, invocation_id:, target_identity:, target_generation:, fencing_token:, restore_class:,
-                producer_identity:, source_digest:, evidence_manifest_id:
+                producer_identity:, restore_plan:, evidence_manifest_id:
               )
               next restore_attempt(existing)
             end
@@ -88,13 +109,15 @@ module Platform
             verify_generation!(target, target_generation, fencing_token)
             parameters = [
               attempt_id, invocation_id, target_identity, target_generation, fencing_token, restore_class,
-              producer_identity, source_digest, evidence_manifest_id, started_at
+              producer_identity, source_artifact.content_digest, JSON.generate(source_artifact.to_h),
+              JSON.generate(target_attestation.to_h), evidence_manifest_id, started_at
             ]
             connection.exec_params(<<~SQL, parameters)
               INSERT INTO restore_control.attempts
                 (attempt_id, invocation_id, target_identity, target_generation, fencing_token, restore_class,
-                 producer_identity, source_digest, evidence_manifest_id, state, started_at)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'started', $10)
+                 producer_identity, source_digest, source_artifact, target_attestation,
+                 evidence_manifest_id, state, started_at)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, 'started', $12)
             SQL
             append_transition(connection, attempt_id, nil, "started", nil, started_at)
             restore_attempt(load_attempt(connection, attempt_id))
@@ -103,7 +126,7 @@ module Platform
           existing = find_attempt(attempt_id)
           verify_attempt_replay!(
             existing, invocation_id:, target_identity:, target_generation:, fencing_token:, restore_class:,
-            producer_identity:, source_digest:, evidence_manifest_id:
+            producer_identity:, restore_plan:, evidence_manifest_id:
           )
           restore_attempt(existing)
         end
@@ -223,7 +246,7 @@ module Platform
         end
 
         def accepted_generation(target_identity:, target_generation:)
-          with_connection do |connection|
+          with_reader_connection do |connection|
             row = connection.exec_params(<<~SQL, [ target_identity, target_generation ]).first
               SELECT target_identity, current_generation::text AS target_generation, current_fencing_token,
                      state, updated_at
@@ -235,7 +258,7 @@ module Platform
         end
 
         def evidence_manifest(attempt_id:)
-          with_connection do |connection|
+          with_reader_connection do |connection|
             connection.exec_params(<<~SQL, [ attempt_id ]).map { |row| row.transform_values(&:freeze).freeze }.freeze
               SELECT evidence_id, evidence_type, invocation_id::text, target_generation::text,
                      producer_identity, content_digest, provenance_signature, requirement,
@@ -245,6 +268,14 @@ module Platform
               ORDER BY evidence_type COLLATE "C", evidence_id COLLATE "C"
             SQL
           end
+        end
+
+        def attempt(attempt_id:)
+          with_reader_connection do |connection|
+            restore_attempt(load_attempt(connection, attempt_id))
+          end
+        rescue Application::ControlFailure
+          nil
         end
 
         private
@@ -268,6 +299,13 @@ module Platform
           connection&.close unless connection&.finished?
         end
 
+        def with_reader_connection
+          connection = @reader_connection_factory.call
+          yield connection
+        ensure
+          connection&.close unless connection&.finished?
+        end
+
         def locked_target(connection, target_identity)
           connection.exec_params(
             "SELECT target_identity, current_generation::text, current_fencing_token, state " \
@@ -286,7 +324,8 @@ module Platform
           clause = lock ? " FOR UPDATE" : ""
           connection.exec_params(
             "SELECT attempt_id::text, invocation_id::text, target_identity, target_generation::text, " \
-            "fencing_token, restore_class, producer_identity, source_digest, evidence_manifest_id::text, " \
+            "fencing_token, restore_class, producer_identity, source_digest, source_artifact::text, " \
+            "target_attestation::text, evidence_manifest_id::text, " \
             "state, started_at, completed_at, failure_reason FROM restore_control.attempts " \
             "WHERE attempt_id = $1#{clause}", [ attempt_id ]
           ).first || raise(Application::ControlFailure, "restore attempt does not exist")
@@ -305,14 +344,16 @@ module Platform
         end
 
         def verify_attempt_replay!(existing, invocation_id:, target_identity:, target_generation:, fencing_token:,
-          restore_class:, producer_identity:, source_digest:, evidence_manifest_id:)
+          restore_class:, producer_identity:, restore_plan:, evidence_manifest_id:)
           expected = [ invocation_id, target_identity, target_generation, fencing_token.to_s, restore_class,
-            producer_identity, source_digest, evidence_manifest_id ]
+            producer_identity, restore_plan.source_artifact.content_digest, evidence_manifest_id ]
           actual = existing&.values_at(
             "invocation_id", "target_identity", "target_generation", "fencing_token", "restore_class",
             "producer_identity", "source_digest", "evidence_manifest_id"
           )
-          return if actual == expected
+          return if actual == expected &&
+            JSON.parse(existing.fetch("source_artifact")) == restore_plan.source_artifact.to_h &&
+            JSON.parse(existing.fetch("target_attestation")) == restore_plan.target_attestation.to_h
 
           raise Application::ConflictingReplay, "restore attempt identity conflicts with prior use"
         end
@@ -322,7 +363,11 @@ module Platform
             attempt_id: row.fetch("attempt_id"), invocation_id: row.fetch("invocation_id"),
             target_identity: row.fetch("target_identity"), target_generation: row.fetch("target_generation"),
             fencing_token: row.fetch("fencing_token").to_i, restore_class: row.fetch("restore_class"),
-            producer_identity: row.fetch("producer_identity"), source_digest: row.fetch("source_digest"),
+            producer_identity: row.fetch("producer_identity"),
+            source_artifact: Domain::SourceArtifactDescriptor.from_h(JSON.parse(row.fetch("source_artifact"))),
+            target_attestation: Domain::TargetGenerationAttestation.from_h(
+              JSON.parse(row.fetch("target_attestation"))
+            ),
             evidence_manifest_id: row.fetch("evidence_manifest_id"), state: row.fetch("state").to_sym,
             started_at: Time.parse(row.fetch("started_at")),
             completed_at: row["completed_at"] && Time.parse(row.fetch("completed_at")),

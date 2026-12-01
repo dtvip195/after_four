@@ -8,9 +8,9 @@ module Platform
           @clock = clock
         end
 
-        def create_generation(target_identity:, target_generation:, producer_identity:)
+        def create_generation(target_identity:, target_generation:, producer_identity:, target_attestation:)
           @ledger.create_generation(
-            target_identity:, target_generation:, producer_identity:, created_at: @clock.call
+            target_identity:, target_generation:, producer_identity:, target_attestation:, created_at: @clock.call
           )
         end
 
@@ -62,6 +62,10 @@ module Platform
 
         def evidence_manifest(attempt_id:)
           @ledger.evidence_manifest(attempt_id:)
+        end
+
+        def attempt(attempt_id:)
+          @ledger.attempt(attempt_id:)
         end
       end
     end
