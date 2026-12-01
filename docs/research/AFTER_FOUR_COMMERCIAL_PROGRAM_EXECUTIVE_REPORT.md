@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-01 from integrated `development` baseline `4f571d66c6915c54086225a86791129ce829ae6a`
+**Last reconciled:** 2026-12-01 from seven-workstream campaign base `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -42,6 +42,12 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
 | External dependency sequencing | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
+| Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md) and [48-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) |
+| MAKE shared-component readiness | [48-row shared-component register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), with 0 approved components and 48 explicit non-identifiable states pending accepted Recipe/BOM evidence |
+| Packaging execution readiness | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) |
+| Tax/rounding and professional-source readiness | [Official-source research](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md) and [CORE-OD-04 decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) |
+| Independent-review readiness | [20-row E03/E04 evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv), with reviewer selection and signed outputs explicitly `NOT_STARTED` |
+| Campaign task state | [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv), separating documentation-only, verified, and blocked work |
 | Read-only validation | [`commercial_validation/validate_commercial_program.rb`](commercial_validation/validate_commercial_program.rb) and the exact cross-artifact [`CommercialProgramAudit`](commercial_validation/commercial_program_audit.rb) |
 | Canonical source and data identities | [Canonical data and artifact register](../architecture/after_four_canonical_data_and_artifact_register.md) |
 
@@ -56,6 +62,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No qualified professional or independent reviewer has been engaged and accepted for the applicable gap.
 - No canonical commercial CSV has been populated with accepted evidence.
 - The 22-row external dependency register is planning/control evidence only: every external activity remains unauthorized, every unit-economics result remains blocked, and no row represents a completed external fact.
+- The campaign adds 48 exact trial checks, 48 MAKE shared-component assessments, 104 Product/Variant/channel packaging mappings, 20 independent-review index items, and a 21-task internal/external state ledger. Missing evidence and external action remain explicit; these controls create no observation, shared-component finding, declaration, review, test result or cost.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.
 
@@ -71,6 +78,8 @@ MAKE and BUY scopes progress independently. Packaging acquisition, fit, and comm
 
 VND publication remains blocked by `CORE-OD-04`. Integer display and framework defaults do not establish the rounding boundary, mode, sequence, residual treatment, correction/refund behavior, or tax interaction.
 
+The campaign recommends boundary-specific fixed-point arithmetic for later Owner/qualified review, not as an approved policy. All 52 readiness rows remain `CORE_OD_04_UNRESOLVED_NO_PUBLICATION`.
+
 ## Integrity anchors
 
 | Artifact | SHA-256 |
@@ -82,7 +91,7 @@ VND publication remains blocked by `CORE-OD-04`. Integer display and framework d
 | BUY CSV | `96e2d877d00b5671af5881c9da352dda64b552c28ec69703bee1390f7e758588` |
 | Costing CSV | `3685a95253c042f7c156ef50546c5af670f4aeb8f533d0c194bee3aa16f1d827` |
 
-The current CE-03 hash is `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`; the exact 52-row readiness projection is `553b1680a930e889c81c602a0345287333b9c9d80298e729c550c6aa81f9b22d`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery and packaging-recording amendments do not retroactively change that historical acceptance.
+The current CE-03 hash is `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`; the exact current 52-row readiness projection is `161231af822ab0b1ab62bdf950cc8ec93fd3b0712e79b0a0fc4f96da376ae8a7`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery and packaging-recording amendments do not retroactively change that historical acceptance.
 
 ## Known risks and completion rule
 

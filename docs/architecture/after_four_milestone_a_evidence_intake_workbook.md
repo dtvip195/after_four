@@ -307,9 +307,54 @@ Complete one row per Product in the existing BUY CSV. The checklist below define
 
 Quotation must identify provider, Product/SKU, unit/pack, price/currency/tax statement, validity and terms. Actual transaction requires an attributable order/invoice/payment/receiving chain. Public listing seller/provider, price or package remains market evidence only and cannot populate supplier, quotation or transaction fields.
 
+#### 8.2.1 Product-scoped specification and equivalence rules
+
+For CRO, CHE, BRO and MUF independently, the accepted specification must name flavor/formulation, ingredient/allergen/cross-contact boundary where applicable, physical size/weight, saleable portion, receipt condition, storage/handling, shelf-life, required remaining shelf-life, lot/expiry traceability and defect/rejection criteria. An equivalent or substitute is admissible only after a separate documented comparison shows every mandatory attribute is equal or more restrictive and the Owner explicitly accepts that exact substitute. Similar appearance, category or public price never establishes equivalence.
+
+Supplier qualification requires attributable legal/business identity, capability to supply the exact specification, traceability, applicable technical/food-safety documents, storage/delivery capability, stable contact authority, disclosure/confidentiality boundary and conflict/incident handling. Qualification is Product- and transaction-scoped; it is not a general supplier approval.
+
+#### 8.2.2 Dormant supplier inquiry / RFQ draft
+
+This is a preparation template only. It must not be sent until the exact Product specification, supplier, sender, disclosure scope, contact cap and `CE03-BUY-<PRODUCT>-02` authority are complete.
+
+```text
+Subject: Request for existing documents and quotation — [exact Product/specification]
+
+Please identify your legal/business name and the exact manufacturer/Product/SKU proposed.
+Please provide the current specification, ingredient/allergen and handling documents,
+unit/pack configuration, MOQ, available quantity, unit price, currency, tax statement,
+freight/delivery terms, quotation date/validity, storage/shelf-life, lot/expiry traceability,
+remaining shelf-life on delivery, rejection/return terms and named quotation authority.
+
+This request is not an order, supplier approval, offer acceptance or payment commitment.
+No substitution or additional Product is requested without a separate written scope.
+```
+
+#### 8.2.3 Comparison and landed-cost validation
+
+Use one comparison row per exact supplier/SKU/quotation. Required columns are Product, specification version, supplier identity, SKU, pack/unit, saleable portion, MOQ, available quantity, quoted price/currency/tax, freight/direct costs, delivery terms/location, quote date/expiry, shelf-life, traceability, documents received, deviations, conflict, evidence disposition and Owner decision. Never average quotations or silently combine one supplier's specification with another supplier's price.
+
+```text
+accepted landed purchase cost
+  = accepted invoiced Product amount
+  + attributable freight and other direct purchase costs
+  + applicable non-recoverable tax under an accepted basis
+  - attributable accepted discount
+
+usable saleable portions
+  = portions received - rejected/damaged/expired/otherwise unsaleable portions
+
+finished-Product cost per sale
+  = accepted landed purchase cost / usable saleable portions
+```
+
+Every term must be evidenced; missing means unknown, not zero. Quote, purchase, receiving, acceptance, canonical recording and cost calculation remain separate controls. Current state for all four chains is `BLOCKED_OWNER_DECISION`; no inquiry has been sent.
+
 ## 9. Nine qualified-input packages
 
 No provider is selected or commissioned. The existing [Qualified Professional Review RFQ](after_four_qualified_professional_review_rfq.md) remains a dormant contingency under the current no-contact direction.
+
+The [official tax, packaging and professional-qualification research](../research/AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md) supplies current primary-source questions and credential/independence verification criteria. It is research support only and closes none of the nine conclusions.
 
 | Gap | Discipline | Prerequisite facts/documents | Exact requested written output | Exclusions and Owner-reserved decision |
 |---|---|---|---|---|
@@ -325,6 +370,26 @@ No provider is selected or commissioned. The existing [Qualified Professional Re
 
 Public sources constrain these questions but cannot supply missing project facts or the requested professional judgment. An opinion must state reliance limits and may not be represented as an Owner decision or implementation authorization.
 
+### 9.1 Common terms of reference and qualification controls
+
+Each of the nine rows above is an independent terms-of-reference section. Before commissioning, its engagement pack must state the exact question, factual baseline/digest, jurisdiction/effective date, requested method/output, exclusions, reliance conditions, permitted recipients, confidentiality/retention, fee/funding limit, delivery date, conflict disclosure, correction/version route and acceptance reviewer.
+
+The provider must demonstrate current competence appropriate to the exact discipline and jurisdiction through applicable registration/licence or recognized professional qualification, relevant recent experience, and the ability to cite current primary authority. A credential title alone is insufficient. The acceptance reviewer must verify identity/credential evidence against the responsible official or professional source where reasonably possible.
+
+Independence review must disclose organizational, financial, referral, advocacy, implementation, prior-authoring, self-review, family/personal and contingent-fee interests. A disclosed conflict is assessed, not silently waived. Scope drift, missing facts, stale authority, unsupported assertion or undisclosed conflict causes rejection or quarantine.
+
+### 9.2 Required handover and acceptance checklist
+
+- immutable fact/evidence index with exact versions and digests;
+- provider identity, qualification basis, jurisdiction and conflict declaration;
+- dated signed written output addressing every scoped question;
+- primary sources, effective dates and explicit distinction between law/standard, professional analysis and Owner policy choice;
+- assumptions, facts not verified, alternatives, limitations, reliance conditions and residual questions;
+- calculation examples or control mappings where required by the individual row; and
+- CE-02 review/disposition separated from the later Owner decision and from any canonical recording.
+
+The conclusion is acceptable only when the provider is competent for the exact scope, the complete fact pack is used without silent substitution, every requested output is present, sources are current, limitations/conflicts are explicit and the conclusion does not make the reserved Owner decision. All nine packages remain `BLOCKED_PROFESSIONAL_REVIEW`; no provider is selected, no funding is approved and no engagement has occurred.
+
 ## 10. Independent review intake manifests
 
 ### 10.1 `CP3-E03` — CORE-02
@@ -339,7 +404,28 @@ Required manifest: exact baseline; provenance for `CORE-OD-12/13/16B/16F`, resid
 
 Review questions: authority/delegation/separation; immutable correction; handover disagreement; discrepancy investigation/disposition; reconciliation truth; report issuance/read/export/delivery; cross-midnight allocation; records governance; and absence of inferred capability or implementation.
 
+The machine-readable [independent-review evidence index](../research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) contains ten exact items for each review: final baseline, decision provenance, qualified input, operational evidence, canonical synchronization, prior findings, blocker register, static validation, reviewer independence and signed output. Its 20 rows preserve the exact current state. In particular, reviewer independence and signed output remain `NOT_STARTED`; the register does not identify a reviewer or claim a review occurred.
+
 For both reviews, the reviewer must be independent of authoring/remediation, disclose organizational/financial/referral/self-review conflicts, cite exact evidence, classify each prior/current finding `RESOLVED`, `PARTIALLY_RESOLVED`, or `OPEN`, assign severity to new findings, and issue exactly one bounded readiness verdict. Internal adversarial review is insufficient. No review grants Gate A.
+
+### 10.3 Common review procedure and findings register
+
+The reviewer must first verify the immutable baseline, scope, source index and independence declaration. The procedure then traces every mandatory question to exact evidence, retests prior material findings, samples every security/authority boundary and a documented risk-based selection of ordinary records, performs contradiction/link/reference checks, records unavailable evidence, and reconciles every finding before issuing the bounded verdict. Sampling never permits a mandatory control or known material finding to be skipped.
+
+Use this finding schema:
+
+| Field | Required content |
+|---|---|
+| Finding identity | Stable `E03-` or `E04-` identifier, reviewed baseline and affected source/requirement. |
+| Evidence | Exact source, location, version/digest, reproduced observation and limitation. |
+| Severity | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `INFORMATIONAL`, with impact and likelihood rationale. |
+| State | `OPEN`, `PARTIALLY_RESOLVED`, `RESOLVED`, `ACCEPTED_RISK_BY_OWNER` or `OUT_OF_SCOPE_WITH_RATIONALE`; risk acceptance never changes the evidence. |
+| Remediation and retest | Responsible party, exact correction, verification evidence and re-review trigger. |
+| Review disposition | Reviewer name/signature/date, conflict state and bounded conclusion. |
+
+`CRITICAL` means the reviewed objective cannot be trusted or a foundational authority/integrity guarantee is bypassed; `HIGH` is a material blocker without a demonstrated compensating control; `MEDIUM` is a bounded weakness requiring remediation; `LOW` is limited impact; `INFORMATIONAL` is no defect. Every Critical/High and every prior material finding must be resolved or the verdict is not ready.
+
+Both review evidence indexes remain incomplete because their upstream decisions, qualified input and operational evidence are not closed. Therefore `CP3-E03` and `CP3-E04` are `BLOCKED_EXTERNAL_EVIDENCE`, not ready for reviewer handoff; no reviewer is appointed or funded and no signature or conclusion exists.
 
 ## 11. Canonical final execution register
 

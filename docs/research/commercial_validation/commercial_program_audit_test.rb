@@ -23,6 +23,11 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
     assert_equal 22, result.metrics.fetch(:external_dependency_items)
+    assert_equal 48, result.metrics.fetch(:trial_checklist_items)
+    assert_equal 104, result.metrics.fetch(:packaging_requirements)
+    assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
+    assert_equal 20, result.metrics.fetch(:independent_review_index_items)
+    assert_equal 21, result.metrics.fetch(:campaign_tasks)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -42,6 +47,19 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_false_costing_readiness_campaign_state
+    with_program_copy do |root|
+      mutate_csv(root, :readiness) do |table|
+        table.first["campaign_state"] = "COMPLETED_VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "campaign state must remain blocked by external evidence"
+    end
+  end
+
   def test_rejects_unsupported_result_while_evidence_is_missing
     with_program_copy do |root|
       mutate_csv(root, :costing) do |table|
@@ -52,6 +70,32 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "unit_cost_result_vnd must remain blank"
+    end
+  end
+
+  def test_rejects_provisional_recipe_quantity_as_a_fact
+    with_program_copy do |root|
+      mutate_csv(root, :make) do |table|
+        table.first["actual_quantity_consumed_per_batch"] = "10"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "actual_quantity_consumed_per_batch must remain blank without accepted evidence"
+    end
+  end
+
+  def test_rejects_public_buy_candidate_as_an_accepted_quotation
+    with_program_copy do |root|
+      mutate_csv(root, :buy) do |table|
+        table.first["accepted_quotation_reference"] = "PUBLIC-LISTING"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "accepted_quotation_reference must remain blank without accepted evidence"
     end
   end
 
@@ -105,6 +149,130 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "dependency closure row 1: unsupported authorization status"
+    end
+  end
+
+  def test_rejects_external_dependency_false_campaign_state
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        table.first["campaign_state"] = "COMPLETED_VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "campaign state does not match the exact blocker"
+    end
+  end
+
+  def test_rejects_external_action_claim
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "external action must remain not performed and unauthorized"
+    end
+  end
+
+  def test_rejects_claimed_trial_result_without_external_evidence
+    with_program_copy do |root|
+      mutate_csv(root, :trial_checklist) do |table|
+        table.first["evidence_reference"] = "FABRICATED-TRIAL-EVIDENCE"
+        table.first["result_status"] = "PASSED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "no trial evidence or result may be claimed"
+    end
+  end
+
+  def test_rejects_packaging_scope_drift
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_specification) do |table|
+        table.first["variant"] = "UNAUTHORIZED_VARIANT"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact Product/Variant/channel mapping mismatch"
+    end
+  end
+
+  def test_rejects_unsupported_packaging_compliance_claim
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_specification) do |table|
+        table.first["food_contact_declaration_evidence"] = "CERTIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "food_contact_declaration_evidence must remain MISSING_INPUT"
+    end
+  end
+
+  def test_rejects_fabricated_approved_shared_component
+    with_program_copy do |root|
+      mutate_csv(root, :make_shared_components) do |table|
+        table.first["approved_shared_component_ids"] = "FABRICATED-SHARED-COMPONENT"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "no shared component may be claimed approved"
+    end
+  end
+
+  def test_rejects_fabricated_signed_independent_review
+    with_program_copy do |root|
+      mutate_csv(root, :independent_review_index) do |table|
+        signed_output = table.find { |row| row["index_item_id"] == "CP3-E03-10-SIGNED-OUTPUT" }
+        signed_output["current_state"] = "COMPLETED_VERIFIED"
+        signed_output["evidence_reference"] = "FABRICATED-SIGNED-REVIEW"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "current state does not match the exact evidence boundary"
+      assert_includes error.message, "no signed review output may be claimed"
+    end
+  end
+
+  def test_rejects_documentation_task_upgraded_to_verified
+    with_program_copy do |root|
+      mutate_csv(root, :campaign_task_ledger) do |table|
+        table.first["task_state"] = "COMPLETED_VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "task state does not match the exact campaign boundary"
+    end
+  end
+
+  def test_rejects_false_external_activity_completion
+    with_program_copy do |root|
+      mutate_csv(root, :campaign_task_ledger) do |table|
+        external = table.find { |row| row["task_id"] == "X-04" }
+        external["task_state"] = "COMPLETED_VERIFIED"
+        external["verification_evidence"] = "External work complete"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "task state does not match the exact campaign boundary"
+      assert_includes error.message, "external activity must remain unperformed"
     end
   end
 

@@ -28,6 +28,11 @@ module AfterFour
         evidence_inventory: "docs/research/after_four_comprehensive_evidence_register.csv",
         evidence_intake: "docs/research/AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv",
         dependency_closure: "docs/research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv",
+        trial_checklist: "docs/research/AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv",
+        packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv",
+        make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
+        independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
+        campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
       }.freeze
@@ -124,7 +129,9 @@ module AfterFour
           source_evidence_status input_completeness missing_required_inputs
           verification_status calculation_status calculation_result
           unit_cost_result_vnd gross_margin_amount_vnd gross_margin_percentage
-          unresolved_dependency next_action
+          unresolved_dependency next_action campaign_state
+          authoritative_input_reference rounding_policy_status
+          external_action_status
         ],
         evidence_inventory: %w[
           evidence_id workstream domain subject claim_or_question classification
@@ -147,7 +154,36 @@ module AfterFour
           dependency_id dependency_group scope required_evidence acceptance_criteria
           responsible_party prerequisites current_authorization_status
           next_actionable_step internal_work_can_proceed_independently
-          canonical_destination blocking_effect
+          canonical_destination blocking_effect campaign_state internal_exit_criteria
+          authoritative_package_reference external_action_status
+        ],
+        trial_checklist: %w[
+          check_id trial_id category required_evidence acceptance_criteria
+          responsible_party product variant channel branch run_id campaign_state
+          authorization_status evidence_reference result_status blocking_effect
+        ],
+        packaging_specification: %w[
+          packaging_requirement_id costing_row product variant channel
+          applicable_scope material_specification capacity_dimensions_tolerances
+          compatibility_sealing_leakage_temperature food_contact_declaration_evidence
+          storage_handling_evidence supplier_technical_evidence
+          sample_inspection_acceptance cost_moq_wastage_conversion_evidence
+          recipe_or_buy_dependency costing_dependency campaign_state
+          authorization_status next_action
+        ],
+        make_shared_components: %w[
+          make_row product variant shared_ingredient_analysis_status
+          reusable_subrecipe_analysis_status approved_shared_component_ids
+          accepted_evidence_reference variant_isolation_rule campaign_state
+          required_evidence next_action
+        ],
+        independent_review_index: %w[
+          review_id index_item_id required_evidence authoritative_source current_state
+          evidence_reference acceptance_criteria blocking_effect
+        ],
+        campaign_task_ledger: %w[
+          task_id workstream task scope authoritative_artifact task_state
+          verification_evidence external_completion_effect remaining_blocker next_action
         ]
       }.transform_values(&:freeze).freeze
 
@@ -173,6 +209,82 @@ module AfterFour
         NOT_AUTHORIZED_PENDING_OWNER_DECISION BLOCKED_MISSING_ACCEPTED_EVIDENCE
       ].freeze
 
+      EXPECTED_DEPENDENCY_CAMPAIGN_STATES = {
+        "TRIAL-R04" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "TRIAL-R05" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "MAKE-48" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "BUY-CRO" => "BLOCKED_OWNER_DECISION",
+        "BUY-CHE" => "BLOCKED_OWNER_DECISION",
+        "BUY-BRO" => "BLOCKED_OWNER_DECISION",
+        "BUY-MUF" => "BLOCKED_OWNER_DECISION",
+        "PKG-ACQUISITION" => "BLOCKED_OWNER_DECISION",
+        "PKG-FIT" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "PKG-COMMERCIAL" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "QPI-CORE-OD-03" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-CORE-OD-04" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C02-07" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C04-06" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C04-07" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C04-08" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C04-09" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-C04-10" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-WS-RPT-01" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "IR-CP3-E03" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "IR-CP3-E04" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "ECON-52" => "BLOCKED_EXTERNAL_EVIDENCE"
+      }.freeze
+
+      PACKAGING_UNASSESSED_FIELDS = %w[
+        material_specification capacity_dimensions_tolerances
+        compatibility_sealing_leakage_temperature
+      ].freeze
+      PACKAGING_MISSING_EVIDENCE_FIELDS = %w[
+        food_contact_declaration_evidence storage_handling_evidence
+        supplier_technical_evidence sample_inspection_acceptance
+        cost_moq_wastage_conversion_evidence
+      ].freeze
+
+      CAMPAIGN_TASK_STATES = %w[
+        COMPLETED_VERIFIED COMPLETED_DOCUMENTATION_ONLY READY_FOR_AUTHORIZATION
+        BLOCKED_EXTERNAL_EVIDENCE BLOCKED_OWNER_DECISION BLOCKED_FUNDING
+        BLOCKED_PROFESSIONAL_REVIEW NOT_STARTED NOT_APPLICABLE
+      ].freeze
+      EXPECTED_CAMPAIGN_TASK_STATES = {
+        "A-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "A-02" => "COMPLETED_VERIFIED",
+        "B-01" => "COMPLETED_VERIFIED",
+        "B-02" => "COMPLETED_DOCUMENTATION_ONLY",
+        "B-03" => "COMPLETED_VERIFIED",
+        "C-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "C-02" => "COMPLETED_DOCUMENTATION_ONLY",
+        "D-01" => "COMPLETED_VERIFIED",
+        "D-02" => "COMPLETED_DOCUMENTATION_ONLY",
+        "E-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "E-02" => "COMPLETED_DOCUMENTATION_ONLY",
+        "F-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "F-02" => "COMPLETED_VERIFIED",
+        "G-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "G-02" => "COMPLETED_DOCUMENTATION_ONLY",
+        "G-03" => "COMPLETED_VERIFIED",
+        "G-04" => "COMPLETED_VERIFIED",
+        "X-01" => "COMPLETED_VERIFIED",
+        "X-02" => "COMPLETED_VERIFIED",
+        "X-03" => "COMPLETED_VERIFIED",
+        "X-04" => "BLOCKED_OWNER_DECISION"
+      }.freeze
+      REVIEW_INDEX_ITEM_STATES = {
+        "01-FINAL-BASELINE" => "NOT_STARTED",
+        "02-DECISION-PROVENANCE" => "BLOCKED_OWNER_DECISION",
+        "03-QUALIFIED-INPUT" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "04-OPERATIONAL-EVIDENCE" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "05-CANONICAL-SYNCHRONIZATION" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "06-PRIOR-FINDINGS" => "COMPLETED_DOCUMENTATION_ONLY",
+        "07-BLOCKER-REGISTER" => "COMPLETED_VERIFIED",
+        "08-STATIC-VALIDATION" => "COMPLETED_VERIFIED",
+        "09-INDEPENDENCE" => "NOT_STARTED",
+        "10-SIGNED-OUTPUT" => "NOT_STARTED"
+      }.freeze
+
       EXPECTED_GAP_CLASS_COUNTS = {
         "OWNER_DECISION" => 11,
         "OWNER_FACT_CONFIRMATION" => 1,
@@ -194,6 +306,50 @@ module AfterFour
         FINISHED_PRODUCT_SPECIFICATION PURCHASE_PRICE_EVIDENCE
         LANDED_COST_COMPONENTS SALEABLE_PORTIONS MEASURED_LOSS CHANNEL_PACKAGING
         TAX_ACCOUNTING_INPUT
+      ].freeze
+
+      MAKE_UNSUPPORTED_FACT_FIELDS = %w[
+        measurement_line_reference shared_preparation_component
+        ingredient_identity_and_specification approved_substitute supplier_or_brand
+        purchase_unit preparation_unit conversion_requirement gross_input_quantity
+        usable_quantity actual_quantity_consumed_per_batch batch_output
+        number_of_saleable_portions portion_quantity_for_variant
+        preparation_loss_or_waste measured_loss_reason
+        dine_in_packaging_components_and_quantities
+        takeaway_packaging_components_and_quantities measurement_date
+        operator_or_observer evidence_or_source_reference
+        notes_and_unresolved_discrepancies
+      ].freeze
+      BUY_UNSUPPORTED_FACT_FIELDS = %w[
+        finished_product_specification accepted_flavor_and_formulation_identity
+        accepted_physical_size_or_weight accepted_saleable_portion_definition
+        brand_or_manufacturer supplier_identity purchase_quantity purchase_unit
+        condition_on_receipt unit_conversion quantity_received
+        number_of_saleable_portions accepted_quotation_reference
+        quoted_unit_purchase_price actual_unit_purchase_price
+        freight_and_other_direct_purchase_costs delivery_to_first_branch_evidence
+        delivery_location minimum_order_quantity source_vat_tax_evidence
+        quotation_date quotation_valid_until handling_and_preparation_instructions
+        defect_or_rejection_criteria lot_batch_expiry_traceability_evidence
+        required_remaining_shelf_life_on_receipt
+        actual_measured_loss_or_unsaleable_quantity unsaleable_quantity_reason
+        receiving_acceptance_status receiving_acceptance_evidence_reference
+      ].freeze
+      COSTING_UNSUPPORTED_FACT_FIELDS = %w[
+        bom_line_number direct_cost_classification ingredient_identity_and_specification
+        approved_substitute supplier brand purchase_quantity purchase_unit
+        package_quantity preparation_quantity preparation_unit unit_conversion
+        evidence_reference quoted_price quoted_price_evidence_type
+        quoted_price_source_reference actual_invoiced_or_purchased_price
+        actual_price_evidence_type actual_price_source_reference currency
+        source_tax_information freight delivery_cost discount landed_cost_basis
+        purchase_branch_or_location evidence_date quote_or_invoice_valid_until
+        effective_from effective_to preparation_yield waste_quantity waste_unit
+        waste_or_remake_evidence batch_output_quantity batch_allocation_method
+        dine_in_packaging_identity dine_in_packaging_quantity
+        dine_in_packaging_unit takeaway_packaging_identity
+        takeaway_packaging_quantity takeaway_packaging_unit
+        gross_margin_calculation_basis missing_input_notes
       ].freeze
 
       EVIDENCE_DISPOSITIONS = %w[PENDING ACCEPTED REJECTED QUARANTINED].freeze
@@ -230,6 +386,17 @@ module AfterFour
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
+        validate_trial_checklist(tables.fetch(:trial_checklist))
+        validate_packaging_specification(
+          tables.fetch(:packaging_specification),
+          tables.fetch(:readiness)
+        )
+        validate_make_shared_components(
+          tables.fetch(:make_shared_components),
+          tables.fetch(:readiness)
+        )
+        validate_independent_review_index(tables.fetch(:independent_review_index))
+        validate_campaign_task_ledger(tables.fetch(:campaign_task_ledger))
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
@@ -246,6 +413,11 @@ module AfterFour
           evidence_inventory_items: tables.fetch(:evidence_inventory).size,
           evidence_intake_items: tables.fetch(:evidence_intake).size,
           external_dependency_items: tables.fetch(:dependency_closure).size,
+          trial_checklist_items: tables.fetch(:trial_checklist).size,
+          packaging_requirements: tables.fetch(:packaging_specification).size,
+          make_shared_component_rows: tables.fetch(:make_shared_components).size,
+          independent_review_index_items: tables.fetch(:independent_review_index).size,
+          campaign_tasks: tables.fetch(:campaign_task_ledger).size,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count)
         }.freeze
@@ -257,10 +429,10 @@ module AfterFour
 
       def load_tables
         SCHEMAS.keys.to_h do |key|
-          [key, CSV.read(path(key), headers: true)]
+          [ key, CSV.read(path(key), headers: true) ]
         rescue CSV::MalformedCSVError, Errno::ENOENT => error
           @errors << "#{key}: cannot parse CSV: #{error.message}"
-          [key, CSV.parse(SCHEMAS.fetch(key).join(",") + "\n", headers: true)]
+          [ key, CSV.parse(SCHEMAS.fetch(key).join(",") + "\n", headers: true) ]
         end
       end
 
@@ -351,8 +523,8 @@ module AfterFour
         assert_exact_keys("costing input", costing, expected_keys)
         assert_exact_keys("readiness matrix", readiness, expected_keys)
 
-        allocation_by_key = allocation.to_h { |item| [key(item), item.fetch(:method)] }
-        pricing_by_key = pricing.to_h { |item| [key(item), item.fetch(:price)] }
+        allocation_by_key = allocation.to_h { |item| [ key(item), item.fetch(:method) ] }
+        pricing_by_key = pricing.to_h { |item| [ key(item), item.fetch(:price) ] }
         (make + buy + costing).each do |item|
           item_key = key(item)
           check(item.fetch(:method) == allocation_by_key[item_key], "#{item_key.join(' / ')}: sourcing method mismatch")
@@ -389,6 +561,9 @@ module AfterFour
           check(!blank?(row["public_candidate_evidence_references"]), "#{label}: source references missing")
           check(!blank?(row["blocking_inputs"]), "#{label}: unresolved dependency missing")
           check(!blank?(row["next_concrete_action"]), "#{label}: next action missing")
+          COSTING_UNSUPPORTED_FACT_FIELDS.each do |field|
+            check(blank?(row[field]), "#{label}: #{field} must remain blank without accepted evidence")
+          end
         end
       end
 
@@ -401,6 +576,9 @@ module AfterFour
           %w[ingredient_measurement_status yield_measurement_status waste_measurement_status dine_in_packaging_measurement_status takeaway_packaging_measurement_status].each do |field|
             check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
           end
+          MAKE_UNSUPPORTED_FACT_FIELDS.each do |field|
+            check(blank?(row[field]), "#{label}: #{field} must remain blank without accepted evidence")
+          end
         end
       end
 
@@ -412,14 +590,17 @@ module AfterFour
           check(row["verification_status"] == "MISSING_INPUT", "#{label}: verification must remain MISSING_INPUT")
           check(blank?(row["acceptance_specification_status"]), "#{label}: unsupported specification acceptance")
           check(blank?(row["actual_purchase_transaction_reference"]), "#{label}: unsupported transaction reference")
+          BUY_UNSUPPORTED_FACT_FIELDS.each do |field|
+            check(blank?(row[field]), "#{label}: #{field} must remain blank without accepted evidence")
+          end
         end
       end
 
       def validate_readiness(readiness, costing)
-        costing_by_key = costing.to_h { |row| [[row["product"], row["approved_variant"]], row] }
+        costing_by_key = costing.to_h { |row| [ [ row["product"], row["approved_variant"] ], row ] }
         readiness.each_with_index do |row, index|
           label = "readiness row #{index + 1}"
-          source = costing_by_key[[row["product"], row["variant"]]]
+          source = costing_by_key[[ row["product"], row["variant"] ]]
           next @errors << "#{label}: no matching costing row" unless source
 
           expected_missing = source["buy_vs_make_decision"] == "MAKE_IN_HOUSE" ? MAKE_MISSING_INPUTS : BUY_MISSING_INPUTS
@@ -436,6 +617,17 @@ module AfterFour
           end
           check(row["unresolved_dependency"] == source["blocking_inputs"], "#{label}: unresolved dependency mismatch")
           check(row["next_action"] == source["next_concrete_action"], "#{label}: next action mismatch")
+          expected_reference = source["buy_vs_make_decision"] == "MAKE_IN_HOUSE" ?
+            "Canonical MAKE CSV / #{row['product']} / #{row['variant']}" :
+            "Canonical BUY CSV / #{row['product']} / #{row['variant']}"
+          check(row["campaign_state"] == "BLOCKED_EXTERNAL_EVIDENCE",
+                "#{label}: campaign state must remain blocked by external evidence")
+          check(row["authoritative_input_reference"] == expected_reference,
+                "#{label}: authoritative input reference mismatch")
+          check(row["rounding_policy_status"] == "CORE_OD_04_UNRESOLVED_NO_PUBLICATION",
+                "#{label}: rounding/publication boundary mismatch")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain not performed and unauthorized")
         end
       end
 
@@ -466,14 +658,193 @@ module AfterFour
             "BLOCKED_MISSING_ACCEPTED_EVIDENCE" : "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
           check(row["current_authorization_status"] == expected_status,
                 "#{label}: authorization status does not match dependency boundary")
+          check(row["campaign_state"] == EXPECTED_DEPENDENCY_CAMPAIGN_STATES[row["dependency_id"]],
+                "#{label}: campaign state does not match the exact blocker")
           check(row["internal_work_can_proceed_independently"] == "NO_CURRENT_INTERNAL_CLOSURE_STEP",
                 "#{label}: internal-work state must remain fail-closed")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain not performed and unauthorized")
         end
+      end
+
+      def validate_trial_checklist(table)
+        check(table.size == 48, "trial checklist: expected 48 exact evidence checks")
+        ids = table.map { |row| row["check_id"] }
+        check(ids.uniq.size == ids.size, "trial checklist: duplicate check ID")
+        check(table.map { |row| row["trial_id"] }.tally == { "R04" => 23, "R05" => 25 },
+              "trial checklist: exact R04/R05 check counts mismatch")
+
+        table.each_with_index do |row, index|
+          label = "trial checklist row #{index + 1}"
+          SCHEMAS.fetch(:trial_checklist).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["check_id"].start_with?("#{row['trial_id']}-"),
+                "#{label}: check identity does not match trial")
+          check(row["product"] == "Cà phê muối" && row["variant"] == "Một cỡ",
+                "#{label}: Product/Variant scope mismatch")
+          check(row["channel"] == "NOT_APPLICABLE_RECIPE_TRIAL",
+                "#{label}: trial channel boundary mismatch")
+          check(%w[BLOCKED_EXTERNAL_EVIDENCE BLOCKED_OWNER_DECISION].include?(row["campaign_state"]),
+                "#{label}: unsupported campaign state")
+          check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
+                "#{label}: trial execution must remain unauthorized")
+          check(row["evidence_reference"] == "NONE_SUBMITTED" && row["result_status"] == "NOT_RECORDED",
+                "#{label}: no trial evidence or result may be claimed")
+        end
+
+        expected_runs = %w[R04 R05].flat_map do |trial|
+          (1..3).map { |repeat| format("CM-%<trial>s-01-R%<repeat>02d", trial: trial, repeat: repeat) }
+        end
+        actual_runs = table.filter_map do |row|
+          row["run_id"] unless row["run_id"] == "NOT_APPLICABLE"
+        end
+        check(actual_runs == expected_runs, "trial checklist: exact run identity/order mismatch")
+      end
+
+      def validate_packaging_specification(table, readiness)
+        expected = readiness.flat_map do |row|
+          %w[DINE_IN TAKEAWAY].map do |channel|
+            ordinal = integer(row["row"], "packaging costing row")
+            {
+              id: ordinal.nil? ? "INVALID-#{channel}" : format("PKG-%03d-%s", ordinal, channel),
+              costing_row: row["row"],
+              product: row["product"],
+              variant: row["variant"],
+              channel: channel
+            }
+          end
+        end
+        check(table.size == 104, "packaging specification: expected 104 Product/Variant/channel rows")
+        check(table.map { |row| row["packaging_requirement_id"] }.uniq.size == table.size,
+              "packaging specification: duplicate requirement ID")
+
+        table.each_with_index do |row, index|
+          label = "packaging specification row #{index + 1}"
+          expected_row = expected[index]
+          SCHEMAS.fetch(:packaging_specification).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          unless expected_row
+            @errors << "#{label}: no matching readiness-matrix scope"
+            next
+          end
+          check(
+            row.values_at("packaging_requirement_id", "costing_row", "product", "variant", "channel") ==
+              expected_row.values_at(:id, :costing_row, :product, :variant, :channel),
+            "#{label}: exact Product/Variant/channel mapping mismatch"
+          )
+          PACKAGING_UNASSESSED_FIELDS.each do |field|
+            check(row[field] == "UNASSESSED_REQUIRES_OWNER_CHANNEL_SPECIFICATION",
+                  "#{label}: #{field} must remain unassessed")
+          end
+          PACKAGING_MISSING_EVIDENCE_FIELDS.each do |field|
+            check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
+          end
+          check(row["campaign_state"] == "BLOCKED_OWNER_DECISION",
+                "#{label}: packaging scope must remain blocked by Owner specification")
+          check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
+                "#{label}: packaging activity must remain unauthorized")
+        end
+      end
+
+      def validate_make_shared_components(table, readiness)
+        expected = readiness.select { |row| row["buy_make"] == "MAKE_IN_HOUSE" }
+        check(table.size == 48, "MAKE shared components: expected 48 exact MAKE rows")
+        check(table.map { |row| row["make_row"] }.uniq.size == table.size,
+              "MAKE shared components: duplicate MAKE row")
+
+        table.each_with_index do |row, index|
+          label = "MAKE shared components row #{index + 1}"
+          source = expected[index]
+          SCHEMAS.fetch(:make_shared_components).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          unless source
+            @errors << "#{label}: no matching MAKE readiness row"
+            next
+          end
+          check(row.values_at("make_row", "product", "variant") ==
+                source.values_at("row", "product", "variant"),
+                "#{label}: exact MAKE identity/order mismatch")
+          %w[shared_ingredient_analysis_status reusable_subrecipe_analysis_status].each do |field|
+            check(row[field] == "NOT_IDENTIFIABLE_NO_ACCEPTED_RECIPE_BOM",
+                  "#{label}: #{field} must remain non-identifiable")
+          end
+          check(row["approved_shared_component_ids"] == "NONE_APPROVED",
+                "#{label}: no shared component may be claimed approved")
+          check(row["accepted_evidence_reference"] == "NONE_ACCEPTED",
+                "#{label}: no supporting evidence may be claimed accepted")
+          check(row["variant_isolation_rule"] == "REQUIRED_NO_CROSS_VARIANT_REUSE",
+                "#{label}: variant isolation must remain required")
+          check(row["campaign_state"] == "BLOCKED_EXTERNAL_EVIDENCE",
+                "#{label}: state must remain blocked by external evidence")
+        end
+      end
+
+      def validate_independent_review_index(table)
+        expected_ids = %w[CP3-E03 CP3-E04].flat_map do |review_id|
+          REVIEW_INDEX_ITEM_STATES.keys.map { |item_id| "#{review_id}-#{item_id}" }
+        end
+        check(table.size == 20, "independent review index: expected 20 exact items")
+        check(table.map { |row| row["index_item_id"] } == expected_ids,
+              "independent review index: exact item identity/order mismatch")
+        check(table.map { |row| row["review_id"] }.tally == { "CP3-E03" => 10, "CP3-E04" => 10 },
+              "independent review index: review item counts mismatch")
+
+        table.each_with_index do |row, index|
+          label = "independent review index row #{index + 1}"
+          SCHEMAS.fetch(:independent_review_index).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          item_id = row["index_item_id"].to_s.sub(/\ACP3-E0[34]-/, "")
+          check(row["index_item_id"].to_s.start_with?("#{row['review_id']}-"),
+                "#{label}: review identity does not match index item")
+          check(CAMPAIGN_TASK_STATES.include?(row["current_state"]),
+                "#{label}: unsupported task state")
+          check(row["current_state"] == REVIEW_INDEX_ITEM_STATES[item_id],
+                "#{label}: current state does not match the exact evidence boundary")
+          if item_id == "09-INDEPENDENCE"
+            check(row["evidence_reference"] == "NO_REVIEWER_SELECTED",
+                  "#{label}: no independent reviewer may be claimed")
+          elsif item_id == "10-SIGNED-OUTPUT"
+            check(row["evidence_reference"] == "NO_REVIEW_PERFORMED",
+                  "#{label}: no signed review output may be claimed")
+          end
+        end
+      end
+
+      def validate_campaign_task_ledger(table)
+        expected_ids = EXPECTED_CAMPAIGN_TASK_STATES.keys
+        check(table.size == expected_ids.size, "campaign task ledger: expected 21 exact tasks")
+        check(table.map { |row| row["task_id"] } == expected_ids,
+              "campaign task ledger: exact task identity/order mismatch")
+
+        table.each_with_index do |row, index|
+          label = "campaign task ledger row #{index + 1}"
+          SCHEMAS.fetch(:campaign_task_ledger).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(CAMPAIGN_TASK_STATES.include?(row["task_state"]),
+                "#{label}: unsupported task state")
+          check(row["task_state"] == EXPECTED_CAMPAIGN_TASK_STATES[row["task_id"]],
+                "#{label}: task state does not match the exact campaign boundary")
+          next if row["task_id"] == "X-04"
+
+          check(row["external_completion_effect"] == "NONE",
+                "#{label}: internal completion must not imply external completion")
+        end
+        external = table.find { |row| row["task_id"] == "X-04" }
+        check(external && external["verification_evidence"] == "No external action performed",
+              "campaign task ledger: external activity must remain unperformed")
+        check(external && external["external_completion_effect"] ==
+              "WOULD_CLOSE_EXTERNAL_DEPENDENCIES_ONLY_WITH_VALID_EVIDENCE",
+              "campaign task ledger: external completion boundary mismatch")
       end
 
       def validate_evidence_intake(table, ce03_metrics)
         ids = table.map { |row| row["evidence_id"] }
-        rows_by_id = table.to_h { |row| [row["evidence_id"], row] }
+        rows_by_id = table.to_h { |row| [ row["evidence_id"], row ] }
         check(ids.compact.uniq.size == ids.compact.size, "evidence intake: duplicate evidence ID")
         table.each_with_index do |row, index|
           label = "evidence intake row #{index + 1}"
@@ -600,13 +971,13 @@ module AfterFour
 
       def artifact_digests
         FILES.to_h do |key, relative|
-          [key, Digest::SHA256.file(@root.join(relative)).hexdigest.freeze]
+          [ key, Digest::SHA256.file(@root.join(relative)).hexdigest.freeze ]
         end.freeze
       end
 
       def expand_control_id(pattern)
         match = pattern.match(/\A(.*)\{([^}]+)\}(.*)\z/)
-        return [pattern] unless match
+        return [ pattern ] unless match
 
         match[2].split(",").map { |value| "#{match[1]}#{value}#{match[3]}" }
       end
@@ -641,7 +1012,7 @@ module AfterFour
       end
 
       def key(item)
-        [item.fetch(:product), item.fetch(:variant)]
+        [ item.fetch(:product), item.fetch(:variant) ]
       end
 
       def integer(value, name)
