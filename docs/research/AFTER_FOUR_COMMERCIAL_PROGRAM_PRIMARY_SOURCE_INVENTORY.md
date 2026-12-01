@@ -3,10 +3,10 @@
 **Document status:** ACTIVE
 
 **Prepared:** 2026-11-27  
-**Reconciled:** 2026-12-01 from integrated `development` baseline `4f571d66c6915c54086225a86791129ce829ae6a`
+**Reconciled:** 2026-12-01 from seven-workstream campaign base `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
 **Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
 **Repository:** `/Users/tad/project/after_four`  
-**Integrated baseline inspected:** `development` / `4f571d66c6915c54086225a86791129ce829ae6a`
+**Integrated baseline inspected:** `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
 **Authority:** Documentation research only; no evidence collection, commercial execution, canonical write, external contact, purchase, trial, professional engagement, independent review, or other-workstream change
 
 ## 1. Current-state conclusion
@@ -27,7 +27,7 @@ The commercial documentation foundation is extensive and internally aligned, but
 
 ## 2. Repository and authority baseline
 
-The original reconnaissance started on `development` at `7efb60b028de02126e8fc01762203f385005019e`. This inventory was reconciled after PR #168 at integrated baseline `4f571d66c6915c54086225a86791129ce829ae6a`; no unrelated workstream artifact is included in the Commercial Workstream 03 continuation.
+The original reconnaissance started on `development` at `7efb60b028de02126e8fc01762203f385005019e`. This inventory was reconciled after PRs #168 and #169 at campaign base `36ee4201b31e34710633b6d4f87848657ebd3e20`; no unrelated workstream artifact is included in the Commercial Workstream 03 continuation.
 
 The commercial authority order is:
 
@@ -106,6 +106,9 @@ The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-
 | Market candidates | [R04/R05 market research](after_four_r04_r05_market_price_research.md), [Ingredient observations](after_four_r04_r05_ingredient_market_prices.csv), [equipment observations](after_four_r04_r05_equipment_market_prices.csv), [trial-kit mapping](after_four_r04_r05_trial_kit_market_mapping.csv) | `MARKET_REFERENCE_ONLY`; candidate planning, never procurement, physical identity, actual cost, Recipe, tolerance, or trial authority. |
 | Broader evidence map | [Comprehensive evidence report](after_four_comprehensive_evidence_research_and_closure_report.md); [evidence register](after_four_comprehensive_evidence_register.csv) | Supporting cross-domain research index. Current authority and gap state remain in the baseline, workbook, and governing gap report. |
 | External dependency closure | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv); [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) | Exact planning inventory across trials, MAKE, BUY, packaging, qualified conclusions, independent reviews, and unit economics. It grants no execution authority and supplies no external evidence. |
+| Trial machine controls | [48-row R04/R05 checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) | Exact scope/material/tool/run/deviation/review/handoff checks; all evidence is `NONE_SUBMITTED` and all results `NOT_RECORDED`. |
+| Packaging machine controls | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping; no material specification, declaration, inspection, commercial evidence or cost is accepted. |
+| Official tax/packaging/qualification research | [Primary-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md); [CORE-OD-04 paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) | Current-source questions and proposed internal controls only; no legal/tax/compliance/professional conclusion or Owner policy. |
 
 Protocol SHA-256 is `52849ed07bd4d5c4ba72162919ac2fde8cc829258a09b0adb5a36f7edf9806aa`. The Workbook SHA-256 is `a1e8dcd635e354bbc922d3acb3f2108f39cc13fe324e28c9ce6455ad6d11fc0a`; both match CE-02.
 
@@ -148,6 +151,7 @@ The commercial subset is R04/R05 readiness and trials, 48 MAKE combinations, fou
 - Produced an exact 52-combination readiness projection with source references, missing-input classes, calculation outcome, unresolved dependency, and next action.
 - Added fail-closed exact schema, key, sourcing, selling-price, scope, evidence-register, gap-register, CE-03 parity, and missing-input validation.
 - Added a fail-closed 22-row external-dependency register with exact group counts, required evidence, acceptance criteria, responsibility, prerequisites, authorization state, next action, destination, and blocker validation.
+- Added exact trial, packaging and all-52 campaign-state validation, plus adversarial rejection of unsupported Recipe quantity, public-listing quotation, trial result, packaging compliance and readiness claims.
 - Preserved historical artifacts and canonical CSV headers while reconciling the current status sources.
 
 These actions improve execution readiness but do not close an evidence gap.

@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-01 from integrated `development` baseline `4f571d66c6915c54086225a86791129ce829ae6a`
+**Last reconciled:** 2026-12-01 from seven-workstream campaign base `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -42,6 +42,9 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
 | External dependency sequencing | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
+| Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md) and [48-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) |
+| Packaging execution readiness | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) |
+| Tax/rounding and professional-source readiness | [Official-source research](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md) and [CORE-OD-04 decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) |
 | Read-only validation | [`commercial_validation/validate_commercial_program.rb`](commercial_validation/validate_commercial_program.rb) and the exact cross-artifact [`CommercialProgramAudit`](commercial_validation/commercial_program_audit.rb) |
 | Canonical source and data identities | [Canonical data and artifact register](../architecture/after_four_canonical_data_and_artifact_register.md) |
 
@@ -56,6 +59,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No qualified professional or independent reviewer has been engaged and accepted for the applicable gap.
 - No canonical commercial CSV has been populated with accepted evidence.
 - The 22-row external dependency register is planning/control evidence only: every external activity remains unauthorized, every unit-economics result remains blocked, and no row represents a completed external fact.
+- The campaign adds 48 exact trial checks and 104 Product/Variant/channel packaging mappings. Their evidence/result fields remain empty or explicitly missing; they create no observation, declaration, test result or cost.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.
 
@@ -70,6 +74,8 @@ Supplier identity, quotations, prices, budgets, professional providers, and revi
 MAKE and BUY scopes progress independently. Packaging acquisition, fit, and commercial acceptance remain separate gates. E03/E04 commissioning waits for stated upstream closure. Quotation, transaction, receiving, Product approval, evidence acceptance, and data recording are distinct events.
 
 VND publication remains blocked by `CORE-OD-04`. Integer display and framework defaults do not establish the rounding boundary, mode, sequence, residual treatment, correction/refund behavior, or tax interaction.
+
+The campaign recommends boundary-specific fixed-point arithmetic for later Owner/qualified review, not as an approved policy. All 52 readiness rows remain `CORE_OD_04_UNRESOLVED_NO_PUBLICATION`.
 
 ## Integrity anchors
 

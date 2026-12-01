@@ -541,4 +541,19 @@ The benchmark may enter physical execution only after its actual Ingredient SKUs
 
 A test is complete only when its source identity, exact inputs, equipment/settings, actual output/loss, sensory observations, repeat result, and unresolved deviations are recorded. `TESTED` does not mean approved. Owner review and separate Recipe/BOM admission remain mandatory.
 
+### 11.1 Seven-workstream campaign readiness assessment
+
+The [machine-readable R04/R05 Trial Evidence Checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) projects this protocol into 48 exact evidence checks: 23 for R04 and 25 for R05. It adds no new formulation fact and never replaces this protocol or Workbook §7.
+
+| Trial | Objective | Controlled variables and scope | Documentation sample design | Current state | Exact blocker |
+|---|---|---|---|---|---|
+| R04 / `CM-R04-01` | Produce bounded repeat evidence for the retained R04 Cà phê muối source track without deciding Recipe approval. | Exact R04 source quantities/ranges, complete R04 foam, immutable run IDs, separately identified ingredients/tools/vessel/location and no R05 transfer. | Three independently identified conforming runs, with every failed/deviated/invalid run retained. Three runs permit bounded repeat comparison only; they are not statistical assurance or automatic acceptance. | `BLOCKED_EXTERNAL_EVIDENCE`; 0/3 run records exist; execution remains `NOT_AUTHORIZED_PENDING_OWNER_DECISION`. | Physical Product/SKU inventory, equipment/measurement checks, lawful availability, named roles/location, readiness acceptance and separate `CE03-R04-02` then `CE03-R04-03` authorization. |
+| R05 / `CM-R05-01` | Produce an independent bounded comparison for the complete R05 foam system, excluding optional cocoa unless separately selected. | Exact R05 values and inputs, independent tools/vessel/run identities, no R04 SKU/value/check/result transfer. | Three independently identified conforming runs under the same documentation rationale as R04, with all invalid evidence retained. This campaign design does not approve a tolerance or authorize the runs. | `BLOCKED_EXTERNAL_EVIDENCE`; 0/3 run records exist; execution remains `NOT_AUTHORIZED_PENDING_OWNER_DECISION`. | Exact R05 inputs and in-range selections, salt/liquid measurement criteria, equipment/vessel, lawful availability, named roles/location, readiness acceptance and separate `CE03-R05-02` then `CE03-R05-03` authorization. |
+
+The checklist explicitly covers scope identity, sample rationale, each material, each equipment/measurement role, three immutable run identities, deviation/invalid-run handling, repeatability review and the distinct result/Recipe handoff. Every evidence reference remains `NONE_SUBMITTED` and every result remains `NOT_RECORDED`.
+
+### 11.2 Result approval and independent-verification boundary
+
+The tester records source evidence and cannot approve the Recipe merely by completing a run. CE-02 evidence disposition, Owner candidate disposition, Recipe/BOM admission, canonical recording, costing calculation and independent review are separate events. An Owner-designated repeatability reviewer is an internal segregation control, not `CP3-E03`, `CP3-E04` or another independent assurance conclusion.
+
 This protocol performs no unit-cost or gross-margin calculation and creates no Owner decision, canonical ODB ID, supplier selection, purchase, disclosure, Gate A/B/C, implementation authorization, FOA, or Production Authorization. It changes no Product, Variant, Price, tax, rounding, schema, migration, database, API, code, or runtime behavior.
