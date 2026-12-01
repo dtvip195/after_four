@@ -6,7 +6,7 @@ require_relative "test_helper"
 class DelegatedAuthorityTest < Minitest::Test
   CLI = File.expand_path("../bin/after-four-gate-c2-delegated-authority", __dir__)
   DECISION_PACKAGE = File.expand_path(
-    "../../../docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json", __dir__
+    "../../../docs/research/pos-2a-gate-c2-successor/delegated-decision-package.json", __dir__
   )
   PACKAGE_ROOT = File.dirname(DECISION_PACKAGE)
   REPOSITORY_ROOT = File.expand_path("../../..", __dir__)

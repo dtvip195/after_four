@@ -17,6 +17,11 @@ module AfterFour
         schema_version status workstream delegation_sha256 delegated_principal_id
         decision_package_sha256 bindings decisions
       ].freeze
+      DECISION_PACKAGE_KEYS = %w[
+        schema_version status authority prepared_at build_source_commit source_manifest_sha256
+        build_context_sha256 build_request_sha256 proposed_authorization_b_decision_sha256
+        review_wrapper_sha256 decisions authority_boundary
+      ].freeze
       DECISION_BINDING_KEYS = %w[
         source_commit source_manifest_sha256 build_context_sha256 build_request_sha256
         proposed_authorization_b_decision_sha256 review_wrapper_sha256
@@ -106,6 +111,7 @@ module AfterFour
         validate_sha256!(decision_record_bytes, expected_decision_record_sha256, "DELEGATED_DECISION_RECORD")
         package = parse_canonical_pretty(decision_package_bytes, "DECISION_PACKAGE")
         record = parse_canonical(decision_record_bytes, "DELEGATED_DECISION_RECORD")
+        validate_decision_package!(package)
         valid = record.is_a?(Hash) && record.keys == DECISION_RECORD_KEYS
         valid &&= record.fetch("schema_version") == "after-four-gate-c2-delegated-decision-record-v1"
         valid &&= record.fetch("status") == "DELEGATED_DECISIONS_COMPLETE"
@@ -436,6 +442,32 @@ module AfterFour
         }
       end
       private_class_method :valid_decision_bindings?
+
+      def validate_decision_package!(package)
+        valid = package.is_a?(Hash) && package.keys == DECISION_PACKAGE_KEYS
+        valid &&= package.fetch("schema_version") == "after-four-gate-c2-delegated-decision-package-v1"
+        valid &&= package.fetch("status") == "DELEGATED_DECISION_CATALOG"
+        valid &&= package.fetch("authority") == "NOT_AUTHORIZATION"
+        Time.iso8601(package.fetch("prepared_at")) if valid
+        valid &&= package.fetch("build_source_commit").match?(/\A[0-9a-f]{40}\z/)
+        %w[
+          source_manifest_sha256 build_context_sha256 build_request_sha256
+          proposed_authorization_b_decision_sha256 review_wrapper_sha256
+        ].each { |key| valid &&= package.fetch(key).match?(SHA256) }
+        valid &&= package.fetch("decisions").is_a?(Array) && package.fetch("decisions").length == 7
+        valid &&= package.fetch("decisions").all? do |decision|
+          decision.is_a?(Hash) && decision.keys == %w[id allowed_outcomes] &&
+            decision.fetch("id").is_a?(String) && valid_string_array?(decision.fetch("allowed_outcomes"))
+        end
+        valid &&= package.fetch("authority_boundary") == {
+          "authorization_b" => "SEPARATE_DELEGATED_ISSUANCE_REQUIRED",
+          "successor_image" => "NOT_BUILT",
+          "authorization_c" => "NOT_READY",
+          "gate_c2" => "NOT_EXECUTED_NO_PASS"
+        }
+        reject!("DECISION_PACKAGE_INVALID") unless valid
+      end
+      private_class_method :validate_decision_package!
 
       def valid_decisions?(decisions, package, delegation, delegation_sha256)
         package_decisions = package.fetch("decisions")
