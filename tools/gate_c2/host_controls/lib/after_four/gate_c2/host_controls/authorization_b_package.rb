@@ -131,7 +131,8 @@ module AfterFour
             "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
             "--build-context",
             "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
-            "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", "<BUILD_CONTEXT>"
+            "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+            "<BUILD_CONTEXT>"
           ]
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B"
           array_keys = %w[

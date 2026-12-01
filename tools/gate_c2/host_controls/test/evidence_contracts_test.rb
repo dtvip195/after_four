@@ -45,7 +45,7 @@ class EvidenceContractsTest < Minitest::Test
         "--tag", "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
         "--build-context",
         "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
-        "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+        "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
         "<BUILD_CONTEXT>"
       ],
       "required_pre_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_pre_build_controls"),
