@@ -94,7 +94,7 @@ The six reports linked below contain file-level and invariant detail:
 - [Workforce and POS authorization](AFTER_FOUR_WORKFORCE_POS_AUTHORIZATION_IMPLEMENTATION_REPORT.md)
 - [Deployment Security local proof](../architecture/after_four_deployment_security_local_proof.md)
 
-Integration found and closed four defects that isolated workstream checks could not:
+Integration found and closed five defects that isolated workstream checks could not:
 
 1. Identity tables/functions and Restore's target-transition function were absent from
    the exact PostgreSQL manifest, so provisioning correctly refused them.
@@ -103,12 +103,17 @@ Integration found and closed four defects that isolated workstream checks could 
 3. the production proof still used the generic database URL while B required
    process-specific credentials; and
 4. Rails' external `psql` loader and Restore schema installation did not yet prove the
-   correct non-login owner handoffs.
+   correct non-login owner handoffs; and
+5. PostgreSQL's schema-only/no-privileges dump could not reproduce the immutable Audit
+   catalog registration or the legacy mutation-function ACL, making the canonical
+   `structure.sql` fail the deployment CI reproducibility check.
 
 The final implementation classifies every current object, restricts Identity histories
 to exact runtime operations, uses process-specific secret files, pins libpq migration
 connections to the reviewed object owner, installs Restore Control under its owner, and
-verifies post-migration drift before runtime starts.
+verifies post-migration drift before runtime starts. A migration-version-gated,
+fail-closed dump supplement now regenerates the immutable registration and ACL while
+preserving valid historical/partial migration dumps.
 
 ## 6. Tests and security verification
 
@@ -116,20 +121,21 @@ Fresh integrated evidence on PostgreSQL 18.7:
 
 | Verification | Result |
 |---|---|
-| Complete ordinary backend RSpec | 619 examples, 0 failures; 95.20% line / 73.56% branch coverage |
+| Complete ordinary backend RSpec | 620 examples, 0 failures; 95.09% line / 73.23% branch coverage |
 | Authorized disposable B2/Workforce proof | 23 examples, 0 failures |
 | Focused Audit completion | 12 examples, 0 failures |
+| SQL structure security dump regression | 1 example, 0 failures; repeated dump SHA-256 stable |
 | Physical restore through one-request loopback bridge | 1 example, 0 failures; acceptance containers/volumes and source resources removed |
 | Production-like deployment topology | PASS; distinct provisioning/migration/object-owner/Restore-owner/runtime identities; loopback backend; no database host port |
-| RuboCop | 520 files, no offenses |
-| Packwerk validate/check | successful; 513 inspected source files, no offenses or stale violations |
+| RuboCop | 523 files, no offenses |
+| Packwerk validate/check | successful; 516 inspected source files, no offenses or stale violations |
 | Zeitwerk eager load | pass |
 | Brakeman 8.1.1 | 0 errors, 0 security warnings |
 | Bundler Audit | 1,414-advisory database at `c31890ba65ef0ee6d07c6606fba3ffe83a676cf3`; no vulnerabilities |
 | Documentation lifecycle/relative links | 227 Markdown files, 31 canonical lifecycle records, 2,037 relative links; pass |
 
 The post-merge PR #165 deployment proof built local image
-`sha256:1b531f150b8872951d525875e3040c8fdb9e5c58edd2842c9a385f5daa9cb4d9`.
+`sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`.
 That is evidence for the local run only, not an approved registry artifact or supply-chain
 attestation.
 

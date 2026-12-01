@@ -832,8 +832,6 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC;
-
 
 --
 -- Name: protect_terminal_payment_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
@@ -3921,8 +3919,10 @@ ALTER TABLE ONLY public.organization_audit_events
 
 
 --
--- Data for Name: organization_audit_event_catalog; Type: SECURITY CATALOG REGISTRATION; Schema: public; Owner: -
+-- AFTER FOUR security supplement: immutable audit registration and ACL
 --
+
+REVOKE ALL ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC;
 
 INSERT INTO public.organization_audit_event_catalog (
     registration_id, producer_key, event_type, event_version, actor_type,
@@ -3954,7 +3954,6 @@ INSERT INTO public.organization_audit_event_catalog (
     'SECURITY_PROGRAM_2026-12-01_WORKSTREAM_A_EMPLOYEE_CREATED',
     DATE '2026-12-01'
 );
-
 
 --
 -- PostgreSQL database dump complete

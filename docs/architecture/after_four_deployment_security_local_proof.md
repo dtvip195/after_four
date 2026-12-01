@@ -108,7 +108,7 @@ reports the exact local image ID, and removes its containers, networks, volume, 
 temporary secret files on exit.
 
 The post-merge PR #165 validation run on 2026-12-01 passed with local image ID
-`sha256:1b531f150b8872951d525875e3040c8fdb9e5c58edd2842c9a385f5daa9cb4d9`,
+`sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`,
 `after_four_migration` assuming `after_four_object_owner`, `after_four_runtime` as
 the live application identity, loopback-only backend publication, and no database
 host port. The image ID is run-local evidence, not an approved registry digest.
