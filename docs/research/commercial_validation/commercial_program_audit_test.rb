@@ -28,6 +28,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
+    assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -162,6 +163,36 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "campaign state does not match the exact blocker"
+    end
+  end
+
+  def test_rejects_owner_decision_dependency_without_consolidated_packet
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        owner_row = table.find { |row| row["dependency_id"] == "BUY-CRO" }
+        owner_row["authoritative_package_reference"] = "Canonical BUY CSV only"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "every Owner-decision row must reference the consolidated packet"
+    end
+  end
+
+  def test_rejects_false_owner_decision_packet_approval
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(
+        "FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY",
+        "FIVE_OWNER_ROWS_APPROVED"
+      )
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact non-authorizing decision state missing"
     end
   end
 

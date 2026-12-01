@@ -33,6 +33,7 @@ module AfterFour
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
+        owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
       }.freeze
@@ -193,6 +194,10 @@ module AfterFour
         QPI-CORE-OD-04 QPI-WS-C02-07 QPI-WS-C04-06 QPI-WS-C04-07
         QPI-WS-C04-08 QPI-WS-C04-09 QPI-WS-C04-10 QPI-WS-RPT-01
         IR-CP3-E03 IR-CP3-E04 ECON-52
+      ].freeze
+
+      OWNER_DECISION_DEPENDENCY_IDS = %w[
+        BUY-CRO BUY-CHE BUY-BRO BUY-MUF PKG-ACQUISITION
       ].freeze
 
       EXPECTED_DEPENDENCY_GROUP_COUNTS = {
@@ -397,6 +402,7 @@ module AfterFour
         )
         validate_independent_review_index(tables.fetch(:independent_review_index))
         validate_campaign_task_ledger(tables.fetch(:campaign_task_ledger))
+        validate_owner_decision_packet
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
@@ -418,6 +424,9 @@ module AfterFour
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
+          owner_decision_dependencies: tables.fetch(:dependency_closure).count do |row|
+            row["campaign_state"] == "BLOCKED_OWNER_DECISION"
+          end,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count)
         }.freeze
@@ -646,6 +655,12 @@ module AfterFour
               "dependency closure: exact dependency identity and order mismatch")
         check(table.map { |row| row["dependency_group"] }.tally == EXPECTED_DEPENDENCY_GROUP_COUNTS,
               "dependency closure: group counts mismatch")
+        owner_rows = table.select { |row| row["campaign_state"] == "BLOCKED_OWNER_DECISION" }
+        check(owner_rows.map { |row| row["dependency_id"] } == OWNER_DECISION_DEPENDENCY_IDS,
+              "dependency closure: exact Owner-decision dependency identity/order mismatch")
+        check(owner_rows.all? do |row|
+          row["authoritative_package_reference"].to_s.include?("Owner Decision Closure and Evidence Intake Packet")
+        end, "dependency closure: every Owner-decision row must reference the consolidated packet")
 
         table.each_with_index do |row, index|
           label = "dependency closure row #{index + 1}"
@@ -840,6 +855,22 @@ module AfterFour
         check(external && external["external_completion_effect"] ==
               "WOULD_CLOSE_EXTERNAL_DEPENDENCIES_ONLY_WITH_VALID_EVIDENCE",
               "campaign task ledger: external completion boundary mismatch")
+      end
+
+      def validate_owner_decision_packet
+        text = path(:owner_decision_packet).read
+        check(text.include?("FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY"),
+              "Owner decision packet: exact non-authorizing decision state missing")
+        OWNER_DECISION_DEPENDENCY_IDS.each do |dependency_id|
+          check(text.include?("`#{dependency_id}`"),
+                "Owner decision packet: #{dependency_id} decision record missing")
+        end
+        check(text.include?("`CORE-OD-04` is not one of these five rows"),
+              "Owner decision packet: CORE-OD-04 counting boundary missing")
+        check(text.include?("All five dependency rows remain `BLOCKED_OWNER_DECISION`"),
+              "Owner decision packet: unresolved Owner-decision boundary missing")
+        check(text.include?("all CE-03 controls remain pending and unauthorized"),
+              "Owner decision packet: CE-03 non-authorization boundary missing")
       end
 
       def validate_evidence_intake(table, ce03_metrics)
