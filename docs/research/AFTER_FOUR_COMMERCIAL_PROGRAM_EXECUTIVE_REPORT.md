@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-01 from `development` baseline `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`
+**Last reconciled:** 2026-12-01 from integrated `development` baseline `4f571d66c6915c54086225a86791129ce829ae6a`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -41,6 +41,7 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 | Pending authorization choices | [CE-03 ballot register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) |
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
+| External dependency sequencing | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
 | Read-only validation | [`commercial_validation/validate_commercial_program.rb`](commercial_validation/validate_commercial_program.rb) and the exact cross-artifact [`CommercialProgramAudit`](commercial_validation/commercial_program_audit.rb) |
 | Canonical source and data identities | [Canonical data and artifact register](../architecture/after_four_canonical_data_and_artifact_register.md) |
 
@@ -54,6 +55,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No channel-specific packaging fit or actual packaging cost is proven.
 - No qualified professional or independent reviewer has been engaged and accepted for the applicable gap.
 - No canonical commercial CSV has been populated with accepted evidence.
+- The 22-row external dependency register is planning/control evidence only: every external activity remains unauthorized, every unit-economics result remains blocked, and no row represents a completed external fact.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.
 
@@ -66,6 +68,8 @@ Supplier identity, quotations, prices, budgets, professional providers, and revi
 5. The validator is rerun and only the affected combination or gap is reassessed.
 
 MAKE and BUY scopes progress independently. Packaging acquisition, fit, and commercial acceptance remain separate gates. E03/E04 commissioning waits for stated upstream closure. Quotation, transaction, receiving, Product approval, evidence acceptance, and data recording are distinct events.
+
+VND publication remains blocked by `CORE-OD-04`. Integer display and framework defaults do not establish the rounding boundary, mode, sequence, residual treatment, correction/refund behavior, or tax interaction.
 
 ## Integrity anchors
 

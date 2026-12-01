@@ -27,6 +27,7 @@ module AfterFour
         readiness: "docs/research/AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv",
         evidence_inventory: "docs/research/after_four_comprehensive_evidence_register.csv",
         evidence_intake: "docs/research/AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv",
+        dependency_closure: "docs/research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
       }.freeze
@@ -141,8 +142,36 @@ module AfterFour
           limitations_unknowns_conflicts confidentiality_class reviewer review_date
           disposition disposition_reason canonical_destination_reference
           recording_ballot_id recording_status change_history_reference
+        ],
+        dependency_closure: %w[
+          dependency_id dependency_group scope required_evidence acceptance_criteria
+          responsible_party prerequisites current_authorization_status
+          next_actionable_step internal_work_can_proceed_independently
+          canonical_destination blocking_effect
         ]
       }.transform_values(&:freeze).freeze
+
+      EXPECTED_DEPENDENCY_IDS = %w[
+        TRIAL-R04 TRIAL-R05 MAKE-48 BUY-CRO BUY-CHE BUY-BRO BUY-MUF
+        PKG-ACQUISITION PKG-FIT PKG-COMMERCIAL QPI-CORE-OD-03
+        QPI-CORE-OD-04 QPI-WS-C02-07 QPI-WS-C04-06 QPI-WS-C04-07
+        QPI-WS-C04-08 QPI-WS-C04-09 QPI-WS-C04-10 QPI-WS-RPT-01
+        IR-CP3-E03 IR-CP3-E04 ECON-52
+      ].freeze
+
+      EXPECTED_DEPENDENCY_GROUP_COUNTS = {
+        "R04_R05_TRIALS" => 2,
+        "MAKE_RECIPE_BOM" => 1,
+        "BUY_PROCUREMENT" => 4,
+        "PACKAGING_EVIDENCE" => 3,
+        "QUALIFIED_PROFESSIONAL_CONCLUSIONS" => 9,
+        "INDEPENDENT_REVIEWS" => 2,
+        "UNIT_ECONOMICS" => 1
+      }.freeze
+
+      DEPENDENCY_AUTHORIZATION_STATUSES = %w[
+        NOT_AUTHORIZED_PENDING_OWNER_DECISION BLOCKED_MISSING_ACCEPTED_EVIDENCE
+      ].freeze
 
       EXPECTED_GAP_CLASS_COUNTS = {
         "OWNER_DECISION" => 11,
@@ -200,6 +229,7 @@ module AfterFour
         validate_buy(tables.fetch(:buy))
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
+        validate_dependency_closure(tables.fetch(:dependency_closure))
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
@@ -215,6 +245,7 @@ module AfterFour
           calculable_costs: tables.fetch(:costing).count { |row| !row["unit_cost_result_vnd"].to_s.empty? },
           evidence_inventory_items: tables.fetch(:evidence_inventory).size,
           evidence_intake_items: tables.fetch(:evidence_intake).size,
+          external_dependency_items: tables.fetch(:dependency_closure).size,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count)
         }.freeze
@@ -239,6 +270,10 @@ module AfterFour
           check(actual == expected, "#{key}: exact CSV schema mismatch")
           duplicates = actual.compact.tally.select { |_header, count| count > 1 }.keys
           check(duplicates.empty?, "#{key}: duplicate CSV headers: #{duplicates.join(', ')}")
+          tables.fetch(key).each_with_index do |row, index|
+            check(row.fields.size == expected.size,
+                  "#{key} row #{index + 1}: exact CSV field count mismatch")
+          end
         end
       end
 
@@ -410,6 +445,29 @@ module AfterFour
         check(ids.uniq.size == ids.size, "evidence inventory: duplicate evidence ID")
         SCHEMAS.fetch(:evidence_inventory).each do |field|
           check(table.none? { |row| blank?(row[field]) }, "evidence inventory: #{field} contains a blank value")
+        end
+      end
+
+      def validate_dependency_closure(table)
+        ids = table.map { |row| row["dependency_id"] }
+        check(ids == EXPECTED_DEPENDENCY_IDS,
+              "dependency closure: exact dependency identity and order mismatch")
+        check(table.map { |row| row["dependency_group"] }.tally == EXPECTED_DEPENDENCY_GROUP_COUNTS,
+              "dependency closure: group counts mismatch")
+
+        table.each_with_index do |row, index|
+          label = "dependency closure row #{index + 1}"
+          SCHEMAS.fetch(:dependency_closure).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(DEPENDENCY_AUTHORIZATION_STATUSES.include?(row["current_authorization_status"]),
+                "#{label}: unsupported authorization status")
+          expected_status = row["dependency_id"] == "ECON-52" ?
+            "BLOCKED_MISSING_ACCEPTED_EVIDENCE" : "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
+          check(row["current_authorization_status"] == expected_status,
+                "#{label}: authorization status does not match dependency boundary")
+          check(row["internal_work_can_proceed_independently"] == "NO_CURRENT_INTERNAL_CLOSURE_STEP",
+                "#{label}: internal-work state must remain fail-closed")
         end
       end
 
