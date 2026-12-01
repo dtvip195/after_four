@@ -71,7 +71,24 @@ AUTH_UNLOCK_IN_SECONDS=900
 BROWSER_ORIGIN=http://localhost:5173
 ```
 
-Override them with environment variables. The authentication threshold values shown are local-development inputs, not approved production policy. Non-test Rails processes fail boot when they are absent. Production uses `DATABASE_URL`; never use the development password outside local development. Production also requires separate runtime and schema-owner credentials; the local Compose topology intentionally does not claim that separation.
+Override them with environment variables. The authentication threshold values shown are local-development inputs, not approved production policy. Non-test Rails processes fail boot when they are absent. Never use the development password outside local development. Production runtime processes require `AFTER_FOUR_DATABASE_MODE=runtime` and `RUNTIME_DATABASE_URL`; an isolated migration process requires `AFTER_FOUR_DATABASE_MODE=migration` and `MIGRATION_DATABASE_URL`. Each process fails boot if the other process class's URL is present. The local Compose topology intentionally does not claim that separation.
+
+PostgreSQL role provisioning and drift inventory require a separately isolated database-administration connection and never accept or print managed-role passwords:
+
+```bash
+PROVISIONING_DATABASE_URL=... backend/script/postgresql_security_provision check
+PROVISIONING_DATABASE_URL=... AFTER_FOUR_PROVISIONING_EXPECTED_DATABASE=... \
+  AFTER_FOUR_PROVISIONING_EXPECTED_SESSION_USER=... \
+  AFTER_FOUR_DATABASE_SECURITY_ACK=apply-to-identified-database \
+  backend/script/postgresql_security_provision bootstrap
+PROVISIONING_DATABASE_URL=... AFTER_FOUR_PROVISIONING_EXPECTED_DATABASE=... \
+  AFTER_FOUR_PROVISIONING_EXPECTED_SESSION_USER=... \
+  AFTER_FOUR_DATABASE_SECURITY_ACK=apply-to-identified-database \
+  backend/script/postgresql_security_provision apply
+PROVISIONING_DATABASE_URL=... backend/script/postgresql_security_inventory
+```
+
+Read the [PostgreSQL security provisioning runbook](../docs/development/after_four_postgresql_security_provisioning.md) before applying it. The tool is not a production deployment mechanism and does not provision secrets or external provider permissions.
 
 ## Prepare and load the database
 

@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+
+require "bundler/setup"
+require "json"
+require "pg"
+
+require_relative "../app/contexts/platform/database_security/infrastructure/role_manifest"
+require_relative "../app/contexts/platform/database_security/infrastructure/inventory"
+require_relative "../app/contexts/platform/database_security/infrastructure/verifier"
+require_relative "../app/contexts/platform/database_security/infrastructure/provisioner"
+
+connection = nil
+begin
+  connection = PG.connect(ENV.fetch("PROVISIONING_DATABASE_URL"))
+  manifest = Platform::DatabaseSecurity::Infrastructure::RoleManifest.new(
+    prefix: ENV.fetch("AFTER_FOUR_DATABASE_ROLE_PREFIX", "after_four")
+  )
+  inventory = Platform::DatabaseSecurity::Infrastructure::Inventory.new(connection:, manifest:)
+  connection.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+  result = Platform::DatabaseSecurity::Infrastructure::Verifier.new(
+    connection:, manifest:, inventory:
+  ).call
+  snapshot = inventory.snapshot
+  connection.exec("COMMIT")
+  puts JSON.pretty_generate(
+    "inventory" => snapshot,
+    "verification" => {
+      "status" => result.success? ? "verified" : "drift_detected",
+      "violations" => result.violations
+    }
+  )
+  exit(result.success? ? 0 : 2)
+ensure
+  connection&.close
+end

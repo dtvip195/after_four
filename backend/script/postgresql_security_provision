@@ -1,0 +1,61 @@
+#!/usr/bin/env ruby
+
+require "bundler/setup"
+require "json"
+require "pg"
+
+require_relative "../app/contexts/platform/database_security/infrastructure/role_manifest"
+require_relative "../app/contexts/platform/database_security/infrastructure/inventory"
+require_relative "../app/contexts/platform/database_security/infrastructure/verifier"
+require_relative "../app/contexts/platform/database_security/infrastructure/provisioner"
+
+mode = ARGV.fetch(0, "check")
+unless %w[apply bootstrap check].include?(mode)
+  abort "usage: postgresql_security_provision [bootstrap|apply|check]"
+end
+
+if %w[apply bootstrap].include?(mode) &&
+    ENV["AFTER_FOUR_DATABASE_SECURITY_ACK"] != "apply-to-identified-database"
+  abort "set AFTER_FOUR_DATABASE_SECURITY_ACK=apply-to-identified-database before mutation"
+end
+
+connection = nil
+begin
+  connection = PG.connect(ENV.fetch("PROVISIONING_DATABASE_URL"))
+  if %w[apply bootstrap].include?(mode)
+    expected_database = ENV.fetch("AFTER_FOUR_PROVISIONING_EXPECTED_DATABASE")
+    expected_session_user = ENV.fetch("AFTER_FOUR_PROVISIONING_EXPECTED_SESSION_USER")
+    actual_session_user = connection.exec("SELECT session_user").getvalue(0, 0)
+    unless connection.db == expected_database
+      abort "identified database does not match AFTER_FOUR_PROVISIONING_EXPECTED_DATABASE"
+    end
+    unless actual_session_user == expected_session_user
+      abort "session user does not match AFTER_FOUR_PROVISIONING_EXPECTED_SESSION_USER"
+    end
+  end
+  manifest = Platform::DatabaseSecurity::Infrastructure::RoleManifest.new(
+    prefix: ENV.fetch("AFTER_FOUR_DATABASE_ROLE_PREFIX", "after_four")
+  )
+  verifier = Platform::DatabaseSecurity::Infrastructure::Verifier.new(connection:, manifest:)
+
+  provisioner = Platform::DatabaseSecurity::Infrastructure::Provisioner.new(
+    connection:, manifest:, verifier:
+  )
+  provisioner.apply! if mode == "apply"
+  provisioner.bootstrap! if mode == "bootstrap"
+
+  connection.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+  result = mode == "bootstrap" ? verifier.bootstrap_call : verifier.call
+  connection.exec("COMMIT")
+  output = {
+    status: result.success? ? "verified" : "drift_detected",
+    database: connection.db,
+    session_user: connection.exec("SELECT session_user").getvalue(0, 0),
+    roles: manifest.roles,
+    violations: result.violations
+  }
+  puts JSON.pretty_generate(output)
+  exit(result.success? ? 0 : 2)
+ensure
+  connection&.close
+end
