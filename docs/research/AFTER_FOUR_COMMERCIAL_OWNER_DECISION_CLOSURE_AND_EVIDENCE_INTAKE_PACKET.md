@@ -72,7 +72,7 @@ Every response must identify the decision ID, Product/Variant/channel scope, dec
 4. **Unknown:** Formulation and inclusions, portion/weight, ingredient/allergen restrictions, permitted claims, cross-contact evidence, receipt/storage/shelf-life requirements, handling and rejection criteria.
 5. **Options:** `APPROVE_EXACT_SPECIFICATION` without unsupported allergen-free claims; `DEFER_SPECIFICATION`; or separately consider `CE03-BUY-BRO-00D` for one named supplier's preliminary technical documents.
 6. **Consequences/risks:** Unsupported “free-from” language creates a safety and evidence risk. Approval can make a bounded same-Product RFQ eligible only after applicable qualified constraints; deferral blocks BRO cost/margin.
-7. **Recommendation:** Defer any positive safety claim until exact supplier/manufacturer evidence is accepted. Approve only Product preferences and rejection requirements that are genuinely known.
+7. **Recommendation:** Defer any positive safety claim until exact supplier/manufacturer evidence is accepted. If any mandatory specification dimension remains unknown, select `DEFER_SPECIFICATION`; do not approve a partial specification.
 8. **Downstream dependencies:** `CE03-BUY-BRO-02` through `-05`, recording controls, applicable qualified evidence, BRO packaging and costing.
 9. **Separate CE-03 authorization:** Yes, including the optional discovery activity.
 10. **Exact response wording:** Use §9 with `BUY-BRO / CE03-BUY-BRO-01`; write `NO_POSITIVE_FREE_FROM_CLAIM_APPROVED` unless later accepted evidence supports a separately reviewed claim.
@@ -121,10 +121,11 @@ Receipt condition: [exact value]
 Storage conditions: [exact value]
 Shelf life and minimum remaining shelf life on receipt: [exact values]
 Handling/preparation instructions: [exact value]
-Ingredient/allergen/cross-contact constraints: [exact value or UNKNOWN]
+Ingredient/allergen/cross-contact constraints: [exact value; for BUY-BRO, use
+  NO_POSITIVE_FREE_FROM_CLAIM_APPROVED when no positive claim is approved]
 Defect/rejection criteria: [exact value]
 Permitted substitution/equivalence: [exact rule or NONE]
-Conditions/unknowns: [exact text]
+Conditions/unknowns: [NONE for APPROVE_EXACT_SPECIFICATION; exact reason for deferral]
 Provenance: Owner response to this packet at repository baseline [SHA]
 
 Boundary: This decision approves or defers this Product specification only. It does
@@ -132,7 +133,7 @@ not authorize discovery, supplier contact, RFQ, quotation acceptance, purchase,
 payment, receiving, evidence acceptance, canonical recording, costing or publication.
 ```
 
-If `DEFER_SPECIFICATION` is selected, specification value fields may be `NOT_APPLICABLE_WHILE_DEFERRED`; no downstream activity becomes ready.
+If any mandatory specification value is `UNKNOWN`, select `DEFER_SPECIFICATION`; `APPROVE_EXACT_SPECIFICATION` requires every mandatory dimension to be exact. If `DEFER_SPECIFICATION` is selected, specification value fields may be `NOT_APPLICABLE_WHILE_DEFERRED`; no downstream activity becomes ready.
 
 ## 10. Packaging specification-only form
 
@@ -177,6 +178,41 @@ only. A complete later CE03-PKG-01 ballot remains required for any acquisition.
 Retain the current fail-closed behavior until `QPI-CORE-OD-03/04` evidence is accepted. Then select boundary-specific fixed-point arithmetic: preserve accepted source scales and high-precision intermediates, round only at explicitly approved boundaries, persist policy version/basis/result/residual, and reuse original persisted allocations for correction/refund replay.
 
 The future Owner response must separately state: stored scale for each input/intermediate/result; rounding mode and tie rule at each boundary; tax/discount/fee sequence; aggregation level; residual allocation and stable tie-breaker; negative/return handling; display/payable/invoice/accounting/costing/publication values; correction/refund replay; effective date; historical-version treatment; independent reproduction and publication gate. No response is requested as ready until the exact fact/example pack and accepted QPI-01/02 conclusions exist.
+
+### 11.3 Future exact Owner response form
+
+This form is dormant while `CORE-OD-04` remains `BLOCKED_PROFESSIONAL_REVIEW`. It may be returned only after the identified fact/example pack and accepted QPI-01/02 conclusions are attached; completing it earlier does not approve a policy.
+
+```text
+Decision: CORE-OD-04
+Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02
+Outcome: [APPROVE_BOUNDARY_SPECIFIC_FIXED_POINT_POLICY |
+  SELECT_DIFFERENT_COMPLETE_BOUNDED_POLICY | DEFER_POLICY]
+Decision date: [YYYY-MM-DD]
+Accepted QPI-01 conclusion reference and digest: [exact value]
+Accepted QPI-02 conclusion reference and digest: [exact value]
+Applicable entity / tax / invoice / Product-channel facts: [exact references]
+Stored scale by input, intermediate and result: [complete table/reference]
+Rounding mode and tie rule by boundary: [complete table/reference]
+Tax / discount / fee calculation sequence: [exact sequence]
+Aggregation boundary: [component / line / rate group / Order / invoice / reporting]
+Residual allocation and stable tie-breaker: [exact method]
+Negative / return handling: [exact method]
+Display / payable / invoice / accounting / costing / publication values: [exact mapping]
+Correction / Refund replay: [original-version and allocation rule]
+Effective date and timezone: [exact value]
+Historical-version treatment: [exact immutable replay rule]
+Independent reproduction gate: [exact evidence and reviewer]
+Publication gate: [exact evidence and authority]
+Conditions: [NONE or exact bounded conditions]
+Provenance: Owner response to the accepted fact and QPI package at [commit SHA]
+
+Boundary: This is a policy decision only. It does not authorize implementation,
+canonical recording, recalculation, transaction processing, publication or deployment.
+Every such action retains its separate approved control and evidence requirement.
+```
+
+For `SELECT_DIFFERENT_COMPLETE_BOUNDED_POLICY`, every field remains mandatory and the different method must be fully reproducible. `DEFER_POLICY` preserves blank unit-cost and margin results and the current fail-closed behavior.
 
 ## 12. Next evidence-intake prerequisites
 

@@ -196,6 +196,90 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_missing_owner_decision_section
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_duplicate_owner_decision_section
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read
+      section = text[/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m]
+      path.write(text.sub(/^## 5\. `BUY-CHE`/, "#{section}## 5. `BUY-CHE`"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_reordered_owner_decision_sections
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read
+      first = text[/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m]
+      second = text[/^## 5\. `BUY-CHE`.*?(?=^## 6\. `BUY-BRO`)/m]
+      path.write(text.sub("#{first}#{second}", "#{second}#{first}"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_truncated_owner_decision_record
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub("10. **Exact response wording:**", "10. **Response omitted:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO ten-field decision record missing or out of order"
+    end
+  end
+
+  def test_rejects_unknown_mandatory_value_approval_boundary
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(
+        "If any mandatory specification value is `UNKNOWN`, select `DEFER_SPECIFICATION`",
+        "Unknown mandatory values may be approved"
+      )
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "unknown mandatory values must fail closed to deferral"
+    end
+  end
+
+  def test_rejects_missing_core_od_04_response_form
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^### 11\.3 Future exact Owner response form.*?(?=^## 12\.)/m, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "prerequisite-gated CORE-OD-04 response form missing"
+    end
+  end
+
   def test_rejects_external_action_claim
     with_program_copy do |root|
       mutate_csv(root, :dependency_closure) do |table|

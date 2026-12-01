@@ -200,6 +200,27 @@ module AfterFour
         BUY-CRO BUY-CHE BUY-BRO BUY-MUF PKG-ACQUISITION
       ].freeze
 
+      OWNER_DECISION_CONTROLS = {
+        "BUY-CRO" => "CE03-BUY-CRO-01",
+        "BUY-CHE" => "CE03-BUY-CHE-01",
+        "BUY-BRO" => "CE03-BUY-BRO-01",
+        "BUY-MUF" => "CE03-BUY-MUF-01",
+        "PKG-ACQUISITION" => "CE03-PKG-01"
+      }.freeze
+
+      OWNER_DECISION_RECORD_LABELS = [
+        "1. **Question:**",
+        "2. **Why Owner-reserved:**",
+        "3. **Current evidence/provenance:**",
+        "4. **Unknown:**",
+        "5. **Options:**",
+        "6. **Consequences/risks:**",
+        "7. **Recommendation:**",
+        "8. **Downstream dependencies:**",
+        "9. **Separate CE-03 authorization:**",
+        "10. **Exact response wording:**"
+      ].freeze
+
       EXPECTED_DEPENDENCY_GROUP_COUNTS = {
         "R04_R05_TRIALS" => 2,
         "MAKE_RECIPE_BOM" => 1,
@@ -861,12 +882,34 @@ module AfterFour
         text = path(:owner_decision_packet).read
         check(text.include?("FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY"),
               "Owner decision packet: exact non-authorizing decision state missing")
-        OWNER_DECISION_DEPENDENCY_IDS.each do |dependency_id|
-          check(text.include?("`#{dependency_id}`"),
-                "Owner decision packet: #{dependency_id} decision record missing")
+
+        owner_heading_pattern = /^## \d+\. `(#{OWNER_DECISION_DEPENDENCY_IDS.join("|")})` \/ `([^`]+)`$/
+        owner_headings = text.scan(owner_heading_pattern)
+        check(owner_headings.map(&:first) == OWNER_DECISION_DEPENDENCY_IDS,
+              "Owner decision packet: exact unique ordered Owner-decision headings mismatch")
+
+        OWNER_DECISION_CONTROLS.each do |dependency_id, control_id|
+          section_pattern = /^## \d+\. `#{Regexp.escape(dependency_id)}` \/ `#{Regexp.escape(control_id)}`\n(.*?)(?=^## \d+\. |\z)/m
+          sections = text.scan(section_pattern)
+          check(sections.size == 1,
+                "Owner decision packet: #{dependency_id} must have exactly one decision section")
+          next unless sections.one?
+
+          body = sections.first.first
+          positions = OWNER_DECISION_RECORD_LABELS.map { |label| body.index(label) }
+          check(positions.none?(&:nil?) && positions == positions.sort,
+                "Owner decision packet: #{dependency_id} ten-field decision record missing or out of order")
         end
+
+        check(text.include?("If any mandatory specification value is `UNKNOWN`, select `DEFER_SPECIFICATION`"),
+              "Owner decision packet: unknown mandatory values must fail closed to deferral")
         check(text.include?("`CORE-OD-04` is not one of these five rows"),
               "Owner decision packet: CORE-OD-04 counting boundary missing")
+        check(text.include?("### 11.3 Future exact Owner response form") &&
+              text.include?("Decision: CORE-OD-04") &&
+              text.include?("Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02") &&
+              text.include?("This is a policy decision only. It does not authorize implementation"),
+              "Owner decision packet: prerequisite-gated CORE-OD-04 response form missing")
         check(text.include?("All five dependency rows remain `BLOCKED_OWNER_DECISION`"),
               "Owner decision packet: unresolved Owner-decision boundary missing")
         check(text.include?("all CE-03 controls remain pending and unauthorized"),
