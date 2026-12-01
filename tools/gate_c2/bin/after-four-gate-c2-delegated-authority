@@ -69,7 +69,7 @@ module AfterFour
       def usage
         warn "usage: after-four-gate-c2-delegated-authority validate-delegation DELEGATION EXPECTED_SHA256 REVOCATIONS VALIDATION_TIME"
         warn "   or: after-four-gate-c2-delegated-authority validate-decisions DELEGATION EXPECTED_SHA256 REVOCATIONS DECISION_PACKAGE EXPECTED_PACKAGE_SHA256 DECISIONS EXPECTED_DECISIONS_SHA256 VALIDATION_TIME"
-        warn "   or: after-four-gate-c2-delegated-authority issue-b DELEGATION EXPECTED_SHA256 REVOCATIONS DECISION_PACKAGE EXPECTED_PACKAGE_SHA256 DECISIONS EXPECTED_DECISIONS_SHA256 BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT CORE_DECISION EXPECTED_CORE_SHA256 STATE NEW_OUTPUT_DIRECTORY AUTHORIZATION_ID ISSUED_AT EXPIRES_AT"
+        warn "   or: after-four-gate-c2-delegated-authority issue-b DELEGATION EXPECTED_SHA256 REVOCATIONS DECISION_PACKAGE EXPECTED_PACKAGE_SHA256 DECISIONS EXPECTED_DECISIONS_SHA256 BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT [BUILD_TOOLCHAIN_IDENTITY] CORE_DECISION EXPECTED_CORE_SHA256 STATE NEW_OUTPUT_DIRECTORY AUTHORIZATION_ID ISSUED_AT EXPIRES_AT"
         warn "   or: after-four-gate-c2-delegated-authority consume-b AUTHORIZATION_B_DIRECTORY STATE CONSUMED_AT"
         warn "   or: after-four-gate-c2-delegated-authority issue-c CONFIG_JSON"
         64
@@ -282,8 +282,18 @@ module AfterFour
       def issue_b(arguments)
         delegation_path, delegation_sha256, revocations_path, package_path, package_sha256,
           decisions_path, decisions_sha256, request_path, request_sha256, context_root,
-          core_path, core_sha256, state_path, output_path, authorization_id, issued_at, expires_at = arguments
-        return usage unless arguments.length == 17
+          *remaining = arguments
+        return usage unless [17, 18].include?(arguments.length)
+        request_value = JSON.parse(Pathname(request_path).binread, allow_duplicate_key: false)
+        v2 = request_value.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v2"
+        if v2
+          return usage unless arguments.length == 18
+          toolchain_path, core_path, core_sha256, state_path, output_path, authorization_id, issued_at, expires_at = remaining
+        else
+          return usage unless arguments.length == 17
+          core_path, core_sha256, state_path, output_path, authorization_id, issued_at, expires_at = remaining
+          toolchain_path = nil
+        end
 
         delegation = DelegatedAuthority.validate_delegation!(
           record_bytes: Pathname(delegation_path).binread,
@@ -313,7 +323,8 @@ module AfterFour
             state_bytes: state_bytes,
             authorization_id: authorization_id,
             issued_at: issued_at,
-            expires_at: expires_at
+            expires_at: expires_at,
+            build_toolchain_identity_bytes: toolchain_path && Pathname(toolchain_path).binread
           )
           write_issued_authorization!(
             output_path: output_path,
@@ -334,7 +345,10 @@ module AfterFour
               "build-request.sha256" => "#{request_sha256}\n",
               "authorization-b-core.json" => Pathname(core_path).binread,
               "authorization-b-core.sha256" => "#{core_sha256}\n"
-            }
+            }.merge(toolchain_path ? {
+              "build-toolchain-identity.json" => Pathname(toolchain_path).binread,
+              "build-toolchain-identity.sha256" => "#{Digest::SHA256.file(toolchain_path).hexdigest}\n"
+            } : {})
           )
           puts JSON.generate(
             "status" => "DELEGATED_AUTHORIZATION_B_ISSUED",

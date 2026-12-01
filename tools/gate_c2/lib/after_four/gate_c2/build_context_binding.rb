@@ -8,6 +8,10 @@ module AfterFour
       EVIDENCE_ROOT_TOKEN = "<ABSOLUTE_EVIDENCE_ROOT>"
       BASE_CONTEXT_NAME = "gate-c2-historical-base"
       BASE_LAYOUT_DIRECTORY = "historical-base-oci"
+      BUILDKIT_FRONTEND_IMAGE = "docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e"
+      BUILDKIT_FRONTEND_PLATFORM_MANIFEST = "sha256:c8678869a83fab70232869ba24acc1c0be661f4d65135c0eeacb6a8e78420fdd"
+      SBOM_SCANNER_IMAGE = "docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315"
+      SBOM_SCANNER_PLATFORM_MANIFEST = "sha256:eecdb89c2cd84b80868ea748063edb7225576994dbeac439c6b831092eeb4bff"
       SHA256 = /\A[0-9a-f]{64}\z/
 
       attr_reader :context_root, :dockerfile_path, :identity
@@ -25,7 +29,8 @@ module AfterFour
           "docker", "buildx", "build", "--platform", platform,
           "--file", dockerfile_path.to_s, "--tag", tag,
           "--build-context", base_layout_reference(base_layout_root.realpath.to_s, base_image_digest),
-          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true",
+          "--attest", "type=sbom,generator=#{SBOM_SCANNER_IMAGE}",
           context_root.to_s
         ]
       end
@@ -36,25 +41,51 @@ module AfterFour
           "--file", "#{BUILD_CONTEXT_TOKEN}/#{DEFAULT_DOCKERFILE}", "--tag", tag,
           "--build-context",
           base_layout_reference("#{EVIDENCE_ROOT_TOKEN}/#{BASE_LAYOUT_DIRECTORY}", base_image_digest),
-          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true",
+          "--attest", "type=sbom,generator=#{SBOM_SCANNER_IMAGE}",
           BUILD_CONTEXT_TOKEN
         ]
       end
 
       def validate_request!(request)
+        schema_version = request.fetch("schema_version", nil)
+        reject!("BUILD_REQUEST_SCHEMA_UNSUPPORTED") unless %w[
+          after-four-gate-c2-successor-build-request-v1
+          after-four-gate-c2-successor-build-request-v2
+        ].include?(schema_version)
+        legacy_v1 = schema_version == "after-four-gate-c2-successor-build-request-v1"
         expected = {
           "source_commit" => identity.fetch("source_commit"),
           "source_manifest_sha256" => identity.fetch("source_manifest_sha256"),
           "build_context_sha256" => Digest::SHA256.file(context_root.join("BUILD_CONTEXT_IDENTITY.json")).hexdigest
         }
         reject!("BUILD_REQUEST_IDENTITY_INVALID") unless request.values_at(*expected.keys) == expected.values
+        unless legacy_v1
+          supply_chain = {
+            "buildkit_frontend_image_digest" => BUILDKIT_FRONTEND_IMAGE,
+            "buildkit_frontend_platform_manifest_digest" => BUILDKIT_FRONTEND_PLATFORM_MANIFEST,
+            "sbom_scanner_image_digest" => SBOM_SCANNER_IMAGE,
+            "sbom_scanner_platform_manifest_digest" => SBOM_SCANNER_PLATFORM_MANIFEST,
+            "sbom_scanner_version" => "1.12.1",
+            "sbom_scanner_syft_version" => "1.51.0",
+            "syft_version" => "1.57.2",
+            "syft_binary_sha256" => "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+            "grype_version" => "0.121.3",
+            "grype_binary_sha256" => "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab"
+          }
+          reject!("BUILD_SUPPLY_CHAIN_IDENTITY_INVALID") unless request.values_at(*supply_chain.keys) == supply_chain.values
+          reject!("BUILD_SUPPLY_CHAIN_IDENTITY_INVALID") unless request.fetch("build_toolchain_identity_sha256", nil)&.match?(SHA256)
+          reject!("BUILD_FRONTEND_IDENTITY_INVALID") unless
+            dockerfile_path.binread.lines.first&.chomp == "# syntax=#{BUILDKIT_FRONTEND_IMAGE}"
+        end
         validate_base_layout!(
           base_image_digest: request.fetch("base_runner_image_digest"),
           platform_manifest_digest: request.fetch("base_runner_platform_manifest_digest"),
           platform: request.fetch("platform")
         )
-        command = build_command_template(
-          platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
+        command_method = legacy_v1 ? :legacy_build_command_template : :build_command_template
+        command = send(
+          command_method, platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
           base_image_digest: request.fetch("base_runner_image_digest")
         )
         reject!("BUILD_REQUEST_COMMAND_INVALID") unless request.fetch("build_command_template") == command
@@ -64,7 +95,29 @@ module AfterFour
         reject!("BUILD_REQUEST_IDENTITY_INVALID")
       end
 
+      def validate_toolchain_identity!(request, bytes)
+        return true if request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v1"
+
+        reject!("BUILD_TOOLCHAIN_IDENTITY_MISSING") unless bytes.is_a?(String)
+        BuildToolchainIdentity.validate!(
+          bytes: bytes, expected_sha256: request.fetch("build_toolchain_identity_sha256")
+        )
+      rescue KeyError
+        reject!("BUILD_TOOLCHAIN_IDENTITY_MISSING")
+      end
+
       private
+
+      def legacy_build_command_template(platform:, tag:, base_image_digest:)
+        [
+          "docker", "buildx", "build", "--platform", platform,
+          "--file", "#{BUILD_CONTEXT_TOKEN}/#{DEFAULT_DOCKERFILE}", "--tag", tag,
+          "--build-context",
+          base_layout_reference("#{EVIDENCE_ROOT_TOKEN}/#{BASE_LAYOUT_DIRECTORY}", base_image_digest),
+          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+          BUILD_CONTEXT_TOKEN
+        ]
+      end
 
       def base_layout_root
         context_root.dirname.join(BASE_LAYOUT_DIRECTORY)

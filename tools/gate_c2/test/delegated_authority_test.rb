@@ -142,10 +142,10 @@ class DelegatedAuthorityTest < Minitest::Test
         "base_runner_platform_manifest_digest" => base_platform_digest
       )
       binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context_path)
-      request["build_command_template"] = binding.build_command_template(
-        platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
-        base_image_digest: request.fetch("base_runner_image_digest")
-      )
+      request["build_command_template"] = canonical_request.fetch("build_command_template").dup
+      base_index = request.fetch("build_command_template").index("--build-context") + 1
+      request.fetch("build_command_template")[base_index] =
+        "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@#{base_image_digest.split('@').last}"
       File.binwrite(request_path, JSON.pretty_generate(request) + "\n")
       request_sha256 = Digest::SHA256.file(request_path).hexdigest
       core_bytes = canonical_json(

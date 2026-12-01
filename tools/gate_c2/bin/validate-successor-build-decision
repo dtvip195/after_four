@@ -4,10 +4,9 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "after_four/gate_c2"
 
-request_path, request_sha256, context_root, decision_path, decision_sha256,
-  authority_directory, state_path, validation_time, expected_state = ARGV
-unless ARGV.length == 9
-  warn "usage: validate-successor-build-decision BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT CORE_DECISION EXPECTED_CORE_SHA256 DELEGATED_AUTHORITY_DIRECTORY AUTHORIZATION_STATE VALIDATION_TIME EXPECTED_STATE"
+request_path, request_sha256, context_root, *remaining = ARGV
+unless [9, 10].include?(ARGV.length)
+  warn "usage: validate-successor-build-decision BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT [BUILD_TOOLCHAIN_IDENTITY] CORE_DECISION EXPECTED_CORE_SHA256 DELEGATED_AUTHORITY_DIRECTORY AUTHORIZATION_STATE VALIDATION_TIME EXPECTED_STATE"
   exit 64
 end
 
@@ -17,7 +16,18 @@ begin
     raise AfterFour::GateC2::Failure.new("BUILD_REQUEST_HASH_MISMATCH", "Gate C2 build request rejected", 10)
   end
   request = JSON.parse(request_bytes)
-  AfterFour::GateC2::BuildContextBinding.new(context_root: context_root).validate_request!(request)
+  v2 = request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v2"
+  if v2
+    raise AfterFour::GateC2::Failure.new("BUILD_TOOLCHAIN_IDENTITY_MISSING", "Gate C2 build request rejected", 10) unless ARGV.length == 10
+    toolchain_path, decision_path, decision_sha256, authority_directory, state_path, validation_time, expected_state = remaining
+  else
+    raise AfterFour::GateC2::Failure.new("BUILD_DECISION_ARGUMENTS_INVALID", "Gate C2 build request rejected", 10) unless ARGV.length == 9
+    decision_path, decision_sha256, authority_directory, state_path, validation_time, expected_state = remaining
+    toolchain_path = nil
+  end
+  build_binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context_root)
+  build_binding.validate_request!(request)
+  build_binding.validate_toolchain_identity!(request, toolchain_path && Pathname(toolchain_path).binread)
   decision_bytes = Pathname(decision_path).binread
   validator = AfterFour::GateC2::BuildDecisionValidator.new(
     request_id: request.fetch("request_id"),

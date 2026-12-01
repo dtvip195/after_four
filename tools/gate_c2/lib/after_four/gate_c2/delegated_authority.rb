@@ -138,11 +138,14 @@ module AfterFour
       def issue_authorization_b!(
         delegation:, delegation_sha256:, decision_record:, decision_record_sha256:,
         build_request_bytes:, build_request_sha256:, build_context_root:, core_decision_bytes:,
-        core_decision_sha256:, state_bytes:, authorization_id:, issued_at:, expires_at:
+        core_decision_sha256:, state_bytes:, authorization_id:, issued_at:, expires_at:,
+        build_toolchain_identity_bytes: nil
       )
         validate_sha256!(build_request_bytes, build_request_sha256, "BUILD_REQUEST")
         request = parse_canonical_pretty(build_request_bytes, "BUILD_REQUEST")
-        BuildContextBinding.new(context_root: build_context_root).validate_request!(request)
+        build_binding = BuildContextBinding.new(context_root: build_context_root)
+        build_binding.validate_request!(request)
+        build_binding.validate_toolchain_identity!(request, build_toolchain_identity_bytes)
         BuildDecisionValidator.new(
           request_id: request.fetch("request_id"),
           build_request_sha256: build_request_sha256,

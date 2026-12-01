@@ -5,9 +5,14 @@ require_relative "test_helper"
 class EvidenceContractsTest < Minitest::Test
   REQUEST_SHA = "a" * 64
 
+  def grype_actual_output_cases
+    path = Pathname(__dir__).join("fixtures/grype-0.121.3-actual-output-cases.json")
+    JSON.parse(path.binread, allow_duplicate_key: false)
+  end
+
   def request
     {
-      "schema_version" => "after-four-gate-c2-successor-build-request-v1",
+      "schema_version" => "after-four-gate-c2-successor-build-request-v2",
       "status" => "DELEGATED_AUTHORIZATION_B_REQUIRED",
       "request_id" => "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
       "preparation_baseline" => "a" * 40,
@@ -21,6 +26,17 @@ class EvidenceContractsTest < Minitest::Test
       "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("package_b_post_attestation_ballot_sha256"),
       "base_runner_image_digest" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("base_runner_image_digest"),
       "base_runner_platform_manifest_digest" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("base_runner_platform_manifest_digest"),
+      "buildkit_frontend_image_digest" => "docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
+      "buildkit_frontend_platform_manifest_digest" => "sha256:c8678869a83fab70232869ba24acc1c0be661f4d65135c0eeacb6a8e78420fdd",
+      "sbom_scanner_image_digest" => "docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315",
+      "sbom_scanner_platform_manifest_digest" => "sha256:eecdb89c2cd84b80868ea748063edb7225576994dbeac439c6b831092eeb4bff",
+      "sbom_scanner_version" => "1.12.1",
+      "sbom_scanner_syft_version" => "1.51.0",
+      "build_toolchain_identity_sha256" => "9" * 64,
+      "syft_version" => "1.57.2",
+      "syft_binary_sha256" => "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+      "grype_version" => "0.121.3",
+      "grype_binary_sha256" => "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
       "postgres_image_digest" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("postgres_image_digest"),
       "postgres_version" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("postgres_version"),
       "platform" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_VALUES.fetch("platform"),
@@ -35,6 +51,7 @@ class EvidenceContractsTest < Minitest::Test
         "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
         "<EXACT_BUILD_REQUEST_SHA256>",
         "<BUILD_CONTEXT>",
+        "<BUILD_TOOLCHAIN_IDENTITY_JSON>",
         "<AUTHORIZATION_B_CORE_JSON>", "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
         "<DELEGATED_AUTHORITY_B_DIRECTORY>", "<AUTHORIZATION_STATE>",
         "<VALIDATION_TIME>", "ISSUED"
@@ -45,7 +62,8 @@ class EvidenceContractsTest < Minitest::Test
         "--tag", "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
         "--build-context",
         "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
-        "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+        "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true",
+        "--attest", "type=sbom,generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315",
         "<BUILD_CONTEXT>"
       ],
       "required_pre_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_pre_build_controls"),
@@ -268,6 +286,73 @@ class EvidenceContractsTest < Minitest::Test
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
 
+    # Grype 0.121.3 preserves the original Syft image metadata when it reads a
+    # Syft JSON SBOM, and serializes an unset ignore list as JSON null. These
+    # are the exact field shapes observed in the pinned Build 9 report.
+    pinned_report_value = JSON.parse(raw_report)
+    pinned_report_value["source"] = {
+      "type" => "image",
+      "target" => JSON.parse(syft_sbom).fetch("source").fetch("metadata")
+    }
+    pinned_report_value.fetch("descriptor").fetch("configuration")["ignore"] = nil
+    pinned_report = JSON.generate(pinned_report_value) + "\n"
+    pinned_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(pinned_report)
+    )
+    pinned_configuration = scan_configuration(pinned_evidence)
+    pinned_evidence = pinned_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(pinned_configuration)
+    )
+    assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+      pinned_evidence,
+      **validation.merge(raw_report_bytes: pinned_report, scan_configuration_bytes: pinned_configuration)
+    )
+
+    unsupported_report_value = JSON.parse(pinned_report)
+    unsupported_report_value.fetch("descriptor")["version"] = "0.122.0"
+    unsupported_report = JSON.generate(unsupported_report_value) + "\n"
+    unsupported_scanner = evidence.fetch("scanner").merge("version" => "0.122.0")
+    unsupported_evidence = evidence.merge(
+      "scanner" => unsupported_scanner,
+      "raw_report_sha256" => Digest::SHA256.hexdigest(unsupported_report)
+    )
+    unsupported_configuration = scan_configuration(unsupported_evidence)
+    unsupported_evidence = unsupported_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(unsupported_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        unsupported_evidence,
+        **validation.merge(
+          expected_scanner: unsupported_scanner,
+          raw_report_bytes: unsupported_report,
+          scan_configuration_bytes: unsupported_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_REPORT_VERSION_UNSUPPORTED", error.code
+
+    malformed_ignored_value = JSON.parse(pinned_report)
+    malformed_ignored_value["ignoredMatches"] = {}
+    malformed_ignored_report = JSON.generate(malformed_ignored_value) + "\n"
+    malformed_ignored_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(malformed_ignored_report)
+    )
+    malformed_ignored_configuration = scan_configuration(malformed_ignored_evidence)
+    malformed_ignored_evidence = malformed_ignored_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(malformed_ignored_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        malformed_ignored_evidence,
+        **validation.merge(
+          raw_report_bytes: malformed_ignored_report,
+          scan_configuration_bytes: malformed_ignored_configuration
+        )
+      )
+    end
+    assert_equal "IMAGE_SCAN_IGNORED_MATCHES_INVALID", error.code
+
     omitted_report = raw_report.sub('"ignoredMatches":[],', "")
     omitted_evidence = evidence.merge(
       "raw_report_sha256" => Digest::SHA256.hexdigest(omitted_report),
@@ -299,7 +384,10 @@ class EvidenceContractsTest < Minitest::Test
       '"ignoredMatches":[]',
       '"ignoredMatches":[{"vulnerability":{"id":"CVE-SYNTHETIC"}}]'
     )
-    ignored_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(ignored_report))
+    ignored_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(ignored_report),
+      "ignored_matches_state" => "PRESENT_NONEMPTY"
+    )
     ignored_configuration = scan_configuration(ignored_evidence)
     ignored_evidence = ignored_evidence.merge(
       "scan_configuration_sha256" => Digest::SHA256.hexdigest(ignored_configuration)
@@ -628,5 +716,23 @@ class EvidenceContractsTest < Minitest::Test
       )
     end
     assert_equal "IMAGE_SCAN_EVIDENCE_INVALID", error.code
+  end
+
+  def test_grype_0_121_3_regression_fixtures_preserve_actual_clean_and_build_9_shapes
+    fixtures = grype_actual_output_cases
+    assert_equal "0.121.3", fixtures.dig("scanner", "version")
+    assert_equal "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
+                 fixtures.dig("scanner", "binary_sha256")
+
+    actual_clean, actual_build_9, derived_clean = fixtures.fetch("cases")
+    assert_equal [0, 3445, 0], fixtures.fetch("cases").map { |entry| entry.fetch("matches_count") }
+    assert_equal "OMITTED", actual_clean.fetch("ignored_matches_state")
+    assert_equal "PRESENT_NONEMPTY_MATCHER_RULES", actual_clean.fetch("configuration_ignore_state")
+    assert_equal 749, actual_build_9.fetch("high_count") + actual_build_9.fetch("critical_count")
+    assert_equal "CVE-2023-45853", actual_build_9.fetch("ignored_vulnerability_id")
+    assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED",
+                 actual_build_9.fetch("expected_candidate_contract_result")
+    assert_equal "SYNTHETIC_CLEAN_CASE_DERIVED_FROM_ACTUAL_BUILD_9_FIELD_SHAPES",
+                 derived_clean.fetch("provenance")
   end
 end

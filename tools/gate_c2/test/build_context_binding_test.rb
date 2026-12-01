@@ -3,13 +3,32 @@
 require_relative "test_helper"
 
 class BuildContextBindingTest < Minitest::Test
-  def materialize
+  FRONTEND_IMAGE = "docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e"
+  SBOM_SCANNER_IMAGE = "docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315"
+  SBOM_SCANNER_PLATFORM_MANIFEST = "sha256:eecdb89c2cd84b80868ea748063edb7225576994dbeac439c6b831092eeb4bff"
+
+  def supply_chain_request_fields
+    {
+      "buildkit_frontend_image_digest" => FRONTEND_IMAGE,
+      "buildkit_frontend_platform_manifest_digest" => AfterFour::GateC2::BuildContextBinding::BUILDKIT_FRONTEND_PLATFORM_MANIFEST,
+      "sbom_scanner_image_digest" => SBOM_SCANNER_IMAGE,
+      "sbom_scanner_platform_manifest_digest" => SBOM_SCANNER_PLATFORM_MANIFEST,
+      "sbom_scanner_version" => "1.12.1", "sbom_scanner_syft_version" => "1.51.0",
+      "build_toolchain_identity_sha256" => "9" * 64,
+      "syft_version" => "1.57.2",
+      "syft_binary_sha256" => "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+      "grype_version" => "0.121.3",
+      "grype_binary_sha256" => "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab"
+    }
+  end
+
+  def materialize(dockerfile_contents: "# syntax=#{FRONTEND_IMAGE}\nFROM scratch\n")
     root = Pathname(Dir.mktmpdir("gate-c2-build-context-"))
     directory = root.join("build-context")
     directory.mkpath
     dockerfile = directory.join("tools/gate_c2/runner/Dockerfile")
     dockerfile.dirname.mkpath
-    dockerfile.binwrite("FROM scratch\n")
+    dockerfile.binwrite(dockerfile_contents)
     source_path = directory.join("source.txt")
     source_path.binwrite("synthetic\n")
     source_manifest = [dockerfile, source_path].map do |path|
@@ -103,6 +122,33 @@ class BuildContextBindingTest < Minitest::Test
     )
     assert_includes commands.first, "--network=none"
     assert_operator commands.first.index("--network=none"), :<, commands.first.index(context.realpath.to_s)
+    assert_includes commands.first, "--attest"
+    assert_includes commands.first, "type=sbom,generator=#{SBOM_SCANNER_IMAGE}"
+    refute_includes commands.first, "--sbom=true"
+  ensure
+    FileUtils.remove_entry(context.dirname) if context&.exist?
+  end
+
+  def test_rejects_mutable_frontend_reference
+    context = materialize(dockerfile_contents: "# syntax=docker/dockerfile:1.7\nFROM scratch\n")
+    binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context)
+    request = {
+      "schema_version" => "after-four-gate-c2-successor-build-request-v2",
+      "source_commit" => binding.identity.fetch("source_commit"),
+      "source_manifest_sha256" => binding.identity.fetch("source_manifest_sha256"),
+      "build_context_sha256" => Digest::SHA256.file(context.join("BUILD_CONTEXT_IDENTITY.json")).hexdigest,
+      "platform" => "linux/arm64", "target_image_tag" => "synthetic:one",
+      "base_runner_image_digest" => base_identities(context).fetch(0),
+      "base_runner_platform_manifest_digest" => base_identities(context).fetch(1)
+    }.merge(supply_chain_request_fields)
+    request["build_command_template"] = binding.build_command_template(
+      platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
+      base_image_digest: request.fetch("base_runner_image_digest")
+    )
+
+    assert_gate_failure("BUILD_FRONTEND_IDENTITY_INVALID") do
+      binding.validate_request!(request)
+    end
   ensure
     FileUtils.remove_entry(context.dirname) if context&.exist?
   end
@@ -148,6 +194,7 @@ class BuildContextBindingTest < Minitest::Test
     context = materialize
     binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context)
     request = {
+      "schema_version" => "after-four-gate-c2-successor-build-request-v2",
       "source_commit" => "1" * 40,
       "source_manifest_sha256" => binding.identity.fetch("source_manifest_sha256"),
       "build_context_sha256" => Digest::SHA256.file(context.join("BUILD_CONTEXT_IDENTITY.json")).hexdigest,
@@ -155,18 +202,35 @@ class BuildContextBindingTest < Minitest::Test
       "target_image_tag" => "synthetic:one",
       "base_runner_image_digest" => base_identities(context).fetch(0),
       "base_runner_platform_manifest_digest" => base_identities(context).fetch(1)
-    }
+    }.merge(supply_chain_request_fields)
     request["build_command_template"] = binding.build_command_template(
       platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
       base_image_digest: request.fetch("base_runner_image_digest")
     )
 
     assert binding.validate_request!(request)
+    assert_gate_failure("BUILD_TOOLCHAIN_IDENTITY_MISSING") do
+      binding.validate_toolchain_identity!(request, nil)
+    end
     refute request.fetch("build_command_template").join(" ").include?(context.to_s)
     assert_includes request.fetch("build_command_template").join(" "),
                     "oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:"
     request.fetch("build_command_template")[request.fetch("build_command_template").index("--file") + 1] = "/tmp/Dockerfile"
     assert_gate_failure("BUILD_REQUEST_COMMAND_INVALID") { binding.validate_request!(request) }
+
+    request = request.merge(
+      "build_command_template" => binding.build_command_template(
+        platform: "linux/arm64", tag: "synthetic:one", base_image_digest: base_identities(context).fetch(0)
+      ),
+      "sbom_scanner_image_digest" => "docker/buildkit-syft-scanner:stable-1"
+    )
+    assert_gate_failure("BUILD_SUPPLY_CHAIN_IDENTITY_INVALID") { binding.validate_request!(request) }
+
+    unsupported = request.merge(
+      "schema_version" => "after-four-gate-c2-successor-build-request-v3",
+      "sbom_scanner_image_digest" => SBOM_SCANNER_IMAGE
+    )
+    assert_gate_failure("BUILD_REQUEST_SCHEMA_UNSUPPORTED") { binding.validate_request!(unsupported) }
   ensure
     FileUtils.remove_entry(context.dirname) if context&.exist?
   end
@@ -193,6 +257,7 @@ class BuildContextBindingTest < Minitest::Test
     context = materialize
     binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context)
     request = {
+      "schema_version" => "after-four-gate-c2-successor-build-request-v2",
       "request_id" => "SYNTHETIC-TEST-BUILD-1",
       "source_commit" => binding.identity.fetch("source_commit"),
       "source_manifest_sha256" => binding.identity.fetch("source_manifest_sha256"),
@@ -201,7 +266,7 @@ class BuildContextBindingTest < Minitest::Test
       "target_image_tag" => "synthetic:one",
       "base_runner_image_digest" => base_identities(context).fetch(0),
       "base_runner_platform_manifest_digest" => base_identities(context).fetch(1)
-    }
+    }.merge(supply_chain_request_fields)
     request["build_command_template"] = binding.build_command_template(
       platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
       base_image_digest: request.fetch("base_runner_image_digest")
@@ -241,6 +306,7 @@ class BuildContextBindingTest < Minitest::Test
     binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context)
     base_image_digest, platform_manifest_digest = base_identities(context)
     request = {
+      "schema_version" => "after-four-gate-c2-successor-build-request-v2",
       "source_commit" => "1" * 40,
       "source_manifest_sha256" => binding.identity.fetch("source_manifest_sha256"),
       "build_context_sha256" => Digest::SHA256.file(context.join("BUILD_CONTEXT_IDENTITY.json")).hexdigest,
@@ -248,7 +314,7 @@ class BuildContextBindingTest < Minitest::Test
       "target_image_tag" => "synthetic:one",
       "base_runner_image_digest" => base_image_digest,
       "base_runner_platform_manifest_digest" => platform_manifest_digest
-    }
+    }.merge(supply_chain_request_fields)
     request["build_command_template"] = binding.build_command_template(
       platform: request.fetch("platform"), tag: request.fetch("target_image_tag"),
       base_image_digest: request.fetch("base_runner_image_digest")
