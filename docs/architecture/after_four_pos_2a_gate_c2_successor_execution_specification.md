@@ -2,19 +2,19 @@
 
 **Document status:** ACTIVE
 
-**Date:** 2026-11-30
+**Date:** 2026-12-01
 
 **Development baseline:** `e67e634290b493f9960025da7fc434d8cea1df4d`
 
-**Prepared source commit:** `0f883598b7cd969287cdf2971a7b4f9f89a97159`
+**Cycle 10 implementation commit:** `ac6fd0b67a80a096edd66bd9a78bb7986ca12e27`
 
-**Current state:** `DELEGATION VALID — SEVEN DELEGATED DECISIONS RECORDED — AUTHORIZATION B SEPARATE AND PENDING — NOT BUILT — AUTHORIZATION C NOT READY — GATE C2 NOT EXECUTED — NO PASS`
+**Current state:** `BUILD 9 BLOCKED BEFORE AUTHORIZATION C — BUILD 10 NOT AUTHORIZED OR BUILT — GATE C2 NOT EXECUTED — NO PASS`
 
-This is the current technical execution specification and evidence-routing record for the Gate C2 successor. It is not an authorization artifact, does not grant Authorization B or Authorization C, and does not approve or record a human Owner decision. No successor image has been built. Gate C2 has not executed and has no PASS. Authorization B must precede one exact immutable build; Authorization C must later bind the actual successor candidate, scan evidence and execution manifest before any Gate container, database or proof action.
+This is the current technical execution specification and evidence-routing record for the Gate C2 successor. It is not an authorization artifact, does not grant Authorization B or Authorization C, and does not approve or record a human Owner decision. Build 9 produced a successor image but failed mandatory post-build verification; its exact status remains `BUILD_SUCCEEDED_POST_BUILD_VERIFICATION_FAILED_AUTHORIZATION_C_NOT_ISSUED_GATE_NOT_EXECUTED`. No Build 10 image exists. Gate C2 has not executed and has no PASS. A fresh Authorization B must precede one exact Build 10; Authorization C must later bind an actual passing successor candidate, scan evidence and execution manifest before any Gate container, database or proof action.
 
-Reviewers following the human-Owner path must use the canonical Owner package v2 and its bound null decision template. Reviewers following the active delegated path must use the exact delegation, revocation registry, delegated decision package, delegated decision record and proposed Authorization B core identified below. Historical values are retained only in the explicitly labelled historical section and must not be copied into a current decision or envelope.
+Reviewers following the human-Owner path must use the canonical Owner package v2 and its bound null decision template. The existing delegated package, record and Build 9 Authorization B are preserved as historical execution evidence; none may be replayed for Build 10. A future delegated Build 10 path must use a fresh source/context/request/core binding and fresh B envelope after all Cycle 10 prerequisites pass. Historical values are retained only in the explicitly labelled historical section and must not be copied into a current decision or envelope.
 
-The historical 2026-12-01 delegated assessment correctly stopped because the former contract could not represent delegated provenance and the V3 scanner contract was incompatible with real Grype 0.121.3 output. Those findings are now remediated by a separate versioned delegated-authority contract and V4 scan contract. The current delegated record selects all seven bounded outcomes, including `APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED` and `PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE`. Decision 07 is still not Authorization B. The human Owner package and its template remain 7/7 null and are not rewritten.
+The historical 2026-12-01 delegated assessment correctly stopped because the former contract could not represent delegated provenance and the V3 scanner contract was incompatible with real Grype 0.121.3 output. The delegated-authority chain then authorized and consumed one exact Build 9 B. Cycle 10 fixes the real Grype 0.121.3 shape, pins the BuildKit frontend and SBOM scanner, binds a captured builder identity and emits independently checkable network-delta details. These contract remediations do not satisfy the approved zero-High/Critical policy: the best measured supported standard base still has 10 High findings. Decisions 01–05 remain bounded historical acceptances with fresh controls; Decision 06 still requires pinned assets and a passing scan; Decision 07 was consumed for Build 9 and does not authorize Build 10. The human Owner package and its template remain 7/7 null and are not rewritten.
 
 ## Ownership and dependency direction
 
@@ -46,15 +46,16 @@ No arrow may be skipped. In particular, source readiness is not build authority,
 | Artifact | Exact identity | Classification and validation |
 |---|---|---|
 | Development baseline | Git `e67e634290b493f9960025da7fc434d8cea1df4d` | Delegated-authority implementation baseline. It is not the build-source identity. |
-| Successor source | Git `0f883598b7cd969287cdf2971a7b4f9f89a97159` | Current exact Build 9 source; independently materialized and validated. |
+| Cycle 10 remediation source | Git `ac6fd0b67a80a096edd66bd9a78bb7986ca12e27` | Current tested implementation. No Build 10 source manifest, context, request or authorization has been frozen. |
+| Executed Build 9 source | Git `0f883598b7cd969287cdf2971a7b4f9f89a97159` | Historical exact source; independently materialized, authorized once and built. It cannot be reused for Build 10. |
 | Source manifest | SHA-256 `e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8`, 581 tracked files | Current manifest derived from the exact source commit. |
-| Build-context identity | SHA-256 `f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea` | Current deterministic identity over commit, source manifest, Dockerfile and selected paths. No Build 9 image has been built. |
-| Build Dockerfile | SHA-256 `06a6c265393294611f729339093831380692b338b125f145174bff2ef4667ef5` | Exact `tools/gate_c2/runner/Dockerfile` bytes in both independent Build 9 contexts. |
+| Build-context identity | SHA-256 `f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea` | Historical Build 9 deterministic identity. A Build 10 identity does not exist. |
+| Current Build Dockerfile | SHA-256 `51eceaa7840be7b4bac7810a8f6bb1c14fbd26404668993afb0d44d9d93eec2d` | Cycle 10 pins `docker/dockerfile:1.7` by exact digest. Historical Build 9 used Dockerfile SHA-256 `06a6c265...67ef5`. |
 | Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884` | Successor; delegated B/C artifact names and runner contract are current. |
 | Condition contract | [`condition-contract.json`](../research/pos-2a-gate-c2-successor/condition-contract.json), SHA-256 `b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2` | Successor; complete C01–C15 machine traceability. |
-| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179` | Current exact Build 9 one-build package; separate Build 9 Authorization B has not been issued by the preparation package. |
-| Proposed Authorization B core | [`authorization-b-core.json`](../research/pos-2a-gate-c2-successor/authorization-b-core.json), SHA-256 `87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae` | Exact Build 9 six-field core; invalid as authority without a validated delegated envelope and live ledger entry. |
-| Authorization B review wrapper | [`authorization-b-review-package.json`](../research/pos-2a-gate-c2-successor/authorization-b-review-package.json), SHA-256 `6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9` | `PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE`; `NOT_AUTHORIZED`. |
+| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179` | Historical exact Build 9 request. Its separately issued B was consumed; this package is not a Build 10 request. |
+| Proposed Authorization B core | [`authorization-b-core.json`](../research/pos-2a-gate-c2-successor/authorization-b-core.json), SHA-256 `87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae` | Historical exact Build 9 core. It cannot authorize a new build. |
+| Authorization B review wrapper | [`authorization-b-review-package.json`](../research/pos-2a-gate-c2-successor/authorization-b-review-package.json), SHA-256 `6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9` | Historical pre-issuance wrapper; `NOT_AUTHORIZED` by itself. |
 | Delegation | [`delegation.json`](../research/pos-2a-gate-c2-successor/delegation.json), SHA-256 `d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c` | Active exact-workstream delegation. Owner instruction is hash-bound but not digitally signed; local clock is unattested. |
 | Delegated decision catalog | [`delegated-decision-package.json`](../research/pos-2a-gate-c2-successor/delegated-decision-package.json), SHA-256 `09b09d6f261ec4c6ea1c7ec7b3266eaed156493e3470a491c2dfab2b8c52e483` | Seven allowed-outcome catalogs; explicitly `NOT_AUTHORIZATION`. |
 | Delegated decision record | [`delegated-decision-record.json`](../research/pos-2a-gate-c2-successor/delegated-decision-record.json), SHA-256 `f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f62947ccfd874500011` | Seven final bounded decisions with exact Build 9 source/request/core bindings and immutable Build 4/5/6 failures. Decision 07 permits only separate Build 9 B issuance evaluation. |
@@ -64,7 +65,8 @@ No arrow may be skipped. In particular, source readiness is not build authority,
 | Bound null decision template | [`owner-decision-record-template.json`](../research/pos-2a-gate-c2-successor/owner-decision-record-template.json), SHA-256 `a293eee6be307e45afdadf50086ce514400bf6b452e79b4ad8426a1e27192447` | Current evidence-bound recording template; every `owner_decision` is null; `NOT_AUTHORIZED`. |
 | Authorization C template | [`authorization-c-template.json`](../research/pos-2a-gate-c2-successor/authorization-c-template.json), SHA-256 `683e6f4c5222c84471597d7c662905fcdf27a316cb73b765da42e47005e1de31` | Proposed five-field shape only; `NOT_READY` and `NOT_AUTHORIZED`. |
 | PostgreSQL | `postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b`, version `18.7` | Exact disposable-proof input; upstream signed provenance remains unverified. |
-| Successor image, SBOM, build evidence, candidate and execution manifest | Not available | Cannot exist until exact Authorization B is issued and the one-build workflow completes. Historical identities cannot fill these fields. |
+| Build 9 image and build evidence | [`build-9-execution-evidence.json`](../research/pos-2a-gate-c2-successor/build-9-execution-evidence.json), image `after-four-b2-topology-c-successor@sha256:da62035ce0d7c327f9317e8b97a02fb64ab7d0be7144b079055341970a0b3bc0` | Historical failed post-build evidence only; B consumed, C not issued, no candidate finalization and no Gate execution. |
+| Build 10 request, B, image, SBOM, candidate and execution manifest | Not available | Blocked before B by the zero-High/Critical prerequisite. Historical identities cannot fill these fields. |
 
 ## Historical and superseded identities
 
@@ -140,13 +142,13 @@ The full contract—preconditions, stage, input identities, evidence schema, pro
 
 | Requirement | Evidence now | Evidence still missing | Authoritative source | Repository-remediable? | New approval? |
 |---|---|---|---|---|---|
-| Current repository/source binding | Baseline, source commit and deterministic 580-file manifests | Merge identity if Owner merges the PR; build remains bound to the exact feature commit unless re-prepared | Git + coordinator | Complete for prepared source | Changed source requires a new B package |
+| Current repository/source binding | Cycle 10 implementation commit plus historical Build 9 identities | Fresh Build 10 source commit, manifest and context after blocker resolution | Git + coordinator | Implementation complete; Build 10 identity absent | Fresh B package required |
 | V8 and Package B provenance | Exact V8 and both ballot hashes | Final candidate binding to these exact values | Coordinator-generated post-build package | Generator ready | Authorization B, then C |
 | Runner command/environment remediation | Source and passing exact allowlist tests | Immutable image identity and in-image self-test | Authorized builder | Complete in source | B |
 | Finite database inventory | Expiry, lease, release, exhaustion, duplicate and cross-candidate tests | Runtime catalog/inventory evidence | Host coordinator | Complete in source | C |
 | Host preflight | Strict schema and validator | Fresh authorized host capture | Host coordinator | Complete in source | C |
-| Immutable successor image | Dockerfile and reproducible context ready | RepoDigest, inspection and reproducibility evidence | Authorized builder | Build prohibited now | B |
-| SBOM/build provenance/CVE status | Required output contract | Actual SBOM, provenance verification and honest CVE coverage | Authorized builder/security tools | Build prohibited now | B |
+| Immutable successor image | Digest-pinned frontend/scanner contract ready; historical Build 9 image retained | Fresh Build 10 RepoDigest, inspection and reproducibility evidence | Authorized builder | Build 10 blocked before B by scan policy | Fresh B after blocker resolution |
+| SBOM/build provenance/CVE status | Build 9 exact SBOM/Grype evidence plus Cycle 10 contract regression fixtures | Supported base/remediation with zero High/Critical, then fresh exact output | Authorized builder/security tools | Current measured alternatives fail policy | Fresh B then post-build review |
 | Exact successor candidate/manifest | Strict finalizer and validator ready | Actual image/SBOM/build hashes plus exact delegated decision ID and token | Delegated finalizer input | Cannot finalize before build | B then C |
 | C01–C13 runtime evidence | Contracts and synthetic/fake-host tests | Fresh authorized runtime observations | Host/runner/PostgreSQL | No static substitute | C |
 | C14 transfer | Actual transfer implementation and corruption tests | Authorized destination transfer result | Host coordinator | Implementation complete | C |
@@ -161,19 +163,19 @@ The following approved limitations remain visible and are never reported as pass
 
 - exact pre/post worktree fingerprint: `INDETERMINATE`;
 - Docker default bridge change: `UNATTRIBUTED_CHANGE`;
-- OS/image CVE analysis: incomplete until actual authorized build evidence records the available coverage;
+- Build 9 OS/image CVE analysis: complete for the pinned evidence and failing policy with 658 High, 91 Critical and one matcher-ignored Critical; applicability/reachability beyond available package evidence is not asserted;
 - upstream signed provenance: unverified;
 - authorization expiry, revocation and technical single-use: locally implemented with an atomic ledger and fail-closed validation, but the local clock is unattested and copied state cannot be made globally authoritative outside this controlled workspace.
 
-## Current proposed Authorization B core — not issued by this package
+## Historical Build 9 Authorization B core — consumed and not reusable
 
-The human Owner decision sources of truth remain the Owner package v2 and its bound null template; all seven human `owner_decision` values remain null. The delegated path uses the separate delegation and seven-decision record in the current routing table. The compact six-field JSON below is only the core carried by a later delegated Authorization B envelope; this specification does not issue that envelope. Core validation alone is insufficient.
+The human Owner decision sources of truth remain the Owner package v2 and its bound null template; all seven human `owner_decision` values remain null. The delegated path used the separate delegation and seven-decision record to issue and consume a Build 9 envelope. The compact six-field JSON below is the historical core carried by that envelope. This specification does not issue an envelope, and these bytes must not be reused for Build 10. Core validation alone is insufficient.
 
 ```json
 {"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-9","build_request_sha256":"dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179","source_commit":"0f883598b7cd969287cdf2971a7b4f9f89a97159","source_manifest_sha256":"e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8","build_context_sha256":"f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea"}
 ```
 
-The proposed Build 9 core SHA-256 is `87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae`; the containing review wrapper SHA-256 is `6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9`. `validate-successor-build-decision` additionally requires the delegated envelope directory, live authorization-state ledger, validation time and expected state. It re-hashes the complete source manifest, modes, file set and context identity, validates the local OCI index, selected linux/arm64 manifest and referenced blobs, enforces `--network=none`, validates delegation and decision provenance, and rejects an expired, revoked, mismatched, duplicate or consumed authorization. A valid B is limited to one exact build and never authorizes Gate C2 execution.
+The Build 9 core SHA-256 is `87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae`; the historical review wrapper SHA-256 is `6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9`; the issued envelope SHA-256 is `f564723084d6af6e1c7d41ccb4e91e083a54167f9abeccc72b6059815cb89d6c`; and the consumed ledger SHA-256 is `21ad5c85e75ec73797726df03077c909eecb0454863759319c69f56a012b7a3e`. Cycle 10 adds a v2 request contract that also binds canonical builder identity bytes, immutable frontend/scanner digests and selected platform manifests. The public validator rejects missing or mutated identity bytes, expired/revoked/mismatched state, and consumed authorization. A valid future B remains limited to one exact build and never authorizes Gate C2 execution.
 
 ## Exact Authorization C fields later required
 
@@ -187,6 +189,6 @@ Those exact successor values do not exist yet and must not be copied from histor
 
 ## Operator and recovery boundary
 
-Before Build 9 Authorization B, validate the exact delegation, revocation registry, seven-decision record, Build 9 source/context/request and the continuing local ledger containing immutable consumed Build 4/5/6 entries, then run the separate delegated B issuance path. After a valid B, capture fresh pre-build controls, consume B exactly once for the exact build, capture all required evidence, then finalize the candidate/manifest. Do not start proof containers before separately issued Authorization C.
+Before any Build 10 Authorization B, first resolve the zero-High/Critical blocker without suppression, VEX, exception or policy weakening. Then freeze and independently validate a fresh source commit, manifest, context, v2 request, canonical builder identity, delegated decision binding and B core. The ledger must preserve immutable consumed Build 4/5/6/9 entries. After a valid fresh B, capture pre-build controls, consume B exactly once for the exact build, capture all required evidence, and finalize a candidate only if every post-build condition passes. Do not start proof containers before separately issued Authorization C.
 
 After Authorization C, the host CLI must run from the exact clean source commit with contract files mode `0444` and secret files mode `0400`. Any mismatch stops before Docker/database effects. On failure, timeout or interruption, preserve the checksummed host result and destination evidence if valid, run cleanup, inventory residuals and report `FAIL` or `INDETERMINATE`; never retry with broader privileges or reuse a consumed database lease. On technical success, submit the runner manifest, post-cleanup host result and its SHA-256 to the required independent reviewer/coordinator; only that review may issue the final Gate verdict. Production, runtime activation and Milestone 2B remain out of scope.
