@@ -23,8 +23,8 @@ class RunnerEntrypointAuthorizationIntegrationTest < Minitest::Test
         "candidate.sha256" => "#{candidate_sha}\n",
         "execution-manifest.json" => manifest_bytes,
         "execution-manifest.sha256" => "#{manifest_sha}\n",
-        "owner-decision.json" => stale_decision,
-        "owner-decision.sha256" => "#{Digest::SHA256.hexdigest(stale_decision)}\n"
+        "authorization-c-core.json" => stale_decision,
+        "authorization-c-core.sha256" => "#{Digest::SHA256.hexdigest(stale_decision)}\n"
       }
       files.each do |name, bytes|
         path = contract.join(name)
@@ -49,7 +49,7 @@ class RunnerEntrypointAuthorizationIntegrationTest < Minitest::Test
 
   def candidate(manifest_sha)
     {
-      "schema_version" => "after-four-gate-c2-candidate-v1", "status" => "OWNER_DECISION_REQUIRED",
+      "schema_version" => "after-four-gate-c2-candidate-v1", "status" => "AUTHORIZATION_C_REQUIRED",
       "decision_id" => SYNTHETIC_DECISION_ID, "attestation_token" => SYNTHETIC_TOKEN,
       "execution_manifest_sha256" => manifest_sha, "repository_head" => "1" * 40,
       "source_manifest_sha256" => "2" * 64, "build_context_sha256" => "3" * 64,
@@ -75,7 +75,7 @@ class RunnerEntrypointAuthorizationIntegrationTest < Minitest::Test
   def manifest
     prefix = "af-gate-c2-synthetic"
     {
-      "schema_version" => "after-four-gate-c2-execution-manifest-v1", "status" => "READY_FOR_OWNER_DECISION",
+      "schema_version" => "after-four-gate-c2-execution-manifest-v1", "status" => "READY_FOR_AUTHORIZATION_C",
       "decision_id" => SYNTHETIC_DECISION_ID, "attestation_token" => SYNTHETIC_TOKEN,
       "repository_head" => "1" * 40,
       "runner_image_digest" => "after-four-gate-c2-successor@sha256:#{'4' * 64}",

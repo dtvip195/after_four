@@ -83,7 +83,7 @@ database_prefix = prefix.tr("-", "_")
 
 manifest = {
   "schema_version" => "after-four-gate-c2-execution-manifest-v1",
-  "status" => "READY_FOR_OWNER_DECISION",
+  "status" => "READY_FOR_AUTHORIZATION_C",
   "decision_id" => config.fetch("decision_id"),
   "attestation_token" => config.fetch("attestation_token"),
   "repository_head" => config.fetch("repository_head"),
@@ -148,7 +148,7 @@ manifest_sha256 = Digest::SHA256.hexdigest(manifest_bytes)
 
 candidate = {
   "schema_version" => "after-four-gate-c2-candidate-v1",
-  "status" => "OWNER_DECISION_REQUIRED",
+  "status" => "AUTHORIZATION_C_REQUIRED",
   "decision_id" => config.fetch("decision_id"),
   "attestation_token" => config.fetch("attestation_token"),
   "execution_manifest_sha256" => manifest_sha256,
@@ -195,7 +195,7 @@ AfterFour::GateC2::ExecutionPackage.load(
   manifest_path: root.join("execution-manifest.json"), manifest_sha256: manifest_sha256
 )
 puts JSON.generate(
-  "status" => "OWNER_DECISION_REQUIRED",
+  "status" => "AUTHORIZATION_C_REQUIRED",
   "candidate_sha256" => candidate_sha256,
   "execution_manifest_sha256" => manifest_sha256,
   "output_directory" => root.to_s

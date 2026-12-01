@@ -6,7 +6,7 @@ class ExecutionPackageTest < Minitest::Test
   def candidate(manifest_sha)
     {
       "schema_version" => "after-four-gate-c2-candidate-v1",
-      "status" => "OWNER_DECISION_REQUIRED",
+      "status" => "AUTHORIZATION_C_REQUIRED",
       "decision_id" => SYNTHETIC_DECISION_ID,
       "attestation_token" => SYNTHETIC_TOKEN,
       "execution_manifest_sha256" => manifest_sha,
@@ -38,7 +38,7 @@ class ExecutionPackageTest < Minitest::Test
   def manifest
     {
       "schema_version" => "after-four-gate-c2-execution-manifest-v1",
-      "status" => "READY_FOR_OWNER_DECISION",
+      "status" => "READY_FOR_AUTHORIZATION_C",
       "decision_id" => SYNTHETIC_DECISION_ID,
       "attestation_token" => SYNTHETIC_TOKEN,
       "repository_head" => "1" * 40,

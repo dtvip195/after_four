@@ -232,7 +232,7 @@ class DelegatedAuthorityTest < Minitest::Test
                    candidate.fetch("authorization_b_envelope_sha256")
       assert_equal delegation_sha256, candidate.fetch("delegation_sha256")
       assert_equal Digest::SHA256.hexdigest(decisions_bytes), candidate.fetch("delegated_decision_record_sha256")
-      assert_equal "OWNER_DECISION_REQUIRED", finalized.fetch("status")
+      assert_equal "AUTHORIZATION_C_REQUIRED", finalized.fetch("status")
 
       manifest_sha256 = finalized.fetch("execution_manifest_sha256")
       candidate_sha256 = finalized.fetch("candidate_sha256")
@@ -608,8 +608,8 @@ class DelegatedAuthorityTest < Minitest::Test
       "candidate.sha256" => File.binread(File.join(execution_package_path, "candidate.sha256")),
       "execution-manifest.json" => File.binread(File.join(execution_package_path, "execution-manifest.json")),
       "execution-manifest.sha256" => File.binread(File.join(execution_package_path, "execution-manifest.sha256")),
-      "owner-decision.json" => File.binread(File.join(authorization_c_path, "authorization-c-core.json")),
-      "owner-decision.sha256" => File.binread(File.join(authorization_c_path, "authorization-c-core.sha256")),
+      "authorization-c-core.json" => File.binread(File.join(authorization_c_path, "authorization-c-core.json")),
+      "authorization-c-core.sha256" => File.binread(File.join(authorization_c_path, "authorization-c-core.sha256")),
       "delegation.json" => File.binread(File.join(authorization_c_path, "delegation.json")),
       "delegation.sha256" => File.binread(File.join(authorization_c_path, "delegation.sha256")),
       "delegation-revocations.json" => File.binread(File.join(authorization_c_path, "delegation-revocations.json")),

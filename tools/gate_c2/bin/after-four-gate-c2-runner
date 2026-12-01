@@ -67,8 +67,8 @@ module AfterFour
           manifest_path: CONTRACT_ROOT.join("execution-manifest.json"),
           manifest_sha256: read_contract("execution-manifest.sha256").strip
         )
-        decision_bytes = read_contract("owner-decision.json")
-        decision_sha256 = read_contract("owner-decision.sha256").strip
+        decision_bytes = read_contract("authorization-c-core.json")
+        decision_sha256 = read_contract("authorization-c-core.sha256").strip
         authorization = package.authorization(
           decision_bytes: decision_bytes,
           decision_sha256: decision_sha256,

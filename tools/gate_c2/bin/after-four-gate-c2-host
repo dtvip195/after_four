@@ -82,8 +82,8 @@ module AfterFour
           manifest_sha256: files.fetch("execution-manifest.sha256").strip
         )
         authorization = package.authorization(
-          decision_bytes: files.fetch("owner-decision.json"),
-          decision_sha256: files.fetch("owner-decision.sha256").strip,
+          decision_bytes: files.fetch("authorization-c-core.json"),
+          decision_sha256: files.fetch("authorization-c-core.sha256").strip,
           delegation_bytes: files.fetch("delegation.json"),
           delegation_sha256: files.fetch("delegation.sha256").strip,
           revocations_bytes: files.fetch("delegation-revocations.json"),

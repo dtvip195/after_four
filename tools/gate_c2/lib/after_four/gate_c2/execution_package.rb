@@ -8,7 +8,7 @@ module AfterFour
       V8_CANDIDATE = "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d"
       POSTGRES_IMAGE = "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b"
       RECORDED_EXCEPTIONS = [
-        "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+        "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: LOCAL_ENFORCEMENT_IMPLEMENTED; NOT_GLOBALLY_AUTHORITATIVE",
         "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
         "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
         "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
@@ -149,8 +149,8 @@ module AfterFour
         reject!("PACKAGE_HASH_INVALID") unless [candidate_sha256, manifest_sha256].all? { |value| value.match?(SHA256) }
         reject!("CANDIDATE_KEYS_INVALID") unless candidate.keys == CANDIDATE_KEYS
         reject!("MANIFEST_KEYS_INVALID") unless manifest.keys == MANIFEST_KEYS
-        reject!("CANDIDATE_STATUS_INVALID") unless candidate.fetch("status") == "OWNER_DECISION_REQUIRED"
-        reject!("MANIFEST_STATUS_INVALID") unless manifest.fetch("status") == "READY_FOR_OWNER_DECISION"
+        reject!("CANDIDATE_STATUS_INVALID") unless candidate.fetch("status") == "AUTHORIZATION_C_REQUIRED"
+        reject!("MANIFEST_STATUS_INVALID") unless manifest.fetch("status") == "READY_FOR_AUTHORIZATION_C"
         reject!("CANDIDATE_MANIFEST_STALE") unless candidate.fetch("execution_manifest_sha256") == manifest_sha256
         %w[decision_id attestation_token repository_head runner_image_digest postgres_image_digest postgres_version].each do |key|
           reject!("PACKAGE_BINDING_MISMATCH") unless candidate.fetch(key) == manifest.fetch(key)
