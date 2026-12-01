@@ -14,6 +14,20 @@ module AfterFour
           build_command_template required_pre_build_controls required_post_build_controls operation_limit
           required_outputs recorded_exceptions_pending_decision explicitly_not_authorized
         ].freeze
+        REQUEST_KEYS_V2 = %w[
+          schema_version status request_id preparation_baseline source_commit source_manifest_sha256
+          build_context_sha256 condition_contract_sha256 command_contract_sha256 v8_candidate_sha256
+          package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
+          base_runner_image_digest base_runner_platform_manifest_digest
+          buildkit_frontend_image_digest buildkit_frontend_platform_manifest_digest
+          sbom_scanner_image_digest sbom_scanner_platform_manifest_digest sbom_scanner_version
+          sbom_scanner_syft_version build_toolchain_identity_sha256
+          syft_version syft_binary_sha256 grype_version grype_binary_sha256
+          postgres_image_digest postgres_version platform target_image_tag
+          evidence_root_token context_materialization_command_template authorization_validation_command_template
+          build_command_template required_pre_build_controls required_post_build_controls operation_limit
+          required_outputs recorded_exceptions_pending_decision explicitly_not_authorized
+        ].freeze
         RECORDED_EXCEPTIONS = [
           "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: LOCAL_ENFORCEMENT_IMPLEMENTED; NOT_GLOBALLY_AUTHORITATIVE",
           "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
@@ -32,6 +46,18 @@ module AfterFour
           "postgres_image_digest" => "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
           "postgres_version" => "18.7",
           "platform" => "linux/arm64"
+        }.freeze
+        V2_SUPPLY_CHAIN_VALUES = {
+          "buildkit_frontend_image_digest" => "docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
+          "buildkit_frontend_platform_manifest_digest" => "sha256:c8678869a83fab70232869ba24acc1c0be661f4d65135c0eeacb6a8e78420fdd",
+          "sbom_scanner_image_digest" => "docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315",
+          "sbom_scanner_platform_manifest_digest" => "sha256:eecdb89c2cd84b80868ea748063edb7225576994dbeac439c6b831092eeb4bff",
+          "sbom_scanner_version" => "1.12.1",
+          "sbom_scanner_syft_version" => "1.51.0",
+          "syft_version" => "1.57.2",
+          "syft_binary_sha256" => "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+          "grype_version" => "0.121.3",
+          "grype_binary_sha256" => "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab"
         }.freeze
         IMMUTABLE_ARRAYS = {
           "required_pre_build_controls" => [
@@ -92,8 +118,11 @@ module AfterFour
         end
 
         def validate_request!(request, bytes)
-          valid = request.is_a?(Hash) && request.keys == REQUEST_KEYS
-          valid &&= request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v1"
+          schema_version = request.fetch("schema_version", nil) if request.is_a?(Hash)
+          v2 = schema_version == "after-four-gate-c2-successor-build-request-v2"
+          expected_keys = v2 ? REQUEST_KEYS_V2 : REQUEST_KEYS
+          valid = request.is_a?(Hash) && request.keys == expected_keys
+          valid &&= ["after-four-gate-c2-successor-build-request-v1", "after-four-gate-c2-successor-build-request-v2"].include?(schema_version)
           valid &&= request.fetch("status", nil) == "DELEGATED_AUTHORIZATION_B_REQUIRED"
           valid &&= request.fetch("request_id", nil).is_a?(String) && request.fetch("request_id").match?(/\A[A-Z0-9-]+\z/)
           valid &&= %w[preparation_baseline source_commit].all? { |key| request.fetch(key, nil)&.match?(/\A[0-9a-f]{40}\z/) }
@@ -107,6 +136,10 @@ module AfterFour
           exceptions = request.fetch("recorded_exceptions_pending_decision", nil)
           valid &&= exceptions == RECORDED_EXCEPTIONS
           valid &&= IMMUTABLE_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
+          if v2
+            valid &&= V2_SUPPLY_CHAIN_VALUES.all? { |key, expected| request.fetch(key, nil) == expected }
+            valid &&= request.fetch("build_toolchain_identity_sha256", nil)&.match?(/\A[0-9a-f]{64}\z/)
+          end
           valid &&= IMMUTABLE_ARRAYS.all? { |key, expected| request.fetch(key, nil) == expected }
           evidence_root = request.fetch("evidence_root_token", nil)
           source_commit = request.fetch("source_commit", "")
@@ -115,18 +148,22 @@ module AfterFour
           valid &&= request.fetch("context_materialization_command_template", nil) == [
             "tools/gate_c2/bin/prepare-build-context", "<REPOSITORY_ROOT>", source_commit, context_root
           ]
-          valid &&= request.fetch("authorization_validation_command_template", nil) == [
+          authorization_validation_command = [
             "tools/gate_c2/bin/validate-successor-build-decision",
             "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
-            "<EXACT_BUILD_REQUEST_SHA256>", "<BUILD_CONTEXT>",
+            "<EXACT_BUILD_REQUEST_SHA256>", "<BUILD_CONTEXT>"
+          ]
+          authorization_validation_command << "<BUILD_TOOLCHAIN_IDENTITY_JSON>" if v2
+          authorization_validation_command += [
             "<AUTHORIZATION_B_CORE_JSON>", "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
             "<DELEGATED_AUTHORITY_B_DIRECTORY>", "<AUTHORIZATION_STATE>",
             "<VALIDATION_TIME>", "ISSUED"
           ]
+          valid &&= request.fetch("authorization_validation_command_template", nil) == authorization_validation_command
           build_number = request.fetch("request_id", "")[/BUILD-(\d+)\z/, 1]
           tag = "after-four-b2-topology-c-successor:gate-c2-successor-build-#{build_number}"
           valid &&= build_number && request.fetch("target_image_tag", nil) == tag
-          valid &&= request.fetch("build_command_template", nil) == [
+          legacy_build_command = [
             "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
             "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
             "--build-context",
@@ -134,6 +171,12 @@ module AfterFour
             "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
             "<BUILD_CONTEXT>"
           ]
+          v2_build_command = legacy_build_command[0...-2] + [
+            "--attest", "type=sbom,generator=#{V2_SUPPLY_CHAIN_VALUES.fetch('sbom_scanner_image_digest')}",
+            "<BUILD_CONTEXT>"
+          ]
+          v2_build_command.delete("--sbom=true")
+          valid &&= request.fetch("build_command_template", nil) == (v2 ? v2_build_command : legacy_build_command)
           valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B"
           array_keys = %w[
             context_materialization_command_template authorization_validation_command_template build_command_template

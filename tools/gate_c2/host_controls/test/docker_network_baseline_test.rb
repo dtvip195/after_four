@@ -102,6 +102,52 @@ class DockerNetworkBaselineTest < Minitest::Test
     end
   end
 
+  def test_classifies_added_deleted_replaced_configuration_and_daemon_changes
+    before = baseline(networks: [bridge])
+
+    added = baseline(
+      networks: [bridge, bridge.merge("id" => "b" * 64, "name" => "added")],
+      phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z"
+    )
+    assert_equal ["NETWORK_ADDED"],
+                 AfterFour::GateC2::HostControls::DockerNetworkBaseline.changes(before: before, after: added).map { |entry| entry.fetch("type") }
+
+    deleted = baseline(networks: [], phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z")
+    assert_equal ["NETWORK_DELETED"],
+                 AfterFour::GateC2::HostControls::DockerNetworkBaseline.changes(before: before, after: deleted).map { |entry| entry.fetch("type") }
+
+    replacement = baseline(
+      networks: [bridge.merge("id" => "b" * 64, "created" => "2026-11-30T00:00:30Z")],
+      phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z"
+    )
+    replacement_change = AfterFour::GateC2::HostControls::DockerNetworkBaseline.changes(
+      before: before, after: replacement
+    ).fetch(0)
+    assert_equal "NETWORK_REPLACED", replacement_change.fetch("type")
+    assert_equal "bridge", replacement_change.fetch("name")
+    assert_equal "UNEXPLAINED", replacement_change.fetch("attribution")
+
+    configuration = baseline(
+      networks: [bridge(gateway: "172.18.0.1")],
+      phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z"
+    )
+    assert_equal ["NETWORK_CONFIGURATION_CHANGED"],
+                 AfterFour::GateC2::HostControls::DockerNetworkBaseline.changes(before: before, after: configuration).map { |entry| entry.fetch("type") }
+
+    daemon = baseline(networks: [bridge], phase: "POST_BUILD", captured_at: "2026-11-30T00:01:00Z")
+    daemon["daemon"] = daemon.fetch("daemon").merge("server_version" => "different")
+    assert_equal ["DAEMON_IDENTITY_CHANGED"],
+                 AfterFour::GateC2::HostControls::DockerNetworkBaseline.changes(before: before, after: daemon).map { |entry| entry.fetch("type") }
+  end
+
+  def test_state_hash_uses_stable_recursive_canonical_serialization
+    first = { "z" => [{ "b" => 2, "a" => 1 }], "a" => { "d" => 4, "c" => 3 } }
+    reordered = { "a" => { "c" => 3, "d" => 4 }, "z" => [{ "a" => 1, "b" => 2 }] }
+
+    assert_equal AfterFour::GateC2::HostControls::DockerNetworkBaseline.canonical_sha256(first),
+                 AfterFour::GateC2::HostControls::DockerNetworkBaseline.canonical_sha256(reordered)
+  end
+
   def test_rejects_incomplete_baseline_even_when_both_inputs_match
     incomplete = baseline(networks: [bridge]).reject { |key, _value| key == "daemon" }
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do

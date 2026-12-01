@@ -16,6 +16,7 @@ begin
   puts JSON.generate(AfterFour::GateC2::HostControls::DockerNetworkBaseline.verify!(before: before, after: after))
 rescue AfterFour::GateC2::HostControls::Failure => error
   warn "#{error.code}: #{error.message}"
+  warn JSON.generate(error.details) if error.details
   exit 20
 rescue Errno::ENOENT, JSON::ParserError
   warn "DOCKER_NETWORK_BASELINE_INPUT_INVALID: Gate C2 host control rejected"

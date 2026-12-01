@@ -1,0 +1,277 @@
+{
+  "schema_version": "after-four-gate-c2-build-10-remediation-evidence-v1",
+  "status": "BLOCKED_BEFORE_BUILD_10_AUTHORIZATION_B",
+  "captured_on": "2026-12-01",
+  "workstream": "AFTER_FOUR_POS_2A_B2_TOPOLOGY_C_GATE_C2",
+  "authority": {
+    "delegation_sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c",
+    "delegated_decision_record_sha256": "f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f62947ccfd874500011",
+    "trust_limitations": [
+      "OWNER_INSTRUCTION_HASH_BOUND_NOT_DIGITALLY_SIGNED",
+      "LOCAL_CLOCK_NOT_TRUSTED_TIMESTAMP_AUTHORITY",
+      "LOCAL_LEDGER_NOT_GLOBAL_REPLAY_REGISTRY"
+    ],
+    "human_owner_identity_or_signature_fabricated": false
+  },
+  "git": {
+    "development_baseline": "e67e634290b493f9960025da7fc434d8cea1df4d",
+    "prior_feature_head": "45979c706266a556d291d73cfd57a1771f884f05",
+    "remediation_branch": "feat/pos-2a-gate-c2-build-10-remediation",
+    "implementation_commit": "ac6fd0b67a80a096edd66bd9a78bb7986ca12e27",
+    "pull_request_156": {
+      "url": "https://github.com/dtvip195/after_four/pull/156",
+      "state": "OPEN",
+      "target": "development",
+      "head": "45979c706266a556d291d73cfd57a1771f884f05",
+      "merge_state": "UNSTABLE"
+    }
+  },
+  "historical_build_9": {
+    "status": "BUILD_SUCCEEDED_POST_BUILD_VERIFICATION_FAILED_AUTHORIZATION_C_NOT_ISSUED_GATE_NOT_EXECUTED",
+    "execution_evidence_path": "docs/research/pos-2a-gate-c2-successor/build-9-execution-evidence.json",
+    "execution_evidence_sha256": "97c2eb0600087ffd8e7aa01307e4b64503e7b5e2c2b4436ce1b268e6b868697d",
+    "image_digest": "after-four-b2-topology-c-successor@sha256:da62035ce0d7c327f9317e8b97a02fb64ab7d0be7144b079055341970a0b3bc0",
+    "authorization_b_envelope_sha256": "f564723084d6af6e1c7d41ccb4e91e083a54167f9abeccc72b6059815cb89d6c",
+    "authorization_b_consumed_state_sha256": "21ad5c85e75ec73797726df03077c909eecb0454863759319c69f56a012b7a3e",
+    "reusable_for_build_10": false
+  },
+  "vulnerability_root_cause": {
+    "build_9_raw_report_sha256": "37142ceaec3ee3601cf8a4185a81c8c078ce6ff58e49c39d57c86a4f525bdc74",
+    "scanner": {
+      "name": "grype",
+      "version": "0.121.3",
+      "binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
+      "database_built_at": "2026-11-30T06:29:54Z"
+    },
+    "high": 658,
+    "critical": 91,
+    "high_or_critical": 749,
+    "unique_high_or_critical_cves": 408,
+    "ignored_critical": 1,
+    "ignored_vulnerability_id": "CVE-2023-45853",
+    "artifact_types": {
+      "deb": 749
+    },
+    "application_gem_high_or_critical": 0,
+    "fix_states": {
+      "fixed": 12,
+      "not-fixed": 441,
+      "wont-fix": 296
+    },
+    "primary_layer": "sha256:5c4c041f8ca30cdf6d078832e903f5bd1205cd435d8961e3438086a4a3480703",
+    "primary_layer_high_or_critical": 749,
+    "largest_package_group": {
+      "name": "linux-libc-dev",
+      "version": "6.1.192-2",
+      "high": 241,
+      "critical": 34
+    },
+    "reachability_or_exploitability_claim": "NOT_DERIVABLE_FROM_AVAILABLE_PACKAGE_SCAN_EVIDENCE",
+    "measured_supported_base_candidates": [
+      {
+        "reference": "ruby:3.4.13",
+        "index_digest": "sha256:9d047dfbfd4d94305e66bcb5317d58af0ac6b8b77f892d497c728e45c0e0afba",
+        "platform_manifest_digest": "sha256:b2cc7e131ce11b286271c10399f4a5d01ec3ffaf65cdc7626401ad4b5a3ff154",
+        "raw_report_sha256": "b37c81ddb4fd2feb6b5e3ec5b98f11b7e864676f2464fac1c780c2cd9692b409",
+        "high": 658,
+        "critical": 91
+      },
+      {
+        "reference": "ruby:3.4.13-slim-bookworm",
+        "index_digest": "sha256:b9ca1b2b1f19a50b4f496c5c3af813151dd03a19ee053c157c4ee569c1e581bb",
+        "platform_manifest_digest": "sha256:c8081a1ad9be9839826e1f965ca46176e1ab8dd6458a313d0ce6183b3a2f775d",
+        "raw_report_sha256": "0c6a7fd16191314d2028fc44cd383889093d60431ba0287acb6d4c51c824bf60",
+        "high": 58,
+        "critical": 2
+      },
+      {
+        "reference": "ruby:3.4.13-alpine3.23",
+        "index_digest": "sha256:241d398fb11457e766207d0ccbcd1577e59d57405c37a622bf4f12ca5ec795af",
+        "platform_manifest_digest": "sha256:c0f9ce9ffde4eeab750c17761d3f33d02d1759a8b1ee383ed51da6deeb73123a",
+        "raw_report_sha256": "395ece56084afbf77b584eed04e7bfd9c1ab399eaddabfcc030ca030928f370a",
+        "high": 18,
+        "critical": 0
+      },
+      {
+        "reference": "ruby:3.4.13-alpine3.24",
+        "index_digest": "sha256:6da3ea1a535eac195b4c4c34007936dda0a3c97468199c28c599e265baa195e7",
+        "platform_manifest_digest": "sha256:22089ffc84fe512dad018072f66cf9ada97ef2657815acd4153c5a7c7cf0e557",
+        "raw_report_sha256": "7bd3085a657e90f5df5e955162cdbc82a8ddee02c802144fe606ada5ed07496c",
+        "high": 10,
+        "critical": 0,
+        "remaining_packages": [
+          "libcrypto3 3.5.9-r1",
+          "libssl3 3.5.9-r1"
+        ],
+        "remaining_unique_cves": 5,
+        "fix_state": "unknown"
+      },
+      {
+        "reference": "ghcr.io/ruby/ruby:3.4-noble",
+        "index_digest": "sha256:3fee20430fb9f0da5f26e813cf575da464a1d619db926106e4bf539f2125239c",
+        "platform_manifest_digest": "sha256:73b9439ea105268eb9a8f5acd2c635b8db5124ff45898a53dab16556c25272ef",
+        "raw_report_sha256": "1ce6c1507ec92569c8c53af2575f1824f3af2e05da50e3080a72fdc48c0a3765",
+        "high": 317,
+        "critical": 18
+      }
+    ],
+    "policy": "ZERO_UNSUPPRESSED_HIGH_OR_CRITICAL",
+    "policy_satisfied": false,
+    "suppression_vex_exception_or_policy_weakening_used": false,
+    "blocking_code": "NO_MEASURED_SUPPORTED_BASE_SATISFIES_ZERO_HIGH_CRITICAL_POLICY"
+  },
+  "contract_remediation": {
+    "grype_report": {
+      "supported_version": "0.121.3",
+      "actual_image_source_target": "EXACT_SYFT_SOURCE_METADATA_OBJECT",
+      "unset_ignore_representations": [
+        "PRESENT_EMPTY_ARRAY",
+        "PRESENT_NULL_FOR_GRYPE_0_121_3"
+      ],
+      "ignored_matches_states": [
+        "OMITTED_EMPTY_BY_GRYPE_0_121_3_OMITEMPTY",
+        "PRESENT_EMPTY",
+        "PRESENT_NONEMPTY_REJECTED"
+      ],
+      "exact_build_9_revalidation_exit_code": 20,
+      "exact_build_9_revalidation_failure": "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED"
+    },
+    "immutable_build_supply_chain": {
+      "buildkit_frontend_index": "docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
+      "buildkit_frontend_platform_manifest": "sha256:c8678869a83fab70232869ba24acc1c0be661f4d65135c0eeacb6a8e78420fdd",
+      "sbom_scanner_index": "docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315",
+      "sbom_scanner_platform_manifest": "sha256:eecdb89c2cd84b80868ea748063edb7225576994dbeac439c6b831092eeb4bff",
+      "sbom_scanner_version": "1.12.1",
+      "embedded_syft_version": "1.51.0",
+      "scanner_inspection_sbom_sha256": "48d14e5bd4efcd44d5a4832ce3a958a7ca59b3369525342004866bc81ccda97c",
+      "external_syft_version": "1.57.2",
+      "external_syft_binary_sha256": "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+      "grype_version": "0.121.3",
+      "grype_binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
+      "signer_or_trust_root_verified": false,
+      "build_9_offline_claim": false
+    },
+    "builder_identity": {
+      "path": "docs/research/pos-2a-gate-c2-successor/build-10-remediation-toolchain-identity.json",
+      "sha256": "9eed5aa8edc6a1bcb10de94100959fc192d82617c35d3ba061590fedcaf8e976"
+    },
+    "docker_network": {
+      "build_9_result": "NETWORK_REPLACED",
+      "network_name": "bridge",
+      "attribution": "UNEXPLAINED",
+      "before_id": "20f6303ba15bcefbabf36ee1a32b47b87bdd10a4b637fe188e2a5706aa69a6ed",
+      "after_id": "aad150c527bbc19cc1170a616fcb5590a00f6dff419ff7a62cca0ad932564621",
+      "before_canonical_sha256": "eccc39747e65c7642e872a0f0f24c2030c39d6db30248c29ed1e5c1e197aa68e",
+      "after_canonical_sha256": "99f643880215951321a7bf37f00f249ed9b114b1cec38ec78042f84fdbdf15bb",
+      "revalidation_exit_code": 20,
+      "causality": "NOT_PROVEN_BY_RETAINED_DAEMON_EVIDENCE"
+    }
+  },
+  "decision_reassessment": [
+    {
+      "sequence": 1,
+      "outcome": "ACCEPT_WITH_RECORDED_LIMITATION",
+      "cycle_10_effect": "UNCHANGED_LOCAL_LIFECYCLE_LIMITATION"
+    },
+    {
+      "sequence": 2,
+      "outcome": "ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION",
+      "cycle_10_effect": "UNCHANGED_NO_NEW_SIGNATURE_OR_TRUST_ROOT_CLAIM"
+    },
+    {
+      "sequence": 3,
+      "outcome": "ACCEPT_HISTORICAL_CUSTODY_EXCEPTION",
+      "cycle_10_effect": "UNCHANGED_HISTORICAL_ONLY"
+    },
+    {
+      "sequence": 4,
+      "outcome": "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+      "cycle_10_effect": "FRESH_WORKTREE_CONTROL_STILL_REQUIRED"
+    },
+    {
+      "sequence": 5,
+      "outcome": "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+      "cycle_10_effect": "FRESH_ZERO_UNEXPLAINED_NETWORK_DELTA_STILL_REQUIRED"
+    },
+    {
+      "sequence": 6,
+      "outcome": "APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED",
+      "cycle_10_effect": "NOT_SATISFIED_ZERO_HIGH_CRITICAL_BLOCKER"
+    },
+    {
+      "sequence": 7,
+      "outcome": "PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE",
+      "cycle_10_effect": "CONSUMED_FOR_BUILD_9_NOT_AUTHORITY_FOR_BUILD_10"
+    }
+  ],
+  "verification": [
+    {
+      "command": "ruby host_controls test suite",
+      "exit_code": 0,
+      "result": "17 runs, 144 assertions, 0 failures, 0 errors"
+    },
+    {
+      "command": "ruby Gate C2 pure test suite",
+      "exit_code": 0,
+      "result": "88 runs, 485 assertions, 0 failures, 0 errors"
+    },
+    {
+      "command": "validate-image-scan-evidence against exact Build 9 bytes",
+      "exit_code": 20,
+      "result": "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED"
+    },
+    {
+      "command": "verify-docker-network-baseline against exact Build 9 snapshots",
+      "exit_code": 20,
+      "result": "NETWORK_REPLACED bridge attribution UNEXPLAINED"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "result": "PASS"
+    },
+    {
+      "command": "docker image inspect after-four-b2-topology-c-successor:gate-c2-successor-build-10",
+      "exit_code": 1,
+      "result": "EXPECTED_NO_SUCH_IMAGE"
+    },
+    {
+      "command": "ruby docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb",
+      "exit_code": 0,
+      "result": "PASS_AFTER_FINAL_INVENTORY_REHASH"
+    },
+    {
+      "command": "ruby script/verify_documentation.rb",
+      "exit_code": 1,
+      "result": "THREE_INHERITED_MISSING_DOCUMENT_STATUS_FINDINGS_ONLY"
+    },
+    {
+      "command": "ACTIVE stale-identity audit over docs/**/*.md",
+      "exit_code": 0,
+      "result": "117 ACTIVE documents; 68 superseded identities; zero unclassified stale ACTIVE references"
+    },
+    {
+      "command": "relative-link check for modified Markdown documents",
+      "exit_code": 0,
+      "result": "two files checked; zero missing target"
+    }
+  ],
+  "build_10": {
+    "source_manifest_sha256": null,
+    "build_context_sha256": null,
+    "build_request_sha256": null,
+    "authorization_b_core_sha256": null,
+    "authorization_b_envelope_sha256": null,
+    "authorization_b_consumed_state_sha256": null,
+    "image_digest": null,
+    "build_log_sha256": null,
+    "sbom_sha256": null,
+    "scan_evidence_sha256": null,
+    "candidate_sha256": null,
+    "authorization_c_sha256": null,
+    "gate_c2": "NOT_EXECUTED",
+    "conditions_c01_c15": "NOT_EXECUTED"
+  },
+  "final_classification": "BLOCKED",
+  "smallest_next_step": "OBTAIN_OR_CREATE_A_SUPPORTED_DIGEST_PINNED_BASE_THAT_MEASURES_ZERO_HIGH_AND_CRITICAL_WITH_THE_SAME_PINNED_SCANNER_DATABASE_AND_POLICY_THEN_FREEZE_FRESH_BUILD_10_IDENTITIES"
+}

@@ -1,0 +1,52 @@
+{
+  "schema_version": "after-four-grype-0-121-3-regression-fixtures-v1",
+  "scanner": {
+    "name": "grype",
+    "version": "0.121.3",
+    "binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab"
+  },
+  "cases": [
+    {
+      "id": "ACTUAL_EMPTY_DIRECTORY_CLEAN_REPORT",
+      "provenance": "ACTUAL_PINNED_SCANNER_OUTPUT",
+      "raw_report_sha256": "6bf5f12b34254917c9141c945ef2626f75236aaa2f57b4030152f782d3482b3f",
+      "matches_count": 0,
+      "ignored_matches_state": "OMITTED",
+      "source_type": "directory",
+      "configuration_ignore_state": "PRESENT_NONEMPTY_MATCHER_RULES",
+      "configuration_ignore_count": 4,
+      "include_matcher_suppressions": true,
+      "expected_candidate_contract_result": "REJECT_NON_IMAGE_SOURCE_AND_UNAPPROVED_IGNORE_RULES"
+    },
+    {
+      "id": "ACTUAL_BUILD_9_NONCLEAN_REPORT",
+      "provenance": "ACTUAL_PINNED_SCANNER_OUTPUT",
+      "raw_report_sha256": "37142ceaec3ee3601cf8a4185a81c8c078ce6ff58e49c39d57c86a4f525bdc74",
+      "matches_count": 3445,
+      "high_count": 658,
+      "critical_count": 91,
+      "ignored_matches_state": "PRESENT_NONEMPTY",
+      "ignored_matches_count": 1,
+      "ignored_vulnerability_id": "CVE-2023-45853",
+      "ignored_package": "zlib1g",
+      "ignored_package_version": "1:1.2.13.dfsg-1",
+      "ignored_match_type": "exact-indirect-match",
+      "source_type": "image",
+      "source_target_type": "SYFT_IMAGE_METADATA_OBJECT",
+      "configuration_ignore_state": "PRESENT_NULL",
+      "include_matcher_suppressions": true,
+      "expected_candidate_contract_result": "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED"
+    },
+    {
+      "id": "DERIVED_CLEAN_IMAGE_CONTRACT_CASE",
+      "provenance": "SYNTHETIC_CLEAN_CASE_DERIVED_FROM_ACTUAL_BUILD_9_FIELD_SHAPES",
+      "matches_count": 0,
+      "ignored_matches_state": "PRESENT_EMPTY",
+      "source_type": "image",
+      "source_target_type": "SYFT_IMAGE_METADATA_OBJECT",
+      "configuration_ignore_state": "PRESENT_NULL",
+      "include_matcher_suppressions": true,
+      "expected_candidate_contract_result": "PASS_WHEN_ALL_OTHER_BINDINGS_MATCH"
+    }
+  ]
+}

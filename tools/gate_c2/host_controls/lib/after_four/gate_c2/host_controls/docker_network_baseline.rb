@@ -44,14 +44,57 @@ module AfterFour
           raise Failure, "DOCKER_NETWORK_BINDING_MISMATCH" unless before.fetch("build_request_sha256") == after.fetch("build_request_sha256")
           raise Failure, "DOCKER_NETWORK_PHASE_INVALID" unless before.fetch("phase") == "PRE_BUILD" && after.fetch("phase") == "POST_BUILD"
           raise Failure, "DOCKER_NETWORK_CHRONOLOGY_INVALID" unless Time.iso8601(after.fetch("captured_at")) > Time.iso8601(before.fetch("captured_at"))
-          before_state = before.values_at("daemon", "networks")
-          after_state = after.values_at("daemon", "networks")
-          changes = before_state == after_state ? [] : [{ "before_sha256" => sha(before_state), "after_sha256" => sha(after_state) }]
-          raise Failure, "DOCKER_NETWORK_BASELINE_CHANGED" unless changes.empty?
+          detected_changes = changes(before: before, after: after)
+          unless detected_changes.empty?
+            raise Failure.new("DOCKER_NETWORK_BASELINE_CHANGED", details: { "changes" => detected_changes })
+          end
           {
             "status" => "PASS", "build_request_sha256" => before.fetch("build_request_sha256"),
             "pre_captured_at" => before.fetch("captured_at"), "post_captured_at" => after.fetch("captured_at"),
-            "unexpected_changes" => changes, "pre_baseline_sha256" => sha(before), "post_baseline_sha256" => sha(after)
+            "unexpected_changes" => detected_changes,
+            "pre_state_sha256" => canonical_sha256(before.values_at("daemon", "networks")),
+            "post_state_sha256" => canonical_sha256(after.values_at("daemon", "networks")),
+            "pre_baseline_sha256" => canonical_sha256(before),
+            "post_baseline_sha256" => canonical_sha256(after)
+          }
+        end
+
+        def changes(before:, after:)
+          validate!(before)
+          validate!(after)
+          detected = []
+          if before.fetch("daemon") != after.fetch("daemon")
+            detected << change(
+              "DAEMON_IDENTITY_CHANGED", "daemon",
+              before.fetch("daemon"), after.fetch("daemon")
+            )
+          end
+
+          before_by_name = before.fetch("networks").to_h { |network| [network.fetch("name"), network] }
+          after_by_name = after.fetch("networks").to_h { |network| [network.fetch("name"), network] }
+          (before_by_name.keys | after_by_name.keys).sort.each do |name|
+            previous = before_by_name[name]
+            current = after_by_name[name]
+            if previous.nil?
+              detected << change("NETWORK_ADDED", name, nil, current)
+            elsif current.nil?
+              detected << change("NETWORK_DELETED", name, previous, nil)
+            elsif previous.fetch("id") != current.fetch("id") || previous.fetch("created") != current.fetch("created")
+              detected << change("NETWORK_REPLACED", name, previous, current)
+            elsif previous != current
+              detected << change("NETWORK_CONFIGURATION_CHANGED", name, previous, current)
+            end
+          end
+          detected
+        end
+
+        def change(type, name, before, after)
+          {
+            "type" => type,
+            "name" => name,
+            "attribution" => "UNEXPLAINED",
+            "before_sha256" => before && canonical_sha256(before),
+            "after_sha256" => after && canonical_sha256(after)
           }
         end
 
@@ -81,6 +124,9 @@ module AfterFour
           networks = value.fetch("networks", nil)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.is_a?(Array)
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless networks.all? { |network| valid_network?(network) }
+          names = networks.map { |network| network.fetch("name") }
+          ids = networks.map { |network| network.fetch("id") }
+          raise Failure, "DOCKER_NETWORK_BASELINE_INVALID" unless names.uniq.length == names.length && ids.uniq.length == ids.length
         rescue ArgumentError, KeyError
           raise Failure, "DOCKER_NETWORK_BASELINE_INVALID"
         end
@@ -93,8 +139,19 @@ module AfterFour
           %w[config_from options labels ipam containers].all? { |key| network.fetch(key, nil).is_a?(Hash) }
         end
 
-        def sha(value)
-          Digest::SHA256.hexdigest(JSON.generate(value) + "\n")
+        def canonical_sha256(value)
+          Digest::SHA256.hexdigest(JSON.generate(canonicalize(value)) + "\n")
+        end
+
+        def canonicalize(value)
+          case value
+          when Hash
+            value.keys.sort.to_h { |key| [key, canonicalize(value.fetch(key))] }
+          when Array
+            value.map { |entry| canonicalize(entry) }
+          else
+            value
+          end
         end
       end
     end

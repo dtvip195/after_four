@@ -7,6 +7,7 @@ module AfterFour
         SHA256 = /\A[0-9a-f]{64}\z/
         IMAGE_DIGEST = /\A[a-z0-9][a-z0-9._\/-]*@sha256:[0-9a-f]{64}\z/
         SEVERITIES = %w[HIGH CRITICAL].freeze
+        SUPPORTED_GRYPE_REPORT_VERSIONS = ["0.121.3"].freeze
         module_function
 
         def pending(platform:, severity_threshold:)
@@ -127,11 +128,17 @@ module AfterFour
 
         def validate_report_semantics!(raw_report_bytes, syft_sbom_bytes, spdx_sbom_bytes, findings, evidence, configuration, database_status)
           report = JSON.parse(raw_report_bytes, allow_duplicate_key: false)
-          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless report.fetch("source").fetch("type") == "sbom-file"
-          raise Failure, "IMAGE_SCAN_REPORT_SOURCE_MISMATCH" unless report.dig("source", "target") == configuration.fetch("syft_sbom_path")
           descriptor = report.fetch("descriptor")
-          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless descriptor.fetch("name") == "grype" && descriptor.fetch("version") == evidence.dig("scanner", "version")
-          validate_suppression_configuration!(descriptor.fetch("configuration"), report, evidence)
+          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless descriptor.fetch("name") == "grype"
+          report_version = descriptor.fetch("version")
+          raise Failure, "IMAGE_SCAN_REPORT_VERSION_UNSUPPORTED" unless SUPPORTED_GRYPE_REPORT_VERSIONS.include?(report_version)
+          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless report_version == evidence.dig("scanner", "version")
+
+          syft = JSON.parse(syft_sbom_bytes, allow_duplicate_key: false)
+          raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft.fetch("artifacts").is_a?(Array) && syft.fetch("source").is_a?(Hash)
+          validate_syft_source!(syft.fetch("source"), evidence)
+          validate_report_source!(report.fetch("source"), syft.fetch("source"), configuration, report_version)
+          validate_suppression_configuration!(descriptor.fetch("configuration"), report, evidence, report_version)
           database_descriptor = descriptor.fetch("db")
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_MISMATCH" unless database_descriptor.fetch("status") == database_status
           providers = database_descriptor.fetch("providers")
@@ -151,9 +158,6 @@ module AfterFour
           matches = report.fetch("matches")
           raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless matches.is_a?(Array)
 
-          syft = JSON.parse(syft_sbom_bytes, allow_duplicate_key: false)
-          raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft.fetch("artifacts").is_a?(Array) && syft.fetch("source").is_a?(Hash)
-          validate_syft_source!(syft.fetch("source"), evidence)
           syft_ids = syft.fetch("artifacts").map { |artifact| artifact.fetch("id") }
           raise Failure, "IMAGE_SCAN_SYFT_SBOM_INVALID" unless syft_ids.uniq.length == syft_ids.length
 
@@ -220,6 +224,23 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_SYFT_SOURCE_MISMATCH" unless matches_candidate
         end
 
+        def validate_report_source!(source, syft_source, configuration, report_version)
+          raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless source.is_a?(Hash) && source.keys == %w[type target]
+          case source.fetch("type")
+          when "sbom-file"
+            target = source.fetch("target")
+            raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless target.is_a?(String)
+            raise Failure, "IMAGE_SCAN_REPORT_SOURCE_MISMATCH" unless target == configuration.fetch("syft_sbom_path")
+          when "image"
+            raise Failure, "IMAGE_SCAN_REPORT_VERSION_UNSUPPORTED" unless report_version == "0.121.3"
+            target = source.fetch("target")
+            raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless target.is_a?(Hash)
+            raise Failure, "IMAGE_SCAN_REPORT_SOURCE_MISMATCH" unless target == syft_source.fetch("metadata")
+          else
+            raise Failure, "IMAGE_SCAN_REPORT_INVALID"
+          end
+        end
+
         def validate_database_status!(bytes, database)
           value = JSON.parse(bytes, allow_duplicate_key: false)
           allowed_keys = %w[schemaVersion from built path valid error]
@@ -233,10 +254,9 @@ module AfterFour
           value
         end
 
-        def validate_suppression_configuration!(configuration, report, evidence)
+        def validate_suppression_configuration!(configuration, report, evidence, report_version)
           expected = {
             "include-matcher-suppressions" => true,
-            "ignore" => [],
             "only-fixed" => false,
             "only-notfixed" => false,
             "ignore-wontfix" => "",
@@ -245,10 +265,20 @@ module AfterFour
           }
           raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless configuration.is_a?(Hash)
           raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless expected.all? { |key, value| configuration.fetch(key, nil) == value }
+          raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless configuration.key?("ignore")
+          ignore = configuration.fetch("ignore")
+          valid_ignore = ignore == [] || (report_version == "0.121.3" && ignore.nil?)
+          raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless valid_ignore
           state = evidence.fetch("ignored_matches_state")
           if report.key?("ignoredMatches")
-            raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == "PRESENT_EMPTY"
-            raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless report.fetch("ignoredMatches") == []
+            ignored_matches = report.fetch("ignoredMatches")
+            raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless ignored_matches.is_a?(Array)
+            if ignored_matches.empty?
+              raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == "PRESENT_EMPTY"
+            else
+              raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == "PRESENT_NONEMPTY"
+              raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED"
+            end
           else
             expected_state = "OMITTED_EMPTY_BY_GRYPE_0_121_3_OMITEMPTY"
             raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == expected_state
