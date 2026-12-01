@@ -4,17 +4,17 @@
 
 **Date:** 2026-11-30
 
-**Development baseline:** `4af5805d8e1e960885c191bb51056060daa41f74`
+**Development baseline:** `e67e634290b493f9960025da7fc434d8cea1df4d`
 
-**Prepared source commit:** `099bc60f1c0764681bcfb45a4ba7267ea890267b`
+**Prepared source commit:** `0a7496159353fe0201dfd32057eef6b6b9442c5a`
 
-**Current state:** `PREPARED — BUILD NOT AUTHORIZED — NOT BUILT — GATE C2 NOT AUTHORIZED — NOT EXECUTED — NO PASS`
+**Current state:** `DELEGATION VALID — SEVEN DELEGATED DECISIONS RECORDED — AUTHORIZATION B SEPARATE AND PENDING — NOT BUILT — AUTHORIZATION C NOT READY — GATE C2 NOT EXECUTED — NO PASS`
 
-This is the current technical execution specification and evidence-routing record for the Gate C2 successor. It is not an authorization artifact, does not grant Authorization B or Authorization C, and does not approve or record any Owner decision. No successor image has been built. Gate C2 has not executed and has no PASS. Authorization B must precede one exact immutable build; Authorization C must later bind the actual successor candidate and execution manifest before any Gate container, database or proof action.
+This is the current technical execution specification and evidence-routing record for the Gate C2 successor. It is not an authorization artifact, does not grant Authorization B or Authorization C, and does not approve or record a human Owner decision. No successor image has been built. Gate C2 has not executed and has no PASS. Authorization B must precede one exact immutable build; Authorization C must later bind the actual successor candidate, scan evidence and execution manifest before any Gate container, database or proof action.
 
-Reviewers must use the current canonical Owner package v2, its bound null decision template and the exact proposed Authorization B bytes identified below. Historical values are retained only in the explicitly labelled historical section and must not be copied into a current decision.
+Reviewers following the human-Owner path must use the canonical Owner package v2 and its bound null decision template. Reviewers following the active delegated path must use the exact delegation, revocation registry, delegated decision package, delegated decision record and proposed Authorization B core identified below. Historical values are retained only in the explicitly labelled historical section and must not be copied into a current decision or envelope.
 
-The 2026-12-01 Owner-delegated Codex campaign selected all seven policy outcomes in a separate [delegated assessment](../research/pos-2a-gate-c2-successor/delegated-decision-assessment.json) and [campaign report](../research/after_four_pos_2a_gate_c2_delegated_decision_campaign.md). Decision 06 requires an implementation-compatible scan policy under newly recomputed bindings, and Decision 07 is `DEFER_PENDING_EVIDENCE`; the current request remains blocked. The canonical v1 provenance contract also cannot represent Codex as a delegated decision-maker without falsely identifying it as the human Owner/coordinator, so the canonical package and template remain null and pending. The delegated assessment grants no authority and does not alter the current state above.
+The historical 2026-12-01 delegated assessment correctly stopped because the former contract could not represent delegated provenance and the V3 scanner contract was incompatible with real Grype 0.121.3 output. Those findings are now remediated by a separate versioned delegated-authority contract and V4 scan contract. The current delegated record selects all seven bounded outcomes, including `APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED` and `PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE`. Decision 07 is still not Authorization B. The human Owner package and its template remain 7/7 null and are not rewritten.
 
 ## Ownership and dependency direction
 
@@ -45,16 +45,20 @@ No arrow may be skipped. In particular, source readiness is not build authority,
 
 | Artifact | Exact identity | Classification and validation |
 |---|---|---|
-| Development baseline | Git `4af5805d8e1e960885c191bb51056060daa41f74` | Integrated documentation-routing baseline. It is not the build-source identity. |
-| Successor source | Git `099bc60f1c0764681bcfb45a4ba7267ea890267b` | Current exact build source; independently materialized and validated. |
-| Source manifest | SHA-256 `061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a`, 577 tracked files | Current manifest derived from the exact source commit. |
-| Build-context identity | SHA-256 `0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74` | Current deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
-| Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842` | Successor; JSON parses and exact runner tests pass. |
+| Development baseline | Git `e67e634290b493f9960025da7fc434d8cea1df4d` | Delegated-authority implementation baseline. It is not the build-source identity. |
+| Successor source | Git `0a7496159353fe0201dfd32057eef6b6b9442c5a` | Current exact build source; independently materialized and validated. |
+| Source manifest | SHA-256 `251bc35687648c98aa5f16daead395d383924a15320222dcefa9c6bb4a70e0f6`, 580 tracked files | Current manifest derived from the exact source commit. |
+| Build-context identity | SHA-256 `bffcfe36dd6c429a783babffe53d4bbe010d1f1b92965cabc7a5d4fcb01d6987` | Current deterministic identity over commit, source manifest, Dockerfile and selected paths. No image was built. |
+| Build Dockerfile | SHA-256 `d1a55d569e2fcdadf3d9b524c14d934fb8b2016d58dec485c7196119d13f7d91` | Exact `tools/gate_c2/runner/Dockerfile` bytes in both independent contexts. |
+| Command contract | [`command-contract.json`](../research/pos-2a-gate-c2-successor/command-contract.json), SHA-256 `5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884` | Successor; delegated B/C artifact names and runner contract are current. |
 | Condition contract | [`condition-contract.json`](../research/pos-2a-gate-c2-successor/condition-contract.json), SHA-256 `b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2` | Successor; complete C01–C15 machine traceability. |
-| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e` | Current exact proposed one-build package; Owner Authorization B is absent. |
-| Proposed Authorization B decision | SHA-256 `68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a` | Exact six-field proposed bytes in the review wrapper; review material only, not issued authority. |
-| Authorization B review wrapper | [`authorization-b-review-package.json`](../research/pos-2a-gate-c2-successor/authorization-b-review-package.json), SHA-256 `e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510` | `PENDING_OWNER_COORDINATOR_DECISION`; `NOT_AUTHORIZED`. |
-| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed` | `PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS`. |
+| Build request | [`successor-build-request.json`](../research/pos-2a-gate-c2-successor/successor-build-request.json), SHA-256 `fc6669eb3dcd3c43a571248f1d9183ccf66f8e4450c1a8ea1a922127ef90e558` | Current exact Build 4 one-build package; separate Authorization B has not been issued by the preparation package. |
+| Proposed Authorization B core | [`authorization-b-core.json`](../research/pos-2a-gate-c2-successor/authorization-b-core.json), SHA-256 `81a92496cbda61db681bd70851d8dac7039497a8d16c13d7c97df9cd97de67da` | Exact six-field core; invalid as authority without a validated delegated envelope and live ledger entry. |
+| Authorization B review wrapper | [`authorization-b-review-package.json`](../research/pos-2a-gate-c2-successor/authorization-b-review-package.json), SHA-256 `42e0b483b8281f70f8a31decccd5c84007f0bbd8aeff5dabe3f981563d002c77` | `PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE`; `NOT_AUTHORIZED`. |
+| Delegation | [`delegation.json`](../research/pos-2a-gate-c2-successor/delegation.json), SHA-256 `d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c` | Active exact-workstream delegation. Owner instruction is hash-bound but not digitally signed; local clock is unattested. |
+| Delegated decision catalog | [`delegated-decision-package.json`](../research/pos-2a-gate-c2-successor/delegated-decision-package.json), SHA-256 `dcf500a97218940bfa41fa286090c3e369268d5c0197281216ff07db9b9a02f9` | Seven allowed-outcome catalogs; explicitly `NOT_AUTHORIZATION`. |
+| Delegated decision record | [`delegated-decision-record.json`](../research/pos-2a-gate-c2-successor/delegated-decision-record.json), SHA-256 `1a7bb26c7e0dfd9bcbe96dded76f0bdfd095c8872bc0b0a45de2104e4dfb8d1b` | Seven final bounded decisions with exact source/request/core bindings. Decision 07 permits only separate B issuance evaluation. |
+| Preparation manifest | [`preparation-manifest.json`](../research/pos-2a-gate-c2-successor/preparation-manifest.json), SHA-256 `c81c8269d78e55bac88d165cbf7f74b4a47250e0e1b4574c7d540c7b1f7358b1` | `DELEGATED_DECISIONS_COMPLETE_AUTHORIZATION_B_PENDING`. |
 | Owner decision package v2 | [`owner-coordinator-decision-package.json`](../research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json), SHA-256 `2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e` | Current Owner/coordinator decision source of truth; all seven decisions remain null; no authority. |
 | Bound null decision template | [`owner-decision-record-template.json`](../research/pos-2a-gate-c2-successor/owner-decision-record-template.json), SHA-256 `a293eee6be307e45afdadf50086ce514400bf6b452e79b4ad8426a1e27192447` | Current evidence-bound recording template; every `owner_decision` is null; `NOT_AUTHORIZED`. |
 | Authorization C template | [`authorization-c-template.json`](../research/pos-2a-gate-c2-successor/authorization-c-template.json), SHA-256 `683e6f4c5222c84471597d7c662905fcdf27a316cb73b765da42e47005e1de31` | Proposed five-field shape only; `NOT_READY` and `NOT_AUTHORIZED`. |
@@ -67,6 +71,10 @@ The identities below are preserved for provenance. They are not current routing 
 
 | Historical artifact | Exact identity | Disposition |
 |---|---|---|
+| Pre-delegated Build 3 source | Git `099bc60f1c0764681bcfb45a4ba7267ea890267b` | Superseded by delegated-authority, lifecycle, host-boundary and V4 scan-contract source changes; never built. |
+| Pre-delegated Build 3 source manifest and context | `061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a`; `0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74` | Superseded deterministic identities; historical only. |
+| Pre-delegated Build 3 request/core/wrapper | `00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e`; `68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a`; `e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510` | Superseded, unissued review material; must not be used for a current authorization. |
+| Pre-delegated preparation manifest | `a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed` | Historical pre-delegated preparation index. |
 | Earlier preparation mandate | attachment SHA-256 `a710c2400991394fecd793d4beaca147ea26d8c7c3b3c0f6bb517849903129c2` | Authorization A-era preparation evidence only. |
 | Earlier development baseline | Git `1d65c43fb58296fddd13785f228b9409b31c7a83` | Historical integrated starting point. |
 | Pre-V3 source | Git `6a79245b6cb24a65b7830018ee39e392a19b647f` | `HISTORICAL_REPORTED_VALUES_ONLY`; superseded when selected V3 scan input changed. |
@@ -117,14 +125,14 @@ The full contract—preconditions, stage, input identities, evidence schema, pro
 
 | Requirement | Evidence now | Evidence still missing | Authoritative source | Repository-remediable? | New approval? |
 |---|---|---|---|---|---|
-| Current repository/source binding | Baseline, source commit and deterministic 577-file manifests | Merge identity if Owner merges the PR; build must remain bound to source commit unless re-prepared | Git + coordinator | Complete for prepared source | PR merge is Owner workflow; changed source requires new B package |
+| Current repository/source binding | Baseline, source commit and deterministic 580-file manifests | Merge identity if Owner merges the PR; build remains bound to the exact feature commit unless re-prepared | Git + coordinator | Complete for prepared source | Changed source requires a new B package |
 | V8 and Package B provenance | Exact V8 and both ballot hashes | Final candidate binding to these exact values | Coordinator-generated post-build package | Generator ready | Authorization B, then C |
 | Runner command/environment remediation | Source and passing exact allowlist tests | Immutable image identity and in-image self-test | Authorized builder | Complete in source | B |
 | Finite database inventory | Expiry, lease, release, exhaustion, duplicate and cross-candidate tests | Runtime catalog/inventory evidence | Host coordinator | Complete in source | C |
 | Host preflight | Strict schema and validator | Fresh authorized host capture | Host coordinator | Complete in source | C |
 | Immutable successor image | Dockerfile and reproducible context ready | RepoDigest, inspection and reproducibility evidence | Authorized builder | Build prohibited now | B |
 | SBOM/build provenance/CVE status | Required output contract | Actual SBOM, provenance verification and honest CVE coverage | Authorized builder/security tools | Build prohibited now | B |
-| Exact successor candidate/manifest | Strict finalizer and validator ready | Actual image/SBOM/build hashes plus exact Owner/coordinator decision ID and token | Coordinator + Owner | Cannot finalize before build | B then C |
+| Exact successor candidate/manifest | Strict finalizer and validator ready | Actual image/SBOM/build hashes plus exact delegated decision ID and token | Delegated finalizer input | Cannot finalize before build | B then C |
 | C01–C13 runtime evidence | Contracts and synthetic/fake-host tests | Fresh authorized runtime observations | Host/runner/PostgreSQL | No static substitute | C |
 | C14 transfer | Actual transfer implementation and corruption tests | Authorized destination transfer result | Host coordinator | Implementation complete | C |
 | C15 cleanup | Resource ledger, failure/interruption cleanup and absence verifier | Authorized post-run inventory | Host coordinator | Implementation complete | C |
@@ -140,30 +148,30 @@ The following approved limitations remain visible and are never reported as pass
 - Docker default bridge change: `UNATTRIBUTED_CHANGE`;
 - OS/image CVE analysis: incomplete until actual authorized build evidence records the available coverage;
 - upstream signed provenance: unverified;
-- authorization expiry, revocation and technical single-use: not implemented. The database pool itself expires and is one-use, but that does not add cryptographic expiry/revocation/single-use to the Owner decision.
+- authorization expiry, revocation and technical single-use: locally implemented with an atomic ledger and fail-closed validation, but the local clock is unattested and copied state cannot be made globally authoritative outside this controlled workspace.
 
-## Current proposed Authorization B bytes — not issued
+## Current proposed Authorization B core — not issued by this package
 
-The current Owner decision sources of truth are the Owner package v2 and its bound null template in the current routing table. All seven decisions remain null. The proposed compact JSON below is review material only; this specification does not issue it. Any later Owner/coordinator-issued artifact must use exactly one line plus LF with no additional fields and must be independently re-hashed.
+The human Owner decision sources of truth remain the Owner package v2 and its bound null template; all seven human `owner_decision` values remain null. The delegated path uses the separate delegation and seven-decision record in the current routing table. The compact six-field JSON below is only the core carried by a later delegated Authorization B envelope; this specification does not issue that envelope. Core validation alone is insufficient.
 
 ```json
-{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3","build_request_sha256":"00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e","source_commit":"099bc60f1c0764681bcfb45a4ba7267ea890267b","source_manifest_sha256":"061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a","build_context_sha256":"0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74"}
+{"status":"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED","request_id":"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-4","build_request_sha256":"fc6669eb3dcd3c43a571248f1d9183ccf66f8e4450c1a8ea1a922127ef90e558","source_commit":"0a7496159353fe0201dfd32057eef6b6b9442c5a","source_manifest_sha256":"251bc35687648c98aa5f16daead395d383924a15320222dcefa9c6bb4a70e0f6","build_context_sha256":"bffcfe36dd6c429a783babffe53d4bbe010d1f1b92965cabc7a5d4fcb01d6987"}
 ```
 
-The proposed decision SHA-256 is `68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a`; the containing review wrapper SHA-256 is `e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510`. Its separately supplied SHA-256 and the exact materialized context path must validate through `validate-successor-build-decision`. That validator re-hashes the complete source manifest, file modes, file set, context identity and absolute in-context Dockerfile/build command before accepting an Owner-issued decision. Authorization would be limited to the exact one-build request; a failed preflight or changed source/context requires a fresh decision. It authorizes none of the operations excluded in the request and never authorizes Gate C2 execution.
+The proposed core SHA-256 is `81a92496cbda61db681bd70851d8dac7039497a8d16c13d7c97df9cd97de67da`; the containing review wrapper SHA-256 is `42e0b483b8281f70f8a31decccd5c84007f0bbd8aeff5dabe3f981563d002c77`. `validate-successor-build-decision` additionally requires the delegated envelope directory, live authorization-state ledger, validation time and expected state. It re-hashes the complete source manifest, modes, file set and context identity, validates delegation and decision provenance, and rejects an expired, revoked, mismatched, duplicate or consumed authorization. A valid B is limited to one exact build and never authorizes Gate C2 execution.
 
 ## Exact Authorization C fields later required
 
-After the authorized build produces actual immutable outputs and the coordinator finalizes the package, the Owner/coordinator must supply canonical compact JSON with exactly these five fields:
+After an authorized build produces actual immutable outputs and the finalizer creates the package, delegated Authorization C issuance must carry canonical compact core JSON with exactly these five fields inside a separately validated delegated envelope:
 
 ```json
 {"status":"GATE_C2_EXECUTION_AUTHORIZED","decision_id":"<EXACT VALUE FROM FINAL SUCCESSOR CANDIDATE>","attestation_token":"<EXACT OWNER/COORDINATOR VALUE FROM FINAL SUCCESSOR CANDIDATE>","candidate_sha256":"<ACTUAL FINAL SUCCESSOR CANDIDATE SHA-256>","execution_manifest_sha256":"<ACTUAL FINAL SUCCESSOR MANIFEST SHA-256>"}
 ```
 
-Those four exact successor values do not exist yet and must not be copied from historical evidence or invented during preparation. The finalizer accepts Owner/coordinator-supplied values but never generates them. Authorization C remains invalid until the decision bytes and separately supplied SHA-256 pass the strict validator.
+Those exact successor values do not exist yet and must not be copied from historical evidence or invented during preparation. Authorization C remains invalid until the core and envelope bind the candidate, execution manifest, exact B, image digest, platform, platform manifest and validated scan evidence, and the live ledger reports `ISSUED`.
 
 ## Operator and recovery boundary
 
-Before Authorization B, the only valid next action is Owner/coordinator resolution of the seven explicit decisions through the current Owner package v2 and bound template, followed by separate review and issuance or decline of the exact proposed decision above. After a valid B, re-run source/context hash validation, validate decision bytes, perform one exact build, capture all required evidence, independently review it, then finalize the candidate/manifest. Do not start proof containers.
+Before Authorization B, validate the exact delegation, revocation registry, seven-decision record, Build 4 source/context/request and local empty ledger, then run the separate delegated B issuance path. After a valid B, capture fresh pre-build controls, consume B exactly once for the exact build, capture all required evidence, then finalize the candidate/manifest. Do not start proof containers before separately issued Authorization C.
 
 After Authorization C, the host CLI must run from the exact clean source commit with contract files mode `0444` and secret files mode `0400`. Any mismatch stops before Docker/database effects. On failure, timeout or interruption, preserve the checksummed host result and destination evidence if valid, run cleanup, inventory residuals and report `FAIL` or `INDETERMINATE`; never retry with broader privileges or reuse a consumed database lease. On technical success, submit the runner manifest, post-cleanup host result and its SHA-256 to the required independent reviewer/coordinator; only that review may issue the final Gate verdict. Production, runtime activation and Milestone 2B remain out of scope.

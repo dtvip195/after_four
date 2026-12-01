@@ -1,0 +1,57 @@
+{
+  "schema_version": "after-four-gate-c2-successor-preparation-v1",
+  "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
+  "prepared_on": "2026-11-30",
+  "preparation_authority_source_sha256": "7f688873bb4d6cab1a7d100b9cbce42e2f727b48f1cae43e5c0feb7fd5220a14",
+  "development_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
+  "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+  "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
+  "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+  "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+  "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
+  "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+  "runner_version": "post-merge-revalidation-1",
+  "platform": "linux/arm64",
+  "postgres_image_digest": "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
+  "postgres_version": "18.7",
+  "historical_lineage": {
+    "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
+    "package_b_pre_attestation_ballot_sha256": "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
+    "package_b_post_attestation_ballot_sha256": "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
+    "runner_image_digest": "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+    "candidate_sha256": "7ac2065458148f58b0ea99810ac67b01cdbd64777b0a1c0529613674e0d1384a",
+    "execution_manifest_sha256": "440d1680c3f2f9b05897dcaa2e8f1c339d9650b5d487778e7ecf47b187ab249e",
+    "sbom_sha256": "0474782bbe6ce1a7ff20a75cb98d0e1bf013e07ae52635e7ca70aa08e9372bbb"
+  },
+  "successor_outputs": {
+    "runner_image_digest": null,
+    "sbom_sha256": null,
+    "build_evidence_manifest_sha256": null,
+    "candidate_sha256": null,
+    "execution_manifest_sha256": null,
+    "owner_execution_decision_sha256": null,
+    "runtime_evidence_manifest_sha256": null,
+    "host_execution_result_sha256": null
+  },
+  "authorization": {
+    "preparation_a": "GRANTED_BY_CURRENT_MANDATE_WITHIN_EXISTING_SCOPE",
+    "successor_build_b": "MISSING_EXACT_OWNER_DECISION",
+    "gate_execution_c": "IMPOSSIBLE_UNTIL_AUTHORIZED_BUILD_OUTPUTS_EXIST_THEN_MISSING_EXACT_FIVE_FIELD_DECISION",
+    "production_d": "NOT_AUTHORIZED"
+  },
+  "future_build_controls": {
+    "worktree_fingerprint": "IMPLEMENTED_AND_TESTED; RECAPTURE_REQUIRED_AT_AUTHORIZED_BUILD",
+    "docker_network_baseline": "IMPLEMENTED_AND_TESTED; DAEMON_CAPTURE_PENDING_AUTHORIZED_BUILD",
+    "image_scan_evidence": "V3 DERIVES MATCH-LEVEL SEVERITY/FIX/ARTIFACT COUNTS AND BINDS SYFT INPUT, SPDX OUTPUT, GRYPE REPORT, PLATFORM DIGEST, TOOL/DB STATUS/PROVIDER IDENTITIES AND THRESHOLD; FULL SPDX/SECURITY REVIEW PENDING_SUCCESSOR_IMAGE",
+    "provenance_evidence": "COSIGN 3.1.6 OUTPUT/POLICY/BUNDLE CAPTURE BINDING IMPLEMENTED; CRYPTOGRAPHIC EXECUTION AND INDEPENDENT REVIEW REQUIRED BEFORE VERIFIED STATUS",
+    "authorization_b_review_package": "PENDING_OWNER_COORDINATOR_DECISION",
+    "authorization_c": "NOT_READY"
+  },
+  "recorded_exceptions_pending_decision": [
+    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+    "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
+    "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
+    "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
+    "G2-EXC-05 IMAGE_LEVEL_CVE_ANALYSIS: PENDING_SUCCESSOR_IMAGE"
+  ]
+}

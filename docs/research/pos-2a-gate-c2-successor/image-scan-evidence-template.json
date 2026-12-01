@@ -1,5 +1,5 @@
 {
-  "schema_version": "after-four-gate-c2-image-scan-evidence-v3",
+  "schema_version": "after-four-gate-c2-image-scan-evidence-v4",
   "status": "PENDING_SUCCESSOR_IMAGE",
   "platform": "linux/arm64",
   "severity_threshold": "HIGH",
@@ -15,5 +15,6 @@
   "scan_started_at": null,
   "scan_completed_at": null,
   "findings": null,
+  "ignored_matches_state": null,
   "suppressions": []
 }

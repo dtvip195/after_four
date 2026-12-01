@@ -1,6 +1,10 @@
 # POS-2A Gate C2 delegated seven-decision campaign
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
+
+**State:** `HISTORICAL_PRE_DELEGATED_AUTHORITY_ASSESSMENT`
+
+**Current routing:** Use the [ACTIVE execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md) and the current delegated-authority artifacts under [`pos-2a-gate-c2-successor/`](pos-2a-gate-c2-successor/). The identities and non-authorizing outcomes below are retained as historical evidence only.
 
 **Prepared:** 2026-12-01
 

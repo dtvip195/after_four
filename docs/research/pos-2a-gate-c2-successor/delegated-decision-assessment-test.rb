@@ -22,7 +22,7 @@ class DelegatedDecisionAssessmentTest < Minitest::Test
       package_bytes: bytes("owner-coordinator-decision-package.json"),
       expected_package_sha256: PACKAGE_SHA256,
       null_template_bytes: template_bytes,
-      preparation_manifest_bytes: bytes("preparation-manifest.json"),
+      preparation_manifest_bytes: bytes("preparation-manifest-build-3-historical.json"),
       assessment_bytes: assessment_bytes,
       expected_mandate_sha256: MANDATE_SHA256
     )

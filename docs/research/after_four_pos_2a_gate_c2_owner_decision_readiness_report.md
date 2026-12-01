@@ -1,6 +1,10 @@
 # AFTER FOUR POS-2A Gate C2 Owner decision readiness
 
-**Document status:** `ACTIVE`
+**Document status:** SUPERSEDED
+
+**State:** `HISTORICAL_HUMAN_OWNER_READINESS_REPORT`
+
+**Current routing:** The human Owner package and null template remain preserved, but current Build 4 and delegated-authority routing is defined by the [ACTIVE execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Historical identities below must not be used for current authorization.
 
 **Prepared:** 2026-11-30
 
