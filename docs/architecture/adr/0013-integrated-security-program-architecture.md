@@ -36,6 +36,22 @@ Employee Branch Assignment history uses half-open effective intervals. A tempora
 
 Organization-only events never fabricate a Branch. Whole-database restore evidence remains Platform-scoped unless a separately verified single-Organization recovery plan supplies exact attribution. No global ordering is claimed across evidence stores.
 
+The first approved Organization producer is `workforce.employee_administration` /
+`workforce.employee.created` v1. Composition derives its human actor, Session,
+Organization, Owner approval correlation, MFA assurance, and Role Assignment
+provenance exclusively from the sealed Identity-to-Workforce authorization chain.
+It executes Employee creation and append through the Audit-owned outer PostgreSQL
+transaction; an append rejection rolls back the Employee mutation. Its immutable
+registration is migration-managed and restored by `structure.sql`. This decision
+does not approve assignment producers or turn an unexposed command into a route.
+
+Organization Audit read, deterministic JSONL export, and integrity-manifest
+operations each require a distinct code-owned Organization capability and sealed
+Identity authorization for the exact Organization. Reads use `(recorded_at,
+event_id)` keyset order. Pages are bounded to 200 events and export/integrity
+ranges to 1,000 events. The SHA-256 manifest is a reproducible local integrity
+comparison, not a signature, independent custody record, or global-order proof.
+
 ## Considered options
 
 - Keep the six workstreams as independent collections of controls: rejected because trust gaps occur at their interfaces, especially authentication-to-authorization, producer-to-audit, runtime-to-database-role, and restore-to-exposure transitions.
@@ -50,4 +66,8 @@ Work may be delivered as dependency-aware Pull Requests targeting `development`.
 
 Qualified Vietnamese legal/privacy/accounting input remains required before numeric retention, legal-hold release, export/anonymization policy, or compliance acceptance can be finalized. Provider-specific Production networking, live secret custody, real operational ownership, and Production recovery evidence remain external blockers. These limits do not block local implementation and negative testing of fail-closed control interfaces.
 
-Workforce administration commands remain deliberately unexposed until the Audit Evidence workstream composes their state change and required Organization event in one database transaction. The presence of the commands, authorization contracts, or persisted assignments is not a runtime capability grant.
+Employee creation now has an audit-bound composition entry point, but it remains
+deliberately unexposed. Assignment create, terminate, and supersede commands have
+no registered producer and remain unavailable for activation. The presence of
+commands, authorization contracts, persisted assignments, or a composition object
+is not a runtime capability grant.

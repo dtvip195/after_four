@@ -17,7 +17,7 @@ module Platform
                 connection: connection,
                 transaction: transaction
               )
-              yield capability, connection
+              yield capability, connection, transaction
             ensure
               capability&.__send__(:invalidate!)
             end

@@ -33,12 +33,18 @@ module Identity
         WORKFORCE_ASSIGNMENT_CREATE = new("workforce.assignment.create")
         WORKFORCE_ASSIGNMENT_TERMINATE = new("workforce.assignment.terminate")
         WORKFORCE_ASSIGNMENT_SUPERSEDE = new("workforce.assignment.supersede")
+        AUDIT_ORGANIZATION_READ = new("audit.organization.read")
+        AUDIT_ORGANIZATION_EXPORT = new("audit.organization.export")
+        AUDIT_ORGANIZATION_INTEGRITY = new("audit.organization.integrity")
 
         ALL = [
           WORKFORCE_EMPLOYEE_CREATE,
           WORKFORCE_ASSIGNMENT_CREATE,
           WORKFORCE_ASSIGNMENT_TERMINATE,
-          WORKFORCE_ASSIGNMENT_SUPERSEDE
+          WORKFORCE_ASSIGNMENT_SUPERSEDE,
+          AUDIT_ORGANIZATION_READ,
+          AUDIT_ORGANIZATION_EXPORT,
+          AUDIT_ORGANIZATION_INTEGRITY
         ].freeze
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze
 
