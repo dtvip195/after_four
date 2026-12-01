@@ -19,8 +19,11 @@ module Platform
           catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
+          identity_protect_role_assignment identity_protect_session_mfa_assurance
+          identity_protect_user_employee_link identity_reject_history_truncate
+          identity_revoke_sessions_after_user_security_change
           protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
-          workforce_validate_assignment_supersession
+          workforce_reject_history_truncate workforce_validate_assignment_supersession
         ].freeze
         AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_append_organization_event(
@@ -30,6 +33,10 @@ module Platform
         SQL
         RUNTIME_READ_ONLY_TABLES = %w[
           branches brands categories employee_branch_assignments organizations product_variants products
+          role_assignments user_employee_links
+        ].freeze
+        RUNTIME_UPDATE_ONLY_TABLES = %w[
+          session_mfa_assurances
         ].freeze
         RUNTIME_READ_WRITE_TABLES = %w[
           authentication_sessions employees orders outbox_events payment_attempts payment_review_cases
@@ -56,7 +63,9 @@ module Platform
           "transitions" => %w[SELECT INSERT]
         }.freeze
         RESTORE_TABLES = RESTORE_TABLE_PRIVILEGES.keys.freeze
-        RESTORE_FUNCTIONS = %w[enforce_attempt_transition enforce_generation_transition reject_mutation].freeze
+        RESTORE_FUNCTIONS = %w[
+          enforce_attempt_transition enforce_generation_transition enforce_target_transition reject_mutation
+        ].freeze
         RESTORE_SEQUENCES = %w[transitions_sequence_seq].freeze
 
         def initialize(connection:, manifest:, verifier: nil)
@@ -168,7 +177,7 @@ module Platform
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
-            RUNTIME_READ_WRITE_TABLES + MIGRATION_METADATA_TABLES
+            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_READ_WRITE_TABLES + MIGRATION_METADATA_TABLES
           current_public_tables = relation_names("public", kind: "table")
           missing_public_tables = expected_public_tables - current_public_tables
           unclassified_public_tables = current_public_tables - expected_public_tables
@@ -299,7 +308,8 @@ module Platform
                  #{identifier(manifest.fetch(:runtime))},
                  #{identifier(manifest.fetch(:restore_controller))};
             GRANT CREATE ON DATABASE #{identifier(connection.db)}
-              TO #{identifier(manifest.fetch(:restore_owner))};
+              TO #{identifier(manifest.fetch(:application_owner))},
+                 #{identifier(manifest.fetch(:restore_owner))};
             REVOKE ALL ON SCHEMA public FROM #{grantees};
             GRANT USAGE, CREATE ON SCHEMA public
               TO #{identifier(manifest.fetch(:application_owner))},
@@ -314,8 +324,14 @@ module Platform
 
         def grant_runtime_privileges!
           runtime = identifier(manifest.fetch(:runtime))
-          readable = (runtime_read_write_tables + RUNTIME_READ_ONLY_TABLES).uniq - AUDIT_TABLES
+          readable = (runtime_read_write_tables + RUNTIME_READ_ONLY_TABLES +
+            RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
+          if RUNTIME_UPDATE_ONLY_TABLES.any?
+            connection.exec(<<~SQL)
+              GRANT UPDATE ON #{relation_list("public", RUNTIME_UPDATE_ONLY_TABLES)} TO #{runtime}
+            SQL
+          end
           if runtime_read_write_tables.any?
             connection.exec(<<~SQL)
               GRANT INSERT, UPDATE, DELETE ON #{relation_list("public", runtime_read_write_tables)} TO #{runtime}

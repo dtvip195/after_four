@@ -29,18 +29,24 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 database_password="after-four-local-proof-only"
+migration_password="after-four-migration-proof-only"
+runtime_password="after-four-runtime-proof-only"
 database_name="after_four_proof"
 database_user="after_four_proof"
-database_base="postgresql://${database_user}:${database_password}@database:5432/${database_name}"
+provisioning_url="postgresql://${database_user}:${database_password}@database:5432/${database_name}?application_name=after_four_provisioning"
+migration_url="postgresql://after_four_migration:${migration_password}@database:5432/${database_name}?application_name=after_four_migration"
+runtime_url="postgresql://after_four_runtime:${runtime_password}@database:5432/${database_name}?application_name=after_four_runtime"
 
 printf '%s\n' "$database_password" > "$proof_directory/database_bootstrap_password"
-printf '%s\n' "${database_base}?application_name=after_four_migration" > "$proof_directory/database_url_migration"
-printf '%s\n' "${database_base}?application_name=after_four_runtime" > "$proof_directory/database_url_runtime"
+printf '%s\n' "$migration_url" > "$proof_directory/database_url_migration"
+printf '%s\n' "$provisioning_url" > "$proof_directory/database_url_provisioning"
+printf '%s\n' "$runtime_url" > "$proof_directory/database_url_runtime"
 printf '%s\n' "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" > "$proof_directory/secret_key_base"
 chmod 0600 "$proof_directory"/*
 
 export AF_DATABASE_BOOTSTRAP_PASSWORD_FILE="$proof_directory/database_bootstrap_password"
 export AF_MIGRATION_DATABASE_URL_FILE="$proof_directory/database_url_migration"
+export AF_PROVISIONING_DATABASE_URL_FILE="$proof_directory/database_url_provisioning"
 export AF_RUNTIME_DATABASE_URL_FILE="$proof_directory/database_url_runtime"
 export AF_SECRET_KEY_BASE_FILE="$proof_directory/secret_key_base"
 export AF_PROOF_DATABASE="$database_name"
@@ -68,7 +74,23 @@ done
   exit 1
 }
 
+"${compose[@]}" run --rm provisioning script/postgresql_security_provision bootstrap
+printf '%s\n' \
+  "ALTER ROLE after_four_migration PASSWORD '${migration_password}';" \
+  "ALTER ROLE after_four_runtime PASSWORD '${runtime_password}';" |
+  docker exec --interactive -e PGPASSWORD="$database_password" "$database_container" \
+    psql --set ON_ERROR_STOP=1 --username "$database_user" --dbname "$database_name" >/dev/null
+
 "${compose[@]}" run --rm migration
+migration_identity="$("${compose[@]}" run --rm migration bin/rails runner \
+  'print [ActiveRecord::Base.connection.select_value("SELECT session_user"), ActiveRecord::Base.connection.select_value("SELECT current_user")].join("|")')"
+[[ "$migration_identity" == "after_four_migration|after_four_object_owner" ]] || {
+  echo "migration database identity mismatch: $migration_identity" >&2
+  exit 1
+}
+"${compose[@]}" run --rm migration script/restore_control_schema_install
+"${compose[@]}" run --rm provisioning script/postgresql_security_provision apply
+"${compose[@]}" run --rm provisioning script/postgresql_security_provision check >/dev/null
 "${compose[@]}" up --detach backend worker
 
 backend_container="$("${compose[@]}" ps --quiet backend)"
@@ -89,6 +111,14 @@ done
 }
 
 curl --fail --silent --show-error "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
+
+runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
+  psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
+  --command "SELECT DISTINCT usename FROM pg_stat_activity WHERE application_name = 'after_four_runtime' ORDER BY usename")"
+[[ "$runtime_identity" == "after_four_runtime" ]] || {
+  echo "runtime database identity mismatch: $runtime_identity" >&2
+  exit 1
+}
 
 docker inspect "$backend_container" > "$proof_directory/backend-inspect.json"
 docker inspect "$worker_container" > "$proof_directory/worker-inspect.json"
@@ -136,4 +166,6 @@ echo "project=${project_name}"
 echo "image_id=${image_id}"
 echo "published_endpoint=127.0.0.1:${proof_port}"
 echo "database_published_ports=none"
-echo "database_role_separation=not_proven_by_this_topology_test"
+echo "migration_identity=after_four_migration:set-role:after_four_object_owner"
+echo "runtime_identity=after_four_runtime"
+echo "database_role_separation=verified"

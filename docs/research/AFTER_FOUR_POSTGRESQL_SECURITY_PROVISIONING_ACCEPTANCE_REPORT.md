@@ -14,6 +14,14 @@ The repository now contains parameterized, secret-free PostgreSQL provisioning a
 
 Production database configuration selects `RUNTIME_DATABASE_URL` or `MIGRATION_DATABASE_URL` through `AFTER_FOUR_DATABASE_MODE`, requires migration connections to assume the configured non-login object owner, and rejects exposing either the other application credential class or the provisioning credential to one production process. Provisioning uses a third short-lived `PROVISIONING_DATABASE_URL` with database-administration authority; it is not read by Rails configuration. No credential value is present in source or evidence output.
 
+The integrated manifest classifies the Identity authorization relations explicitly.
+Runtime may read Role Assignment and User–Employee Link evidence, but it cannot insert,
+update, or delete those histories. It may read and invalidate Session MFA assurance
+rows, while direct INSERT and DELETE remain denied; the database trigger restricts
+UPDATE to the one-way invalidation transition. This is the least privilege required
+by the currently implemented Session revocation path and does not activate a factor
+verification/enrollment writer.
+
 ## Acceptance result
 
 The focused suite covers thirteen examples:
@@ -53,3 +61,16 @@ PR #142's append function, transaction binding, append-only triggers, restore le
 - An unclassified future table fails provisioning until its runtime privilege class is reviewed.
 
 No compliance, production readiness, FOA, or Production Authorization is claimed.
+
+## Integrated closure update
+
+The integrated Security Program branch added the three Identity authorization tables
+and five Identity plus one Workforce protection functions to the exact object manifest,
+and added the Restore target-transition function from Workstream C. Unknown objects
+still fail closed. The production-like topology proof then exercised the real sequence:
+bootstrap, external disposable password assignment, migration-login to non-login-owner
+handoff, Rails `psql` structure load, Restore Control owner installation, full apply,
+drift check, and runtime startup. It verified `after_four_migration` /
+`after_four_object_owner` separation and `after_four_runtime` as the live application
+identity with no database host port. This closes the repository-level B/D/C/F
+composition gap; the Production limitations above remain unchanged.

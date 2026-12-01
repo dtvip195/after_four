@@ -53,11 +53,24 @@ The PostgreSQL proof container also uses a read-only root, drops all capabilitie
 
 [`backend/bin/container-entrypoint`](../../backend/bin/container-entrypoint) accepts `DATABASE_URL_FILE` and `SECRET_KEY_BASE_FILE`, rejects ambiguous direct-plus-file configuration, rejects missing/empty/multiline secret files, and exports values only inside the process before `exec`. Secret values are never committed by this workstream.
 
-Migration and runtime services mount different Compose secret objects and use different `DATABASE_URL_FILE` paths. The local proof intentionally uses one disposable PostgreSQL login with different `application_name` values so it can test topology without duplicating Workstream B's role-provisioning design. Therefore:
+Provisioning, migration, and runtime services mount three different Compose secret
+objects and expose only the URL for their process class. The entrypoint rejects the
+generic `DATABASE_URL`, cross-class credentials, caller-controlled `PGOPTIONS`, and
+ambiguous direct/file inputs. The provisioning process receives no Rails secret key.
 
-- separate credential inputs and process paths are proven;
-- distinct PostgreSQL migration/runtime privileges are **not** proven by this topology;
-- Production must consume the Workstream B provisioning output and demonstrate distinct LOGIN identities, ownership/default privileges, runtime denial of migration/ownership operations, credential rotation, and pool reconnection behavior.
+The executable proof now composes Workstream B rather than substituting one shared
+login. It bootstraps the exact role graph through the short-lived provisioning login,
+uses an external local-proof step to assign disposable LOGIN passwords, runs Rails
+schema loading as `after_four_migration` with libpq and Rails both fixed to
+`after_four_object_owner`, installs Restore Control as `after_four_restore_owner`,
+applies and verifies the final privilege manifest, and then starts web/worker only as
+`after_four_runtime`. Full privilege cutover removes the temporary database `CREATE`
+grant used by the non-login owners during bootstrap.
+
+The proof demonstrates distinct PostgreSQL provisioning, migration, owner, and
+runtime identities plus exact post-migration drift verification. It does not establish
+Production credential custody, IAM, TLS, rotation, revocation, or pool-reconnection
+behavior.
 
 The PostgreSQL bootstrap password is a fourth, separately mounted proof secret. It is not passed to backend, worker, or migration containers.
 
@@ -85,7 +98,20 @@ AF_PROOF_PORT=55443 \
 script/verify_deployment_topology
 ```
 
-The executable proof creates only disposable local secret files, a task-scoped image, networks, containers, and volume. It validates the rendered Compose model, builds the production image, initializes PostgreSQL, runs the one-shot migration, starts web and worker processes, verifies readiness through `127.0.0.1:55443`, inspects runtime container controls and networks, reports the exact local image ID, and removes its containers, networks, volume, and temporary secret files on exit.
+The executable proof creates only disposable local secret files, a task-scoped image,
+networks, containers, roles, and volume. It validates the rendered Compose model,
+builds the production image, bootstraps roles, proves the migration-login/owner-role
+handoff, loads the schema, installs Restore Control under its owner, applies the final
+ACLs, verifies drift, starts web and worker processes under the runtime login, verifies
+readiness through `127.0.0.1:55443`, inspects runtime container controls and networks,
+reports the exact local image ID, and removes its containers, networks, volume, and
+temporary secret files on exit.
+
+The post-merge PR #165 validation run on 2026-12-01 passed with local image ID
+`sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`,
+`after_four_migration` assuming `after_four_object_owner`, `after_four_runtime` as
+the live application identity, loopback-only backend publication, and no database
+host port. The image ID is run-local evidence, not an approved registry digest.
 
 The script refuses project names outside the `after_four_security_f` prefix. It does not retain evidence automatically; a future acceptance run must capture command, Docker/Compose versions, output, image/base digests, SBOM, scanner database identity, and host facts under an approved evidence-custody procedure.
 
@@ -99,7 +125,7 @@ The following remain external or later-workstream prerequisites:
 
 - provider, region, domain/DNS, managed edge, private connectivity, proxy CIDRs, TLS and Host Authorization;
 - immutable base-image digest approval, publisher provenance, SBOM, CVE/VEX policy, signing, registry custody, and promotion;
-- actual runtime/migration/database-owner roles and grants from Workstream B;
+- Production runtime/migration/database-owner credentials and provider-side grants;
 - secret manager, access policy, rotation/revocation, break-glass, and operator identity;
 - CPU/memory/process/replica/database-pool sizing, OOM/restart/autoscaling/rollout behavior, and load evidence;
 - monitoring, alerts, log retention/access, incident ownership and runbooks;
