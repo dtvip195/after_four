@@ -118,7 +118,7 @@ class BuildContextBindingTest < Minitest::Test
     FileUtils.remove_entry(context) if context&.exist?
   end
 
-  def test_build_authorization_entrypoint_validates_materialized_context_before_decision
+  def test_build_authorization_entrypoint_rejects_core_decision_without_delegated_provenance
     context = materialize
     binding = AfterFour::GateC2::BuildContextBinding.new(context_root: context)
     request = {
@@ -153,7 +153,9 @@ class BuildContextBindingTest < Minitest::Test
     ]
 
     _stdout, stderr, status = Open3.capture3(*command)
-    assert status.success?, stderr
+    refute status.success?
+    assert_equal 64, status.exitstatus
+    assert_includes stderr, "DELEGATED_AUTHORITY_DIRECTORY"
   ensure
     FileUtils.remove_entry(context) if context&.exist?
     FileUtils.remove_entry(inputs) if inputs&.exist?

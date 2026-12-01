@@ -1,0 +1,395 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+$LOAD_PATH.unshift(File.expand_path("../host_controls/lib", __dir__))
+require "after_four/gate_c2"
+require "after_four/gate_c2/host_controls"
+
+module AfterFour
+  module GateC2
+    module DelegatedAuthorityCLI
+      module_function
+
+      def call(arguments)
+        command = arguments.first
+        return validate_delegation(arguments.drop(1)) if command == "validate-delegation"
+        return validate_decisions(arguments.drop(1)) if command == "validate-decisions"
+        return issue_b(arguments.drop(1)) if command == "issue-b"
+        return consume_b(arguments.drop(1)) if command == "consume-b"
+        return issue_c(arguments.drop(1)) if command == "issue-c"
+
+        usage
+        64
+      rescue Failure => error
+        warn "#{error.code}: #{error.message}"
+        error.exit_code
+      rescue Errno::ENOENT, Errno::EACCES, Errno::EISDIR
+        warn "DELEGATION_INPUT_UNREADABLE: Gate C2 delegated authority rejected"
+        10
+      end
+
+      def validate_delegation(arguments)
+        record_path, expected_sha256, revocations_path, validation_time = arguments
+        return usage unless arguments.length == 4
+
+        record = DelegatedAuthority.validate_delegation!(
+          record_bytes: Pathname(record_path).binread,
+          expected_sha256: expected_sha256,
+          revocations_bytes: Pathname(revocations_path).binread,
+          validation_time: validation_time
+        )
+        puts JSON.generate(DelegatedAuthority.result(record))
+        0
+      end
+
+      def validate_decisions(arguments)
+        delegation_path, delegation_sha256, revocations_path, package_path, package_sha256,
+          decisions_path, decisions_sha256, validation_time = arguments
+        return usage unless arguments.length == 8
+
+        delegation = DelegatedAuthority.validate_delegation!(
+          record_bytes: Pathname(delegation_path).binread,
+          expected_sha256: delegation_sha256,
+          revocations_bytes: Pathname(revocations_path).binread,
+          validation_time: validation_time
+        )
+        record = DelegatedAuthority.validate_decisions!(
+          delegation: delegation,
+          delegation_sha256: delegation_sha256,
+          decision_package_bytes: Pathname(package_path).binread,
+          expected_decision_package_sha256: package_sha256,
+          decision_record_bytes: Pathname(decisions_path).binread,
+          expected_decision_record_sha256: decisions_sha256
+        )
+        puts JSON.generate(DelegatedAuthority.decision_result(record, decisions_sha256))
+        0
+      end
+
+      def usage
+        warn "usage: after-four-gate-c2-delegated-authority validate-delegation DELEGATION EXPECTED_SHA256 REVOCATIONS VALIDATION_TIME"
+        warn "   or: after-four-gate-c2-delegated-authority validate-decisions DELEGATION EXPECTED_SHA256 REVOCATIONS DECISION_PACKAGE EXPECTED_PACKAGE_SHA256 DECISIONS EXPECTED_DECISIONS_SHA256 VALIDATION_TIME"
+        warn "   or: after-four-gate-c2-delegated-authority issue-b DELEGATION EXPECTED_SHA256 REVOCATIONS DECISION_PACKAGE EXPECTED_PACKAGE_SHA256 DECISIONS EXPECTED_DECISIONS_SHA256 BUILD_REQUEST EXPECTED_REQUEST_SHA256 BUILD_CONTEXT CORE_DECISION EXPECTED_CORE_SHA256 STATE NEW_OUTPUT_DIRECTORY AUTHORIZATION_ID ISSUED_AT EXPIRES_AT"
+        warn "   or: after-four-gate-c2-delegated-authority consume-b AUTHORIZATION_B_DIRECTORY STATE CONSUMED_AT"
+        warn "   or: after-four-gate-c2-delegated-authority issue-c CONFIG_JSON"
+        64
+      end
+
+      def issue_c(arguments)
+        return usage unless arguments.length == 1
+
+        config_bytes = Pathname(arguments.fetch(0)).binread
+        config = JSON.parse(config_bytes, allow_duplicate_key: false)
+        required = %w[
+          schema_version delegation_path delegation_sha256 revocations_path decision_package_path
+          decision_package_sha256 decision_record_path decision_record_sha256 authorization_b_directory
+          authorization_state_path candidate_path candidate_sha256 execution_manifest_path
+          execution_manifest_sha256 authorization_c_core_path authorization_c_core_sha256
+          image_scan_evidence_path image_scan_evidence_sha256 maximum_database_age_seconds verification_time
+          expected_scanner expected_sbom_generator expected_database_identity database_status_path
+          scan_configuration_path raw_report_path syft_sbom_path spdx_sbom_path authorization_id issued_at
+          expires_at output_directory
+        ]
+        unless config.keys == required && config.fetch("schema_version") == "after-four-gate-c2-delegated-authorization-c-input-v1"
+          raise Failure.new("AUTHORIZATION_C_CONFIG_INVALID", "Gate C2 delegated authority rejected", 10)
+        end
+        unless config_bytes.b == (JSON.generate(config) + "\n").b
+          raise Failure.new("AUTHORIZATION_C_CONFIG_INVALID", "Gate C2 delegated authority rejected", 10)
+        end
+        delegation = DelegatedAuthority.validate_delegation!(
+          record_bytes: Pathname(config.fetch("delegation_path")).binread,
+          expected_sha256: config.fetch("delegation_sha256"),
+          revocations_bytes: Pathname(config.fetch("revocations_path")).binread,
+          validation_time: config.fetch("issued_at")
+        )
+        decisions = DelegatedAuthority.validate_decisions!(
+          delegation: delegation,
+          delegation_sha256: config.fetch("delegation_sha256"),
+          decision_package_bytes: Pathname(config.fetch("decision_package_path")).binread,
+          expected_decision_package_sha256: config.fetch("decision_package_sha256"),
+          decision_record_bytes: Pathname(config.fetch("decision_record_path")).binread,
+          expected_decision_record_sha256: config.fetch("decision_record_sha256")
+        )
+        package = ExecutionPackage.load(
+          candidate_path: config.fetch("candidate_path"),
+          candidate_sha256: config.fetch("candidate_sha256"),
+          manifest_path: config.fetch("execution_manifest_path"),
+          manifest_sha256: config.fetch("execution_manifest_sha256")
+        )
+        scan_evidence_bytes = Pathname(config.fetch("image_scan_evidence_path")).binread
+        unless Digest::SHA256.hexdigest(scan_evidence_bytes) == config.fetch("image_scan_evidence_sha256")
+          raise Failure.new("IMAGE_SCAN_EVIDENCE_HASH_MISMATCH", "Gate C2 delegated authority rejected", 10)
+        end
+        scan_evidence = JSON.parse(scan_evidence_bytes, allow_duplicate_key: false)
+        begin
+          HostControls::ImageScanContract.validate_complete!(
+            scan_evidence,
+            expected_image_digest: package.runner_image_digest,
+            expected_platform: package.manifest.fetch("platform"),
+            expected_platform_manifest_digest: package.candidate.fetch("platform_manifest_digest"),
+            expected_severity_threshold: scan_evidence.fetch("severity_threshold"),
+            maximum_database_age_seconds: config.fetch("maximum_database_age_seconds"),
+            verification_time: config.fetch("verification_time"),
+            expected_scanner: config.fetch("expected_scanner"),
+            expected_sbom_generator: config.fetch("expected_sbom_generator"),
+            expected_database_identity: config.fetch("expected_database_identity"),
+            database_status_bytes: Pathname(config.fetch("database_status_path")).binread,
+            scan_configuration_bytes: Pathname(config.fetch("scan_configuration_path")).binread,
+            raw_report_bytes: Pathname(config.fetch("raw_report_path")).binread,
+            syft_sbom_bytes: Pathname(config.fetch("syft_sbom_path")).binread,
+            spdx_sbom_bytes: Pathname(config.fetch("spdx_sbom_path")).binread
+          )
+        rescue HostControls::Failure => error
+          raise Failure.new(error.code, "Gate C2 delegated authority rejected", 10)
+        end
+        b_root = Pathname(config.fetch("authorization_b_directory"))
+        b_envelope_bytes = b_root.join("authorization-b-envelope.json").binread
+        b_envelope_sha256 = b_root.join("authorization-b-envelope.sha256").binread.strip
+        b_request = JSON.parse(b_root.join("build-request.json").binread, allow_duplicate_key: false)
+        b_core_bytes = b_root.join("authorization-b-core.json").binread
+        state_path = config.fetch("authorization_state_path")
+        with_authorization_state_lock(state_path) do |state_bytes|
+          DelegatedAuthority.validate_authorization_b!(
+            delegation: delegation,
+            delegation_sha256: config.fetch("delegation_sha256"),
+            decision_record: decisions,
+            decision_record_sha256: config.fetch("decision_record_sha256"),
+            build_request: b_request,
+            build_request_sha256: b_root.join("build-request.sha256").binread.strip,
+            core_decision_bytes: b_core_bytes,
+            core_decision_sha256: b_root.join("authorization-b-core.sha256").binread.strip,
+            envelope_bytes: b_envelope_bytes,
+            envelope_sha256: b_envelope_sha256,
+            state_bytes: state_bytes,
+            validation_time: config.fetch("issued_at"),
+            expected_state: "CONSUMED"
+          )
+          issued = DelegatedAuthority.issue_authorization_c!(
+            delegation: delegation,
+            delegation_sha256: config.fetch("delegation_sha256"),
+            decision_record: decisions,
+            decision_record_sha256: config.fetch("decision_record_sha256"),
+            package: package,
+            core_decision_bytes: Pathname(config.fetch("authorization_c_core_path")).binread,
+            core_decision_sha256: config.fetch("authorization_c_core_sha256"),
+            scan_evidence_bytes: scan_evidence_bytes,
+            scan_evidence_sha256: config.fetch("image_scan_evidence_sha256"),
+            state_bytes: state_bytes,
+            authorization_id: config.fetch("authorization_id"),
+            issued_at: config.fetch("issued_at"),
+            expires_at: config.fetch("expires_at")
+          )
+          write_issued_authorization!(
+            output_path: config.fetch("output_directory"),
+            envelope_name: "authorization-c-envelope.json",
+            envelope_bytes: issued.fetch(:envelope_bytes),
+            envelope_sha256: issued.fetch(:envelope_sha256),
+            state_path: state_path,
+            state_bytes: issued.fetch(:state_bytes),
+            attachments: {
+              "delegation.json" => Pathname(config.fetch("delegation_path")).binread,
+              "delegation.sha256" => "#{config.fetch('delegation_sha256')}\n",
+              "delegation-revocations.json" => Pathname(config.fetch("revocations_path")).binread,
+              "decision-package.json" => Pathname(config.fetch("decision_package_path")).binread,
+              "decision-package.sha256" => "#{config.fetch('decision_package_sha256')}\n",
+              "delegated-decisions.json" => Pathname(config.fetch("decision_record_path")).binread,
+              "delegated-decisions.sha256" => "#{config.fetch('decision_record_sha256')}\n",
+              "authorization-c-core.json" => Pathname(config.fetch("authorization_c_core_path")).binread,
+              "authorization-c-core.sha256" => "#{config.fetch('authorization_c_core_sha256')}\n",
+              "image-scan-evidence.json" => scan_evidence_bytes,
+              "image-scan-evidence.sha256" => "#{config.fetch('image_scan_evidence_sha256')}\n"
+            }
+          )
+          puts JSON.generate(
+            "status" => "DELEGATED_AUTHORIZATION_C_ISSUED",
+            "authorization_id" => config.fetch("authorization_id"),
+            "authorization_envelope_sha256" => issued.fetch(:envelope_sha256),
+            "output_directory" => Pathname(config.fetch("output_directory")).expand_path.to_s
+          )
+        end
+        0
+      rescue JSON::ParserError, KeyError, TypeError, ArgumentError
+        raise Failure.new("AUTHORIZATION_C_CONFIG_INVALID", "Gate C2 delegated authority rejected", 10)
+      end
+
+      def consume_b(arguments)
+        authority_directory, state_path, consumed_at = arguments
+        return usage unless arguments.length == 3
+
+        root = Pathname(authority_directory)
+        delegation_sha256 = root.join("delegation.sha256").binread.strip
+        delegation = DelegatedAuthority.validate_delegation!(
+          record_bytes: root.join("delegation.json").binread,
+          expected_sha256: delegation_sha256,
+          revocations_bytes: root.join("delegation-revocations.json").binread,
+          validation_time: consumed_at
+        )
+        decision_record_sha256 = root.join("delegated-decisions.sha256").binread.strip
+        decision_record = DelegatedAuthority.validate_decisions!(
+          delegation: delegation,
+          delegation_sha256: delegation_sha256,
+          decision_package_bytes: root.join("decision-package.json").binread,
+          expected_decision_package_sha256: root.join("decision-package.sha256").binread.strip,
+          decision_record_bytes: root.join("delegated-decisions.json").binread,
+          expected_decision_record_sha256: decision_record_sha256
+        )
+        request_bytes = root.join("build-request.json").binread
+        request_sha256 = root.join("build-request.sha256").binread.strip
+        request = JSON.parse(request_bytes, allow_duplicate_key: false)
+        core_bytes = root.join("authorization-b-core.json").binread
+        core_sha256 = root.join("authorization-b-core.sha256").binread.strip
+        BuildDecisionValidator.new(
+          request_id: request.fetch("request_id"),
+          build_request_sha256: request_sha256,
+          source_commit: request.fetch("source_commit"),
+          source_manifest_sha256: request.fetch("source_manifest_sha256"),
+          build_context_sha256: request.fetch("build_context_sha256")
+        ).validate!(bytes: core_bytes, sha256: core_sha256)
+        envelope_bytes = root.join("authorization-b-envelope.json").binread
+        envelope_sha256 = root.join("authorization-b-envelope.sha256").binread.strip
+        with_authorization_state_lock(state_path) do |state_bytes|
+          DelegatedAuthority.validate_authorization_b!(
+            delegation: delegation,
+            delegation_sha256: delegation_sha256,
+            decision_record: decision_record,
+            decision_record_sha256: decision_record_sha256,
+            build_request: request,
+            build_request_sha256: request_sha256,
+            core_decision_bytes: core_bytes,
+            core_decision_sha256: core_sha256,
+            envelope_bytes: envelope_bytes,
+            envelope_sha256: envelope_sha256,
+            state_bytes: state_bytes,
+            validation_time: consumed_at,
+            expected_state: "ISSUED"
+          )
+          updated = DelegatedAuthority.consume_authorization!(
+            state_bytes: state_bytes,
+            authorization_id: JSON.parse(envelope_bytes).fetch("authorization_id"),
+            artifact_sha256: envelope_sha256,
+            consumed_at: consumed_at
+          )
+          replace_state!(state_path, updated)
+        end
+        puts JSON.generate(
+          "status" => "DELEGATED_AUTHORIZATION_B_CONSUMED",
+          "authorization_envelope_sha256" => envelope_sha256,
+          "consumed_at" => consumed_at
+        )
+        0
+      end
+
+      def issue_b(arguments)
+        delegation_path, delegation_sha256, revocations_path, package_path, package_sha256,
+          decisions_path, decisions_sha256, request_path, request_sha256, context_root,
+          core_path, core_sha256, state_path, output_path, authorization_id, issued_at, expires_at = arguments
+        return usage unless arguments.length == 17
+
+        delegation = DelegatedAuthority.validate_delegation!(
+          record_bytes: Pathname(delegation_path).binread,
+          expected_sha256: delegation_sha256,
+          revocations_bytes: Pathname(revocations_path).binread,
+          validation_time: issued_at
+        )
+        decisions = DelegatedAuthority.validate_decisions!(
+          delegation: delegation,
+          delegation_sha256: delegation_sha256,
+          decision_package_bytes: Pathname(package_path).binread,
+          expected_decision_package_sha256: package_sha256,
+          decision_record_bytes: Pathname(decisions_path).binread,
+          expected_decision_record_sha256: decisions_sha256
+        )
+        with_authorization_state_lock(state_path) do |state_bytes|
+          issued = DelegatedAuthority.issue_authorization_b!(
+            delegation: delegation,
+            delegation_sha256: delegation_sha256,
+            decision_record: decisions,
+            decision_record_sha256: decisions_sha256,
+            build_request_bytes: Pathname(request_path).binread,
+            build_request_sha256: request_sha256,
+            build_context_root: context_root,
+            core_decision_bytes: Pathname(core_path).binread,
+            core_decision_sha256: core_sha256,
+            state_bytes: state_bytes,
+            authorization_id: authorization_id,
+            issued_at: issued_at,
+            expires_at: expires_at
+          )
+          write_issued_authorization!(
+            output_path: output_path,
+            envelope_name: "authorization-b-envelope.json",
+            envelope_bytes: issued.fetch(:envelope_bytes),
+            envelope_sha256: issued.fetch(:envelope_sha256),
+            state_path: state_path,
+            state_bytes: issued.fetch(:state_bytes),
+            attachments: {
+              "delegation.json" => Pathname(delegation_path).binread,
+              "delegation.sha256" => "#{delegation_sha256}\n",
+              "delegation-revocations.json" => Pathname(revocations_path).binread,
+              "decision-package.json" => Pathname(package_path).binread,
+              "decision-package.sha256" => "#{package_sha256}\n",
+              "delegated-decisions.json" => Pathname(decisions_path).binread,
+              "delegated-decisions.sha256" => "#{decisions_sha256}\n",
+              "build-request.json" => Pathname(request_path).binread,
+              "build-request.sha256" => "#{request_sha256}\n",
+              "authorization-b-core.json" => Pathname(core_path).binread,
+              "authorization-b-core.sha256" => "#{core_sha256}\n"
+            }
+          )
+          puts JSON.generate(
+            "status" => "DELEGATED_AUTHORIZATION_B_ISSUED",
+            "authorization_id" => authorization_id,
+            "authorization_envelope_sha256" => issued.fetch(:envelope_sha256),
+            "output_directory" => Pathname(output_path).expand_path.to_s
+          )
+        end
+        0
+      end
+
+      def with_authorization_state_lock(state_path)
+        lock_path = "#{state_path}.lock"
+        File.open(lock_path, File::RDWR | File::CREAT, 0o600) do |lock|
+          lock.flock(File::LOCK_EX)
+          yield Pathname(state_path).binread
+        end
+      end
+
+      def write_issued_authorization!(
+        output_path:, envelope_name:, envelope_bytes:, envelope_sha256:, state_path:, state_bytes:, attachments:
+      )
+        root = Pathname(output_path).expand_path
+        raise Failure.new("AUTHORIZATION_OUTPUT_EXISTS", "Gate C2 delegated authority rejected", 10) if root.exist? || root.symlink?
+        temporary = Pathname("#{root}.partial-#{Process.pid}")
+        raise Failure.new("AUTHORIZATION_OUTPUT_EXISTS", "Gate C2 delegated authority rejected", 10) if temporary.exist? || temporary.symlink?
+        temporary.mkdir
+        envelope_path = temporary.join(envelope_name)
+        sha256_path = temporary.join(envelope_name.sub(/\.json\z/, ".sha256"))
+        envelope_path.binwrite(envelope_bytes)
+        envelope_path.chmod(0o444)
+        sha256_path.binwrite("#{envelope_sha256}\n")
+        sha256_path.chmod(0o444)
+        attachments.each do |name, bytes|
+          path = temporary.join(name)
+          path.binwrite(bytes)
+          path.chmod(0o444)
+        end
+        replace_state!(state_path, state_bytes)
+        temporary.rename(root)
+      ensure
+        temporary&.rmtree if temporary&.exist?
+      end
+
+      def replace_state!(state_path, bytes)
+        path = Pathname(state_path).expand_path
+        temporary = Pathname("#{path}.partial-#{Process.pid}")
+        temporary.binwrite(bytes)
+        temporary.chmod(0o600)
+        temporary.rename(path)
+      ensure
+        temporary&.delete if temporary&.exist?
+      end
+    end
+  end
+end
+
+exit AfterFour::GateC2::DelegatedAuthorityCLI.call(ARGV) if $PROGRAM_NAME == __FILE__

@@ -12,7 +12,7 @@ module AfterFour
         def pending(platform:, severity_threshold:)
           raise Failure, "IMAGE_SCAN_THRESHOLD_INVALID" unless SEVERITIES.include?(severity_threshold)
           {
-            "schema_version" => "after-four-gate-c2-image-scan-evidence-v3",
+            "schema_version" => "after-four-gate-c2-image-scan-evidence-v4",
             "status" => "PENDING_SUCCESSOR_IMAGE",
             "platform" => platform,
             "severity_threshold" => severity_threshold,
@@ -28,6 +28,7 @@ module AfterFour
             "scan_started_at" => nil,
             "scan_completed_at" => nil,
             "findings" => nil,
+            "ignored_matches_state" => nil,
             "suppressions" => []
           }
         end
@@ -42,10 +43,11 @@ module AfterFour
           expected_keys = %w[
             schema_version status platform severity_threshold image_digest platform_manifest_digest
             scanner sbom_generator vulnerability_database scan_configuration_sha256 raw_report_sha256
-            syft_sbom_sha256 spdx_sbom_sha256 scan_started_at scan_completed_at findings suppressions
+            syft_sbom_sha256 spdx_sbom_sha256 scan_started_at scan_completed_at findings
+            ignored_matches_state suppressions
           ]
           raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.is_a?(Hash) && evidence.keys == expected_keys
-          raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.fetch("schema_version") == "after-four-gate-c2-image-scan-evidence-v3"
+          raise Failure, "IMAGE_SCAN_SCHEMA_INVALID" unless evidence.fetch("schema_version") == "after-four-gate-c2-image-scan-evidence-v4"
           raise Failure, "IMAGE_SCAN_STATUS_INVALID" unless evidence.fetch("status") == "COMPLETE"
           platform = evidence.fetch("platform")
           raise Failure, "IMAGE_SCAN_PLATFORM_INVALID" unless platform.is_a?(String) && platform.match?(/\Alinux\/[a-z0-9_]+\z/)
@@ -129,7 +131,7 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_REPORT_SOURCE_MISMATCH" unless report.dig("source", "target") == configuration.fetch("syft_sbom_path")
           descriptor = report.fetch("descriptor")
           raise Failure, "IMAGE_SCAN_REPORT_INVALID" unless descriptor.fetch("name") == "grype" && descriptor.fetch("version") == evidence.dig("scanner", "version")
-          validate_suppression_configuration!(descriptor.fetch("configuration"), report.fetch("ignoredMatches"))
+          validate_suppression_configuration!(descriptor.fetch("configuration"), report, evidence)
           database_descriptor = descriptor.fetch("db")
           raise Failure, "IMAGE_SCAN_DATABASE_STATUS_MISMATCH" unless database_descriptor.fetch("status") == database_status
           providers = database_descriptor.fetch("providers")
@@ -189,7 +191,7 @@ module AfterFour
           raise Failure, "IMAGE_SCAN_CONFIGURATION_INVALID" unless value.keys == keys
           raise Failure, "IMAGE_SCAN_CONFIGURATION_INVALID" unless bytes == JSON.generate(value) + "\n"
           expected = {
-            "schema_version" => "after-four-gate-c2-scan-configuration-v3",
+            "schema_version" => "after-four-gate-c2-scan-configuration-v4",
             "image_digest" => evidence.fetch("image_digest"), "platform" => evidence.fetch("platform"),
             "platform_manifest_digest" => evidence.fetch("platform_manifest_digest"),
             "scanner" => evidence.fetch("scanner"), "sbom_generator" => evidence.fetch("sbom_generator"),
@@ -231,19 +233,26 @@ module AfterFour
           value
         end
 
-        def validate_suppression_configuration!(configuration, ignored_matches)
+        def validate_suppression_configuration!(configuration, report, evidence)
           expected = {
             "include-matcher-suppressions" => true,
             "ignore" => [],
             "only-fixed" => false,
             "only-notfixed" => false,
-            "ignore-wontfix" => false,
+            "ignore-wontfix" => "",
             "vex-documents" => [],
             "vex-add" => []
           }
           raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless configuration.is_a?(Hash)
           raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless expected.all? { |key, value| configuration.fetch(key, nil) == value }
-          raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless ignored_matches == []
+          state = evidence.fetch("ignored_matches_state")
+          if report.key?("ignoredMatches")
+            raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == "PRESENT_EMPTY"
+            raise Failure, "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED" unless report.fetch("ignoredMatches") == []
+          else
+            expected_state = "OMITTED_EMPTY_BY_GRYPE_0_121_3_OMITEMPTY"
+            raise Failure, "IMAGE_SCAN_IGNORED_MATCHES_INVALID" unless state == expected_state
+          end
         end
 
         def valid_findings_shape?(findings)

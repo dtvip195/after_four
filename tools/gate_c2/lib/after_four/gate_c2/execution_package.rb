@@ -25,10 +25,11 @@ module AfterFour
       CANDIDATE_KEYS = %w[
         schema_version status decision_id attestation_token execution_manifest_sha256 repository_head
         source_manifest_sha256 build_context_sha256 build_request_sha256 v8_candidate_sha256
-        runner_image_digest postgres_image_digest postgres_version
-        sbom_sha256 build_evidence_manifest_sha256 host_orchestrator_version condition_contract_sha256
+        runner_image_digest platform_manifest_digest postgres_image_digest postgres_version
+        sbom_sha256 image_scan_evidence_sha256 build_evidence_manifest_sha256 host_orchestrator_version condition_contract_sha256
         command_contract_sha256 package_b_pre_attestation_ballot_sha256
         package_b_post_attestation_ballot_sha256 authorization_b_decision_sha256
+        delegation_sha256 delegated_decision_record_sha256 authorization_b_envelope_sha256
         authorization_b_recorded_exceptions
       ].freeze
       MANIFEST_KEYS = %w[
@@ -46,7 +47,8 @@ module AfterFour
       LIMIT_KEYS = %w[command_timeout_seconds execution_timeout_seconds cpus memory_bytes pids].freeze
       IMMUTABLE_INPUT_KEYS = %w[
         source_manifest_sha256 build_context_sha256 build_request_sha256 v8_candidate_sha256
-        sbom_sha256 build_evidence_manifest_sha256
+        sbom_sha256 build_evidence_manifest_sha256 image_scan_evidence_sha256 platform_manifest_digest
+        delegation_sha256 delegated_decision_record_sha256 authorization_b_envelope_sha256
         host_orchestrator_version condition_contract_sha256 command_contract_sha256
       ].freeze
       SHA256 = /\A[0-9a-f]{64}\z/
@@ -94,14 +96,51 @@ module AfterFour
       def runner_image_digest = candidate.fetch("runner_image_digest")
       def postgres_image_digest = candidate.fetch("postgres_image_digest")
 
-      def authorization(decision_bytes:, decision_sha256:)
+      def authorization(
+        decision_bytes:, decision_sha256:, delegation_bytes:, delegation_sha256:, revocations_bytes:,
+        decision_package_bytes:, decision_package_sha256:, decision_record_bytes:, decision_record_sha256:,
+        envelope_bytes:, envelope_sha256:, state_bytes:, image_scan_evidence_bytes:,
+        image_scan_evidence_sha256:, validation_time:, expected_state:
+      )
+        delegation = DelegatedAuthority.validate_delegation!(
+          record_bytes: delegation_bytes,
+          expected_sha256: delegation_sha256,
+          revocations_bytes: revocations_bytes,
+          validation_time: validation_time
+        )
+        DelegatedAuthority.validate_decisions!(
+          delegation: delegation,
+          delegation_sha256: delegation_sha256,
+          decision_package_bytes: decision_package_bytes,
+          expected_decision_package_sha256: decision_package_sha256,
+          decision_record_bytes: decision_record_bytes,
+          expected_decision_record_sha256: decision_record_sha256
+        )
+        reject!("IMAGE_SCAN_EVIDENCE_HASH_MISMATCH") unless
+          image_scan_evidence_sha256 == candidate.fetch("image_scan_evidence_sha256") &&
+            Digest::SHA256.hexdigest(image_scan_evidence_bytes) == image_scan_evidence_sha256
         validator = DecisionValidator.new(
           decision_id: candidate.fetch("decision_id"),
           attestation_token: candidate.fetch("attestation_token"),
           candidate_sha256: candidate_sha256,
           execution_manifest_sha256: manifest_sha256
         )
-        BoundDecision.new(validator, decision_bytes, decision_sha256)
+        delegated_validator = lambda do
+          DelegatedAuthority.validate_authorization_c!(
+            delegation: delegation,
+            delegation_sha256: delegation_sha256,
+            decision_record_sha256: decision_record_sha256,
+            package: self,
+            core_decision_bytes: decision_bytes,
+            core_decision_sha256: decision_sha256,
+            envelope_bytes: envelope_bytes,
+            envelope_sha256: envelope_sha256,
+            state_bytes: state_bytes,
+            validation_time: validation_time,
+            expected_state: expected_state
+          )
+        end
+        BoundDecision.new(validator, decision_bytes, decision_sha256, delegated_validator)
       end
 
       private
@@ -118,6 +157,7 @@ module AfterFour
         end
         reject!("PACKAGE_HEAD_INVALID") unless repository_head.match?(GIT_SHA)
         reject!("RUNNER_IMAGE_INVALID") unless runner_image_digest.match?(IMAGE_DIGEST)
+        reject!("PLATFORM_MANIFEST_DIGEST_INVALID") unless candidate.fetch("platform_manifest_digest").match?(/\Asha256:[0-9a-f]{64}\z/)
         reject!("POSTGRES_IMAGE_INVALID") unless postgres_image_digest == POSTGRES_IMAGE
         reject!("POSTGRES_VERSION_INVALID") unless candidate.fetch("postgres_version") == "18.7"
         reject!("CANDIDATE_BALLOT_INVALID") unless candidate.fetch("package_b_pre_attestation_ballot_sha256") == PRE_ATTESTATION_BALLOT
@@ -198,14 +238,16 @@ module AfterFour
       def reject!(code) = self.class.reject!(code)
 
       class BoundDecision
-        def initialize(validator, bytes, sha256)
+        def initialize(validator, bytes, sha256, delegated_validator)
           @validator = validator
           @bytes = bytes
           @sha256 = sha256
+          @delegated_validator = delegated_validator
         end
 
         def validate!
           @validator.validate!(bytes: @bytes, sha256: @sha256)
+          @delegated_validator.call
         end
       end
     end

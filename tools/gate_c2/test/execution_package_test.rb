@@ -16,9 +16,11 @@ class ExecutionPackageTest < Minitest::Test
       "build_request_sha256" => "9" * 64,
       "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
       "runner_image_digest" => "after-four-gate-c2-successor@sha256:#{'4' * 64}",
+      "platform_manifest_digest" => "sha256:#{'0' * 64}",
       "postgres_image_digest" => AfterFour::GateC2::ExecutionPackage::POSTGRES_IMAGE,
       "postgres_version" => "18.7",
       "sbom_sha256" => "5" * 64,
+      "image_scan_evidence_sha256" => "0" * 64,
       "build_evidence_manifest_sha256" => "6" * 64,
       "host_orchestrator_version" => AfterFour::GateC2::VERSION,
       "condition_contract_sha256" => "7" * 64,
@@ -26,6 +28,9 @@ class ExecutionPackageTest < Minitest::Test
       "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
       "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
       "authorization_b_decision_sha256" => "a" * 64,
+      "delegation_sha256" => "b" * 64,
+      "delegated_decision_record_sha256" => "c" * 64,
+      "authorization_b_envelope_sha256" => "d" * 64,
       "authorization_b_recorded_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
     }
   end
@@ -83,6 +88,11 @@ class ExecutionPackageTest < Minitest::Test
         "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
         "sbom_sha256" => "5" * 64,
         "build_evidence_manifest_sha256" => "6" * 64,
+        "image_scan_evidence_sha256" => "0" * 64,
+        "platform_manifest_digest" => "sha256:#{'0' * 64}",
+        "delegation_sha256" => "b" * 64,
+        "delegated_decision_record_sha256" => "c" * 64,
+        "authorization_b_envelope_sha256" => "d" * 64,
         "host_orchestrator_version" => AfterFour::GateC2::VERSION,
         "condition_contract_sha256" => "7" * 64,
         "command_contract_sha256" => "8" * 64
@@ -90,7 +100,7 @@ class ExecutionPackageTest < Minitest::Test
     }
   end
 
-  def test_loads_exact_canonical_candidate_and_manifest_and_binds_decision
+  def test_loads_exact_canonical_candidate_and_manifest_but_rejects_core_only_authorization
     Dir.mktmpdir do |directory|
       manifest_bytes = canonical_json(manifest)
       manifest_sha = Digest::SHA256.hexdigest(manifest_bytes)
@@ -112,10 +122,12 @@ class ExecutionPackageTest < Minitest::Test
         "execution_manifest_sha256" => manifest_sha
       ))
 
-      assert package.authorization(
-        decision_bytes: decision_bytes,
-        decision_sha256: Digest::SHA256.hexdigest(decision_bytes)
-      ).validate!
+      assert_raises(ArgumentError) do
+        package.authorization(
+          decision_bytes: decision_bytes,
+          decision_sha256: Digest::SHA256.hexdigest(decision_bytes)
+        )
+      end
     end
   end
 

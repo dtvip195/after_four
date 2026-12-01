@@ -34,7 +34,9 @@ class EvidenceContractsTest < Minitest::Test
         "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
         "<EXACT_BUILD_REQUEST_SHA256>",
         "<BUILD_CONTEXT>",
-        "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+        "<AUTHORIZATION_B_CORE_JSON>", "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
+        "<DELEGATED_AUTHORITY_B_DIRECTORY>", "<AUTHORIZATION_STATE>",
+        "<VALIDATION_TIME>", "ISSUED"
       ],
       "build_command_template" => [
         "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
@@ -45,7 +47,7 @@ class EvidenceContractsTest < Minitest::Test
       ],
       "required_pre_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_pre_build_controls"),
       "required_post_build_controls" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_post_build_controls"),
-      "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
+      "operation_limit" => "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B",
       "required_outputs" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("required_outputs"),
       "recorded_exceptions_pending_decision" => AfterFour::GateC2::HostControls::AuthorizationBPackage::RECORDED_EXCEPTIONS,
       "explicitly_not_authorized" => AfterFour::GateC2::HostControls::AuthorizationBPackage::IMMUTABLE_ARRAYS.fetch("explicitly_not_authorized")
@@ -58,7 +60,7 @@ class EvidenceContractsTest < Minitest::Test
 
   def scan_configuration(evidence)
     canonical_json(
-      "schema_version" => "after-four-gate-c2-scan-configuration-v3",
+      "schema_version" => "after-four-gate-c2-scan-configuration-v4",
       "image_digest" => evidence.fetch("image_digest"),
       "platform" => evidence.fetch("platform"),
       "platform_manifest_digest" => evidence.fetch("platform_manifest_digest"),
@@ -96,7 +98,7 @@ class EvidenceContractsTest < Minitest::Test
           "ignore" => [],
           "only-fixed" => false,
           "only-notfixed" => false,
-          "ignore-wontfix" => false,
+          "ignore-wontfix" => "",
           "vex-documents" => [],
           "vex-add" => []
         },
@@ -218,6 +220,7 @@ class EvidenceContractsTest < Minitest::Test
       platform: platform, severity_threshold: "HIGH"
     )
     assert_equal "PENDING_SUCCESSOR_IMAGE", pending.fetch("status")
+    assert_equal "after-four-gate-c2-image-scan-evidence-v4", pending.fetch("schema_version")
 
     evidence = pending.merge(
       "status" => "COMPLETE",
@@ -244,6 +247,7 @@ class EvidenceContractsTest < Minitest::Test
         "artifact_type" => {},
         "artifact_language" => {}
       },
+      "ignored_matches_state" => "PRESENT_EMPTY",
       "suppressions" => []
     )
     configuration = scan_configuration(evidence)
@@ -260,6 +264,64 @@ class EvidenceContractsTest < Minitest::Test
       syft_sbom_bytes: syft_sbom, spdx_sbom_bytes: spdx_sbom
     }
     assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(evidence, **validation)
+
+    omitted_report = raw_report.sub('"ignoredMatches":[],', "")
+    omitted_evidence = evidence.merge(
+      "raw_report_sha256" => Digest::SHA256.hexdigest(omitted_report),
+      "ignored_matches_state" => "OMITTED_EMPTY_BY_GRYPE_0_121_3_OMITEMPTY"
+    )
+    omitted_configuration = scan_configuration(omitted_evidence)
+    omitted_evidence = omitted_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(omitted_configuration)
+    )
+    assert AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+      omitted_evidence,
+      **validation.merge(raw_report_bytes: omitted_report, scan_configuration_bytes: omitted_configuration)
+    )
+
+    unclassified_omission = omitted_evidence.merge("ignored_matches_state" => "PRESENT_EMPTY")
+    unclassified_configuration = scan_configuration(unclassified_omission)
+    unclassified_omission = unclassified_omission.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(unclassified_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        unclassified_omission,
+        **validation.merge(raw_report_bytes: omitted_report, scan_configuration_bytes: unclassified_configuration)
+      )
+    end
+    assert_equal "IMAGE_SCAN_IGNORED_MATCHES_INVALID", error.code
+
+    ignored_report = raw_report.sub(
+      '"ignoredMatches":[]',
+      '"ignoredMatches":[{"vulnerability":{"id":"CVE-SYNTHETIC"}}]'
+    )
+    ignored_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(ignored_report))
+    ignored_configuration = scan_configuration(ignored_evidence)
+    ignored_evidence = ignored_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(ignored_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        ignored_evidence,
+        **validation.merge(raw_report_bytes: ignored_report, scan_configuration_bytes: ignored_configuration)
+      )
+    end
+    assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED", error.code
+
+    wontfix_report = raw_report.sub('"ignore-wontfix":""', '"ignore-wontfix":"all"')
+    wontfix_evidence = evidence.merge("raw_report_sha256" => Digest::SHA256.hexdigest(wontfix_report))
+    wontfix_configuration = scan_configuration(wontfix_evidence)
+    wontfix_evidence = wontfix_evidence.merge(
+      "scan_configuration_sha256" => Digest::SHA256.hexdigest(wontfix_configuration)
+    )
+    error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
+      AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(
+        wontfix_evidence,
+        **validation.merge(raw_report_bytes: wontfix_report, scan_configuration_bytes: wontfix_configuration)
+      )
+    end
+    assert_equal "IMAGE_SCAN_SUPPRESSIONS_UNSUPPORTED", error.code
 
     error = assert_raises(AfterFour::GateC2::HostControls::Failure) do
       AfterFour::GateC2::HostControls::ImageScanContract.validate_complete!(

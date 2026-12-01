@@ -8,7 +8,9 @@ class HostCLITest < Minitest::Test
 
   def test_missing_contract_fails_before_any_docker_probe
     _stdout, stderr = capture_io do
-      assert_equal 10, AfterFour::GateC2::HostCLI.call(["validate", "/synthetic/missing"])
+      assert_equal 10, AfterFour::GateC2::HostCLI.call([
+        "validate", "/synthetic/missing", "/synthetic/missing-state", "2026-12-01T00:00:00Z"
+      ])
     end
 
     assert_includes stderr, "HOST_CONTRACT_DIRECTORY_INVALID"

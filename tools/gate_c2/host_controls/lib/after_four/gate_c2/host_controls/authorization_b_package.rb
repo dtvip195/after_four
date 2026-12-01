@@ -35,7 +35,7 @@ module AfterFour
           "required_pre_build_controls" => [
             "COMPLETE request-bound worktree fingerprint captured immediately before build",
             "COMPLETE Docker network baseline captured immediately before build",
-            "independent validation of exact Authorization B bytes and SHA-256"
+            "independent validation of exact Authorization B core, delegated envelope, lifecycle and state"
           ],
           "required_post_build_controls" => [
             "unchanged request-bound worktree fingerprint",
@@ -117,7 +117,9 @@ module AfterFour
             "tools/gate_c2/bin/validate-successor-build-decision",
             "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
             "<EXACT_BUILD_REQUEST_SHA256>", "<BUILD_CONTEXT>",
-            "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+            "<AUTHORIZATION_B_CORE_JSON>", "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
+            "<DELEGATED_AUTHORITY_B_DIRECTORY>", "<AUTHORIZATION_STATE>",
+            "<VALIDATION_TIME>", "ISSUED"
           ]
           build_number = request.fetch("request_id", "")[/BUILD-(\d+)\z/, 1]
           tag = "after-four-b2-topology-c-successor:gate-c2-successor-build-#{build_number}"
@@ -127,7 +129,7 @@ module AfterFour
             "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
             "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", "<BUILD_CONTEXT>"
           ]
-          valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
+          valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B"
           array_keys = %w[
             context_materialization_command_template authorization_validation_command_template build_command_template
             required_pre_build_controls required_post_build_controls required_outputs explicitly_not_authorized
