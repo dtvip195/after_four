@@ -26,9 +26,9 @@ The seven decisions in record `f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f629
 
 | Decision | Outcome | Build 9 consequence |
 |---|---|---|
-| 01 lifecycle | `APPROVE_LOCAL_ENFORCEABLE_LIFECYCLE` | Single-use B was issued and consumed in the local atomic ledger. |
-| 02 PostgreSQL provenance | `REQUIRE_VERIFIED_UPSTREAM_PROVENANCE` | No runtime proof was permitted because C was not issued. |
-| 03 runner custody | `ACCEPT_EXACT_DIGEST_WITH_FRESH_SUCCESSOR_EVIDENCE` | Exact historical base OCI bytes were used; historical custody was not rewritten. |
+| 01 lifecycle | `ACCEPT_WITH_RECORDED_LIMITATION` | Single-use B was issued and consumed in the local atomic ledger. |
+| 02 PostgreSQL provenance | `ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION` | No runtime proof was permitted because C was not issued. |
+| 03 runner custody | `ACCEPT_HISTORICAL_CUSTODY_EXCEPTION` | Exact historical base OCI bytes were used; historical custody was not rewritten. |
 | 04 worktree fingerprint | `ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS` | Fresh pre/post fingerprints were byte-identical. |
 | 05 Docker baseline | `ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS` | Fresh zero-delta precondition failed; default bridge identity changed. |
 | 06 scan policy | `APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED` | Actual result failed threshold and no-suppression requirements. |
