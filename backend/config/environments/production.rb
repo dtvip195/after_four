@@ -48,7 +48,10 @@ Rails.application.configure do
   # the I18n.default_locale when a translation cannot be found).
   config.i18n.fallbacks = true
 
-  config.active_record.dump_schema_after_migration = true
+  # Production images are immutable and do not carry schema-dump tooling. The
+  # designated migration step applies reviewed migrations; CI owns checking
+  # that db/structure.sql remains current.
+  config.active_record.dump_schema_after_migration = false
 
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
