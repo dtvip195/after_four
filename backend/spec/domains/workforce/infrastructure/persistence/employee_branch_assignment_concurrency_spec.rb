@@ -45,7 +45,7 @@ RSpec.describe "B2 employee branch assignment concurrency", :b2_database do
          effective_from, reason, owner_approval_reference, approved_by_actor_reference,
          supersession_generation, lock_version, created_at, updated_at)
       VALUES ('#{id}', '#{uuid(1)}', '#{uuid(3)}', '#{uuid(7)}', '#{branch_id}', 'primary',
-              '#{effective_from}', 'Concurrency proof fixture', '#{uuid(8)}', '#{uuid(9)}',
+              '#{effective_from}', 'Concurrency proof fixture', '#{id}', '#{uuid(9)}',
               0, 0, '2026-11-28 00:00:00+00', '2026-11-28 00:00:00+00')
     SQL
   end

@@ -1,6 +1,8 @@
 # AFTER FOUR POS-2A B2 / Topology C Gate C2 exception-closure report
 
-**Status:** `TECHNICAL_CLOSURE_PREPARED — OWNER/COORDINATOR DECISIONS PENDING`
+**Document status:** ACTIVE
+
+**Assessment state:** `TECHNICAL_CLOSURE_PREPARED — OWNER/COORDINATOR DECISIONS PENDING`
 
 **Date:** 2026-11-30
 

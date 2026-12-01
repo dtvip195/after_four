@@ -3,11 +3,12 @@ module Workforce
     module ValueObjects
       class OrganizationReference
         UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
+        ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
         attr_reader :value
 
         def initialize(value)
-          unless value.is_a?(String) && value.match?(UUID_PATTERN)
+          unless value.is_a?(String) && value.match?(UUID_PATTERN) && value != ZERO_UUID
             raise ArgumentError, "Organization reference must be a canonical UUID"
           end
 

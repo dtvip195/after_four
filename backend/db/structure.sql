@@ -981,6 +981,21 @@ $$;
 
 
 --
+-- Name: workforce_reject_history_truncate(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.workforce_reject_history_truncate() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION USING ERRCODE = 'P2A04',
+    MESSAGE = 'Workforce history cannot be truncated';
+END
+$$;
+
+
+--
 -- Name: workforce_validate_assignment_supersession(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3159,6 +3174,20 @@ CREATE UNIQUE INDEX uq_categories_id_brand ON public.categories USING btree (id,
 
 
 --
+-- Name: uq_employee_branch_assignments_owner_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_owner_approval ON public.employee_branch_assignments USING btree (owner_approval_reference);
+
+
+--
+-- Name: uq_employee_branch_assignments_termination_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_employee_branch_assignments_termination_approval ON public.employee_branch_assignments USING btree (termination_approval_reference) WHERE (termination_approval_reference IS NOT NULL);
+
+
+--
 -- Name: uq_employee_branch_assignments_id_organization_employee; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3299,6 +3328,13 @@ CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.ca
 
 
 --
+-- Name: employee_branch_assignments employee_branch_assignments_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER employee_branch_assignments_reject_truncate BEFORE TRUNCATE ON public.employee_branch_assignments FOR EACH STATEMENT EXECUTE FUNCTION public.workforce_reject_history_truncate();
+
+
+--
 -- Name: employee_branch_assignments employee_branch_assignments_protect_history; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3310,6 +3346,13 @@ CREATE TRIGGER employee_branch_assignments_protect_history BEFORE INSERT OR DELE
 --
 
 CREATE CONSTRAINT TRIGGER employee_branch_assignments_supersession_consistent AFTER INSERT OR UPDATE ON public.employee_branch_assignments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.workforce_validate_assignment_supersession();
+
+
+--
+-- Name: employees employees_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR EACH STATEMENT EXECUTE FUNCTION public.workforce_reject_history_truncate();
 
 
 --
@@ -3874,6 +3917,7 @@ ALTER TABLE ONLY public.organization_audit_events
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201100000'),
 ('20261201090000'),
 ('20261128121000'),
 ('20261128120000'),

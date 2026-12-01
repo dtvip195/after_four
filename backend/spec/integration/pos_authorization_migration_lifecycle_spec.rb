@@ -2,6 +2,8 @@ require "rails_helper"
 require Rails.root.join("spec/support/disposable_migration_database")
 
 RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
+  SUCCESSOR_MIGRATION_VERSIONS = %w[20261201100000 20261201090000].freeze
+
   around do |example|
     DisposableMigrationDatabase.open do |database|
       @database = database
@@ -17,12 +19,14 @@ RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
     )
     expect(@database.b2_objects).to eq(DisposableMigrationDatabase::EXPECTED_B2_OBJECTS)
 
+    SUCCESSOR_MIGRATION_VERSIONS.each { |version| @database.migrate_down!(version: version) }
     @database.migrate_down!(version: DisposableMigrationDatabase::B2_ASSIGNMENT_MIGRATION_VERSION)
     @database.migrate_down!(version: DisposableMigrationDatabase::B2_EXTENSION_MIGRATION_VERSION)
     expect(@database.b2_absent?).to be(true)
 
     @database.migrate_up!(version: DisposableMigrationDatabase::B2_EXTENSION_MIGRATION_VERSION)
     @database.migrate_up!(version: DisposableMigrationDatabase::B2_ASSIGNMENT_MIGRATION_VERSION)
+    SUCCESSOR_MIGRATION_VERSIONS.reverse_each { |version| @database.migrate_up!(version: version) }
     expect(@database.b2_objects).to eq(DisposableMigrationDatabase::EXPECTED_B2_OBJECTS)
   end
 
@@ -43,6 +47,7 @@ RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
       VALUES ($1,$2,$3,$4,$5,'primary',$6,'Rollback refusal',$7,$8,0,0,$6,$6)
     SQL
 
+    SUCCESSOR_MIGRATION_VERSIONS.each { |version| @database.migrate_down!(version: version) }
     result = @database.migrate_down!(
       version: DisposableMigrationDatabase::B2_ASSIGNMENT_MIGRATION_VERSION,
       allow_failure: true

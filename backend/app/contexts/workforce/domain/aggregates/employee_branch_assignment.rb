@@ -15,6 +15,35 @@ module Workforce
           :created_at, :updated_at
 
         class << self
+          def create(
+            id:, organization_reference:, brand_reference:, employee_id:, branch_reference:,
+            assignment_kind:, effective_from:, effective_until:, reason:,
+            owner_approval_reference:, approved_by_actor_reference:, recorded_at:
+          )
+            new(
+              id: id,
+              organization_reference: organization_reference,
+              brand_reference: brand_reference,
+              employee_id: employee_id,
+              branch_reference: branch_reference,
+              assignment_kind: assignment_kind,
+              effective_from: effective_from,
+              effective_until: effective_until,
+              terminated_at: nil,
+              reason: reason,
+              owner_approval_reference: owner_approval_reference,
+              approved_by_actor_reference: approved_by_actor_reference,
+              termination_approval_reference: nil,
+              ended_by_actor_reference: nil,
+              supersession_generation: 0,
+              superseded_by_assignment_id: nil,
+              superseded_at: nil,
+              lock_version: 0,
+              created_at: recorded_at,
+              updated_at: recorded_at
+            )
+          end
+
           def reconstitute(**attributes)
             new(**attributes)
           end
@@ -27,6 +56,61 @@ module Workforce
         def superseded? = !superseded_by_assignment_id.nil?
         def terminated? = !terminated_at.nil?
 
+        def terminate(approval_reference:, ended_by_actor_reference:, recorded_at:)
+          raise ArgumentError, "assignment lifecycle is already closed" if terminated? || superseded?
+          raise ArgumentError, "termination recording time must advance" unless recorded_at > updated_at
+
+          copy(
+            terminated_at: recorded_at,
+            termination_approval_reference: approval_reference,
+            ended_by_actor_reference: ended_by_actor_reference,
+            lock_version: lock_version + 1,
+            updated_at: recorded_at
+          )
+        end
+
+        def supersede_with(
+          successor_id:, brand_reference:, branch_reference:, assignment_kind:,
+          effective_from:, effective_until:, reason:, owner_approval_reference:,
+          approved_by_actor_reference:, recorded_at:
+        )
+          raise ArgumentError, "assignment lifecycle is already closed" if terminated? || superseded?
+          raise ArgumentError, "supersession recording time must advance" unless recorded_at > updated_at
+          raise ArgumentError, "assignment generation is exhausted" if supersession_generation == MAX_GENERATION
+
+          successor = self.class.__send__(
+            :new,
+            id: successor_id,
+            organization_reference: organization_reference,
+            brand_reference: brand_reference,
+            employee_id: employee_id,
+            branch_reference: branch_reference,
+            assignment_kind: assignment_kind,
+            effective_from: effective_from,
+            effective_until: effective_until,
+            terminated_at: nil,
+            reason: reason,
+            owner_approval_reference: owner_approval_reference,
+            approved_by_actor_reference: approved_by_actor_reference,
+            termination_approval_reference: nil,
+            ended_by_actor_reference: nil,
+            supersession_generation: supersession_generation + 1,
+            superseded_by_assignment_id: nil,
+            superseded_at: nil,
+            lock_version: 0,
+            created_at: recorded_at,
+            updated_at: recorded_at
+          )
+          predecessor = copy(
+            superseded_by_assignment_id: successor.id,
+            superseded_at: recorded_at,
+            lock_version: lock_version + 1,
+            updated_at: recorded_at
+          )
+
+          [ predecessor, successor ].freeze
+        end
+
         def effective_at?(as_of:)
           evaluated_at = timestamp(as_of, :as_of)
           return false if superseded?
@@ -36,6 +120,34 @@ module Workforce
         end
 
         private
+
+        def copy(**overrides)
+          self.class.__send__(
+            :new,
+            **{
+              id: id,
+              organization_reference: organization_reference,
+              brand_reference: brand_reference,
+              employee_id: employee_id,
+              branch_reference: branch_reference,
+              assignment_kind: assignment_kind,
+              effective_from: effective_from,
+              effective_until: effective_until,
+              terminated_at: terminated_at,
+              reason: reason,
+              owner_approval_reference: owner_approval_reference,
+              approved_by_actor_reference: approved_by_actor_reference,
+              termination_approval_reference: termination_approval_reference,
+              ended_by_actor_reference: ended_by_actor_reference,
+              supersession_generation: supersession_generation,
+              superseded_by_assignment_id: superseded_by_assignment_id,
+              superseded_at: superseded_at,
+              lock_version: lock_version,
+              created_at: created_at,
+              updated_at: updated_at
+            }.merge(overrides)
+          )
+        end
 
         def initialize(
           id:, organization_reference:, brand_reference:, employee_id:, branch_reference:,

@@ -1,7 +1,10 @@
 # AFTER FOUR POS-2A Gate C2 post-merge revalidation
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-11-30
-**Status:** `TECHNICALLY_PREPARED — OWNER/COORDINATOR AUTHORITY PENDING — NOT_BUILT — NOT_EXECUTED — NO_PASS`
+
+**Assessment state:** `TECHNICALLY_PREPARED — OWNER/COORDINATOR AUTHORITY PENDING — NOT_BUILT — NOT_EXECUTED — NO_PASS`
 
 ## 1. Verified post-merge baseline
 

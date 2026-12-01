@@ -1,0 +1,49 @@
+module Identity
+  module Domain
+    module ValueObjects
+      class OrganizationCapability
+        attr_reader :value
+
+        def self.resolve(value)
+          return unless value.instance_of?(String)
+
+          BY_VALUE[value]
+        end
+
+        def self.all = ALL
+
+        def self.registered?(candidate)
+          ALL.any? { |capability| capability.equal?(candidate) }
+        end
+
+        def self.inherited(_subclass)
+          raise TypeError, "#{name} cannot be subclassed"
+        end
+
+        def initialize(value)
+          @value = value.freeze
+          freeze
+        end
+
+        def initialize_copy(_source)
+          raise TypeError, "#{self.class.name} values cannot be copied"
+        end
+
+        WORKFORCE_EMPLOYEE_CREATE = new("workforce.employee.create")
+        WORKFORCE_ASSIGNMENT_CREATE = new("workforce.assignment.create")
+        WORKFORCE_ASSIGNMENT_TERMINATE = new("workforce.assignment.terminate")
+        WORKFORCE_ASSIGNMENT_SUPERSEDE = new("workforce.assignment.supersede")
+
+        ALL = [
+          WORKFORCE_EMPLOYEE_CREATE,
+          WORKFORCE_ASSIGNMENT_CREATE,
+          WORKFORCE_ASSIGNMENT_TERMINATE,
+          WORKFORCE_ASSIGNMENT_SUPERSEDE
+        ].freeze
+        BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze
+
+        private_class_method :new, :allocate
+      end
+    end
+  end
+end

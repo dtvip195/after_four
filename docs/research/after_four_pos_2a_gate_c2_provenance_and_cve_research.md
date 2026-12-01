@@ -1,6 +1,8 @@
 # POS-2A Gate C2 provenance and image-CVE research
 
-**Status:** `RESEARCH_COMPLETE — CONTROLS_PROPOSED — VERIFICATION_PENDING_AUTHORIZED_BUILD`
+**Document status:** ACTIVE
+
+**Research state:** `RESEARCH_COMPLETE — CONTROLS_PROPOSED — VERIFICATION_PENDING_AUTHORIZED_BUILD`
 
 **Research date:** 2026-11-30
 

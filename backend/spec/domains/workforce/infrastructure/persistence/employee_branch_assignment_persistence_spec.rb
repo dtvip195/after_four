@@ -65,7 +65,7 @@ RSpec.describe "B2 employee branch assignment persistence", :b2_database do
     expect(@database.query_value("SELECT count(*) FROM employee_branch_assignments")).to eq("0")
   end
 
-  it "rejects null, malformed and zero D6 references but allows unknown nonzero duplicates" do
+  it "rejects null, malformed, zero, and replayed approval references" do
     insert_scope_fixture
 
     expect { insert_assignment(owner: nil) }.to raise_error(PG::NotNullViolation)
@@ -75,8 +75,9 @@ RSpec.describe "B2 employee branch assignment persistence", :b2_database do
 
     first_from = Time.utc(2026, 11, 28)
     insert_assignment(kind: "temporary", from: first_from, until: first_from + 1.hour)
-    insert_assignment(id: uuid(11), from: first_from + 1.hour)
-    expect(@database.query_value("SELECT count(*) FROM employee_branch_assignments")).to eq("2")
+    expect { insert_assignment(id: uuid(11), from: first_from + 1.hour) }
+      .to raise_error(PG::UniqueViolation)
+    expect(@database.query_value("SELECT count(*) FROM employee_branch_assignments")).to eq("1")
   end
 
   it "rejects direct provenance rewrites and deletes" do
