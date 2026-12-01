@@ -1,0 +1,141 @@
+{
+  "schema_version": "after-four-gate-c2-build-execution-evidence-v1",
+  "status": "BLOCKED_BEFORE_AUTHORIZATION_C",
+  "workstream": "AFTER_FOUR_POS_2A_B2_TOPOLOGY_C_GATE_C2",
+  "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-9",
+  "captured_on": "2026-12-01",
+  "authority": {
+    "delegation_sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c",
+    "delegated_decision_record_sha256": "f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f62947ccfd874500011",
+    "authorization_b_envelope_sha256": "f564723084d6af6e1c7d41ccb4e91e083a54167f9abeccc72b6059815cb89d6c",
+    "authorization_b_issued_state_sha256": "3904f5a0c126b21dd9cc90b3086df73df79dd4a356430fa98b34a10cf344419d",
+    "authorization_b_consumed_state_sha256": "21ad5c85e75ec73797726df03077c909eecb0454863759319c69f56a012b7a3e",
+    "authorization_b_validation": "PASS",
+    "authorization_c": "NOT_ISSUED"
+  },
+  "authorized_inputs": {
+    "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+    "source_manifest_sha256": "e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8",
+    "build_context_sha256": "f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea",
+    "dockerfile_sha256": "06a6c265393294611f729339093831380692b338b125f145174bff2ef4667ef5",
+    "build_request_sha256": "dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179",
+    "authorization_b_core_sha256": "87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae",
+    "authorization_b_review_wrapper_sha256": "6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9"
+  },
+  "build": {
+    "exit_code": 0,
+    "network_mode": "none",
+    "pull": false,
+    "no_cache": true,
+    "platform": "linux/arm64",
+    "provenance_requested": true,
+    "sbom_requested": true,
+    "build_log_sha256": "ed55e879b5da852ff6d892b505881e01708c072f86e8793d90407b53d5bbe595",
+    "raw_build_supply_chain_limitation": "BuildKit resolved the docker/dockerfile:1.7 frontend and docker/buildkit-syft-scanner:stable-1 despite RUN network mode none; those resolutions were cached but not represented as immutable authorized request inputs."
+  },
+  "image": {
+    "repository_digest": "after-four-b2-topology-c-successor@sha256:da62035ce0d7c327f9317e8b97a02fb64ab7d0be7144b079055341970a0b3bc0",
+    "image_id": "sha256:da62035ce0d7c327f9317e8b97a02fb64ab7d0be7144b079055341970a0b3bc0",
+    "docker_platform_manifest_digest": "sha256:53de57d0fc9fe610ec95702cac87c55d515a7d26ed0c3faf58613fd1a5e8c7c0",
+    "buildkit_oci_platform_manifest_digest": "sha256:b9d476c28b86fca349b58fa9226457b18aa38a11fd77ded1805cf2faa2c96d6b",
+    "buildkit_attestation_manifest_digest": "sha256:6e2b1169ed058c0892c2bfc973d411b70e77ea30389202d4e153fb4e4dca6858",
+    "config_digest": "sha256:8de6415853e60618b91829ea15bb6f59d88848262c021d09c84a99776347e5c5",
+    "architecture": "arm64",
+    "os": "linux",
+    "user": "10001:10001",
+    "image_inspect_sha256": "f282e8562fac94dc69b173474ae4de91019ab11c944d0e833ee1943da83894c3",
+    "oci_archive_sha256": "8ce16e6533bd0c115642d61e00c2c1f1d002a76453917ef0460ac37989239f14"
+  },
+  "pre_post_controls": {
+    "worktree": {
+      "status": "PASS_BYTE_IDENTICAL",
+      "pre_sha256": "08ba08b38b03a317a1d04f1d62d7c38015d782aaf430e060800f03a3e05c578c",
+      "post_sha256": "08ba08b38b03a317a1d04f1d62d7c38015d782aaf430e060800f03a3e05c578c",
+      "comparison_exit_code": 0
+    },
+    "docker_network": {
+      "status": "FAIL_DEFAULT_BRIDGE_IDENTITY_CHANGED",
+      "pre_sha256": "21ff3678c4f0707537b4f32515fc8fc10d33113dffc432a0b828ac5bbafb1bc8",
+      "post_sha256": "4cc6dfd98d50e84c10c29b80cfc5093ae534ab08e9207461863b70980dc19fcc",
+      "verification_stderr_sha256": "96f2247383a04dd097ece9189122db4cb9390a66318af5b0e98aaf367cfca5bb",
+      "verification_exit_code": 20,
+      "before_bridge_id": "20f6303ba15bcefbabf36ee1a32b47b87bdd10a4b637fe188e2a5706aa69a6ed",
+      "after_bridge_id": "aad150c527bbc19cc1170a616fcb5590a00f6dff419ff7a62cca0ad932564621"
+    }
+  },
+  "scan": {
+    "status": "FAIL_POLICY_AND_CONTRACT",
+    "syft": {
+      "version": "1.57.2",
+      "binary_sha256": "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f",
+      "json_sha256": "ed41eef190d2efe7ee509438a912aa275ce677d0cf9ddcd3ac4dbe999b1e6005",
+      "spdx_json_sha256": "ea345aa71988e2d8ac80089a508fd2cfe91fa63467cf356ec1b1ae92b9af17eb"
+    },
+    "grype": {
+      "version": "0.121.3",
+      "binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab",
+      "strict_report_sha256": "37142ceaec3ee3601cf8a4185a81c8c078ce6ff58e49c39d57c86a4f525bdc74",
+      "scan_exit_code": 0,
+      "threshold_verification_exit_code": 20,
+      "matches": 3445,
+      "ignored_matches": 1,
+      "severity": {
+        "unknown": 567,
+        "negligible": 1077,
+        "low": 164,
+        "medium": 888,
+        "high": 658,
+        "critical": 91
+      },
+      "high_or_critical_matches": 749,
+      "contract_validation_exit_code": 20,
+      "contract_failure": "IMAGE_SCAN_REPORT_INVALID",
+      "contract_shape_mismatch": "Actual Grype output retained source.type=image with an object target for Syft input; v4 requires source.type=sbom-file with a string target. Actual clean explicit no-kernel-header-suppression configuration serialized ignore as null rather than the required empty array.",
+      "no_exception_or_vex_applied": true
+    },
+    "database": {
+      "schema_version": "v6.1.10",
+      "built_at": "2026-11-30T06:29:54Z",
+      "status_sha256": "0a37b87b9cb39f4a993e8a6411e870e0d72dde49ce02d4392ae3dd276649539c",
+      "installed_database_sha256": "3c6fe5266dd0b5da2544033d880a7d53bc9354cdb9570d30a4fc92fe21ef0083",
+      "valid": true
+    },
+    "spdx_schema": {
+      "source": "https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json",
+      "schema_sha256": "239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b",
+      "validator": "python-jsonschema 4.25.1 Draft7Validator",
+      "error_count": 0,
+      "exit_code": 0
+    }
+  },
+  "downstream": {
+    "candidate_finalization": "NOT_PERFORMED",
+    "authorization_c": "NOT_ISSUED",
+    "gate_c2": "NOT_EXECUTED",
+    "conditions": {
+      "C01": "NOT_EXECUTED",
+      "C02": "NOT_EXECUTED",
+      "C03": "NOT_EXECUTED",
+      "C04": "NOT_EXECUTED",
+      "C05": "NOT_EXECUTED",
+      "C06": "NOT_EXECUTED",
+      "C07": "NOT_EXECUTED",
+      "C08": "NOT_EXECUTED",
+      "C09": "NOT_EXECUTED",
+      "C10": "NOT_EXECUTED",
+      "C11": "NOT_EXECUTED",
+      "C12": "NOT_EXECUTED",
+      "C13": "NOT_EXECUTED",
+      "C14": "NOT_EXECUTED",
+      "C15": "NOT_EXECUTED"
+    }
+  },
+  "blockers": [
+    "DECISION_05_FRESH_DOCKER_NETWORK_ZERO_DELTA_PRECONDITION_FAILED",
+    "DECISION_06_HIGH_CRITICAL_THRESHOLD_EXCEEDED",
+    "DECISION_06_NONEMPTY_MATCHER_SUPPRESSION_REJECTED",
+    "IMAGE_SCAN_CONTRACT_V4_DOES_NOT_ACCEPT_ACTUAL_GRYPE_0_121_3_SOURCE_AND_IGNORE_SHAPES",
+    "BUILD_FRONTEND_AND_SBOM_SCANNER_RESOLUTIONS_ARE_NOT_IMMUTABLY_BOUND_IN_THE_AUTHORIZED_REQUEST"
+  ],
+  "final_status": "BLOCKED"
+}
