@@ -22,6 +22,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:calculable_costs)
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
+    assert_equal 22, result.metrics.fetch(:external_dependency_items)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -64,6 +65,46 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "duplicate evidence ID"
+    end
+  end
+
+  def test_rejects_incomplete_external_dependency_evidence_requirement
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        table.first["required_evidence"] = nil
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "dependency closure row 1: required_evidence is required"
+    end
+  end
+
+  def test_rejects_external_dependency_row_with_extra_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:dependency_closure))
+      lines = path.readlines
+      lines[1] = lines.fetch(1).sub(/\n\z/, ",unexpected\n")
+      path.write(lines.join)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "dependency_closure row 1: exact CSV field count mismatch"
+    end
+  end
+
+  def test_rejects_external_dependency_authorization_claim
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        table.first["current_authorization_status"] = "AUTHORIZED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "dependency closure row 1: unsupported authorization status"
     end
   end
 

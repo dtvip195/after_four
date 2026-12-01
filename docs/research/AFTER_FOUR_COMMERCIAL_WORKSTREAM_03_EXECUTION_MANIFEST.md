@@ -8,7 +8,11 @@
 
 **Verified base:** `development` / `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`
 
+**Integrated baseline:** `development` / `4f571d66c6915c54086225a86791129ce829ae6a` (PR #168 merge)
+
 **Execution branch:** `commercial/workstream-03-completion`
+
+**Post-integration planning branch:** `commercial/workstream-03-external-dependency-closure`
 
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
@@ -16,7 +20,7 @@
 
 ## 1. Mandatory initial audit
 
-The work began from a clean, synchronized `development` worktree at `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`, zero commits ahead/behind `origin/development`. PR #138 was confirmed merged in that ancestry at merge commit `db27204862ecc1061a906d95bf67f9966a30b95a`. Its substantive additions—the fail-closed unit-economics model and costing reconciler—were retained. No protected branch was modified.
+The work began from a clean, synchronized `development` worktree at `d9a9e56b5d1d2c46306d507ace69bd368db2fb18`, zero commits ahead/behind `origin/development`. PR #138 was confirmed merged in that ancestry at merge commit `db27204862ecc1061a906d95bf67f9966a30b95a`. Its substantive additions—the fail-closed unit-economics model and costing reconciler—were retained. No protected branch was modified during implementation; PR #168 was later merged through the authorized PR workflow as `4f571d66c6915c54086225a86791129ce829ae6a`.
 
 The four canonical commercial inputs remained byte-identical to their frozen values:
 
@@ -38,6 +42,7 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Evidence register | [77-row research register](after_four_comprehensive_evidence_register.csv) plus the [32-field intake register](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv), currently zero accepted/submitted items. |
 | Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`; no fabricated measurements or approvals. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
+| External dependency closure | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering the seven requested dependency families without granting execution authority. |
 | Unit economics report | [Costing CSV](../architecture/after_four_commercial_v1_costing_input.csv), [model](commercial_validation/unit_economics_model.rb), and [reconciler](commercial_validation/costing_csv_reconciler.rb): 0/52 verified, 0/52 calculable, no unit-cost or margin result. |
 | Test report | §6 below and the read-only [program validator](commercial_validation/validate_commercial_program.rb). |
 | Self-critique/risk register | §7 below. |
@@ -66,6 +71,8 @@ The integrated audit validates the exact 28 Product / 52 Product-Variant invento
 
 No supplier identity, quotation, price, purchase, physical measurement, recipe, approval, professional opinion, or independent-review result was invented. These are precise external dependencies, not missing internal drafting.
 
+The post-integration [external dependency closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) decomposes the remaining work into 22 controlled rows: two R04/R05 trial tracks, one 48-combination MAKE evidence family, four Product-scoped BUY chains, three packaging stages, nine qualified-professional conclusions, two independent reviews, and one 52-combination unit-economics verification family. Every external activity/engagement row is `NOT_AUTHORIZED_PENDING_OWNER_DECISION`; the calculation row is `BLOCKED_MISSING_ACCEPTED_EVIDENCE`. Every row reports `NO_CURRENT_INTERNAL_CLOSURE_STEP` until its stated external trigger occurs.
+
 ## 5. Recipe/BOM, BUY, packaging, and unit economics result
 
 - MAKE: 48 exact combinations, all unapproved and missing Recipe/BOM, Ingredient-cost, conversion, measured yield/waste, batch-allocation, channel-packaging, and tax/accounting input.
@@ -73,6 +80,7 @@ No supplier identity, quotation, price, purchase, physical measurement, recipe, 
 - Packaging: acquisition, fit, commercial disposition, CE-02 acceptance, and exact-manifest recording remain separate. The recording-control design is complete; no packaging evidence exists.
 - Unit economics: 52/52 remain `MISSING_INPUT` and `NOT_CALCULABLE_MISSING_EVIDENCE`; 0 unit costs, gross-margin amounts, or gross-margin percentages are populated.
 - Selling prices: exact `CORE-OD-18` proposed costing inputs reconcile across the current artifacts. Final publication, tax treatment, and formal rounding policy remain outside the proven result.
+- VND publication: integer display or framework defaults do not establish a rounding policy. Boundary, sequence, mode, correction/refund treatment, residual handling, and tax interaction remain unresolved under `CORE-OD-04`; no unit cost or margin is publication-ready.
 
 ## 6. Validation report
 
@@ -81,11 +89,11 @@ Final pre-commit validation passed with the following exact results:
 | Check | Result |
 |---|---|
 | `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS; metrics 28/52/48/4, 77 evidence items, 0 intake items, 32 gaps, 75 ballots. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 10 runs, 63 assertions, 0 failures/errors/skips, including accepted-evidence scope/provenance, supersession, fabricated-ballot rejection, and current-baseline recording denial. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 13 runs, 73 assertions, 0 failures/errors/skips, including accepted-evidence scope/provenance, supersession, fabricated-ballot rejection, current-baseline recording denial, exact dependency row width/completeness, and authorization-claim rejection. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 31002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
 | Ruby syntax checks | Exit 0; all seven commercial validation Ruby files reported `Syntax OK`. |
-| `ruby script/verify_documentation.rb` | Exit 0; 228 Markdown documents and 31 canonical declarations passed. |
+| `ruby script/verify_documentation.rb` | Exit 0; 229 Markdown documents and 31 canonical declarations passed. |
 | Repository integrity | `git diff --cached --check` exit 0; secret-like pattern scan found no matches; four canonical input hashes unchanged. |
 
 The final branch commit and remote CI state are reported in the PR and handoff.
