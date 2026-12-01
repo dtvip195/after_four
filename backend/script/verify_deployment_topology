@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_name="${COMPOSE_PROJECT_NAME:-after_four_security_f}"
+proof_port="${AF_PROOF_PORT:-55443}"
+compose_file="${COMPOSE_FILE:-compose.production-proof.yml}"
+
+if [[ ! "$project_name" =~ ^after_four_security_f([_-][a-zA-Z0-9_-]+)?$ ]]; then
+  echo "COMPOSE_PROJECT_NAME must remain scoped to after_four_security_f" >&2
+  exit 64
+fi
+if [[ ! "$proof_port" =~ ^[0-9]+$ ]] || (( proof_port < 1024 || proof_port > 65535 )); then
+  echo "AF_PROOF_PORT must be an unprivileged TCP port" >&2
+  exit 64
+fi
+if [[ ! -f "$compose_file" ]]; then
+  echo "compose proof file not found: $compose_file" >&2
+  exit 66
+fi
+
+proof_directory="$(mktemp -d "${TMPDIR:-/tmp}/after-four-deployment-proof.XXXXXX")"
+compose=(docker compose --project-name "$project_name" --file "$compose_file")
+
+cleanup() {
+  set +e
+  "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1
+  rm -rf -- "$proof_directory"
+}
+trap cleanup EXIT INT TERM
+
+database_password="after-four-local-proof-only"
+database_name="after_four_proof"
+database_user="after_four_proof"
+database_base="postgresql://${database_user}:${database_password}@database:5432/${database_name}"
+
+printf '%s\n' "$database_password" > "$proof_directory/database_bootstrap_password"
+printf '%s\n' "${database_base}?application_name=after_four_migration" > "$proof_directory/database_url_migration"
+printf '%s\n' "${database_base}?application_name=after_four_runtime" > "$proof_directory/database_url_runtime"
+printf '%s\n' "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" > "$proof_directory/secret_key_base"
+chmod 0600 "$proof_directory"/*
+
+export AF_DATABASE_BOOTSTRAP_PASSWORD_FILE="$proof_directory/database_bootstrap_password"
+export AF_MIGRATION_DATABASE_URL_FILE="$proof_directory/database_url_migration"
+export AF_RUNTIME_DATABASE_URL_FILE="$proof_directory/database_url_runtime"
+export AF_SECRET_KEY_BASE_FILE="$proof_directory/secret_key_base"
+export AF_PROOF_DATABASE="$database_name"
+export AF_PROOF_DATABASE_USER="$database_user"
+export AF_PROOF_PORT="$proof_port"
+export BROWSER_ORIGIN="http://127.0.0.1:${proof_port}"
+
+"${compose[@]}" config --quiet
+"${compose[@]}" build backend
+"${compose[@]}" up --detach database
+
+database_container="$("${compose[@]}" ps --quiet database)"
+for _attempt in $(seq 1 60); do
+  database_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$database_container")"
+  [[ "$database_health" == "healthy" ]] && break
+  [[ "$database_health" == "unhealthy" ]] && {
+    "${compose[@]}" logs database >&2
+    exit 1
+  }
+  sleep 2
+done
+[[ "${database_health:-missing}" == "healthy" ]] || {
+  "${compose[@]}" logs database >&2
+  echo "database did not become healthy" >&2
+  exit 1
+}
+
+"${compose[@]}" run --rm migration
+"${compose[@]}" up --detach backend worker
+
+backend_container="$("${compose[@]}" ps --quiet backend)"
+worker_container="$("${compose[@]}" ps --quiet worker)"
+for _attempt in $(seq 1 60); do
+  backend_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$backend_container")"
+  [[ "$backend_health" == "healthy" ]] && break
+  [[ "$backend_health" == "unhealthy" ]] && {
+    "${compose[@]}" logs backend >&2
+    exit 1
+  }
+  sleep 2
+done
+[[ "${backend_health:-missing}" == "healthy" ]] || {
+  "${compose[@]}" logs backend >&2
+  echo "backend did not become healthy" >&2
+  exit 1
+}
+
+curl --fail --silent --show-error "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
+
+docker inspect "$backend_container" > "$proof_directory/backend-inspect.json"
+docker inspect "$worker_container" > "$proof_directory/worker-inspect.json"
+docker inspect "$database_container" > "$proof_directory/database-inspect.json"
+
+ruby -rjson - "$proof_directory" "$project_name" "$proof_port" <<'RUBY'
+directory, project_name, proof_port = ARGV
+load_inspect = ->(name) { JSON.parse(File.read(File.join(directory, "#{name}-inspect.json"))).fetch(0) }
+backend = load_inspect.call("backend")
+worker = load_inspect.call("worker")
+database = load_inspect.call("database")
+
+raise "backend user mismatch" unless backend.dig("Config", "User") == "10001:10001"
+raise "worker user mismatch" unless worker.dig("Config", "User") == "10001:10001"
+[ backend, worker ].each do |container|
+  raise "application root is writable" unless container.dig("HostConfig", "ReadonlyRootfs")
+  raise "application is privileged" if container.dig("HostConfig", "Privileged")
+  raise "ALL capabilities are not dropped" unless Array(container.dig("HostConfig", "CapDrop")).include?("ALL")
+  security = Array(container.dig("HostConfig", "SecurityOpt"))
+  raise "no-new-privileges missing" unless security.any? { |entry| entry.include?("no-new-privileges") }
+end
+
+database_ports = database.dig("NetworkSettings", "Ports") || {}
+raise "database publishes a host port" if database_ports.values.compact.any?
+raise "database root is writable" unless database.dig("HostConfig", "ReadonlyRootfs")
+raise "database is privileged" if database.dig("HostConfig", "Privileged")
+
+backend_binding = backend.dig("NetworkSettings", "Ports", "3000/tcp")
+raise "backend port missing" unless backend_binding.is_a?(Array) && backend_binding.one?
+raise "backend is not loopback-bound" unless backend_binding.fetch(0).fetch("HostIp") == "127.0.0.1"
+raise "backend port mismatch" unless backend_binding.fetch(0).fetch("HostPort") == proof_port
+
+expected_backend_networks = [ "#{project_name}_data", "#{project_name}_edge" ]
+raise "backend network mismatch" unless backend.dig("NetworkSettings", "Networks").keys.sort == expected_backend_networks.sort
+raise "worker network mismatch" unless worker.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
+raise "database network mismatch" unless database.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
+
+readiness = JSON.parse(File.read(File.join(directory, "readiness.json")))
+raise "readiness response mismatch" unless readiness.fetch("status") == "ready"
+RUBY
+
+image_id="$(docker image inspect --format '{{.Id}}' after-four-backend:security-proof)"
+echo "deployment topology proof passed"
+echo "project=${project_name}"
+echo "image_id=${image_id}"
+echo "published_endpoint=127.0.0.1:${proof_port}"
+echo "database_published_ports=none"
+echo "database_role_separation=not_proven_by_this_topology_test"

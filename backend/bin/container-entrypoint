@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+mkdir -p "${HOME:-/tmp/after-four-home}" "${XDG_CACHE_HOME:-/tmp/after-four-cache}"
+
+read_secret() {
+  secret_path="$1"
+  secret_name="$2"
+
+  if [ ! -f "$secret_path" ] || [ ! -r "$secret_path" ]; then
+    echo "$secret_name secret file is not a readable regular file" >&2
+    exit 78
+  fi
+
+  secret_value="$(cat "$secret_path")"
+  if [ -z "${secret_value:-}" ]; then
+    echo "$secret_name secret file is empty" >&2
+    exit 78
+  fi
+
+  case "$secret_value" in
+    *'
+'*)
+      echo "$secret_name secret file must contain exactly one line" >&2
+      exit 78
+      ;;
+  esac
+
+  printf '%s' "$secret_value"
+}
+
+if [ -n "${DATABASE_URL_FILE:-}" ]; then
+  if [ -n "${DATABASE_URL:-}" ]; then
+    echo "set only one of DATABASE_URL or DATABASE_URL_FILE" >&2
+    exit 78
+  fi
+  DATABASE_URL="$(read_secret "$DATABASE_URL_FILE" DATABASE_URL)"
+  export DATABASE_URL
+fi
+
+if [ -n "${SECRET_KEY_BASE_FILE:-}" ]; then
+  if [ -n "${SECRET_KEY_BASE:-}" ]; then
+    echo "set only one of SECRET_KEY_BASE or SECRET_KEY_BASE_FILE" >&2
+    exit 78
+  fi
+  SECRET_KEY_BASE="$(read_secret "$SECRET_KEY_BASE_FILE" SECRET_KEY_BASE)"
+  export SECRET_KEY_BASE
+fi
+
+if [ "${RAILS_ENV:-}" = "production" ]; then
+  : "${DATABASE_URL:?DATABASE_URL or DATABASE_URL_FILE is required in production}"
+  : "${SECRET_KEY_BASE:?SECRET_KEY_BASE or SECRET_KEY_BASE_FILE is required in production}"
+fi
+
+exec "$@"
