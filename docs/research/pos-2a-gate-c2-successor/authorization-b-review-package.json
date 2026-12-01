@@ -1,12 +1,12 @@
 {
   "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
-  "status": "PENDING_OWNER_COORDINATOR_DECISION",
+  "status": "PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE",
   "authority": "NOT_AUTHORIZED",
-  "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
-  "proposed_decision_bytes": "{\"status\":\"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED\",\"request_id\":\"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3\",\"build_request_sha256\":\"00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e\",\"source_commit\":\"099bc60f1c0764681bcfb45a4ba7267ea890267b\",\"source_manifest_sha256\":\"061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a\",\"build_context_sha256\":\"0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74\"}\n",
-  "proposed_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+  "build_request_sha256": "dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179",
+  "proposed_decision_bytes": "{\"status\":\"GATE_C2_SUCCESSOR_BUILD_AUTHORIZED\",\"request_id\":\"POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-9\",\"build_request_sha256\":\"dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179\",\"source_commit\":\"0f883598b7cd969287cdf2971a7b4f9f89a97159\",\"source_manifest_sha256\":\"e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8\",\"build_context_sha256\":\"f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea\"}\n",
+  "proposed_decision_sha256": "87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae",
   "recorded_exceptions_pending_decision": [
-    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: LOCAL_ENFORCEMENT_IMPLEMENTED; NOT_GLOBALLY_AUTHORITATIVE",
     "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
     "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
     "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",

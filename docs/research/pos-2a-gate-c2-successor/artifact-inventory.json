@@ -1,25 +1,25 @@
 {
   "schema_version": "after-four-gate-c2-artifact-inventory-v1",
-  "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
-  "development_baseline": "c58a3d341dc37e4ed6865be7dc8818c2067d0ee8",
-  "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-  "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
-  "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+  "status": "BUILD_9_BLOCKED_BEFORE_AUTHORIZATION_C",
+  "development_baseline": "e67e634290b493f9960025da7fc434d8cea1df4d",
+  "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+  "source_manifest_sha256": "e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8",
+  "build_context_sha256": "f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea",
   "artifacts": [
     {
       "path": "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
       "schema_version": "after-four-gate-c2-successor-build-request-v1",
-      "sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
-      "status": "OWNER_AUTHORIZATION_B_REQUIRED",
+      "sha256": "dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179",
+      "status": "DELEGATED_AUTHORIZATION_B_REQUIRED",
       "classification": "current"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/authorization-b-review-package.json",
       "schema_version": "after-four-gate-c2-authorization-b-review-package-v1",
-      "sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
-      "status": "PENDING_OWNER_COORDINATOR_DECISION",
+      "sha256": "6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9",
+      "status": "BUILD_9_PRE_ISSUANCE_REVIEW_SNAPSHOT",
       "authority": "NOT_AUTHORIZED",
-      "classification": "current_pending_not_authorization"
+      "classification": "historical_build_9_review_material_not_authorization"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/authorization-c-template.json",
@@ -39,14 +39,14 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/command-contract.json",
       "schema_version": "after-four-gate-c2-command-contract-v1",
-      "sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+      "sha256": "5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884",
       "status": "CURRENT_IMMUTABLE_CONTRACT",
       "classification": "current"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/image-scan-evidence-template.json",
-      "schema_version": "after-four-gate-c2-image-scan-evidence-v3",
-      "sha256": "2b796bc6723289c580993afc6cc9bab94112dc87a47bc8bc5dd6e06de6722e11",
+      "schema_version": "after-four-gate-c2-image-scan-evidence-v4",
+      "sha256": "2e6d74f4ae8c00c2e112ba8d614faa9c8cfafbd69dbc491145270f99e884df6e",
       "status": "PENDING_SUCCESSOR_IMAGE",
       "classification": "current_template_pending"
     },
@@ -60,9 +60,9 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/preparation-manifest.json",
       "schema_version": "after-four-gate-c2-successor-preparation-v1",
-      "sha256": "a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed",
-      "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
-      "classification": "current"
+      "sha256": "cc3108a60e019131e2a7e1a80b146f2eaa4cd5a3963d3e011f38e31782c94405",
+      "status": "BUILD_9_PREPARATION_SNAPSHOT",
+      "classification": "historical_build_9_preparation_snapshot"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-coordinator-decision-package.json",
@@ -70,7 +70,7 @@
       "sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
       "status": "PENDING_OWNER_COORDINATOR_DECISIONS",
       "authority": "NOT_AUTHORIZED",
-      "classification": "current_pending_not_authorization"
+      "classification": "current_human_source_of_truth_null_not_authorization"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record-template.json",
@@ -78,7 +78,7 @@
       "sha256": "a293eee6be307e45afdadf50086ce514400bf6b452e79b4ad8426a1e27192447",
       "status": "OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
-      "classification": "current_bound_template_not_authorization"
+      "classification": "current_human_null_template_not_authorization"
     },
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-record.rb",
@@ -104,7 +104,7 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/owner-decision-worksheet.md",
       "schema_version": "gate-c2-owner-decision-worksheet-v1",
-      "sha256": "b5b067f38f1b84f108fb630b5998b8a47f6a0f34abb973ea80c35f7cb3eba1a9",
+      "sha256": "8f5f019755ab0abc1f8b29d9b58011a75bc63a041346e2a879f5cd758f2dbf92",
       "status": "OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
       "classification": "current_review_material_not_authorization"
@@ -112,17 +112,17 @@
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_owner_decision_readiness_report.md",
       "schema_version": "gate-c2-owner-decision-readiness-report-v1",
-      "sha256": "b4259a83b4003c79361f97667c53f6b5504506f6ba830a9848da6aca135b78d3",
+      "sha256": "5e6d7aa8d98cc31687832de10bb4da749b5fa60970b43be79c1ab34e776316f0",
       "status": "TECHNICAL_PACKAGE_VALIDATED_OWNER_DECISIONS_PENDING",
       "authority": "NOT_AUTHORIZED",
-      "classification": "current"
+      "classification": "historical_pre_delegated_authority_report"
     },
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_post_merge_revalidation_report.md",
       "schema_version": "gate-c2-post-merge-revalidation-report-v1",
       "sha256": "7ff445cb2392ea0d8e08b3c0b55ce693a2c24bfcd86f1fee089bb386a95e13c1",
       "status": "TECHNICALLY_PREPARED_AUTHORITY_PENDING",
-      "classification": "current"
+      "classification": "historical_pre_delegated_authority_report"
     },
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_provenance_and_cve_research.md",
@@ -134,77 +134,290 @@
     {
       "path": "docs/research/pos-2a-gate-c2-successor/validate-canonical-evidence.rb",
       "schema_version": "gate-c2-canonical-evidence-validator-v1",
-      "sha256": "1ab07d1576148e851f5a3eede5627af05cac6c1ae3d4a346b986c3a9ae165e22",
+      "sha256": "f067ec4d2f02fe5440b041f32506f30b6341d64db338e3d6345a1a05a79c0398",
       "status": "CURRENT_READ_ONLY_VALIDATOR",
       "classification": "current"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegation.json",
+      "schema_version": "after-four-gate-c2-delegation-v1",
+      "status": "ACTIVE",
+      "authority": "OWNER_INSTRUCTION_HASH_BOUND_NOT_DIGITALLY_SIGNED",
+      "classification": "current_delegation",
+      "sha256": "d975bf4c8884dbcf2bd8256f10c57b172f777dae7a472a8860ce186b590e607c"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegation-revocations.json",
+      "schema_version": "after-four-gate-c2-delegation-revocations-v1",
+      "status": "NO_REVOCATIONS_RECORDED",
+      "classification": "current_local_revocation_registry",
+      "sha256": "4681db1371a6d4f0b05268640119dcca4a64985ac6d936027c6c01042e51a3d0"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegated-decision-package.json",
+      "schema_version": "after-four-gate-c2-delegated-decision-package-v1",
+      "status": "DELEGATED_DECISION_CATALOG",
+      "authority": "NOT_AUTHORIZATION",
+      "classification": "current_delegated_decision_catalog",
+      "sha256": "09b09d6f261ec4c6ea1c7ec7b3266eaed156493e3470a491c2dfab2b8c52e483"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegated-decision-record.json",
+      "schema_version": "after-four-gate-c2-delegated-decision-record-v1",
+      "status": "DELEGATED_DECISIONS_COMPLETE",
+      "classification": "current_delegated_decision_record",
+      "sha256": "f4284402316d4fa477e6c65a292f9e2fef8e7214c3ce1f62947ccfd874500011"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/authorization-b-core.json",
+      "schema_version": "gate-c2-authorization-b-six-field-core-v1",
+      "status": "PROPOSED_CORE_PENDING_ENVELOPE_ISSUANCE",
+      "authority": "NOT_AUTHORIZATION_WITHOUT_VALID_DELEGATED_ENVELOPE",
+      "classification": "current_proposed_core",
+      "sha256": "87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/authorization-state-initial.json",
+      "schema_version": "after-four-gate-c2-authorization-state-v1",
+      "status": "INITIAL_EMPTY_STATE",
+      "authority": "LOCAL_LEDGER_TEMPLATE_NOT_AUTHORIZATION",
+      "classification": "current_initial_state",
+      "sha256": "139c8ed4f871b8256569586cb5980e28f91323451fff104c7491fc0df6b781e1"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/preparation-manifest-build-3-historical.json",
+      "schema_version": "after-four-gate-c2-successor-preparation-v1",
+      "status": "PREPARED_NOT_BUILT_NOT_EXECUTED_NO_PASS",
+      "authority": "NOT_AUTHORIZED",
+      "classification": "historical_build_3_snapshot",
+      "sha256": "a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegated-decision-assessment.json",
+      "schema_version": "after-four-gate-c2-delegated-decision-assessment-v1",
+      "status": "HISTORICAL_NON_AUTHORIZING_ASSESSMENT",
+      "authority": "NOT_AUTHORIZED",
+      "classification": "historical_pre_delegated_authority_assessment",
+      "sha256": "b30555358f295abe84ae749e097bc51e78e468ee9afc0e7af8c6eefd1a30d396"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegated-decision-assessment.rb",
+      "schema_version": "gate-c2-historical-delegated-assessment-validator-v1",
+      "status": "HISTORICAL_READ_ONLY_VALIDATOR",
+      "classification": "historical_validator",
+      "sha256": "a54b50be05e20030fcfec0797683c3530add7bb2ff3c36d837ce4e7124e44935"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/validate-delegated-decision-assessment.rb",
+      "schema_version": "gate-c2-historical-delegated-assessment-cli-v1",
+      "status": "HISTORICAL_READ_ONLY_VALIDATOR",
+      "classification": "historical_validator",
+      "sha256": "f07400f4606f7926d11fc38e4f81269ee2a97ca7547943e6c28e7d1507700e61"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/delegated-decision-assessment-test.rb",
+      "schema_version": "gate-c2-historical-delegated-assessment-test-v1",
+      "status": "CURRENT_HISTORICAL_REGRESSION_TEST",
+      "classification": "historical_regression_test",
+      "sha256": "c28983b27cd599ba5046da6215e4fbe7a54a3511a3efd8129c0c592ea89668a3"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/scan-asset-manifest.json",
+      "schema_version": "after-four-gate-c2-scan-asset-manifest-v1",
+      "status": "PINNED_BINARY_ASSETS_PRE_SCAN_POLICY_SNAPSHOT",
+      "authority": "DELEGATED_SCAN_POLICY_DECISION",
+      "classification": "historical_build_9_pre_scan_policy_snapshot",
+      "sha256": "9f7dfdc44b6ae9937b2b5752008254a8eec28d462136a64616dd4b2eab46d0a4"
+    },
+    {
+      "path": "docs/research/pos-2a-gate-c2-successor/build-9-execution-evidence.json",
+      "schema_version": "after-four-gate-c2-build-execution-evidence-v1",
+      "status": "BLOCKED_BEFORE_AUTHORIZATION_C",
+      "authority": "FACTUAL_EXECUTION_EVIDENCE_NOT_AUTHORIZATION",
+      "classification": "current_build_9_execution_evidence",
+      "sha256": "97c2eb0600087ffd8e7aa01307e4b64503e7b5e2c2b4436ce1b268e6b868697d"
+    },
+    {
+      "path": "docs/research/after_four_pos_2a_gate_c2_delegated_execution_report.md",
+      "schema_version": "gate-c2-delegated-execution-report-v1",
+      "status": "BLOCKED",
+      "authority": "REPORT_NOT_AUTHORIZATION",
+      "classification": "current_build_9_execution_report",
+      "sha256": "d3ece8d304217ac0dea7b14488f22d4f45e795ca37fbdd4ea1cd69a487cc3076"
     }
   ],
   "implementation_artifacts": [
     {
       "path": "tools/gate_c2/runner/Dockerfile",
       "schema_version": "dockerfile-source-v1",
-      "sha256": "623bcb19ac957fd29e9b444d878a4191081a444ff0d9e8c93155018763186257",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_SOURCE_NOT_BUILT"
+      "sha256": "06a6c265393294611f729339093831380692b338b125f145174bff2ef4667ef5",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "BUILT_AS_BUILD_9_BLOCKED_BEFORE_AUTHORIZATION_C"
     },
     {
       "path": "tools/gate_c2/bin/after-four-gate-c2-runner",
-      "schema_version": "gate-c2-runner-entrypoint-v1",
-      "sha256": "9457596c89672dec98ba4d491604e05567d508b0072c07665e667d45121c4962",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_SOURCE_NOT_EXECUTED"
+      "schema_version": "gate-c2-runner-entrypoint-v2",
+      "sha256": "32435f77824d21e82f1fa9c5f405d25ab9b63ea4c6b6143859fe596cdd86177b",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_DELEGATED_C_VALIDATION_REQUIRED"
     },
     {
       "path": "tools/gate_c2/host_controls/lib/after_four/gate_c2/host_controls/image_scan_contract.rb",
-      "schema_version": "gate-c2-image-scan-contract-v3",
-      "sha256": "5b2ed9ccd843691bb8b0a473ca3bac8f764f0e4aa08536aec9866e22534a5d71",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_TESTED_PENDING_REAL_IMAGE_EVIDENCE"
+      "schema_version": "gate-c2-image-scan-contract-v4",
+      "sha256": "da792e557753410a00bdb11630e958adeaf61fbbb22d3638ad0d9cbf56aa107c",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_TESTED_ACTUAL_GRYPE_SHAPE_GAPS_IDENTIFIED"
     },
     {
       "path": "tools/gate_c2/bin/validate-image-scan-evidence",
-      "schema_version": "gate-c2-host-control-cli-v3",
+      "schema_version": "gate-c2-host-control-cli-v4",
       "sha256": "74b612dd25e8708ac361f5f792cd4c4829ad1fe0bce8d01e7b82cc7b0b28ad22",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_PENDING_SUCCESSOR_IMAGE"
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_ACTUAL_GRYPE_SHAPE_REJECTED"
     },
     {
       "path": "tools/gate_c2/bin/capture-build-worktree-fingerprint",
       "schema_version": "gate-c2-host-control-cli-v1",
       "sha256": "8f8e961cb970238789884e7e7c94d0ac9ef7474d69200935cc7a29b1842bd85a",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_REQUIRES_FRESH_AUTHORIZED_CAPTURE"
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "BUILD_9_FRESH_CAPTURE_PASS"
     },
     {
       "path": "tools/gate_c2/bin/capture-docker-network-baseline",
       "schema_version": "gate-c2-host-control-cli-v1",
       "sha256": "85cd55b427a84b656f8867351527aec3ca0d163d44ad4feb62ca1f93d7e9e3ea",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_REQUIRES_FRESH_AUTHORIZED_CAPTURE"
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "BUILD_9_FRESH_CAPTURE_FAILED_ZERO_DELTA"
     },
     {
       "path": "tools/gate_c2/bin/verify-docker-network-baseline",
       "schema_version": "gate-c2-host-control-cli-v1",
       "sha256": "2363708d937092d1e7317cd6fc0e18c36aa10d153f3198e98e6c028d15a60721",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
       "status": "CURRENT_FAIL_CLOSED_COMPARATOR"
     },
     {
       "path": "tools/gate_c2/bin/validate-successor-build-decision",
-      "schema_version": "gate-c2-build-authorization-cli-v1",
-      "sha256": "aa09edb420324e23a57c79893550d243bd5225d87cb1df410d92927277fd0666",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_REQUIRES_EXACT_OWNER_DECISION"
+      "schema_version": "gate-c2-delegated-build-authorization-cli-v1",
+      "sha256": "21ead135e52f84fae0758157fe8e604f38abb80e482f6ba11df094c7ab10c754",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_REQUIRES_DELEGATED_AUTHORIZATION_B_ENVELOPE"
     },
     {
       "path": "tools/gate_c2/bin/finalize-successor-package",
-      "schema_version": "gate-c2-finalizer-cli-v1",
-      "sha256": "e1d8c7ca60f0f103c4595750621e6daa16612d4783c5bf18da8c06848f065b4a",
-      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-      "status": "CURRENT_REQUIRES_VALID_AUTHORIZATION_B_AND_ACTUAL_BUILD_OUTPUTS"
+      "schema_version": "gate-c2-finalizer-cli-v2",
+      "sha256": "1dd3817420f3b830cdc519ddc39a3e5adbe15f3066e05c7573662692ffe3d11b",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_REQUIRES_CONSUMED_DELEGATED_AUTHORIZATION_B_AND_ACTUAL_OUTPUTS"
+    },
+    {
+      "path": "tools/gate_c2/bin/after-four-gate-c2-delegated-authority",
+      "schema_version": "gate-c2-delegated-authority-cli-v1",
+      "sha256": "6b76607471c41676a67adff02fd6a51c2cd771ea5595862413689336d8b35913",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_PUBLIC_AUTHORIZATION_CLI_BUILD_9_B_CONSUMED_C_NOT_ISSUED"
+    },
+    {
+      "path": "tools/gate_c2/lib/after_four/gate_c2/delegated_authority.rb",
+      "schema_version": "gate-c2-delegated-authority-contract-v1",
+      "sha256": "0323cf1010dbe089e15ba3479bbfc392035f277e38320e6a194d8444ec105956",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_FAIL_CLOSED_AUTHORIZATION_CONTRACT"
+    },
+    {
+      "path": "tools/gate_c2/bin/after-four-gate-c2-host",
+      "schema_version": "gate-c2-host-entrypoint-v2",
+      "sha256": "af658f6f77ce4cab8d95487681a5165385628cfc78d23fd1f072c66225c1c900",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_REQUIRES_DELEGATED_AUTHORIZATION_C"
+    },
+    {
+      "path": "tools/gate_c2/lib/after_four/gate_c2/execution_package.rb",
+      "schema_version": "gate-c2-execution-package-v2",
+      "sha256": "e8fd58e3c482e38387605bf04f25f1e81408ba309753e974d8405e8e75a6e24e",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_DELEGATED_BINDINGS_REQUIRED"
+    },
+    {
+      "path": "tools/gate_c2/lib/after_four/gate_c2/host_orchestrator.rb",
+      "schema_version": "gate-c2-host-orchestrator-v2",
+      "sha256": "655157909ac896b7bd08734bfe5b1558347da20c7264219b1ee63f78e5a5ca3c",
+      "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+      "status": "CURRENT_AUTHORIZATION_BEFORE_ADAPTER_CONSTRUCTION"
     }
   ],
   "superseded_active_identities": [
+    {
+      "status": "INTERMEDIATE_UNISSUED_IDENTITY_SUPERSEDED",
+      "reason": "The network-none BuildContextBinding source was independently materialized but never authorized or built. Build 9 synchronizes the independent Authorization B package validator with the same exact command before issuance.",
+      "source_commit": "d2c5b9686aa0c918198d1b6e78753b41ae66a808",
+      "source_manifest_sha256": "ad72e10982c29995b57e0f71ab56599192b0d045126de0417e604d0bb2a2e1f5",
+      "build_context_sha256": "96abbaaa7a81c0946af7d658db5ee618fb8b8ddd499192ec0533849988918cac"
+    },
+    {
+      "status": "INTERMEDIATE_UNISSUED_IDENTITY_SUPERSEDED",
+      "reason": "The installed-runner smoke-test source was independently materialized but never authorized or built. Repeated recorded default-bridge changes required fail-closed network-none hardening before issuance.",
+      "source_commit": "4344cdc8e509b5193a3a82f64d59a1c4ed69ab43",
+      "source_manifest_sha256": "8a74ef37c840d9158aae608574748dc5f6741959e1d9803297ba0087cdb37039",
+      "build_context_sha256": "45d8d2eea9a99d4fc9900449e7ff109b348380918c7d04b534d0093e6fb9b96c"
+    },
+    {
+      "status": "FAILED_AUTHORIZATION_CONSUMED_IDENTITY_SUPERSEDED",
+      "reason": "Build 6 consumed its exact Authorization B and failed before image creation because a repository-wide host test expected host-only executables absent from the runner image. Worktree identity matched; the default-bridge identity delta remains FAIL. Build 8 uses a tested installed-runner-only smoke test and network-none contract; Build 6 identities cannot be reused.",
+      "source_commit": "773ccada25f2c98bed1cae68184403316f19f43d",
+      "source_manifest_sha256": "aaabf1429087f0352ed2629dd117de94071f9eabd5b40a88216444b6ae246866",
+      "build_context_sha256": "54fe3c17ded176fdc1d0b58d0cfc606bb949bf16b753188fa873f5b6d11a6ff6",
+      "build_request_sha256": "8a97e27464a7ac663195685e3a71921055648ba0255c26b16e95d41cb016c8e8",
+      "proposed_decision_sha256": "0021319c6c98257a7d71d808fb4373d9886a8a9dabadeb36a8593060b87346ac",
+      "review_wrapper_sha256": "26e5a38bc7936c08c73ba55ca4a14d8a50315c15b5f299dfd0362454fb3ceaea",
+      "preparation_manifest_sha256": "68a26bea9916262d8b8c6ba3f4913cd13b988059b2afc7299832a9a041f10968",
+      "authorization_b_envelope_sha256": "90bb3f661d88c0cca77a101077abefe74070a4061a6d4c0e307265a263b23539",
+      "authorization_state_consumed_sha256": "86712fa17357048d64a2dee53299d06f9eb836931894480fe9306ce6999abaa1",
+      "build_log_sha256": "f8cbe212b75b294e9f72970fbf0c9605681c8f551484ed79df8b7bcb6c20feaf",
+      "pre_build_docker_network_baseline_sha256": "c420059ea1ad33fb044f124a11d19a9d65cc2b1069efb2f3215ea2993d00038c",
+      "post_build_docker_network_baseline_sha256": "1bf5a4f7c0880468e4f4a42def24850bf10b4c107ce539a0aefef06085e236f8"
+    },
+    {
+      "status": "FAILED_AUTHORIZATION_CONSUMED_IDENTITY_SUPERSEDED",
+      "reason": "Build 5 consumed its exact Authorization B. The local OCI base input succeeded, but the in-image test command omitted the installed library load path and the build failed before image creation. Its default-bridge identity delta remains recorded as FAIL. Build 6 contains only the tested load-path remediation; Build 5 identities cannot be reused.",
+      "source_commit": "6d50a2dddc5b1e6f5dd54fbb89e9d682a4b2c6ec",
+      "source_manifest_sha256": "1f3749c09caa848c92b7a4654d0fa03ccf946777fac9d59b8ef1f36062bacfae",
+      "build_context_sha256": "f607abdd4e5e7cb5d45c860424c2835cac337e435af98b1aae42bef3a613560e",
+      "build_request_sha256": "59ebff7a64df68e4e116aba7eab9e4c8ae8a387bbf5f27d94f2131c50faa6a7b",
+      "proposed_decision_sha256": "6a1e249b3cc9721727eaed61a41d12e391725d7a335e5de8fba579d47138506d",
+      "review_wrapper_sha256": "bf40461ebbf505d465521525830d1ba7dcf769a0f77f322ff2650923a83bf053",
+      "preparation_manifest_sha256": "db0ef426f1023f61bb29329e1d9e4a1b137fa7e761978f34a9acdf853dc17a50",
+      "authorization_b_envelope_sha256": "77c0a61c45388645dc99e75dd96da8e32d89552f087ea806b8d20fac5b53d703",
+      "authorization_state_consumed_sha256": "f0f3bb2386b07557b00ce7f4a43298660af57637f8817ffea094d16659b7a050",
+      "build_log_sha256": "6f616973cd4275e56ee8ec2d6538c9f9cb4b605e02df3bb53d0f874e7cdc3b4b",
+      "pre_build_docker_network_baseline_sha256": "7d58241affa00c7fa03a20d7db462bda30ff252bfb7a3c6c42f9569da1a8cf10",
+      "post_build_docker_network_baseline_sha256": "092d2b593c7e31bc669a0e08f973fcefca02877019220ea9e7d32d45d910348a"
+    },
+    {
+      "status": "FAILED_AUTHORIZATION_CONSUMED_IDENTITY_SUPERSEDED",
+      "reason": "Build 4 consumed its exact Authorization B and failed before image creation because BuildKit attempted an unauthorized registry lookup. Build 5 uses a digest-selected local OCI named context; Build 4 identities remain immutable and cannot be reused.",
+      "source_commit": "0a7496159353fe0201dfd32057eef6b6b9442c5a",
+      "source_manifest_sha256": "251bc35687648c98aa5f16daead395d383924a15320222dcefa9c6bb4a70e0f6",
+      "build_context_sha256": "bffcfe36dd6c429a783babffe53d4bbe010d1f1b92965cabc7a5d4fcb01d6987",
+      "build_request_sha256": "fc6669eb3dcd3c43a571248f1d9183ccf66f8e4450c1a8ea1a922127ef90e558",
+      "proposed_decision_sha256": "81a92496cbda61db681bd70851d8dac7039497a8d16c13d7c97df9cd97de67da",
+      "review_wrapper_sha256": "42e0b483b8281f70f8a31decccd5c84007f0bbd8aeff5dabe3f981563d002c77",
+      "preparation_manifest_sha256": "001dc5963afe2efe530439e6b881fdb654c3809e61fcb15b163241571bd1a53b",
+      "authorization_b_envelope_sha256": "32f5a237394a8cc9d900b9f3af2230e85439956fe68cb9a44b8df0ec3cec2d30",
+      "authorization_state_consumed_sha256": "b39a16b0aa921e698b091190e370c779c896e0baa8158a2a60c3ed65e796257d",
+      "build_log_sha256": "a5fc0bae646a9922c10b271304a00fa293caf05d7b0f222b09447ba2aaded1f7"
+    },
+    {
+      "status": "INTERMEDIATE_PRE_DELEGATED_AUTHORITY_IDENTITY_SUPERSEDED",
+      "reason": "Delegated-authority, lifecycle, host-boundary and Grype 0.121.3 compatibility remediation changed selected build inputs and required Build 4 identities.",
+      "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+      "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
+      "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+      "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+      "proposed_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+      "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+      "preparation_manifest_sha256": "a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed"
+    },
     {
       "status": "HISTORICAL_REPORTED_VALUES_ONLY",
       "reason": "Merged closure identity before V3 image-scan hardening changed selected tools/gate_c2 input.",
@@ -269,9 +482,9 @@
     ]
   },
   "authority_boundary": {
-    "authorization_b": "NOT_GRANTED",
-    "successor_image": "NOT_BUILT",
-    "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+    "authorization_b": "BUILD_9_ISSUED_AND_CONSUMED",
+    "successor_image": "BUILT_AFTER_FOUR_B2_TOPOLOGY_C_SUCCESSOR_SHA256_DA62035CE0D7C327F9317E8B97A02FB64AB7D0BE7144B079055341970A0B3BC0",
+    "authorization_c": "NOT_ISSUED_BLOCKED_BY_NETWORK_SCAN_AND_CONTRACT_FINDINGS",
     "gate_c2": "NOT_EXECUTED_NO_PASS"
   }
 }

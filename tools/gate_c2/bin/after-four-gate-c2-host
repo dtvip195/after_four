@@ -10,14 +10,42 @@ module AfterFour
       module_function
 
       def call(arguments)
-        command, package_directory, secret_directory = arguments
-        unless %w[validate run].include?(command) && package_directory && (command == "validate" || secret_directory)
-          warn "usage: after-four-gate-c2-host validate PACKAGE_DIR | run PACKAGE_DIR SECRET_DIR"
+        command = arguments.first
+        valid_validate = command == "validate" && arguments.length == 4
+        valid_run = command == "run" && arguments.length == 5
+        unless valid_validate || valid_run
+          warn "usage: after-four-gate-c2-host validate PACKAGE_DIR AUTHORIZATION_STATE VALIDATION_TIME | run PACKAGE_DIR SECRET_DIR AUTHORIZATION_STATE VALIDATION_TIME"
           return 64
         end
-        package, authorization, contract_files = load_contract(package_directory)
+        package_directory = arguments.fetch(1)
+        secret_directory = valid_run ? arguments.fetch(2) : nil
+        state_path = arguments.fetch(valid_run ? 3 : 2)
+        validation_time = arguments.fetch(valid_run ? 4 : 3)
+        exact_directory(package_directory, "HOST_CONTRACT_DIRECTORY_INVALID")
+        state_bytes = Pathname(state_path).binread
+        package, authorization, contract_files = load_contract(
+          package_directory,
+          state_bytes: state_bytes,
+          validation_time: validation_time,
+          expected_state: "ISSUED"
+        )
         authorization.validate!
         return emit("status" => "PASS", "operation" => "validate") if command == "validate"
+
+        consumed_state = consume_authorization_c!(
+          state_path: state_path,
+          expected_state_bytes: state_bytes,
+          envelope_bytes: contract_files.fetch("authorization-c-envelope.json"),
+          envelope_sha256: contract_files.fetch("authorization-c-envelope.sha256").strip,
+          consumed_at: validation_time
+        )
+        package, authorization, contract_files = load_contract(
+          package_directory,
+          state_bytes: consumed_state,
+          validation_time: validation_time,
+          expected_state: "CONSUMED"
+        )
+        authorization.validate!
 
         secrets = load_secrets(secret_directory)
         redactor = Redactor.new(secrets.values)
@@ -38,9 +66,15 @@ module AfterFour
         error.exit_code
       end
 
-      def load_contract(directory)
+      def load_contract(directory, state_bytes:, validation_time:, expected_state:)
         root = exact_directory(directory, "HOST_CONTRACT_DIRECTORY_INVALID")
         files = DockerHostAdapter::CONTRACT_FILES.to_h { |name| [name, read_file(root.join(name), public: true)] }
+        if expected_state == "ISSUED"
+          raise Failure.new("AUTHORIZATION_STATE_MISMATCH", "Gate C2 host input rejected", 10) unless
+            files.fetch("authorization-state.json") == state_bytes
+        else
+          files["authorization-state.json"] = state_bytes
+        end
         package = ExecutionPackage.load(
           candidate_path: root.join("candidate.json"),
           candidate_sha256: files.fetch("candidate.sha256").strip,
@@ -48,10 +82,55 @@ module AfterFour
           manifest_sha256: files.fetch("execution-manifest.sha256").strip
         )
         authorization = package.authorization(
-          decision_bytes: files.fetch("owner-decision.json"),
-          decision_sha256: files.fetch("owner-decision.sha256").strip
+          decision_bytes: files.fetch("authorization-c-core.json"),
+          decision_sha256: files.fetch("authorization-c-core.sha256").strip,
+          delegation_bytes: files.fetch("delegation.json"),
+          delegation_sha256: files.fetch("delegation.sha256").strip,
+          revocations_bytes: files.fetch("delegation-revocations.json"),
+          decision_package_bytes: files.fetch("decision-package.json"),
+          decision_package_sha256: files.fetch("decision-package.sha256").strip,
+          decision_record_bytes: files.fetch("delegated-decisions.json"),
+          decision_record_sha256: files.fetch("delegated-decisions.sha256").strip,
+          envelope_bytes: files.fetch("authorization-c-envelope.json"),
+          envelope_sha256: files.fetch("authorization-c-envelope.sha256").strip,
+          state_bytes: state_bytes,
+          image_scan_evidence_bytes: files.fetch("image-scan-evidence.json"),
+          image_scan_evidence_sha256: files.fetch("image-scan-evidence.sha256").strip,
+          validation_time: validation_time,
+          expected_state: expected_state
         )
         [package, authorization, files]
+      end
+
+      def consume_authorization_c!(state_path:, expected_state_bytes:, envelope_bytes:, envelope_sha256:, consumed_at:)
+        lock_path = "#{state_path}.lock"
+        File.open(lock_path, File::RDWR | File::CREAT, 0o600) do |lock|
+          lock.flock(File::LOCK_EX)
+          current = Pathname(state_path).binread
+          raise Failure.new("AUTHORIZATION_STATE_MISMATCH", "Gate C2 host input rejected", 10) unless
+            current == expected_state_bytes
+          envelope = JSON.parse(envelope_bytes, allow_duplicate_key: false)
+          updated = DelegatedAuthority.consume_authorization!(
+            state_bytes: current,
+            authorization_id: envelope.fetch("authorization_id"),
+            artifact_sha256: envelope_sha256,
+            consumed_at: consumed_at
+          )
+          replace_state!(state_path, updated)
+          updated
+        end
+      rescue JSON::ParserError, KeyError
+        raise Failure.new("AUTHORIZATION_C_ENVELOPE_INVALID", "Gate C2 host input rejected", 10)
+      end
+
+      def replace_state!(state_path, bytes)
+        path = Pathname(state_path).expand_path
+        temporary = Pathname("#{path}.partial-#{Process.pid}")
+        temporary.binwrite(bytes)
+        temporary.chmod(0o600)
+        temporary.rename(path)
+      ensure
+        temporary&.delete if temporary&.exist?
       end
 
       def load_secrets(directory)

@@ -16,7 +16,10 @@ config = JSON.parse(config_bytes)
 required = %w[
   schema_version repository_head source_manifest_sha256 build_context_sha256 build_request_sha256
   authorization_b_build_request_path authorization_b_decision_path authorization_b_decision_sha256
-  runner_image_digest postgres_image_digest postgres_version sbom_sha256 build_evidence_manifest_sha256
+  authorization_b_build_context_path delegated_authority_b_directory delegated_authorization_state_path
+  delegated_authorization_validation_time
+  runner_image_digest platform_manifest_digest postgres_image_digest postgres_version sbom_sha256
+  image_scan_evidence_sha256 build_evidence_manifest_sha256
   decision_id attestation_token host_orchestrator_version condition_contract_sha256 command_contract_sha256
   evidence_destination resource_prefix command_timeout_seconds execution_timeout_seconds cpus
   memory_bytes pids
@@ -46,6 +49,23 @@ AfterFour::GateC2::BuildDecisionValidator.new(
   bytes: authorization_b_decision_bytes,
   sha256: config.fetch("authorization_b_decision_sha256")
 )
+authorization_validation_stdout, authorization_validation_stderr, authorization_validation_status = Open3.capture3(
+  File.expand_path("validate-successor-build-decision", __dir__),
+  config.fetch("authorization_b_build_request_path"), config.fetch("build_request_sha256"),
+  config.fetch("authorization_b_build_context_path"), config.fetch("authorization_b_decision_path"),
+  config.fetch("authorization_b_decision_sha256"), config.fetch("delegated_authority_b_directory"),
+  config.fetch("delegated_authorization_state_path"), config.fetch("delegated_authorization_validation_time"),
+  "CONSUMED"
+)
+unless authorization_validation_status.success?
+  abort "delegated Authorization B invalid: #{authorization_validation_stderr.strip}"
+end
+abort "delegated Authorization B validation output invalid" unless
+  JSON.parse(authorization_validation_stdout).fetch("status") == "PASS"
+authority_root = Pathname(config.fetch("delegated_authority_b_directory"))
+delegation_sha256 = authority_root.join("delegation.sha256").binread.strip
+delegated_decision_record_sha256 = authority_root.join("delegated-decisions.sha256").binread.strip
+authorization_b_envelope_sha256 = authority_root.join("authorization-b-envelope.sha256").binread.strip
 
 owner_fields = config.values_at("decision_id", "attestation_token")
 synthetic = owner_fields.all? { |value| value.start_with?("SYNTHETIC_") }
@@ -63,7 +83,7 @@ database_prefix = prefix.tr("-", "_")
 
 manifest = {
   "schema_version" => "after-four-gate-c2-execution-manifest-v1",
-  "status" => "READY_FOR_OWNER_DECISION",
+  "status" => "READY_FOR_AUTHORIZATION_C",
   "decision_id" => config.fetch("decision_id"),
   "attestation_token" => config.fetch("attestation_token"),
   "repository_head" => config.fetch("repository_head"),
@@ -113,6 +133,11 @@ manifest = {
     "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
     "sbom_sha256" => config.fetch("sbom_sha256"),
     "build_evidence_manifest_sha256" => config.fetch("build_evidence_manifest_sha256"),
+      "image_scan_evidence_sha256" => config.fetch("image_scan_evidence_sha256"),
+      "platform_manifest_digest" => config.fetch("platform_manifest_digest"),
+      "delegation_sha256" => delegation_sha256,
+      "delegated_decision_record_sha256" => delegated_decision_record_sha256,
+      "authorization_b_envelope_sha256" => authorization_b_envelope_sha256,
     "host_orchestrator_version" => config.fetch("host_orchestrator_version"),
     "condition_contract_sha256" => config.fetch("condition_contract_sha256"),
     "command_contract_sha256" => config.fetch("command_contract_sha256")
@@ -123,7 +148,7 @@ manifest_sha256 = Digest::SHA256.hexdigest(manifest_bytes)
 
 candidate = {
   "schema_version" => "after-four-gate-c2-candidate-v1",
-  "status" => "OWNER_DECISION_REQUIRED",
+  "status" => "AUTHORIZATION_C_REQUIRED",
   "decision_id" => config.fetch("decision_id"),
   "attestation_token" => config.fetch("attestation_token"),
   "execution_manifest_sha256" => manifest_sha256,
@@ -133,9 +158,11 @@ candidate = {
   "build_request_sha256" => config.fetch("build_request_sha256"),
   "v8_candidate_sha256" => AfterFour::GateC2::ExecutionPackage::V8_CANDIDATE,
   "runner_image_digest" => config.fetch("runner_image_digest"),
+  "platform_manifest_digest" => config.fetch("platform_manifest_digest"),
   "postgres_image_digest" => config.fetch("postgres_image_digest"),
   "postgres_version" => config.fetch("postgres_version"),
   "sbom_sha256" => config.fetch("sbom_sha256"),
+  "image_scan_evidence_sha256" => config.fetch("image_scan_evidence_sha256"),
   "build_evidence_manifest_sha256" => config.fetch("build_evidence_manifest_sha256"),
   "host_orchestrator_version" => config.fetch("host_orchestrator_version"),
   "condition_contract_sha256" => config.fetch("condition_contract_sha256"),
@@ -143,6 +170,9 @@ candidate = {
   "package_b_pre_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::PRE_ATTESTATION_BALLOT,
   "package_b_post_attestation_ballot_sha256" => AfterFour::GateC2::ExecutionPackage::POST_ATTESTATION_BALLOT,
   "authorization_b_decision_sha256" => config.fetch("authorization_b_decision_sha256"),
+  "delegation_sha256" => delegation_sha256,
+  "delegated_decision_record_sha256" => delegated_decision_record_sha256,
+  "authorization_b_envelope_sha256" => authorization_b_envelope_sha256,
   "authorization_b_recorded_exceptions" => AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS
 }
 candidate_bytes = JSON.generate(candidate) + "\n"
@@ -165,7 +195,7 @@ AfterFour::GateC2::ExecutionPackage.load(
   manifest_path: root.join("execution-manifest.json"), manifest_sha256: manifest_sha256
 )
 puts JSON.generate(
-  "status" => "OWNER_DECISION_REQUIRED",
+  "status" => "AUTHORIZATION_C_REQUIRED",
   "candidate_sha256" => candidate_sha256,
   "execution_manifest_sha256" => manifest_sha256,
   "output_directory" => root.to_s

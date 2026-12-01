@@ -3,7 +3,7 @@
 require_relative "test_helper"
 
 class FinalizeSuccessorPackageTest < Minitest::Test
-  def test_script_requires_owner_fields_and_emits_a_strict_bound_synthetic_fixture
+  def test_script_rejects_six_field_authorization_b_without_delegated_provenance
     Dir.mktmpdir do |directory|
       config_path = File.join(directory, "config.json")
       request_path = File.join(directory, "build-request.json")
@@ -30,21 +30,9 @@ class FinalizeSuccessorPackageTest < Minitest::Test
         config_path, output, "--allow-synthetic-test-fixtures"
       )
 
-      assert status.success?, stderr
-      result = JSON.parse(stdout)
-      assert_equal "OWNER_DECISION_REQUIRED", result.fetch("status")
-      package = AfterFour::GateC2::ExecutionPackage.load(
-        candidate_path: File.join(output, "candidate.json"),
-        candidate_sha256: result.fetch("candidate_sha256"),
-        manifest_path: File.join(output, "execution-manifest.json"),
-        manifest_sha256: result.fetch("execution_manifest_sha256")
-      )
-      assert_equal AfterFour::GateC2::ExecutionPackage::PROOF_POOL_SIZE,
-                   package.manifest.dig("databases", "pool").length
-      assert_equal Digest::SHA256.hexdigest(decision_bytes), package.candidate.fetch("authorization_b_decision_sha256")
-      assert_equal AfterFour::GateC2::ExecutionPackage::RECORDED_EXCEPTIONS,
-                   package.candidate.fetch("authorization_b_recorded_exceptions")
-      refute_includes package.manifest.dig("resources", "runner_secret_volume"), "bootstrap"
+      refute status.success?, "legacy core-only finalization unexpectedly succeeded: #{stdout}"
+      assert_includes stderr, "configuration keys invalid"
+      refute File.exist?(output)
     end
   end
 

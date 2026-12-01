@@ -5,7 +5,11 @@ module AfterFour
     class DockerHostAdapter
       CONTRACT_FILES = %w[
         candidate.json candidate.sha256 execution-manifest.json execution-manifest.sha256
-        owner-decision.json owner-decision.sha256
+        authorization-c-core.json authorization-c-core.sha256
+        delegation.json delegation.sha256 delegation-revocations.json
+        decision-package.json decision-package.sha256 delegated-decisions.json delegated-decisions.sha256
+        authorization-c-envelope.json authorization-c-envelope.sha256 authorization-state.json
+        image-scan-evidence.json image-scan-evidence.sha256
       ].freeze
       SECRET_FILES = %w[bootstrap-password migration-password runtime-password].freeze
       SECRET = /\A[A-Za-z0-9_-]{32,128}\z/

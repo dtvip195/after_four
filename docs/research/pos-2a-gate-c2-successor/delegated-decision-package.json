@@ -1,0 +1,81 @@
+{
+  "schema_version": "after-four-gate-c2-delegated-decision-package-v1",
+  "status": "DELEGATED_DECISION_CATALOG",
+  "authority": "NOT_AUTHORIZATION",
+  "prepared_at": "2026-12-01T13:30:00+09:00",
+  "build_source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+  "source_manifest_sha256": "e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8",
+  "build_context_sha256": "f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea",
+  "build_request_sha256": "dc2e0db565b7fc7ca7d9cf6d3daa7d3e417c439a8f322121db4e47b20a722179",
+  "proposed_authorization_b_decision_sha256": "87e60ee758d24caf84ae5883dde233e4b6bbffed861dd7bac3579d82316345ae",
+  "review_wrapper_sha256": "6175409dfb8525789420bb88cd6b27036ae8afda256f399ba326c3a6e65a4eb9",
+  "decisions": [
+    {
+      "id": "C2-OWNER-01-LIFECYCLE",
+      "allowed_outcomes": [
+        "ACCEPT_WITH_RECORDED_LIMITATION",
+        "REQUIRE_STATEFUL_V2_REMEDIATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-02-POSTGRES-PROVENANCE",
+      "allowed_outcomes": [
+        "ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION",
+        "REQUIRE_CRYPTOGRAPHIC_VERIFICATION",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_CUSTODY_EXCEPTION",
+        "REQUIRE_VERIFIABLE_CUSTODY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-05-HISTORICAL-DOCKER",
+      "allowed_outcomes": [
+        "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+        "REQUIRE_CLEAN_EXECUTION_ENVIRONMENT",
+        "DECLINE_LINEAGE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-06-SCAN-POLICY",
+      "allowed_outcomes": [
+        "APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED",
+        "REQUIRE_ALTERNATIVE_SCAN_POLICY",
+        "DECLINE",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    },
+    {
+      "id": "C2-OWNER-07-AUTHORIZATION-B",
+      "allowed_outcomes": [
+        "PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE",
+        "DECLINE_AUTHORIZATION_B",
+        "DEFER_PENDING_EVIDENCE"
+      ]
+    }
+  ],
+  "authority_boundary": {
+    "authorization_b": "SEPARATE_DELEGATED_ISSUANCE_REQUIRED",
+    "successor_image": "NOT_BUILT",
+    "authorization_c": "NOT_READY",
+    "gate_c2": "NOT_EXECUTED_NO_PASS"
+  }
+}

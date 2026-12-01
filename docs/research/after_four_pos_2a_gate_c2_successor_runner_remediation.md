@@ -1,6 +1,10 @@
 # AFTER FOUR — POS-2A Gate C2 successor-runner remediation assessment
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
+
+**State:** `HISTORICAL_BUILD_3_REMEDIATION_ASSESSMENT`
+
+**Current routing:** Use the [ACTIVE execution specification](../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). Build 3 identities below are superseded, unissued historical evidence and must not be used for delegated Authorization B or C.
 
 **Date:** 2026-11-30
 

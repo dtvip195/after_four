@@ -10,7 +10,7 @@ unless ARGV.length == 5
 end
 
 package_path, expected_package_sha256, template_path, assessment_path, expected_mandate_sha256 = ARGV
-preparation_path = File.join(File.dirname(package_path), "preparation-manifest.json")
+preparation_path = File.join(File.dirname(package_path), "preparation-manifest-build-3-historical.json")
 
 begin
   result = AfterFour::GateC2::DelegatedDecisionAssessment.validate!(

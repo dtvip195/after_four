@@ -1,6 +1,10 @@
 # POS-2A Gate C2 Owner/coordinator decision worksheet
 
-**Document status:** `ACTIVE`
+**Document status:** SUPERSEDED
+
+**State:** `HISTORICAL_BUILD_3_HUMAN_OWNER_WORKSHEET`
+
+**Current routing:** The human Owner package and null template remain preserved, but current Build 4 and delegated-authority routing is defined by the [ACTIVE execution specification](../../architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md). The Build 3 identities below are superseded and unissued.
 
 Status: `OWNER_DECISIONS_PENDING`
 

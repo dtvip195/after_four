@@ -67,9 +67,26 @@ module AfterFour
           manifest_path: CONTRACT_ROOT.join("execution-manifest.json"),
           manifest_sha256: read_contract("execution-manifest.sha256").strip
         )
-        decision_bytes = read_contract("owner-decision.json")
-        decision_sha256 = read_contract("owner-decision.sha256").strip
-        authorization = package.authorization(decision_bytes: decision_bytes, decision_sha256: decision_sha256)
+        decision_bytes = read_contract("authorization-c-core.json")
+        decision_sha256 = read_contract("authorization-c-core.sha256").strip
+        authorization = package.authorization(
+          decision_bytes: decision_bytes,
+          decision_sha256: decision_sha256,
+          delegation_bytes: read_contract("delegation.json"),
+          delegation_sha256: read_contract("delegation.sha256").strip,
+          revocations_bytes: read_contract("delegation-revocations.json"),
+          decision_package_bytes: read_contract("decision-package.json"),
+          decision_package_sha256: read_contract("decision-package.sha256").strip,
+          decision_record_bytes: read_contract("delegated-decisions.json"),
+          decision_record_sha256: read_contract("delegated-decisions.sha256").strip,
+          envelope_bytes: read_contract("authorization-c-envelope.json"),
+          envelope_sha256: read_contract("authorization-c-envelope.sha256").strip,
+          state_bytes: read_contract("authorization-state.json"),
+          image_scan_evidence_bytes: read_contract("image-scan-evidence.json"),
+          image_scan_evidence_sha256: read_contract("image-scan-evidence.sha256").strip,
+          validation_time: Time.now.utc.iso8601,
+          expected_state: "CONSUMED"
+        )
         authorization.validate!
         [package, authorization]
       end

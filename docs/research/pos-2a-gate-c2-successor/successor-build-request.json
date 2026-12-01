@@ -1,26 +1,27 @@
 {
   "schema_version": "after-four-gate-c2-successor-build-request-v1",
-  "status": "OWNER_AUTHORIZATION_B_REQUIRED",
-  "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
-  "preparation_baseline": "489c654eb6327ede906d387aaf8b4504238f23dc",
-  "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
-  "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
-  "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+  "status": "DELEGATED_AUTHORIZATION_B_REQUIRED",
+  "request_id": "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-9",
+  "preparation_baseline": "e67e634290b493f9960025da7fc434d8cea1df4d",
+  "source_commit": "0f883598b7cd969287cdf2971a7b4f9f89a97159",
+  "source_manifest_sha256": "e38e741a2ede3c599d6df0eb17a1e6a8c0212804af67fc1b44993ad4f1d537c8",
+  "build_context_sha256": "f5db73967156cad30f141dacc80c2f58a01db13844f03858df9ed02608616dea",
   "condition_contract_sha256": "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
-  "command_contract_sha256": "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+  "command_contract_sha256": "5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884",
   "v8_candidate_sha256": "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
   "package_b_pre_attestation_ballot_sha256": "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
   "package_b_post_attestation_ballot_sha256": "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
   "base_runner_image_digest": "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+  "base_runner_platform_manifest_digest": "sha256:9605ee67c719ce9910413d7adeeab9dbabbbb9a2b69caf8c6968d8688a722dcb",
   "postgres_image_digest": "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
   "postgres_version": "18.7",
   "platform": "linux/arm64",
-  "target_image_tag": "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
+  "target_image_tag": "after-four-b2-topology-c-successor:gate-c2-successor-build-9",
   "evidence_root_token": "<ABSOLUTE_EVIDENCE_ROOT>",
   "context_materialization_command_template": [
     "tools/gate_c2/bin/prepare-build-context",
     "<REPOSITORY_ROOT>",
-    "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+    "0f883598b7cd969287cdf2971a7b4f9f89a97159",
     "<ABSOLUTE_EVIDENCE_ROOT>/build-context"
   ],
   "authorization_validation_command_template": [
@@ -28,8 +29,12 @@
     "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
     "<EXACT_BUILD_REQUEST_SHA256>",
     "<BUILD_CONTEXT>",
-    "<OWNER_DECISION_JSON>",
-    "<EXACT_OWNER_DECISION_SHA256>"
+    "<AUTHORIZATION_B_CORE_JSON>",
+    "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
+    "<DELEGATED_AUTHORITY_B_DIRECTORY>",
+    "<AUTHORIZATION_STATE>",
+    "<VALIDATION_TIME>",
+    "ISSUED"
   ],
   "build_command_template": [
     "docker",
@@ -40,10 +45,13 @@
     "--file",
     "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile",
     "--tag",
-    "after-four-b2-topology-c-successor:gate-c2-successor-build-3",
+    "after-four-b2-topology-c-successor:gate-c2-successor-build-9",
+    "--build-context",
+    "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
     "--load",
     "--no-cache",
     "--pull=false",
+    "--network=none",
     "--provenance=true",
     "--sbom=true",
     "<BUILD_CONTEXT>"
@@ -51,7 +59,7 @@
   "required_pre_build_controls": [
     "COMPLETE request-bound worktree fingerprint captured immediately before build",
     "COMPLETE Docker network baseline captured immediately before build",
-    "independent validation of exact Authorization B bytes and SHA-256"
+    "independent validation of exact Authorization B core, delegated envelope, lifecycle and state"
   ],
   "required_post_build_controls": [
     "unchanged request-bound worktree fingerprint",
@@ -59,7 +67,7 @@
     "COMPLETE exact-candidate SBOM and image CVE evidence",
     "digest-bound provenance result or explicit retained exception"
   ],
-  "operation_limit": "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B",
+  "operation_limit": "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B",
   "required_outputs": [
     "authorization decision bytes and SHA-256",
     "pre-build host/tool/image inventory",
@@ -74,7 +82,7 @@
     "successor execution manifest and candidate generated only from actual outputs"
   ],
   "recorded_exceptions_pending_decision": [
-    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+    "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: LOCAL_ENFORCEMENT_IMPLEMENTED; NOT_GLOBALLY_AUTHORITATIVE",
     "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
     "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
     "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",

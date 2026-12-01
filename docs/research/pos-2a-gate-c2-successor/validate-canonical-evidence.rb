@@ -6,7 +6,9 @@ require "pathname"
 require_relative "owner-decision-record"
 
 repository_root = Pathname(__dir__).join("../../..").expand_path
+$LOAD_PATH.unshift(repository_root.join("tools/gate_c2/lib").to_s)
 $LOAD_PATH.unshift(repository_root.join("tools/gate_c2/host_controls/lib").to_s)
+require "after_four/gate_c2"
 require "after_four/gate_c2/host_controls"
 
 package_root = repository_root.join("docs/research/pos-2a-gate-c2-successor")
@@ -35,6 +37,7 @@ abort "AUTHORIZATION_B_NEWLINE_INVALID" unless decision_bytes.end_with?("\n") &&
 abort "AUTHORIZATION_B_HASH_MISMATCH" unless Digest::SHA256.hexdigest(decision_bytes) == wrapper.fetch("proposed_decision_sha256")
 abort "BUILD_REQUEST_HASH_MISMATCH" unless Digest::SHA256.hexdigest(request_bytes) == wrapper.fetch("build_request_sha256")
 abort "AUTHORIZATION_B_SOURCE_MISMATCH" unless decision.values_at("source_commit", "source_manifest_sha256", "build_context_sha256") == active_source
+abort "AUTHORIZATION_B_CORE_ARTIFACT_MISMATCH" unless package_root.join("authorization-b-core.json").binread == decision_bytes
 
 generated_wrapper = AfterFour::GateC2::HostControls::AuthorizationBPackage.prepare(
   build_request_bytes: request_bytes,
@@ -91,4 +94,45 @@ expected_readiness = {
 }
 abort "OWNER_DECISION_READINESS_INVALID" unless decision_readiness == expected_readiness
 
-puts "PASS: #{json_paths.length} JSON files; #{inventory_entries.length} inventory hashes; exact B/C bindings; bound Owner record template; seven pending decisions; no authority issued"
+delegation_bytes = package_root.join("delegation.json").binread
+delegation_sha256 = Digest::SHA256.hexdigest(delegation_bytes)
+delegation = AfterFour::GateC2::DelegatedAuthority.validate_delegation!(
+  record_bytes: delegation_bytes,
+  expected_sha256: delegation_sha256,
+  revocations_bytes: package_root.join("delegation-revocations.json").binread,
+  validation_time: "2026-12-01T12:30:00+09:00"
+)
+delegated_package_bytes = package_root.join("delegated-decision-package.json").binread
+delegated_package_sha256 = Digest::SHA256.hexdigest(delegated_package_bytes)
+delegated_record_bytes = package_root.join("delegated-decision-record.json").binread
+delegated_record_sha256 = Digest::SHA256.hexdigest(delegated_record_bytes)
+delegated_record = AfterFour::GateC2::DelegatedAuthority.validate_decisions!(
+  delegation: delegation,
+  delegation_sha256: delegation_sha256,
+  decision_package_bytes: delegated_package_bytes,
+  expected_decision_package_sha256: delegated_package_sha256,
+  decision_record_bytes: delegated_record_bytes,
+  expected_decision_record_sha256: delegated_record_sha256
+)
+abort "DELEGATED_DECISION_COUNT_INVALID" unless delegated_record.fetch("decisions").length == 7
+
+authorization_state = JSON.parse(package_root.join("authorization-state-initial.json").binread, allow_duplicate_key: false)
+abort "INITIAL_AUTHORIZATION_STATE_INVALID" unless authorization_state.fetch("entries").empty?
+abort "DELEGATED_PACKAGE_NOT_AUTHORIZATION" unless
+  JSON.parse(delegated_package_bytes, allow_duplicate_key: false).fetch("authority") == "NOT_AUTHORIZATION"
+
+scan_asset_bytes = package_root.join("scan-asset-manifest.json").binread
+scan_assets = JSON.parse(scan_asset_bytes, allow_duplicate_key: false)
+abort "SCAN_ASSET_MANIFEST_INVALID" unless
+  scan_assets.fetch("schema_version") == "after-four-gate-c2-scan-asset-manifest-v1" &&
+    scan_assets.fetch("status") == "PINNED_BINARY_ASSETS_VERIFIED_DATABASE_PENDING_POST_BUILD" &&
+    scan_assets.fetch("delegation_sha256") == delegation_sha256 &&
+    scan_assets.fetch("decision_record_sha256") == delegated_record_sha256 &&
+    scan_assets.fetch("tools").map { |tool| tool.values_at("name", "version", "checksum_match") } == [
+      ["syft", "1.57.2", true], ["grype", "0.121.3", true]
+    ] && scan_assets.dig("database_policy", "actual_database_identity").nil?
+preparation = JSON.parse(package_root.join("preparation-manifest.json").binread, allow_duplicate_key: false)
+abort "SCAN_ASSET_PREPARATION_BINDING_INVALID" unless
+  preparation.fetch("scan_asset_manifest_sha256") == Digest::SHA256.hexdigest(scan_asset_bytes)
+
+puts "PASS: #{json_paths.length} JSON files; #{inventory_entries.length} inventory hashes; exact B/C bindings; bound null Owner record template; seven delegated decisions; Authorization B separate and not issued by this package"

@@ -8,13 +8,14 @@ module AfterFour
           schema_version status request_id preparation_baseline source_commit source_manifest_sha256
           build_context_sha256 condition_contract_sha256 command_contract_sha256 v8_candidate_sha256
           package_b_pre_attestation_ballot_sha256 package_b_post_attestation_ballot_sha256
-          base_runner_image_digest postgres_image_digest postgres_version platform target_image_tag
+          base_runner_image_digest base_runner_platform_manifest_digest postgres_image_digest postgres_version
+          platform target_image_tag
           evidence_root_token context_materialization_command_template authorization_validation_command_template
           build_command_template required_pre_build_controls required_post_build_controls operation_limit
           required_outputs recorded_exceptions_pending_decision explicitly_not_authorized
         ].freeze
         RECORDED_EXCEPTIONS = [
-          "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: NOT_IMPLEMENTED_POLICY_LIMITATION",
+          "G2-EXC-01 AUTHORIZATION_EXPIRY_REVOCATION_SINGLE_USE: LOCAL_ENFORCEMENT_IMPLEMENTED; NOT_GLOBALLY_AUTHORITATIVE",
           "G2-EXC-02 UPSTREAM_SIGNED_PROVENANCE: UNVERIFIED",
           "G2-EXC-03 HISTORICAL_PRE_POST_WORKTREE_FINGERPRINT: INDETERMINATE; FUTURE_CONTROL_REQUIRED",
           "G2-EXC-04 DOCKER_DEFAULT_BRIDGE: UNATTRIBUTED_CHANGE; FUTURE_BASELINE_REQUIRED",
@@ -22,11 +23,12 @@ module AfterFour
         ].freeze
         IMMUTABLE_VALUES = {
           "condition_contract_sha256" => "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
-          "command_contract_sha256" => "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+          "command_contract_sha256" => "5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884",
           "v8_candidate_sha256" => "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
           "package_b_pre_attestation_ballot_sha256" => "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
           "package_b_post_attestation_ballot_sha256" => "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
           "base_runner_image_digest" => "after-four-b2-topology-c-runner@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+          "base_runner_platform_manifest_digest" => "sha256:9605ee67c719ce9910413d7adeeab9dbabbbb9a2b69caf8c6968d8688a722dcb",
           "postgres_image_digest" => "postgres@sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b",
           "postgres_version" => "18.7",
           "platform" => "linux/arm64"
@@ -35,7 +37,7 @@ module AfterFour
           "required_pre_build_controls" => [
             "COMPLETE request-bound worktree fingerprint captured immediately before build",
             "COMPLETE Docker network baseline captured immediately before build",
-            "independent validation of exact Authorization B bytes and SHA-256"
+            "independent validation of exact Authorization B core, delegated envelope, lifecycle and state"
           ],
           "required_post_build_controls" => [
             "unchanged request-bound worktree fingerprint",
@@ -77,7 +79,7 @@ module AfterFour
           decision_bytes = JSON.generate(decision) + "\n"
           {
             "schema_version" => "after-four-gate-c2-authorization-b-review-package-v1",
-            "status" => "PENDING_OWNER_COORDINATOR_DECISION",
+            "status" => "PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE",
             "authority" => "NOT_AUTHORIZED",
             "build_request_sha256" => actual_sha256,
             "proposed_decision_bytes" => decision_bytes,
@@ -92,7 +94,7 @@ module AfterFour
         def validate_request!(request, bytes)
           valid = request.is_a?(Hash) && request.keys == REQUEST_KEYS
           valid &&= request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v1"
-          valid &&= request.fetch("status", nil) == "OWNER_AUTHORIZATION_B_REQUIRED"
+          valid &&= request.fetch("status", nil) == "DELEGATED_AUTHORIZATION_B_REQUIRED"
           valid &&= request.fetch("request_id", nil).is_a?(String) && request.fetch("request_id").match?(/\A[A-Z0-9-]+\z/)
           valid &&= %w[preparation_baseline source_commit].all? { |key| request.fetch(key, nil)&.match?(/\A[0-9a-f]{40}\z/) }
           hash_keys = %w[
@@ -117,7 +119,9 @@ module AfterFour
             "tools/gate_c2/bin/validate-successor-build-decision",
             "docs/research/pos-2a-gate-c2-successor/successor-build-request.json",
             "<EXACT_BUILD_REQUEST_SHA256>", "<BUILD_CONTEXT>",
-            "<OWNER_DECISION_JSON>", "<EXACT_OWNER_DECISION_SHA256>"
+            "<AUTHORIZATION_B_CORE_JSON>", "<EXACT_AUTHORIZATION_B_CORE_SHA256>",
+            "<DELEGATED_AUTHORITY_B_DIRECTORY>", "<AUTHORIZATION_STATE>",
+            "<VALIDATION_TIME>", "ISSUED"
           ]
           build_number = request.fetch("request_id", "")[/BUILD-(\d+)\z/, 1]
           tag = "after-four-b2-topology-c-successor:gate-c2-successor-build-#{build_number}"
@@ -125,9 +129,12 @@ module AfterFour
           valid &&= request.fetch("build_command_template", nil) == [
             "docker", "buildx", "build", "--platform", "linux/arm64", "--file",
             "<BUILD_CONTEXT>/tools/gate_c2/runner/Dockerfile", "--tag", tag,
-            "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true", "<BUILD_CONTEXT>"
+            "--build-context",
+            "gate-c2-historical-base=oci-layout://<ABSOLUTE_EVIDENCE_ROOT>/historical-base-oci@sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f",
+            "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
+            "<BUILD_CONTEXT>"
           ]
-          valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_OWNER_AUTHORIZATION_B"
+          valid &&= request.fetch("operation_limit", nil) == "ONE_EXACT_BUILD_AFTER_FRESH_PREFLIGHT_AND_EXACT_DELEGATED_AUTHORIZATION_B"
           array_keys = %w[
             context_materialization_command_template authorization_validation_command_template build_command_template
             required_pre_build_controls required_post_build_controls required_outputs explicitly_not_authorized
