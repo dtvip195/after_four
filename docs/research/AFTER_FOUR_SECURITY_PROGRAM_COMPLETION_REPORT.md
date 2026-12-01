@@ -78,9 +78,10 @@ is claimed across evidence stores.
 - F proves the release topology and composes B's bootstrap → migration/owner → apply →
   runtime sequence. It intentionally has no provider traffic-switch implementation.
 
-Recommended review/merge order is D, E, A, B, C, F, then the integration closure.
-The D/E/A branches are stacked; B/C/F are independent from the verified baseline; the
-integration branch contains all six plus cross-workstream corrections and this report.
+The review/merge order was D, E, A, B, C, F, then the integration closure. PRs
+#159–#164 followed that sequence and are now merged. The integration branch contains
+only the cross-workstream corrections and this report beyond current `development`;
+PR #165 remains the final unmerged review boundary.
 
 ## 5. Completed implementation
 
@@ -127,8 +128,8 @@ Fresh integrated evidence on PostgreSQL 18.7:
 | Bundler Audit | 1,414-advisory database at `c31890ba65ef0ee6d07c6606fba3ffe83a676cf3`; no vulnerabilities |
 | Documentation lifecycle/relative links | 227 Markdown files, 31 canonical lifecycle records, 2,037 relative links; pass |
 
-The deployment proof built local image
-`sha256:7b1fd8a02c75be9b676429148bab1320347e0de7a36e282e02d3e78cc9d0e37f`.
+The post-merge PR #165 deployment proof built local image
+`sha256:1b531f150b8872951d525875e3040c8fdb9e5c58edd2842c9a385f5daa9cb4d9`.
 That is evidence for the local run only, not an approved registry artifact or supply-chain
 attestation.
 
@@ -171,16 +172,25 @@ gates remain explicit:
 
 ## 9. Pull Requests and branches
 
-All branches target `development`; none is merged by this program delivery.
+All branches targeted `development`. PRs #159–#164 were merged by repository authority
+before the post-merge PR #165 conflict-resolution task. PR #165 remains open and
+unmerged.
 
-| Order | Workstream / closure | Branch | Pull Request |
-|---:|---|---|---|
-| 1 | D — Identity | `security/identity-trusted-authorization` | [#159](https://github.com/dtvip195/after_four/pull/159) |
-| 2 | E — Workforce/POS | `security/workforce-pos-authorization` | [#160](https://github.com/dtvip195/after_four/pull/160) |
-| 3 | A — Audit Evidence | `security/audit-evidence-completion` | [#161](https://github.com/dtvip195/after_four/pull/161) |
-| 4 | B — PostgreSQL Security | `security/postgresql-security` | [#162](https://github.com/dtvip195/after_four/pull/162) |
-| 5 | C — Restore Security | `security/restore-hardening` | [#163](https://github.com/dtvip195/after_four/pull/163) |
-| 6 | F — Deployment Security | `security/deployment-hardening` | [#164](https://github.com/dtvip195/after_four/pull/164) |
-| 7 | Cross-workstream closure and completion report | `security/program-integration` | [#165](https://github.com/dtvip195/after_four/pull/165) |
+| Order | Workstream / closure | Branch | Pull Request | State at post-merge validation |
+|---:|---|---|---|---|
+| 1 | D — Identity | `security/identity-trusted-authorization` | [#159](https://github.com/dtvip195/after_four/pull/159) | Merged |
+| 2 | E — Workforce/POS | `security/workforce-pos-authorization` | [#160](https://github.com/dtvip195/after_four/pull/160) | Merged |
+| 3 | A — Audit Evidence | `security/audit-evidence-completion` | [#161](https://github.com/dtvip195/after_four/pull/161) | Merged |
+| 4 | B — PostgreSQL Security | `security/postgresql-security` | [#162](https://github.com/dtvip195/after_four/pull/162) | Merged |
+| 5 | C — Restore Security | `security/restore-hardening` | [#163](https://github.com/dtvip195/after_four/pull/163) | Merged |
+| 6 | F — Deployment Security | `security/deployment-hardening` | [#164](https://github.com/dtvip195/after_four/pull/164) | Merged |
+| 7 | Cross-workstream closure and completion report | `security/program-integration` | [#165](https://github.com/dtvip195/after_four/pull/165) | Open; conflict resolved; unmerged |
+
+PR #165 was anchored to `development` at
+`bd85588a880f33897585e427df9355577f70f577` by merge commit
+`c109988f780a27ce9ac5d875ec8919ea61156d64`. Git's merge-ort produced no content
+conflicts or unmerged paths; the commit
+resolves GitHub's multiple-merge-base topology without selecting one workstream over
+another.
 
 The Owner retains all merge, Production, FOA, and external-commitment authority.
