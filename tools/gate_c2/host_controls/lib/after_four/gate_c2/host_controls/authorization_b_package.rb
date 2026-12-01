@@ -22,7 +22,7 @@ module AfterFour
         ].freeze
         IMMUTABLE_VALUES = {
           "condition_contract_sha256" => "b784be0905defe69e29ce49b8f4a492521600ed89d788d9a2192bdb2df0d2ad2",
-          "command_contract_sha256" => "bb966283eb1bc5a3d0930953a5aedfe0454ef7f8eb352bfa23bae816576fd842",
+          "command_contract_sha256" => "5e100651935aa00b5567d48d1acd0ea361693e92e1ac776aa22a92434d9ba884",
           "v8_candidate_sha256" => "a6f0306dbd7d5893784ae2ac194a37582a57ba68d42e8973bf410df571edeb2d",
           "package_b_pre_attestation_ballot_sha256" => "b29e86db316032a9e058f51ec60a1195e7459723db904e891464b9b27529a8dd",
           "package_b_post_attestation_ballot_sha256" => "d0095552185f2b5df071fc51b73a0369dd242f41a7d76348d18e356468d08e41",
