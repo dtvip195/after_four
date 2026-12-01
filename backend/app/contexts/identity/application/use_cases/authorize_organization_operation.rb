@@ -38,7 +38,12 @@ module Identity
             evaluated_at: evaluated_at
           )
           return Result.dependency_unavailable if assurance_result?(assurance_result) && assurance_result.unavailable?
-          return Result.denied(:assurance_insufficient) unless valid_assurance?(assurance_result, context)
+          return Result.denied(:assurance_insufficient) unless valid_assurance?(
+            assurance_result,
+            context,
+            request,
+            evaluated_at
+          )
 
           role = role_result.evidence
           assurance = assurance_result.evidence
@@ -89,12 +94,20 @@ module Identity
           result.is_a?(Ports::SessionMfaAssurance::Result)
         end
 
-        def valid_assurance?(result, context)
+        def valid_assurance?(result, context, request, evaluated_at)
           return false unless assurance_result?(result) && result.satisfied?
 
           evidence = result.evidence
-          evidence.is_a?(Contracts::SessionMfaAssuranceEvidence) &&
-            evidence.session_id == context.session_id
+          evidence.instance_of?(Contracts::SessionMfaAssuranceEvidence) &&
+            evidence.valid_for?(
+              user_id: context.user_id,
+              session_id: context.session_id,
+              organization_id: context.organization_id,
+              branch_id: nil,
+              action_code: request.capability.value,
+              organization_scoped: true,
+              evaluated_at: evaluated_at
+            )
         end
       end
     end

@@ -68,6 +68,79 @@ RSpec.describe Identity::Application::UseCases::AuthorizeOrganizationOperation d
     ))
   end
 
+  it "denies same-Session MFA evidence bound to a different action" do
+    mfa_reader.result = mfa_result(
+      action_code: Identity::Domain::ValueObjects::OrganizationCapability::AUDIT_ORGANIZATION_READ.value
+    )
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies same-Session MFA evidence bound to a different Organization" do
+    mfa_reader.result = mfa_result(evidence_organization_id: uuid(21))
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies same-Session MFA evidence bound to a different user" do
+    mfa_reader.result = mfa_result(evidence_user_id: uuid(22))
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies expired MFA evidence" do
+    mfa_reader.result = mfa_result(
+      verified_at: evaluated_at - 120,
+      expires_at: evaluated_at
+    )
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies invalidated MFA evidence" do
+    mfa_reader.result = mfa_result(invalidated_at: evaluated_at - 1)
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "rejects MFA evidence with missing required claims" do
+    attributes = {
+      user_id: user_id,
+      session_id: session_id,
+      organization_id: organization_id,
+      branch_id: nil,
+      organization_scoped: true,
+      verified_at: evaluated_at - 60,
+      expires_at: evaluated_at + 60,
+      invalidated_at: nil,
+      assurance_reference: safe_reference(11)
+    }
+
+    expect do
+      Identity::Application::Contracts::SessionMfaAssuranceEvidence.new(**attributes)
+    end.to raise_error(ArgumentError, /action_code/)
+  end
+
   it "denies Branch roles and absent or mismatched MFA without issuing authority" do
     role_reader.result = role_result(Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER, branch_id: uuid(20))
     expect(use_case.call(context: context, request: request)).to be_denied
@@ -121,9 +194,27 @@ RSpec.describe Identity::Application::UseCases::AuthorizeOrganizationOperation d
     Identity::Application::Ports::RoleAssignmentReader::Result.found(evidence)
   end
 
-  def mfa_result
+  def mfa_result(
+    evidence_user_id: user_id,
+    evidence_session_id: session_id,
+    evidence_organization_id: organization_id,
+    branch_id: nil,
+    action_code: capability.value,
+    organization_scoped: true,
+    verified_at: evaluated_at - 60,
+    expires_at: evaluated_at + 60,
+    invalidated_at: nil
+  )
     evidence = Identity::Application::Contracts::SessionMfaAssuranceEvidence.new(
-      session_id: session_id,
+      user_id: evidence_user_id,
+      session_id: evidence_session_id,
+      organization_id: evidence_organization_id,
+      branch_id: branch_id,
+      action_code: action_code,
+      organization_scoped: organization_scoped,
+      verified_at: verified_at,
+      expires_at: expires_at,
+      invalidated_at: invalidated_at,
       assurance_reference: safe_reference(11)
     )
     Identity::Application::Ports::SessionMfaAssurance::Result.satisfied(evidence)

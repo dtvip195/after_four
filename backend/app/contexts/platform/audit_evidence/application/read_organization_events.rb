@@ -24,7 +24,10 @@ module Platform
             cursor: cursor,
             limit: limit + 1
           )
-          raise Errors::StorageUnavailable unless valid_events?(events)
+          raise Errors::StorageUnavailable unless valid_events?(
+            events,
+            authorization.organization_reference
+          )
 
           more = events.length > limit
           selected = events.first(limit)
@@ -41,8 +44,11 @@ module Platform
 
         attr_reader :reader
 
-        def valid_events?(events)
-          events.is_a?(Array) && events.all? { |event| event.is_a?(Contracts::OrganizationEvent) }
+        def valid_events?(events, organization_reference)
+          events.is_a?(Array) && events.all? do |event|
+            event.is_a?(Contracts::OrganizationEvent) &&
+              event.organization_reference == organization_reference
+          end
         end
       end
     end

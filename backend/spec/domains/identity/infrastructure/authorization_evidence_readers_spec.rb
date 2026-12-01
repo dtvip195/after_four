@@ -118,7 +118,19 @@ RSpec.describe "Identity authorization evidence persistence" do
     )
 
     expect(satisfied).to be_satisfied
+    expect(satisfied.evidence).to have_attributes(
+      user_id: user.id,
+      session_id: issued.actor.session_id,
+      organization_id: organization.id,
+      branch_id: nil,
+      action_code: "pos.orders.create",
+      verified_at: evaluated_at,
+      expires_at: evaluated_at + 5.minutes,
+      invalidated_at: nil
+    )
+    expect(satisfied.evidence).to be_organization_scoped
     expect(satisfied.evidence.assurance_reference.value).to eq(assurance.id)
+    expect(satisfied.evidence).to be_frozen
     expect(reader.call(
       user_id: user.id,
       session_id: issued.actor.session_id,

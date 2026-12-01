@@ -3,6 +3,12 @@ require "open3"
 require "tmpdir"
 
 RSpec.describe "SQL structure security supplement" do
+  it "is owned by Audit Evidence Infrastructure" do
+    expect(
+      Platform::AuditEvidence::Infrastructure::StructureSqlSecuritySupplement
+    ).to respond_to(:apply!)
+  end
+
   it "regenerates immutable catalog data and the legacy function ACL after schema dump" do
     Dir.mktmpdir("after-four-structure-dump") do |directory|
       structure_path = File.join(directory, "structure.sql")
@@ -19,6 +25,63 @@ RSpec.describe "SQL structure security supplement" do
         .to eq(1)
       expect(structure.scan("'a4000000-0000-4000-8000-000000000001'::uuid").length).to eq(1)
       expect(structure).to include("'workforce.employee.created'")
+    end
+  end
+
+  it "leaves historical dumps unchanged before the activation migration" do
+    structure = <<~SQL
+      --
+      -- PostgreSQL database dump complete
+      --
+    SQL
+
+    with_structure(structure) do |path|
+      described_supplement.apply!(path)
+
+      expect(File.read(path)).to eq(structure)
+    end
+  end
+
+  it "rejects an activated dump that is missing required Audit objects" do
+    structure = <<~SQL
+      ('20261201110000')
+      --
+      -- PostgreSQL database dump complete
+      --
+    SQL
+
+    with_structure(structure) do |path|
+      expect { described_supplement.apply!(path) }
+        .to raise_error(RuntimeError, /missing required object/)
+    end
+  end
+
+  it "rejects duplicate security supplement insertion" do
+    structure = <<~SQL
+      CREATE FUNCTION public.prevent_audit_event_mutation() RETURNS trigger
+      CREATE TABLE public.organization_audit_event_catalog (
+      ('20261201110000')
+      #{described_supplement::SUPPLEMENT_MARKER}
+      --
+      -- PostgreSQL database dump complete
+      --
+    SQL
+
+    with_structure(structure) do |path|
+      expect { described_supplement.apply!(path) }
+        .to raise_error(RuntimeError, /already contains the security supplement/)
+    end
+  end
+
+  def described_supplement
+    Platform::AuditEvidence::Infrastructure::StructureSqlSecuritySupplement
+  end
+
+  def with_structure(content)
+    Dir.mktmpdir("after-four-structure-supplement") do |directory|
+      path = File.join(directory, "structure.sql")
+      File.write(path, content)
+      yield path
     end
   end
 end

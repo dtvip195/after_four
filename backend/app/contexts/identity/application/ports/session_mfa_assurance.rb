@@ -8,7 +8,7 @@ module Identity
 
           class << self
             def satisfied(evidence)
-              raise ArgumentError unless evidence.is_a?(Contracts::SessionMfaAssuranceEvidence)
+              raise ArgumentError unless evidence.instance_of?(Contracts::SessionMfaAssuranceEvidence)
               new(status: :satisfied, evidence: evidence)
             end
 

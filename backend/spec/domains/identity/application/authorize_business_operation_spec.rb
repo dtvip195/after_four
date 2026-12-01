@@ -147,6 +147,47 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
     expect(denied.reason).to eq(:assurance_insufficient)
   end
 
+  it "denies Branch Manager MFA evidence bound to a different action" do
+    allow(self).to receive(:role_result).and_return(
+      role_result_for(Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER)
+    )
+    mfa_reader.result = session_mfa_result(
+      action_code: Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REVIEW_READ.value
+    )
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies Branch Manager MFA evidence bound to a different Branch" do
+    allow(self).to receive(:role_result).and_return(
+      role_result_for(Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER)
+    )
+    mfa_reader.result = session_mfa_result(branch_id: uuid(60))
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
+  it "denies Branch Manager MFA evidence with Organization scope" do
+    allow(self).to receive(:role_result).and_return(
+      role_result_for(Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER)
+    )
+    mfa_reader.result = session_mfa_result(branch_id: nil, organization_scoped: true)
+
+    result = use_case.call(context: context, request: request)
+
+    expect(result).to be_denied
+    expect(result.reason).to eq(:assurance_insufficient)
+    expect(result.authorization).to be_nil
+  end
+
   it "denies Staff access to manager-only capabilities" do
     allow(self).to receive(:role_result).and_return(
       role_result_for(Identity::Domain::ValueObjects::RoleCode::STAFF)
@@ -428,9 +469,31 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
     Identity::Application::Ports::EmployeeBranchScope::Result.effective(evidence)
   end
 
-  def session_mfa_result
+  def session_mfa_result(
+    evidence_user_id: user_id,
+    evidence_session_id: session_id,
+    evidence_organization_id: organization_id,
+    branch_id: nil,
+    action_code: capability.value,
+    organization_scoped: nil,
+    verified_at: evaluation_time - 60,
+    expires_at: evaluation_time + 60,
+    invalidated_at: nil
+  )
+    organization_scoped = role_result.evidence.role_code.equal?(
+      Identity::Domain::ValueObjects::RoleCode::OWNER
+    ) if organization_scoped.nil?
+    branch_id = self.branch_id unless organization_scoped || !branch_id.nil?
     evidence = Identity::Application::Contracts::SessionMfaAssuranceEvidence.new(
-      session_id: session_id,
+      user_id: evidence_user_id,
+      session_id: evidence_session_id,
+      organization_id: evidence_organization_id,
+      branch_id: branch_id,
+      action_code: action_code,
+      organization_scoped: organization_scoped,
+      verified_at: verified_at,
+      expires_at: expires_at,
+      invalidated_at: invalidated_at,
       assurance_reference: safe_reference(13)
     )
     Identity::Application::Ports::SessionMfaAssurance::Result.satisfied(evidence)

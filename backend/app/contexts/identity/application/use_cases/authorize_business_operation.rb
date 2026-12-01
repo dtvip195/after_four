@@ -184,7 +184,13 @@ module Identity
           )
           return Result.dependency_unavailable if mfa_result?(result) && result.unavailable?
           return Result.denied(:assurance_insufficient) unless mfa_result?(result) && result.satisfied?
-          return Result.denied(:assurance_insufficient) unless valid_mfa_evidence?(result.evidence, context)
+          return Result.denied(:assurance_insufficient) unless valid_mfa_evidence?(
+            result.evidence,
+            context,
+            request,
+            evaluated_at,
+            organization_scoped: organization_scoped
+          )
 
           result.evidence.assurance_reference
         end
@@ -193,8 +199,17 @@ module Identity
           result.is_a?(Ports::SessionMfaAssurance::Result)
         end
 
-        def valid_mfa_evidence?(evidence, context)
-          evidence.is_a?(Contracts::SessionMfaAssuranceEvidence) && evidence.session_id == context.session_id
+        def valid_mfa_evidence?(evidence, context, request, evaluated_at, organization_scoped:)
+          evidence.instance_of?(Contracts::SessionMfaAssuranceEvidence) &&
+            evidence.valid_for?(
+              user_id: context.user_id,
+              session_id: context.session_id,
+              organization_id: context.organization_id,
+              branch_id: organization_scoped ? nil : request.branch_id.value,
+              action_code: request.capability.value,
+              organization_scoped: organization_scoped,
+              evaluated_at: evaluated_at
+            )
         end
 
         def resolve_employee(context, request, evaluated_at)
