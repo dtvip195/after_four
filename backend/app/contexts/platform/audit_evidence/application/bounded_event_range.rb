@@ -16,9 +16,7 @@ module Platform
             through_recorded_at: through_recorded_at,
             maximum: maximum_events + 1
           )
-          unless events.is_a?(Array) && events.all? { |event| event.is_a?(Contracts::OrganizationEvent) }
-            raise Errors::StorageUnavailable
-          end
+          raise Errors::StorageUnavailable unless valid_events?(events, organization_reference)
           raise Errors::ExportTooLarge if events.length > maximum_events
 
           events
@@ -29,6 +27,13 @@ module Platform
         private
 
         attr_reader :reader
+
+        def valid_events?(events, organization_reference)
+          events.is_a?(Array) && events.all? do |event|
+            event.is_a?(Contracts::OrganizationEvent) &&
+              event.organization_reference == organization_reference
+          end
+        end
 
         def validate!(from_recorded_at, through_recorded_at, maximum_events)
           timestamps = [ from_recorded_at, through_recorded_at ]

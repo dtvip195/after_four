@@ -35,9 +35,18 @@ module Identity
             .to_a
           return Result.insufficient if records.empty?
 
+          record = records.first
           evidence = Application::Contracts::SessionMfaAssuranceEvidence.new(
-            session_id: session_id,
-            assurance_reference: Application::Contracts::SafeFailureReference.new(records.first.id)
+            user_id: record.user_id,
+            session_id: record.session_id,
+            organization_id: record.organization_id,
+            branch_id: record.branch_id,
+            action_code: record.action_code,
+            organization_scoped: record.branch_id.nil?,
+            verified_at: record.verified_at,
+            expires_at: record.expires_at,
+            invalidated_at: record.invalidated_at,
+            assurance_reference: Application::Contracts::SafeFailureReference.new(record.id)
           )
           Result.satisfied(evidence)
         rescue ActiveRecord::ActiveRecordError, ArgumentError
