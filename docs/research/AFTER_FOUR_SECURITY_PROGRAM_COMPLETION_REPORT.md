@@ -134,6 +134,8 @@ preserving valid historical/partial migration dumps.
 
 ## 6. Current tests and security verification
 
+### 6.1 Final independent audit evidence at the PR #166 baseline
+
 The final independent audit produced the following evidence from the audited baseline
 and disposable environments. These are not Production test results.
 
@@ -158,36 +160,12 @@ and disposable environments. These are not Production test results.
 | Shell syntax | 4 files passed |
 | Documentation verification | 227 Markdown documents and 31 canonical declarations; PASS |
 
-For historical distinction, the PR #165 deployment proof built local image
-`sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`.
-That is evidence for the local run only, not an approved registry artifact or supply-chain
-attestation.
+## 7. Evidence interpretation
 
-## 7. Database and deployment limitations
-
-The audit does **not** establish any of the following:
-
-- Production MFA enrollment, factor verification, recovery, or custody.
-- Production credentials, IAM, KMS/HSM, rotation, revocation, or break-glass procedures.
-- Provider TLS, edge/direct-origin denial, firewall policy, or live network topology.
-- Immutable provider backup provenance or independent custody.
-- A provider-specific Deployment Exposure Gate or Production recovery exercise.
-- Legal retention, hold/release, export, privacy, payroll, or accounting compliance.
-- An SBOM, signed images, registry custody, or an immutable approved base-image policy.
-- Monitoring, alerting, incident ownership, capacity, availability, or SLOs.
-- Resistance to database owners, object owners, superusers, provider administrators, or
-  storage administrators.
-- Compliance certification, Production readiness, Final Operational Acceptance, or
-  Production Authorization.
-
-The Audit reader and Restore reader remain NOLOGIN and unassigned. Application
-capability contracts exist, but no reader/export route or Production credential is
-activated. No Production database, data, credential, network, backup, traffic switch,
-or provider control plane was accessed.
-
-GitHub Actions still use mutable version tags—`actions/checkout@v4`,
-`ruby/setup-ruby@v1`, and `actions/setup-node@v4`—rather than immutable commit SHAs.
-No supply-chain immutability is claimed for those actions.
+Section 6 contains only the final independent audit evidence at the PR #166 baseline.
+Historical PR #165 and pre-merge PR #166 evidence remains separately labeled in
+section 10 and is not a competing current result. All executable evidence came from the
+repository or disposable environments, not Production.
 
 ## 8. Current findings, outstanding risks, and decisions
 
@@ -211,23 +189,51 @@ The two Low findings are:
    canonical dump path or introduce a deliberate equivalence check; do not infer
    byte-level cross-path reproducibility from the current evidence.
 
+### Explicit non-guarantees and external limitations
+
+The audit does **not** establish any of the following:
+
+- Production MFA enrollment, factor verification, recovery, or custody.
+- Production credentials, IAM, KMS/HSM, rotation, revocation, or break-glass procedures.
+- Provider TLS, edge/direct-origin denial, firewall policy, or live network topology.
+- Immutable provider backup provenance or independent custody.
+- A provider-specific Deployment Exposure Gate or Production recovery exercise.
+- Legal retention, hold/release, export, privacy, payroll, or accounting compliance.
+- An SBOM, signed images, registry custody, or an immutable approved base-image policy.
+- Monitoring, alerting, incident ownership, capacity, availability, or SLOs.
+- Resistance to database owners, object owners, superusers, provider administrators, or
+  storage administrators.
+- Compliance certification, Production readiness, Final Operational Acceptance, or
+  Production Authorization.
+
+The Audit reader and Restore reader remain NOLOGIN and unassigned. Application
+capability contracts exist, but no reader/export route or Production credential is
+activated. No Production database, data, credential, network, backup, traffic switch,
+or provider control plane was accessed.
+
+GitHub Actions still use mutable version tags—`actions/checkout@v4`,
+`ruby/setup-ruby@v1`, and `actions/setup-node@v4`—rather than immutable commit SHAs.
+No supply-chain immutability is claimed for those actions, and dependency update/custody
+automation is not established.
+
+### Outstanding material gates
+
 No known critical/high Ruby dependency advisory is concealed. The following material
 gates remain explicit:
 
-1. Qualified Vietnamese legal/privacy/accounting input is required for numeric Audit
-   retention, legal hold/release, export/anonymization, personal-data, payroll, and
-   accounting-evidence policy.
-2. MFA enrollment, factor verification, recovery custody, numeric assurance lifetime,
-   and Production factor technology are not implemented.
-3. Assignment mutations have no Audit registrations/producers and remain unactivated;
-   no POS business capability is activated merely by the authorization foundation.
-4. Physical backup provenance still lacks a pre-existing immutable provider manifest,
-   independent signature/attestation, and external custody.
-5. Restore acceptance remains withheld without a provider-specific Deployment Exposure
-   Gate and durable traffic-state reconciliation.
-6. Provider edge/TLS/direct-origin denial, secret custody, monitoring/incident ownership,
-   capacity/SLOs, SBOM/signing, and staging/Production recovery evidence remain external.
-7. CI action immutability and dependency update/custody automation are not established.
+- Qualified Vietnamese legal/privacy/accounting input is required for numeric Audit
+  retention, legal hold/release, export/anonymization, personal-data, payroll, and
+  accounting-evidence policy.
+- MFA enrollment, factor verification, recovery custody, numeric assurance lifetime,
+  and Production factor technology are not implemented.
+- Assignment mutations have no Audit registrations/producers and remain unactivated;
+  no POS business capability is activated merely by the authorization foundation.
+- Physical backup provenance still lacks a pre-existing immutable provider manifest,
+  independent signature/attestation, and external custody.
+- Restore acceptance remains withheld without a provider-specific Deployment Exposure
+  Gate and durable traffic-state reconciliation.
+- Provider edge/TLS/direct-origin denial, secret custody, monitoring/incident ownership,
+  capacity/SLOs, SBOM/signing, and staging/Production recovery evidence remain external.
 
 ## 9. Pull Requests and branches
 
@@ -272,6 +278,11 @@ the verdict was `FAIL` because three Medium guarantees were not independently en
 That `FAIL` verdict remains valid historical evidence for its original baseline. It is
 not rewritten by the later remediation or final audit.
 
+The historical PR #165 deployment proof built local image
+`sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`.
+That digest is evidence for that local run only, not an approved registry artifact or
+supply-chain attestation.
+
 ### 10.2 PR #166 remediation evidence
 
 The `security/post-merge-audit-remediation` branch addressed those findings with typed
@@ -281,6 +292,12 @@ while leaving the irreversible migration as its historical snapshot. Before merg
 these changes were not a `PASS` claim: merge remained Owner/repository-authority
 controlled, and a fresh independent audit of the eventual post-merge baseline was
 required.
+
+At that pre-merge stage, the Audit Evidence and Identity rows were
+`REMEDIATION_PENDING_REVIEW`, and the program state was
+`POST_MERGE_AUDIT_FAIL — REMEDIATION_PENDING_REVIEW_AND_INDEPENDENT_REAUDIT`. Those
+labels describe only the historical remediation boundary, not the current audited
+state.
 
 Historical local remediation-branch evidence:
 
@@ -307,7 +324,7 @@ PR #166 merged as `778330c11c9a4fa19f2194544a9a2dd2d4fabc9e`. The final
 independent audit ran on clean, synchronized `development` at that exact SHA and
 verified all three Medium findings closed. No Critical, High, or Medium findings
 remain. The resulting current verdict is `PASS_WITH_LIMITATIONS`, subject to the two
-Low findings in section 8 and every explicit non-guarantee in sections 7 and 8. The
+Low findings and every explicit non-guarantee in section 8. The
 final evidence is summarized in section 6.
 
 The final audit supersedes the historical `FAIL` only for the current program status;
