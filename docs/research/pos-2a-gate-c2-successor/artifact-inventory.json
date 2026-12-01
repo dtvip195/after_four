@@ -383,7 +383,7 @@
     {
       "path": "docs/research/after_four_pos_2a_gate_c2_remediation_cycle_10_report.md",
       "schema_version": "after-four-gate-c2-remediation-cycle-10-report-v1",
-      "sha256": "1554f60faf6fcd3a1fb0e17584d2521d01e64bb18cc3799495c95291ea64abec",
+      "sha256": "aca8461ee0b5626a739ed64c224a893d947c875669c811871821a7d7d8dec853",
       "source_commit": "ac6fd0b67a80a096edd66bd9a78bb7986ca12e27",
       "status": "BLOCKED"
     },

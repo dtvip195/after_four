@@ -12,7 +12,7 @@
 
 **Implementation commit:** `ac6fd0b67a80a096edd66bd9a78bb7986ca12e27`
 
-**PR:** `PENDING_CREATION`, target `development`; never merge autonomously.
+**PR:** [#157](https://github.com/dtvip195/after_four/pull/157), target `development`; never merge autonomously.
 
 This report records Cycle 10 investigation and repository remediation. It is not Authorization B or C. No Build 10 request, authorization, image, candidate or execution manifest was created. No Gate container, database or proof action ran. Build 9 remains immutable historical evidence with exact status `BUILD_SUCCEEDED_POST_BUILD_VERIFICATION_FAILED_AUTHORIZATION_C_NOT_ISSUED_GATE_NOT_EXECUTED`.
 
