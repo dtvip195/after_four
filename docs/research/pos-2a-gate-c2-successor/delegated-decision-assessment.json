@@ -1,0 +1,296 @@
+{
+  "schema_version": "after-four-gate-c2-delegated-decision-assessment-v1",
+  "status": "DELEGATED_ASSESSMENTS_COMPLETE_CANONICAL_OWNER_DECISIONS_PENDING",
+  "authority": "NOT_AUTHORIZED",
+  "assessed_at": "2026-12-01T00:11:22+09:00",
+  "baseline_commit": "33c2a432f0bce97910c5f06e7113fd8c112ee0bb",
+  "delegation_provenance": {
+    "source_type": "OWNER_DELEGATION_MANDATE",
+    "source_reference": "CODEX MASTER MANDATE — POS-2A B2 / GATE C2 — complete all seven Owner decisions",
+    "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+    "delegated_by": "OWNER",
+    "decision_maker": "Codex",
+    "decision_maker_role": "DELEGATED_ANALYTICAL_DECISION_MAKER_NOT_HUMAN_OWNER",
+    "canonical_contract_support": "UNSUPPORTED_REQUIRES_OWNER_PROVIDED_RECORD_WITH_OWNER_OR_COORDINATOR_ACTOR"
+  },
+  "canonical_bindings": {
+    "owner_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+    "null_template_sha256": "a293eee6be307e45afdadf50086ce514400bf6b452e79b4ad8426a1e27192447",
+    "source_commit": "099bc60f1c0764681bcfb45a4ba7267ea890267b",
+    "source_manifest_sha256": "061bcfd6ef74b98fac96960547072279f36689e7aa67794aa60311d18025500a",
+    "build_context_sha256": "0d43b9b779686e102da9953233b307149680829e6d9be9d0790f2303b7df4c74",
+    "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+    "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+    "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+    "preparation_manifest_sha256": "a7e041f5881ee54a5bae0667a552fb30f92c3b19b157c45e15d5b8ea4e7383ed"
+  },
+  "decisions": [
+    {
+      "sequence": 1,
+      "decision_id": "C2-OWNER-01-LIFECYCLE",
+      "selected_outcome": "ACCEPT_WITH_RECORDED_LIMITATION",
+      "assessment_text": "Accept the missing expiry, revocation and atomic single-use controls only for the exact immutable Build 3 request. Exact source/request/context binding and the one-build procedure constrain impact, but they do not prevent replay of copied valid bytes. Keep G2-EXC-01 open, prohibit procedural reuse, and require a stateful v2 authorization lifecycle before any reusable, long-lived or later build authority.",
+      "exact_scope": "Only request POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3 with build request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "c387d1a205d22f6389bff154b4718a0296a5ca504b8b97899061b755500fb0a9"
+      },
+      "alternatives_considered": [
+        "REQUIRE_STATEFUL_V2_REMEDIATION would provide trusted time, revocation and atomic consumption but is disproportionate to this single exact build and would block the prepared one-build path.",
+        "DECLINE or DEFER would avoid replay risk but would not improve the evidence for this already bounded request."
+      ],
+      "residual_limitations": [
+        "No cryptographic expiry, authoritative revocation or atomic single-use consumption exists.",
+        "Copied valid bytes remain technically replayable within the same immutable bindings; non-reuse is procedural."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 2,
+      "decision_id": "C2-OWNER-02-POSTGRES-PROVENANCE",
+      "selected_outcome": "ACCEPT_UNVERIFIED_PROVENANCE_EXCEPTION",
+      "assessment_text": "Accept G2-EXC-02 for this one build only. The exact PostgreSQL index digest and linux/arm64 platform are immutable local inputs, and Docker Official Image curation is a compensating control, but neither proves publisher signature or provenance. Preserve UPSTREAM_SIGNED_PROVENANCE as UNVERIFIED and require the future platform-child digest to match the canonical reference before use.",
+      "exact_scope": "Only the canonical PostgreSQL digest above and its future resolved linux/arm64 child manifest.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "10b9217cc90693cfa51bbd8960b6e5c9abe31b2ab9d57adf8a0646979283d3ab"
+      },
+      "alternatives_considered": [
+        "REQUIRE_CRYPTOGRAPHIC_VERIFICATION is stronger but cannot be completed without an approved signer, trust root, verifier and captured digest-bound bundle.",
+        "DECLINE or DEFER would eliminate the unverified-provenance exposure but block the bounded disposable proof input."
+      ],
+      "residual_limitations": [
+        "No approved signer, issuer, trust root, signature or provenance bundle exists for the exact platform manifest.",
+        "Digest pinning proves content identity after resolution, not publisher identity or custody."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 3,
+      "decision_id": "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+      "selected_outcome": "ACCEPT_HISTORICAL_CUSTODY_EXCEPTION",
+      "assessment_text": "Accept the historical internal-runner custody gap only for the exact base digest used by this successor Dockerfile. The digest preserves the historical bytes used as lineage input, while the successor replaces repository-controlled content and must produce fresh build, SBOM and scan evidence. This is not a general trust grant and does not establish registry custody, signer identity or upstream attestation.",
+      "exact_scope": "Only historical digest sha256:51840070159d7b028ff26020879fd55a2a516f0729127e4c27b863899c57769f as lineage input; no general trust grant.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "917713e4b6623442fee7187133a67144d3729c576d5b4054aedb87957f652725"
+      },
+      "alternatives_considered": [
+        "REQUIRE_VERIFIABLE_CUSTODY would provide stronger supply-chain assurance but no registry host or historical proof is available and a new lineage requires separate authorization.",
+        "DECLINE or DEFER would avoid inheriting the unknown custody but prevent this exact successor lineage."
+      ],
+      "residual_limitations": [
+        "Historical registry custody, publisher identity and build provenance remain unknown.",
+        "Fresh successor evidence can assess the resulting image but cannot reconstruct historical custody."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 4,
+      "decision_id": "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+      "selected_outcome": "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+      "assessment_text": "Preserve the historical worktree state as INDETERMINATE and accept that limitation only when Build 3 captures fresh matching request-bound pre-build and post-build fingerprints. Both captures must bind the exact source, manifest, context, index, tracked content and selected-path state. Missing, mismatched, mutated or inconclusive capture fails closed and prevents acceptance of build evidence.",
+      "exact_scope": "Historical limitation only; no waiver of fresh Build 3 fingerprint controls.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "62638e3c1f13c3d0e27a74bbf706f3f4ee86e16b9df60cbbb5ed57c86ef9f422"
+      },
+      "alternatives_considered": [
+        "DECLINE_LINEAGE would avoid the unknowable historical state but discards a lineage whose future build state can be freshly and strictly captured.",
+        "DEFER_PENDING_EVIDENCE cannot recover the historical fingerprint; only future controls can reduce the risk."
+      ],
+      "residual_limitations": [
+        "The historical pre/post fingerprint can never be reconstructed and remains INDETERMINATE.",
+        "Fresh controls prove only the future authorized Build 3 worktree state, not the historical build."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 5,
+      "decision_id": "C2-OWNER-05-HISTORICAL-DOCKER",
+      "selected_outcome": "ACCEPT_HISTORICAL_LIMITATION_WITH_FRESH_CONTROLS",
+      "assessment_text": "Preserve the historical Docker bridge state as UNATTRIBUTED_CHANGE and accept the limitation only with fresh PRE_BUILD and POST_BUILD snapshots bound to the exact request and same daemon. Inventory races, daemon unavailability, malformed or incomplete inspection, chronology errors, or any added, removed or changed network fail closed. No unexplained delta is permitted.",
+      "exact_scope": "Historical non-attribution only; no waiver of fresh Build 3 Docker baseline controls.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "1773bbd9607cdb2a03150ec579465ea13ea049876fbbc9aca92213fcc1fac3c8"
+      },
+      "alternatives_considered": [
+        "REQUIRE_CLEAN_EXECUTION_ENVIRONMENT offers additional isolation but the implemented exact-daemon inventory and zero-delta policy already fail closed for this one build.",
+        "DECLINE_LINEAGE or DEFER would avoid the historical uncertainty but cannot attribute the past change."
+      ],
+      "residual_limitations": [
+        "The historical actor, request and isolation impact remain unknown and UNATTRIBUTED_CHANGE is not rewritten.",
+        "Fresh snapshots establish future no-delta behavior only and depend on complete Docker inspection output."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 6,
+      "decision_id": "C2-OWNER-06-SCAN-POLICY",
+      "selected_outcome": "REQUIRE_ALTERNATIVE_SCAN_POLICY",
+      "assessment_text": "Require an implementation-compatible equivalent of the recommended policy before Authorization B. Primary-source review shows that the current V3 validator expects boolean false for Grype 0.121.3 descriptor.configuration.ignore-wontfix even though the tagged field is a string whose clean default is empty, and requires ignoredMatches even though clean tagged output may omit that omitempty field. The no-suppression, pinned-tool, 432000-second database-age and High/Critical fail-closed policy remains the required target, but the current exact source cannot honestly validate representative clean Grype output. Remediation must occur under newly recomputed source/manifest/context/request bindings and retain rejection of every nonempty ignore, suppression or VEX input.",
+      "exact_scope": "Only the future exact Build 3 successor image and its candidate-bound evidence; approval of policy does not approve any future finding.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "60f82a0de67a0dadd2f98c26fe5acd660a922803bd63dab49376f112c8595460"
+      },
+      "alternatives_considered": [
+        "APPROVE_RECOMMENDED_SCAN_POLICY_WITH_PINNED_ASSETS_REQUIRED was not selected because the current exact validator is incompatible with two genuine clean Grype 0.121.3 JSON shapes and a one-build flow must not discover that only after build.",
+        "DECLINE is unnecessarily final because both compatibility defects are narrow and repository-remediable under a newly bound request; DEFER would be less decisive than requiring that remediation."
+      ],
+      "residual_limitations": [
+        "The current exact build source and request remain blocked; this campaign does not alter their identities to force acceptance.",
+        "Approved tool asset digests, actual database identity, real candidate findings and scan evidence do not yet exist.",
+        "Full SPDX 2.3 schema validation, package completeness, human security review and any future finding-bound suppression/VEX authority remain unresolved."
+      ],
+      "dependencies": [],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    },
+    {
+      "sequence": 7,
+      "decision_id": "C2-OWNER-07-AUTHORIZATION-B",
+      "selected_outcome": "DEFER_PENDING_EVIDENCE",
+      "assessment_text": "Defer Authorization B after evaluating Decisions 01 through 06 in order. Decision 06 requires an implementation-compatible scan policy under newly recomputed source, manifest, context and request bindings, so the dependency rule forbids PROCEED for the current exact Build 3 request. Delegated Codex provenance is also unsupported by the canonical Owner record. Do not issue the current proposed six-field bytes. Re-review Decision 07 only after the scan-contract incompatibilities are remediated without weakening no-suppression controls, all dependent identities and evidence packages are regenerated and validated, and the outcomes receive contract-supported human ratification or an approved additive provenance contract.",
+      "exact_scope": "Exactly one build under request SHA-256 00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e and its exact source/manifest/context bindings; it does not authorize Gate C2 execution.",
+      "evidence_identity": {
+        "decision_package_sha256": "2604f3d315d9ad4b7a007eb6e5b0b0d38e77a2d3befcdf9602aebc4a4ea6298e",
+        "build_request_sha256": "00f828836eaa9f91639ec6723235eb4340fafd29bc1da86c2e16aa558a9cda4e",
+        "proposed_authorization_b_decision_sha256": "68d0d6bd3af27bcc1c7b9f83927f9e13122be6a6289ca31dec6ae641353cb06a",
+        "review_wrapper_sha256": "e6b92f7ba68763aa2caddc4be6a25c73f2b10ff377203ac0f590c57a4bad3510",
+        "decision_evidence_sha256": "dd596080d3f494b6c5e891968c346e95103c8c4f0a5e88e4634286c9142bb6e8"
+      },
+      "alternatives_considered": [
+        "PROCEED_TO_SEPARATE_AUTHORIZATION_B_ISSUANCE is invalid because Decision 06 is not the exact acceptance outcome and the canonical provenance fields cannot represent the delegated decision-maker.",
+        "DECLINE_AUTHORIZATION_B is unnecessarily final because the scan-contract defects and provenance representation are remediable under separately reviewed, newly bound evidence."
+      ],
+      "residual_limitations": [
+        "The current request cannot proceed because Decision 06 remains a blocking nonacceptance outcome.",
+        "The canonical owner-decision schema cannot validate Codex as the delegated decision-maker, so all seven canonical owner_decision fields remain null.",
+        "No Authorization B artifact has been issued; the current proposed bytes must not be issued after the source/context is superseded.",
+        "No successor image, scan, provenance, candidate, Authorization C or Gate C2 execution evidence exists."
+      ],
+      "dependencies": [
+        "C2-OWNER-01-LIFECYCLE",
+        "C2-OWNER-02-POSTGRES-PROVENANCE",
+        "C2-OWNER-03-HISTORICAL-RUNNER-CUSTODY",
+        "C2-OWNER-04-HISTORICAL-FINGERPRINT",
+        "C2-OWNER-05-HISTORICAL-DOCKER",
+        "C2-OWNER-06-SCAN-POLICY"
+      ],
+      "consequence": {
+        "authorization_b": "NOT_ISSUED_BY_THIS_ASSESSMENT",
+        "successor_build": "PROHIBITED_UNTIL_SEPARATE_VALID_AUTHORIZATION_B",
+        "authorization_c": "NOT_READY_NOT_AUTHORIZED",
+        "gate_c2_pass": "NOT_EXECUTED_NO_PASS"
+      },
+      "provenance": {
+        "source_type": "OWNER_DELEGATION_MANDATE",
+        "source_sha256": "a4d07eed953b39254cb2638c20b413435183efb589946253f04b67af916039c9",
+        "decision_maker": "Codex",
+        "canonical_owner_record_valid": false
+      }
+    }
+  ],
+  "canonical_owner_record_state": {
+    "status": "OWNER_DECISIONS_PENDING",
+    "owner_decisions_null": 7,
+    "canonical_provenance_valid": false,
+    "required_next_step": "HUMAN_OWNER_OR_COORDINATOR_RATIFICATION_USING_OWNER_PROVIDED_RECORD_OR_ADDITIVE_CONTRACT_CHANGE"
+  },
+  "authority_boundary": {
+    "authorization_b": "NOT_GRANTED",
+    "successor_image": "NOT_BUILT",
+    "authorization_c": "NOT_READY",
+    "gate_c2": "NOT_EXECUTED_NO_PASS"
+  }
+}
