@@ -1,0 +1,167 @@
+{
+  "schema_version": "after-four-base-image-high-critical-findings-v1",
+  "candidate": "ruby-3.4.13-alpine3.24",
+  "matched_high_critical": [
+    {
+      "vulnerability_id": "CVE-2026-124709",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libcrypto3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-124709",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libssl3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107494",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libcrypto3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107494",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libssl3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84786",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libcrypto3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84786",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libssl3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-121482",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libcrypto3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-121482",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libssl3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107493",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libcrypto3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107493",
+      "namespace": "nvd:cpe",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.5.9-r1",
+      "fixed_versions": [],
+      "fix_state": "unknown",
+      "package_type": "apk",
+      "language": "",
+      "purl": "pkg:apk/alpine/libssl3@3.5.9-r1?arch=aarch64&distro=alpine-3.24.4&upstream=openssl",
+      "match_types": [
+        "cpe-match"
+      ],
+      "origin": "BASE_IMAGE"
+    }
+  ],
+  "ignored_high_critical": []
+}

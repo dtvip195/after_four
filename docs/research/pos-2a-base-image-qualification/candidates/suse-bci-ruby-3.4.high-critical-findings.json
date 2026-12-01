@@ -1,0 +1,1831 @@
+{
+  "schema_version": "after-four-base-image-high-critical-findings-v1",
+  "candidate": "suse-bci-ruby-3.4",
+  "matched_high_critical": [
+    {
+      "vulnerability_id": "CVE-2026-97229",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libruby3_4-3_4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libruby3_4-3_4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-97229",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-97229",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4-devel",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4-devel@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-110264",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libruby3_4-3_4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libruby3_4-3_4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-110264",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-110264",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4-devel",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4-devel@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-129975",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libgpgme11",
+      "installed_version": "1.23.0-150600.3.5.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libgpgme11@1.23.0-150600.3.5.1?arch=aarch64&distro=sles-15.7&upstream=gpgme-1.23.0-150600.3.5.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-119586",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsqlite3-0",
+      "installed_version": "3.53.2-150000.3.42.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsqlite3-0@3.53.2-150000.3.42.1?arch=aarch64&distro=sles-15.7&upstream=sqlite3-3.53.2-150000.3.42.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-119586",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "sqlite3-devel",
+      "installed_version": "3.53.2-150000.3.42.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/sqlite3-devel@3.53.2-150000.3.42.1?arch=aarch64&distro=sles-15.7&upstream=sqlite3-3.53.2-150000.3.42.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-112314",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-89078",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libruby3_4-3_4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libruby3_4-3_4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-89078",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-89078",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4-devel",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4-devel@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-112320",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-119079",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-112321",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-112322",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-112323",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-93577",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libruby3_4-3_4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libruby3_4-3_4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-93577",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-93577",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "ruby3.4-devel",
+      "installed_version": "3.4.13-150700.3.7.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/ruby3.4-devel@3.4.13-150700.3.7.1?arch=aarch64&distro=sles-15.7&upstream=ruby3.4-3.4.13-150700.3.7.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-124709",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libopenssl-3-fips-provider",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libopenssl-3-fips-provider@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-124709",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libopenssl3",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libopenssl3@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-124709",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "openssl-3",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/openssl-3@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-111760",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "git-core",
+      "installed_version": "2.51.0-150600.3.15.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/git-core@2.51.0-150600.3.15.1?arch=aarch64&distro=sles-15.7&upstream=git-2.51.0-150600.3.15.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "cpp7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/cpp7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "gcc7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/gcc7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "gcc7-c++",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/gcc7-c%2B%2B@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libasan4",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libasan4@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libatomic1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libatomic1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libgcc_s1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libgcc_s1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libgomp1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libgomp1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libitm1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libitm1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "liblsan0",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/liblsan0@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libstdc++6",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libstdc%2B%2B6@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libstdc++6-devel-gcc7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libstdc%2B%2B6-devel-gcc7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114691",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libubsan0",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libubsan0@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-105437",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "git-core",
+      "installed_version": "2.51.0-150600.3.15.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/git-core@2.51.0-150600.3.15.1?arch=aarch64&distro=sles-15.7&upstream=git-2.51.0-150600.3.15.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-118370",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libexpat1",
+      "installed_version": "2.8.5-150700.3.15.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libexpat1@2.8.5-150700.3.15.1?arch=aarch64&distro=sles-15.7&upstream=expat-2.8.5-150700.3.15.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-113351",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libexpat1",
+      "installed_version": "2.8.5-150700.3.15.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libexpat1@2.8.5-150700.3.15.1?arch=aarch64&distro=sles-15.7&upstream=expat-2.8.5-150700.3.15.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-85977",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libtirpc-netconfig",
+      "installed_version": "1.3.4-150300.3.31.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libtirpc-netconfig@1.3.4-150300.3.31.1?arch=aarch64&distro=sles-15.7&upstream=libtirpc-1.3.4-150300.3.31.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-85977",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libtirpc3",
+      "installed_version": "1.3.4-150300.3.31.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libtirpc3@1.3.4-150300.3.31.1?arch=aarch64&distro=sles-15.7&upstream=libtirpc-1.3.4-150300.3.31.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-115506",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libexpat1",
+      "installed_version": "2.8.5-150700.3.15.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libexpat1@2.8.5-150700.3.15.1?arch=aarch64&distro=sles-15.7&upstream=expat-2.8.5-150700.3.15.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84243",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "glibc",
+      "installed_version": "2.38-150600.14.61.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/glibc@2.38-150600.14.61.1?arch=aarch64&distro=sles-15.7&upstream=glibc-2.38-150600.14.61.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84243",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "glibc-devel",
+      "installed_version": "2.38-150600.14.61.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/glibc-devel@2.38-150600.14.61.1?arch=aarch64&distro=sles-15.7&upstream=glibc-2.38-150600.14.61.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-119379",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsqlite3-0",
+      "installed_version": "3.53.2-150000.3.42.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsqlite3-0@3.53.2-150000.3.42.1?arch=aarch64&distro=sles-15.7&upstream=sqlite3-3.53.2-150000.3.42.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-119379",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "sqlite3-devel",
+      "installed_version": "3.53.2-150000.3.42.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/sqlite3-devel@3.53.2-150000.3.42.1?arch=aarch64&distro=sles-15.7&upstream=sqlite3-3.53.2-150000.3.42.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-35190",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libopenssl-3-fips-provider",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libopenssl-3-fips-provider@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-35190",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libopenssl3",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libopenssl3@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-35190",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "openssl-3",
+      "installed_version": "3.5.0-150700.5.56.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/openssl-3@3.5.0-150700.5.56.1?arch=aarch64&distro=sles-15.7&upstream=openssl-3-3.5.0-150700.5.56.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90804",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90804",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90804",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "cpp7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/cpp7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "gcc7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/gcc7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "gcc7-c++",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/gcc7-c%2B%2B@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libasan4",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libasan4@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libatomic1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libatomic1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libgcc_s1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libgcc_s1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libgomp1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libgomp1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libitm1",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libitm1@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "liblsan0",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/liblsan0@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libstdc++6",
+      "installed_version": "16.2.0+git9497-150000.1.3.3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libstdc%2B%2B6@16.2.0%2Bgit9497-150000.1.3.3?arch=aarch64&distro=sles-15.7&upstream=gcc16-16.2.0%2Bgit9497-150000.1.3.3.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libstdc++6-devel-gcc7",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libstdc%2B%2B6-devel-gcc7@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-114690",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libubsan0",
+      "installed_version": "7.5.0+r278197-150000.4.49.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libubsan0@7.5.0%2Br278197-150000.4.49.1?arch=aarch64&distro=sles-15.7&upstream=gcc7-7.5.0%2Br278197-150000.4.49.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90803",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90803",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-90803",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-18220",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-18220",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-18220",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libblkid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libfdisk1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libfdisk1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libmount1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsmartcols1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libuuid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/util-linux@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-6846",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-6846",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-6846",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libblkid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libfdisk1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libfdisk1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libmount1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsmartcols1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libuuid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-76642",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/util-linux@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libblkid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libfdisk1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libfdisk1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libmount1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsmartcols1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libuuid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78409",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/util-linux@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-86140",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libxml2-2",
+      "installed_version": "2.12.10-150700.4.14.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libxml2-2@2.12.10-150700.4.14.1?arch=aarch64&distro=sles-15.7&upstream=libxml2-2.12.10-150700.4.14.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19548",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19548",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19548",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libblkid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libfdisk1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libfdisk1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libmount1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libsmartcols1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libuuid1@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.40.4-150700.4.21.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/util-linux@2.40.4-150700.4.21.1?arch=aarch64&distro=sles-15.7&upstream=util-linux-2.40.4-150700.4.21.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19582",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "binutils",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/binutils@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107364",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-118380",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-71199",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-71200",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "krb5",
+      "installed_version": "1.20.1-150600.11.26.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/krb5@1.20.1-150600.11.26.1?arch=aarch64&distro=sles-15.7&upstream=krb5-1.20.1-150600.11.26.1.src.rpm",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19582",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf-nobfd0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf-nobfd0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19582",
+      "namespace": "sles:distro:sles:15.7",
+      "severity": "High",
+      "package_name": "libctf0",
+      "installed_version": "2.45-150100.7.57.1",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "rpm",
+      "language": "",
+      "purl": "pkg:rpm/sles/libctf0@2.45-150100.7.57.1?arch=aarch64&distro=sles-15.7&upstream=binutils-2.45-150100.7.57.1.src.rpm",
+      "match_types": [
+        "exact-direct-match",
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    }
+  ],
+  "ignored_high_critical": []
+}
