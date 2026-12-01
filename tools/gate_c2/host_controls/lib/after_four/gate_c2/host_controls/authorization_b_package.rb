@@ -77,7 +77,7 @@ module AfterFour
           decision_bytes = JSON.generate(decision) + "\n"
           {
             "schema_version" => "after-four-gate-c2-authorization-b-review-package-v1",
-            "status" => "PENDING_OWNER_COORDINATOR_DECISION",
+            "status" => "PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE",
             "authority" => "NOT_AUTHORIZED",
             "build_request_sha256" => actual_sha256,
             "proposed_decision_bytes" => decision_bytes,
@@ -92,7 +92,7 @@ module AfterFour
         def validate_request!(request, bytes)
           valid = request.is_a?(Hash) && request.keys == REQUEST_KEYS
           valid &&= request.fetch("schema_version", nil) == "after-four-gate-c2-successor-build-request-v1"
-          valid &&= request.fetch("status", nil) == "OWNER_AUTHORIZATION_B_REQUIRED"
+          valid &&= request.fetch("status", nil) == "DELEGATED_AUTHORIZATION_B_REQUIRED"
           valid &&= request.fetch("request_id", nil).is_a?(String) && request.fetch("request_id").match?(/\A[A-Z0-9-]+\z/)
           valid &&= %w[preparation_baseline source_commit].all? { |key| request.fetch(key, nil)&.match?(/\A[0-9a-f]{40}\z/) }
           hash_keys = %w[

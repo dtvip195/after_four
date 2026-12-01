@@ -10,7 +10,7 @@ The implementation is outside Rails bounded contexts because it is proof infrast
 
 ## Security invariants
 
-- The exact five-field Owner/coordinator decision is validated before any host, Docker or database side effect.
+- The exact five-field Authorization C core and delegated provenance envelope are validated before any host, Docker or database side effect.
 - The historical immutable runner and its ballots are provenance only; they do not authorize a successor.
 - Migration/runtime roles remain `NOCREATEDB`; bootstrap performs actual negative `CREATE DATABASE` probes before proof.
 - A bootstrap-only role pre-creates an exact 24-database manifest-bound inventory. RSpec receives only the migration credential through a separate runner-secret volume; bootstrap/runtime secrets never enter the runner.
@@ -18,7 +18,7 @@ The implementation is outside Rails bounded contexts because it is proof infrast
 - Evidence transfer requires an actual copy plus source/destination checksum verification.
 - Cleanup requires independent absence checks; a zero exit code alone is insufficient.
 - A final `PASS` also requires nonempty runtime evidence for every condition C01–C15; unit and synthetic preparation tests cannot populate those results.
-- The policy has no cryptographic expiry, revocation or single-use enforcement. This remains a recorded limitation.
+- Expiry, revocation input and single-consumption are enforced by a local atomic ledger. The ledger is not globally authoritative and cannot prevent replay in another copied workspace.
 
 ## Commands
 
@@ -38,9 +38,9 @@ ruby -Itools/gate_c2/host_controls/lib -Itools/gate_c2/host_controls/test \
 
 The host controls are separate from the authorization-controlled runner. They can capture a request-bound worktree fingerprint, capture and compare exact Docker network baselines, prepare (but never issue) canonical Authorization B review bytes, and validate post-build image-scan evidence. The worktree control records relevant ignored paths but requires the materialized context to come from the exact Git commit; it rejects dirty tracked/index state, untracked build inputs, symlinks, incomplete metadata and mutation during collection. The Docker control is read-only, binds every capture to the exact build-request SHA-256 and `PRE_BUILD`/`POST_BUILD` phase plus timestamp, and fails closed on any added, removed or changed network. Its capture command requires an available daemon and never repairs or resets networking.
 
-`prepare-authorization-b-review-package` emits `PENDING_OWNER_COORDINATOR_DECISION` and `NOT_AUTHORIZED`. Its proposed decision bytes end with exactly one LF (`0x0a`), and the SHA-256 covers those exact bytes. The output is review material only and does not authorize a build or Gate C2.
+`prepare-authorization-b-review-package` emits `PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE` and `NOT_AUTHORIZED`. Its proposed six-field core bytes end with exactly one LF (`0x0a`), and the SHA-256 covers those exact bytes. The output remains review material until the delegated-authority CLI validates the delegation, seven decisions, exact request/context and lifecycle, issues an envelope and records it in the local authorization ledger.
 
-`validate-image-scan-evidence` requires externally supplied expected image digest, platform, platform-manifest digest, approved threshold, maximum database age and verification time plus exact Grype DB-status bytes, the raw Grype JSON report, its Syft JSON input, and the companion SPDX 2.3 JSON SBOM. V3 binds Syft image-source RepoDigest, platform-manifest digest, OS and architecture to those expected candidate inputs, and independently derives match-level severity, exact fix-state, artifact-type and artifact-language counts. It rejects unknown values, unlinked SBOM package IDs, descriptor/DB-status disagreement, configured or observed suppressions, stale databases, and byte/hash mismatches. Higher-level `disputed`, `application`, `os`, `runtime`, and `base_image` classifications are deliberately absent because the pinned outputs cannot derive all of them without an approved mapping or additional evidence. Its SPDX check remains only a marker/shape check; full official-schema validation, package-completeness review and human security review remain separate post-build requirements. The repository template remains `PENDING_SUCCESSOR_IMAGE` until an authorized build produces the exact candidate.
+`validate-image-scan-evidence` requires externally supplied expected image digest, platform, platform-manifest digest, approved threshold, maximum database age and verification time plus exact Grype DB-status bytes, the raw Grype JSON report, its Syft JSON input, and the companion SPDX 2.3 JSON SBOM. V4 binds Syft image-source RepoDigest, platform-manifest digest, OS and architecture to those expected candidate inputs, independently derives match-level severity, exact fix-state, artifact-type and artifact-language counts, and explicitly distinguishes an empty `ignoredMatches` array from omission caused by Grype 0.121.3 `omitempty`. Omission is accepted only with the exact omission classification; nonempty ignored matches, nonempty string `ignore-wontfix`, ignores and VEX inputs fail closed. It rejects unknown values, unlinked SBOM package IDs, descriptor/DB-status disagreement, stale databases, and byte/hash mismatches. Higher-level `disputed`, `application`, `os`, `runtime`, and `base_image` classifications are deliberately absent because the pinned outputs cannot derive all of them without an approved mapping or additional evidence. Its SPDX check remains only a marker/shape check; full official-schema validation and package-completeness review remain separate post-build requirements. The repository template remains `PENDING_SUCCESSOR_IMAGE` until an authorized build produces the exact candidate.
 
 Runner self-check, after an authorized image exists:
 
@@ -48,9 +48,9 @@ Runner self-check, after an authorized image exists:
 after-four-gate-c2-runner self-check
 ```
 
-`validate-package` and `run-proof` use fixed paths inside the future immutable container. Neither command creates an Owner decision. Both fail closed when the exact package/decision is absent or invalid.
+`validate-package` and `run-proof` use fixed paths inside the future immutable container. Neither command creates or issues an authorization. Both independently fail closed when the exact package, delegated provenance, consumed Authorization C state or scan binding is absent or invalid.
 
-The Dockerfile is a build specification only. Do not invoke it until the exact successor build request has Authorization B. Do not invoke `run-proof` until the resulting immutable candidate and execution manifest have the exact Authorization C decision.
+The Dockerfile is a build specification only. Do not invoke it until the exact successor build request has a validated and consumed delegated Authorization B. Do not invoke `run-proof` until the resulting immutable candidate and execution manifest have the exact delegated Authorization C core, envelope and consumed state.
 
 `prepare-build-context` materializes only tracked `.dockerignore`, `backend/` and `tools/gate_c2/` files from an exact commit. It rejects symlinks and path traversal, emits a per-file SHA-256/mode manifest and a canonical build-context identity, and never builds an image. Preparing this context does not consume or imply Authorization B.
 

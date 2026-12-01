@@ -8,7 +8,7 @@ class EvidenceContractsTest < Minitest::Test
   def request
     {
       "schema_version" => "after-four-gate-c2-successor-build-request-v1",
-      "status" => "OWNER_AUTHORIZATION_B_REQUIRED",
+      "status" => "DELEGATED_AUTHORIZATION_B_REQUIRED",
       "request_id" => "POS-2A-B2-TOPOLOGY-C-GATE-C2-SUCCESSOR-BUILD-3",
       "preparation_baseline" => "a" * 40,
       "source_commit" => "b" * 40,
@@ -135,7 +135,7 @@ class EvidenceContractsTest < Minitest::Test
       expected_build_request_sha256: Digest::SHA256.hexdigest(bytes)
     )
 
-    assert_equal "PENDING_OWNER_COORDINATOR_DECISION", package.fetch("status")
+    assert_equal "PENDING_DELEGATED_AUTHORIZATION_B_ISSUANCE", package.fetch("status")
     assert_equal "NOT_AUTHORIZED", package.fetch("authority")
     assert_equal request.fetch("recorded_exceptions_pending_decision"),
                  package.fetch("recorded_exceptions_pending_decision")

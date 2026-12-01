@@ -24,7 +24,7 @@ class BuildDecisionValidatorTest < Minitest::Test
     }
   end
 
-  def test_accepts_only_exact_canonical_owner_authored_build_decision
+  def test_accepts_only_exact_canonical_build_authorization_core
     bytes = canonical_json(decision)
     assert validator.validate!(bytes: bytes, sha256: Digest::SHA256.hexdigest(bytes))
   end
