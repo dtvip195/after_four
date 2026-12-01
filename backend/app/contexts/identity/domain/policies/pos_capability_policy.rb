@@ -45,7 +45,8 @@ module Identity
           return DENY unless boolean?(action_level_step_up_required)
           return NOT_IMPLEMENTED if action_level_step_up_required
 
-          if ValueObjects::RoleCode::OWNER.equal?(role) && ORGANIZATION_SCOPE.equal?(scope)
+          if ValueObjects::RoleCode::OWNER.equal?(role) &&
+              ORGANIZATION_SCOPE.equal?(scope) && session_mfa_satisfied
             ALLOW_IN_POLICY
           elsif ValueObjects::RoleCode::BRANCH_MANAGER.equal?(role) &&
               EXACT_BRANCH_SCOPE.equal?(scope) && session_mfa_satisfied

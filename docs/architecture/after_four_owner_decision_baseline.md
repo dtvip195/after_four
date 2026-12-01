@@ -223,6 +223,14 @@ Reconciliation: sixteen previously recorded decisions + twenty-two newly confirm
 
 This is an `OWNER_CONFIRMED` architecture decision recorded from the Owner's explicit approval in the task conversation dated 2026-11-26. It allocates no new `ODB-*` identifier and does not change the provenance of existing `WORKSHOP_AGREED` or `TECHNICAL_PROPOSAL` items. It authorizes no Workforce package, Employee or assignment persistence, Membership, schema, migration, database operation, API, capability, runtime integration, Gate, FOA, deployment, or Production Authorization. Employee Code, employment lifecycle and rehire representation, User–Employee linkage, personal-data scope, and other deferred policies remain unresolved.
 
+### Security Program delegated execution authorization
+
+**Source:** Owner's Full Delegated Owner Execution Authorization supplied on 2026-12-01.
+
+The Owner delegated ordinary architecture decisions and implementation authority for the integrated Audit Evidence, PostgreSQL Security, Restore and Recovery, Identity and Trusted Authorization, Workforce and POS Authorization, and Deployment Security workstreams. This later authorization supersedes the earlier implementation-only boundaries that left Identity Milestone 2B unauthorized and deployment direction proposal-only. It authorizes feature branches, implementation, refactoring within the six workstreams, tests, evidence, documentation, commits, pushes, and Pull Requests targeting `development`.
+
+The authorization does not change the historical provenance or business meaning of earlier decisions and allocates no new `ODB-*` identifier. It does not authorize Production deployment, Production database changes, Production data modification, live credential/key/secret provisioning, destructive real-infrastructure operations, external commitments, compliance/security-certification claims, Pull Request merge, Final Operational Acceptance, or Production Authorization. Qualified legal/privacy/accounting evidence and provider-specific Production evidence remain external gates. [ADR-0013](adr/0013-integrated-security-program-architecture.md) records the selected integrated architecture and alternatives.
+
 ## 1. Product and launch planning
 
 Planning assumptions guide scenario design and later validation. They are not capacity guarantees, concurrency limits, service objectives, or production topology approvals.
@@ -609,7 +617,7 @@ Identity decisions `ID-01` through `ID-34` remain exactly as recorded in the [Id
 - `ID-01`–`ID-28`: `OWNER_CONFIRMED`; security/implementation evidence remains required where stated.
 - `ID-29`–`ID-34`: `OWNER_CONFIRMED` only for the stated Argon2 validation/admission direction. They do not approve a production dependency, profile, numeric resource/admission value, implementation, production use, or residual risk.
 - [ADR-0006](adr/0006-authentication-session-topology.md) remains **Proposed**.
-- Milestone 2B remains **not authorized**.
+- The earlier Milestone 2B implementation prohibition was superseded only for the bounded Security Program implementation authorized on 2026-12-01. ADR-0006 remains Proposed; implemented controls do not imply Control Acceptance, Final Operational Acceptance, or Production Authorization.
 
 ## 8. Deployment proposals
 
@@ -622,6 +630,8 @@ Proposal placeholders `ID-35` through `ID-39` remain `DOCUMENTED_PROPOSAL` and `
 - `ID-39`: operational ownership model.
 
 [ADR-0008](adr/0008-deployment-environments.md) remains **Proposed**.
+
+The 2026-12-01 Security Program authorization permits bounded deployment-security implementation and local proof without selecting a hosting vendor or authorizing Production deployment, live secrets, Production data, or Production infrastructure mutation.
 
 ## 9. Use and precedence
 

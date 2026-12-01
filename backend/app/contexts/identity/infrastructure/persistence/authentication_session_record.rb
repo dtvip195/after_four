@@ -8,6 +8,12 @@ module Identity
           class_name: "Identity::Infrastructure::Persistence::UserRecord",
           inverse_of: :authentication_sessions
 
+        has_many :mfa_assurances,
+          class_name: "Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord",
+          foreign_key: :session_id,
+          inverse_of: :authentication_session,
+          dependent: :restrict_with_exception
+
         validates :secret_verifier_digest, :csrf_verifier_digest,
           format: { with: /\A[0-9a-f]{64}\z/ }
         validates :authenticated_at, :last_seen_at, :idle_expires_at, :absolute_expires_at,

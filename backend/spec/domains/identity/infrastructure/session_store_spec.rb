@@ -36,6 +36,40 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
     suspended = store.issue(identity: identity, now: now)
     user.update!(status: "suspended")
     expect(store.authenticate(cookie_value: suspended.cookie_value, now: now + 1.minute)).to be_nil
+
+    user.update!(status: "active")
+    expect(store.authenticate(cookie_value: suspended.cookie_value, now: now + 2.minutes)).to be_nil
+    expect(
+      Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(suspended.actor.session_id)
+    ).to have_attributes(revocation_reason: "account_suspended")
+  end
+
+  it "revokes every Session and invalidates retained MFA assurance evidence atomically" do
+    first = store.issue(identity: identity, now: now)
+    second = store.issue(identity: identity, now: now)
+    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
+      session_id: first.actor.session_id,
+      user_id: user.id,
+      organization_id: user.organization_id,
+      action_code: "pos.orders.create",
+      factor_class: "test",
+      verified_at: now,
+      expires_at: now + 5.minutes,
+      created_at: now,
+      updated_at: now
+    )
+
+    expect(store.revoke_all(
+      user_id: user.id,
+      organization_id: user.organization_id,
+      now: now + 1.minute,
+      reason: "user_revoked_all"
+    )).to eq(2)
+    expect(store.authenticate(cookie_value: first.cookie_value, now: now + 2.minutes)).to be_nil
+    expect(store.authenticate(cookie_value: second.cookie_value, now: now + 2.minutes)).to be_nil
+    expect(
+      Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.first.invalidated_at
+    ).to eq(now + 1.minute)
   end
 
   it "renews idle expiry without extending the immutable absolute lifetime" do
