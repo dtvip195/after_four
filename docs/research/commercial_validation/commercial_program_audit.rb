@@ -221,6 +221,72 @@ module AfterFour
         "10. **Exact response wording:**"
       ].freeze
 
+      BUY_RESPONSE_FIELDS = [
+        "Decision:",
+        "CE-03 decision control:",
+        "Outcome:",
+        "Decision date:",
+        "Specification version:",
+        "Flavor/formulation identity:",
+        "Physical size/weight:",
+        "Saleable portion definition:",
+        "Receipt condition:",
+        "Storage conditions:",
+        "Shelf life and minimum remaining shelf life on receipt:",
+        "Handling/preparation instructions:",
+        "Ingredient/allergen/cross-contact constraints:",
+        "Defect/rejection criteria:",
+        "Permitted substitution/equivalence:",
+        "Conditions/unknowns:",
+        "Provenance:",
+        "Boundary:"
+      ].freeze
+
+      PACKAGING_RESPONSE_FIELDS = [
+        "Decision:",
+        "Outcome:",
+        "Decision date:",
+        "Product / Variant / channel:",
+        "Packaging roles and component count:",
+        "Capacity / usable fill / headspace:",
+        "Material / grade / layers / coating / ink / adhesive boundary:",
+        "Dimensions and tolerances:",
+        "Temperature / contact time / food characteristics:",
+        "Closure / sealing / leakage / handling requirements:",
+        "Single-use / reuse boundary:",
+        "Storage / traceability / rejection requirements:",
+        "Required declaration / technical / test evidence:",
+        "Candidate SKU:",
+        "Conditions/unknowns:",
+        "Provenance:",
+        "Boundary:"
+      ].freeze
+
+      CORE_OD_04_RESPONSE_FIELDS = [
+        "Decision:",
+        "Readiness:",
+        "Outcome:",
+        "Decision date:",
+        "Accepted QPI-01 conclusion reference and digest:",
+        "Accepted QPI-02 conclusion reference and digest:",
+        "Applicable entity / tax / invoice / Product-channel facts:",
+        "Stored scale by input, intermediate and result:",
+        "Rounding mode and tie rule by boundary:",
+        "Tax / discount / fee calculation sequence:",
+        "Aggregation boundary:",
+        "Residual allocation and stable tie-breaker:",
+        "Negative / return handling:",
+        "Display / payable / invoice / accounting / costing / publication values:",
+        "Correction / Refund replay:",
+        "Effective date and timezone:",
+        "Historical-version treatment:",
+        "Independent reproduction gate:",
+        "Publication gate:",
+        "Conditions:",
+        "Provenance:",
+        "Boundary:"
+      ].freeze
+
       EXPECTED_DEPENDENCY_GROUP_COUNTS = {
         "R04_R05_TRIALS" => 2,
         "MAKE_RECIPE_BOM" => 1,
@@ -896,24 +962,61 @@ module AfterFour
           next unless sections.one?
 
           body = sections.first.first
-          positions = OWNER_DECISION_RECORD_LABELS.map { |label| body.index(label) }
-          check(positions.none?(&:nil?) && positions == positions.sort,
-                "Owner decision packet: #{dependency_id} ten-field decision record missing or out of order")
+          record_fields = body.lines.filter_map do |line|
+            line[/\A(\d+\. \*\*[^*]+:\*\*)[ \t]+(?=\S)/, 1]
+          end
+          check(record_fields == OWNER_DECISION_RECORD_LABELS,
+                "Owner decision packet: #{dependency_id} exact ordered nonblank ten-field record mismatch")
         end
 
+        buy_form = extract_response_form(
+          text,
+          /^## 9\. One-response BUY decision form$(.*?)(?=^## 10\.)/m,
+          "BUY response form"
+        )
+        validate_response_fields(buy_form, BUY_RESPONSE_FIELDS, "BUY response form")
+        packaging_form = extract_response_form(
+          text,
+          /^## 10\. Packaging specification-only form$(.*?)(?=^## 11\.)/m,
+          "packaging response form"
+        )
+        validate_response_fields(packaging_form, PACKAGING_RESPONSE_FIELDS, "packaging response form")
         check(text.include?("If any mandatory specification value is `UNKNOWN`, select `DEFER_SPECIFICATION`"),
               "Owner decision packet: unknown mandatory values must fail closed to deferral")
         check(text.include?("`CORE-OD-04` is not one of these five rows"),
               "Owner decision packet: CORE-OD-04 counting boundary missing")
-        check(text.include?("### 11.3 Future exact Owner response form") &&
-              text.include?("Decision: CORE-OD-04") &&
-              text.include?("Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02") &&
-              text.include?("This is a policy decision only. It does not authorize implementation"),
-              "Owner decision packet: prerequisite-gated CORE-OD-04 response form missing")
+        core_form = extract_response_form(
+          text,
+          /^### 11\.3 Future exact Owner response form$(.*?)(?=^## 12\.)/m,
+          "CORE-OD-04 response form"
+        )
+        validate_response_fields(core_form, CORE_OD_04_RESPONSE_FIELDS, "CORE-OD-04 response form")
+        check(core_form.include?("Decision: CORE-OD-04") &&
+              core_form.include?("Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02") &&
+              core_form.include?("This is a policy decision only. It does not authorize implementation"),
+              "Owner decision packet: prerequisite-gated CORE-OD-04 response boundary missing")
         check(text.include?("All five dependency rows remain `BLOCKED_OWNER_DECISION`"),
               "Owner decision packet: unresolved Owner-decision boundary missing")
         check(text.include?("all CE-03 controls remain pending and unauthorized"),
               "Owner decision packet: CE-03 non-authorization boundary missing")
+      end
+
+      def extract_response_form(text, section_pattern, label)
+        sections = text.scan(section_pattern)
+        check(sections.size == 1, "Owner decision packet: #{label} section missing or duplicated")
+        return "" unless sections.one?
+
+        forms = sections.first.first.scan(/^```text\n(.*?)^```$/m)
+        check(forms.size == 1, "Owner decision packet: #{label} code block missing or duplicated")
+        forms.one? ? forms.first.first : ""
+      end
+
+      def validate_response_fields(form, expected_fields, label)
+        observed_fields = form.lines.filter_map do |line|
+          line[/\A([^:\n]+:)[ \t]+(?=\S)/, 1]
+        end
+        check(observed_fields == expected_fields,
+              "Owner decision packet: #{label} exact ordered nonblank field set mismatch")
       end
 
       def validate_evidence_intake(table, ce03_metrics)

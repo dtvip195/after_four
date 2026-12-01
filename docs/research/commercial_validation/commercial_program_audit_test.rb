@@ -247,7 +247,33 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "BUY-CRO ten-field decision record missing or out of order"
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
+    end
+  end
+
+  def test_rejects_blank_owner_decision_record_value
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^1\. \*\*Question:\*\*.*$/, "1. **Question:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
+    end
+  end
+
+  def test_rejects_duplicate_owner_decision_record_label
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub("1. **Question:**", "1. **Question:** Duplicate question\n1. **Question:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
     end
   end
 
@@ -276,7 +302,60 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "prerequisite-gated CORE-OD-04 response form missing"
+      assert_includes error.message, "CORE-OD-04 response form section missing or duplicated"
+    end
+  end
+
+  def test_rejects_blank_buy_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Specification version:.*$/, "Specification version:")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_blank_packaging_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Candidate SKU:.*$/, "Candidate SKU:")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "packaging response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_missing_core_od_04_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Publication gate:.*\n/, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "CORE-OD-04 response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_core_od_04_token_relocated_outside_form
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      token = "Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02"
+      text = path.read.sub(token, "Readiness:").sub("## 12.", "#{token}\n\n## 12.")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "CORE-OD-04 response form exact ordered nonblank field set mismatch"
     end
   end
 
