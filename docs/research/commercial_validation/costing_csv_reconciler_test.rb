@@ -86,9 +86,6 @@ class CostingCsvReconcilerTest < Minitest::Test
 
   def test_deferred_checkpoint_limitations_are_explicit
     assert_equal %w[
-      EXACT_APPROVED_52_KEY_INVENTORY
-      COMPLETE_CSV_HEADER_AND_ROW_SCHEMA
-      SOURCING_CHANNEL_PRICE_SCOPE_MISMATCHES
       FORMAL_VND_ROUNDING_AND_PUBLICATION_POLICY
     ], Model::CostingCsvReconciler::DEFERRED_LIMITATIONS
   end
