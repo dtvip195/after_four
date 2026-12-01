@@ -80,4 +80,19 @@ The logical restore acceptance initially failed because the shell selected Postg
 8. No offline operator CLI was added. A safe CLI requires the selected Workstream B credential/custody mechanism and Workstream F environment/target admission rules; adding one before those contracts would create a second, under-specified authority path.
 9. No Production backup, data, credential, network, provider, traffic switch, or recovery runbook was accessed or verified.
 
+## Integrated closure update
+
+The Security Program integration branch now supplies a reviewed, fail-closed
+`restore_control_schema_install` release step. It accepts only the isolated migration
+credential, verifies the exact database and migration session user, assumes the
+NOLOGIN Restore owner, refuses an existing schema, and installs the ledger inside one
+transaction before Workstream B applies final ACLs. The production-like topology proof
+exercised that sequence and verified the final manifest. Workstream C's role/installation
+dependency is therefore closed at the local repository level.
+
+The Exposure Gate remains deliberately withheld: no provider traffic-switch adapter,
+durable exposure controller, or Production network exists. An accepted restore remains
+`withheld` unless a separately verified Deployment adapter reports exposure. This is a
+fail-closed external integration gate, not an inferred successful promotion.
+
 The remaining items must stay explicit. This branch strengthens local executable guarantees but does not convert them into Production recovery assurance.

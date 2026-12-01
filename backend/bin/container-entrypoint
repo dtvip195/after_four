@@ -29,16 +29,80 @@ read_secret() {
   printf '%s' "$secret_value"
 }
 
-if [ -n "${DATABASE_URL_FILE:-}" ]; then
-  if [ -n "${DATABASE_URL:-}" ]; then
-    echo "set only one of DATABASE_URL or DATABASE_URL_FILE" >&2
-    exit 78
-  fi
-  DATABASE_URL="$(read_secret "$DATABASE_URL_FILE" DATABASE_URL)"
-  export DATABASE_URL
+if [ -n "${DATABASE_URL:-}" ] || [ -n "${DATABASE_URL_FILE:-}" ]; then
+  echo "DATABASE_URL is unsupported; use a process-specific database URL" >&2
+  exit 78
 fi
 
-if [ -n "${SECRET_KEY_BASE_FILE:-}" ]; then
+database_mode="${AFTER_FOUR_DATABASE_MODE:-runtime}"
+if [ -n "${PGOPTIONS:-}" ]; then
+  echo "PGOPTIONS is managed by the entrypoint and must not be supplied" >&2
+  exit 78
+fi
+case "$database_mode" in
+  runtime)
+    if [ -n "${MIGRATION_DATABASE_URL:-}${MIGRATION_DATABASE_URL_FILE:-}${PROVISIONING_DATABASE_URL:-}${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
+      echo "runtime process received another database credential class" >&2
+      exit 78
+    fi
+    if [ -n "${RUNTIME_DATABASE_URL_FILE:-}" ]; then
+      if [ -n "${RUNTIME_DATABASE_URL:-}" ]; then
+        echo "set only one of RUNTIME_DATABASE_URL or RUNTIME_DATABASE_URL_FILE" >&2
+        exit 78
+      fi
+      RUNTIME_DATABASE_URL="$(read_secret "$RUNTIME_DATABASE_URL_FILE" RUNTIME_DATABASE_URL)"
+      export RUNTIME_DATABASE_URL
+    fi
+    ;;
+  migration)
+    if [ -n "${RUNTIME_DATABASE_URL:-}${RUNTIME_DATABASE_URL_FILE:-}${PROVISIONING_DATABASE_URL:-}${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
+      echo "migration process received another database credential class" >&2
+      exit 78
+    fi
+    if [ -n "${MIGRATION_DATABASE_URL_FILE:-}" ]; then
+      if [ -n "${MIGRATION_DATABASE_URL:-}" ]; then
+        echo "set only one of MIGRATION_DATABASE_URL or MIGRATION_DATABASE_URL_FILE" >&2
+        exit 78
+      fi
+      MIGRATION_DATABASE_URL="$(read_secret "$MIGRATION_DATABASE_URL_FILE" MIGRATION_DATABASE_URL)"
+      export MIGRATION_DATABASE_URL
+    fi
+    migration_owner="${MIGRATION_OBJECT_OWNER_ROLE:-}"
+    case "$migration_owner" in
+      ''|*[!a-z0-9_]*)
+        echo "MIGRATION_OBJECT_OWNER_ROLE must be a lowercase PostgreSQL identifier" >&2
+        exit 78
+        ;;
+    esac
+    PGOPTIONS="-c role=$migration_owner"
+    export PGOPTIONS
+    ;;
+  provisioning)
+    if [ -n "${RUNTIME_DATABASE_URL:-}${RUNTIME_DATABASE_URL_FILE:-}${MIGRATION_DATABASE_URL:-}${MIGRATION_DATABASE_URL_FILE:-}" ]; then
+      echo "provisioning process received an application database credential" >&2
+      exit 78
+    fi
+    if [ -n "${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
+      if [ -n "${PROVISIONING_DATABASE_URL:-}" ]; then
+        echo "set only one of PROVISIONING_DATABASE_URL or PROVISIONING_DATABASE_URL_FILE" >&2
+        exit 78
+      fi
+      PROVISIONING_DATABASE_URL="$(read_secret "$PROVISIONING_DATABASE_URL_FILE" PROVISIONING_DATABASE_URL)"
+      export PROVISIONING_DATABASE_URL
+    fi
+    ;;
+  *)
+    echo "AFTER_FOUR_DATABASE_MODE must be runtime, migration, or provisioning" >&2
+    exit 78
+    ;;
+esac
+
+if [ "$database_mode" = "provisioning" ]; then
+  if [ -n "${SECRET_KEY_BASE:-}${SECRET_KEY_BASE_FILE:-}" ]; then
+    echo "provisioning process must not receive the Rails secret key" >&2
+    exit 78
+  fi
+elif [ -n "${SECRET_KEY_BASE_FILE:-}" ]; then
   if [ -n "${SECRET_KEY_BASE:-}" ]; then
     echo "set only one of SECRET_KEY_BASE or SECRET_KEY_BASE_FILE" >&2
     exit 78
@@ -47,9 +111,16 @@ if [ -n "${SECRET_KEY_BASE_FILE:-}" ]; then
   export SECRET_KEY_BASE
 fi
 
-if [ "${RAILS_ENV:-}" = "production" ]; then
-  : "${DATABASE_URL:?DATABASE_URL or DATABASE_URL_FILE is required in production}"
+if [ "${RAILS_ENV:-}" = "production" ] && [ "$database_mode" != "provisioning" ]; then
   : "${SECRET_KEY_BASE:?SECRET_KEY_BASE or SECRET_KEY_BASE_FILE is required in production}"
+fi
+
+if [ "${RAILS_ENV:-}" = "production" ]; then
+  case "$database_mode" in
+    runtime) : "${RUNTIME_DATABASE_URL:?RUNTIME_DATABASE_URL or RUNTIME_DATABASE_URL_FILE is required}" ;;
+    migration) : "${MIGRATION_DATABASE_URL:?MIGRATION_DATABASE_URL or MIGRATION_DATABASE_URL_FILE is required}" ;;
+    provisioning) : "${PROVISIONING_DATABASE_URL:?PROVISIONING_DATABASE_URL or PROVISIONING_DATABASE_URL_FILE is required}" ;;
+  esac
 fi
 
 exec "$@"

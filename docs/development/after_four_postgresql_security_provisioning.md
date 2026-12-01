@@ -28,12 +28,13 @@ The default prefix is `after_four`; `AFTER_FOUR_DATABASE_ROLE_PREFIX` may supply
 | `restore_controller` | Yes | Receives only the ledger `SELECT`/`INSERT`/state-transition `UPDATE` privileges and transition-sequence access required by the existing controller. |
 | `restore_reader` | No | Receives restore ledger `SELECT` only; no login or membership is provisioned. |
 
-Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`. They receive database `CONNECT` only. A migration connection immediately assumes the configured non-login `object_owner`, whose `public` schema `CREATE` privilege supplies ordinary migration DDL without making the login an object owner. `PUBLIC` receives no database, application-schema, protected-relation, or application-function access.
+Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`. They receive database `CONNECT` only. During the pre-migration bootstrap window, the non-login `object_owner` and `restore_owner` receive database `CREATE`; the migration login may assume them but never inherits their authority. This permits trusted extensions/schema creation through the exact owner. Full `apply` revokes database `CREATE` after installation. `PUBLIC` receives no database, application-schema, protected-relation, or application-function access.
 
 ## Exact object policy
 
 - Every current public table, sequence, and non-extension function is explicitly classified. An unknown table, sequence, view, materialized view, foreign table, or non-extension function stops provisioning until the manifest and reconciliation behavior are reviewed.
 - Catalog and Organization reference tables are runtime read-only. Catalog lifecycle mutation remains unavailable through ordinary runtime DML.
+- Role Assignment and User–Employee Link are runtime read-only. Session MFA assurance is runtime read/update-only; INSERT and DELETE are denied and its trigger permits only the one-way invalidation update used by Session revocation.
 - `audit_events` permits runtime `SELECT, INSERT`, while UPDATE, DELETE, and TRUNCATE remain unavailable and database-trigger protected.
 - Organization Audit event persistence is reachable through the exact 17-argument `SECURITY DEFINER` append signature. `PUBLIC EXECUTE` and all overload access are denied.
 - Audit readers can select Audit relations and cannot append, mutate, truncate, alter, or own them.
@@ -54,8 +55,8 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
      backend/script/postgresql_security_provision bootstrap
    ```
 
-2. Apply reviewed Rails migrations with the isolated migration credential. Production database configuration requires `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner`, so migration objects are created under the non-login ordinary-object owner rather than the login.
-3. Before full privilege cutover, install the existing `restore_control` schema through its separately reviewed migration/restore setup path while the migration executor has explicitly assumed `<prefix>_restore_owner`. Bootstrap grants that NOLOGIN owner the database `CREATE` privilege required to create its schema; full `apply` removes database `CREATE` after installation. The runtime restore controller must not call `install!` after privilege cutover.
+2. Apply reviewed Rails migrations with the isolated migration credential. Production database configuration requires `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner`; the container entrypoint also sets exact libpq `PGOPTIONS` so Rails' external `psql` structure loader cannot bypass the owner handoff. Migration objects are created under the non-login ordinary-object owner rather than the login.
+3. Before full privilege cutover, run `script/restore_control_schema_install` with only the migration credential, `AFTER_FOUR_MIGRATION_EXPECTED_DATABASE`, and the reviewed role prefix. It verifies the exact database and migration session user, resets the ordinary owner, assumes `<prefix>_restore_owner`, refuses an existing schema, and installs the Restore Control schema transactionally. Full `apply` removes database `CREATE` after installation. The runtime restore controller must not call `install!` after privilege cutover.
 4. Run full `apply` through the provisioning administrator. It reclassifies Audit and Restore Control ownership, applies exact object ACLs, and refuses any table, sequence, or non-extension function absent from the reviewed manifest.
 5. Run inventory and retain the secret-free JSON result:
 
@@ -76,7 +77,7 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
    ```
 
 8. Run `check` through the same isolated provisioning channel. A nonzero result blocks cutover. Mutating modes additionally require the expected database and session user to match the live connection before the transaction starts. The provisioning database-administration URL is not a migration or runtime credential and must be removed when reconciliation finishes.
-9. Inject only `RUNTIME_DATABASE_URL` into runtime web/job processes. Inject only `MIGRATION_DATABASE_URL` plus `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner` into the migration process. Never place provisioning, migration, owner, restore-controller, or break-glass credentials in a runtime environment.
+9. Inject only `RUNTIME_DATABASE_URL` or `RUNTIME_DATABASE_URL_FILE` into runtime web/job processes. Inject only `MIGRATION_DATABASE_URL` or its file form plus `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner` into the migration process. Supply provisioning through its distinct URL/file only to the one-shot process. Never place provisioning, migration, owner, restore-controller, or break-glass credentials in a runtime environment.
 
 ## Executable evidence
 

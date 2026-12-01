@@ -124,7 +124,10 @@ module Platform
             manifest.fetch(:runtime) => %w[CONNECT],
             manifest.fetch(:restore_controller) => %w[CONNECT]
           }
-          expected[manifest.fetch(:restore_owner)] = %w[CREATE] if bootstrap
+          if bootstrap
+            expected[manifest.fetch(:application_owner)] = %w[CREATE]
+            expected[manifest.fetch(:restore_owner)] = %w[CREATE]
+          end
           rows = snapshot.fetch("database_acl")
           verify_acl_rows(rows, expected:, owner: snapshot.fetch("database").fetch("owner"), subject: "database")
         end
@@ -266,8 +269,8 @@ module Platform
           end
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
-            Provisioner::RUNTIME_READ_WRITE_TABLES + Provisioner::MIGRATION_METADATA_TABLES +
-            Provisioner::RUNTIME_SEQUENCES
+            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_READ_WRITE_TABLES +
+            Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
           return manifest.fetch(:application_owner) if application_relations.include?(name)
 
           nil
@@ -290,6 +293,8 @@ module Platform
             expected[manifest.fetch(:audit_function_owner)] = %w[INSERT SELECT]
           elsif Provisioner::RUNTIME_READ_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT]
+          elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
           elsif Provisioner::RUNTIME_READ_WRITE_TABLES.include?(name)
             privileges = %w[DELETE INSERT SELECT UPDATE]
             expected[manifest.fetch(:runtime)] = privileges

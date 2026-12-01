@@ -1,4 +1,5 @@
 require "rails_helper"
+require "json"
 require_relative "../support/disposable_migration_database"
 
 RSpec.describe "PostgreSQL security provisioning" do
@@ -66,6 +67,9 @@ RSpec.describe "PostgreSQL security provisioning" do
         appended = runtime.exec(append_sql(ids)).first
         expect(appended.fetch("disposition")).to eq("inserted_in_current_transaction")
         expect_sqlstate(runtime, "UPDATE public.organization_audit_events SET outcome = 'changed'", "42501")
+        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("0")
+        expect_sqlstate(runtime, "INSERT INTO public.role_assignments DEFAULT VALUES", "42501")
+        expect_sqlstate(runtime, "INSERT INTO public.session_mfa_assurances DEFAULT VALUES", "42501")
         expect_sqlstate(runtime, "SET ROLE #{quoted(manifest.fetch(:application_owner))}", "42501")
         expect_sqlstate(runtime, "SET session_replication_role = replica", "42501")
       end
@@ -240,10 +244,25 @@ RSpec.describe "PostgreSQL security provisioning" do
   end
 
   def install_restore_generation(database, role)
+    generation = SecureRandom.uuid
+    attestation = Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+      target_identity: "security-test",
+      target_generation: generation,
+      environment_identity: "local.security-proof",
+      database_system_identity: "postgres.security-proof",
+      storage_identity: "database.security-test",
+      postgresql_version: "18.7",
+      observer_identity: "database.security.spec"
+    )
+    encoded_attestation = PG::Connection.escape_string(JSON.generate(attestation.to_h))
     database.execute_as(role, <<~SQL)
       INSERT INTO restore_control.generations (
-        target_identity, target_generation, fencing_token, state, producer_identity, created_at
-      ) VALUES ('security-test', gen_random_uuid(), 1, 'quarantined', 'acceptance', now())
+        target_identity, target_generation, fencing_token, state, producer_identity,
+        target_attestation, created_at
+      ) VALUES (
+        'security-test', '#{generation}'::uuid, 1, 'quarantined', 'acceptance',
+        '#{encoded_attestation}'::jsonb, now()
+      )
     SQL
   end
 

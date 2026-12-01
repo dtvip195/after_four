@@ -35,20 +35,34 @@ RSpec.describe "deployment security topology" do
     expect(proof_compose.dig("networks", "edge", "internal")).to be(false)
   end
 
-  it "separates migration and runtime credential inputs" do
+  it "separates provisioning, migration, and runtime credential inputs" do
     services = proof_compose.fetch("services")
     migration = services.fetch("migration")
     backend = services.fetch("backend")
     worker = services.fetch("worker")
+    provisioning = services.fetch("provisioning")
 
-    expect(migration.dig("environment", "DATABASE_URL_FILE")).to eq("/run/secrets/database_url_migration")
-    expect(backend.dig("environment", "DATABASE_URL_FILE")).to eq("/run/secrets/database_url_runtime")
-    expect(worker.dig("environment", "DATABASE_URL_FILE")).to eq("/run/secrets/database_url_runtime")
+    expect(migration.dig("environment", "MIGRATION_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_migration")
+    expect(backend.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_runtime")
+    expect(worker.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_runtime")
+    expect(provisioning.dig("environment", "PROVISIONING_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_provisioning")
+    expect(migration.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("migration")
+    expect(migration.dig("environment", "AFTER_FOUR_MIGRATION_EXPECTED_DATABASE"))
+      .to eq("${AF_PROOF_DATABASE:-after_four_proof}")
+    expect(backend.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("runtime")
+    expect(provisioning.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("provisioning")
+    expect(provisioning.dig("environment", "SECRET_KEY_BASE_FILE")).to eq("")
     expect(migration.fetch("secrets")).to include("database_url_migration")
     expect(backend.fetch("secrets")).to include("database_url_runtime")
     expect(worker.fetch("secrets")).to include("database_url_runtime")
+    expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
     expect(proof_compose.fetch("secrets").keys).to include(
       "database_url_migration",
+      "database_url_provisioning",
       "database_url_runtime",
       "database_bootstrap_password",
       "secret_key_base"
@@ -58,7 +72,7 @@ RSpec.describe "deployment security topology" do
   it "drops application privileges and makes application roots read-only" do
     services = proof_compose.fetch("services")
 
-    %w[backend worker migration].each do |name|
+    %w[backend worker migration provisioning].each do |name|
       service = services.fetch(name)
       expect(service.fetch("user")).to eq("10001:10001"), name
       expect(service.fetch("read_only")).to be(true), name
@@ -86,6 +100,7 @@ RSpec.describe "deployment security topology" do
     expect(dockerfile).to include("HOME=/tmp/after-four-home")
     expect(dockerfile).to include("USER 10001:10001")
     expect(dockerfile).to include("HEALTHCHECK")
+    expect(dockerfile).to include("script/restore_control_schema_install")
     expect(dockerfile).not_to match(/^COPY .*\b(?:spec|docs|tools)\b/)
     expect(dockerfile).not_to match(/(?:SECRET_KEY_BASE|DATABASE_URL)\s*=/)
   end

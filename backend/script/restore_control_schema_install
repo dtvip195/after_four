@@ -1,0 +1,45 @@
+#!/usr/bin/env ruby
+
+require "bundler/setup"
+require "json"
+require "pg"
+
+require_relative "../app/contexts/platform/database_security/infrastructure/role_manifest"
+require_relative "../app/contexts/platform/restore_control/infrastructure/postgresql_schema"
+
+connection = nil
+begin
+  connection = PG.connect(ENV.fetch("MIGRATION_DATABASE_URL"))
+  expected_database = ENV.fetch("AFTER_FOUR_MIGRATION_EXPECTED_DATABASE")
+  manifest = Platform::DatabaseSecurity::Infrastructure::RoleManifest.new(
+    prefix: ENV.fetch("AFTER_FOUR_DATABASE_ROLE_PREFIX", "after_four")
+  )
+  expected_session_user = manifest.fetch(:migration_executor)
+  actual_session_user = connection.exec("SELECT session_user").getvalue(0, 0)
+  abort "identified database does not match AFTER_FOUR_MIGRATION_EXPECTED_DATABASE" unless connection.db == expected_database
+  abort "restore setup requires the exact migration login" unless actual_session_user == expected_session_user
+  if connection.exec("SELECT to_regnamespace('restore_control') IS NOT NULL").getvalue(0, 0) == "t"
+    abort "restore_control schema already exists"
+  end
+
+  connection.exec("RESET ROLE")
+  restore_owner = PG::Connection.quote_ident(manifest.fetch(:restore_owner))
+  connection.exec("SET ROLE #{restore_owner}")
+  actual_role = connection.exec("SELECT current_user").getvalue(0, 0)
+  abort "restore setup could not assume the exact restore owner" unless actual_role == manifest.fetch(:restore_owner)
+
+  connection.exec("BEGIN")
+  connection.exec(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+  connection.exec("COMMIT")
+  puts JSON.generate(
+    status: "installed",
+    database: connection.db,
+    session_user: actual_session_user,
+    object_owner: actual_role
+  )
+rescue StandardError
+  connection&.exec("ROLLBACK") if connection && connection.transaction_status != PG::PQTRANS_IDLE
+  raise
+ensure
+  connection&.close
+end
