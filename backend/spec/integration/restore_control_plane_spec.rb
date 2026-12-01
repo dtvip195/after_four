@@ -11,13 +11,24 @@ RSpec.describe "Restore recovery trust control plane" do
       ids = identifiers
       token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )
       expect(token).to eq(1)
       expect(control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )).to eq(1)
+      conflicting_attestation = target_attestation(ids).to_h.merge("storage_identity" => "database.replaced_target")
+      expect do
+        control.create_generation(
+          target_identity: ids.fetch(:target),
+          target_generation: ids.fetch(:generation),
+          producer_identity: ids.fetch(:producer),
+          target_attestation: Platform::RestoreControl::Domain::TargetGenerationAttestation.from_h(
+            conflicting_attestation
+          )
+        )
+      end.to raise_error(Platform::RestoreControl::Application::ConflictingReplay)
       attempt = control.start_attempt(**attempt_attributes(ids, token))
       control.begin_restore(attempt_id: attempt.attempt_id)
       expect(control.begin_restore(attempt_id: attempt.attempt_id).state).to eq(:restoring)
@@ -58,7 +69,7 @@ RSpec.describe "Restore recovery trust control plane" do
       ids = identifiers
       token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )
       control.start_attempt(**attempt_attributes(ids, token))
 
@@ -87,7 +98,8 @@ RSpec.describe "Restore recovery trust control plane" do
       newer_generation = SecureRandom.uuid
       newer_token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: newer_generation,
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer),
+        target_attestation: target_attestation(ids.merge(generation: newer_generation))
       )
       expect(newer_token).to eq(2)
       expect do
@@ -105,7 +117,7 @@ RSpec.describe "Restore recovery trust control plane" do
       ids = identifiers
       token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )
 
       contenders = [ ids, identifiers.merge(target: ids.fetch(:target), generation: ids.fetch(:generation)) ]
@@ -159,7 +171,7 @@ RSpec.describe "Restore recovery trust control plane" do
       ids = identifiers
       token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )
       control.start_attempt(**attempt_attributes(ids, token))
       role = "af_restore_runtime_#{SecureRandom.hex(4)}"
@@ -184,6 +196,25 @@ RSpec.describe "Restore recovery trust control plane" do
       expect do
         database.execute("TRUNCATE restore_control.evidence")
       end.to raise_error(PG::CheckViolation, /append-only/)
+      %w[targets generations attempts].each do |table|
+        expect do
+          database.execute("DELETE FROM restore_control.#{table}")
+        end.to raise_error(PG::CheckViolation, /append-only/)
+      end
+      expected_truncate_triggers = %w[
+        restore_control_targets_no_truncate
+        restore_control_generations_no_truncate
+        restore_control_attempts_no_truncate
+      ]
+      installed_triggers = database.execute(<<~SQL).column_values(0)
+        SELECT trigger.tgname
+        FROM pg_trigger AS trigger
+        JOIN pg_class AS relation ON relation.oid = trigger.tgrelid
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'restore_control'
+          AND trigger.tgname IN (#{expected_truncate_triggers.map { |name| "'#{name}'" }.join(", ")})
+      SQL
+      expect(installed_triggers).to contain_exactly(*expected_truncate_triggers)
     end
   end
 
@@ -194,7 +225,7 @@ RSpec.describe "Restore recovery trust control plane" do
       ids = identifiers
       token = control.create_generation(
         target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation),
-        producer_identity: ids.fetch(:producer)
+        producer_identity: ids.fetch(:producer), target_attestation: target_attestation(ids)
       )
       control.start_attempt(**attempt_attributes(ids, token))
       control.begin_restore(attempt_id: ids.fetch(:attempt))
@@ -248,8 +279,29 @@ RSpec.describe "Restore recovery trust control plane" do
       attempt_id: ids.fetch(:attempt), invocation_id: ids.fetch(:invocation),
       target_identity: ids.fetch(:target), target_generation: ids.fetch(:generation), fencing_token: token,
       restore_class: "structure_sql", producer_identity: ids.fetch(:producer),
-      source_digest: "a" * 64, evidence_manifest_id: ids.fetch(:manifest)
+      restore_plan: restore_plan(ids), evidence_manifest_id: ids.fetch(:manifest)
     }
+  end
+
+  def restore_plan(ids)
+    Platform::RestoreControl::Application::RestorePlan.new(
+      source_artifact: Platform::RestoreControl::Domain::SourceArtifactDescriptor.new(
+        kind: "structure_sql", identity: "repository.structure_sql", content_digest: "a" * 64, byte_size: 42
+      ),
+      target_attestation: target_attestation(ids)
+    )
+  end
+
+  def target_attestation(ids)
+    Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+      target_identity: ids.fetch(:target),
+      target_generation: ids.fetch(:generation),
+      environment_identity: "local.acceptance",
+      database_system_identity: "postgres.cluster.acceptance",
+      storage_identity: "database.restore_target",
+      postgresql_version: "18.7",
+      observer_identity: "restore.control_spec"
+    )
   end
 
   def evidence_attributes(ids, type)

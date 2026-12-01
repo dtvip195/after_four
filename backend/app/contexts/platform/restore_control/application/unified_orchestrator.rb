@@ -2,10 +2,12 @@ module Platform
   module RestoreControl
     module Application
       class UnifiedOrchestrator
-        def initialize(control_plane:, authenticator:, restore_tools:, clock: -> { Time.now.utc }, failure_injector: nil)
+        def initialize(control_plane:, authenticator:, restore_tools:, exposure_gate: nil,
+          clock: -> { Time.now.utc }, failure_injector: nil)
           @control_plane = control_plane
           @authenticator = authenticator
           @restore_tools = restore_tools.freeze
+          @exposure_gate = exposure_gate
           @clock = clock
           @failure_injector = failure_injector
         end
@@ -19,10 +21,30 @@ module Platform
         private
 
         def execute_synchronized(request)
+          if request.key?(:source_digest) || request.key?(:restore_plan)
+            raise ArgumentError, "restore source and target evidence must be computed by the restore adapter"
+          end
+          existing = @control_plane.attempt(attempt_id: request.fetch(:attempt_id))
+          restore_plan = if existing
+            RestorePlan.new(
+              source_artifact: existing.source_artifact,
+              target_attestation: existing.target_attestation
+            )
+          else
+            @restore_tools.fetch(request.fetch(:restore_class)).plan(context: request)
+          end
+          raise ControlFailure, "restore adapter returned an invalid plan" unless restore_plan.is_a?(RestorePlan)
+          request = request.merge(restore_plan:)
+          if existing
+            attempt = @control_plane.start_attempt(**request, fencing_token: existing.fencing_token)
+            return resume(attempt, existing.fencing_token, request)
+          end
+
           token = @control_plane.create_generation(
             target_identity: request.fetch(:target_identity),
             target_generation: request.fetch(:target_generation),
-            producer_identity: request.fetch(:producer_identity)
+            producer_identity: request.fetch(:producer_identity),
+            target_attestation: restore_plan.target_attestation
           )
           attempt = @control_plane.start_attempt(**request, fencing_token: token)
           return resume(attempt, token, request) unless attempt.state == :started
@@ -108,7 +130,8 @@ module Platform
               validation_outcome: entry.validation_outcome,
               tool_metadata: entry.tool_metadata.merge(
                 "process_identity" => invocation.process_identity,
-                "exit_status" => invocation.exit_status.to_s
+                "exit_status" => invocation.exit_status.to_s,
+                "restore_plan_fingerprint" => request.fetch(:restore_plan).fingerprint
               )
             }
             signature = @authenticator.sign(**attributes, content_digest: entry.content_digest, content: entry.content)
@@ -119,10 +142,33 @@ module Platform
         end
 
         def result(status, attempt, token, replay:)
+          exposure = exposure_result(status, attempt)
           OrchestrationResult.new(
             status:, attempt_id: attempt.attempt_id,
-            target_generation: attempt.target_generation, fencing_token: token, replay:
+            target_generation: attempt.target_generation, fencing_token: token, replay:,
+            exposure_status: exposure.state, exposure_reference: exposure.reference
           )
+        end
+
+        def exposure_result(status, attempt)
+          return Contracts::ExposureResult.new(state: :withheld, reference: "restore-not-accepted") unless status == :accepted
+          return Contracts::ExposureResult.new(
+            state: :withheld,
+            reference: "deployment-exposure-gate-not-configured"
+          ) unless @exposure_gate
+
+          accepted = @control_plane.accepted_generation(
+            target_identity: attempt.target_identity,
+            target_generation: attempt.target_generation
+          )
+          raise ControlFailure, "accepted generation could not be reloaded for exposure" unless accepted
+
+          result = @exposure_gate.reconcile(accepted_generation: accepted)
+          unless result.is_a?(Contracts::ExposureResult)
+            raise ControlFailure, "exposure gate returned an invalid result"
+          end
+
+          result
         end
       end
     end
