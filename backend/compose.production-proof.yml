@@ -1,0 +1,130 @@
+name: after_four_security_proof
+
+x-application-service: &application-service
+  build:
+    context: .
+    dockerfile: Dockerfile.production
+  image: after-four-backend:security-proof
+  environment: &application-environment
+    RAILS_ENV: production
+    RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-3}
+    AUTH_MAXIMUM_ATTEMPTS: ${AUTH_MAXIMUM_ATTEMPTS:-5}
+    AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
+    BROWSER_ORIGIN: ${BROWSER_ORIGIN:-https://after-four.invalid}
+    SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+  init: true
+  user: "10001:10001"
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    - /app/log:rw,noexec,nosuid,size=32m,uid=10001,gid=10001,mode=0750
+    - /app/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0750
+  secrets:
+    - secret_key_base
+
+services:
+  migration:
+    <<: *application-service
+    command: [ "bin/rails", "db:prepare" ]
+    environment:
+      <<: *application-environment
+      DATABASE_URL_FILE: /run/secrets/database_url_migration
+    secrets:
+      - secret_key_base
+      - database_url_migration
+    networks:
+      - data
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *application-service
+    environment:
+      <<: *application-environment
+      DATABASE_URL_FILE: /run/secrets/database_url_runtime
+    secrets:
+      - secret_key_base
+      - database_url_runtime
+    networks:
+      - edge
+      - data
+    ports:
+      - "127.0.0.1:${AF_PROOF_PORT:-3000}:3000"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    <<: *application-service
+    command: [ "bin/jobs" ]
+    environment:
+      <<: *application-environment
+      DATABASE_URL_FILE: /run/secrets/database_url_runtime
+    secrets:
+      - secret_key_base
+      - database_url_runtime
+    networks:
+      - data
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  database:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${AF_PROOF_DATABASE:-after_four_proof}
+      POSTGRES_USER: ${AF_PROOF_DATABASE_USER:-after_four_proof}
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_bootstrap_password
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=999,gid=999,mode=0770
+    secrets:
+      - database_bootstrap_password
+    networks:
+      - data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - after_four_proof_postgres:/var/lib/postgresql
+    restart: unless-stopped
+
+networks:
+  edge:
+    internal: false
+  data:
+    internal: true
+
+volumes:
+  after_four_proof_postgres:
+
+secrets:
+  database_bootstrap_password:
+    file: ${AF_DATABASE_BOOTSTRAP_PASSWORD_FILE:?set AF_DATABASE_BOOTSTRAP_PASSWORD_FILE}
+  database_url_migration:
+    file: ${AF_MIGRATION_DATABASE_URL_FILE:?set AF_MIGRATION_DATABASE_URL_FILE}
+  database_url_runtime:
+    file: ${AF_RUNTIME_DATABASE_URL_FILE:?set AF_RUNTIME_DATABASE_URL_FILE}
+  secret_key_base:
+    file: ${AF_SECRET_KEY_BASE_FILE:?set AF_SECRET_KEY_BASE_FILE}
