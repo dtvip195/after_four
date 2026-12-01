@@ -6,6 +6,8 @@
 
 **Branch:** `feat/pos-2a-gate-c2-delegated-authority`
 
+**Pull request:** [#156](https://github.com/dtvip195/after_four/pull/156), target `development`, not merged
+
 **Development baseline:** `e67e634290b493f9960025da7fc434d8cea1df4d`
 
 **Final status:** `BLOCKED`
