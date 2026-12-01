@@ -12,11 +12,15 @@
 
 **Seven-workstream campaign base:** `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20` (PR #169 merge)
 
+**Owner-decision closure base:** `development` / `146715520cff2ebe4e102b1f73cf005337164522` (PR #170 merge)
+
 **Execution branch:** `commercial/workstream-03-completion`
 
 **Post-integration planning branch:** `commercial/workstream-03-external-dependency-closure`
 
 **Seven-workstream campaign branch:** `commercial/workstream-03-seven-workstream-closure`
+
+**Owner-decision closure branch:** `commercial/workstream-03-owner-decision-closure`
 
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
@@ -47,6 +51,7 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`, plus the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), which records 0 approved components and 48 non-identifiable states; no fabricated measurements, reuse findings or approvals. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
 | External dependency closure | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering the seven requested dependency families without granting execution authority. |
+| Owner-decision closure | [Consolidated decision and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), reconciling the exact five Owner-decision dependencies and future `CORE-OD-04` boundary without recording an Owner answer. |
 | R04/R05 execution readiness | [Signature Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), Workbook §7 and [48-row evidence checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv); 0/6 planned run records exist and both trials remain unauthorized. |
 | Packaging execution readiness | [Packaging evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv); every specification and evidence field remains unresolved/missing. |
 | Qualified and independent review readiness | Workbook §§9–10, [official-source research](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md), and the [20-row independent-review evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv); nine QPI scopes and two independent-review packages are prepared, with no provider/reviewer selected or engaged. |
@@ -84,6 +89,8 @@ The post-integration [external dependency closure register](AFTER_FOUR_COMMERCIA
 
 The seven-workstream campaign completed the remaining internal execution packages without changing those external states. The external ledger classifies eight rows `BLOCKED_EXTERNAL_EVIDENCE`, five `BLOCKED_OWNER_DECISION` and nine `BLOCKED_PROFESSIONAL_REVIEW`; every row records `NOT_PERFORMED_NOT_AUTHORIZED`. The separate campaign task ledger classifies 20 internal tasks at their exact documentation-only or verified state and `X-04` external execution as `BLOCKED_OWNER_DECISION`. The 48 trial checks, 48 MAKE shared-component assessments, 104 packaging mappings, 20 independent-review index items and all 52 costing rows are exact, machine-readable and fail closed.
 
+The Owner-decision closure pass proved that the five Owner rows are exactly the four BUY specification dependencies and packaging acquisition prerequisite. None is already resolved: existing public BUY candidates are not accepted specifications/quotations, and all packaging specifications/evidence remain unassessed/missing. One consolidated packet now supplies each exact question, provenance, unknowns, options, risks, recommendation, dependencies, CE-03 boundary and response wording. Packet preparation closes internal drafting only; all five remain Owner-reserved.
+
 ## 5. Recipe/BOM, BUY, packaging, and unit economics result
 
 - MAKE: 48 exact combinations, all unapproved and missing Recipe/BOM, Ingredient-cost, conversion, measured yield/waste, batch-allocation, channel-packaging, and tax/accounting input. With no accepted Recipe/BOM to compare, 0 shared Ingredients or reusable sub-recipes are identified or approved; all 48 combinations remain isolated against cross-Variant reuse.
@@ -100,12 +107,13 @@ Final pre-commit validation passed with the following exact results:
 
 | Check | Result |
 |---|---|
-| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS; metrics 28/52/48/4, 77 evidence items, 0 intake items, 22 dependencies, 48 trial checks, 104 packaging requirements, 48 MAKE shared-component rows, 20 independent-review index items, 21 campaign tasks, 32 gaps and 75 ballots. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 25 runs, 118 assertions, 0 failures/errors/skips, including evidence scope/provenance, fabricated/unauthorized recording denial, exact dependency/task states, external-action-claim denial, trial-result denial, packaging mapping/compliance-claim denial, fabricated shared-component/review denial, false costing readiness, provisional Recipe quantity denial and public-listing quotation denial. |
+| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS; metrics 28/52/48/4, 77 evidence items, 0 intake items, 22 dependencies including exactly five Owner-decision rows, 48 trial checks, 104 packaging requirements, 48 MAKE shared-component rows, 20 independent-review index items, 21 campaign tasks, 32 gaps and 75 ballots. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 41003` | Exit 0; 39 runs, 161 assertions, 0 failures/errors/skips, including exact five-row identity/order/nonblank completeness validation; missing, duplicate, reordered, truncated and blank packet rejection; exact BUY/packaging/`CORE-OD-04` response-field validation; relocated-token and unknown-value approval denial; and prior evidence, authority, trial, packaging, Recipe, review and costing denial coverage. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 31002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
+| `bundle exec rubocop --config backend/.rubocop.yml docs/research/commercial_validation/commercial_program_audit.rb docs/research/commercial_validation/commercial_program_audit_test.rb` | Exit 0; 2 files inspected, no offenses detected. |
 | Ruby syntax checks | Exit 0; all seven commercial validation Ruby files reported `Syntax OK`. |
-| `ruby script/verify_documentation.rb` | Exit 0; 232 Markdown documents and 31 canonical declarations passed. |
+| `ruby script/verify_documentation.rb` | Exit 0; 233 Markdown documents and 31 canonical declarations passed. |
 | Repository integrity | `git diff --cached --check` exit 0; secret-like pattern scan found no matches; four canonical input hashes unchanged. |
 
 The final branch commit and remote CI state are reported in the PR and handoff.

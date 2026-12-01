@@ -8,13 +8,17 @@
 
 **Campaign branch:** `commercial/workstream-03-seven-workstream-closure`
 
+**Owner-decision closure base:** `development` / `146715520cff2ebe4e102b1f73cf005337164522`
+
+**Owner-decision closure branch:** `commercial/workstream-03-owner-decision-closure`
+
 **Closure state:** `CAMPAIGN_INTERNAL_EXECUTION_COMPLETE — EXTERNAL_EXECUTION_NOT_AUTHORIZED`
 
 **Milestone A:** `NOT_COMPLETE`
 
 ## 1. Purpose and authority boundary
 
-This plan continues Commercial Workstream 03 after PRs #168 and #169. It converts every requested external dependency family into an exact, actionable record without manufacturing the external fact or granting execution authority. The machine-readable [closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) is the controlling 22-row external inventory. The separate [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) records repository-internal work at its exact documentation-only, verified, or blocked state; internal completion never upgrades an external row.
+This plan continues Commercial Workstream 03 after PRs #168–#170. It converts every requested external dependency family into an exact, actionable record without manufacturing the external fact or granting execution authority. The machine-readable [closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) is the controlling 22-row external inventory. The separate [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) records repository-internal work at its exact documentation-only, verified, or blocked state; internal completion never upgrades an external row. The [Owner decision closure and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) is the single response surface for the five Owner-decision dependencies and the future `CORE-OD-04` choice boundary.
 
 Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packaging acquisition, physical inspection, trial, professional engagement, independent review, evidence acceptance, canonical recording, cost calculation, price publication or production action. Every CE-03 control remains `NOT_AUTHORIZED` and `PENDING_OWNER_DECISION`. A plan row is neither a ballot outcome nor evidence.
 
@@ -56,6 +60,13 @@ The campaign task ledger uses the mandated task-state taxonomy. Twenty internal 
 | F — Independent reviews | [Workbook §10](../architecture/after_four_milestone_a_evidence_intake_workbook.md#10-independent-review-intake-manifests), the E03/E04 ledger rows, the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv), and the existing independent-review contract. |
 | G — CORE-OD-04 / economics | [CORE-OD-04 decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md), canonical Costing CSV, readiness matrix, unit-economics model and reconciler. |
 | Cross-workstream task state | [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv), which distinguishes verified structure from documentation-only preparation and blocked external execution. |
+| Owner decisions and next intake | [Owner decision closure and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), which reconciles the exact five Owner-decision rows, supplies one-response wording and defines the smallest prerequisite package for every remaining lane. |
+
+### 2.3 Owner-decision closure campaign
+
+The five `BLOCKED_OWNER_DECISION` rows are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. None is resolved by existing canonical evidence: the four BUY public candidates remain non-quotation references, and all packaging specifications/evidence remain unassessed or missing. Delegated internal work cannot select customer Product characteristics, safety claims, packaging experience or acquisition/spend limits.
+
+Internal preparation is complete: each row now has its exact question, reservation rationale, evidence provenance, unknowns, options, risks, recommendation, downstream dependencies, CE-03 boundary and copyable response wording in one packet. All five rows remain Owner-reserved; a completed packet response is a decision input, not external or recording authorization.
 
 ## 3. Required closure sequence
 
@@ -75,7 +86,7 @@ No arrow is reversible or implied. Receipt is not acceptance; acceptance is not 
 
 ### 3.1 Critical path
 
-1. Owner supplies one exact prerequisite fact set: a BUY specification, packaging specification, trial physical inventory, or deferred seller/tax facts.
+1. Owner supplies one exact prerequisite fact set through the consolidated packet: a BUY specification, packaging specification, trial physical inventory, or deferred seller/tax facts.
 2. Present only the first exact CE-03 control whose prerequisites are then complete; authorization remains a separate Owner act.
 3. Authorized external or physical work returns immutable original evidence through CE-02.
 4. CE-02 reviewer accepts/rejects/quarantines the exact evidence without making the business decision.
@@ -84,6 +95,8 @@ No arrow is reversible or implied. Receipt is not acceptance; acceptance is not 
 7. Close/synchronize CORE-02 and CORE-04 before commissioning E03/E04; resolve every material independent finding.
 
 The earliest currently executable action outside the repository is an Owner fact/specification submission. No external party can legitimately act before that trigger and its later exact authorization.
+
+The highest-leverage factual prerequisite is the combined `CORE-OD-03/04` entity/tax/invoice and worked-example pack because it can make QPI-01/02 presentable and governs all 52 calculation/publication paths; it does not supply Product cost. The first recommended physical/commercial slice is Cà phê muối / Một cỡ with R04/R05 physical inventory and both channel-packaging specifications, connecting the two trial tracks to one exact MAKE Recipe and costing path.
 
 ## 4. Evidence and acceptance rules
 
@@ -115,8 +128,10 @@ The following internally achievable work is complete:
 - exact 48-row trial evidence checklist and 104-row packaging mapping with fail-closed evidence/result fields;
 - exact 48-row MAKE shared-component assessment: zero identified/approved shared components and 48 explicit `NOT_IDENTIFIABLE_NO_ACCEPTED_RECIPE_BOM` results, with cross-Variant reuse prohibited until accepted applicability evidence exists;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
+- one consolidated five-row Owner decision packet with exact response wording and no implied execution/recording authority;
 - nine qualified-conclusion terms of reference, two independent-review readiness packages, and 20 exact E03/E04 evidence-index rows that remain fail-closed for reviewer selection and signed output;
 - CORE-OD-04 options, recommendation and fixed-point/formula boundary without an Owner policy decision;
+- smallest practical evidence-intake prerequisites and acceptance criteria for trials, MAKE, BUY, packaging, nine QPI conclusions, two independent reviews and all 52 unit-economics paths;
 - explicit campaign state, authoritative source, rounding status and no-external-action fields on all 52 readiness rows;
 - a 21-task campaign ledger that records 20 internal documentation/verification completions and one blocked external-execution task without implying external closure;
 - documentation and repository integrity validation.

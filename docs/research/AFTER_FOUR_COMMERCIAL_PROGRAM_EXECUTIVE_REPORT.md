@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-01 from seven-workstream campaign base `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
+**Last reconciled:** 2026-12-01 from Owner-decision closure base `development` / `146715520cff2ebe4e102b1f73cf005337164522`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -42,6 +42,7 @@ Phase 1 acceptance is documentation/governance acceptance only. Phase 2 remains 
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
 | External dependency sequencing | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
+| Owner-decision response surface | [Consolidated Owner decision and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), covering exactly four BUY specification rows and packaging acquisition while keeping `CORE-OD-04` separate |
 | Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md) and [48-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) |
 | MAKE shared-component readiness | [48-row shared-component register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), with 0 approved components and 48 explicit non-identifiable states pending accepted Recipe/BOM evidence |
 | Packaging execution readiness | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) |
@@ -62,6 +63,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No qualified professional or independent reviewer has been engaged and accepted for the applicable gap.
 - No canonical commercial CSV has been populated with accepted evidence.
 - The 22-row external dependency register is planning/control evidence only: every external activity remains unauthorized, every unit-economics result remains blocked, and no row represents a completed external fact.
+- The five Owner-decision dependencies are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. Their consolidated packet reduces future interaction but records no Owner answer; all five remain blocked.
 - The campaign adds 48 exact trial checks, 48 MAKE shared-component assessments, 104 Product/Variant/channel packaging mappings, 20 independent-review index items, and a 21-task internal/external state ledger. Missing evidence and external action remain explicit; these controls create no observation, shared-component finding, declaration, review, test result or cost.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.

@@ -3,10 +3,10 @@
 **Document status:** ACTIVE
 
 **Prepared:** 2026-11-27  
-**Reconciled:** 2026-12-01 from seven-workstream campaign base `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
+**Reconciled:** 2026-12-01 from Owner-decision closure base `development` / `146715520cff2ebe4e102b1f73cf005337164522`
 **Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
 **Repository:** `/Users/tad/project/after_four`  
-**Integrated baseline inspected:** `development` / `36ee4201b31e34710633b6d4f87848657ebd3e20`
+**Integrated baseline inspected:** `development` / `146715520cff2ebe4e102b1f73cf005337164522`
 **Authority:** Documentation research only; no evidence collection, commercial execution, canonical write, external contact, purchase, trial, professional engagement, independent review, or other-workstream change
 
 ## 1. Current-state conclusion
@@ -27,7 +27,7 @@ The commercial documentation foundation is extensive and internally aligned, but
 
 ## 2. Repository and authority baseline
 
-The original reconnaissance started on `development` at `7efb60b028de02126e8fc01762203f385005019e`. This inventory was reconciled after PRs #168 and #169 at campaign base `36ee4201b31e34710633b6d4f87848657ebd3e20`; no unrelated workstream artifact is included in the Commercial Workstream 03 continuation.
+The original reconnaissance started on `development` at `7efb60b028de02126e8fc01762203f385005019e`. It was reconciled after PRs #168–#170 and re-opened for the Owner-decision closure campaign from `146715520cff2ebe4e102b1f73cf005337164522`; no unrelated workstream artifact is included in the Commercial Workstream 03 continuation.
 
 The commercial authority order is:
 
@@ -111,9 +111,10 @@ The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-
 | Packaging machine controls | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping; no material specification, declaration, inspection, commercial evidence or cost is accepted. |
 | Independent-review machine controls | [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) | Ten exact items per E03/E04 review; upstream gaps, absent reviewer and absent signed output remain explicit. Indexing is not review performance. |
 | Campaign task controls | [21-row task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) | Twenty internal tasks are documentation-only or structurally verified; external execution remains blocked. No internal completion closes an external dependency. |
+| Owner decision closure and next intake | [Consolidated packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) | Exact five-row reconciliation, one-response forms, `CORE-OD-04` future boundary and seven smallest evidence-intake packages; records no approval or authorization. |
 | Official tax/packaging/qualification research | [Primary-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md); [CORE-OD-04 paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) | Current-source questions and proposed internal controls only; no legal/tax/compliance/professional conclusion or Owner policy. |
 
-Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147`. Current Workbook SHA-256 is `37cf65f0a7b22e5f098de2628d8f43ee6935ab970225617eef2f04cbfad25c9b`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness and review-index content; this does not rewrite the historical anchors or claim new evidence.
+Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147`. Current Workbook SHA-256 is `e6af2b26e5557bfd2b4fd11d4c3333c3914008b20033325821cab8e7b1c7d1c7`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness, review-index and Owner-decision intake content; this does not rewrite the historical anchors or claim new evidence.
 
 ## 6. Accepted Owner decisions and unresolved decisions
 
@@ -157,6 +158,7 @@ The commercial subset is R04/R05 readiness and trials, 48 MAKE combinations, fou
 - Added exact trial, packaging and all-52 campaign-state validation, plus adversarial rejection of unsupported Recipe quantity, public-listing quotation, trial result, packaging compliance and readiness claims.
 - Added an exact 48-row MAKE shared-component assessment, recording zero approved components and explicit non-identifiability until accepted Recipe/BOM evidence exists; adversarial validation rejects fabricated reuse approval.
 - Added a 20-row E03/E04 evidence index and 21-row campaign task ledger; adversarial validation rejects fabricated signed review, task-state upgrades and false external completion.
+- Reconciled the exact five Owner-decision dependencies into one non-authorizing response packet and added fail-closed audit coverage for row identity, packet linkage and false approval language.
 - Preserved historical artifacts and canonical CSV headers while reconciling the current status sources.
 
 These actions improve execution readiness but do not close an evidence gap.
@@ -190,7 +192,7 @@ The following material requires classification rather than deletion:
 |---|---|
 | Owner Decision Baseline | `dcff89c0e9d8aafdb7be79925ff698453b9229d03f02a59415f7ab322a2cfed3` |
 | Owner Decision Worksheet | `6f88e7526e1e7cfcaf3d1a695018d3d1f4cb8e5c5cde48450ac20768c8a4fe33` |
-| Evidence Intake Workbook (current campaign content) | `37cf65f0a7b22e5f098de2628d8f43ee6935ab970225617eef2f04cbfad25c9b` |
+| Evidence Intake Workbook (current campaign content) | `e6af2b26e5557bfd2b4fd11d4c3333c3914008b20033325821cab8e7b1c7d1c7` |
 | Governing 32-gap report | `35e66ace8644dda02a4c5b19aad8a855aa72654526ab85beb97586e3dce464d8` |
 | Signature Practical Test Protocol (current campaign content) | `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147` |
 | CE-02 (current file; its embedded historical anchors remain unchanged) | `c71f05ae7888b5ede0564ec3e23a098f742f45050c2d49fb48970d6c25293ce5` |

@@ -28,6 +28,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
+    assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -162,6 +163,199 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "campaign state does not match the exact blocker"
+    end
+  end
+
+  def test_rejects_owner_decision_dependency_without_consolidated_packet
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        owner_row = table.find { |row| row["dependency_id"] == "BUY-CRO" }
+        owner_row["authoritative_package_reference"] = "Canonical BUY CSV only"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "every Owner-decision row must reference the consolidated packet"
+    end
+  end
+
+  def test_rejects_false_owner_decision_packet_approval
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(
+        "FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY",
+        "FIVE_OWNER_ROWS_APPROVED"
+      )
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact non-authorizing decision state missing"
+    end
+  end
+
+  def test_rejects_missing_owner_decision_section
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_duplicate_owner_decision_section
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read
+      section = text[/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m]
+      path.write(text.sub(/^## 5\. `BUY-CHE`/, "#{section}## 5. `BUY-CHE`"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_reordered_owner_decision_sections
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read
+      first = text[/^## 4\. `BUY-CRO`.*?(?=^## 5\. `BUY-CHE`)/m]
+      second = text[/^## 5\. `BUY-CHE`.*?(?=^## 6\. `BUY-BRO`)/m]
+      path.write(text.sub("#{first}#{second}", "#{second}#{first}"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered Owner-decision headings mismatch"
+    end
+  end
+
+  def test_rejects_truncated_owner_decision_record
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub("10. **Exact response wording:**", "10. **Response omitted:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
+    end
+  end
+
+  def test_rejects_blank_owner_decision_record_value
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^1\. \*\*Question:\*\*.*$/, "1. **Question:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
+    end
+  end
+
+  def test_rejects_duplicate_owner_decision_record_label
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub("1. **Question:**", "1. **Question:** Duplicate question\n1. **Question:**")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY-CRO exact ordered nonblank ten-field record mismatch"
+    end
+  end
+
+  def test_rejects_unknown_mandatory_value_approval_boundary
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(
+        "If any mandatory specification value is `UNKNOWN`, select `DEFER_SPECIFICATION`",
+        "Unknown mandatory values may be approved"
+      )
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "unknown mandatory values must fail closed to deferral"
+    end
+  end
+
+  def test_rejects_missing_core_od_04_response_form
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^### 11\.3 Future exact Owner response form.*?(?=^## 12\.)/m, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "CORE-OD-04 response form section missing or duplicated"
+    end
+  end
+
+  def test_rejects_blank_buy_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Specification version:.*$/, "Specification version:")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "BUY response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_blank_packaging_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Candidate SKU:.*$/, "Candidate SKU:")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "packaging response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_missing_core_od_04_response_field
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      text = path.read.sub(/^Publication gate:.*\n/, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "CORE-OD-04 response form exact ordered nonblank field set mismatch"
+    end
+  end
+
+  def test_rejects_core_od_04_token_relocated_outside_form
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
+      token = "Readiness: READY_AFTER_ACCEPTED_QPI_01_AND_QPI_02"
+      text = path.read.sub(token, "Readiness:").sub("## 12.", "#{token}\n\n## 12.")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "CORE-OD-04 response form exact ordered nonblank field set mismatch"
     end
   end
 

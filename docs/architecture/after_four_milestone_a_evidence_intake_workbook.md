@@ -350,6 +350,8 @@ finished-Product cost per sale
 
 Every term must be evidenced; missing means unknown, not zero. Quote, purchase, receiving, acceptance, canonical recording and cost calculation remain separate controls. Current state for all four chains is `BLOCKED_OWNER_DECISION`; no inquiry has been sent.
 
+The [Commercial Owner decision closure and evidence-intake packet](../research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md#9-one-response-buy-decision-form) provides one exact response form for all four Product-scoped `-01` decisions. It records no Owner answer and grants no discovery, contact, procurement, receiving or recording authority.
+
 ## 9. Nine qualified-input packages
 
 No provider is selected or commissioned. The existing [Qualified Professional Review RFQ](after_four_qualified_professional_review_rfq.md) remains a dormant contingency under the current no-contact direction.
@@ -369,6 +371,8 @@ The [official tax, packaging and professional-qualification research](../researc
 | `WS-RPT-01` | Accounting/Reporting | Completed §6 scenarios with event/record/correction times | Category-specific allocation/version alternatives and consequences | No cutoff change or source-time rewrite; Owner decides allocation. |
 
 Public sources constrain these questions but cannot supply missing project facts or the requested professional judgment. An opinion must state reliance limits and may not be represented as an Owner decision or implementation authorization.
+
+The packet's [`CORE-OD-04` priority track](../research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md#11-core-od-04-priority-track) separates statutory requirements, professional conclusions, internal arithmetic, rounding, display/publication, aggregation and historical treatment. Its recommendation remains proposed until accepted QPI-01/02 evidence and an explicit Owner decision exist.
 
 ### 9.1 Common terms of reference and qualification controls
 

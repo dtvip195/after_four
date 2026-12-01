@@ -16,6 +16,17 @@ The current Commercial V1 baseline contains integer-VND proposed selling-price i
 
 The [official-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md) confirms that VND is the accounting monetary unit and that the express accounting-law rounding permission it identified concerns abbreviated units in financial-statement preparation/public disclosure. It does not establish POS line, tax, payment, refund or internal cost rounding. Current VAT and e-invoice treatment is date- and fact-specific and requires qualified review of the actual entity, Product/channel and transaction facts.
 
+### 1.1 Official-source revalidation at 2026-12-01
+
+The research note's [dated source ledger](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md#9-owner-decision-closure-revalidation-2026-12-01) records:
+
+- Accounting Law 88/2015/QH13 was issued 2015-11-20 and effective 2017-01-01; its Article 10 supports VND as the accounting unit and financial-statement abbreviated-unit/publication rounding, not a universal transaction rule.
+- VAT Law 48/2024/QH15 is effective from 2025-07-01; the 2026 consolidated VAT and implementing texts are official current-source references, but entity, taxpayer, Product/channel and transaction facts remain missing.
+- Decree 254/2026/NĐ-CP and Circular 91/2026/TT-BTC were issued 2026-06-30 and effective 2026-07-01. Exact invoice/correction treatment is fact-, invoice-type- and date-specific; a payment Refund label does not establish the invoice/VAT correction route.
+- No official source reviewed establishes one universal POS, costing, tax, tender, correction, Refund or publication rounding rule.
+
+These are source findings, not a qualified tax/accounting conclusion. Vietnamese official text controls; exact current applicability must be checked again against the fact pack at engagement and decision time.
+
 ## 2. Exact unresolved questions
 
 1. Which legal entity, taxpayer method, Product/service classification, channel, invoice type and transaction date govern `CORE-OD-03`?
@@ -30,11 +41,13 @@ The [official-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING
 
 ## 3. Options and consequences
 
-| Option | Description | Consequences | Campaign disposition |
-|---|---|---|---|
-| A — universal integer rounding | Round every intermediate, cost, line, tax and allocation to integer VND as it is calculated. | Simple presentation but risks accumulated drift, loss of quantity/conversion precision, irreproducible allocation and conflict with later tax/invoice requirements. | **Not recommended.** No official source supports it as a universal rule. |
-| B — boundary-specific fixed point | Preserve evidenced source scales and high-precision fixed-point intermediates; round only at separately approved legal/business boundaries; persist rounded result, residual and policy version. | Reproducible, supports audit and later correction; requires explicit boundary/rule configuration and professional review. | **Recommended for Owner review after QPI-01/02.** Not approved now. |
-| C — defer every calculation | Keep all results blank until every tax and rounding decision is final. | Maximum fail-closed safety but prevents even clearly labeled internal provisional arithmetic after evidence arrives. | Current effective behavior; retain until a bounded policy is approved. |
+| Option | Calculation effect | Cost and gross-margin effect | Operational implications | Auditability | Reversibility | Required professional confirmation | Required Owner authorization | Campaign disposition |
+|---|---|---|---|---|---|---|---|---|
+| A — universal integer rounding | Round every intermediate, cost, line, tax and allocation to integer VND immediately. | Repeated rounding can change component totals, unit cost, residuals and margin; loss of measurement/conversion precision can compound across batch allocation. | Superficially simple, but each operation must still define order and correction behavior; framework defaults may differ. | Low: drift is difficult to explain unless every lost fraction and sequence is retained. | Low for already-recorded transactions unless original unrounded bases and policy versions were retained. | Must confirm every statutory tax/invoice/accounting boundary; no current official source establishes universal intermediate rounding. | Explicit approval of every affected boundary, mode, sequence and historical rule. | **Not recommended.** |
+| B — boundary-specific fixed point | Preserve accepted source scales and high-precision decimal intermediates; round only at separately approved boundaries; retain basis, result, residual and policy version. | Costs and margins retain evidence precision until the comparable approved output boundary; residual allocation is deterministic and reproducible. | Requires an explicit versioned policy table, decimal arithmetic, stable allocation identity and replay controls. | High when inputs/scales/intermediates/boundaries/residuals and versions are persisted. | High for future policy versions; historical records remain under their original version and are not silently recalculated. | Must confirm legal tax/invoice boundaries, accounting posting/publication treatment and the relation to `CORE-OD-03`. | Explicit choice of scales, modes, boundaries, aggregation, residuals, negative/correction handling, display/publication and effective date. | **Recommended after accepted QPI-01/02. Not approved now.** |
+| C — defer every calculation | Keep unit-cost and margin outputs blank until the complete tax/rounding policy and evidence chain are approved. | No supported cost or margin output; avoids policy-driven distortion while evidence is incomplete. | Blocks calculation/publication but keeps intake, validation and source reconciliation available. | High for the claim “no result”; supplies no evidence that a future method is correct. | High; exit requires a later approved policy and complete inputs. | QPI-01/02 remain necessary to leave the deferred state. | Later approval of the complete bounded policy. | **Current effective behavior; retain until Option B or another bounded policy is approved.** |
+
+No option changes the statutory rule applicable to a transaction. A policy must conform to the controlling law and accepted professional analysis for the actual entity, Product/channel, transaction and effective date.
 
 ## 4. Recommended documentation-only default
 
@@ -123,5 +136,7 @@ The read-only audit must reject key drift, sourcing drift, blank mandatory input
 4. Owner selects or defers every independent `CORE-OD-03/04` dimension explicitly.
 5. A separate exact-manifest authority records the decision and updates validation fixtures.
 6. Only then may an evidence-complete affected combination be calculated, independently reproduced and considered for publication.
+
+The consolidated [Owner decision closure and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md#11-core-od-04-priority-track) records the exact future Owner dimensions and response boundary without making or requesting a premature decision.
 
 No provider is selected or engaged, no funding is approved, and no Owner decision is requested as ready today because the prerequisite factual and qualified packages remain incomplete.
