@@ -2,9 +2,12 @@
 
 **Document status:** ACTIVE
 
-**Date:** 2026-12-01  
-**Branch:** `feat/pos-2a-gate-c2-delegated-authority`  
-**Development baseline:** `e67e634290b493f9960025da7fc434d8cea1df4d`  
+**Date:** 2026-12-01
+
+**Branch:** `feat/pos-2a-gate-c2-delegated-authority`
+
+**Development baseline:** `e67e634290b493f9960025da7fc434d8cea1df4d`
+
 **Final status:** `BLOCKED`
 
 ## Outcome
