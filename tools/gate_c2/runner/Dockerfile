@@ -24,7 +24,7 @@ RUN chmod 0555 /usr/local/bin/after-four-gate-c2-runner \
  && find /usr/local/lib/after_four -type f -exec chmod 0444 {} +
 
 LABEL org.opencontainers.image.title="AFTER FOUR Gate C2 successor runner" \
-      org.opencontainers.image.version="delegated-authority-4" \
+      org.opencontainers.image.version="delegated-authority-5" \
       org.opencontainers.image.revision="PREPARED_NOT_BUILT_NOT_AUTHORIZED" \
       after-four.gate-c2.authority="BUILD_REQUIRES_AUTHORIZATION_B"
 

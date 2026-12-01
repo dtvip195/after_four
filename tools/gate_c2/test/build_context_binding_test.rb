@@ -101,6 +101,8 @@ class BuildContextBindingTest < Minitest::Test
         "@#{base_identities(context).fetch(0).split('@').last}",
       commands.first.fetch(build_context_index + 1)
     )
+    assert_includes commands.first, "--network=none"
+    assert_operator commands.first.index("--network=none"), :<, commands.first.index(context.realpath.to_s)
   ensure
     FileUtils.remove_entry(context.dirname) if context&.exist?
   end

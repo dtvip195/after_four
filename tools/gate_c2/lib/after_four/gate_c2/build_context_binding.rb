@@ -25,7 +25,7 @@ module AfterFour
           "docker", "buildx", "build", "--platform", platform,
           "--file", dockerfile_path.to_s, "--tag", tag,
           "--build-context", base_layout_reference(base_layout_root.realpath.to_s, base_image_digest),
-          "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
           context_root.to_s
         ]
       end
@@ -36,7 +36,7 @@ module AfterFour
           "--file", "#{BUILD_CONTEXT_TOKEN}/#{DEFAULT_DOCKERFILE}", "--tag", tag,
           "--build-context",
           base_layout_reference("#{EVIDENCE_ROOT_TOKEN}/#{BASE_LAYOUT_DIRECTORY}", base_image_digest),
-          "--load", "--no-cache", "--pull=false", "--provenance=true", "--sbom=true",
+          "--load", "--no-cache", "--pull=false", "--network=none", "--provenance=true", "--sbom=true",
           BUILD_CONTEXT_TOKEN
         ]
       end
