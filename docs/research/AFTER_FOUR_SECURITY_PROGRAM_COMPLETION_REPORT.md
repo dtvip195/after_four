@@ -4,11 +4,23 @@
 
 **Assessment date:** 2026-12-01
 
-**Post-merge audit/remediation revision:** 2026-12-01
+**Final independent audit date:** 2026-12-01
 
-**Program state:** `POST_MERGE_AUDIT_FAIL — REMEDIATION_PENDING_REVIEW_AND_INDEPENDENT_REAUDIT`
+**Program state:** `PASS_WITH_LIMITATIONS`
+
+**Audited baseline:** `778330c11c9a4fa19f2194544a9a2dd2d4fabc9e`
+
+This verdict applies only to the declared repository and disposable-environment audit
+scope. It is not Production readiness, Final Operational Acceptance, Production
+Authorization, compliance certification, or proof of any external provider control.
 
 ## 1. Verified baseline
+
+The final independent audit ran against clean, synchronized `development` at
+`778330c11c9a4fa19f2194544a9a2dd2d4fabc9e`, the merge commit for PR #166. All eight
+Security Program PRs, #159–#166, are ancestors of that baseline. The audit verified
+the integrated repository and disposable environments independently of pre-merge CI
+and returned `PASS_WITH_LIMITATIONS`.
 
 Implementation began from clean local `development` and `origin/development` at
 `01ebe83affaad171b1b1949d03687ede39a9b46e`. PR #142's merge commit
@@ -26,10 +38,10 @@ Requests targeting `development`; it did not authorize merge or Production activ
 
 | Workstream | Local completion state | Implemented result | External or later gate |
 |---|---|---|---|
-| A — Audit Evidence | `REMEDIATION_PENDING_REVIEW` | First trusted Organization producer, atomic Employee/event commit, exact replay/conflict, capability-bound read/export/integrity, immutable registration, legacy TRUNCATE hardening; remediation adds fail-closed Organization validation of every returned event | Independent post-merge reaudit, retention/legal hold/export-recipient policy, independent custody/signing, reader credential/route, more producers |
+| A — Audit Evidence | `COMPLETE_LOCAL` | First trusted Organization producer, atomic Employee/event commit, exact replay/conflict, capability-bound read/export/integrity, immutable registration, legacy TRUNCATE hardening, and fail-closed Organization validation of every returned event | Retention/legal hold/export-recipient policy, independent custody/signing, reader credential/route, more producers |
 | B — PostgreSQL Security | `COMPLETE_LOCAL` | Exact role/owner/ACL/default-ACL/function manifest, unknown-object fail-closed, bootstrap/apply/check, Identity/Restore integration, live distinct-role topology proof | Provider IAM/TLS, Production credentials, rotation, break glass, deployed drift monitoring |
 | C — Restore and Recovery | `COMPLETE_LOCAL_WITH_EXTERNAL_CUSTODY_GATE` | Versioned source/target plans, replay/fencing, bounded evidence, immutable ledger, restore-owner installer, logical/physical proof, fail-closed Exposure Gate | Immutable provider backup manifest, independent attestation/custody, provider exposure adapter, Production recovery exercise |
-| D — Identity and Trusted Authorization | `REMEDIATION_PENDING_REVIEW` | User/Session lifecycle, revocation, effective Role Assignment/User–Employee Link readers, Organization/Branch authority, sealed authorization results; remediation binds typed MFA evidence to exact actor, scope, action, verification event, and validity interval at the Application interface | Independent post-merge reaudit, factor enrollment/verification/recovery ceremony, numeric assurance policy, invitation/admin routes, Production factor/custody |
+| D — Identity and Trusted Authorization | `COMPLETE_BOUNDED_FOUNDATION` | User/Session lifecycle, revocation, effective Role Assignment/User–Employee Link readers, Organization/Branch authority, sealed authorization results, and typed MFA evidence bound to the exact actor, scope, action, verification event, and validity interval at the Application interface | Factor enrollment/verification/recovery ceremony, numeric assurance policy, invitation/admin routes, Production factor/custody |
 | E — Workforce and POS Authorization | `COMPLETE_BOUNDED_FOUNDATION` | Employee and assignment aggregates, primary/temporary interval rules, one-way termination, atomic supersession, Organization-scoped Owner authority, POS evidence read boundary | Assignment Audit producers, administration routes, business POS capabilities, employment/payroll/PII/rehire policy |
 | F — Deployment Security | `COMPLETE_LOCAL_PROOF` | Non-root/read-only/capability-dropped image, loopback edge, internal data network, no database port, file secrets, distinct provisioning/migration/runtime identities, health and topology proof | Provider/region/edge/TLS, immutable approved base digest, SBOM/signing/registry, monitoring/SLOs, live secrets, staging/Production proof |
 
@@ -80,12 +92,13 @@ is claimed across evidence stores.
 - F proves the release topology and composes B's bootstrap → migration/owner → apply →
   runtime sequence. It intentionally has no provider traffic-switch implementation.
 
-The review/merge order was D, E, A, B, C, F, then the integration closure. PRs
-#159–#165 are merged in `development`; PR #165 merged as
-`d673f00e4c6ea76fe643dd159813f2771cf1ab8a`. A subsequent independent audit of that
-exact post-merge baseline returned `FAIL` with three Medium findings. The remediation
-branch is a new review boundary and does not change the audit verdict until merged and
-independently reaudited.
+The review/merge order was D, E, A, B, C, F, the integration closure, and then the
+post-merge audit remediation. PR #165 merged as
+`d673f00e4c6ea76fe643dd159813f2771cf1ab8a`; the independent audit of that baseline
+returned the historical `FAIL` verdict with three Medium findings. PR #166 remediated
+those findings and merged as `778330c11c9a4fa19f2194544a9a2dd2d4fabc9e`. A fresh
+independent audit of the latter baseline verified all three Medium findings closed and
+returned the current `PASS_WITH_LIMITATIONS` verdict.
 
 ## 5. Completed implementation
 
@@ -119,47 +132,84 @@ verifies post-migration drift before runtime starts. A migration-version-gated,
 fail-closed dump supplement now regenerates the immutable registration and ACL while
 preserving valid historical/partial migration dumps.
 
-## 6. Tests and security verification
+## 6. Current tests and security verification
 
-Fresh integrated evidence on PostgreSQL 18.7:
+The final independent audit produced the following evidence from the audited baseline
+and disposable environments. These are not Production test results.
 
 | Verification | Result |
 |---|---|
-| Complete ordinary backend RSpec | 620 examples, 0 failures; 95.09% line / 73.23% branch coverage |
-| Authorized disposable B2/Workforce proof | 23 examples, 0 failures |
-| Focused Audit completion | 12 examples, 0 failures |
-| SQL structure security dump regression | 1 example, 0 failures; repeated dump SHA-256 stable |
-| Physical restore through one-request loopback bridge | 1 example, 0 failures; acceptance containers/volumes and source resources removed |
-| Production-like deployment topology | PASS; distinct provisioning/migration/object-owner/Restore-owner/runtime identities; loopback backend; no database host port |
-| RuboCop | 523 files, no offenses |
-| Packwerk validate/check | successful; 516 inspected source files, no offenses or stale violations |
-| Zeitwerk eager load | pass |
+| Complete ordinary backend RSpec | 638 examples, 0 failures; 95.17% line / 73.58% branch coverage |
+| Focused remediation/access integration | 43 examples, 0 failures |
+| Workforce/POS authorization | 52 examples, 0 failures |
+| Audit Evidence | 43 examples, 0 failures |
+| PostgreSQL provisioning/privilege/runtime-pool | 5 examples, 0 failures |
+| Restore | 27 examples, 0 failures |
+| Unified physical restore acceptance | 1 example, 0 failures; PASS |
+| Deployment Security | 9 examples, 0 failures; topology proof PASS |
+| Architecture | 48 examples, 0 failures |
+| Authorized disposable B2 database proof | 23 examples, 0 failures |
+| RuboCop | 525 files, no offenses |
+| Packwerk validate/check | successful; 518 inspected source files, no offenses or stale violations |
+| Zeitwerk eager load | PASS |
 | Brakeman 8.1.1 | 0 errors, 0 security warnings |
 | Bundler Audit | 1,414-advisory database at `c31890ba65ef0ee6d07c6606fba3ffe83a676cf3`; no vulnerabilities |
-| Documentation lifecycle/relative links | Historical PR #165 run: 227 Markdown files and 31 canonical lifecycle records; pass. The verifier did not emit a reproducible link-count total. |
+| Ruby syntax | 6,015 files passed |
+| Shell syntax | 4 files passed |
+| Documentation verification | 227 Markdown documents and 31 canonical declarations; PASS |
 
-The historical PR #165 deployment proof built local image
+For historical distinction, the PR #165 deployment proof built local image
 `sha256:db740104a1051a15683b8c198faf884d6d7a279358ccb5e850f9a945bd24650f`.
 That is evidence for the local run only, not an approved registry artifact or supply-chain
 attestation.
 
 ## 7. Database and deployment limitations
 
-- Ordinary runtime, Audit reader, and Restore controller roles are constrained and
-  executable negative cases pass. Object owners, the migration executor while assuming
-  an owner, database owners, superusers, provider administrators, and storage/backup
-  administrators remain privileged and can bypass ordinary-role protections.
-- The Audit reader and Restore reader are NOLOGIN and unassigned. Application capability
-  contracts exist, but no reader/export route or Production credential is activated.
-- The local deployment proof assigns disposable passwords through the bootstrap
-  administrator. It does not implement a Production secret manager, IAM binding,
-  rotation, revocation, or break-glass ceremony.
-- No Production database, data, credential, network, backup, traffic switch, or provider
-  control plane was accessed.
-- No SBOM, image signing, immutable approved base-image policy, registry promotion,
-  container CVE acceptance, monitoring, or availability evidence is claimed.
+The audit does **not** establish any of the following:
 
-## 8. Outstanding risks and decisions
+- Production MFA enrollment, factor verification, recovery, or custody.
+- Production credentials, IAM, KMS/HSM, rotation, revocation, or break-glass procedures.
+- Provider TLS, edge/direct-origin denial, firewall policy, or live network topology.
+- Immutable provider backup provenance or independent custody.
+- A provider-specific Deployment Exposure Gate or Production recovery exercise.
+- Legal retention, hold/release, export, privacy, payroll, or accounting compliance.
+- An SBOM, signed images, registry custody, or an immutable approved base-image policy.
+- Monitoring, alerting, incident ownership, capacity, availability, or SLOs.
+- Resistance to database owners, object owners, superusers, provider administrators, or
+  storage administrators.
+- Compliance certification, Production readiness, Final Operational Acceptance, or
+  Production Authorization.
+
+The Audit reader and Restore reader remain NOLOGIN and unassigned. Application
+capability contracts exist, but no reader/export route or Production credential is
+activated. No Production database, data, credential, network, backup, traffic switch,
+or provider control plane was accessed.
+
+GitHub Actions still use mutable version tags—`actions/checkout@v4`,
+`ruby/setup-ruby@v1`, and `actions/setup-node@v4`—rather than immutable commit SHAs.
+No supply-chain immutability is claimed for those actions.
+
+## 8. Current findings, outstanding risks, and decisions
+
+The final independent audit finding counts are:
+
+| Severity | Count |
+|---|---:|
+| Critical | 0 |
+| High | 0 |
+| Medium | 0 |
+| Low | 2 |
+
+The two Low findings are:
+
+1. This active completion report remained stale after PR #166. This documentation PR
+   addresses the inconsistency, but the finding is not closed until the PR is merged and
+   the resulting report is verified on `development`.
+2. Migration-built and structure-loaded PostgreSQL dumps are each internally
+   deterministic but are not cross-path byte-identical. The difference is limited to
+   equivalent PostgreSQL `ANY(ARRAY...)` CHECK-expression rendering. Document the
+   canonical dump path or introduce a deliberate equivalence check; do not infer
+   byte-level cross-path reproducibility from the current evidence.
 
 No known critical/high Ruby dependency advisory is concealed. The following material
 gates remain explicit:
@@ -177,23 +227,24 @@ gates remain explicit:
    Gate and durable traffic-state reconciliation.
 6. Provider edge/TLS/direct-origin denial, secret custody, monitoring/incident ownership,
    capacity/SLOs, SBOM/signing, and staging/Production recovery evidence remain external.
-7. CI actions still use version tags rather than immutable commit SHAs; dependency
-   update/custody automation is not established.
+7. CI action immutability and dependency update/custody automation are not established.
 
 ## 9. Pull Requests and branches
 
-All Security Program branches targeted `development`. PRs #159–#165 were merged by
-repository authority before the independent post-merge audit.
+All Security Program branches targeted `development`. PRs #159–#166 were merged by
+repository authority. Workstream implementation, integration, remediation, and
+independent audit remain distinct activities.
 
-| Order | Workstream / closure | Branch | Pull Request | State at post-merge validation |
-|---:|---|---|---|---|
-| 1 | D — Identity | `security/identity-trusted-authorization` | [#159](https://github.com/dtvip195/after_four/pull/159) | Merged |
-| 2 | E — Workforce/POS | `security/workforce-pos-authorization` | [#160](https://github.com/dtvip195/after_four/pull/160) | Merged |
-| 3 | A — Audit Evidence | `security/audit-evidence-completion` | [#161](https://github.com/dtvip195/after_four/pull/161) | Merged |
-| 4 | B — PostgreSQL Security | `security/postgresql-security` | [#162](https://github.com/dtvip195/after_four/pull/162) | Merged |
-| 5 | C — Restore Security | `security/restore-hardening` | [#163](https://github.com/dtvip195/after_four/pull/163) | Merged |
-| 6 | F — Deployment Security | `security/deployment-hardening` | [#164](https://github.com/dtvip195/after_four/pull/164) | Merged |
-| 7 | Cross-workstream closure and completion report | `security/program-integration` | [#165](https://github.com/dtvip195/after_four/pull/165) | Merged as `d673f00e4c6ea76fe643dd159813f2771cf1ab8a` |
+| Order | Workstream / closure | Pull Request | Merge SHA |
+|---:|---|---|---|
+| 1 | Identity & Trusted Authorization | [#159](https://github.com/dtvip195/after_four/pull/159) | `3a8a7092b4e4538d8a080318e1518d4242b54167` |
+| 2 | Workforce/POS Authorization | [#160](https://github.com/dtvip195/after_four/pull/160) | `88938e62749549494051d23ba09d785021014783` |
+| 3 | Organization Audit Evidence | [#161](https://github.com/dtvip195/after_four/pull/161) | `874dd0b06cb2650ae810bf6a9fde2cf629ab54c9` |
+| 4 | PostgreSQL Security & Provisioning | [#162](https://github.com/dtvip195/after_four/pull/162) | `7dea8736bb1a10e5d97ad790b20a0d706066e47d` |
+| 5 | Restore & Recovery Security | [#163](https://github.com/dtvip195/after_four/pull/163) | `ac05037d47481523a8201456ae9241a224d1b353` |
+| 6 | Deployment Security | [#164](https://github.com/dtvip195/after_four/pull/164) | `bd85588a880f33897585e427df9355577f70f577` |
+| 7 | Integrated Security Control Plane | [#165](https://github.com/dtvip195/after_four/pull/165) | `d673f00e4c6ea76fe643dd159813f2771cf1ab8a` |
+| 8 | Post-merge audit remediation | [#166](https://github.com/dtvip195/after_four/pull/166) | `778330c11c9a4fa19f2194544a9a2dd2d4fabc9e` |
 
 Before merge, PR #165 was anchored to `development` at
 `bd85588a880f33897585e427df9355577f70f577` by merge commit
@@ -203,6 +254,8 @@ resolves GitHub's multiple-merge-base topology without selecting one workstream 
 another.
 
 ## 10. Independent post-merge audit and remediation boundary
+
+### 10.1 Historical audit at the PR #165 baseline
 
 The independent audit ran against clean, synchronized `development` at
 `d673f00e4c6ea76fe643dd159813f2771cf1ab8a`. All executable regression, database,
@@ -216,14 +269,20 @@ the verdict was `FAIL` because three Medium guarantees were not independently en
 3. Audit-owned SQL dump registration and function-ACL logic lived in a global technical
    namespace instead of Audit Evidence Infrastructure.
 
-The `security/post-merge-audit-remediation` branch addresses those findings with typed
+That `FAIL` verdict remains valid historical evidence for its original baseline. It is
+not rewritten by the later remediation or final audit.
+
+### 10.2 PR #166 remediation evidence
+
+The `security/post-merge-audit-remediation` branch addressed those findings with typed
 MFA evidence validation, hostile-reader Organization checks, and Audit-owned SQL dump
 infrastructure. It also centralizes the live Employee-created registration declaration
-while leaving the irreversible migration as its historical snapshot. These changes are
-not a `PASS` claim: merge remains Owner/repository-authority controlled, and a fresh
-independent audit of the eventual post-merge baseline is required.
+while leaving the irreversible migration as its historical snapshot. Before merge,
+these changes were not a `PASS` claim: merge remained Owner/repository-authority
+controlled, and a fresh independent audit of the eventual post-merge baseline was
+required.
 
-Local remediation-branch evidence:
+Historical local remediation-branch evidence:
 
 | Verification | Result |
 |---|---|
@@ -238,5 +297,20 @@ Local remediation-branch evidence:
 | Packwerk validate/check | successful; 518 inspected source files, no offenses or stale violations |
 | Zeitwerk, Brakeman, Bundler Audit | pass; 0 Brakeman warnings; no vulnerabilities in the 1,414-advisory database at `c31890ba65ef0ee6d07c6606fba3ffe83a676cf3` |
 | Documentation verification | 227 Markdown files, 31 canonical declarations; pass |
+
+The historical SQL dump row covered same-path reproducibility. It did not establish
+the cross-path byte identity evaluated by Low finding 2.
+
+### 10.3 Final independent audit at the PR #166 baseline
+
+PR #166 merged as `778330c11c9a4fa19f2194544a9a2dd2d4fabc9e`. The final
+independent audit ran on clean, synchronized `development` at that exact SHA and
+verified all three Medium findings closed. No Critical, High, or Medium findings
+remain. The resulting current verdict is `PASS_WITH_LIMITATIONS`, subject to the two
+Low findings in section 8 and every explicit non-guarantee in sections 7 and 8. The
+final evidence is summarized in section 6.
+
+The final audit supersedes the historical `FAIL` only for the current program status;
+it does not invalidate or erase the earlier baseline-specific finding.
 
 The Owner retains all merge, Production, FOA, and external-commitment authority.
