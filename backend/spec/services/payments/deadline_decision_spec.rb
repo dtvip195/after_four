@@ -39,6 +39,12 @@ RSpec.describe "payment deadline decision time" do
     expect(result.review_case).to have_attributes(kind: "late_success", status: "open")
     expect(result.preparation_dispatch).to be_nil
     expect(OutboxEvent.where(event_type: "preparation.dispatch_requested")).to be_empty
+    expect(
+      AuditEvent.where(
+        event_type: "order.payment_window_expired",
+        subject_id: order.id
+      ).count
+    ).to eq(1)
   end
 
   it "treats confirmation after the deadline as late success" do

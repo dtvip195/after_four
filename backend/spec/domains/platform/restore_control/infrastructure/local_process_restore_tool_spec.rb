@@ -37,6 +37,77 @@ RSpec.describe Platform::RestoreControl::Infrastructure::LocalProcessRestoreTool
     expect(execution.fetch("stdout").fetch("byte_size")).to be > 32
   end
 
+  it "bounds a restore process that ignores TERM and records timeout escalation" do
+    command = [ RbConfig.ruby, "-e", "trap('TERM', 'IGNORE'); sleep 2" ]
+    tool = build_tool(
+      command: command,
+      maximum_output_bytes: 1_024,
+      maximum_duration_seconds: 0.3,
+      termination_grace_seconds: 0.05
+    )
+    context = request
+    context[:restore_plan] = tool.plan(context:)
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    result = tool.invoke(context:)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+    execution = JSON.parse(result.evidence.fetch("restore_execution").content)
+
+    expect(elapsed).to be < 1
+    expect(result).not_to be_success
+    expect(result.exit_status).to eq(124)
+    expect(execution).to include("timed_out" => true, "termination_escalated" => true)
+  end
+
+  it "terminates descendants that retain the restore process output pipes" do
+    command = [
+      RbConfig.ruby,
+      "-e",
+      "fork { trap('TERM', 'IGNORE'); sleep 2 }; trap('TERM', 'IGNORE'); sleep 2"
+    ]
+    tool = build_tool(
+      command: command,
+      maximum_output_bytes: 1_024,
+      maximum_duration_seconds: 0.3,
+      termination_grace_seconds: 0.05
+    )
+    context = request
+    context[:restore_plan] = tool.plan(context:)
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    result = tool.invoke(context:)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+
+    expect(elapsed).to be < 1
+    expect(result).not_to be_success
+    expect(result.exit_status).to eq(124)
+  end
+
+  it "terminates a pipe-holding descendant after the restore process exits" do
+    command = [
+      RbConfig.ruby,
+      "-e",
+      "fork { trap('TERM', 'IGNORE'); sleep 2 }; exit! 0"
+    ]
+    tool = build_tool(
+      command: command,
+      maximum_output_bytes: 1_024,
+      maximum_duration_seconds: 1,
+      termination_grace_seconds: 0.05
+    )
+    context = request
+    context[:restore_plan] = tool.plan(context:)
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    result = tool.invoke(context:)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+    execution = JSON.parse(result.evidence.fetch("restore_execution").content)
+
+    expect(elapsed).to be < 1
+    expect(result.exit_status).to eq(124)
+    expect(execution).to include("timed_out" => true, "termination_escalated" => true)
+  end
+
   it "rejects an artifact changed after planning before executing the restore command" do
     Tempfile.create("restore-source") do |source|
       source.write("original")
@@ -56,7 +127,8 @@ RSpec.describe Platform::RestoreControl::Infrastructure::LocalProcessRestoreTool
 
   private
 
-  def build_tool(command:, maximum_output_bytes:, source_path: command.first)
+  def build_tool(command:, maximum_output_bytes:, source_path: command.first,
+    maximum_duration_seconds: 60, termination_grace_seconds: 1)
     described_class.new(
       command_builder: ->(_) { command },
       source_artifact: lambda do |_context|
@@ -86,7 +158,9 @@ RSpec.describe Platform::RestoreControl::Infrastructure::LocalProcessRestoreTool
       end,
       tool_name: "ruby",
       tool_version: RUBY_VERSION,
-      maximum_output_bytes:
+      maximum_output_bytes: maximum_output_bytes,
+      maximum_duration_seconds: maximum_duration_seconds,
+      termination_grace_seconds: termination_grace_seconds
     )
   end
 

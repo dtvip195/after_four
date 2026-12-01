@@ -3,6 +3,8 @@ require "rails_helper"
 RSpec.describe "Organization audit access" do
   self.use_transactional_tests = false
 
+  let(:reader) { Platform::AuditEvidence::Infrastructure::PostgresqlEventReader.new }
+
   before do
     @organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
       name: "Audit Access Organization"
@@ -42,11 +44,11 @@ RSpec.describe "Organization audit access" do
 
   it "reads only the authorized Organization with stable keyset pagination" do
     authorization = access_authorization(:read)
-    first = AuditEvidenceComposition.read_use_case.call(
+    first = AuditEvidenceComposition.read_use_case(reader: reader).call(
       authorization: authorization,
       limit: 1
     )
-    second = AuditEvidenceComposition.read_use_case.call(
+    second = AuditEvidenceComposition.read_use_case(reader: reader).call(
       authorization: authorization,
       cursor: first.next_cursor,
       limit: 1
@@ -68,12 +70,12 @@ RSpec.describe "Organization audit access" do
     )
     from = events.minimum(:recorded_at).to_time.utc - 1
     through = events.maximum(:recorded_at).to_time.utc + 1
-    export = AuditEvidenceComposition.export_use_case.call(
+    export = AuditEvidenceComposition.export_use_case(reader: reader).call(
       authorization: access_authorization(:export),
       from_recorded_at: from,
       through_recorded_at: through
     )
-    manifest = AuditEvidenceComposition.integrity_manifest_use_case.call(
+    manifest = AuditEvidenceComposition.integrity_manifest_use_case(reader: reader).call(
       authorization: access_authorization(:integrity_manifest),
       from_recorded_at: from,
       through_recorded_at: through
@@ -99,14 +101,14 @@ RSpec.describe "Organization audit access" do
       AuditAccessAuthorizationAdapter.new.call(identity_authorization: wrong, operation: :read)
     end.to raise_error(Platform::AuditEvidence::Application::Errors::AccessDenied)
     expect do
-      AuditEvidenceComposition.read_use_case.call(authorization: Object.new)
+      AuditEvidenceComposition.read_use_case(reader: reader).call(authorization: Object.new)
     end.to raise_error(Platform::AuditEvidence::Application::Errors::AccessDenied)
 
     events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
       organization_id: @organization.id
     )
     expect do
-      AuditEvidenceComposition.export_use_case.call(
+      AuditEvidenceComposition.export_use_case(reader: reader).call(
         authorization: access_authorization(:export),
         from_recorded_at: events.minimum(:recorded_at).to_time.utc - 1,
         through_recorded_at: events.maximum(:recorded_at).to_time.utc + 1,
@@ -117,7 +119,7 @@ RSpec.describe "Organization audit access" do
 
   it "returns no evidence for a different authorized Organization" do
     authorization = access_authorization(:read, organization: @other_organization)
-    page = AuditEvidenceComposition.read_use_case.call(authorization: authorization)
+    page = AuditEvidenceComposition.read_use_case(reader: reader).call(authorization: authorization)
 
     expect(page.events).to be_empty
     expect(page.next_cursor).to be_nil

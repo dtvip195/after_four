@@ -269,7 +269,8 @@ module Platform
           end
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
-            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_READ_WRITE_TABLES +
+            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
+            Provisioner::RUNTIME_PURGEABLE_TABLES +
             Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
           return manifest.fetch(:application_owner) if application_relations.include?(name)
 
@@ -295,9 +296,10 @@ module Platform
             expected[manifest.fetch(:runtime)] = %w[SELECT]
           elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
-          elsif Provisioner::RUNTIME_READ_WRITE_TABLES.include?(name)
-            privileges = %w[DELETE INSERT SELECT UPDATE]
-            expected[manifest.fetch(:runtime)] = privileges
+          elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
+          elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
           end
           if Provisioner::AUDIT_TABLES.include?(name)
             expected[manifest.fetch(:audit_reader)] = %w[SELECT]
@@ -313,7 +315,7 @@ module Platform
           if kind == "S"
             return {} unless Provisioner::RESTORE_SEQUENCES.include?(name)
 
-            { manifest.fetch(:restore_controller) => %w[SELECT USAGE] }
+            {}
           else
             privileges = Provisioner::RESTORE_TABLE_PRIVILEGES[name]
             return {} unless privileges
@@ -339,7 +341,13 @@ module Platform
         end
 
         def function_privileges(schema, name, _arguments)
-          return {} if schema == "restore_control"
+          if schema == "restore_control"
+            if Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
+              return { manifest.fetch(:restore_controller) => %w[EXECUTE] }
+            end
+
+            return {}
+          end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if name == Provisioner::AUDIT_APPEND_FUNCTION
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }

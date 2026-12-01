@@ -2,9 +2,11 @@ require "rails_helper"
 
 RSpec.describe "CreateDraft PostgreSQL persistence" do
   it "retains the database uniqueness backstop for a Branch creation key" do
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     result = OrderingComposition.create_draft_use_case.call(
       actor_id: SecureRandom.uuid,
-      branch_id: SecureRandom.uuid,
+      branch_id: branch_id,
       channel: "takeaway",
       total_amount: 125_000,
       currency_code: "VND",
@@ -32,6 +34,7 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
 
   it "does not swallow an unrelated unique-constraint failure" do
     branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     key = "order-unrelated-constraint"
     AuditEvent.create!(
       branch_id: branch_id,

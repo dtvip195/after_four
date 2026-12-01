@@ -120,7 +120,7 @@ module Payments
             [ dispatch, nil ]
           else
             if order.expire(now: decision_time, payment_unpaid: true) == :applied
-              order_gateway.save(order)
+              order_gateway.record_late_settlement_expiration(order:, now: decision_time)
             end
             review_case = review_case_gateway.open_late_success(
               order_id: order.id.to_s,

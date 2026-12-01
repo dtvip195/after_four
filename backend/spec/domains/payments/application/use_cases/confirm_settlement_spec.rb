@@ -37,6 +37,10 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     def save(order)
       @order = order
     end
+
+    def record_late_settlement_expiration(order:, now:)
+      raise "late-settlement expiration was not expected: #{order.id} at #{now}"
+    end
   end
 
   class InMemoryPreparationGateway

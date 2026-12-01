@@ -26,10 +26,8 @@ module Payments
           record.assign_attributes(
             funding_status: payment.funding_status,
             attempt_activity: payment.attempt_activity,
-            target_amount: payment.target_amount,
             successful_amount: payment.successful_amount,
             refunded_amount: payment.refunded_amount,
-            currency_code: payment.currency_code,
             fully_settled_at: payment.fully_settled_at,
             updated_at: payment.updated_at
           )

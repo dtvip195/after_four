@@ -3,16 +3,22 @@ module Identity
     module Contracts
       class BusinessAuthorization
         AUTHORITY_KINDS = %i[owner branch_manager staff].freeze
+        ISSUANCE_MARKER = Object.new.freeze
+        private_constant :ISSUANCE_MARKER
 
         attr_reader :user_id, :session_id, :organization_id, :branch_id, :capability,
           :authority_kind, :role_assignment_id, :employee_id, :evaluated_at,
           :assurance_reference, :correlation_reference
 
+        def self.trusted?(value)
+          value.instance_of?(self) && value.__send__(:issued_with?, ISSUANCE_MARKER)
+        end
+
         class << self
           private
 
           def issue(**attributes)
-            new(**attributes)
+            new(**attributes, issuance_marker: ISSUANCE_MARKER)
           end
 
           private :new
@@ -31,8 +37,10 @@ module Identity
           employee_id:,
           evaluated_at:,
           assurance_reference:,
-          correlation_reference:
+          correlation_reference:,
+          issuance_marker:
         )
+          raise ArgumentError, "untrusted business authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
           raise ArgumentError, "invalid authority kind" unless AUTHORITY_KINDS.include?(authority_kind)
 
           @user_id = user_id.dup.freeze
@@ -46,7 +54,12 @@ module Identity
           @evaluated_at = evaluated_at.dup.utc.freeze
           @assurance_reference = assurance_reference
           @correlation_reference = correlation_reference
+          @issuance_marker = issuance_marker
           freeze
+        end
+
+        def issued_with?(marker)
+          @issuance_marker.equal?(marker)
         end
       end
     end

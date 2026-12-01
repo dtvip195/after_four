@@ -188,6 +188,7 @@ RSpec.describe "payment deadline concurrency", :concurrency do
       Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
       Orders::Infrastructure::Persistence::OrderRecord.where(id: order.id).delete_all
     end
+    delete_order_reference_fixture(order.branch_id)
   end
 
   def record_valid_settlement(order, settled_at)

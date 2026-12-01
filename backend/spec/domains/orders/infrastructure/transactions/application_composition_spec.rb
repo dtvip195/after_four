@@ -2,9 +2,11 @@ require "rails_helper"
 
 RSpec.describe "Ordering Application composition" do
   it "persists a Draft and its exact-balance Payment through the canonical use case" do
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     result = OrderingComposition.create_draft_use_case.call(
       actor_id: SecureRandom.uuid,
-      branch_id: SecureRandom.uuid,
+      branch_id: branch_id,
       channel: "takeaway",
       total_amount: 125_000,
       currency_code: "VND",

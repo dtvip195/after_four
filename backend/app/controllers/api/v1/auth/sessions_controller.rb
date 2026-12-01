@@ -5,6 +5,7 @@ module Api
         include IdentitySessionAuthentication
         include Pundit::Authorization
 
+        before_action :prevent_session_response_caching
         before_action :require_same_origin!, only: %i[create destroy]
         before_action :authenticate_identity_session!, only: %i[show destroy]
         before_action :verify_identity_csrf!, only: :destroy
@@ -55,6 +56,10 @@ module Api
 
         def pundit_user
           current_authorization_context
+        end
+
+        def prevent_session_response_caching
+          response.headers["Cache-Control"] = "no-store"
         end
 
         def cookie_options

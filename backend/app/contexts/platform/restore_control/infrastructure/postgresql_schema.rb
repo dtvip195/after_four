@@ -96,6 +96,394 @@ module Platform
             occurred_at timestamptz NOT NULL
           );
 
+          CREATE FUNCTION restore_control.create_generation(
+            p_target_identity varchar,
+            p_target_generation uuid,
+            p_producer_identity varchar,
+            p_target_attestation jsonb,
+            p_created_at timestamptz
+          ) RETURNS bigint
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_generation uuid;
+            retained_fencing_token bigint;
+            retained_producer_identity varchar;
+            retained_target_attestation jsonb;
+            next_fencing_token bigint;
+          BEGIN
+            SELECT target.current_generation, target.current_fencing_token
+              INTO retained_generation, retained_fencing_token
+              FROM restore_control.targets AS target
+             WHERE target.target_identity = p_target_identity COLLATE "C"
+             FOR UPDATE;
+
+            IF FOUND AND retained_generation = p_target_generation THEN
+              SELECT generation.producer_identity, generation.target_attestation
+                INTO retained_producer_identity, retained_target_attestation
+                FROM restore_control.generations AS generation
+               WHERE generation.target_identity = p_target_identity COLLATE "C"
+                 AND generation.target_generation = p_target_generation;
+              IF retained_producer_identity = p_producer_identity
+                 AND retained_target_attestation = p_target_attestation THEN
+                RETURN retained_fencing_token;
+              END IF;
+              RAISE EXCEPTION 'generation identity conflicts with prior use' USING ERRCODE = '23505';
+            END IF;
+
+            next_fencing_token := CASE WHEN FOUND THEN retained_fencing_token + 1 ELSE 1 END;
+            IF retained_generation IS NOT NULL THEN
+              UPDATE restore_control.generations
+                 SET state = 'superseded'
+               WHERE target_identity = p_target_identity COLLATE "C"
+                 AND target_generation = retained_generation
+                 AND state = 'quarantined';
+            END IF;
+
+            INSERT INTO restore_control.generations (
+              target_identity, target_generation, fencing_token, state, producer_identity,
+              target_attestation, created_at
+            ) VALUES (
+              p_target_identity, p_target_generation, next_fencing_token, 'quarantined',
+              p_producer_identity, p_target_attestation, p_created_at
+            );
+            INSERT INTO restore_control.targets (
+              target_identity, current_generation, current_fencing_token, state, updated_at
+            ) VALUES (
+              p_target_identity, p_target_generation, next_fencing_token, 'quarantined', p_created_at
+            ) ON CONFLICT (target_identity) DO UPDATE SET
+              current_generation = EXCLUDED.current_generation,
+              current_fencing_token = EXCLUDED.current_fencing_token,
+              state = 'quarantined',
+              updated_at = EXCLUDED.updated_at;
+            RETURN next_fencing_token;
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.start_attempt(
+            p_attempt_id uuid,
+            p_invocation_id uuid,
+            p_target_identity varchar,
+            p_target_generation uuid,
+            p_fencing_token bigint,
+            p_restore_class varchar,
+            p_producer_identity varchar,
+            p_source_digest varchar,
+            p_source_artifact jsonb,
+            p_target_attestation jsonb,
+            p_evidence_manifest_id uuid,
+            p_started_at timestamptz
+          ) RETURNS void
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_attempt restore_control.attempts%ROWTYPE;
+            retained_target restore_control.targets%ROWTYPE;
+          BEGIN
+            SELECT * INTO retained_attempt
+              FROM restore_control.attempts
+             WHERE attempt_id = p_attempt_id
+             FOR UPDATE;
+            IF FOUND THEN
+              IF ROW(
+                retained_attempt.invocation_id, retained_attempt.target_identity,
+                retained_attempt.target_generation, retained_attempt.fencing_token,
+                retained_attempt.restore_class, retained_attempt.producer_identity,
+                retained_attempt.source_digest, retained_attempt.source_artifact,
+                retained_attempt.target_attestation, retained_attempt.evidence_manifest_id
+              ) IS DISTINCT FROM ROW(
+                p_invocation_id, p_target_identity, p_target_generation, p_fencing_token,
+                p_restore_class, p_producer_identity, p_source_digest, p_source_artifact,
+                p_target_attestation, p_evidence_manifest_id
+              ) THEN
+                RAISE EXCEPTION 'restore attempt identity conflicts with prior use' USING ERRCODE = '23505';
+              END IF;
+              RETURN;
+            END IF;
+
+            SELECT * INTO retained_target
+              FROM restore_control.targets
+             WHERE target_identity = p_target_identity COLLATE "C"
+             FOR UPDATE;
+            IF NOT FOUND
+               OR retained_target.current_generation <> p_target_generation
+               OR retained_target.current_fencing_token <> p_fencing_token
+               OR retained_target.state <> 'quarantined' THEN
+              RAISE EXCEPTION 'target generation or fencing token is stale' USING ERRCODE = '23514';
+            END IF;
+
+            INSERT INTO restore_control.attempts (
+              attempt_id, invocation_id, target_identity, target_generation, fencing_token, restore_class,
+              producer_identity, source_digest, source_artifact, target_attestation,
+              evidence_manifest_id, state, started_at
+            ) VALUES (
+              p_attempt_id, p_invocation_id, p_target_identity, p_target_generation, p_fencing_token,
+              p_restore_class, p_producer_identity, p_source_digest, p_source_artifact,
+              p_target_attestation, p_evidence_manifest_id, 'started', p_started_at
+            );
+            INSERT INTO restore_control.transitions (attempt_id, from_state, to_state, reason, occurred_at)
+            VALUES (p_attempt_id, NULL, 'started', NULL, p_started_at);
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.transition_attempt(
+            p_attempt_id uuid,
+            p_operation varchar,
+            p_occurred_at timestamptz,
+            p_reason varchar
+          ) RETURNS void
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_attempt restore_control.attempts%ROWTYPE;
+            target_state varchar;
+            target_completed_at timestamptz;
+            target_reason varchar;
+          BEGIN
+            SELECT * INTO retained_attempt
+              FROM restore_control.attempts
+             WHERE attempt_id = p_attempt_id
+             FOR UPDATE;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'restore attempt does not exist' USING ERRCODE = '23514';
+            END IF;
+
+            target_state := CASE p_operation
+              WHEN 'begin_restore' THEN 'restoring'
+              WHEN 'begin_validation' THEN 'validating'
+              WHEN 'reject' THEN 'rejected'
+              ELSE NULL
+            END;
+            IF target_state IS NULL THEN
+              RAISE EXCEPTION 'unsupported restore transition operation' USING ERRCODE = '23514';
+            END IF;
+            IF retained_attempt.state = target_state THEN
+              IF p_operation = 'reject' AND retained_attempt.failure_reason IS DISTINCT FROM p_reason THEN
+                RAISE EXCEPTION 'rejection replay conflicts with retained reason' USING ERRCODE = '23505';
+              END IF;
+              RETURN;
+            END IF;
+
+            target_completed_at := CASE WHEN p_operation = 'reject' THEN p_occurred_at ELSE NULL END;
+            target_reason := CASE WHEN p_operation = 'reject' THEN p_reason ELSE NULL END;
+            UPDATE restore_control.attempts
+               SET state = target_state,
+                   completed_at = target_completed_at,
+                   failure_reason = target_reason
+             WHERE attempt_id = p_attempt_id
+               AND state = retained_attempt.state;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'concurrent state transition rejected' USING ERRCODE = '40001';
+            END IF;
+            INSERT INTO restore_control.transitions (attempt_id, from_state, to_state, reason, occurred_at)
+            VALUES (p_attempt_id, retained_attempt.state, target_state, target_reason, p_occurred_at);
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.record_evidence(
+            p_attempt_id uuid,
+            p_evidence_id varchar,
+            p_evidence_type varchar,
+            p_invocation_id uuid,
+            p_target_generation uuid,
+            p_producer_identity varchar,
+            p_collected_at timestamptz,
+            p_content_digest varchar,
+            p_provenance_signature varchar,
+            p_requirement varchar,
+            p_verification_result varchar,
+            p_validation_outcome varchar,
+            p_tool_metadata jsonb
+          ) RETURNS void
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_attempt restore_control.attempts%ROWTYPE;
+            retained_evidence restore_control.evidence%ROWTYPE;
+          BEGIN
+            SELECT * INTO retained_attempt
+              FROM restore_control.attempts
+             WHERE attempt_id = p_attempt_id
+             FOR UPDATE;
+            IF NOT FOUND
+               OR retained_attempt.invocation_id <> p_invocation_id
+               OR retained_attempt.target_generation <> p_target_generation
+               OR retained_attempt.producer_identity <> p_producer_identity
+               OR retained_attempt.state NOT IN ('started', 'restoring', 'validating') THEN
+              RAISE EXCEPTION 'evidence is not bound to the active attempt' USING ERRCODE = '23514';
+            END IF;
+
+            INSERT INTO restore_control.evidence (
+              attempt_id, evidence_id, evidence_type, invocation_id, target_generation, producer_identity,
+              collected_at, content_digest, provenance_signature, requirement, verification_result,
+              validation_outcome, tool_metadata
+            ) VALUES (
+              p_attempt_id, p_evidence_id, p_evidence_type, p_invocation_id, p_target_generation,
+              p_producer_identity, p_collected_at, p_content_digest, p_provenance_signature,
+              p_requirement, p_verification_result, p_validation_outcome, p_tool_metadata
+            ) ON CONFLICT (attempt_id, evidence_id) DO NOTHING;
+            IF FOUND THEN
+              RETURN;
+            END IF;
+
+            SELECT * INTO retained_evidence
+              FROM restore_control.evidence
+             WHERE attempt_id = p_attempt_id
+               AND evidence_id = p_evidence_id COLLATE "C";
+            IF ROW(
+              retained_evidence.evidence_type, retained_evidence.invocation_id,
+              retained_evidence.target_generation, retained_evidence.producer_identity,
+              retained_evidence.collected_at, retained_evidence.content_digest,
+              retained_evidence.provenance_signature, retained_evidence.requirement,
+              retained_evidence.verification_result, retained_evidence.validation_outcome,
+              retained_evidence.tool_metadata
+            ) IS DISTINCT FROM ROW(
+              p_evidence_type, p_invocation_id, p_target_generation, p_producer_identity,
+              p_collected_at, p_content_digest, p_provenance_signature, p_requirement,
+              p_verification_result, p_validation_outcome, p_tool_metadata
+            ) THEN
+              RAISE EXCEPTION 'evidence identifier conflicts with retained content' USING ERRCODE = '23505';
+            END IF;
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.assert_complete_evidence(p_attempt_id uuid)
+          RETURNS void
+          LANGUAGE plpgsql
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            verified_types varchar[];
+          BEGIN
+            IF EXISTS (
+              SELECT 1
+                FROM restore_control.evidence
+               WHERE attempt_id = p_attempt_id
+                 AND requirement = 'required'
+                 AND (verification_result <> 'verified' OR validation_outcome <> 'passed')
+            ) THEN
+              RAISE EXCEPTION 'required evidence failed' USING ERRCODE = '23514';
+            END IF;
+            SELECT COALESCE(array_agg(DISTINCT evidence_type), ARRAY[]::varchar[])
+              INTO verified_types
+              FROM restore_control.evidence
+             WHERE attempt_id = p_attempt_id
+               AND requirement = 'required'
+               AND verification_result = 'verified'
+               AND validation_outcome = 'passed';
+            IF NOT verified_types @> ARRAY[
+              'target_preflight', 'restore_execution', 'target_postflight', 'inventory_reconciliation'
+            ]::varchar[] THEN
+              RAISE EXCEPTION 'missing required restore evidence' USING ERRCODE = '23514';
+            END IF;
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.complete_attempt(
+            p_attempt_id uuid,
+            p_completed_at timestamptz
+          ) RETURNS void
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_state varchar;
+          BEGIN
+            SELECT state INTO retained_state
+              FROM restore_control.attempts
+             WHERE attempt_id = p_attempt_id
+             FOR UPDATE;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'restore attempt does not exist' USING ERRCODE = '23514';
+            END IF;
+            IF retained_state = 'completed' THEN
+              RETURN;
+            END IF;
+            PERFORM restore_control.assert_complete_evidence(p_attempt_id);
+            UPDATE restore_control.attempts
+               SET state = 'completed', completed_at = p_completed_at, failure_reason = NULL
+             WHERE attempt_id = p_attempt_id
+               AND state = retained_state;
+            INSERT INTO restore_control.transitions (attempt_id, from_state, to_state, reason, occurred_at)
+            VALUES (p_attempt_id, retained_state, 'completed', NULL, p_completed_at);
+          END;
+          $function$;
+
+          CREATE FUNCTION restore_control.promote_attempt(
+            p_attempt_id uuid,
+            p_target_generation uuid,
+            p_fencing_token bigint,
+            p_accepted_at timestamptz
+          ) RETURNS boolean
+          LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          DECLARE
+            retained_attempt restore_control.attempts%ROWTYPE;
+            retained_target restore_control.targets%ROWTYPE;
+          BEGIN
+            SELECT * INTO retained_attempt
+              FROM restore_control.attempts
+             WHERE attempt_id = p_attempt_id
+             FOR UPDATE;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'restore attempt does not exist' USING ERRCODE = '23514';
+            END IF;
+            SELECT * INTO retained_target
+              FROM restore_control.targets
+             WHERE target_identity = retained_attempt.target_identity COLLATE "C"
+             FOR UPDATE;
+
+            IF retained_target.state = 'accepted'
+               AND retained_target.current_generation = p_target_generation
+               AND retained_target.current_fencing_token = p_fencing_token
+               AND retained_attempt.state = 'accepted'
+               AND EXISTS (
+                 SELECT 1 FROM restore_control.generations AS generation
+                  WHERE generation.target_identity = retained_attempt.target_identity COLLATE "C"
+                    AND generation.target_generation = p_target_generation
+                    AND generation.accepted_attempt_id = p_attempt_id
+                    AND generation.state = 'accepted'
+               ) THEN
+              RETURN true;
+            END IF;
+            IF retained_target.current_generation <> p_target_generation
+               OR retained_target.current_fencing_token <> p_fencing_token
+               OR retained_target.state <> 'quarantined'
+               OR retained_attempt.target_generation <> p_target_generation
+               OR retained_attempt.fencing_token <> p_fencing_token THEN
+              RAISE EXCEPTION 'target generation or fencing token is stale' USING ERRCODE = '23514';
+            END IF;
+            IF retained_attempt.state <> 'completed' THEN
+              RAISE EXCEPTION 'restore attempt is not completed' USING ERRCODE = '23514';
+            END IF;
+            PERFORM restore_control.assert_complete_evidence(p_attempt_id);
+
+            UPDATE restore_control.generations
+               SET state = 'accepted', accepted_attempt_id = p_attempt_id, accepted_at = p_accepted_at
+             WHERE target_identity = retained_attempt.target_identity COLLATE "C"
+               AND target_generation = p_target_generation
+               AND fencing_token = p_fencing_token
+               AND state = 'quarantined';
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'generation is no longer promotable' USING ERRCODE = '23514';
+            END IF;
+            UPDATE restore_control.attempts
+               SET state = 'accepted', accepted_at = p_accepted_at
+             WHERE attempt_id = p_attempt_id
+               AND state = 'completed';
+            UPDATE restore_control.targets
+               SET state = 'accepted', updated_at = p_accepted_at
+             WHERE target_identity = retained_attempt.target_identity COLLATE "C"
+               AND current_generation = p_target_generation
+               AND current_fencing_token = p_fencing_token
+               AND state = 'quarantined';
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'target changed during promotion' USING ERRCODE = '23514';
+            END IF;
+            INSERT INTO restore_control.transitions (attempt_id, from_state, to_state, reason, occurred_at)
+            VALUES (p_attempt_id, 'completed', 'accepted', NULL, p_accepted_at);
+            RETURN true;
+          END;
+          $function$;
+
           CREATE FUNCTION restore_control.enforce_attempt_transition()
           RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog, pg_temp AS $function$
           BEGIN

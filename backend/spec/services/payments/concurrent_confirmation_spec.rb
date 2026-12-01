@@ -68,6 +68,7 @@ RSpec.describe "concurrent payment confirmation", :concurrency do
         Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
         Orders::Infrastructure::Persistence::OrderRecord.where(id: order.id).delete_all
       end
+      delete_order_reference_fixture(order.branch_id)
     end
   end
 end

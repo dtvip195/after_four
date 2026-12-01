@@ -3,7 +3,10 @@ require "rails_helper"
 RSpec.describe "Package B Catalog isolation guard" do
   self.use_transactional_tests = false
 
-  after do
+  before { cleanup_database! }
+  after { cleanup_database! }
+
+  def cleanup_database!
     ActiveRecord::Base.connection.execute(<<~SQL)
       ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_truncate;
       ALTER TABLE role_assignments DISABLE TRIGGER role_assignments_reject_truncate;
@@ -13,7 +16,8 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE employees DISABLE TRIGGER employees_reject_truncate;
       TRUNCATE TABLE organization_audit_events,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
-        employee_branch_assignments, employees, product_variants, products,
+        employee_branch_assignments, employees, preparation_dispatch_attempts, preparation_dispatches,
+        payment_review_cases, payment_attempts, payments, outbox_events, orders, product_variants, products,
         categories, branches, brands, organizations;
       ALTER TABLE session_mfa_assurances ENABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE user_employee_links ENABLE TRIGGER user_employee_links_reject_truncate;

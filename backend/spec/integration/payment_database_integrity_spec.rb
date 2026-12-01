@@ -1,6 +1,30 @@
 require "rails_helper"
 
 RSpec.describe "payment database integrity" do
+  it "prevents a Payment target or currency from drifting from its Order" do
+    order = create_order(total_amount: 80_000)
+    payment = payment_for(order)
+
+    expect do
+      Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
+        payment.update_columns(target_amount: 40_000)
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+    expect do
+      Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
+        payment.update_columns(currency_code: "USD")
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+        order.update_columns(total_amount: 40_000)
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+
+    expect(payment.reload).to have_attributes(target_amount: 80_000, currency_code: "VND")
+    expect(order.reload).to have_attributes(total_amount: 80_000, currency_code: "VND")
+  end
+
   it "rejects fully paid without successful Payment Attempt evidence" do
     payment = payment_for(create_order)
 

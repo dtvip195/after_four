@@ -49,6 +49,7 @@ RSpec.describe Preparation::Infrastructure::Persistence::ActiveRecordPreparation
 
   def create_dispatch(branch_id:, order_id:)
     payment_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     Orders::Infrastructure::Persistence::OrderRecord.create!(
       id: order_id,
       branch_id: branch_id,

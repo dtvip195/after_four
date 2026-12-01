@@ -33,6 +33,7 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.headers["Set-Cookie"]).to include("after_four_session=")
     expect(response.headers["Set-Cookie"].downcase).to include("httponly", "samesite=lax")
     expect(response.headers["Set-Cookie"]).not_to include(user.id, organization.id, "Owner")
+    expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
   it "returns the same failure contract for an unknown account and an invalid password" do
@@ -41,6 +42,7 @@ RSpec.describe "Identity sessions", type: :request do
       { organization_id: organization.id, username: user.username, password: "wrong password value" }
     ].map do |credentials|
       post "/api/v1/auth/session", params: credentials, headers: origin_headers
+      expect(response.headers["Cache-Control"]).to include("no-store")
       [
         response.status,
         response.parsed_body.dig("error", "code"),
@@ -97,6 +99,7 @@ RSpec.describe "Identity sessions", type: :request do
       },
       headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
+    expect(response.headers["Cache-Control"]).to include("no-store")
     expect(response.parsed_body.dig("session", "user_id")).to eq(user.id)
     expect(response.parsed_body.dig("session", "organization_id")).to eq(organization.id)
 
@@ -106,9 +109,11 @@ RSpec.describe "Identity sessions", type: :request do
     delete "/api/v1/auth/session",
       headers: origin_headers.merge("Cookie" => cookie, "X-CSRF-Token" => csrf_token)
     expect(response).to have_http_status(:no_content)
+    expect(response.headers["Cache-Control"]).to include("no-store")
 
     get "/api/v1/auth/session", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:unauthorized)
+    expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
   it "temporarily locks an account after the configured failed-attempt threshold" do
