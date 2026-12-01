@@ -34,7 +34,7 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Execution manifest | This document. |
 | Phase 1 closure | [Phase 1 Owner acceptance](AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md), [CE-02](AFTER_FOUR_COMMERCIAL_CE02_EVIDENCE_INTAKE_INTEGRITY_AUTHORIZATION_PACKAGE.md), and [CE-03](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md). Documentation-only acceptance is preserved; 75 controls remain unauthorized. |
 | Phase 2 closure | [Executive report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) and this manifest. All internally executable work is closed; external evidence lanes remain open. |
-| Gap register | [Governing 32-gap report](after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md), exact 32-row identity/classification/disposition parity validated. |
+| Gap register | [Governing 32-gap report](after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md), exact 32-row master/final identity and order parity, classification arithmetic, and row completeness validated. |
 | Evidence register | [77-row research register](after_four_comprehensive_evidence_register.csv) plus the [32-field intake register](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv), currently zero accepted/submitted items. |
 | Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`; no fabricated measurements or approvals. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
@@ -81,9 +81,9 @@ Final pre-commit validation passed with the following exact results:
 | Check | Result |
 |---|---|
 | `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS; metrics 28/52/48/4, 77 evidence items, 0 intake items, 32 gaps, 75 ballots. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb` | Exit 0; seed 7093; 5 runs, 24 assertions, 0 failures/errors/skips. |
-| `ruby docs/research/commercial_validation/unit_economics_model_test.rb` | Exit 0; seed 61342; 22 runs, 75 assertions, 0 failures/errors/skips. |
-| `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb` | Exit 0; seed 53863; 7 runs, 51 assertions, 0 failures/errors/skips. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 31003` | Exit 0; 8 runs, 45 assertions, 0 failures/errors/skips, including accepted-evidence provenance, supersession, and separate-recording regressions. |
+| `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
+| `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 31002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
 | Ruby syntax checks | Exit 0; all seven commercial validation Ruby files reported `Syntax OK`. |
 | `ruby script/verify_documentation.rb` | Exit 0; 228 Markdown documents and 31 canonical declarations passed. |
 | Repository integrity | `git diff --cached --check` exit 0; secret-like pattern scan found no matches; four canonical input hashes unchanged. |

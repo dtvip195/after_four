@@ -86,6 +86,59 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_accepts_complete_provenance_without_treating_evidence_as_canonical
+    with_program_copy do |root|
+      append_evidence(root, valid_evidence_attributes)
+
+      result = Model::CommercialProgramAudit.new(root: root).call
+
+      assert_equal 1, result.metrics.fetch(:evidence_intake_items)
+      assert_equal 0, result.metrics.fetch(:verified_costs)
+      assert_equal 0, result.metrics.fetch(:calculable_costs)
+    end
+  end
+
+  def test_rejects_accepted_evidence_with_incomplete_provenance
+    with_program_copy do |root|
+      append_evidence(
+        root,
+        valid_evidence_attributes.merge(
+          "event_date" => nil,
+          "event_timezone" => nil,
+          "received_date" => nil,
+          "sha256_digest" => nil,
+          "original_or_normalized" => "NORMALIZED",
+          "normalization_method" => nil,
+          "version" => "2",
+          "limitations_unknowns_conflicts" => nil,
+          "confidentiality_class" => nil
+        )
+      )
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "accepted evidence requires event_date"
+      assert_includes error.message, "accepted evidence requires a SHA-256 digest"
+      assert_includes error.message, "normalized accepted evidence requires a normalization method"
+      assert_includes error.message, "accepted evidence after version 1 requires a supersedes link"
+      assert_includes error.message, "accepted evidence requires limitations_unknowns_conflicts"
+    end
+  end
+
+  def test_rejects_recording_without_separate_ballot_and_change_manifest
+    with_program_copy do |root|
+      append_evidence(root, valid_evidence_attributes.merge("recording_status" => "RECORDED"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "recorded evidence requires canonical_destination_reference"
+      assert_includes error.message, "recorded evidence requires recording_ballot_id"
+      assert_includes error.message, "recorded evidence requires change_history_reference"
+    end
+  end
+
   private
 
   def with_program_copy
@@ -107,5 +160,42 @@ class CommercialProgramAuditTest < Minitest::Test
     CSV.open(path, "w", write_headers: true, headers: table.headers) do |csv|
       table.each { |row| csv << row }
     end
+  end
+
+  def append_evidence(root, attributes)
+    mutate_csv(root, :evidence_intake) do |table|
+      table << CSV::Row.new(table.headers, table.headers.map { |header| attributes[header] })
+    end
+  end
+
+  def valid_evidence_attributes
+    {
+      "evidence_id" => "EV-TEST-001",
+      "gap_id" => "29",
+      "lane_id" => "LANE-7",
+      "claim" => "Exact packaging fit source",
+      "product" => "Cà phê đen",
+      "variant" => "Một cỡ",
+      "channel" => "Takeaway",
+      "branch" => "First Branch",
+      "run_or_transaction_reference" => "RUN-TEST-001",
+      "evidence_class" => "PHYSICAL_OBSERVATION",
+      "provider_or_attester" => "Authorized tester",
+      "provider_authority_basis" => "TEST-FIXTURE-AUTHORITY",
+      "event_date" => "2026-12-01",
+      "event_timezone" => "Asia/Ho_Chi_Minh",
+      "received_date" => "2026-12-01",
+      "original_source_location" => "restricted://test-fixture/original",
+      "sha256_digest" => "a" * 64,
+      "original_or_normalized" => "ORIGINAL",
+      "version" => "1",
+      "limitations_unknowns_conflicts" => "NONE_RECORDED_FOR_TEST_FIXTURE",
+      "confidentiality_class" => "INTERNAL_TEST_FIXTURE",
+      "reviewer" => "Authorized reviewer",
+      "review_date" => "2026-12-01",
+      "disposition" => "ACCEPTED",
+      "disposition_reason" => "Complete synthetic provenance fixture",
+      "recording_status" => "NOT_RECORDED"
+    }
   end
 end

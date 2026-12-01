@@ -7,6 +7,7 @@
 # input to a commercial fact.
 
 require "csv"
+require "date"
 require "digest"
 require "pathname"
 
@@ -164,6 +165,14 @@ module AfterFour
         FINISHED_PRODUCT_SPECIFICATION PURCHASE_PRICE_EVIDENCE
         LANDED_COST_COMPONENTS SALEABLE_PORTIONS MEASURED_LOSS CHANNEL_PACKAGING
         TAX_ACCOUNTING_INPUT
+      ].freeze
+
+      EVIDENCE_DISPOSITIONS = %w[PENDING ACCEPTED REJECTED QUARANTINED].freeze
+      REVIEWED_EVIDENCE_DISPOSITIONS = %w[ACCEPTED REJECTED QUARANTINED].freeze
+      EVIDENCE_RECORDING_STATUSES = %w[NOT_RECORDED RECORDED].freeze
+      ACCEPTED_PROVENANCE_FIELDS = %w[
+        event_date event_timezone received_date sha256_digest original_or_normalized
+        limitations_unknowns_conflicts confidentiality_class
       ].freeze
 
       def initialize(root: Pathname(__dir__).join("../../..").expand_path)
@@ -405,15 +414,71 @@ module AfterFour
 
       def validate_evidence_intake(table)
         ids = table.map { |row| row["evidence_id"] }
+        rows_by_id = table.to_h { |row| [row["evidence_id"], row] }
         check(ids.compact.uniq.size == ids.compact.size, "evidence intake: duplicate evidence ID")
         table.each_with_index do |row, index|
           label = "evidence intake row #{index + 1}"
-          %w[evidence_id gap_id lane_id claim evidence_class provider_or_attester provider_authority_basis original_source_location version disposition disposition_reason].each do |field|
+          %w[evidence_id gap_id lane_id claim evidence_class provider_or_attester provider_authority_basis original_source_location version disposition disposition_reason recording_status].each do |field|
             check(!blank?(row[field]), "#{label}: #{field} is required")
           end
-          check(%w[PENDING ACCEPTED REJECTED QUARANTINED].include?(row["disposition"]), "#{label}: invalid disposition")
-          if row["disposition"] == "ACCEPTED"
-            check(!blank?(row["reviewer"]) && !blank?(row["review_date"]), "#{label}: accepted evidence requires reviewer/date")
+          disposition = row["disposition"]
+          recording_status = row["recording_status"]
+          check(EVIDENCE_DISPOSITIONS.include?(disposition), "#{label}: invalid disposition")
+          check(EVIDENCE_RECORDING_STATUSES.include?(recording_status), "#{label}: invalid recording status")
+
+          if REVIEWED_EVIDENCE_DISPOSITIONS.include?(disposition)
+            check(!blank?(row["reviewer"]) && valid_iso_date?(row["review_date"]),
+                  "#{label}: reviewed evidence requires reviewer and ISO review date")
+          end
+
+          if disposition == "ACCEPTED"
+            ACCEPTED_PROVENANCE_FIELDS.each do |field|
+              check(!blank?(row[field]), "#{label}: accepted evidence requires #{field}")
+            end
+            check(valid_iso_date?(row["event_date"]), "#{label}: accepted evidence requires an ISO event date")
+            check(valid_iso_date?(row["received_date"]), "#{label}: accepted evidence requires an ISO received date")
+            check(row["sha256_digest"].to_s.match?(/\A[0-9a-f]{64}\z/i),
+                  "#{label}: accepted evidence requires a SHA-256 digest")
+            check(%w[ORIGINAL NORMALIZED].include?(row["original_or_normalized"]),
+                  "#{label}: accepted evidence must identify ORIGINAL or NORMALIZED")
+            if row["original_or_normalized"] == "NORMALIZED"
+              check(!blank?(row["normalization_method"]),
+                    "#{label}: normalized accepted evidence requires a normalization method")
+            end
+            if row["version"].to_s != "1"
+              check(!blank?(row["supersedes_evidence_id"]),
+                    "#{label}: accepted evidence after version 1 requires a supersedes link")
+            end
+          end
+
+          if recording_status == "RECORDED"
+            check(disposition == "ACCEPTED", "#{label}: only accepted evidence may be recorded")
+            %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
+              check(!blank?(row[field]), "#{label}: recorded evidence requires #{field}")
+            end
+            check(row["recording_ballot_id"].to_s.start_with?("CE03-"),
+                  "#{label}: recording ballot must be a CE-03 control")
+          elsif recording_status == "NOT_RECORDED"
+            %w[canonical_destination_reference recording_ballot_id change_history_reference].each do |field|
+              check(blank?(row[field]), "#{label}: #{field} must remain blank until separately authorized recording")
+            end
+          end
+        end
+
+        table.each_with_index do |row, index|
+          label = "evidence intake row #{index + 1}"
+          {
+            "supersedes_evidence_id" => "superseded_by_evidence_id",
+            "superseded_by_evidence_id" => "supersedes_evidence_id"
+          }.each do |link_field, reciprocal_field|
+            linked_id = row[link_field]
+            next if blank?(linked_id)
+
+            check(linked_id != row["evidence_id"], "#{label}: #{link_field} cannot self-reference")
+            linked_row = rows_by_id[linked_id]
+            check(!linked_row.nil?, "#{label}: #{link_field} must reference an intake row")
+            check(linked_row.nil? || linked_row[reciprocal_field] == row["evidence_id"],
+                  "#{label}: #{link_field} requires reciprocal supersession linkage")
           end
         end
       end
@@ -430,6 +495,10 @@ module AfterFour
         check(final_ids.size == 32 && final_ids.uniq.size == 32, "gap register: expected 32 unique disposition rows")
         check(master_ids == final_ids, "gap register: master/disposition row order or identity mismatch")
         check(class_counts == EXPECTED_GAP_CLASS_COUNTS, "gap register: classification arithmetic mismatch")
+        check(master.all? { |cells| cells.size == 8 && cells.none? { |cell| blank?(cell) } },
+              "gap register: master row completeness mismatch")
+        check(final.all? { |cells| cells.size == 6 && cells.none? { |cell| blank?(cell) } },
+              "gap register: final disposition row completeness mismatch")
         { count: master_ids.size, class_counts: class_counts.freeze }.freeze
       end
 
@@ -510,6 +579,15 @@ module AfterFour
       rescue ArgumentError, TypeError
         @errors << "#{name}: must be an integer"
         nil
+      end
+
+      def valid_iso_date?(value)
+        return false if blank?(value)
+
+        Date.iso8601(value)
+        true
+      rescue Date::Error
+        false
       end
 
       def blank?(value)
