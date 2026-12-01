@@ -175,13 +175,12 @@ All branches target `development`; none is merged by this program delivery.
 
 | Order | Workstream / closure | Branch | Pull Request |
 |---:|---|---|---|
-| 1 | D — Identity | `security/identity-trusted-authorization` | Pending creation |
-| 2 | E — Workforce/POS | `security/workforce-pos-authorization` | Pending creation |
-| 3 | A — Audit Evidence | `security/audit-evidence-completion` | Pending creation |
-| 4 | B — PostgreSQL Security | `security/postgresql-security` | Pending creation |
-| 5 | C — Restore Security | `security/restore-hardening` | Pending creation |
-| 6 | F — Deployment Security | `security/deployment-hardening` | Pending creation |
-| 7 | Cross-workstream closure and completion report | `security/program-integration` | Pending creation |
+| 1 | D — Identity | `security/identity-trusted-authorization` | [#159](https://github.com/dtvip195/after_four/pull/159) |
+| 2 | E — Workforce/POS | `security/workforce-pos-authorization` | [#160](https://github.com/dtvip195/after_four/pull/160) |
+| 3 | A — Audit Evidence | `security/audit-evidence-completion` | [#161](https://github.com/dtvip195/after_four/pull/161) |
+| 4 | B — PostgreSQL Security | `security/postgresql-security` | [#162](https://github.com/dtvip195/after_four/pull/162) |
+| 5 | C — Restore Security | `security/restore-hardening` | [#163](https://github.com/dtvip195/after_four/pull/163) |
+| 6 | F — Deployment Security | `security/deployment-hardening` | [#164](https://github.com/dtvip195/after_four/pull/164) |
+| 7 | Cross-workstream closure and completion report | `security/program-integration` | [#165](https://github.com/dtvip195/after_four/pull/165) |
 
-The final delivery commit replaces the pending cells with review URLs. The Owner retains
-all merge, Production, FOA, and external-commitment authority.
+The Owner retains all merge, Production, FOA, and external-commitment authority.
