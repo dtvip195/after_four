@@ -1,6 +1,8 @@
 # AFTER FOUR POS-2A — Base Image Qualification Report
 
-Status: `NOT_QUALIFIED`
+**Document status:** ACTIVE
+
+Qualification result: `NOT_QUALIFIED`
 Scope: `BASE IMAGE QUALIFICATION ONLY`
 Date: `2026-12-01`
 Post-merge checkpoint: `92a639acac5cb13ef61d093f0ced3e1b4389fcfb`

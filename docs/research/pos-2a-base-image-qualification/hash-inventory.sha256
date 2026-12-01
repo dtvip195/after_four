@@ -29,8 +29,8 @@ f5466106ce475252324df8770dc8a23eb206074a4217cccc17c88540ed17a392  docs/research/
 558ce8bb01c18ab6abeef30e402ae46edc15e7c1c7dd3e35bb2241f82bd550d2  docs/research/pos-2a-base-image-qualification/candidates/suse-bci-ruby-3.4.scan-configuration.json
 8e09018d334f1e0dea57b3d77d24bf24e64337ebe1f3a1e0b87c41acf84084c9  docs/research/pos-2a-base-image-qualification/candidates/suse-bci-ruby-3.4.spdx.json
 07748a78c0187b166497c63df6171582a41c51c6cf3b7d1eab2aa1dbd07613ca  docs/research/pos-2a-base-image-qualification/candidates/suse-bci-ruby-3.4.syft.json
-bd98b6155f0ffab5c4c3c52726eea2fc77a48a5c2200e930b0edacdba82052f9  docs/research/pos-2a-base-image-qualification/commands-and-results.md
+d8a948594ae03bf03ceedd39ee142317a21a13f6ed5308b61f3cfb6f6339b034  docs/research/pos-2a-base-image-qualification/commands-and-results.md
 0a37b87b9cb39f4a993e8a6411e870e0d72dde49ce02d4392ae3dd276649539c  docs/research/pos-2a-base-image-qualification/grype-db-status.json
 d02c80e0473e778a28c2fb74b97afe3cb45c27628e157590d0298cbf6dc7b06e  docs/research/pos-2a-base-image-qualification/grype-qualification-config.yaml
 d1501a1bfb4f529ca8c62efc4cabdda7ea306e6fe63be9562245b571d60f1d55  docs/research/pos-2a-base-image-qualification/syft-qualification-config.yaml
-27b7d79de4e9db99b36539d5336abf900cbbf660e8d40fb29f56becdef2162a0  docs/research/after_four_pos_2a_base_image_qualification_report.md
+9e0d73bb18094a8874d3ee0af41a2c4030dae1dc2650fd99a4f25e7773e033e3  docs/research/after_four_pos_2a_base_image_qualification_report.md

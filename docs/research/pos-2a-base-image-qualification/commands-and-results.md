@@ -1,6 +1,8 @@
 # POS-2A Base Image Qualification — Commands and Results
 
-Status: `ACTIVE EVIDENCE — NOT_QUALIFIED`
+**Document status:** ACTIVE
+
+Evidence result: `NOT_QUALIFIED`
 Execution date: `2026-12-01`
 All commands ran from the repository root unless an absolute path is shown.
 
