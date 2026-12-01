@@ -3,13 +3,31 @@
 require_relative "test_helper"
 
 class RunnerInstalledLayoutTest < Minitest::Test
-  def test_dockerfile_in_image_test_suite_loads_installed_library
+  def test_dockerfile_runs_only_the_installed_runner_smoke_test
     dockerfile = Pathname(__dir__).join("../runner/Dockerfile").expand_path.binread
 
-    assert_match(
-      /ruby -I\/usr\/local\/lib -I\/opt\/after-four\/test \\\n\s+-e 'Dir\["\/opt\/after-four\/test\/\*_test\.rb"\]/,
-      dockerfile
-    )
+    assert_includes dockerfile, "COPY --chown=10001:10001 tools/gate_c2/runner/image_smoke_test.rb"
+    assert_includes dockerfile, "ruby -I/usr/local/lib /opt/after-four/runner-image-smoke-test.rb"
+    refute_includes dockerfile, 'Dir["/opt/after-four/test/*_test.rb"]'
+    refute_includes dockerfile, "COPY --chown=10001:10001 tools/gate_c2/bin/ /opt/after-four/bin/"
+  end
+
+  def test_image_smoke_test_exercises_only_the_installed_runner_surface
+    root, runner, lib = install_layout
+    smoke_test = Pathname(__dir__).join("../runner/image_smoke_test.rb").expand_path
+    env = {
+      "GATE_C2_RUNNER_PATH" => runner.to_s,
+      "GATE_C2_LIBRARY_PATH" => lib.to_s,
+      "GATE_C2_BIN_DIRECTORY" => runner.dirname.to_s
+    }
+
+    stdout, stderr, status = Open3.capture3(env, RbConfig.ruby, smoke_test.to_s)
+
+    assert status.success?, stderr
+    assert_equal "PASS", JSON.parse(stdout).fetch("status")
+    assert_empty stderr
+  ensure
+    FileUtils.remove_entry(root) if root&.exist?
   end
 
   def install_layout
