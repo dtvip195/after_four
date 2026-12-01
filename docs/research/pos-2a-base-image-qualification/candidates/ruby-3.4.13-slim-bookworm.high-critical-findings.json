@@ -1,0 +1,1005 @@
+{
+  "schema_version": "after-four-base-image-high-critical-findings-v1",
+  "candidate": "ruby-3.4.13-slim-bookworm",
+  "matched_high_critical": [
+    {
+      "vulnerability_id": "CVE-2026-5450",
+      "namespace": "debian:distro:debian:12",
+      "severity": "Critical",
+      "package_name": "libc-bin",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-5450",
+      "namespace": "debian:distro:debian:12",
+      "severity": "Critical",
+      "package_name": "libc6",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-13151",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libtasn1-6",
+      "installed_version": "4.19.0-2+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libtasn1-6@4.19.0-2%2Bdeb12u1?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libtinfo6",
+      "installed_version": "6.4-4",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libtinfo6@6.4-4?arch=arm64&distro=debian-12.15&upstream=ncurses",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "ncurses-base",
+      "installed_version": "6.4-4",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/ncurses-base@6.4-4?arch=all&distro=debian-12.15&upstream=ncurses",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-69720",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "ncurses-bin",
+      "installed_version": "6.4-4",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/ncurses-bin@6.4-4?arch=arm64&distro=debian-12.15&upstream=ncurses",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-82560",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "perl-base",
+      "installed_version": "5.36.0-7+deb12u4",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/perl-base@5.36.0-7%2Bdeb12u4?arch=arm64&distro=debian-12.15&upstream=perl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-85091",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "zlib1g",
+      "installed_version": "1:1.2.13.dfsg-1",
+      "fixed_versions": [
+        "1:1.2.13.dfsg-1+deb12u1"
+      ],
+      "fix_state": "fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/zlib1g@1%3A1.2.13.dfsg-1?arch=arm64&distro=debian-12.15&upstream=zlib",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-41992",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "gzip",
+      "installed_version": "1.12-1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/gzip@1.12-1?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-9538",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "perl-base",
+      "installed_version": "5.36.0-7+deb12u4",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/perl-base@5.36.0-7%2Bdeb12u4?arch=arm64&distro=debian-12.15&upstream=perl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-95619",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "gcc-12-base",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/gcc-12-base@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-95619",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libgcc-s1",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libgcc-s1@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-95619",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libstdc++6",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libstdc%2B%2B6@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-102010",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "gcc-12-base",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/gcc-12-base@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-102010",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libgcc-s1",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libgcc-s1@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-102010",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libstdc++6",
+      "installed_version": "12.2.0-14+deb12u1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libstdc%2B%2B6@12.2.0-14%2Bdeb12u1?arch=arm64&distro=debian-12.15&upstream=gcc-12",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-5928",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc-bin",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-5928",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc6",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-6020",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libpam-modules",
+      "installed_version": "1.5.2-6+deb12u2",
+      "fixed_versions": [
+        "1.5.2-6+deb12u3"
+      ],
+      "fix_state": "fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libpam-modules@1.5.2-6%2Bdeb12u2?arch=arm64&distro=debian-12.15&upstream=pam",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-6020",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libpam-modules-bin",
+      "installed_version": "1.5.2-6+deb12u2",
+      "fixed_versions": [
+        "1.5.2-6+deb12u3"
+      ],
+      "fix_state": "fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libpam-modules-bin@1.5.2-6%2Bdeb12u2?arch=arm64&distro=debian-12.15&upstream=pam",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-6020",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libpam-runtime",
+      "installed_version": "1.5.2-6+deb12u2",
+      "fixed_versions": [
+        "1.5.2-6+deb12u3"
+      ],
+      "fix_state": "fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libpam-runtime@1.5.2-6%2Bdeb12u2?arch=all&distro=debian-12.15&upstream=pam",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2025-6020",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libpam0g",
+      "installed_version": "1.5.2-6+deb12u2",
+      "fixed_versions": [
+        "1.5.2-6+deb12u3"
+      ],
+      "fix_state": "fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libpam0g@1.5.2-6%2Bdeb12u2?arch=arm64&distro=debian-12.15&upstream=pam",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libssl3@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15&upstream=openssl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84786",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "openssl",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/openssl@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-5435",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc-bin",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-5435",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc6",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libssl3@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15&upstream=openssl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107496",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "openssl",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/openssl@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19499",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc-bin",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-19499",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc6",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84243",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc-bin",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc-bin@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-84243",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libc6",
+      "installed_version": "2.36-9+deb12u14",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libc6@2.36-9%2Bdeb12u14?arch=arm64&distro=debian-12.15&upstream=glibc",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "bsdutils",
+      "installed_version": "1:2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/bsdutils@1%3A2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux%402.38.1-5%2Bdeb12u3",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libblkid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libmount1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libsmartcols1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libuuid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "mount",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/mount@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53615",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux-extra",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux-extra@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-54369",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libacl1",
+      "installed_version": "2.3.1-3",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libacl1@2.3.1-3?arch=arm64&distro=debian-12.15&upstream=acl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libssl3",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libssl3@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15&upstream=openssl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-107493",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "openssl",
+      "installed_version": "3.0.22-1~deb12u2",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/openssl@3.0.22-1~deb12u2?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "bsdutils",
+      "installed_version": "1:2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/bsdutils@1%3A2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux%402.38.1-5%2Bdeb12u3",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libblkid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libmount1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libsmartcols1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libuuid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "mount",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/mount@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-78410",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux-extra",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux-extra@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "bsdutils",
+      "installed_version": "1:2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/bsdutils@1%3A2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux%402.38.1-5%2Bdeb12u3",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libblkid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libblkid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libmount1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libmount1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libsmartcols1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libsmartcols1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libuuid1",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libuuid1@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "mount",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/mount@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15",
+      "match_types": [
+        "exact-direct-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-53613",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "util-linux-extra",
+      "installed_version": "2.38.1-5+deb12u3",
+      "fixed_versions": [],
+      "fix_state": "not-fixed",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/util-linux-extra@2.38.1-5%2Bdeb12u3?arch=arm64&distro=debian-12.15&upstream=util-linux",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    },
+    {
+      "vulnerability_id": "CVE-2026-54370",
+      "namespace": "debian:distro:debian:12",
+      "severity": "High",
+      "package_name": "libacl1",
+      "installed_version": "2.3.1-3",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/libacl1@2.3.1-3?arch=arm64&distro=debian-12.15&upstream=acl",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE"
+    }
+  ],
+  "ignored_high_critical": [
+    {
+      "vulnerability_id": "CVE-2023-45853",
+      "namespace": "debian:distro:debian:12",
+      "severity": "Critical",
+      "package_name": "zlib1g",
+      "installed_version": "1:1.2.13.dfsg-1",
+      "fixed_versions": [],
+      "fix_state": "wont-fix",
+      "package_type": "deb",
+      "language": "",
+      "purl": "pkg:deb/debian/zlib1g@1%3A1.2.13.dfsg-1?arch=arm64&distro=debian-12.15&upstream=zlib",
+      "match_types": [
+        "exact-indirect-match"
+      ],
+      "origin": "BASE_IMAGE",
+      "applied_ignore_rules": [
+        {
+          "vulnerability": "CVE-2023-45853",
+          "namespace": "",
+          "package": {
+            "name": "zlib1g",
+            "language": "",
+            "type": "deb"
+          }
+        }
+      ]
+    }
+  ]
+}

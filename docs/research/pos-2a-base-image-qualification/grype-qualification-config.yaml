@@ -1,0 +1,9 @@
+fail-on-severity: high
+only-fixed: false
+only-notfixed: false
+ignore-wontfix: ""
+include-matcher-suppressions: true
+match-upstream-kernel-headers: true
+ignore: []
+vex-documents: []
+vex-add: []

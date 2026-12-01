@@ -1,0 +1,15 @@
+check-for-app-update: false
+golang:
+  search-local-mod-cache-licenses: false
+  local-mod-cache-dir: /nonexistent
+  search-local-vendor-licenses: false
+  local-vendor-dir: ""
+  search-remote-licenses: false
+java:
+  use-network: false
+  use-maven-local-repository: false
+  maven-local-repository-dir: /nonexistent
+javascript:
+  search-remote-licenses: false
+python:
+  search-remote-licenses: false

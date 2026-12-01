@@ -1,0 +1,31 @@
+{
+  "schema_version": "after-four-gate-c2-image-scan-evidence-v4",
+  "status": "COMPLETE",
+  "platform": "linux/arm64",
+  "severity_threshold": "HIGH",
+  "image_digest": "index.docker.io/library/ruby@sha256:c0f9ce9ffde4eeab750c17761d3f33d02d1759a8b1ee383ed51da6deeb73123a",
+  "platform_manifest_digest": "sha256:c0f9ce9ffde4eeab750c17761d3f33d02d1759a8b1ee383ed51da6deeb73123a",
+  "scanner": {"name": "grype", "version": "0.121.3", "binary_sha256": "13904166719c73277fe6b1ebc2636063627b802302787f5831ad4a545a9b93ab"},
+  "sbom_generator": {"name": "syft", "version": "1.57.2", "binary_sha256": "a55d46242c69903c31c10fdceb4579a9f712280b6994001949f8ef634558a99f"},
+  "vulnerability_database": {
+    "identity": "sha256:3c6fe5266dd0b5da2544033d880a7d53bc9354cdb9570d30a4fc92fe21ef0083",
+    "status_sha256": "0a37b87b9cb39f4a993e8a6411e870e0d72dde49ce02d4392ae3dd276649539c",
+    "schema_version": "v6.1.10",
+    "provider_names": ["alma", "alpine", "amazon", "arch", "bitnami", "chainguard", "chainguard-libraries", "debian", "dhi", "echo", "eol", "epss", "fedora", "github", "govulndb", "hummingbird", "kev", "mariner", "minimos", "nvd", "oracle", "photon", "rhel", "secureos", "sles", "ubuntu", "wolfi"],
+    "built_at": "2026-11-30T06:29:54Z"
+  },
+  "scan_configuration_sha256": "8125d5a2c7928cddbccf54b559dab3a7ce2a5299e8501c90c68ce317d7eb76d2",
+  "raw_report_sha256": "28cee04c5ad1b371c07742ff937669cdd4cc416618ba8753357f2de7e74eed82",
+  "syft_sbom_sha256": "64c1254fad125a0c39362328ba618cfb8623ae7386e1ec81e41f24d746338b59",
+  "spdx_sbom_sha256": "e182fe407a397c1b6ab5e31eb7cd186bb561671aa903f71ca73cc90b28e9812f",
+  "scan_started_at": "2026-12-01T06:10:23Z",
+  "scan_completed_at": "2026-12-01T06:10:36Z",
+  "findings": {
+    "severity": {"unknown": 0, "negligible": 0, "low": 1, "medium": 9, "high": 18, "critical": 0},
+    "fix_state": {"unknown": 14, "fixed": 11, "not-fixed": 0, "wont-fix": 0},
+    "artifact_type": {"apk": 27, "gem": 1},
+    "artifact_language": {"none": 27, "ruby": 1}
+  },
+  "ignored_matches_state": "OMITTED_EMPTY_BY_GRYPE_0_121_3_OMITEMPTY",
+  "suppressions": []
+}
