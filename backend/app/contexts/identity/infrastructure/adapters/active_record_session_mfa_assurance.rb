@@ -51,12 +51,20 @@ module Identity
 
         def valid_inputs?(user_id, session_id, organization_id, branch_id, action_code, organization_scoped, evaluated_at)
           pattern = Application::Contracts::IdentityOrganizationReference::UUID_PATTERN
-          [ user_id, session_id, organization_id, branch_id ].all? do |value|
+          [ user_id, session_id, organization_id ].all? do |value|
             value.is_a?(String) && pattern.match?(value)
-          end &&
+          end && valid_branch_scope?(branch_id, organization_scoped, pattern) &&
             action_code.is_a?(String) && action_code.match?(/\A[a-z][a-z0-9_.:-]{2,119}\z/) &&
             [ true, false ].include?(organization_scoped) &&
             evaluated_at.instance_of?(Time)
+        end
+
+        def valid_branch_scope?(branch_id, organization_scoped, pattern)
+          if organization_scoped
+            return branch_id.nil? || (branch_id.is_a?(String) && pattern.match?(branch_id))
+          end
+
+          branch_id.is_a?(String) && pattern.match?(branch_id)
         end
       end
     end

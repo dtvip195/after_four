@@ -14,7 +14,12 @@ module Identity
             .where("effective_from <= ?", evaluated_at)
             .where("effective_until IS NULL OR effective_until > ?", evaluated_at)
             .where("terminated_at IS NULL OR terminated_at > ?", evaluated_at)
-            .where("branch_id IS NULL OR branch_id = ?", branch_id)
+          records = if branch_id.nil?
+            records.where(branch_id: nil)
+          else
+            records.where("branch_id IS NULL OR branch_id = ?", branch_id)
+          end
+          records = records
             .order(:id)
             .limit(2)
             .to_a
@@ -37,7 +42,7 @@ module Identity
           pattern = Application::Contracts::IdentityOrganizationReference::UUID_PATTERN
           user_id.is_a?(String) && pattern.match?(user_id) &&
             organization_id.is_a?(String) && pattern.match?(organization_id) &&
-            branch_id.is_a?(String) && pattern.match?(branch_id) &&
+            (branch_id.nil? || (branch_id.is_a?(String) && pattern.match?(branch_id))) &&
             evaluated_at.instance_of?(Time)
         end
       end

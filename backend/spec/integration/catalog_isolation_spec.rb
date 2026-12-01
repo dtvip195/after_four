@@ -10,6 +10,8 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE role_assignments DISABLE TRIGGER role_assignments_reject_truncate;
       ALTER TABLE user_employee_links DISABLE TRIGGER user_employee_links_reject_truncate;
       ALTER TABLE session_mfa_assurances DISABLE TRIGGER session_mfa_assurances_reject_truncate;
+      ALTER TABLE employee_branch_assignments DISABLE TRIGGER employee_branch_assignments_reject_truncate;
+      ALTER TABLE employees DISABLE TRIGGER employees_reject_truncate;
       TRUNCATE TABLE organization_audit_events, organization_audit_event_catalog,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
         employee_branch_assignments, employees, product_variants, products,
@@ -17,6 +19,8 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE session_mfa_assurances ENABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE user_employee_links ENABLE TRIGGER user_employee_links_reject_truncate;
       ALTER TABLE role_assignments ENABLE TRIGGER role_assignments_reject_truncate;
+      ALTER TABLE employee_branch_assignments ENABLE TRIGGER employee_branch_assignments_reject_truncate;
+      ALTER TABLE employees ENABLE TRIGGER employees_reject_truncate;
       ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_truncate;
       ALTER TABLE organization_audit_event_catalog ENABLE TRIGGER organization_audit_catalog_reject_truncate;
     SQL

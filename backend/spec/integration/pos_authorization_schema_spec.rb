@@ -64,7 +64,13 @@ RSpec.describe "POS-2A B2 schema contract", :b2_database do
     SQL
     expect(rows.map(&:first)).to contain_exactly(
       "workforce_protect_employee_branch_assignment",
+      "workforce_reject_history_truncate",
+      "workforce_reject_history_truncate",
       "workforce_validate_assignment_supersession"
+    )
+    expect(rows.map { |row| row.fetch(3) }).to include(
+      "employee_branch_assignments_reject_truncate",
+      "employees_reject_truncate"
     )
     expect(rows).to all(satisfy { |row| row[1] == "false" && row[2].include?("search_path=pg_catalog, public") && row[4] == "O" })
   end
