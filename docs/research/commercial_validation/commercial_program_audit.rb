@@ -33,6 +33,12 @@ module AfterFour
         packaging_components: "docs/research/AFTER_FOUR_COMMERCIAL_PACKAGING_COMPONENT_REGISTER.csv",
         buy_specification: "docs/research/AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv",
         delegated_decisions: "docs/research/AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv",
+        make_candidates: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_CANDIDATE_RECIPE_REGISTER.csv",
+        make_yield_scenarios: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_YIELD_WASTE_SCENARIO_REGISTER.csv",
+        unit_conversions: "docs/research/AFTER_FOUR_COMMERCIAL_UNIT_CONVERSION_REGISTER.csv",
+        ingredient_requirements: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_MASTER_REQUIREMENTS_REGISTER.csv",
+        ingredient_market_evidence: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_MARKET_EVIDENCE_REGISTER.csv",
+        ingredient_scenarios: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_SCENARIO_REGISTER.csv",
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
@@ -40,6 +46,7 @@ module AfterFour
         owner_decision_dossiers: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md",
         minimal_packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md",
         full_packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md",
+        make_ingredient_foundation: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_AND_INGREDIENT_FOUNDATION.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
         owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
@@ -208,6 +215,42 @@ module AfterFour
           assumptions_and_unresolved_limitations implementation_consequences reversible
           further_external_evidence_or_human_authorization_required decision_date
           relationship_to_history
+        ],
+        make_candidates: %w[
+          candidate_recipe_id decision_id size_decision_id product variant candidate_version
+          product_direction selected_source_track candidate_formula_and_units preparation_sequence
+          target_serving_quantity target_serving_unit scaling_basis
+          purchase_to_use_conversion_requirements expected_yield waste_assumption portioning
+          storage_shelf_life_requirement dine_in_difference takeaway_difference
+          approval_evidence_required decision_classification formula_classification confidence
+          unresolved_limitations recipe_approval_status physical_validation_status external_action_status
+        ],
+        make_yield_scenarios: %w[
+          yield_record_id decision_id product yield_basis measurement_method
+          low_loss_percent base_loss_percent high_loss_percent scenario_scope
+          scenario_classification cost_use_status required_evidence approval_status
+        ],
+        unit_conversions: %w[
+          conversion_id from_unit to_unit conversion_rule evidence_requirement classification
+          permitted_for_provisional_scenario permitted_for_verified_cost limitation
+        ],
+        ingredient_requirements: %w[
+          ingredient_requirement_id ingredient_family selected_internal_form applicable_products
+          specification_requirements canonical_recipe_unit purchase_unit_expectation
+          conversion_requirements storage_requirement volatility public_market_reference_status
+          source_references actual_supplier_evidence_status approved_substitute_rule classification limitations
+        ],
+        ingredient_market_evidence: %w[
+          evidence_id ingredient_family candidate_identity package listed_price_text
+          normalized_reference_text availability_note source_id source_url evidence_classification
+          price_observed_date price_classification supplier_quote_status actual_purchase_status
+          landed_cost_status geographic_limitation scenario_use_status
+        ],
+        ingredient_scenarios: %w[
+          scenario_id comparable_group basis evidence_ids low_reference_vnd_per_unit
+          base_reference_vnd_per_unit high_reference_vnd_per_unit unit selection_rule
+          classification canonical_cost_use_status supplier_quote_status actual_purchase_status
+          landed_cost_status limitations
         ],
         make_shared_components: %w[
           make_row product variant shared_ingredient_analysis_status
@@ -461,10 +504,33 @@ module AfterFour
           "OWNER_DELEGATED_INTERNAL_SPECIFICATION__NO_ACQUISITION_OR_TEST_AUTHORITY"
       }.freeze
 
-      DELEGATED_DECISION_IDS = %w[
-        AF-COM-DEC-BUY-CRO-01 AF-COM-DEC-BUY-CHE-01 AF-COM-DEC-BUY-BRO-01
-        AF-COM-DEC-BUY-MUF-01 AF-COM-DEC-PKG-01
-      ].freeze
+      DELEGATED_DECISION_IDS = (
+        %w[
+          AF-COM-DEC-BUY-CRO-01 AF-COM-DEC-BUY-CHE-01 AF-COM-DEC-BUY-BRO-01
+          AF-COM-DEC-BUY-MUF-01 AF-COM-DEC-PKG-01 AF-COM-DEC-SIZE-01
+        ] +
+        (1..24).map { |index| format("AF-COM-DEC-MAKE-%03d", index) } +
+        %w[AF-COM-DEC-ING-01]
+      ).freeze
+      MAKE_SINGLE_TARGETS = {
+        "Cà phê đen" => [ "360", "ml" ],
+        "Cà phê sữa" => [ "360", "ml" ],
+        "Bạc xỉu" => [ "360", "ml" ],
+        "Cà phê muối" => [ "360", "ml" ],
+        "Cà phê dừa" => [ "360", "ml" ],
+        "Latte" => [ "360", "ml" ],
+        "Cà phê dừa đá xay" => [ "500", "ml" ],
+        "Matcha latte" => [ "360", "ml" ],
+        "Cacao sữa" => [ "360", "ml" ],
+        "Sữa chua trái cây" => [ "300", "g" ],
+        "Sandwich jambon phô mai" => [ "1", "item" ],
+        "Khoai tây chiên" => [ "75", "g_finished" ]
+      }.freeze
+      MAKE_SIZE_TARGETS = {
+        "S" => [ "360", "ml" ],
+        "M" => [ "500", "ml" ],
+        "L" => [ "700", "ml" ]
+      }.freeze
       BUY_SPECIFICATION_PRODUCTS = {
         "BUY-SPEC-CRO-01" => [ "AF-COM-DEC-BUY-CRO-01", "Bánh croissant", "47" ],
         "BUY-SPEC-CHE-01" => [ "AF-COM-DEC-BUY-CHE-01", "Cheesecake", "48" ],
@@ -651,6 +717,19 @@ module AfterFour
           tables.fetch(:buy)
         )
         validate_delegated_decisions(tables.fetch(:delegated_decisions))
+        validate_make_candidates(tables.fetch(:make_candidates), tables.fetch(:make))
+        validate_make_yield_scenarios(
+          tables.fetch(:make_yield_scenarios),
+          tables.fetch(:make_candidates)
+        )
+        validate_unit_conversions(tables.fetch(:unit_conversions))
+        validate_ingredient_requirements(tables.fetch(:ingredient_requirements))
+        validate_ingredient_market_evidence(tables.fetch(:ingredient_market_evidence))
+        validate_ingredient_scenarios(
+          tables.fetch(:ingredient_scenarios),
+          tables.fetch(:ingredient_market_evidence)
+        )
+        validate_make_ingredient_foundation
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
@@ -698,6 +777,13 @@ module AfterFour
           packaging_component_profiles: tables.fetch(:packaging_components).size,
           buy_internal_specifications: tables.fetch(:buy_specification).size,
           delegated_decisions: tables.fetch(:delegated_decisions).size,
+          make_candidate_recipes: tables.fetch(:make_candidates).size,
+          make_candidate_products: tables.fetch(:make_candidates).map { |row| row["product"] }.uniq.size,
+          make_yield_scenarios: tables.fetch(:make_yield_scenarios).size,
+          unit_conversion_rules: tables.fetch(:unit_conversions).size,
+          ingredient_requirements: tables.fetch(:ingredient_requirements).size,
+          ingredient_public_market_references: tables.fetch(:ingredient_market_evidence).size,
+          ingredient_public_scenarios: tables.fetch(:ingredient_scenarios).size,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -971,6 +1057,197 @@ module AfterFour
         end
       end
 
+      def validate_make_candidates(table, canonical_make)
+        check(table.size == 48, "MAKE candidates: expected 48 Product/Variant rows")
+        expected_ids = (1..48).map { |index| format("MAKE-CAND-%03d", index) }
+        check(table.map { |row| row["candidate_recipe_id"] } == expected_ids,
+              "MAKE candidates: exact identity and order mismatch")
+        expected_keys = canonical_make.map { |row| [ row["product"], row["approved_variant"] ] }
+        actual_keys = table.map { |row| [ row["product"], row["variant"] ] }
+        check(actual_keys == expected_keys, "MAKE candidates: canonical Product/Variant mapping mismatch")
+        product_order = table.map { |row| row["product"] }.uniq
+        check(product_order.size == 24, "MAKE candidates: expected 24 Product directions")
+        decisions_by_product = product_order.each_with_index.to_h do |product, index|
+          [ product, format("AF-COM-DEC-MAKE-%03d", index + 1) ]
+        end
+
+        table.each_with_index do |row, index|
+          label = "MAKE candidate row #{index + 1}"
+          SCHEMAS.fetch(:make_candidates).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["decision_id"] == decisions_by_product[row["product"]],
+                "#{label}: Product decision mapping mismatch")
+          check(row["size_decision_id"] == "AF-COM-DEC-SIZE-01",
+                "#{label}: size decision mapping mismatch")
+          check(row["candidate_version"] == "v0.1-UNTESTED-2026-12-03",
+                "#{label}: candidate version drift")
+          check(row["decision_classification"] == "OWNER_DELEGATED_DECISION",
+                "#{label}: decision classification mismatch")
+          check(row["formula_classification"] == "PROVISIONAL_RECOMMENDATION",
+                "#{label}: candidate formula must remain provisional")
+          check(row["recipe_approval_status"] == "INTERNAL_CANDIDATE_SPECIFIED_NOT_APPROVED",
+                "#{label}: Recipe candidate must remain unapproved")
+          check(row["physical_validation_status"] ==
+                "REQUIRES_PHYSICAL_VALIDATION__NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: physical-validation boundary mismatch")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain unperformed and unauthorized")
+          expected_target = MAKE_SIZE_TARGETS[row["variant"]] || MAKE_SINGLE_TARGETS[row["product"]]
+          check(!expected_target.nil?, "#{label}: no bounded target contract")
+          check(row.values_at("target_serving_quantity", "target_serving_unit") == expected_target,
+                "#{label}: target quantity/unit mismatch") if expected_target
+          if MAKE_SIZE_TARGETS.key?(row["variant"])
+            check(row["scaling_basis"] ==
+                  "INDEPENDENT_VARIANT_TRIAL_TO_TARGET__NO_LINEAR_SCALING_APPROVED",
+                  "#{label}: S/M/L must remain independently trialed")
+          else
+            check(row["scaling_basis"] == "ONE_SIZE_INDEPENDENT_TRIAL_TO_TARGET",
+                  "#{label}: one-size scaling boundary mismatch")
+          end
+        end
+      end
+
+      def validate_make_yield_scenarios(table, candidates)
+        product_order = candidates.map { |row| row["product"] }.uniq
+        check(table.size == 24, "MAKE yield scenarios: expected 24 Product rows")
+        check(table.map { |row| row["product"] } == product_order,
+              "MAKE yield scenarios: exact Product identity and order mismatch")
+        table.each_with_index do |row, index|
+          label = "MAKE yield scenario row #{index + 1}"
+          SCHEMAS.fetch(:make_yield_scenarios).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["yield_record_id"] == format("YW-%03d", index + 1),
+                "#{label}: yield identity mismatch")
+          check(row["decision_id"] == format("AF-COM-DEC-MAKE-%03d", index + 1),
+                "#{label}: decision mapping mismatch")
+          losses = %w[low_loss_percent base_loss_percent high_loss_percent].map do |field|
+            integer(row[field], "#{label} #{field}")
+          end
+          check(losses.compact.size == 3 && losses.each_cons(2).all? { |left, right| left < right },
+                "#{label}: low/base/high loss values must be strictly increasing")
+          check(row["scenario_scope"] == "SENSITIVITY_ONLY_NOT_OBSERVED_EXPECTATION",
+                "#{label}: scenario evidence boundary mismatch")
+          check(row["scenario_classification"] == "PROVISIONAL_RECOMMENDATION",
+                "#{label}: scenario classification mismatch")
+          check(row["cost_use_status"] ==
+                "MUST_NOT_POPULATE_CANONICAL_COSTING_OR_VERIFICATION",
+                "#{label}: canonical cost prohibition missing")
+          check(row["approval_status"] == "NOT_APPROVED_REQUIRES_PHYSICAL_VALIDATION",
+                "#{label}: approval boundary mismatch")
+        end
+      end
+
+      def validate_unit_conversions(table)
+        check(table.size == 10, "unit conversions: expected 10 rules")
+        check(table.map { |row| row["conversion_id"] } ==
+              (1..10).map { |index| format("UC-%03d", index) },
+              "unit conversions: exact identity and order mismatch")
+        table.each_with_index do |row, index|
+          label = "unit conversion row #{index + 1}"
+          SCHEMAS.fetch(:unit_conversions).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          expected_verified = index < 2 ? "YES" : "NO"
+          check(row["permitted_for_verified_cost"] == expected_verified,
+                "#{label}: verified-cost conversion boundary mismatch")
+        end
+      end
+
+      def validate_ingredient_requirements(table)
+        check(table.size == 43, "Ingredient requirements: expected 43 requirement rows")
+        check(table.map { |row| row["ingredient_requirement_id"] } ==
+              (1..43).map { |index| format("ING-REQ-%03d", index) },
+              "Ingredient requirements: exact identity and order mismatch")
+        table.each_with_index do |row, index|
+          label = "Ingredient requirement row #{index + 1}"
+          SCHEMAS.fetch(:ingredient_requirements).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["actual_supplier_evidence_status"] ==
+                "NO_ACCEPTED_QUOTE_NO_RECEIPT_NO_LANDED_COST",
+                "#{label}: supplier evidence boundary mismatch")
+          check(row["approved_substitute_rule"] ==
+                "NO_SUBSTITUTE_APPROVED__SEPARATE_EVIDENCE_AND_DECISION_REQUIRED",
+                "#{label}: substitute boundary mismatch")
+          check(row["classification"] == "INTERNAL_REQUIREMENT_NOT_APPROVED_SKU",
+                "#{label}: SKU classification mismatch")
+        end
+      end
+
+      def validate_ingredient_market_evidence(table)
+        check(table.size == 37, "Ingredient market evidence: expected 37 dated public listings")
+        check(table.map { |row| row["evidence_id"] } ==
+              (1..37).map { |index| format("ING-MKT-%03d", index) },
+              "Ingredient market evidence: exact identity and order mismatch")
+        check(table.map { |row| row["evidence_classification"] }.tally ==
+              { "PUBLIC_LISTED_PRICE" => 36, "UNVERIFIED" => 1 },
+              "Ingredient market evidence: expected 36 clear prices and one conflict")
+        table.each_with_index do |row, index|
+          label = "Ingredient market evidence row #{index + 1}"
+          SCHEMAS.fetch(:ingredient_market_evidence).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["price_observed_date"] == "2026-11-24", "#{label}: observed date mismatch")
+          check(row["source_url"].start_with?("https://"), "#{label}: first-party source URL missing")
+          check(row["supplier_quote_status"] == "NOT_OBTAINED_NOT_REQUESTED",
+                "#{label}: supplier quote must remain absent")
+          check(row["actual_purchase_status"] == "NOT_OBTAINED_NOT_PURCHASED",
+                "#{label}: purchase must remain absent")
+          check(row["landed_cost_status"] == "NOT_ESTABLISHED",
+                "#{label}: landed cost must remain unestablished")
+        end
+      end
+
+      def validate_ingredient_scenarios(table, market_evidence)
+        check(table.size == 6, "Ingredient scenarios: expected six bounded groups")
+        check(table.map { |row| row["scenario_id"] } ==
+              (1..6).map { |index| format("ING-SCN-%03d", index) },
+              "Ingredient scenarios: exact identity and order mismatch")
+        evidence_ids = market_evidence.map { |row| row["evidence_id"] }
+        table.each_with_index do |row, index|
+          label = "Ingredient scenario row #{index + 1}"
+          SCHEMAS.fetch(:ingredient_scenarios).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          references = row["evidence_ids"].split("|")
+          check((references - evidence_ids).empty?, "#{label}: unknown market evidence reference")
+          values = %w[
+            low_reference_vnd_per_unit base_reference_vnd_per_unit high_reference_vnd_per_unit
+          ].map { |field| Float(row[field]) }
+          check(values.each_cons(2).all? { |left, right| left < right },
+                "#{label}: low/base/high scenario values must be strictly increasing")
+          check(row["classification"] == "INDICATIVE_CATEGORY_SCENARIO_NOT_SUBSTITUTION",
+                "#{label}: scenario classification mismatch")
+          check(row["canonical_cost_use_status"] ==
+                "MUST_NOT_POPULATE_CANONICAL_COSTING_OR_VERIFICATION",
+                "#{label}: canonical cost prohibition missing")
+          check(row["supplier_quote_status"] == "NOT_OBTAINED_NOT_REQUESTED" &&
+                row["actual_purchase_status"] == "NOT_OBTAINED_NOT_PURCHASED" &&
+                row["landed_cost_status"] == "NOT_ESTABLISHED",
+                "#{label}: scenario promoted beyond public-reference evidence")
+        rescue ArgumentError, TypeError
+          @errors << "#{label}: scenario values must be numeric"
+        end
+      end
+
+      def validate_make_ingredient_foundation
+        text = path(:make_ingredient_foundation).read
+        check(text.include?("INTERNAL_CANDIDATE_FOUNDATION_COMPLETE_NOT_APPROVED_OR_PHYSICALLY_VALIDATED"),
+              "MAKE/Ingredient foundation: exact assurance state missing")
+        check(text.include?("no linear Ingredient scaling is approved"),
+              "MAKE/Ingredient foundation: independent Variant boundary missing")
+        check(text.include?("36 clear displayed prices plus one conflicting Monin Lychee price"),
+              "MAKE/Ingredient foundation: public evidence count/provenance mismatch")
+        check(text.include?("verified costing remains 0/52") &&
+              text.include?("calculable costing remains 0/52") &&
+              text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "MAKE/Ingredient foundation: fail-closed commercial state missing")
+      rescue Errno::ENOENT => error
+        @errors << "MAKE/Ingredient foundation: cannot read artifact: #{error.message}"
+      end
+
       def validate_readiness(readiness, costing)
         costing_by_key = costing.to_h { |row| [ [ row["product"], row["approved_variant"] ], row ] }
         readiness.each_with_index do |row, index|
@@ -1054,6 +1331,8 @@ module AfterFour
             "CLOSED_WITH_SCOPE_DECISION"
           elsif OWNER_DECISION_DEPENDENCY_IDS.include?(row["dependency_id"])
             "INTERNAL_SPECIFICATION_COMPLETE__PUBLIC_EVIDENCE_RESEARCH_ONLY"
+          elsif row["dependency_id"] == "MAKE-48"
+            "INTERNAL_CANDIDATE_FOUNDATION_COMPLETE__EXTERNAL_EVIDENCE_REQUIRED"
           else
             "NO_CURRENT_INTERNAL_CLOSURE_STEP"
           end

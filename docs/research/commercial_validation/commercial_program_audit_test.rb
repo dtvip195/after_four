@@ -29,7 +29,14 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
     assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
     assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
-    assert_equal 5, result.metrics.fetch(:delegated_decisions)
+    assert_equal 31, result.metrics.fetch(:delegated_decisions)
+    assert_equal 48, result.metrics.fetch(:make_candidate_recipes)
+    assert_equal 24, result.metrics.fetch(:make_candidate_products)
+    assert_equal 24, result.metrics.fetch(:make_yield_scenarios)
+    assert_equal 10, result.metrics.fetch(:unit_conversion_rules)
+    assert_equal 43, result.metrics.fetch(:ingredient_requirements)
+    assert_equal 37, result.metrics.fetch(:ingredient_public_market_references)
+    assert_equal 6, result.metrics.fetch(:ingredient_public_scenarios)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
@@ -647,6 +654,82 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "delegated Product direction drift"
+    end
+  end
+
+  def test_rejects_candidate_recipe_promoted_to_approved
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["recipe_approval_status"] = "APPROVED"
+        table.first["formula_classification"] = "APPROVED_RECIPE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "candidate formula must remain provisional"
+      assert_includes error.message, "Recipe candidate must remain unapproved"
+    end
+  end
+
+  def test_rejects_claimed_make_physical_validation
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["physical_validation_status"] = "PASSED"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "physical-validation boundary mismatch"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_linear_scaling_of_make_variants
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        row = table.find { |candidate| candidate["variant"] == "M" }
+        row["scaling_basis"] = "LINEAR_SCALE_FROM_SMALL"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "S/M/L must remain independently trialed"
+    end
+  end
+
+  def test_rejects_public_ingredient_price_promoted_to_procurement_evidence
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["supplier_quote_status"] = "ACCEPTED_QUOTE"
+        table.first["actual_purchase_status"] = "PURCHASED"
+        table.first["landed_cost_status"] = "VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "supplier quote must remain absent"
+      assert_includes error.message, "purchase must remain absent"
+      assert_includes error.message, "landed cost must remain unestablished"
+    end
+  end
+
+  def test_rejects_public_ingredient_scenario_as_verified_cost
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["classification"] = "VERIFIED_COST"
+        table.first["canonical_cost_use_status"] = "APPROVED_FOR_CANONICAL_COSTING"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "scenario classification mismatch"
+      assert_includes error.message, "canonical cost prohibition missing"
     end
   end
 
