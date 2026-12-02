@@ -14,6 +14,8 @@
 
 **Approval provenance limitation:** The Owner supplied the five exact approvals dated 2026-12-02. No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred.
 
+**Current-scope notice (2026-12-03):** These dossiers remain immutable evidence of the five 2026-12-02 Owner decisions. The later [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv) supersedes only their active internal implementation state by recording four BUY directions and the full 104-row packaging foundation. It does not rewrite these approvals or grant supplier contact, acquisition, procurement or physical-test authority.
+
 ## 0. Identity reconciliation before decision preparation
 
 The campaign request described `BUY-CHE` as Cheese and `BUY-BRO` as Bread. The canonical menu, BUY input, readiness matrix, dependency register and existing Owner packet instead establish `BUY-CHE` = `Cheesecake` and `BUY-BRO` = `Brownie chocolate`. Cheese or bread that might later be used in the MAKE Product `Sandwich jambon phô mai` is not one of the four finished-Product BUY chains. This dossier preserves the canonical identities; it does not create a Cheese BUY chain, a Bread BUY chain or a menu change.

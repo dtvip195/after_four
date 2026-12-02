@@ -4,7 +4,7 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-12-02
+**Latest decision update:** 2026-12-03
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
@@ -541,7 +541,27 @@ These records do not allocate an `ODB-*` identifier. Their authority is limited 
 
 **Approval provenance limitation:** The Owner supplied the five exact approvals dated 2026-12-02. No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred. The [five decision dossiers](../research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [machine-readable register](../research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv) and [minimal packaging specification](../research/AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) preserve the detailed evidence and authorization boundaries.
 
-The four BUY dependencies remain deferred and blocked; the internal packaging specification is proposed, not approved, qualified, costed or physically validated. Commercial Milestone A remains `NOT_COMPLETE`, with 0/52 verified and 0/52 calculable costing combinations.
+The four BUY dependencies were deferred and blocked at this historical 2026-12-02 control point; the internal packaging specification was proposed, not approved, qualified, costed or physically validated. The later delegation below supersedes only their current internal implementation state. Commercial Milestone A remains `NOT_COMPLETE`, with 0/52 verified and 0/52 calculable costing combinations.
+
+### Autonomous Acting Product & Commercial Owner delegation
+
+**Source:** Owner's explicit “Autonomous Acting Owner & End-to-End Completion Campaign” mandate supplied on 2026-12-03.
+
+The Owner delegates internal Product & Commercial Owner decision-making for the remaining Commercial Workstream 03 research, commercial design, specification, evidence planning, validation design, documentation and supporting internal implementation. The delegated actor may research unresolved questions, choose evidence-informed practical defaults, make and record bounded internal Product directions and specifications, and supersede the active implementation state of an earlier `DEFER_SPECIFICATION` record when the historical approval is preserved and the new direction is evidence-bounded.
+
+This delegation does not allocate an `ODB-*` identifier and does not rewrite the five 2026-12-02 decisions. It does not authorize supplier contact, RFQ, negotiation, acquisition, purchasing, spending, receipt, physical preparation or trials, supplier/SKU approval, actual measurement, evidence fabrication, professional engagement, regulatory/compliance claims, Production changes or external commitments. Those actions remain separately human-Owner-authorized after their prerequisites exist.
+
+The first bounded delegated decisions are:
+
+| Decision | Classification | Internal direction | External/evidence boundary |
+|---|---|---|---|
+| `AF-COM-DEC-BUY-CRO-01` | `OWNER_DELEGATED_DECISION` | One whole traditional plain butter croissant, no filling, fully baked and ready to serve. | Exact supplier/SKU, formulation/allergen, dimensions, storage/shelf-life, quote, receipt, physical and cost evidence remain absent. |
+| `AF-COM-DEC-BUY-CHE-01` | `OWNER_DELEGATED_DECISION` | One pre-portioned ready-to-serve traditional New York-style cheesecake slice. | Exact supplier/SKU, cold-chain/thaw, dimensions, storage/shelf-life, quote, receipt, physical and cost evidence remain absent. |
+| `AF-COM-DEC-BUY-BRO-01` | `OWNER_DELEGATED_DECISION` | One pre-portioned traditional chocolate brownie piece with no added nuts and no positive free-from claim. | Exact supplier/SKU, full allergen/cross-contact, dimensions, storage/shelf-life, quote, receipt, physical and cost evidence remain absent. |
+| `AF-COM-DEC-BUY-MUF-01` | `OWNER_DELEGATED_DECISION` | Reversible first-branch direction: one whole plain-vanilla muffin with no filling, topping or added inclusion, fully baked and ready to serve. | No supplier/SKU is selected; exact formulation/allergen, dimensions, storage/shelf-life, quote, receipt, physical and cost evidence remain absent. |
+| `AF-COM-DEC-PKG-01` | `OWNER_DELEGATED_DECISION` | All 104 exact Product/Variant/channel rows use one of 16 functional component profiles; numeric capacity/dimensions derive later from approved serving output and exact-item fit evidence. | 0/104 physically validated and 0/104 cost-verified; no material/SKU/declaration/supplier/acquisition authority or evidence is established. |
+
+The [Delegated Decision Register](../research/AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv), [BUY Product Specification Register](../research/AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv), and [Full Packaging Specification Foundation](../research/AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md) preserve the detailed rationale, sources, alternatives, confidence, limitations, consequences, reversibility and remaining external requirements. These decisions leave the fixed 28-Product menu and the 52-combination MAKE/BUY allocation unchanged. Costing remains 0/52 verified and 0/52 calculable; Commercial Milestone A remains `NOT_COMPLETE`.
 
 ## 5A. Production MVP Customer, Loyalty, and Promotions scope
 

@@ -14,6 +14,8 @@
 
 **2026-12-02 decision reconciliation:** The Owner supplied all five exact approvals in the [five sequential decision dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), and the [five-row decision register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv) records their approval date, decision status, implementation status and remaining gates. The four BUY specifications are deferred. Internal packaging specification preparation was approved only for Cà phê muối / Một cỡ / TAKEAWAY then DINE_IN; [that proposed specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) grants no acquisition, budget, supplier, purchasing, physical-test or trial authority. All five dependency rows remain `BLOCKED_OWNER_DECISION`. This packet remains the detailed future response-field and evidence-intake surface.
 
+**Current-scope notice (2026-12-03):** This packet preserves the historical 2026-12-02 response and evidence-intake surface. The later [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv), [BUY Product Specification Register](AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv) and [Full Packaging Specification Foundation](AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md) now control internal specification state. The packet remains applicable to future external-action authorization/evidence intake and grants none by itself.
+
 ## 1. Exact scope and counting rule
 
 The five Owner-decision rows are derived from the current 23-row [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) by selecting `campaign_state=BLOCKED_OWNER_DECISION`:
