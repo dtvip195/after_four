@@ -41,6 +41,19 @@ RSpec.describe "Restore Control schema upgrade" do
 
         expect(schema.apply!(connection:, expected_owner: owner)).to eq(:upgraded)
         expect(connection.exec("SELECT restore_control.schema_version()").getvalue(0, 0)).to eq("2")
+        restored_operations = [
+          "restore_control.create_generation(varchar,uuid,varchar,jsonb,timestamptz)",
+          "restore_control.start_attempt(uuid,uuid,varchar,uuid,bigint,varchar,varchar,varchar,jsonb,jsonb,uuid,timestamptz)",
+          "restore_control.transition_attempt(uuid,varchar,timestamptz,varchar)",
+          "restore_control.record_evidence(uuid,varchar,varchar,uuid,uuid,varchar,timestamptz,varchar,varchar,varchar,varchar,varchar,jsonb)",
+          "restore_control.complete_attempt(uuid,timestamptz)",
+          "restore_control.promote_attempt(uuid,uuid,bigint,timestamptz)",
+          "restore_control.assert_complete_evidence(uuid)"
+        ]
+        restored_operations.each do |identity|
+          expect(connection.exec_params("SELECT to_regprocedure($1) IS NOT NULL", [ identity ]).getvalue(0, 0))
+            .to eq("t"), identity
+        end
         expect(connection.exec("SELECT count(*) FROM restore_control.targets").getvalue(0, 0)).to eq("1")
         expect(schema.apply!(connection:, expected_owner: owner)).to eq(:current)
       end
@@ -56,6 +69,75 @@ RSpec.describe "Restore Control schema upgrade" do
         expect do
           schema.apply!(connection:, expected_owner: "unexpected_restore_owner")
         end.to raise_error(schema::SchemaOwnershipError, /schema owner/)
+      end
+    end
+  end
+
+  it "refuses to bless an existing schema with a missing lifecycle trigger" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec("DROP TRIGGER restore_control_attempt_transition ON restore_control.attempts")
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /trigger manifest differs/)
+      end
+    end
+  end
+
+  it "refuses to bless an existing schema with a disabled append-only trigger" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(
+          "ALTER TABLE restore_control.evidence DISABLE TRIGGER restore_control_evidence_append_only"
+        )
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /trigger manifest differs/)
+      end
+    end
+  end
+
+  it "refuses to bless an existing schema with a missing integrity constraint" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          ALTER TABLE restore_control.generations
+            DROP CONSTRAINT restore_control_generations_accepted_attempt_fk
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /constraint manifest differs/)
+      end
+    end
+  end
+
+  it "refuses to bless an existing schema with an altered enforcement function" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          CREATE OR REPLACE FUNCTION restore_control.enforce_attempt_transition()
+          RETURNS trigger LANGUAGE plpgsql
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          BEGIN
+            RETURN NEW;
+          END;
+          $function$;
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /function manifest differs/)
       end
     end
   end

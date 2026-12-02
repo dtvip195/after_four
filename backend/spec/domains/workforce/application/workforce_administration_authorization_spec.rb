@@ -36,6 +36,8 @@ RSpec.describe WorkforceAdministrationAuthorizationAdapter do
     expect(authorization.owner_approval_reference.to_s).to eq(uuid(6))
     expect(authorization.assurance_reference).to eq(uuid(5))
     expect(authorization.role_assignment_reference).to eq(uuid(4))
+    expect { authorization.dup }.to raise_error(TypeError, /cannot be copied/)
+    expect { authorization.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
   end
 
   it "rejects unsealed, wrong-capability, and unknown-operation inputs" do
@@ -50,6 +52,14 @@ RSpec.describe WorkforceAdministrationAuthorizationAdapter do
     expect do
       described_class.new.call(identity_authorization: identity_authorization, operation: :invented)
     end.to raise_error(Workforce::Application::Errors::UnauthorizedAdministration)
+  end
+
+  it "rejects copy-based scope forgery before adapter translation" do
+    expect do
+      forged = identity_authorization.dup
+      forged.instance_variable_set(:@organization_id, uuid(99))
+      described_class.new.call(identity_authorization: forged, operation: :assignment_create)
+    end.to raise_error(TypeError, /cannot be copied/)
   end
 
   def safe_reference(number)

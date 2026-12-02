@@ -66,6 +66,8 @@ RSpec.describe Identity::Application::UseCases::AuthorizeOrganizationOperation d
       organization_scoped: true,
       session_id: session_id
     ))
+    expect { result.authorization.dup }.to raise_error(TypeError, /cannot be copied/)
+    expect { result.authorization.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
   end
 
   it "denies same-Session MFA evidence bound to a different action" do

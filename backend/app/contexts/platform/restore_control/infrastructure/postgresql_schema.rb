@@ -1,3 +1,5 @@
+require "digest"
+
 module Platform
   module RestoreControl
     module Infrastructure
@@ -619,10 +621,31 @@ module Platform
 
         SCHEMA_VERSION = 2
         REQUIRED_RELATIONS = %w[attempts evidence generations targets transitions].freeze
-        OPERATION_FUNCTIONS_SQL = BASE_SQL[/
-          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN\n(.*)
-          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_END
-        /mx, 1].freeze
+        REQUIRED_TRIGGER_MANIFEST = [
+          %w[restore_control_attempt_transition attempts restore_control.enforce_attempt_transition 19 O],
+          %w[restore_control_attempts_no_delete attempts restore_control.reject_mutation 11 O],
+          %w[restore_control_attempts_no_truncate attempts restore_control.reject_mutation 34 O],
+          %w[restore_control_evidence_append_only evidence restore_control.reject_mutation 27 O],
+          %w[restore_control_evidence_no_truncate evidence restore_control.reject_mutation 34 O],
+          %w[restore_control_generation_transition generations restore_control.enforce_generation_transition 19 O],
+          %w[restore_control_generations_no_delete generations restore_control.reject_mutation 11 O],
+          %w[restore_control_generations_no_truncate generations restore_control.reject_mutation 34 O],
+          %w[restore_control_target_transition targets restore_control.enforce_target_transition 19 O],
+          %w[restore_control_targets_no_delete targets restore_control.reject_mutation 11 O],
+          %w[restore_control_targets_no_truncate targets restore_control.reject_mutation 34 O],
+          %w[restore_control_transitions_append_only transitions restore_control.reject_mutation 27 O],
+          %w[restore_control_transitions_no_truncate transitions restore_control.reject_mutation 34 O]
+        ].sort.freeze
+        REQUIRED_CONSTRAINT_COUNT = 83
+        REQUIRED_CONSTRAINT_MANIFEST_SHA256 = "5e060e4cfe925b3f7102bc70001adf13a08c41d85e67ed97fdd67f688b5436d6".freeze
+        REQUIRED_FUNCTION_COUNT = 12
+        REQUIRED_FUNCTION_MANIFEST_SHA256 = "45385c4f0ca4b097d44122f1a78c6db0be54e4c05809fa7af41970c9757e8219".freeze
+        OPERATION_FUNCTIONS_BEGIN = "-- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN".freeze
+        OPERATION_FUNCTIONS_END = "-- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_END".freeze
+        OPERATION_FUNCTIONS_SQL = BASE_SQL
+          .split("#{OPERATION_FUNCTIONS_BEGIN}\n", 2).fetch(1)
+          .split(OPERATION_FUNCTIONS_END, 2).fetch(0).strip.freeze
+        raise "restore operation function SQL extraction is empty" if OPERATION_FUNCTIONS_SQL.empty?
         VERSION_FUNCTION_SQL = <<~SQL.freeze
           CREATE OR REPLACE FUNCTION restore_control.schema_version()
           RETURNS integer
@@ -651,6 +674,7 @@ module Platform
 
           connection.exec("BEGIN")
           connection.exec(existing ? UPGRADE_SQL : SQL)
+          verify!(connection:, expected_owner:)
           connection.exec("COMMIT")
           return :installed unless existing
           return :upgraded if version.to_i < SCHEMA_VERSION
@@ -659,6 +683,14 @@ module Platform
         rescue StandardError
           connection.exec("ROLLBACK") if connection.transaction_status != PG::PQTRANS_IDLE
           raise
+        end
+
+        def verify!(connection:, expected_owner:)
+          raise SchemaVersionError, "restore_control schema is missing" unless schema_exists?(connection)
+
+          verify_existing_schema!(connection, expected_owner:)
+          verify_function_manifest!(connection)
+          true
         end
 
         def schema_exists?(connection)
@@ -704,6 +736,76 @@ module Platform
             WHERE functions.pronamespace = 'restore_control'::regnamespace
           SQL
           verify_owned_rows!(function_rows, expected_owner:, object_type: "function")
+          verify_trigger_manifest!(connection)
+          verify_constraint_manifest!(connection)
+        end
+
+        def verify_trigger_manifest!(connection)
+          actual = connection.exec(<<~SQL).map do |row|
+            SELECT triggers.tgname AS trigger_name,
+                   relations.relname AS relation_name,
+                   function_schemas.nspname || '.' || functions.proname AS function_name,
+                   triggers.tgtype::integer::text AS trigger_type,
+                   triggers.tgenabled::text AS enabled
+            FROM pg_trigger AS triggers
+            JOIN pg_class AS relations ON relations.oid = triggers.tgrelid
+            JOIN pg_namespace AS relation_schemas ON relation_schemas.oid = relations.relnamespace
+            JOIN pg_proc AS functions ON functions.oid = triggers.tgfoid
+            JOIN pg_namespace AS function_schemas ON function_schemas.oid = functions.pronamespace
+            WHERE relation_schemas.nspname = 'restore_control'
+              AND NOT triggers.tgisinternal
+            ORDER BY triggers.tgname
+          SQL
+            row.values_at("trigger_name", "relation_name", "function_name", "trigger_type", "enabled")
+          end
+          return if actual == REQUIRED_TRIGGER_MANIFEST
+
+          raise SchemaVersionError, "restore_control trigger manifest differs"
+        end
+
+        def verify_constraint_manifest!(connection)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT relations.relname, constraints.conname, constraints.contype,
+                   pg_get_constraintdef(constraints.oid, true) AS definition
+            FROM pg_constraint AS constraints
+            JOIN pg_class AS relations ON relations.oid = constraints.conrelid
+            JOIN pg_namespace AS schemas ON schemas.oid = relations.relnamespace
+            WHERE schemas.nspname = 'restore_control'
+            ORDER BY relations.relname, constraints.conname
+          SQL
+          canonical = rows.map do |row|
+            row.values_at("relname", "conname", "contype", "definition").join("\0")
+          end.join("\n")
+          return if rows.length == REQUIRED_CONSTRAINT_COUNT &&
+            Digest::SHA256.hexdigest(canonical) == REQUIRED_CONSTRAINT_MANIFEST_SHA256
+
+          raise SchemaVersionError, "restore_control constraint manifest differs"
+        end
+
+        def verify_function_manifest!(connection)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT functions.proname,
+                   pg_get_function_identity_arguments(functions.oid) AS arguments,
+                   pg_get_function_result(functions.oid) AS result,
+                   languages.lanname AS language,
+                   functions.prosecdef::text AS security_definer,
+                   COALESCE(array_to_string(functions.proconfig, ','), '') AS settings,
+                   pg_get_functiondef(functions.oid) AS definition
+            FROM pg_proc AS functions
+            JOIN pg_namespace AS schemas ON schemas.oid = functions.pronamespace
+            JOIN pg_language AS languages ON languages.oid = functions.prolang
+            WHERE schemas.nspname = 'restore_control'
+            ORDER BY functions.proname, arguments
+          SQL
+          canonical = rows.map do |row|
+            row.values_at(
+              "proname", "arguments", "result", "language", "security_definer", "settings", "definition"
+            ).join("\0")
+          end.join("\n")
+          return if rows.length == REQUIRED_FUNCTION_COUNT &&
+            Digest::SHA256.hexdigest(canonical) == REQUIRED_FUNCTION_MANIFEST_SHA256
+
+          raise SchemaVersionError, "restore_control function manifest differs"
         end
 
         def verify_owned_rows!(rows, expected_owner:, object_type:)

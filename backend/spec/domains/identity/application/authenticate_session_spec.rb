@@ -21,6 +21,8 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
       session_id: actor.session_id
     )
     expect(Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)).to be(true)
+    expect { context.dup }.to raise_error(TypeError, /cannot be copied/)
+    expect { context.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
   end
 
   it "does not expose ordinary construction and rejects a non-actor session result" do

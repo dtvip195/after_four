@@ -1,3 +1,5 @@
+require_relative "../../restore_control/infrastructure/postgresql_schema"
+
 module Platform
   module DatabaseSecurity
     module Infrastructure
@@ -32,6 +34,7 @@ module Platform
           verify_schemas(include_restore: true)
           verify_relations
           verify_functions
+          verify_restore_schema_manifest
           verify_default_privileges
           verify_parameter_boundary
           Result.new(violations: violations.sort.freeze)
@@ -198,13 +201,39 @@ module Platform
             expected = function_privileges(schema, name, arguments)
             verify_acl_rows(rows, expected:, owner:, subject: "function #{schema}.#{name}(#{arguments})")
 
-            next unless schema == "public" && name == Provisioner::AUDIT_APPEND_FUNCTION
-            violations << "audit append function is not SECURITY DEFINER" unless rows.first.fetch("security_definer") == "true"
-            settings = rows.first.fetch("settings")
-            unless settings.split(",").map(&:strip) == %w[search_path=pg_catalog pg_temp]
-              violations << "audit append function search_path differs"
+            if schema == "public" && name == Provisioner::AUDIT_APPEND_FUNCTION
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "audit append function is not SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "audit append function search_path differs"
+              end
+            elsif schema == "restore_control" && Provisioner::RESTORE_FUNCTIONS.include?(name)
+              expected_definer = Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
+              actual_definer = rows.first.fetch("security_definer") == "true"
+              if expected_definer && !actual_definer
+                violations << "restore_control.#{name} is not SECURITY DEFINER"
+              elsif !expected_definer && actual_definer
+                violations << "restore_control.#{name} is unexpectedly SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "restore_control.#{name} search_path differs"
+              end
             end
           end
+        end
+
+        def verify_restore_schema_manifest
+          Platform::RestoreControl::Infrastructure::PostgresqlSchema.verify!(
+            connection:, expected_owner: manifest.fetch(:restore_owner)
+          )
+        rescue Platform::RestoreControl::Infrastructure::PostgresqlSchema::SchemaOwnershipError,
+          Platform::RestoreControl::Infrastructure::PostgresqlSchema::SchemaVersionError => error
+          violations << error.message
+        end
+
+        def fixed_search_path?(function_row)
+          function_row.fetch("settings").split(",").map(&:strip) == %w[search_path=pg_catalog pg_temp]
         end
 
         def verify_default_privileges

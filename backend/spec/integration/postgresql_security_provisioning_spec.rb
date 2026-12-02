@@ -1,8 +1,25 @@
 require "rails_helper"
 require "json"
+require "open3"
 require_relative "../support/disposable_migration_database"
 
 RSpec.describe "PostgreSQL security provisioning" do
+  it "loads the Restore manifest dependency in the Rails-free one-shot runtime" do
+    verifier_path = Rails.root.join(
+      "app/contexts/platform/database_security/infrastructure/verifier.rb"
+    )
+    program = <<~RUBY
+      require #{verifier_path.to_s.inspect}
+      abort "Restore schema verifier is not loaded" unless defined?(
+        Platform::RestoreControl::Infrastructure::PostgresqlSchema
+      )
+    RUBY
+
+    _stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-e", program)
+
+    expect(status).to be_success, stderr
+  end
+
   it "bootstraps a fresh database so migrations create objects as a non-login owner" do
     DisposableMigrationDatabase.open do |database|
       manifest = security_manifest(database)
@@ -245,6 +262,50 @@ RSpec.describe "PostgreSQL security provisioning" do
         result = verifier(connection, manifest).call
         expect(result).not_to be_success
         expect(result.violations).to include("missing role #{manifest.fetch(:runtime)}")
+      end
+    end
+  end
+
+  it "detects Restore operation security-mode and search-path drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      manifest = security_manifest(database)
+      database.track_owned_roles!(*manifest.roles.values)
+
+      database.with_sql_connection do |connection|
+        provisioner(connection, manifest).apply!
+      end
+      database.execute(<<~SQL)
+        ALTER FUNCTION restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz)
+          SECURITY INVOKER;
+        ALTER FUNCTION restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz)
+          RESET ALL;
+      SQL
+
+      database.with_sql_connection do |connection|
+        violations = verifier(connection, manifest).call.violations.join("\n")
+        expect(violations).to include("restore_control.create_generation is not SECURITY DEFINER")
+        expect(violations).to include("restore_control.create_generation search_path differs")
+      end
+    end
+  end
+
+  it "detects Restore trigger-manifest drift after provisioning" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      manifest = security_manifest(database)
+      database.track_owned_roles!(*manifest.roles.values)
+
+      database.with_sql_connection do |connection|
+        provisioner(connection, manifest).apply!
+      end
+      database.execute("DROP TRIGGER restore_control_attempt_transition ON restore_control.attempts")
+
+      database.with_sql_connection do |connection|
+        expect(verifier(connection, manifest).call.violations.join("\n"))
+          .to include("restore_control trigger manifest differs")
       end
     end
   end

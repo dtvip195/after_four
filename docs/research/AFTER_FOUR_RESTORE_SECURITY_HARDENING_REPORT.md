@@ -73,7 +73,7 @@ The logical restore acceptance initially failed because the shell selected Postg
 1. The physical acceptance adapter binds the repository physical-restore harness as its source descriptor. The generated physical backup itself is created during the invocation and is not yet represented by a pre-existing immutable backup-manifest descriptor. Physical source-artifact provenance therefore remains incomplete.
 2. Source and target observations are adapter-owned local evidence. Independent remote attestation, provider backup identity, hardware-backed signing, and external immutable custody are not implemented.
 3. The HMAC producer key remains local process-memory custody. Rotation, revocation, provider IAM, HSM/KMS custody, and compromise-resistant independent signing are not verified.
-4. The controller/read connection split is implemented, but PostgreSQL roles, grants, default privileges, credentials, and deployment provisioning belong to Workstream B and remain uninstalled in ordinary repository configuration.
+4. At this report's original `security/restore-hardening` branch baseline, the controller/read connection split was implemented while PostgreSQL roles, grants, default privileges, credentials, and deployment provisioning still belonged to Workstream B. The integrated closure update below supersedes that repository-level dependency statement; real credentials and Production deployment remain external.
 5. The `ExposureGate` interface and distinct exposure states are implemented, but the network gate, topology, durable exposure/withdrawal event store, restart reconciliation, and traffic tests belong to Workstream F and are not implemented here.
 6. Ledger acceptance is immutable. Withdrawal means traffic is withheld by the Deployment gate; it does not rewrite an accepted generation. A durable cross-component exposure-evidence protocol remains an F/C integration task.
 7. Restore Control remains installed in disposable control databases by the acceptance harness. No Production control database, operator credential, provider integration, or deployment composition exists.
@@ -85,10 +85,13 @@ The logical restore acceptance initially failed because the shell selected Postg
 The Security Program integration branch now supplies a reviewed, fail-closed
 `restore_control_schema_install` release step. It accepts only the isolated migration
 credential, verifies the exact database and migration session user, assumes the
-NOLOGIN Restore owner, refuses an existing schema, and installs the ledger inside one
-transaction before Workstream B applies final ACLs. The production-like topology proof
-exercised that sequence and verified the final manifest. Workstream C's role/installation
-dependency is therefore closed at the local repository level.
+NOLOGIN Restore owner, and installs a fresh schema or upgrades an exact owner-controlled
+legacy schema inside one transaction before Workstream B applies final ACLs. Upgrade
+preserves retained ledger rows and restores versioned operation functions. It fails
+closed on wrong ownership, trigger/constraint/function drift, missing relations, or a
+newer schema version. The production-like topology proof exercised that sequence and
+verified the final manifest. Workstream C's role/installation dependency is therefore
+closed at the local repository level.
 
 The Exposure Gate remains deliberately withheld: no provider traffic-switch adapter,
 durable exposure controller, or Production network exists. An accepted restore remains

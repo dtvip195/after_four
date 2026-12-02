@@ -24,8 +24,8 @@ The default prefix is `after_four`; `AFTER_FOUR_DATABASE_ROLE_PREFIX` may supply
 | `audit_owner` | No | Owns Branch and Organization Audit relations and protection/helper functions. |
 | `audit_function_owner` | No | Owns only the Organization Audit append function and receives the minimum catalog/event/helper privileges needed by that function. |
 | `audit_reader` | No | Receives Audit `SELECT` only. No login or membership is provisioned, so application reader/export authorization remains a separate Workstream A/D concern. |
-| `restore_owner` | No | Owns the `restore_control` schema, ledger relations, sequence, and trigger functions. |
-| `restore_controller` | Yes | Receives only the ledger `SELECT`/`INSERT`/state-transition `UPDATE` privileges and transition-sequence access required by the existing controller. |
+| `restore_owner` | No | Owns the `restore_control` schema, ledger relations, sequence, and all Restore operation/enforcement functions. |
+| `restore_controller` | Yes | Receives ledger `SELECT` plus `EXECUTE` on six exact Restore-owner `SECURITY DEFINER` operations. It has no table DML or sequence privilege. |
 | `restore_reader` | No | Receives restore ledger `SELECT` only; no login or membership is provisioned. |
 
 Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`. They receive database `CONNECT` only. During the pre-migration bootstrap window, the non-login `object_owner` and `restore_owner` receive database `CREATE`; the migration login may assume them but never inherits their authority. This permits trusted extensions/schema creation through the exact owner. Full `apply` revokes database `CREATE` after installation. `PUBLIC` receives no database, application-schema, protected-relation, or application-function access.
@@ -38,7 +38,7 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
 - `audit_events` permits runtime `SELECT, INSERT`, while UPDATE, DELETE, and TRUNCATE remain unavailable and database-trigger protected.
 - Organization Audit event persistence is reachable through the exact 17-argument `SECURITY DEFINER` append signature. `PUBLIC EXECUTE` and all overload access are denied.
 - Audit readers can select Audit relations and cannot append, mutate, truncate, alter, or own them.
-- Restore readers can select the ledger. The controller can perform the state writes required by `PostgresqlLedger` but cannot mutate append-only evidence/transitions, truncate, alter, own, or create ledger objects.
+- Restore readers can select the ledger. The controller reaches state changes only through six exact Restore-owner operations with fixed search paths; it has no direct table DML or sequence access and cannot mutate append-only evidence/transitions, truncate, alter, own, or create ledger objects.
 - Object-level and owner-specific global/per-schema default ACLs revoke `PUBLIC` table, sequence, and function access. Future functions do not inherit PostgreSQL's default `PUBLIC EXECUTE`.
 - No runtime, reader, or controller role has a direct or indirect membership path to an owner or migration role. The verifier inspects `INHERIT`, `SET`, and `ADMIN` membership options.
 - `session_replication_role` SET privilege is rejected for every managed role, including the migration executor.
@@ -56,7 +56,7 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
    ```
 
 2. Apply reviewed Rails migrations with the isolated migration credential. Production database configuration requires `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner`; the container entrypoint also sets exact libpq `PGOPTIONS` so Rails' external `psql` structure loader cannot bypass the owner handoff. Migration objects are created under the non-login ordinary-object owner rather than the login.
-3. Before full privilege cutover, run `script/restore_control_schema_install` with only the migration credential, `AFTER_FOUR_MIGRATION_EXPECTED_DATABASE`, and the reviewed role prefix. It verifies the exact database and migration session user, resets the ordinary owner, assumes `<prefix>_restore_owner`, refuses an existing schema, and installs the Restore Control schema transactionally. Full `apply` removes database `CREATE` after installation. The runtime restore controller must not call `install!` after privilege cutover.
+3. Before full privilege cutover, run `script/restore_control_schema_install` with only the migration credential, `AFTER_FOUR_MIGRATION_EXPECTED_DATABASE`, and the reviewed role prefix. It verifies the exact database and migration session user, resets the ordinary owner, assumes `<prefix>_restore_owner`, and transactionally installs a fresh Restore Control schema or upgrades an exact owner-controlled legacy schema. Upgrade preserves retained rows, restores the versioned operation functions, and refuses wrong ownership, missing/disabled/altered triggers, constraint drift, function drift, incomplete relations, or a newer schema version. Full `apply` removes database `CREATE` after installation. The runtime restore controller cannot run this installer after privilege cutover.
 4. Run full `apply` through the provisioning administrator. It reclassifies Audit and Restore Control ownership, applies exact object ACLs, and refuses any table, sequence, or non-extension function absent from the reviewed manifest.
 5. Run inventory and retain the secret-free JSON result:
 
@@ -88,6 +88,8 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
 - successful runtime Organization Audit append through the exact function;
 - Audit and restore reader positive reads and negative writes;
 - restore-controller positive ledger write and negative TRUNCATE;
+- Restore operation `SECURITY DEFINER`/fixed-search-path verification and exact
+  versioned trigger, constraint, and function-manifest drift detection;
 - runtime denial for direct Audit mutation, privileged `SET ROLE`, and `session_replication_role`;
 - migration-only `SET ROLE` to an object owner;
 - outsider/PUBLIC denial;

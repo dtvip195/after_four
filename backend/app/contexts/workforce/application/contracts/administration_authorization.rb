@@ -17,7 +17,7 @@ module Workforce
           :role_assignment_reference, :authorized_at
 
         def self.trusted?(value, operation: nil)
-          value.instance_of?(self) && value.__send__(:issued_with?, ISSUANCE_MARKER) &&
+          value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER) &&
             (operation.nil? || value.operation == operation)
         end
 
@@ -82,6 +82,10 @@ module Workforce
 
         def issued_with?(marker)
           @issuance_marker.equal?(marker)
+        end
+
+        def initialize_copy(_source)
+          raise TypeError, "AdministrationAuthorization cannot be copied"
         end
       end
     end

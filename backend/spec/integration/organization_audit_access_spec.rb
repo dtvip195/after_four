@@ -103,6 +103,17 @@ RSpec.describe "Organization audit access" do
     expect do
       AuditEvidenceComposition.read_use_case(reader: reader).call(authorization: Object.new)
     end.to raise_error(Platform::AuditEvidence::Application::Errors::AccessDenied)
+    copy_source = identity_authorization(
+      Identity::Domain::ValueObjects::OrganizationCapability::AUDIT_ORGANIZATION_READ,
+      organization: @organization,
+      correlation: uuid(41),
+      evaluated_at: Time.utc(2026, 12, 1, 15, 1, 0)
+    )
+    expect do
+      forged = copy_source.dup
+      forged.instance_variable_set(:@organization_id, @other_organization.id)
+      AuditAccessAuthorizationAdapter.new.call(identity_authorization: forged, operation: :read)
+    end.to raise_error(TypeError, /cannot be copied/)
 
     events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
       organization_id: @organization.id
@@ -123,6 +134,13 @@ RSpec.describe "Organization audit access" do
 
     expect(page.events).to be_empty
     expect(page.next_cursor).to be_nil
+  end
+
+  it "keeps translated Audit access authority non-copyable" do
+    authorization = access_authorization(:read)
+
+    expect { authorization.dup }.to raise_error(TypeError, /cannot be copied/)
+    expect { authorization.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
   end
 
   def access_authorization(operation, organization: @organization)
