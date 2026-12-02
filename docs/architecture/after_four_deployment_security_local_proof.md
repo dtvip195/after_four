@@ -117,7 +117,15 @@ The script refuses project names outside the `after_four_security_f` prefix. It 
 
 ## 7. CI hardening
 
-The quality workflow now declares read-only repository permissions, disables checkout credential persistence, applies job timeouts, and runs the focused deployment contract suite before the complete backend suite. Action references remain version tags rather than immutable commit SHAs because this repository has no dependency-update automation or accepted action-custody process; that supply-chain limitation is explicit rather than represented as solved.
+The quality workflow declares read-only repository permissions, disables checkout
+credential persistence, applies job timeouts, and runs the focused deployment contract
+suite before the complete backend suite. Its external action references are pinned to
+reviewed 40-character commit SHAs, with the expected release line retained in comments.
+`script/verify_ci_workflow_security.rb` fails closed when a reference is mutable,
+unreviewed, missing, or no longer matches the allowlist. This closes the previously
+recorded mutable-action-reference gap, but it does not establish dependency-update
+automation, recurring upstream review, or an action-custody process; those maintenance
+responsibilities remain unassigned.
 
 ## 8. Unverified Production conditions
 
