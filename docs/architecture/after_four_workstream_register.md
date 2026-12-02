@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-02 campaign base `4516f3d2ce6cdd1d1bdadaa21fbf2aeb440b6465`
+**Last reconciled:** 2026-12-02 final-readiness baseline `a13fedae5fc3b251053ce9439c9786327bd3aba1` after PR #172
 
 **Scope:** Ownership, active sources and gate routing; no implementation authorization
 

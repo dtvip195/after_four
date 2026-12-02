@@ -211,10 +211,13 @@ capability contracts exist, but no reader/export route or Production credential 
 activated. No Production database, data, credential, network, backup, traffic switch,
 or provider control plane was accessed.
 
-GitHub Actions still use mutable version tags—`actions/checkout@v7`,
-`ruby/setup-ruby@v1`, and `actions/setup-node@v7`—rather than immutable commit SHAs.
-No supply-chain immutability is claimed for those actions, and dependency update/custody
-automation is not established.
+At the audited `778330c1` baseline, GitHub Actions still used mutable version tags—
+`actions/checkout@v7`, `ruby/setup-ruby@v1`, and `actions/setup-node@v7`—rather than
+immutable commit SHAs. A later final-readiness remediation pins those actions to
+reviewed commit SHAs and adds `script/verify_ci_workflow_security.rb` as a fail-closed
+allowlist check. That remediation does not retroactively change this report's audit
+baseline, and dependency-update, recurring upstream-review, and custody automation are
+still not established.
 
 ### Outstanding material gates
 
