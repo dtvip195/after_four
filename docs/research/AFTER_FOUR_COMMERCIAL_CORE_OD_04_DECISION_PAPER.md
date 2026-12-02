@@ -2,11 +2,13 @@
 
 **Document status:** PROPOSED
 
-**Decision state:** `BLOCKED_PROFESSIONAL_REVIEW — OWNER_DECISION_NOT_RECORDED`
+**Decision state:** `OUT_OF_CURRENT_SCOPE — OWNER_DECISION_NOT_RECORDED`
 
 **Prepared:** 2026-12-01
 
 **Authority:** Decision preparation only; no tax/legal conclusion, calculation-result approval, publication or implementation authority
+
+**2026-12-02 scope notice:** The current Owner decision excludes professional accounting/tax/invoice conclusions and formal customer-publication policy from current application and Commercial Milestone A scope. This paper is preserved as historical decision preparation. It is not a current prerequisite for internal management calculations, which use the exact-decimal, evidence-classified semantics in the [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md). Nothing here is completed or approved; a future explicit scope expansion is required to reopen it.
 
 ## 1. Decision requested and current boundary
 
@@ -45,13 +47,13 @@ These are source findings, not a qualified tax/accounting conclusion. Vietnamese
 |---|---|---|---|---|---|---|---|---|
 | A — universal integer rounding | Round every intermediate, cost, line, tax and allocation to integer VND immediately. | Repeated rounding can change component totals, unit cost, residuals and margin; loss of measurement/conversion precision can compound across batch allocation. | Superficially simple, but each operation must still define order and correction behavior; framework defaults may differ. | Low: drift is difficult to explain unless every lost fraction and sequence is retained. | Low for already-recorded transactions unless original unrounded bases and policy versions were retained. | Must confirm every statutory tax/invoice/accounting boundary; no current official source establishes universal intermediate rounding. | Explicit approval of every affected boundary, mode, sequence and historical rule. | **Not recommended.** |
 | B — boundary-specific fixed point | Preserve accepted source scales and high-precision decimal intermediates; round only at separately approved boundaries; retain basis, result, residual and policy version. | Costs and margins retain evidence precision until the comparable approved output boundary; residual allocation is deterministic and reproducible. | Requires an explicit versioned policy table, decimal arithmetic, stable allocation identity and replay controls. | High when inputs/scales/intermediates/boundaries/residuals and versions are persisted. | High for future policy versions; historical records remain under their original version and are not silently recalculated. | Must confirm legal tax/invoice boundaries, accounting posting/publication treatment and the relation to `CORE-OD-03`. | Explicit choice of scales, modes, boundaries, aggregation, residuals, negative/correction handling, display/publication and effective date. | **Recommended after accepted QPI-01/02. Not approved now.** |
-| C — defer every calculation | Keep unit-cost and margin outputs blank until the complete tax/rounding policy and evidence chain are approved. | No supported cost or margin output; avoids policy-driven distortion while evidence is incomplete. | Blocks calculation/publication but keeps intake, validation and source reconciliation available. | High for the claim “no result”; supplies no evidence that a future method is correct. | High; exit requires a later approved policy and complete inputs. | QPI-01/02 remain necessary to leave the deferred state. | Later approval of the complete bounded policy. | **Current effective behavior; retain until Option B or another bounded policy is approved.** |
+| C — defer every calculation | Keep unit-cost and margin outputs blank until the complete tax/rounding policy and evidence chain are approved. | No supported cost or margin output; avoids policy-driven distortion while evidence is incomplete. | Blocks calculation/publication but keeps intake, validation and source reconciliation available. | High for the claim “no result”; supplies no evidence that a future method is correct. | High; exit requires a later approved policy and complete inputs. | QPI-01/02 remain necessary to leave the deferred state. | Later approval of the complete bounded policy. | **Historical pre-re-baseline behavior for statutory/customer-publication scope; not a current management-costing prerequisite.** |
 
 No option changes the statutory rule applicable to a transaction. A policy must conform to the controlling law and accepted professional analysis for the actual entity, Product/channel, transaction and effective date.
 
-## 4. Recommended documentation-only default
+## 4. Historical future-scope recommendation
 
-Subject to qualified `CORE-OD-03/04` analysis and explicit Owner approval, Option B is the recommended design baseline:
+If the Owner later explicitly expands statutory accounting, tax, invoice or customer-publication scope, and subject to qualified `CORE-OD-03/04` analysis and explicit Owner approval, Option B is the preserved recommendation for that future scope:
 
 - Use decimal/fixed-point arithmetic; never binary floating point for monetary calculation.
 - Preserve each accepted source price, quantity, unit, conversion, yield, loss, effective date and scale.
@@ -66,7 +68,7 @@ Subject to qualified `CORE-OD-03/04` analysis and explicit Owner approval, Optio
 
 This recommendation is internal analysis, not a decision or professional conclusion.
 
-## 5. Unit-economics formulas awaiting an approved basis
+## 5. Future-scope unit-economics and publication notes
 
 For an accepted MAKE Recipe/BOM:
 
@@ -111,26 +113,28 @@ gross margin percentage
   = gross margin amount / approved comparable selling amount × 100
 ```
 
-“Comparable selling amount” remains unresolved: tax-inclusive/exclusive treatment and any other included/excluded amount must be decided under `CORE-OD-03/04`. Yield/loss must be applied exactly once. A batch input already measured net of loss must not receive a second waste multiplier; channel packaging, freight, tax and discounts must not be double counted.
+For any future statutory/customer-publication use, “comparable selling amount” remains unresolved: tax-inclusive/exclusive treatment and any other included/excluded amount must be decided under `CORE-OD-03/04`. This does not govern the current internal-management formula, which uses evidence-backed net sales and COGS as defined in the Executive Report. Yield/loss must be applied exactly once. A batch input already measured net of loss must not receive a second waste multiplier; channel packaging, freight, tax and discounts must not be double counted.
 
 ## 6. Evidence and calculation acceptance criteria
 
-A combination becomes calculable only when every mandatory field is supported by accepted, current, scope-matched evidence and the applicable calculation-policy version exists. Estimated, public-candidate, stale, rejected, quarantined or provisional values never produce a verified result. A calculation record must contain exact Product/Variant/channel/Branch scope, source references, formula version, inputs/scales, intermediate values where required, rounded boundaries, residuals, output, independent reproduction and reviewer/date.
+For current internal management costing, a combination becomes calculable only when every mandatory factual field is supported by accepted, current, scope-matched evidence and the management formula version exists. Estimated, public-candidate, stale, rejected, quarantined or provisional values never produce a verified result. A future statutory/customer-publication result additionally requires the applicable future-scope policy version. A calculation record must contain exact Product/Variant/channel/Branch scope, source references, formula version, inputs/scales, intermediate values where required, output, independent reproduction and reviewer/date; any future rounded boundary or residual must also retain its governing policy version.
 
 The read-only audit must reject key drift, sourcing drift, blank mandatory inputs, scope mismatch, unsupported results, missing provenance, unapproved policy, and any publication-ready status before all gates close.
 
-## 7. Current 52-combination result
+## 7. Reconciled 52-combination result
 
 - 52/52 exact Product/Variant keys reconcile.
 - 48 are `MAKE_IN_HOUSE`; four are `BUY_FINISHED`.
-- 52/52 are `BLOCKED_EXTERNAL_EVIDENCE` and `CORE_OD_04_UNRESOLVED_NO_PUBLICATION`.
+- 52/52 are `BLOCKED_EXTERNAL_EVIDENCE` because required factual cost evidence is missing. The former `CORE_OD_04_UNRESOLVED_NO_PUBLICATION` gate is superseded by `MANAGEMENT_REPORTING_SCOPE_NO_ACCOUNTING_TAX_GATE` for current management calculations.
 - 0/52 have verified actual cost.
 - 0/52 are calculable.
 - 0 unit costs, gross-margin amounts or gross-margin percentages are populated.
 
-## 8. Decision and engagement path
+## 8. Dormant future-scope decision and engagement path
 
-1. Owner voluntarily supplies/resumes the exact `CORE-OD-03` seller/tax/invoice facts and worked transaction examples.
+This path is not a current Commercial action. If the Owner later explicitly expands scope:
+
+1. Owner supplies/resumes the exact `CORE-OD-03` seller/tax/invoice facts and worked transaction examples.
 2. Under separately approved `CE03-QPI-01` and `CE03-QPI-02`, appropriately qualified reviewers analyze the exact current legal/accounting and calculation questions.
 3. CE-02 accepts/rejects/quarantines the resulting conclusions with full provenance.
 4. Owner selects or defers every independent `CORE-OD-03/04` dimension explicitly.

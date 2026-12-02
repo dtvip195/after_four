@@ -10,9 +10,11 @@
 
 **Authority:** Decision preparation and evidence-intake readiness only; no supplier contact, procurement, acquisition, physical trial, professional engagement, independent review, evidence acceptance, canonical recording, calculation, publication or implementation authority
 
+**2026-12-02 scope notice:** The five Owner rows below remain current. `CORE-OD-03/04` and QPI-01/02 sections are preserved historical preparation and are `OUT_OF_CURRENT_SCOPE` for current Commercial Milestone A; they require explicit future scope expansion before use. They no longer block internal management reporting or current costing readiness.
+
 ## 1. Exact scope and counting rule
 
-The five Owner-decision rows are derived from the current 22-row [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) by selecting `campaign_state=BLOCKED_OWNER_DECISION`:
+The five Owner-decision rows are derived from the current 23-row [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) by selecting `campaign_state=BLOCKED_OWNER_DECISION`:
 
 1. `BUY-CRO` — exact Bánh croissant finished-Product specification;
 2. `BUY-CHE` — exact Cheesecake finished-Product specification;
@@ -20,7 +22,7 @@ The five Owner-decision rows are derived from the current 22-row [External Depen
 4. `BUY-MUF` — exact Muffin finished-Product specification; and
 5. `PKG-ACQUISITION` — exact Product/Variant/channel packaging specification and, only after a candidate exists, a separately bounded acquisition proposal.
 
-`CORE-OD-04` is not one of these five rows. It is separately classified `BLOCKED_PROFESSIONAL_REVIEW`: the fact pack and qualified analysis must precede the reserved Owner policy decision.
+`CORE-OD-04` is not one of these five rows. Its historical form is preserved, but its professional Accounting/publication package is `OUT_OF_CURRENT_SCOPE` and not a current Owner action.
 
 ## 2. Reconciliation outcome
 
@@ -161,6 +163,8 @@ only. A complete later CE03-PKG-01 ballot remains required for any acquisition.
 
 ## 11. `CORE-OD-04` priority track
 
+**Current classification:** historical dormant track; `OUT_OF_CURRENT_SCOPE`.
+
 ### 11.1 Separate decision classes
 
 | Class | Current supported boundary | Decision owner |
@@ -175,13 +179,13 @@ only. A complete later CE03-PKG-01 ballot remains required for any acquisition.
 
 ### 11.2 Recommendation and exact unresolved choices
 
-Retain the current fail-closed behavior until `QPI-CORE-OD-03/04` evidence is accepted. Then select boundary-specific fixed-point arithmetic: preserve accepted source scales and high-precision intermediates, round only at explicitly approved boundaries, persist policy version/basis/result/residual, and reuse original persisted allocations for correction/refund replay.
+This historical recommendation is dormant and not a current Milestone A exit path. Current management reporting preserves exact decimal intermediates and evidence classifications without claiming customer-facing publication, statutory accounting or Tax treatment. A later explicit scope expansion may reconsider the preserved recommendation.
 
 The future Owner response must separately state: stored scale for each input/intermediate/result; rounding mode and tie rule at each boundary; tax/discount/fee sequence; aggregation level; residual allocation and stable tie-breaker; negative/return handling; display/payable/invoice/accounting/costing/publication values; correction/refund replay; effective date; historical-version treatment; independent reproduction and publication gate. No response is requested as ready until the exact fact/example pack and accepted QPI-01/02 conclusions exist.
 
 ### 11.3 Future exact Owner response form
 
-This form is dormant while `CORE-OD-04` remains `BLOCKED_PROFESSIONAL_REVIEW`. It may be returned only after the identified fact/example pack and accepted QPI-01/02 conclusions are attached; completing it earlier does not approve a policy.
+This historical form is `OUT_OF_CURRENT_SCOPE`. It may be returned only after an explicit future scope expansion and the identified fact/example pack and accepted QPI-01/02 conclusions are attached; completing it earlier does not approve a policy.
 
 ```text
 Decision: CORE-OD-04
@@ -222,12 +226,12 @@ For `SELECT_DIFFERENT_COMPLETE_BOUNDED_POLICY`, every field remains mandatory an
 | 48 MAKE | One exact Product/Variant Recipe candidate with versioned Ingredient identities, quantities/units, conversion basis, batch output, portion, yield/loss, preparation method and both channel-packaging requirements | No invented quantities; raw trial/source evidence maps exactly; reuse/applicability is explicit | One exact Recipe/BOM review path and affected costing row; repeat independently for the other 47 | Trial/measurement, Recipe business approval, recording and calculation |
 | Four BUY | One completed §9 Product decision block | Every specification dimension is explicit or the decision is deferred; public candidate is not promoted | Same-Product RFQ preparation only | Discovery where applicable, contact/RFQ, quote decision, purchase, receiving, recording and calculation |
 | Packaging | One completed §10 exact Product/Variant/channel specification; later one exact candidate SKU/material/technical-evidence pack and bounded acquisition limits | Specification and acquisition authority remain separate; exact intended-use envelope and evidence requirements are stated | First packaging acquisition proposal, then exact fit/commercial path; Cà phê muối first also supports R04/R05 packaging observations | Acquisition, fit test, commercial decision, evidence acceptance and each recording step |
-| Nine QPI | One QPI-specific immutable fact pack, exact question, sources/digests, worked cases, provider discipline/qualification criteria, conflict test, fee/funding cap, recipients/retention and acceptance reviewer | Missing facts remain explicit; provider competence/current status and independence are verified; output is scoped and signed | One exact commissioning proposal and, after accepted output, its affected Owner decision(s) | Funding, provider selection, disclosure, engagement and CE-02 acceptance |
+| Seven current-scope QPI plus two dormant historical packages | One QPI-specific immutable fact pack for an intentionally resumed privacy, Cash, records, access or report-governance purpose; `CORE-OD-03/04` require explicit scope expansion first | Missing facts remain explicit; provider competence/current status and independence are verified; output is scoped and signed | One exact commissioning proposal for the resumed separate purpose | Funding, provider selection, disclosure, engagement and CE-02 acceptance |
 | E03/E04 | Closed synchronized upstream baseline, immutable commit/diff, decision/evidence indexes, prior findings, validation, reviewer competence/independence/conflict pack and bounded scope | All mandatory evidence exists; no author/remediator self-review; missing item blocks handoff | One exact independent-review authorization proposal | Reviewer selection, funding, disclosure, performance, findings acceptance and remediation |
-| 52 unit economics | One exact Product/Variant/channel with accepted Recipe or BUY chain, packaging, actual cost/conversion/yield/loss, tax basis and approved calculation-policy version | Every input is accepted, current and scope-matched; calculation is independently reproduced; no provisional input | Calculation and review of that exact combination only | Applicable recording, calculation/review and publication authority |
+| 52 unit economics | One exact Product/Variant/channel with accepted Recipe or BUY chain, packaging and actual cost/conversion/yield/loss/allocation evidence | Every input is accepted, current and scope-matched; calculation is independently reproduced; no provisional input is called verified | Management calculation and review of that exact combination only | Applicable recording and calculation/review authority; formal publication remains separate |
 
-The highest-leverage fact package is the combined `CORE-OD-03/04` entity/tax/invoice and worked-transaction-example pack: it can make `CE03-QPI-01/02` presentable and establish calculation governance for all 52 combinations, although it supplies no Product cost by itself. The highest-leverage first physical/commercial slice is Cà phê muối / Một cỡ with its R04/R05 physical inventory and both channel-packaging specifications; it connects two trial tracks to the first exact MAKE Recipe/costing path.
+The highest-leverage current Product-cost package is Cà phê muối / Một cỡ with its exact Recipe candidate, Ingredient/equipment/measurement prerequisites, R04/R05 physical inventory and both channel-packaging specifications. It connects two trial tracks to the first exact MAKE Recipe/costing path without invoking the dormant accounting/tax packages.
 
 ## 13. Final boundary
 
-This packet minimizes future Owner interactions by collecting all five current dependency decisions and the future `CORE-OD-04` choice boundary in one place. It records no Owner answer. All five dependency rows remain `BLOCKED_OWNER_DECISION`; `CORE-OD-04` remains `BLOCKED_PROFESSIONAL_REVIEW`; all CE-03 controls remain pending and unauthorized; 0/52 costs remain verified or calculable; Milestone A remains `NOT_COMPLETE`.
+This packet minimizes future Owner interactions by collecting all five current dependency decisions while preserving the historical `CORE-OD-04` form. It records no Owner answer. All five dependency rows remain `BLOCKED_OWNER_DECISION`; `CORE-OD-03/04` are `OUT_OF_CURRENT_SCOPE`; all CE-03 controls remain pending and unauthorized; 0/52 costs remain verified or calculable; Milestone A remains `NOT_COMPLETE`.

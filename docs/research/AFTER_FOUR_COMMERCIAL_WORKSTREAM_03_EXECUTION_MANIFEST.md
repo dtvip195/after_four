@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Assessment:** `COMPLETE_WITH_EXTERNAL_DEPENDENCIES`
+**Assessment:** `INTERNAL_REBASELINE_COMPLETE_WITH_EXTERNAL_DEPENDENCIES`
 
 **Prepared:** 2026-12-01
 
@@ -25,6 +25,16 @@
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
 **Milestone A:** `NOT_COMPLETE`
+
+## 0. 2026-12-02 Commercial scope re-baseline
+
+This section supersedes later point-in-time statements in this manifest wherever they treat professional accounting, Tax, invoice or `CORE-OD-03/04` conclusions as current Commercial Milestone A prerequisites. Those statements remain below as historical execution evidence; they are not current scope authority.
+
+The controlling Owner decision now limits the application to operational POS and internal management reporting. Statutory accounting, tax calculation/filing, invoice/e-invoice, general-ledger and professional accounting workflows are outside current application scope. The two `QPI-CORE-OD-03/04` dependency rows are therefore preserved as `OUT_OF_CURRENT_SCOPE`, not deleted and not reported complete. Formal customer-facing publication policy remains deferred. Internal management arithmetic is separately defined and does not claim statutory, audited or after-tax results.
+
+The exact inventory remains 28 Products, 52 combinations, 48 MAKE and four BUY, with 0 verified/calculable costs and zero evidence-intake rows. The re-baselined dependency register has 23 rows: 21 current—nine `BLOCKED_EXTERNAL_EVIDENCE`, five `BLOCKED_OWNER_DECISION`, and seven `BLOCKED_PROFESSIONAL_REVIEW` for separate non-costing purposes—and two `OUT_OF_CURRENT_SCOPE`. `MGMT-REPORTING-DATA` is the new row missing from the historical 22. Missing Recipe/BOM, Ingredient/BUY price, conversion, yield/waste, allocation, packaging and R04/R05 evidence continue to block the affected cost and first-slice claims.
+
+The current formulas, blocker mapping, first-slice assessment and Owner-action priority are governed by the [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) and enforced by the read-only validation suite. This re-baseline authorizes no application feature, schema, migration, external activity, evidence acceptance or Production change.
 
 ## 1. Mandatory initial audit
 
@@ -50,7 +60,7 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Evidence register | [77-row research register](after_four_comprehensive_evidence_register.csv) plus the [32-field intake register](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv), currently zero accepted/submitted items. |
 | Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`, plus the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), which records 0 approved components and 48 non-identifiable states; no fabricated measurements, reuse findings or approvals. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
-| External dependency closure | [22-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering the seven requested dependency families without granting execution authority. |
+| External dependency closure | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering all eight requested categories without granting execution authority. |
 | Owner-decision closure | [Consolidated decision and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), reconciling the exact five Owner-decision dependencies and future `CORE-OD-04` boundary without recording an Owner answer. |
 | R04/R05 execution readiness | [Signature Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), Workbook §7, [52-row evidence checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md); 0/6 planned run records exist and both trials remain unauthorized. |
 | Packaging execution readiness | [Packaging evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv); every specification and evidence field remains unresolved/missing. |
@@ -85,21 +95,21 @@ The integrated audit validates the exact 28 Product / 52 Product-Variant invento
 
 No supplier identity, quotation, price, purchase, physical measurement, recipe, approval, professional opinion, or independent-review result was invented. These are precise external dependencies, not missing internal drafting.
 
-The post-integration [external dependency closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) decomposes the remaining work into 22 controlled rows: two R04/R05 trial tracks, one 48-combination MAKE evidence family, four Product-scoped BUY chains, three packaging stages, nine qualified-professional conclusions, two independent reviews, and one 52-combination unit-economics verification family. Every external activity/engagement row is `NOT_AUTHORIZED_PENDING_OWNER_DECISION`; the calculation row is `BLOCKED_MISSING_ACCEPTED_EVIDENCE`. Every row reports `NO_CURRENT_INTERNAL_CLOSURE_STEP` until its stated external trigger occurs.
+The post-integration [external dependency closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) contains 23 controlled rows: the historical 22 plus one explicit actual-management-reporting-data row. It covers two R04/R05 trial tracks, one 48-combination MAKE evidence family, four Product-scoped BUY chains, three packaging stages, seven current-purpose qualified-professional conclusions, two out-of-scope historical `CORE-OD-03/04` packages, two independent reviews, one 52-combination unit-economics verification family and one actual reporting-data family. Every current external activity/engagement row is unauthorized or missing accepted evidence. The two out-of-scope rows are `CLOSED_WITH_SCOPE_DECISION` for current internal routing without claiming the external work complete.
 
-The seven-workstream campaign completed the remaining internal execution packages without changing those external states. The external ledger classifies eight rows `BLOCKED_EXTERNAL_EVIDENCE`, five `BLOCKED_OWNER_DECISION` and nine `BLOCKED_PROFESSIONAL_REVIEW`; every row records `NOT_PERFORMED_NOT_AUTHORIZED`. The separate campaign task ledger classifies 20 internal tasks at their exact documentation-only or verified state and `X-04` external execution as `BLOCKED_OWNER_DECISION`. The 52 trial checks, 48 MAKE shared-component assessments, 104 packaging mappings, 20 independent-review index items and all 52 costing rows are exact, machine-readable and fail closed.
+The current ledger classifies nine rows `BLOCKED_EXTERNAL_EVIDENCE`, five `BLOCKED_OWNER_DECISION`, seven `BLOCKED_PROFESSIONAL_REVIEW` and two `OUT_OF_CURRENT_SCOPE`. All 21 current rows record `NOT_PERFORMED_NOT_AUTHORIZED` or the exact missing-evidence state; the two preserved rows record `NOT_PERFORMED_NOT_REQUIRED_CURRENT_SCOPE`. The separate campaign task ledger remains a historical execution ledger. The 52 trial checks, 48 MAKE shared-component assessments, 104 packaging mappings, 20 independent-review index items and all 52 costing rows are exact, machine-readable and fail closed.
 
 The Owner-decision closure pass proved that the five Owner rows are exactly the four BUY specification dependencies and packaging acquisition prerequisite. None is already resolved: existing public BUY candidates are not accepted specifications/quotations, and all packaging specifications/evidence remain unassessed/missing. One consolidated packet now supplies each exact question, provenance, unknowns, options, risks, recommendation, dependencies, CE-03 boundary and response wording. Packet preparation closes internal drafting only; all five remain Owner-reserved.
 
 ## 5. Recipe/BOM, BUY, packaging, and unit economics result
 
-- MAKE: 48 exact combinations, all unapproved and missing Recipe/BOM, Ingredient-cost, conversion, measured yield/waste, batch-allocation, channel-packaging, and tax/accounting input. With no accepted Recipe/BOM to compare, 0 shared Ingredients or reusable sub-recipes are identified or approved; all 48 combinations remain isolated against cross-Variant reuse.
-- BUY: four exact combinations, all missing accepted specification, purchase evidence, landed-cost components, saleable portions, measured loss, channel packaging, and tax/accounting input.
+- MAKE: 48 exact combinations, all unapproved and missing Recipe/BOM, Ingredient-cost, conversion, measured yield/waste, batch-allocation and channel-packaging evidence. With no accepted Recipe/BOM to compare, 0 shared Ingredients or reusable sub-recipes are identified or approved; all 48 combinations remain isolated against cross-Variant reuse.
+- BUY: four exact combinations, all missing accepted specification, purchase evidence, landed-cost components, saleable portions, measured loss and channel packaging.
 - Packaging: acquisition, fit, commercial disposition, CE-02 acceptance, and exact-manifest recording remain separate. The recording-control design is complete; no packaging evidence exists.
-- Qualified/independent work: nine terms-of-reference packages and both E03/E04 manifests are internally complete; their 20-row evidence index records the incomplete upstream inputs and absent reviewer/signature. No provider/reviewer, funding, engagement, conclusion, finding or signature exists.
+- Qualified/independent work: nine historical terms-of-reference packages and both E03/E04 manifests are internally complete; seven QPI packages remain current for separate non-costing purposes and two are out of current scope. Their 20-row evidence index records incomplete applicable inputs and absent reviewer/signature. No provider/reviewer, funding, engagement, conclusion, finding or signature exists.
 - Unit economics: 52/52 remain `MISSING_INPUT` and `NOT_CALCULABLE_MISSING_EVIDENCE`; 0 unit costs, gross-margin amounts, or gross-margin percentages are populated.
-- Selling prices: exact `CORE-OD-18` proposed costing inputs reconcile across the current artifacts. Final publication, tax treatment, and formal rounding policy remain outside the proven result.
-- VND publication: integer display or framework defaults do not establish a rounding policy. Boundary, sequence, mode, correction/refund treatment, residual handling, and tax interaction remain unresolved under `CORE-OD-04`; no unit cost or margin is publication-ready.
+- Selling prices: exact `CORE-OD-18` proposed costing inputs reconcile across the current artifacts. They remain candidate costing inputs, not approved or verified published prices.
+- Management calculation: exact-decimal internal arithmetic is defined without a professional accounting/tax prerequisite. Formal customer-facing VND publication and statutory treatment remain outside current scope; no unit cost or margin is currently available because factual cost evidence is absent.
 
 ## 6. Validation report
 
@@ -107,14 +117,15 @@ Final pre-commit validation passed with the following exact results:
 
 | Check | Result |
 |---|---|
-| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Previous checkpoint: exit 0; exact cross-artifact audit PASS. Current campaign validation is reported in its final gap-closure report; expected metrics now include 52 trial checks while the 28/52/48/4 commercial inventory remains unchanged. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 41003` | Exit 0; 39 runs, 161 assertions, 0 failures/errors/skips, including exact five-row identity/order/nonblank completeness validation; missing, duplicate, reordered, truncated and blank packet rejection; exact BUY/packaging/`CORE-OD-04` response-field validation; relocated-token and unknown-value approval denial; and prior evidence, authority, trial, packaging, Recipe, review and costing denial coverage. |
+| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS: 28 Products, 52 combinations, 48 MAKE, four BUY, 0 verified/calculable, 23 dependency rows, 21 current-scope rows, two out-of-scope rows, five Owner decisions, seven separate-purpose professional-review rows and one management-reporting-data row. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 41003` | Exit 0; 42 runs, 174 assertions, 0 failures/errors/skips, including scope-marker, dormant-package, exact missing-input, dependency-state, evidence, authority, trial, packaging, Recipe, review and costing denial coverage. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
-| `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 31002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
-| `bundle exec rubocop --config backend/.rubocop.yml docs/research/commercial_validation/commercial_program_audit.rb docs/research/commercial_validation/commercial_program_audit_test.rb` | Exit 0; 2 files inspected, no offenses detected. |
-| Ruby syntax checks | Exit 0; all seven commercial validation Ruby files reported `Syntax OK`. |
-| `ruby script/verify_documentation.rb` | Exit 0; 233 Markdown documents and 31 canonical declarations passed. |
-| Repository integrity | `git diff --cached --check` exit 0; secret-like pattern scan found no matches; four canonical input hashes unchanged. |
+| `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 21002` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
+| `ruby docs/research/commercial_validation/management_reporting_model_test.rb --seed 43001` | Exit 0; 7 runs, 35 assertions, 0 failures/errors/skips. |
+| Scoped RuboCop over the six changed/new Commercial validation files | Exit 0; 6 files inspected, no offenses detected. |
+| Ruby syntax checks | Exit 0; all nine commercial validation Ruby files reported `Syntax OK`. |
+| `ruby script/verify_documentation.rb` | Exit 0; 234 Markdown documents and 31 canonical declarations passed. |
+| Repository integrity | `git diff --check` exit 0; secret-like pattern scan passed across all 23 changed/untracked paths; six current scope-rebaseline integrity anchors were recomputed and match the primary-source inventory. |
 
 The final branch commit and remote CI state are reported in the PR and handoff.
 
@@ -126,12 +137,12 @@ The final branch commit and remote CI state are reported in the PR and handoff.
 | Public candidate treated as accepted source | Readiness matrix labels every reference `PUBLIC_CANDIDATE_ONLY_NOT_ACCEPTED`. | Future intake still requires human evidence review and authority. |
 | Cross-Product/Variant/channel evidence leakage | Exact key, method, price, reference, dependency, and status parity checks. | Applicability decisions remain external and Product/Variant/channel-specific. |
 | Premature recording or activity coupling | Separate CE-02 acceptance and CE-03 activity/decision/recording controls. | Exact manifests and Owner authorization must still be supplied case by case. |
-| Incomplete cost basis or double counting | Missing-input inventory and fail-closed calculations. | Tax, freight, loss, yield, packaging, allocation, and rounding need accepted bases and independent reproduction. |
+| Incomplete cost basis or double counting | Missing-input inventory and fail-closed calculations. | Freight, loss, yield, packaging and allocation need accepted bases and independent reproduction; Tax is source metadata only in current management scope. |
 | Validator blind spots | Exact schemas and adversarial tests cover current artifacts. | New artifact types or authorized schema changes require validator updates and review. |
 | Stale historical statements | Current executive/source inventory reconciled; historical acceptance remains immutable. | Historical files intentionally retain their point-in-time counts and hashes. |
 
 ## 8. Final assessment
 
-**`COMPLETE_WITH_EXTERNAL_DEPENDENCIES`**
+**`INTERNAL_REBASELINE_COMPLETE_WITH_EXTERNAL_DEPENDENCIES`**
 
 All currently achievable repository-internal work under the delegated Commercial Workstream 03 mandate is complete and reproducibly validated. External facts, activities, evidence, decisions, professional input, and independent review remain absent. Therefore Phase 2 external closure and Milestone A are **not complete**, no real unit economics are established, and no operational or commercial assurance is claimed.

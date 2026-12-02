@@ -32,7 +32,7 @@ class CostingCsvReconcilerTest < Minitest::Test
     assert(records.all? { |record| !record.public_candidate_evidence_references.empty? })
   end
 
-  def test_make_requirements_are_explicit
+  def test_make_requirements_exclude_out_of_scope_accounting_but_preserve_evidence_gates
     make = records.find { |record| record.identity.sourcing_method == "MAKE_IN_HOUSE" }
 
     assert_includes make.missing_inputs, "APPROVED_RECIPE_BOM"
@@ -41,10 +41,10 @@ class CostingCsvReconcilerTest < Minitest::Test
     assert_includes make.missing_inputs, "MEASURED_YIELD_WASTE"
     assert_includes make.missing_inputs, "BATCH_ALLOCATION"
     assert_includes make.missing_inputs, "CHANNEL_PACKAGING"
-    assert_includes make.missing_inputs, "TAX_ACCOUNTING_INPUT"
+    refute_includes make.missing_inputs, "TAX_ACCOUNTING_INPUT"
   end
 
-  def test_buy_requirements_are_explicit
+  def test_buy_requirements_exclude_out_of_scope_accounting_but_preserve_evidence_gates
     buy = records.find { |record| record.identity.sourcing_method == "BUY_FINISHED" }
 
     assert_includes buy.missing_inputs, "FINISHED_PRODUCT_SPECIFICATION"
@@ -53,7 +53,7 @@ class CostingCsvReconcilerTest < Minitest::Test
     assert_includes buy.missing_inputs, "SALEABLE_PORTIONS"
     assert_includes buy.missing_inputs, "MEASURED_LOSS"
     assert_includes buy.missing_inputs, "CHANNEL_PACKAGING"
-    assert_includes buy.missing_inputs, "TAX_ACCOUNTING_INPUT"
+    refute_includes buy.missing_inputs, "TAX_ACCOUNTING_INPUT"
   end
 
   def test_identity_and_non_cost_context_are_preserved
@@ -86,7 +86,8 @@ class CostingCsvReconcilerTest < Minitest::Test
 
   def test_deferred_checkpoint_limitations_are_explicit
     assert_equal %w[
-      FORMAL_VND_ROUNDING_AND_PUBLICATION_POLICY
+      STATUTORY_ACCOUNTING_TAX_AND_INVOICE_WORKFLOWS
+      FORMAL_CUSTOMER_FACING_PUBLICATION_POLICY
     ], Model::CostingCsvReconciler::DEFERRED_LIMITATIONS
   end
 end

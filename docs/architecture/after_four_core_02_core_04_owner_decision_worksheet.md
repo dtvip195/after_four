@@ -8,6 +8,8 @@
 
 **Authority:** Business-policy worksheet only; local `WS-*` references are not canonical `ODB-*` identifiers.
 
+> **Commercial scope re-baseline — 2026-12-02.** The `CORE-OD-03/04` Tax/Accounting and formal-publication packages retained in this worksheet are historical/deferred and `OUT_OF_CURRENT_SCOPE` for current internal management reporting and Commercial Milestone A. They are not completed and remain relevant only to a future explicitly expanded statutory/customer-publication scope. Current management formulas and blocker effects are controlled by the [Commercial Program Executive Report](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md). This notice does not alter separate CORE-02/CORE-04 custody, Cash, privacy, records, access or report-governance gaps.
+
 ## 1. How to use this worksheet
 
 For every unresolved question, the Owner may select one listed alternative, write an Owner-defined alternative, or select `DEFER`. Blank answer fields are intentional. Listed alternatives remain `PROPOSED_NOT_APPROVED` unless a row explicitly records an Owner-confirmed outcome. `WS-OPS-01` and `WS-REFUND-01` are now recorded exceptions with `APPROVE_RECOMMENDED` outcomes dated 2026-11-25. Technical capture, identity scheme, API, storage, transactions, locking, enforcement, and runtime authorization remain later Gate work.

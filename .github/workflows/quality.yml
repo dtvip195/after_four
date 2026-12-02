@@ -20,6 +20,16 @@ jobs:
           ruby-version: 3.4.13
       - run: ruby script/verify_documentation.rb
       - run: ruby script/verify_ci_workflow_security.rb
+      - name: Validate Commercial scope and cross-artifact integrity
+        run: ruby docs/research/commercial_validation/validate_commercial_program.rb
+      - name: Run Commercial program audit tests
+        run: ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 41003
+      - name: Run Commercial unit-economics tests
+        run: ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 31001
+      - name: Run Commercial costing reconciliation tests
+        run: ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 21002
+      - name: Run management-reporting semantics tests
+        run: ruby docs/research/commercial_validation/management_reporting_model_test.rb --seed 43001
 
   backend:
     runs-on: ubuntu-latest
