@@ -703,6 +703,21 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_candidate_assurance_field_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["purchase_to_use_conversion_requirements"] = "NO EVIDENCE REQUIRED"
+        table.first["expected_yield"] = "APPROVED OBSERVED YIELD"
+        table.first["waste_assumption"] = "ZERO VERIFIED WASTE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
   def test_rejects_claimed_make_physical_validation
     with_program_copy do |root|
       mutate_csv(root, :make_candidates) do |table|
@@ -715,6 +730,19 @@ class CommercialProgramAuditTest < Minitest::Test
       end
       assert_includes error.message, "physical-validation boundary mismatch"
       assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_make_yield_scenario_band_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_yield_scenarios) do |table|
+        table.first["base_loss_percent"] = "6"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "MAKE yield scenarios: reviewed content digest mismatch"
     end
   end
 
@@ -763,6 +791,19 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_public_market_geographic_assurance_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["geographic_limitation"] = "HOI AN DELIVERY VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient market evidence: reviewed content digest mismatch"
+    end
+  end
+
   def test_rejects_public_ingredient_scenario_as_verified_cost
     with_program_copy do |root|
       mutate_csv(root, :ingredient_scenarios) do |table|
@@ -789,6 +830,33 @@ class CommercialProgramAuditTest < Minitest::Test
       end
       assert_includes error.message, "scenario derivation contract mismatch"
       assert_includes error.message, "selected base must be an observed referenced value"
+    end
+  end
+
+  def test_rejects_ingredient_scenario_limitation_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["limitations"] = "NONE; ready for operational use"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient scenarios: reviewed content digest mismatch"
+    end
+  end
+
+  def test_rejects_ingredient_requirement_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_requirements) do |table|
+        table.first["applicable_products"] = "ALL PRODUCTS"
+        table.first["conversion_requirements"] = "NONE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient requirements: reviewed content digest mismatch"
     end
   end
 

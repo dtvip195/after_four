@@ -538,6 +538,16 @@ module AfterFour
       ].freeze
       MAKE_CANDIDATE_CLAIMS_SHA256 =
         "acab253a78c2bca434db3d51b922e5488e944f908d32a809f96c65736b5a1973"
+      MAKE_CANDIDATE_CONTENT_SHA256 =
+        "9b9ffe02e40015876d3bc376e3a5cf1645cee100185049fc4852818c5b7a6418"
+      MAKE_YIELD_SCENARIO_CONTENT_SHA256 =
+        "f255dc6e9bff524fe079f01b2ee32f9e7561c7f8b3801be510b92a1b83e5517c"
+      INGREDIENT_REQUIREMENT_CONTENT_SHA256 =
+        "3aa0814e1cf02406fc59fa343b7d9ec3c062dd0e62f56b9fb698e92119e140ca"
+      INGREDIENT_MARKET_CONTENT_SHA256 =
+        "eb7f1b61be148f629332067ede82163be1e9432111ebd44ebaab565e02895551"
+      INGREDIENT_SCENARIO_CONTENT_SHA256 =
+        "d44e5be16b5cfcaeb6ebf3f8c8c5997eb7bd9a8b5c789ca93e8cd44e28a78c5e"
       UNIT_CONVERSION_CLAIM_FIELDS = %w[
         conversion_id from_unit to_unit conversion_rule evidence_requirement classification
         permitted_for_provisional_scenario permitted_for_verified_cost limitation
@@ -1119,6 +1129,8 @@ module AfterFour
         decisions_by_id = decisions.to_h { |row| [ row["decision_id"], row ] }
         check(table_claim_digest(table, MAKE_CANDIDATE_CLAIM_FIELDS) == MAKE_CANDIDATE_CLAIMS_SHA256,
               "MAKE candidates: reviewed claim content digest mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:make_candidates)) == MAKE_CANDIDATE_CONTENT_SHA256,
+              "MAKE candidates: reviewed full-row content digest mismatch")
 
         table.each_with_index do |row, index|
           label = "MAKE candidate row #{index + 1}"
@@ -1181,6 +1193,9 @@ module AfterFour
         check(table.size == 24, "MAKE yield scenarios: expected 24 Product rows")
         check(table.map { |row| row["product"] } == product_order,
               "MAKE yield scenarios: exact Product identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:make_yield_scenarios)) ==
+              MAKE_YIELD_SCENARIO_CONTENT_SHA256,
+              "MAKE yield scenarios: reviewed content digest mismatch")
         table.each_with_index do |row, index|
           label = "MAKE yield scenario row #{index + 1}"
           SCHEMAS.fetch(:make_yield_scenarios).each do |field|
@@ -1230,6 +1245,9 @@ module AfterFour
         check(table.map { |row| row["ingredient_requirement_id"] } ==
               (1..43).map { |index| format("ING-REQ-%03d", index) },
               "Ingredient requirements: exact identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:ingredient_requirements)) ==
+              INGREDIENT_REQUIREMENT_CONTENT_SHA256,
+              "Ingredient requirements: reviewed content digest mismatch")
         table.each_with_index do |row, index|
           label = "Ingredient requirement row #{index + 1}"
           SCHEMAS.fetch(:ingredient_requirements).each do |field|
@@ -1254,6 +1272,9 @@ module AfterFour
         check(table.map { |row| row["evidence_classification"] }.tally ==
               { "PUBLIC_LISTED_PRICE" => 36, "UNVERIFIED" => 1 },
               "Ingredient market evidence: expected 36 clear prices and one conflict")
+        check(table_claim_digest(table, SCHEMAS.fetch(:ingredient_market_evidence)) ==
+              INGREDIENT_MARKET_CONTENT_SHA256,
+              "Ingredient market evidence: reviewed content digest mismatch")
         source_rows = ingredient_market_source_rows
         check(source_rows.size == 37,
               "Ingredient market evidence: source Markdown must contain 37 rows")
@@ -1292,6 +1313,9 @@ module AfterFour
         check(table.map { |row| row["scenario_id"] } ==
               (1..6).map { |index| format("ING-SCN-%03d", index) },
               "Ingredient scenarios: exact identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:ingredient_scenarios)) ==
+              INGREDIENT_SCENARIO_CONTENT_SHA256,
+              "Ingredient scenarios: reviewed content digest mismatch")
         evidence_by_id = market_evidence.to_h { |row| [ row["evidence_id"], row ] }
         table.each_with_index do |row, index|
           label = "Ingredient scenario row #{index + 1}"
