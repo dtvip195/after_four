@@ -39,7 +39,7 @@ Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packa
 | Qualified professional conclusions | 7 current-scope QPI rows plus 2 preserved `OUT_OF_CURRENT_SCOPE` rows | No engagement or accepted qualified conclusion exists. The two Tax/Accounting packages are not current Commercial Milestone prerequisites. | Nine historical packages remain traceable; only seven are current for their separate privacy, Cash, records, access or report-governance purpose. |
 | Independent reviews | 2 exact E03/E04 rows | Upstream baselines are not closed and no independent reviewer is authorized. | Both manifests, reviewer criteria, procedures, sampling, finding/severity schema and sign-off boundary are complete; the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) records every missing or completed input without claiming a review. |
 | Unit cost and gross margin verification | 1 aggregate controlling 52 combinations | 0/52 verified and 0/52 calculable. | All 52 rows carry exact campaign state, source reference and current management-scope boundary; formula/audit controls are complete. |
-| Management-reporting actual data | 1 period-data dependency | No actual authorized operational period data or management result exists. | Revenue/order/receipt/cost/profit semantics and fail-closed evidence classifications are executable; synthetic tests are not actual results. |
+| Management-reporting actual data | 1 period-data dependency | No actual authorized operational period data or management result exists. | Work Package F's strict read-only period model makes revenue/order/receipt/correction/cost/profit semantics and fail-closed evidence classifications executable; synthetic tests are not actual results and no runtime was changed. |
 
 The 23 register rows are the counting unit. The MAKE and ECON rows aggregate exact per-combination detail already governed by the [52-combination readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv); aggregation does not allow cross-Product, cross-Variant or cross-channel evidence reuse. The management-data row is distinct from cost evidence and cannot be closed by synthetic formula tests.
 
@@ -138,6 +138,7 @@ The following internally achievable work is complete:
 - exact 24-Product/48-Variant MAKE candidate foundation, with provisional size targets, independent Variant gates, 24 yield/waste sensitivity rows and no Recipe or physical approval;
 - exact 48-row MAKE validation design, with six-factor unique ranks across four waves, mode-specific sample/equipment requirements, a three-conforming-run bounded-repeatability minimum, separate R04 3 + R05 3 sets, zero actual/accepted runs and physical execution still unauthorized;
 - eight shared-component hypotheses with exact Recipe/source provenance, three-batch validation requirements and zero approved canonical or operational reuse;
+- one strict management-reporting period model and policy covering sales, explicit cancellation reversals, receipts/corrections, Product/channel/time comparisons, evidence-classified COGS and fail-closed profit/margin propagation, with 0 actual AFTER FOUR datasets and no runtime implementation;
 - exact 43-row Ingredient requirement, 37-row dated public-reference, six-row bounded-scenario and ten-row unit-conversion foundation, with public-price-to-quotation/purchase/landed-cost promotion prohibited;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
 - one consolidated five-row Owner decision packet with exact response wording and no implied execution/recording authority;
@@ -148,7 +149,7 @@ The following internally achievable work is complete:
 - a 21-task campaign ledger that records 20 internal documentation/verification completions and one blocked external-execution task without implying external closure;
 - documentation and repository integrity validation.
 
-For the A–E dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, or prepare the exact immutable baseline for a genuinely independent review. Separate F–H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
+For the A–F dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, process an actual authorized period dataset, or prepare the exact immutable baseline for a genuinely independent review. Separate G–H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
 
 ## 7. Stop and escalation conditions
 
@@ -166,6 +167,6 @@ Escalation does not authorize continuation. Record the conflict or missing input
 
 ## 8. Final status
 
-**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_E_INTERNAL_FOUNDATION_COMPLETE`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_F_INTERNAL_FOUNDATION_COMPLETE`**
 
-Current MAKE, Ingredient, BUY, packaging and MAKE-validation-design work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence or assurance was created; actual/accepted MAKE runs remain 0/0; all 52 unit costs and margins remain blank; Milestone A remains not complete.
+Current MAKE, Ingredient, BUY, packaging, MAKE-validation-design and internal management-reporting work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence, actual reporting dataset or assurance was created; actual/accepted MAKE runs remain 0/0; all 52 unit costs and margins remain blank; Milestone A remains not complete.

@@ -29,7 +29,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
     assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
     assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
-    assert_equal 34, result.metrics.fetch(:delegated_decisions)
+    assert_equal 38, result.metrics.fetch(:delegated_decisions)
     assert_equal 48, result.metrics.fetch(:make_candidate_recipes)
     assert_equal 24, result.metrics.fetch(:make_candidate_products)
     assert_equal 24, result.metrics.fetch(:make_yield_scenarios)
@@ -41,6 +41,8 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 8, result.metrics.fetch(:shared_component_candidates)
     assert_equal 0, result.metrics.fetch(:actual_make_runs)
     assert_equal 0, result.metrics.fetch(:accepted_make_runs)
+    assert_equal 4, result.metrics.fetch(:management_reporting_policy_decisions)
+    assert_equal 0, result.metrics.fetch(:actual_management_reporting_datasets)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
@@ -689,6 +691,24 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "delegated decision register: reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_management_reporting_policy_runtime_or_actual_data_claim
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:management_reporting_policy))
+      text = path.read
+        .sub("INTERNAL_ANALYTICAL_MODEL_COMPLETE__APPLICATION_RUNTIME_NOT_AUTHORIZED_OR_CHANGED",
+             "PRODUCTION_RUNTIME_COMPLETE")
+        .sub("**Actual AFTER FOUR period datasets supplied:** 0",
+             "**Actual AFTER FOUR period datasets supplied:** 1")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact implementation boundary missing"
+      assert_includes error.message, "zero-actual-dataset statement missing"
     end
   end
 

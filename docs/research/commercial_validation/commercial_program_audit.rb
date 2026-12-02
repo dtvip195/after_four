@@ -44,6 +44,7 @@ module AfterFour
         make_validation_plans: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PLAN_REGISTER.csv",
         make_component_candidates: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_CANDIDATE_REGISTER.csv",
         make_validation_program: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PROGRAM.md",
+        management_reporting_policy: "docs/research/AFTER_FOUR_COMMERCIAL_MANAGEMENT_REPORTING_POLICY.md",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
@@ -533,10 +534,13 @@ module AfterFour
           AF-COM-DEC-BUY-MUF-01 AF-COM-DEC-PKG-01 AF-COM-DEC-SIZE-01
         ] +
         (1..24).map { |index| format("AF-COM-DEC-MAKE-%03d", index) } +
-        %w[AF-COM-DEC-ING-01 AF-COM-DEC-VAL-01 AF-COM-DEC-VAL-02 AF-COM-DEC-VAL-03]
+        %w[
+          AF-COM-DEC-ING-01 AF-COM-DEC-VAL-01 AF-COM-DEC-VAL-02 AF-COM-DEC-VAL-03
+          AF-COM-DEC-RPT-01 AF-COM-DEC-RPT-02 AF-COM-DEC-RPT-03 AF-COM-DEC-RPT-04
+        ]
       ).freeze
       DELEGATED_DECISION_CONTENT_SHA256 =
-        "981346117cdf7ba863519f178acd144eef90093599570ba704a03581814e5934"
+        "89e83beb2b45a2262f38d749aa21589b6010124c92f696c0f79b78a7bbbd83a6"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -846,6 +850,7 @@ module AfterFour
           tables.fetch(:make_validation_plans)
         )
         validate_make_validation_program
+        validate_management_reporting_policy
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
@@ -908,6 +913,8 @@ module AfterFour
           accepted_make_runs: tables.fetch(:make_validation_plans).sum do |row|
             Integer(row["accepted_run_count"], 10)
           end,
+          management_reporting_policy_decisions: 4,
+          actual_management_reporting_datasets: 0,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -1653,6 +1660,37 @@ module AfterFour
         @errors << "MAKE validation program: cannot read artifact: #{error.message}"
       end
 
+      def validate_management_reporting_policy
+        text = path(:management_reporting_policy).read
+        check(text.include?("INTERNAL_ANALYTICAL_MODEL_COMPLETE__APPLICATION_RUNTIME_NOT_AUTHORIZED_OR_CHANGED"),
+              "management reporting policy: exact implementation boundary missing")
+        check(text.include?("**Actual AFTER FOUR period datasets supplied:** 0"),
+              "management reporting policy: zero-actual-dataset statement missing")
+        %w[AF-COM-DEC-RPT-01 AF-COM-DEC-RPT-02 AF-COM-DEC-RPT-03 AF-COM-DEC-RPT-04].each do |decision_id|
+          check(text.include?(decision_id),
+                "management reporting policy: delegated decision #{decision_id} missing")
+        end
+        check(text.include?("[period_start, period_end)") && text.include?("`+07:00`"),
+              "management reporting policy: half-open period/offset contract missing")
+        check(text.include?("cancellation that never reached recognition contributes zero") &&
+              text.include?("requires an explicit full reversal"),
+              "management reporting policy: cancellation/reversal contract missing")
+        check(text.include?("Receipts remain separate cash-flow observations") &&
+              text.include?("It is an exception signal, not profit"),
+              "management reporting policy: receipt/revenue separation missing")
+        check(text.include?("deterministic SHA-256 digest") &&
+              text.include?("They do not silently overwrite"),
+              "management reporting policy: historical reproducibility contract missing")
+        check(text.include?("MISSING_INPUT") && text.include?("SYNTHETIC_TEST_RESULT") &&
+              text.include?("Synthetic data cannot be mixed"),
+              "management reporting policy: assurance propagation boundary missing")
+        check(text.include?("Costing remains 0/52 verified and 0/52 calculable") &&
+              text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "management reporting policy: fail-closed commercial state missing")
+      rescue Errno::ENOENT => error
+        @errors << "management reporting policy: cannot read artifact: #{error.message}"
+      end
+
       def validate_readiness(readiness, costing)
         costing_by_key = costing.to_h { |row| [ [ row["product"], row["approved_variant"] ], row ] }
         readiness.each_with_index do |row, index|
@@ -1738,11 +1776,18 @@ module AfterFour
             "INTERNAL_SPECIFICATION_COMPLETE__PUBLIC_EVIDENCE_RESEARCH_ONLY"
           elsif row["dependency_id"] == "MAKE-48"
             "INTERNAL_CANDIDATE_FOUNDATION_COMPLETE__EXTERNAL_EVIDENCE_REQUIRED"
+          elsif row["dependency_id"] == "MGMT-REPORTING-DATA"
+            "INTERNAL_ANALYTICAL_MODEL_COMPLETE__ACTUAL_DATA_EXTERNAL"
           else
             "NO_CURRENT_INTERNAL_CLOSURE_STEP"
           end
           check(row["internal_work_can_proceed_independently"] == expected_internal_state,
                 "#{label}: internal-work state does not match current scope")
+          if row["dependency_id"] == "MGMT-REPORTING-DATA"
+            check(row["authoritative_package_reference"].include?("Internal Management Reporting Policy") &&
+                  row["authoritative_package_reference"].include?("Management Reporting Period Model"),
+                  "#{label}: completed internal reporting model references missing")
+          end
           expected_external_state = row["campaign_state"] == "OUT_OF_CURRENT_SCOPE" ?
             "NOT_PERFORMED_NOT_REQUIRED_CURRENT_SCOPE" : "NOT_PERFORMED_NOT_AUTHORIZED"
           check(row["external_action_status"] == expected_external_state,
