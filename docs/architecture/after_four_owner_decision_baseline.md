@@ -525,6 +525,24 @@ Catalog Core also retains these explicit unresolved or future-scope items: futur
 
 The timing of Payment creation—Draft creation versus Order confirmation—is a separate design question. Nothing in `ODB-CAT-01` through `ODB-CAT-10` approves a change to the implemented Phase 1 timing or guarantees.
 
+## Commercial Workstream 03 decisions
+
+**Source:** The Owner's five exact approval statements supplied on 2026-12-02 against the prepared Commercial Workstream 03 decision dossiers.
+
+These records do not allocate an `ODB-*` identifier. Their authority is limited to the exact outcomes below. Approval date, decision status and implementation status are separate; no supplier, quotation, acquisition, budget, purchase, physical test, trial, evidence-acceptance, costing, runtime or production authority is implied.
+
+| Decision | Approval date | Exact Owner-approved outcome | Decision status | Implementation status | Remaining gate |
+|---|---|---|---|---|---|
+| `BUY-CRO` | 2026-12-02 | `I approve DEFER_SPECIFICATION for BUY-CRO until the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` | A new attributable Owner decision containing the complete exact specification, followed by every separate evidence and activity gate. |
+| `BUY-CHE` | 2026-12-02 | `I approve DEFER_SPECIFICATION for BUY-CHE until the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` | The canonical Product remains **Cheesecake**. Exact technical evidence and a new complete specification decision remain required. |
+| `BUY-BRO` | 2026-12-02 | `I approve DEFER_SPECIFICATION for BUY-BRO until the mandatory exact technical and allergen evidence is complete; no positive free-from claim is approved.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` | The canonical Product remains **Brownie chocolate**. Exact technical/allergen evidence, permitted wording and a new complete specification decision remain required. |
+| `BUY-MUF` | 2026-12-02 | `I approve DEFER_SPECIFICATION for BUY-MUF until I select the product direction and the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` | Owner Product direction, exact technical evidence and a new complete specification decision remain required. |
+| `PKG-ACQUISITION` | 2026-12-02 | `I approve preparation of a minimal functional packaging specification for Cà phê muối / Một cỡ / TAKEAWAY first and DINE_IN second; this approval grants no acquisition, budget, supplier or purchasing authority.` | `OWNER_APPROVED_INTERNAL_SPECIFICATION_PREPARATION_ONLY` | `INTERNAL_SPECIFICATION_PREPARED_NOT_APPROVED_OR_VALIDATED` | Exact Recipe/serving, material, dimension, safety, supplier, physical-validation and cost evidence plus later Owner review; any acquisition requires a separate complete decision. |
+
+**Approval provenance limitation:** The Owner supplied the five exact approvals dated 2026-12-02. No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred. The [five decision dossiers](../research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [machine-readable register](../research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv) and [minimal packaging specification](../research/AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) preserve the detailed evidence and authorization boundaries.
+
+The four BUY dependencies remain deferred and blocked; the internal packaging specification is proposed, not approved, qualified, costed or physically validated. Commercial Milestone A remains `NOT_COMPLETE`, with 0/52 verified and 0/52 calculable costing combinations.
+
 ## 5A. Production MVP Customer, Loyalty, and Promotions scope
 
 **Source:** Owner confirmation in conversation on 2026-11-16.

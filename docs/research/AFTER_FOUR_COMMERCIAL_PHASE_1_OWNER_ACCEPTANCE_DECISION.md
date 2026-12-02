@@ -116,3 +116,25 @@ This section records the Owner's explicit 2026-11-28 approval of the three propo
 | Recording effect | No canonical write is authorized. Any future specification recording requires the applicable Product-scoped `-01R` ballot, an exact file/row/field manifest and its separate Owner authorization. |
 | Other exclusions | No supplier contact/RFQ, quotation decision, purchase/payment, receipt/inspection, professional engagement, Recipe/BOM approval, costing calculation, margin approval, publication or other Product authority. |
 | MUF | `CE03-BUY-MUF-01` remains `DEFER`; no Muffin preference or decision is reopened or modified. |
+
+## 8. Five Commercial Owner decisions recorded 2026-12-02
+
+This later record does not rewrite the historical Phase 1 acceptance or its frozen hashes. It records the Owner's exact outcomes against the five dossiers prepared after the earlier decisions above.
+
+| Decision | Exact approval | Decision status | Implementation status |
+|---|---|---|---|
+| `BUY-CRO` | `I approve DEFER_SPECIFICATION for BUY-CRO until the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` |
+| `BUY-CHE` | `I approve DEFER_SPECIFICATION for BUY-CHE until the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` |
+| `BUY-BRO` | `I approve DEFER_SPECIFICATION for BUY-BRO until the mandatory exact technical and allergen evidence is complete; no positive free-from claim is approved.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` |
+| `BUY-MUF` | `I approve DEFER_SPECIFICATION for BUY-MUF until I select the product direction and the mandatory exact technical evidence is complete.` | `OWNER_APPROVED_DEFERRED_SPECIFICATION` | `DEFERRED_NO_SPECIFICATION_IMPLEMENTATION` |
+| `PKG-ACQUISITION` | `I approve preparation of a minimal functional packaging specification for Cà phê muối / Một cỡ / TAKEAWAY first and DINE_IN second; this approval grants no acquisition, budget, supplier or purchasing authority.` | `OWNER_APPROVED_INTERNAL_SPECIFICATION_PREPARATION_ONLY` | `INTERNAL_SPECIFICATION_PREPARED_NOT_APPROVED_OR_VALIDATED` |
+
+**Decision date:** 2026-12-02 for all five records.
+
+**Provenance limitation:** The Owner supplied these exact approvals dated 2026-12-02. No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred.
+
+The four BUY decisions record deferral only. `CE03-BUY-{CRO,CHE,BRO,MUF}-01` remain `NOT_AUTHORIZED` and now carry the non-authorizing outcome `OWNER_DEFERRED_2026-12-02`; no downstream supplier, quotation, purchase, receiving, recording or costing step is authorized. The Brownie decision approves no positive free-from claim.
+
+The packaging approval authorizes only internal preparation for `Cà phê muối / Một cỡ / TAKEAWAY`, then `DINE_IN`. It does not approve or authorize `CE03-PKG-01`, acquisition, budget, supplier selection/contact, purchasing, physical testing, R04/R05 or evidence acceptance. The resulting specification remains proposed and requires exact evidence and later Owner review.
+
+Commercial Milestone A remains `NOT_COMPLETE`; actual verified costing and actual calculable costing both remain 0/52.

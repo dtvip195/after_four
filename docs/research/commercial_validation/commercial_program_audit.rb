@@ -35,6 +35,7 @@ module AfterFour
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
         owner_decision_dossiers: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md",
+        minimal_packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
         owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
@@ -195,9 +196,10 @@ module AfterFour
         owner_decision_register: %w[
           decision_order decision_id canonical_scope canonical_product
           affected_costing_rows affected_costing_combinations decision_status
-          recommended_option evidence_supporting_recommendation
+          recommended_option approved_outcome evidence_supporting_recommendation
           outstanding_owner_input exact_approval_wording approval_date
-          downstream_dependencies authorization_boundaries preparation_state
+          approval_provenance_note implementation_status downstream_dependencies
+          authorization_boundaries preparation_state
         ]
       }.transform_values(&:freeze).freeze
 
@@ -228,6 +230,34 @@ module AfterFour
         "BUY-MUF" => "50",
         "PKG-ACQUISITION" => "1-52"
       }.freeze
+
+      OWNER_DECISION_APPROVED_OUTCOMES = {
+        "BUY-CRO" => "DEFER_SPECIFICATION",
+        "BUY-CHE" => "DEFER_SPECIFICATION",
+        "BUY-BRO" => "DEFER_SPECIFICATION",
+        "BUY-MUF" => "DEFER_SPECIFICATION",
+        "PKG-ACQUISITION" => "PREPARE_MINIMAL_FUNCTIONAL_SPECIFICATION_ONLY"
+      }.freeze
+
+      OWNER_DECISION_APPROVED_STATUSES = {
+        "BUY-CRO" => "OWNER_APPROVED_DEFERRED_SPECIFICATION",
+        "BUY-CHE" => "OWNER_APPROVED_DEFERRED_SPECIFICATION",
+        "BUY-BRO" => "OWNER_APPROVED_DEFERRED_SPECIFICATION",
+        "BUY-MUF" => "OWNER_APPROVED_DEFERRED_SPECIFICATION",
+        "PKG-ACQUISITION" => "OWNER_APPROVED_INTERNAL_SPECIFICATION_PREPARATION_ONLY"
+      }.freeze
+
+      OWNER_DECISION_IMPLEMENTATION_STATUSES = {
+        "BUY-CRO" => "DEFERRED_NO_SPECIFICATION_IMPLEMENTATION",
+        "BUY-CHE" => "DEFERRED_NO_SPECIFICATION_IMPLEMENTATION",
+        "BUY-BRO" => "DEFERRED_NO_SPECIFICATION_IMPLEMENTATION",
+        "BUY-MUF" => "DEFERRED_NO_SPECIFICATION_IMPLEMENTATION",
+        "PKG-ACQUISITION" => "INTERNAL_SPECIFICATION_PREPARED_NOT_APPROVED_OR_VALIDATED"
+      }.freeze
+
+      OWNER_APPROVAL_PROVENANCE_NOTE =
+        "Owner explicit instruction dated 2026-12-02 containing the exact approval wording; " \
+        "no identity signature approval channel or separate evidence reference recorded."
 
       OWNER_DECISION_DOSSIER_LABELS = [
         "Current status",
@@ -349,7 +379,8 @@ module AfterFour
 
       DEPENDENCY_AUTHORIZATION_STATUSES = %w[
         NOT_AUTHORIZED_PENDING_OWNER_DECISION BLOCKED_MISSING_ACCEPTED_EVIDENCE
-        NOT_APPLICABLE_CURRENT_SCOPE
+        NOT_APPLICABLE_CURRENT_SCOPE NOT_AUTHORIZED_OWNER_DEFERRED_SPECIFICATION
+        INTERNAL_SPECIFICATION_PREPARATION_APPROVED__ACQUISITION_NOT_AUTHORIZED
       ].freeze
 
       EXPECTED_DEPENDENCY_CAMPAIGN_STATES = {
@@ -387,6 +418,22 @@ module AfterFour
         supplier_technical_evidence sample_inspection_acceptance
         cost_moq_wastage_conversion_evidence
       ].freeze
+
+      PREPARED_PACKAGING_REQUIREMENT_IDS = %w[
+        PKG-004-TAKEAWAY PKG-004-DINE_IN
+      ].freeze
+      PREPARED_PACKAGING_EXACT_VALUES = {
+        "material_specification" =>
+          "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__EXACT_MATERIAL_MISSING",
+        "capacity_dimensions_tolerances" =>
+          "UNKNOWN_REQUIRES_APPROVED_RECIPE_SERVING_AND_PHYSICAL_EVIDENCE",
+        "compatibility_sealing_leakage_temperature" =>
+          "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__UNVALIDATED",
+        "sample_inspection_acceptance" => "NOT_PERFORMED_NOT_AUTHORIZED",
+        "campaign_state" => "BLOCKED_OWNER_DECISION",
+        "authorization_status" =>
+          "INTERNAL_SPECIFICATION_PREPARATION_APPROVED__NO_ACQUISITION_OR_TEST_AUTHORITY"
+      }.freeze
 
       CAMPAIGN_TASK_STATES = %w[
         COMPLETED_VERIFIED COMPLETED_DOCUMENTATION_ONLY READY_FOR_AUTHORIZATION
@@ -529,10 +576,11 @@ module AfterFour
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
         validate_trial_checklist(tables.fetch(:trial_checklist))
-        validate_packaging_specification(
+        prepared_packaging_slices = validate_packaging_specification(
           tables.fetch(:packaging_specification),
           tables.fetch(:readiness)
         )
+        validate_minimal_packaging_specification
         validate_make_shared_components(
           tables.fetch(:make_shared_components),
           tables.fetch(:readiness)
@@ -540,7 +588,7 @@ module AfterFour
         validate_independent_review_index(tables.fetch(:independent_review_index))
         validate_campaign_task_ledger(tables.fetch(:campaign_task_ledger))
         validate_owner_decision_register(tables.fetch(:owner_decision_register))
-        owner_decision_dossier_count = validate_owner_decision_dossiers
+        owner_decision_dossier_metrics = validate_owner_decision_dossiers
         validate_owner_decision_packet
         validate_scope_rebaseline
 
@@ -561,11 +609,16 @@ module AfterFour
           external_dependency_items: tables.fetch(:dependency_closure).size,
           trial_checklist_items: tables.fetch(:trial_checklist).size,
           packaging_requirements: tables.fetch(:packaging_specification).size,
+          prepared_packaging_slices: prepared_packaging_slices,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
           owner_decision_preparations: tables.fetch(:owner_decision_register).size,
-          owner_decision_dossiers: owner_decision_dossier_count,
+          owner_decision_approvals: tables.fetch(:owner_decision_register).count do |row|
+            row["decision_status"].to_s.start_with?("OWNER_APPROVED_")
+          end,
+          owner_decision_dossiers: owner_decision_dossier_metrics.fetch(:count),
+          owner_decision_dossier_approvals: owner_decision_dossier_metrics.fetch(:approval_count),
           owner_decision_dependencies: tables.fetch(:dependency_closure).count do |row|
             row["campaign_state"] == "BLOCKED_OWNER_DECISION"
           end,
@@ -582,7 +635,8 @@ module AfterFour
             row["dependency_group"] == "MANAGEMENT_REPORTING_DATA_INPUTS"
           end,
           atomic_gaps: gap_metrics.fetch(:count),
-          ce03_ballots: ce03_metrics.fetch(:count)
+          ce03_ballots: ce03_metrics.fetch(:count),
+          owner_deferred_buy_decisions: ce03_metrics.fetch(:owner_deferred_buy_count)
         }.freeze
 
         ProgramAuditResult.new(metrics: metrics, artifact_digests: artifact_digests).freeze
@@ -827,6 +881,10 @@ module AfterFour
             "NOT_APPLICABLE_CURRENT_SCOPE"
           elsif row["dependency_id"] == "ECON-52"
             "BLOCKED_MISSING_ACCEPTED_EVIDENCE"
+          elsif %w[BUY-CRO BUY-CHE BUY-BRO BUY-MUF].include?(row["dependency_id"])
+            "NOT_AUTHORIZED_OWNER_DEFERRED_SPECIFICATION"
+          elsif row["dependency_id"] == "PKG-ACQUISITION"
+            "INTERNAL_SPECIFICATION_PREPARATION_APPROVED__ACQUISITION_NOT_AUTHORIZED"
           else
             "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
           end
@@ -914,18 +972,68 @@ module AfterFour
               expected_row.values_at(:id, :costing_row, :product, :variant, :channel),
             "#{label}: exact Product/Variant/channel mapping mismatch"
           )
-          PACKAGING_UNASSESSED_FIELDS.each do |field|
-            check(row[field] == "UNASSESSED_REQUIRES_OWNER_CHANNEL_SPECIFICATION",
-                  "#{label}: #{field} must remain unassessed")
+          if PREPARED_PACKAGING_REQUIREMENT_IDS.include?(row["packaging_requirement_id"])
+            PREPARED_PACKAGING_EXACT_VALUES.each do |field, expected_value|
+              check(row[field] == expected_value, "#{label}: #{field} prepared-slice boundary mismatch")
+            end
+            %w[
+              food_contact_declaration_evidence storage_handling_evidence
+              supplier_technical_evidence cost_moq_wastage_conversion_evidence
+            ].each do |field|
+              check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
+            end
+            check(row["sample_inspection_acceptance"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                  "#{label}: no sample inspection or physical validation may be claimed")
+          else
+            PACKAGING_UNASSESSED_FIELDS.each do |field|
+              check(row[field] == "UNASSESSED_REQUIRES_OWNER_CHANNEL_SPECIFICATION",
+                    "#{label}: #{field} must remain unassessed outside the approved two-row slice")
+            end
+            PACKAGING_MISSING_EVIDENCE_FIELDS.each do |field|
+              check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
+            end
+            check(row["campaign_state"] == "BLOCKED_OWNER_DECISION",
+                  "#{label}: packaging scope must remain blocked by Owner specification")
+            check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
+                  "#{label}: packaging activity must remain unauthorized")
           end
-          PACKAGING_MISSING_EVIDENCE_FIELDS.each do |field|
-            check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
-          end
-          check(row["campaign_state"] == "BLOCKED_OWNER_DECISION",
-                "#{label}: packaging scope must remain blocked by Owner specification")
-          check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
-                "#{label}: packaging activity must remain unauthorized")
         end
+
+        prepared_count = table.count do |row|
+          PREPARED_PACKAGING_REQUIREMENT_IDS.include?(row["packaging_requirement_id"])
+        end
+        check(prepared_count == 2, "packaging specification: expected exactly two prepared rows")
+        prepared_count
+      end
+
+      def validate_minimal_packaging_specification
+        text = path(:minimal_packaging_specification).read
+        check(text.include?("Priority 1 `PKG-004-TAKEAWAY`, then Priority 2 `PKG-004-DINE_IN`"),
+              "minimal packaging specification: exact approved priority missing")
+        check(text.include?("The other 102 Product/Variant/channel rows in the packaging register remain unassessed"),
+              "minimal packaging specification: 102-row non-expansion boundary missing")
+        check(text.include?("## 2. Confirmed repository facts") &&
+              text.include?("### 3.1 Proposed functional requirements") &&
+              text.include?("### 3.2 Unknowns requiring evidence") &&
+              text.include?("### 3.3 Future validation criteria") &&
+              text.include?("### 4.1 Proposed functional requirements") &&
+              text.include?("### 4.2 Unknowns requiring evidence") &&
+              text.include?("### 4.3 Future validation criteria"),
+              "minimal packaging specification: evidence classifications incomplete")
+        check(text.include?("NO_ACQUISITION_AUTHORITY") &&
+              text.include?("NO_BUDGET_AUTHORITY") &&
+              text.include?("NO_SUPPLIER_AUTHORITY") &&
+              text.include?("NO_PURCHASING_AUTHORITY"),
+              "minimal packaging specification: non-acquisition boundary missing")
+        check(text.include?("NOT_QUALIFIED") && text.include?("NOT_COSTED") &&
+              text.include?("NOT_PHYSICALLY_VALIDATED"),
+              "minimal packaging specification: assurance limitations missing")
+        check(text.include?("Commercial Milestone A remains `NOT_COMPLETE`") &&
+              text.include?("actual verified costing remains `0/52`") &&
+              text.include?("actual calculable costing remains `0/52`"),
+              "minimal packaging specification: commercial status boundary missing")
+      rescue Errno::ENOENT => error
+        @errors << "minimal packaging specification: cannot read artifact: #{error.message}"
       end
 
       def validate_make_shared_components(table, readiness)
@@ -1024,7 +1132,7 @@ module AfterFour
 
       def validate_owner_decision_packet
         text = path(:owner_decision_packet).read
-        check(text.include?("FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY"),
+        check(text.include?("FIVE_OWNER_APPROVALS_RECORDED — NO_EXECUTION_AUTHORITY"),
               "Owner decision packet: exact non-authorizing decision state missing")
 
         owner_heading_pattern = /^## \d+\. `(#{OWNER_DECISION_DEPENDENCY_IDS.join("|")})` \/ `([^`]+)`$/
@@ -1075,7 +1183,9 @@ module AfterFour
               "Owner decision packet: prerequisite-gated CORE-OD-04 response boundary missing")
         check(text.include?("All five dependency rows remain `BLOCKED_OWNER_DECISION`"),
               "Owner decision packet: unresolved Owner-decision boundary missing")
-        check(text.include?("all CE-03 controls remain pending and unauthorized"),
+        check(text.include?("all 75 CE-03 controls remain unauthorized") &&
+              text.include?("the four BUY `-01` controls recorded as `OWNER_DEFERRED_2026-12-02`") &&
+              text.include?("the other 71 pending"),
               "Owner decision packet: CE-03 non-authorization boundary missing")
       end
 
@@ -1090,22 +1200,28 @@ module AfterFour
           label = "Owner decision register row #{index + 1}"
           decision_id = row["decision_id"]
           SCHEMAS.fetch(:owner_decision_register).each do |field|
-            next if field == "approval_date"
-
             check(!blank?(row[field]), "#{label}: #{field} is required")
           end
           check(row["canonical_product"] == OWNER_DECISION_CANONICAL_PRODUCTS[decision_id],
                 "#{label}: canonical Product mapping mismatch")
           check(row["affected_costing_rows"] == OWNER_DECISION_COSTING_ROWS[decision_id],
                 "#{label}: affected costing row mismatch")
-          check(row["decision_status"] == "BLOCKED_OWNER_DECISION",
-                "#{label}: decision must remain pending Owner authority")
-          check(blank?(row["approval_date"]),
-                "#{label}: approval date must remain blank without Owner approval")
-          check(row["preparation_state"] == "PREPARED_FOR_OWNER_RESPONSE",
+          check(row["decision_status"] == OWNER_DECISION_APPROVED_STATUSES[decision_id],
+                "#{label}: exact Owner-approved decision status mismatch")
+          check(row["approved_outcome"] == OWNER_DECISION_APPROVED_OUTCOMES[decision_id],
+                "#{label}: exact Owner-approved outcome mismatch")
+          check(row["approval_date"] == "2026-12-02",
+                "#{label}: approval date must be 2026-12-02")
+          check(row["approval_provenance_note"] == OWNER_APPROVAL_PROVENANCE_NOTE,
+                "#{label}: exact bounded approval provenance note mismatch")
+          check(row["implementation_status"] == OWNER_DECISION_IMPLEMENTATION_STATUSES[decision_id],
+                "#{label}: implementation status mismatch")
+          check(row["preparation_state"] == "OWNER_APPROVAL_RECORDED",
                 "#{label}: unsupported decision-preparation state")
           check(dossier_text.include?(row["exact_approval_wording"].to_s),
                 "#{label}: exact approval wording must match its dossier")
+          check(!row["authorization_boundaries"].include?("NO_OWNER_APPROVAL_RECORDED"),
+                "#{label}: obsolete no-approval boundary must be removed")
           check(row["authorization_boundaries"].include?("NO_PROCUREMENT_AUTHORITY") &&
                 row["authorization_boundaries"].include?("NO_EXTERNAL_ACTIVITY_AUTHORITY") &&
                 row["authorization_boundaries"].include?("NO_PHYSICAL_TRIAL_AUTHORITY"),
@@ -1143,10 +1259,19 @@ module AfterFour
               "Owner decision dossiers: non-execution boundaries missing")
         check(text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
               "Owner decision dossiers: Milestone A non-completion boundary missing")
-        headings.size
+        approval_count = text.scan("OWNER_APPROVAL_RECORDED_2026_12_02").size
+        check(approval_count == OWNER_DECISION_DEPENDENCY_IDS.size,
+              "Owner decision dossiers: expected five exact approval records")
+        check(text.include?("FIVE_OWNER_APPROVALS_RECORDED — IMPLEMENTATION_AND_EXECUTION_BOUNDED"),
+              "Owner decision dossiers: exact bounded approval state missing")
+        check(text.include?("No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred."),
+              "Owner decision dossiers: approval provenance limitation missing")
+        check(!text.include?("NO_OWNER_APPROVAL_RECORDED"),
+              "Owner decision dossiers: obsolete no-approval claim remains")
+        { count: headings.size, approval_count: approval_count }.freeze
       rescue Errno::ENOENT => error
         @errors << "Owner decision dossiers: cannot read artifact: #{error.message}"
-        0
+        { count: 0, approval_count: 0 }.freeze
       end
 
       def validate_scope_rebaseline
@@ -1299,13 +1424,26 @@ module AfterFour
         control_ids = control_patterns.flat_map { |pattern| expand_control_id(pattern) }
         ballot_lines = section3 ? section3.lines.grep(/^\| `CE03-/) : []
         packaging_recording_ids = %w[CE03-PKG-01R CE03-PKG-02R CE03-PKG-03R]
+        owner_deferred_buy_ids = %w[
+          CE03-BUY-CRO-01 CE03-BUY-CHE-01 CE03-BUY-BRO-01 CE03-BUY-MUF-01
+        ]
 
         check(ids.size == 75 && ids.uniq.size == 75, "CE-03: expected 75 unique ballots")
         check(control_patterns.size == control_patterns.uniq.size, "CE-03: duplicate control pattern")
         check(control_ids.size == 75 && control_ids.uniq.size == 75, "CE-03: expected 75 unique controls")
         check(control_ids.sort == ids.sort, "CE-03: decision/control parity mismatch")
-        check(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
-              "CE-03: every ballot must remain unauthorized and pending")
+        check(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") },
+              "CE-03: every ballot must remain unauthorized")
+        owner_deferred_buy_ids.each do |id|
+          line = ballot_lines.find { |candidate| candidate.start_with?("| `#{id}` |") }
+          check(line&.include?("`OWNER_DEFERRED_2026-12-02`"),
+                "CE-03: #{id} must record the exact Owner deferral")
+        end
+        pending_lines = ballot_lines.reject do |line|
+          owner_deferred_buy_ids.any? { |id| line.start_with?("| `#{id}` |") }
+        end
+        check(pending_lines.size == 71 && pending_lines.all? { |line| line.include?("`PENDING_OWNER_DECISION`") },
+              "CE-03: the other 71 ballots must remain pending")
         packaging_recording_ids.each do |id|
           check(ids.count(id) == 1, "CE-03: #{id} must appear exactly once in the decision register")
           check(text.scan(/^\| `#{Regexp.escape(id)}` \|/).size == 2, "CE-03: #{id} must have paired decision/control rows")
@@ -1321,7 +1459,12 @@ module AfterFour
         {
           count: ids.size,
           ids: ids.freeze,
-          authorized_ids: authorized_ids.freeze
+          authorized_ids: authorized_ids.freeze,
+          owner_deferred_buy_count: owner_deferred_buy_ids.count do |id|
+            ballot_lines.any? do |line|
+              line.start_with?("| `#{id}` |") && line.include?("`OWNER_DEFERRED_2026-12-02`")
+            end
+          end
         }.freeze
       end
 

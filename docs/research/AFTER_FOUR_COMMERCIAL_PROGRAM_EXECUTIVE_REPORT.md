@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-02 five-Owner-decision preparation from `development` / `6cd1bdf261458684178b8939ecf79d2673a8026d`
+**Last reconciled:** 2026-12-02 five-Owner-approval recording and two-row packaging specification from `development` / `a94ecb96578bb35050cda207443c910b4a11c573`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -65,17 +65,17 @@ The 23-row register is the single consolidated action register; its current clas
 |---|---:|---|
 | R04/R05 | 2 | `EXTERNAL_EVIDENCE_REQUIRED`; blocks first-slice Recipe validation and relevant MAKE costing. |
 | MAKE Recipe/BOM | 1 | `EXTERNAL_EVIDENCE_REQUIRED`; blocks all 48 MAKE costs, including first slice. |
-| BUY specifications/procurement | 4 | `OWNER_DECISION_REQUIRED`, followed by separately authorized supplier/procurement evidence; does not block the MAKE first slice. |
-| Packaging | 3 | One `OWNER_DECISION_REQUIRED` acquisition gate plus two `EXTERNAL_EVIDENCE_REQUIRED` fit/commercial gates; blocks both first-slice channels and affected costing. |
+| BUY specifications/procurement | 4 | `OWNER_DEFERRED_SPECIFICATION`; a future new complete specification decision and separately authorized supplier/procurement evidence are required; does not block the MAKE first slice. |
+| Packaging | 3 | Internal functional requirements are proposed for the first two rows, but one `OWNER_DECISION_REQUIRED` acquisition gate plus two `EXTERNAL_EVIDENCE_REQUIRED` fit/commercial gates remain; blocks both first-slice channels and affected costing. |
 | `CORE-OD-03/04` professional conclusions | 2 | `OUT_OF_CURRENT_SCOPE`; retained historically and reopen only through explicit later scope expansion. |
 | Other qualified conclusions | 7 | `PROFESSIONAL_REVIEW_REQUIRED` for separate privacy, Cash, records, access or report-governance purposes; not current Product-cost prerequisites. |
 | Independent reviews | 2 | `EXTERNAL_EVIDENCE_REQUIRED`; no reviewer or signed result exists. |
 | Unit economics | 1 | `EXTERNAL_EVIDENCE_REQUIRED`; aggregation remains blocked until underlying accepted inputs exist. |
 | Management-reporting actual data | 1 | `EXTERNAL_EVIDENCE_REQUIRED`; blocks actual daily/monthly reports and trend/profit validation, but not first-slice physical costing or internal re-baseline. |
 
-For `Cà phê muối / Một cỡ / DINE_IN + TAKEAWAY`, 0/1 Recipe/BOM is approved, 0/6 planned R04/R05 run records exist, both channel packaging specifications remain unassessed, and Ingredient price/conversion/yield/waste/allocation evidence is absent. The smallest admissible progression is: exact Ingredient/equipment/vessel and measurement-capability facts; Owner-authorized Recipe/packaging scope; separately authorized R04/R05 runs; accepted original evidence; actual purchase/packaging price evidence; then reproducible management costing and independent review.
+For `Cà phê muối / Một cỡ / DINE_IN + TAKEAWAY`, 0/1 Recipe/BOM is approved, 0/6 planned R04/R05 run records exist, and proposed functional packaging requirements now exist for exactly those two channel rows. Exact Recipe serving, material, dimension, safety, supplier, physical-validation and packaging-cost evidence remains absent, as does Ingredient price/conversion/yield/waste/allocation evidence. The smallest admissible progression is: exact Ingredient/equipment/vessel and measurement-capability facts; later Owner review of the evidence-backed packaging specification; separately authorized R04/R05 runs; accepted original evidence; separate acquisition/physical-validation authority where applicable; actual purchase/packaging price evidence; then reproducible management costing and independent review.
 
-Prioritized remaining actions are therefore: (1) Owner resolves the four BUY specifications and packaging-acquisition decision when those lanes are intentionally resumed; (2) Owner separately authorizes the exact first-slice physical scope only after materials, roles, location, safety and measurement prerequisites exist; (3) suppliers/operators provide attributable originals only under that authority; (4) evidence reviewers accept or reject each exact source; and (5) independent reviewers assess the closed evidence-backed baseline. `CORE-OD-03/04` professional work is not a current action.
+Prioritized remaining actions are therefore: (1) preserve the four BUY deferrals until a future complete exact Product decision is intentionally supplied; (2) obtain non-fabricated first-slice Recipe/serving and packaging evidence for later Owner review, without external action absent separate authority; (3) Owner separately authorizes any exact acquisition or physical scope only after materials, roles, location, safety and measurement prerequisites exist; (4) suppliers/operators provide attributable originals only under that authority; (5) evidence reviewers accept or reject each exact source; and (6) independent reviewers assess the closed evidence-backed baseline. `CORE-OD-03/04` professional work is not a current action.
 
 ## Verified baseline
 
@@ -83,7 +83,7 @@ Prioritized remaining actions are therefore: (1) Owner resolves the four BUY spe
 - 48 combinations are MAKE and four are BUY.
 - All 52 costing rows lack accepted cost evidence; 48 MAKE rows remain unapproved and all four BUY chains remain incomplete.
 - No accepted unit cost or gross margin exists. The historical 32-gap inventory is preserved; two `CORE-OD-03/04` rows are now out of current scope rather than current blockers.
-- The CE-03 register contains 75 stable, unique ballot identifiers, including three packaging recording-only controls; every ballot remains pending/unauthorized unless an exact later Owner decision says otherwise.
+- The CE-03 register contains 75 stable, unique ballot identifiers, including three packaging recording-only controls; all remain unauthorized, with four BUY `-01` controls recorded as `OWNER_DEFERRED_2026-12-02` and the other 71 pending.
 - The supporting evidence register contains 77 rows. Count reconciliation is not evidence acceptance.
 - Row 30 is closed only for the current baseline and reopens on its stated trigger. Current dependency control is the 23-row register: 21 in-scope rows and two preserved out-of-scope rows.
 
@@ -97,7 +97,7 @@ Prioritized remaining actions are therefore: (1) Owner resolves the four BUY spe
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
 | External dependency sequencing | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
-| Owner-decision response surface | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md) and [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), with the [consolidated response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md); all five remain pending, and `CORE-OD-04` remains separate |
+| Owner-decision record and future response surface | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md) and [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), with the [consolidated future response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md); all five approvals are recorded, the four BUY specifications remain deferred, packaging acquisition remains unapproved, and `CORE-OD-04` remains separate |
 | Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [52-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and the [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md) |
 | MAKE shared-component readiness | [48-row shared-component register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), with 0 approved components and 48 explicit non-identifiable states pending accepted Recipe/BOM evidence |
 | Packaging execution readiness | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) |
@@ -118,7 +118,8 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No independent reviewer has been engaged. Seven professional-review rows remain for their separate privacy, Cash, records, access or report-governance purposes; the two historical Tax/Accounting rows are out of current Commercial scope.
 - No canonical commercial CSV has been populated with accepted evidence.
 - The 23-row external dependency register is planning/control evidence only: every current external activity remains unauthorized, every unit-economics and actual-management-report result remains blocked, and no row represents a completed external fact.
-- The five Owner-decision dependencies are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. Their ordered dossiers and machine-readable register reduce future interaction but record no Owner answer or approval date; all five remain blocked.
+- The five Owner-decision dependencies are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. Their 2026-12-02 approvals are recorded: the four BUY exact specifications are deferred, while internal specification preparation only was approved for `PKG-004-TAKEAWAY` then `PKG-004-DINE_IN`. All five dependencies remain blocked from execution/acquisition.
+- The [minimal functional packaging specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) distinguishes confirmed facts, proposed requirements, evidence unknowns and future validation criteria for only those two rows. The other 102 packaging rows remain unassessed; no packaging is qualified, costed or physically validated.
 - The campaign now retains 52 exact trial checks, including blank measurement-capability and nuisance-control records grounded in primary technical research; 48 MAKE shared-component assessments; 104 Product/Variant/channel packaging mappings; 20 independent-review index items; and a 21-task internal/external state ledger. Missing evidence and external action remain explicit; these controls create no observation, shared-component finding, declaration, review, test result or cost.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.
@@ -146,7 +147,7 @@ Current management calculations do not depend on `CORE-OD-03/04`: they preserve 
 | BUY CSV | `96e2d877d00b5671af5881c9da352dda64b552c28ec69703bee1390f7e758588` |
 | Costing CSV | `5f5946e73aa3a94f8941d1d38bc908f4dfeaf5e8a553da43f8c4ed3ba188a179` |
 
-The current CE-03 hash is `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`; the exact current 52-row readiness projection is `45e6f5f35dd6e7ad9633b414260d90712bc3600434e4a9456c317ce8626b5e77`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery, packaging-recording and scope-rebaseline amendments do not retroactively change that historical acceptance.
+The current CE-03 hash is `62fa8b9893470c0e396192f934b34689ecbf1082068c0853a186352f76047bd4`; the exact current 52-row readiness projection is `45e6f5f35dd6e7ad9633b414260d90712bc3600434e4a9456c317ce8626b5e77`. Historical Phase 1 acceptance remains anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery, packaging-recording, non-authorizing deferral cross-references and scope-rebaseline amendments do not retroactively change that historical acceptance.
 
 ## Known risks and completion rule
 
