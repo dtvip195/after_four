@@ -90,9 +90,24 @@ RSpec.describe "deployment security topology" do
       "chown 10001:10001 /proof/database_url_migration /proof/database_url_provisioning " \
         "/proof/database_url_runtime /proof/secret_key_base"
     )
-    expect(proof).to include('chmod 0400 /proof/*')
+    expect(proof).to include('chmod 0711 "$proof_directory"', 'chmod 0700 "$proof_directory"')
+    expect(proof).to include(
+      "chmod 0400 /proof/database_bootstrap_password /proof/database_url_migration " \
+        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base"
+    )
     expect(proof).to include('--user 999:999', '--user 10001:10001')
     expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
+
+    permission_events = [
+      'chmod 0711 "$proof_directory"',
+      "chown 999:999 /proof/database_bootstrap_password",
+      "--user 10001:10001",
+      "--user 999:999",
+      'chmod 0700 "$proof_directory"',
+      '"${compose[@]}" up --detach database'
+    ].map { |event| proof.index(event) }
+    expect(permission_events).to all(be_a(Integer))
+    expect(permission_events).to eq(permission_events.sort)
   end
 
   it "drops application privileges and makes application roots read-only" do

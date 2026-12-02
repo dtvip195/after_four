@@ -56,13 +56,14 @@ export BROWSER_ORIGIN="http://127.0.0.1:${proof_port}"
 
 "${compose[@]}" config --quiet
 "${compose[@]}" build backend
+chmod 0711 "$proof_directory"
 docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
   --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --security-opt no-new-privileges:true \
   --mount "type=bind,source=${proof_directory},target=/proof" \
   after-four-backend:security-proof -euc '
     chown 999:999 /proof/database_bootstrap_password
     chown 10001:10001 /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
-    chmod 0400 /proof/*
+    chmod 0400 /proof/database_bootstrap_password /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
   '
 docker run --rm --entrypoint sh --user 10001:10001 --read-only --network none \
   --cap-drop ALL --security-opt no-new-privileges:true \
@@ -80,6 +81,7 @@ docker run --rm --entrypoint sh --user 999:999 --read-only --network none \
     test -f /proof/database_bootstrap_password
     test -r /proof/database_bootstrap_password
   '
+chmod 0700 "$proof_directory"
 "${compose[@]}" up --detach database
 
 database_container="$("${compose[@]}" ps --quiet database)"
