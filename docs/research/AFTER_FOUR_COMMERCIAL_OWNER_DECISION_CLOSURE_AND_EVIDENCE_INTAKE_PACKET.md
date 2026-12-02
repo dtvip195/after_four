@@ -18,7 +18,7 @@
 
 ## 1. Exact scope and counting rule
 
-The five Owner-decision rows are derived from the current 23-row [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) by selecting `campaign_state=BLOCKED_OWNER_DECISION`:
+The five Owner-decision rows covered by this historical packet are a subset of the current 29-row [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv). The register now has 11 `BLOCKED_OWNER_DECISION` rows: these five packet rows plus six operational-control activation gates governed by the Operational Control Policy and current Delegated Decision Register:
 
 1. `BUY-CRO` — exact Bánh croissant finished-Product specification;
 2. `BUY-CHE` — exact Cheesecake finished-Product specification;
@@ -26,7 +26,7 @@ The five Owner-decision rows are derived from the current 23-row [External Depen
 4. `BUY-MUF` — exact Muffin finished-Product specification; and
 5. `PKG-ACQUISITION` — exact Product/Variant/channel packaging specification and, only after a candidate exists, a separately bounded acquisition proposal.
 
-`CORE-OD-04` is not one of these five rows. Its historical form is preserved, but its professional Accounting/publication package is `OUT_OF_CURRENT_SCOPE` and not a current Owner action.
+`CORE-OD-04` is not one of these five rows. Its historical form is preserved, but its professional Accounting/publication package is `OUT_OF_CURRENT_SCOPE` and not a current Owner action. The six operational-control activation gates do not expand this packet and grant no runtime capability.
 
 ## 2. Reconciliation outcome
 

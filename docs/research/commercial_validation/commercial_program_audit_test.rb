@@ -22,14 +22,32 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:calculable_costs)
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
-    assert_equal 23, result.metrics.fetch(:external_dependency_items)
+    assert_equal 29, result.metrics.fetch(:external_dependency_items)
+    assert_equal 29, result.metrics.fetch(:canonical_dependency_model_items)
     assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
     assert_equal 104, result.metrics.fetch(:specified_packaging_rows)
     assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
     assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
     assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
-    assert_equal 5, result.metrics.fetch(:delegated_decisions)
+    assert_equal 52, result.metrics.fetch(:delegated_decisions)
+    assert_equal 48, result.metrics.fetch(:make_candidate_recipes)
+    assert_equal 24, result.metrics.fetch(:make_candidate_products)
+    assert_equal 24, result.metrics.fetch(:make_yield_scenarios)
+    assert_equal 10, result.metrics.fetch(:unit_conversion_rules)
+    assert_equal 43, result.metrics.fetch(:ingredient_requirements)
+    assert_equal 37, result.metrics.fetch(:ingredient_public_market_references)
+    assert_equal 6, result.metrics.fetch(:ingredient_public_scenarios)
+    assert_equal 48, result.metrics.fetch(:make_validation_plans)
+    assert_equal 8, result.metrics.fetch(:shared_component_candidates)
+    assert_equal 0, result.metrics.fetch(:actual_make_runs)
+    assert_equal 0, result.metrics.fetch(:accepted_make_runs)
+    assert_equal 4, result.metrics.fetch(:management_reporting_policy_decisions)
+    assert_equal 0, result.metrics.fetch(:actual_management_reporting_datasets)
+    assert_equal 6, result.metrics.fetch(:operational_control_policy_decisions)
+    assert_equal 0, result.metrics.fetch(:actual_controlled_operating_days)
+    assert_equal 7, result.metrics.fetch(:professional_review_dossiers)
+    assert_equal 0, result.metrics.fetch(:professional_conclusions_received)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
@@ -37,11 +55,12 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 5, result.metrics.fetch(:owner_decision_approvals)
     assert_equal 5, result.metrics.fetch(:owner_decision_dossiers)
     assert_equal 5, result.metrics.fetch(:owner_decision_dossier_approvals)
-    assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
+    assert_equal 11, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 2, result.metrics.fetch(:out_of_current_scope_dependencies)
     assert_equal 7, result.metrics.fetch(:professional_review_dependencies)
-    assert_equal 21, result.metrics.fetch(:current_scope_dependency_items)
+    assert_equal 27, result.metrics.fetch(:current_scope_dependency_items)
     assert_equal 1, result.metrics.fetch(:management_reporting_data_dependencies)
+    assert_equal 6, result.metrics.fetch(:operational_activation_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert_equal 4, result.metrics.fetch(:historical_owner_deferred_buy_records)
@@ -167,6 +186,20 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_external_dependency_decision_authority_drift
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "QPI-WS-C04-09" }
+        row["decision_authority"] = "GENERIC_STAFF_ROLE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "decision authority does not match the exact dependency boundary"
+    end
+  end
+
   def test_rejects_external_dependency_false_campaign_state
     with_program_copy do |root|
       mutate_csv(root, :dependency_closure) do |table|
@@ -208,6 +241,40 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_stale_workbook_owner_and_professional_statuses
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:milestone_workbook))
+      text = path.read
+        .sub("Seven current-purpose packages remain `BLOCKED_PROFESSIONAL_REVIEW`; " \
+             "the two `CORE-OD-03/04` packages are dormant `OUT_OF_CURRENT_SCOPE`",
+             "All nine packages remain `BLOCKED_PROFESSIONAL_REVIEW`")
+        .sub("| B. Owner-gated decisions — not authorization-ready |",
+             "| B. Owner decisions genuinely ready now |")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Milestone workbook professional-review status is stale"
+      assert_includes error.message, "Milestone workbook Owner-gated rows are falsely presented as ready"
+    end
+  end
+
+  def test_rejects_false_a_to_i_internal_completion_status
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:execution_manifest))
+      path.write(path.read.gsub(
+        "DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN",
+        "DELEGATED_CAMPAIGN_COMPLETE__MILESTONE_A_COMPLETE"
+      ))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact internal-completion/external-dependency status mismatch"
+    end
+  end
+
   def test_rejects_reintroduced_tax_accounting_costing_requirement
     with_program_copy do |root|
       mutate_csv(root, :readiness) do |table|
@@ -231,7 +298,52 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "every Owner-decision row must reference the consolidated packet"
+      assert_includes error.message, "five Commercial Owner-decision rows must reference the consolidated packet"
+    end
+  end
+
+  def test_rejects_missing_operational_activation_dependency
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "OPS-CASH-ACTIVATION" }
+        row["dependency_id"] = "REMOVED-OPS-CASH-ACTIVATION"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact dependency identity and order mismatch"
+    end
+  end
+
+  def test_rejects_weakened_operational_activation_contract
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "OPS-CASH-ACTIVATION" }
+        row["acceptance_criteria"] = "Any nonzero variance may be released without hold"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_stale_ce03_or_work_package_reconciliation
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:dependency_closure_plan))
+      text = path.read
+        .sub("four BUY `-01` controls record `OWNER_DEFERRED_2026-12-02`",
+             "four BUY `-01` controls record `PENDING_OWNER_DECISION`")
+        .sub("| E — Practical validation program |", "| E — Qualified conclusions |")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact CE-03 deferred/pending state missing"
+      assert_includes error.message, "current Work Package deliverable map is incomplete"
     end
   end
 
@@ -647,6 +759,478 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "delegated Product direction drift"
+    end
+  end
+
+  def test_rejects_candidate_recipe_promoted_to_approved
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["recipe_approval_status"] = "APPROVED"
+        table.first["formula_classification"] = "APPROVED_RECIPE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "candidate formula must remain provisional"
+      assert_includes error.message, "Recipe candidate must remain unapproved"
+    end
+  end
+
+  def test_rejects_delegated_validation_decision_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :delegated_decisions) do |table|
+        decision = table.find { |row| row["decision_id"] == "AF-COM-DEC-VAL-01" }
+        decision["scope"] = "One selected MAKE row only"
+        decision["decision_statement"] = "One successful run automatically approves every Recipe"
+        decision["assumptions_and_unresolved_limitations"] = "NONE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "delegated decision register: reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_management_reporting_policy_runtime_or_actual_data_claim
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:management_reporting_policy))
+      text = path.read
+        .sub("INTERNAL_ANALYTICAL_MODEL_COMPLETE__APPLICATION_RUNTIME_NOT_AUTHORIZED_OR_CHANGED",
+             "PRODUCTION_RUNTIME_COMPLETE")
+        .sub("**Actual AFTER FOUR period datasets supplied:** 0",
+             "**Actual AFTER FOUR period datasets supplied:** 1")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact implementation boundary missing"
+      assert_includes error.message, "zero-actual-dataset statement missing"
+    end
+  end
+
+  def test_rejects_operational_control_policy_runtime_or_actual_operation_claim
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:operational_control_policy))
+      text = path.read
+        .sub("INTERNAL_CONTROL_FOUNDATION_COMPLETE__APPLICATION_RUNTIME_NOT_AUTHORIZED_OR_CHANGED",
+             "PRODUCTION_RUNTIME_COMPLETE")
+        .sub("**Actual controlled Operating Days assessed:** 0",
+             "**Actual controlled Operating Days assessed:** 1")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact implementation boundary missing"
+      assert_includes error.message, "zero-actual-operation statement missing"
+    end
+  end
+
+  def test_rejects_professional_dossier_as_completed_review_or_engagement
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:professional_review_dossiers))
+      text = path.read
+        .sub("REVIEW_DOSSIERS_READY__NO_REVIEW_COMMISSIONED_OR_PERFORMED",
+             "PROFESSIONAL_REVIEW_COMPLETE")
+        .sub("**Professional conclusions received:** 0 of 7",
+             "**Professional conclusions received:** 7 of 7")
+        .sub("**Owner engagement decisions recorded:** 0 of 7",
+             "**Owner engagement decisions recorded:** 7 of 7")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact non-performance status missing"
+      assert_includes error.message, "zero-conclusion/engagement boundary missing"
+    end
+  end
+
+  def test_rejects_candidate_formula_or_direction_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["product_direction"] = "Fabricated different Product direction"
+        table.first["candidate_formula_and_units"] = "Fabricated nonblank formula"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed claim content digest mismatch"
+      assert_includes error.message, "Product direction does not match delegated decision"
+    end
+  end
+
+  def test_rejects_reused_formula_across_independent_size_variants
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        small = table.find { |row| row["product"] == "Trà đào cam sả" && row["variant"] == "S" }
+        large = table.find { |row| row["product"] == "Trà đào cam sả" && row["variant"] == "L" }
+        large["candidate_formula_and_units"] = small["candidate_formula_and_units"]
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "S/M/L formulas must be independently specified"
+      assert_includes error.message, "reviewed claim content digest mismatch"
+    end
+  end
+
+  def test_rejects_candidate_assurance_field_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["purchase_to_use_conversion_requirements"] = "NO EVIDENCE REQUIRED"
+        table.first["expected_yield"] = "APPROVED OBSERVED YIELD"
+        table.first["waste_assumption"] = "ZERO VERIFIED WASTE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_claimed_make_physical_validation
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["physical_validation_status"] = "PASSED"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "physical-validation boundary mismatch"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_make_yield_scenario_band_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_yield_scenarios) do |table|
+        table.first["base_loss_percent"] = "6"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "MAKE yield scenarios: reviewed content digest mismatch"
+    end
+  end
+
+  def test_rejects_linear_scaling_of_make_variants
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        row = table.find { |candidate| candidate["variant"] == "M" }
+        row["scaling_basis"] = "LINEAR_SCALE_FROM_SMALL"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "S/M/L must remain independently trialed"
+    end
+  end
+
+  def test_rejects_make_validation_priority_or_wave_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["priority_rank"] = "48"
+        table.first["priority_wave"] = "WAVE_4_LARGE_SIZE_COMPLETION"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+      assert_includes error.message, "priority ranks must be unique and complete"
+      assert_includes error.message, "exact wave counts mismatch"
+    end
+  end
+
+  def test_rejects_claimed_make_validation_execution_or_acceptance
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["campaign_state"] = "COMPLETED"
+        table.first["authorization_status"] = "AUTHORIZED"
+        table.first["actual_run_count"] = "3"
+        table.first["accepted_run_count"] = "3"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "protocol state must remain ready but unauthorized"
+      assert_includes error.message, "physical execution must require external authorization"
+      assert_includes error.message, "no actual or accepted run may be claimed"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_weakened_make_repeatability_contract
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["minimum_conforming_runs"] = "1"
+        table.first["repeatability_criteria"] = "One run automatically approves Recipe and statistics"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "minimum conforming-run contract mismatch"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_pooling_r04_and_r05_into_one_three_run_set
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        row = table.find { |candidate| candidate["product"] == "Cà phê muối" }
+        row["minimum_conforming_runs"] = "3"
+        row["track_specific_run_requirement"] = "POOLED_R04_R05:3"
+        row["sample_quantity_rule"] = "Three pooled salted-coffee portions"
+        row["repeatability_criteria"] = "Average every track together"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "R04/R05 minimum must remain six non-pooled runs"
+      assert_includes error.message, "exact R04/R05 3+3 separation contract mismatch"
+      assert_includes error.message, "R04/R05 samples and repeatability must remain independently recorded"
+      assert_includes error.message, "exact planned conforming-run total must remain 147"
+    end
+  end
+
+  def test_rejects_incomplete_batch_sample_or_equipment_design
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        row = table.find { |candidate| candidate["product"] == "Nước chanh" }
+        row["sample_quantity_rule"] = "Three portions from one batch"
+        row["equipment_requirements"] = "Use applicable tools"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact feasible batch sample/allocation design mismatch"
+      assert_includes error.message, "measurement equipment capability contract is incomplete"
+    end
+  end
+
+  def test_rejects_impractical_large_batch_allocation_or_coarse_small_volume_tool
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        large_lemonade = table.find do |candidate|
+          candidate["product"] == "Nước chanh" && candidate["variant"] == "L"
+        end
+        large_lemonade["sample_quantity_rule"] =
+          large_lemonade["sample_quantity_rule"].sub("exactly 1", "exactly 3")
+        small_peach_tea = table.find do |candidate|
+          candidate["product"] == "Trà đào cam sả" && candidate["variant"] == "S"
+        end
+        small_peach_tea["equipment_requirements"] =
+          small_peach_tea["equipment_requirements"].sub(
+            "food-contact 1-50 ml measuring device <=1 ml", "graduated 10-50 ml vessel <=10 ml"
+          )
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact feasible batch sample/allocation design mismatch"
+      assert_includes error.message, "sub-10 ml Recipe input requires a <=1 ml volume device"
+    end
+  end
+
+  def test_rejects_metric_only_tools_for_source_unit_recipe
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        bac_xiu = table.find { |candidate| candidate["product"] == "Bạc xỉu" }
+        bac_xiu["equipment_requirements"] = bac_xiu["equipment_requirements"]
+          .gsub(/source-unit 0\.5-6 oz.*?conversion; /, "")
+          .gsub(/source-unit tbsp\/tsp.*?conversion; /, "")
+          .gsub(/source-unit cup.*?conversion; /, "")
+        matcha = table.find { |candidate| candidate["product"] == "Matcha latte" }
+        matcha["equipment_requirements"] = matcha["equipment_requirements"]
+          .sub(/dual-display 32-212°F.*?observation; /, "")
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "source-unit Recipe input lacks matching measurement equipment"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_missing_validation_priority_factor
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["priority_factor_assessment"] =
+          table.first["priority_factor_assessment"].sub(/OPERATIONAL_RISK=[^;]+;/, "")
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "priority factor OPERATIONAL_RISK is missing"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_shared_component_candidate_promoted_to_operational_reuse
+    with_program_copy do |root|
+      mutate_csv(root, :make_component_candidates) do |table|
+        table.first["reuse_scope"] = "OPERATIONAL_REUSE_APPROVED"
+        table.first["approval_status"] = "APPROVED"
+        table.first["approved_component_id"] = "SHARED-001"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reuse scope exceeds analysis-only authorization"
+      assert_includes error.message, "no shared component may be claimed approved for reuse"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_shared_component_provenance_or_plan_mapping_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_component_candidates) do |table|
+        table.first["candidate_recipe_ids"] = "MAKE-CAND-048"
+      end
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["shared_component_candidate_ids"] = "NONE_IDENTIFIED_FOR_THIS_CANDIDATE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "candidate Product inventory does not reconcile"
+      assert_includes error.message, "source-track provenance does not reconcile"
+      assert_includes error.message, "shared-component mapping mismatch"
+    end
+  end
+
+  def test_rejects_public_ingredient_price_promoted_to_procurement_evidence
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["supplier_quote_status"] = "ACCEPTED_QUOTE"
+        table.first["actual_purchase_status"] = "PURCHASED"
+        table.first["landed_cost_status"] = "VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "supplier quote must remain absent"
+      assert_includes error.message, "purchase must remain absent"
+      assert_includes error.message, "landed cost must remain unestablished"
+    end
+  end
+
+  def test_rejects_public_market_row_drift_from_source_markdown
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["candidate_identity"] = "Fabricated SKU"
+        table.first["listed_price_text"] = "1"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "public listing does not match the source Markdown row"
+    end
+  end
+
+  def test_rejects_public_market_geographic_assurance_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["geographic_limitation"] = "HOI AN DELIVERY VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient market evidence: reviewed content digest mismatch"
+    end
+  end
+
+  def test_rejects_public_ingredient_scenario_as_verified_cost
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["classification"] = "VERIFIED_COST"
+        table.first["canonical_cost_use_status"] = "APPROVED_FOR_CANONICAL_COSTING"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "scenario classification mismatch"
+      assert_includes error.message, "canonical cost prohibition missing"
+    end
+  end
+
+  def test_rejects_ingredient_scenario_value_not_derived_from_evidence
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["base_reference_vnd_per_unit"] = "165"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "scenario derivation contract mismatch"
+      assert_includes error.message, "selected base must be an observed referenced value"
+    end
+  end
+
+  def test_rejects_ingredient_scenario_limitation_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["limitations"] = "NONE; ready for operational use"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient scenarios: reviewed content digest mismatch"
+    end
+  end
+
+  def test_rejects_ingredient_requirement_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_requirements) do |table|
+        table.first["applicable_products"] = "ALL PRODUCTS"
+        table.first["conversion_requirements"] = "NONE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Ingredient requirements: reviewed content digest mismatch"
+    end
+  end
+
+  def test_rejects_unit_conversion_rule_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :unit_conversions) do |table|
+        table.first["conversion_rule"] = "1 kg = 100 g"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed rule content digest mismatch"
     end
   end
 

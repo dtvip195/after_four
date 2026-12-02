@@ -1,0 +1,11 @@
+conversion_id,from_unit,to_unit,conversion_rule,evidence_requirement,classification,permitted_for_provisional_scenario,permitted_for_verified_cost,limitation
+UC-001,kg,g,1 kg = 1000 g,SI exact decimal conversion,EVIDENCE_SUPPORTED,YES,YES,Requires same exact Ingredient and gross/usable basis
+UC-002,L,ml,1 L = 1000 ml,SI exact decimal conversion,EVIDENCE_SUPPORTED,YES,YES,Requires same exact liquid and declared volume conditions
+UC-003,oz_volume,ml,Retain source oz until approved measuring convention; no automatic conversion in canonical Recipe,Approved unit convention and tool,REQUIRES_PHYSICAL_VALIDATION,NO,NO,Source units remain authoritative for first reproduction
+UC-004,tbsp_or_tsp,g_or_ml,No generic mass/volume conversion,Exact Ingredient density or weighed volume using selected tool,UNVERIFIED_EXTERNAL_DEPENDENCY,NO,NO,Ingredient and tool dependent
+UC-005,fruit_count,g_usable_or_ml_juice,No generic conversion,Incoming count/mass; trim; usable mass; juice/pulp output; loss by exact grade,REQUIRES_PHYSICAL_VALIDATION,NO,NO,Seasonal grade and equipment dependent
+UC-006,package,g_ml_or_count,Use exact label net quantity and received count only,Exact SKU label plus receipt evidence,UNVERIFIED_EXTERNAL_DEPENDENCY,PUBLIC_REFERENCE_ONLY,NO,Public listing is not receipt
+UC-007,dry_tea_g,filtered_tea_ml,No generic yield,Dry dose; water; time/temp; filtered output and retained loss,REQUIRES_PHYSICAL_VALIDATION,NO,NO,Tea form and method dependent
+UC-008,coffee_dose_g,filtered_coffee_ml,No generic extraction yield,Dose; water; grind; equipment; time/temp and filtered output,REQUIRES_PHYSICAL_VALIDATION,NO,NO,Coffee and equipment dependent
+UC-009,batch_output,saleable_portion,Measured finished output divided only by actual conforming portions,Batch output; retained/lost/rejected output and exact portion measurements,REQUIRES_PHYSICAL_VALIDATION,NO,NO,Source stated servings are benchmarks only
+UC-010,public_price_package,vnd_per_usable_unit,Public price / label quantity before yield; then apply separately evidenced usable yield,Exact public listing for scenarios; accepted quote/receipt and yield for verified use,PROVISIONAL_RECOMMENDATION,YES,NO,Excludes delivery tax adjustments discount spoilage and actual landed cost
