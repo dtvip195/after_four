@@ -29,7 +29,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
     assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
     assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
-    assert_equal 31, result.metrics.fetch(:delegated_decisions)
+    assert_equal 34, result.metrics.fetch(:delegated_decisions)
     assert_equal 48, result.metrics.fetch(:make_candidate_recipes)
     assert_equal 24, result.metrics.fetch(:make_candidate_products)
     assert_equal 24, result.metrics.fetch(:make_yield_scenarios)
@@ -37,6 +37,10 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 43, result.metrics.fetch(:ingredient_requirements)
     assert_equal 37, result.metrics.fetch(:ingredient_public_market_references)
     assert_equal 6, result.metrics.fetch(:ingredient_public_scenarios)
+    assert_equal 48, result.metrics.fetch(:make_validation_plans)
+    assert_equal 8, result.metrics.fetch(:shared_component_candidates)
+    assert_equal 0, result.metrics.fetch(:actual_make_runs)
+    assert_equal 0, result.metrics.fetch(:accepted_make_runs)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
@@ -672,6 +676,22 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_delegated_validation_decision_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :delegated_decisions) do |table|
+        decision = table.find { |row| row["decision_id"] == "AF-COM-DEC-VAL-01" }
+        decision["scope"] = "One selected MAKE row only"
+        decision["decision_statement"] = "One successful run automatically approves every Recipe"
+        decision["assumptions_and_unresolved_limitations"] = "NONE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "delegated decision register: reviewed full-row content digest mismatch"
+    end
+  end
+
   def test_rejects_candidate_formula_or_direction_content_drift
     with_program_copy do |root|
       mutate_csv(root, :make_candidates) do |table|
@@ -757,6 +777,190 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "S/M/L must remain independently trialed"
+    end
+  end
+
+  def test_rejects_make_validation_priority_or_wave_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["priority_rank"] = "48"
+        table.first["priority_wave"] = "WAVE_4_LARGE_SIZE_COMPLETION"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+      assert_includes error.message, "priority ranks must be unique and complete"
+      assert_includes error.message, "exact wave counts mismatch"
+    end
+  end
+
+  def test_rejects_claimed_make_validation_execution_or_acceptance
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["campaign_state"] = "COMPLETED"
+        table.first["authorization_status"] = "AUTHORIZED"
+        table.first["actual_run_count"] = "3"
+        table.first["accepted_run_count"] = "3"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "protocol state must remain ready but unauthorized"
+      assert_includes error.message, "physical execution must require external authorization"
+      assert_includes error.message, "no actual or accepted run may be claimed"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_weakened_make_repeatability_contract
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["minimum_conforming_runs"] = "1"
+        table.first["repeatability_criteria"] = "One run automatically approves Recipe and statistics"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "minimum conforming-run contract mismatch"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_pooling_r04_and_r05_into_one_three_run_set
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        row = table.find { |candidate| candidate["product"] == "Cà phê muối" }
+        row["minimum_conforming_runs"] = "3"
+        row["track_specific_run_requirement"] = "POOLED_R04_R05:3"
+        row["sample_quantity_rule"] = "Three pooled salted-coffee portions"
+        row["repeatability_criteria"] = "Average every track together"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "R04/R05 minimum must remain six non-pooled runs"
+      assert_includes error.message, "exact R04/R05 3+3 separation contract mismatch"
+      assert_includes error.message, "R04/R05 samples and repeatability must remain independently recorded"
+      assert_includes error.message, "exact planned conforming-run total must remain 147"
+    end
+  end
+
+  def test_rejects_incomplete_batch_sample_or_equipment_design
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        row = table.find { |candidate| candidate["product"] == "Nước chanh" }
+        row["sample_quantity_rule"] = "Three portions from one batch"
+        row["equipment_requirements"] = "Use applicable tools"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact feasible batch sample/allocation design mismatch"
+      assert_includes error.message, "measurement equipment capability contract is incomplete"
+    end
+  end
+
+  def test_rejects_impractical_large_batch_allocation_or_coarse_small_volume_tool
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        large_lemonade = table.find do |candidate|
+          candidate["product"] == "Nước chanh" && candidate["variant"] == "L"
+        end
+        large_lemonade["sample_quantity_rule"] =
+          large_lemonade["sample_quantity_rule"].sub("exactly 1", "exactly 3")
+        small_peach_tea = table.find do |candidate|
+          candidate["product"] == "Trà đào cam sả" && candidate["variant"] == "S"
+        end
+        small_peach_tea["equipment_requirements"] =
+          small_peach_tea["equipment_requirements"].sub(
+            "food-contact 1-50 ml measuring device <=1 ml", "graduated 10-50 ml vessel <=10 ml"
+          )
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact feasible batch sample/allocation design mismatch"
+      assert_includes error.message, "sub-10 ml Recipe input requires a <=1 ml volume device"
+    end
+  end
+
+  def test_rejects_metric_only_tools_for_source_unit_recipe
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        bac_xiu = table.find { |candidate| candidate["product"] == "Bạc xỉu" }
+        bac_xiu["equipment_requirements"] = bac_xiu["equipment_requirements"]
+          .gsub(/source-unit 0\.5-6 oz.*?conversion; /, "")
+          .gsub(/source-unit tbsp\/tsp.*?conversion; /, "")
+          .gsub(/source-unit cup.*?conversion; /, "")
+        matcha = table.find { |candidate| candidate["product"] == "Matcha latte" }
+        matcha["equipment_requirements"] = matcha["equipment_requirements"]
+          .sub(/dual-display 32-212°F.*?observation; /, "")
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "source-unit Recipe input lacks matching measurement equipment"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_missing_validation_priority_factor
+    with_program_copy do |root|
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["priority_factor_assessment"] =
+          table.first["priority_factor_assessment"].sub(/OPERATIONAL_RISK=[^;]+;/, "")
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "priority factor OPERATIONAL_RISK is missing"
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_shared_component_candidate_promoted_to_operational_reuse
+    with_program_copy do |root|
+      mutate_csv(root, :make_component_candidates) do |table|
+        table.first["reuse_scope"] = "OPERATIONAL_REUSE_APPROVED"
+        table.first["approval_status"] = "APPROVED"
+        table.first["approved_component_id"] = "SHARED-001"
+        table.first["external_action_status"] = "PERFORMED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reuse scope exceeds analysis-only authorization"
+      assert_includes error.message, "no shared component may be claimed approved for reuse"
+      assert_includes error.message, "external action must remain unperformed and unauthorized"
+    end
+  end
+
+  def test_rejects_shared_component_provenance_or_plan_mapping_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_component_candidates) do |table|
+        table.first["candidate_recipe_ids"] = "MAKE-CAND-048"
+      end
+      mutate_csv(root, :make_validation_plans) do |table|
+        table.first["shared_component_candidate_ids"] = "NONE_IDENTIFIED_FOR_THIS_CANDIDATE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "candidate Product inventory does not reconcile"
+      assert_includes error.message, "source-track provenance does not reconcile"
+      assert_includes error.message, "shared-component mapping mismatch"
     end
   end
 

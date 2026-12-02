@@ -136,6 +136,8 @@ The following internally achievable work is complete:
 - exact 52-row trial evidence checklist and 104-row packaging mapping with fail-closed evidence/result fields;
 - exact 48-row MAKE shared-component assessment: zero identified/approved shared components and 48 explicit `NOT_IDENTIFIABLE_NO_ACCEPTED_RECIPE_BOM` results, with cross-Variant reuse prohibited until accepted applicability evidence exists;
 - exact 24-Product/48-Variant MAKE candidate foundation, with provisional size targets, independent Variant gates, 24 yield/waste sensitivity rows and no Recipe or physical approval;
+- exact 48-row MAKE validation design, with six-factor unique ranks across four waves, mode-specific sample/equipment requirements, a three-conforming-run bounded-repeatability minimum, separate R04 3 + R05 3 sets, zero actual/accepted runs and physical execution still unauthorized;
+- eight shared-component hypotheses with exact Recipe/source provenance, three-batch validation requirements and zero approved canonical or operational reuse;
 - exact 43-row Ingredient requirement, 37-row dated public-reference, six-row bounded-scenario and ten-row unit-conversion foundation, with public-price-to-quotation/purchase/landed-cost promotion prohibited;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
 - one consolidated five-row Owner decision packet with exact response wording and no implied execution/recording authority;
@@ -146,7 +148,7 @@ The following internally achievable work is complete:
 - a 21-task campaign ledger that records 20 internal documentation/verification completions and one blocked external-execution task without implying external closure;
 - documentation and repository integrity validation.
 
-For the A–D dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, or prepare the exact immutable baseline for a genuinely independent review. Separate E–H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
+For the A–E dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, or prepare the exact immutable baseline for a genuinely independent review. Separate F–H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
 
 ## 7. Stop and escalation conditions
 
@@ -164,6 +166,6 @@ Escalation does not authorize continuation. Record the conflict or missing input
 
 ## 8. Final status
 
-**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_D_INTERNAL_FOUNDATION_COMPLETE`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_E_INTERNAL_FOUNDATION_COMPLETE`**
 
-Current MAKE, Ingredient, BUY and packaging internal candidate/specification work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence or assurance was created; all 52 unit costs and margins remain blank; Milestone A remains not complete.
+Current MAKE, Ingredient, BUY, packaging and MAKE-validation-design work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence or assurance was created; actual/accepted MAKE runs remain 0/0; all 52 unit costs and margins remain blank; Milestone A remains not complete.

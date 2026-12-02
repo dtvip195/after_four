@@ -8,6 +8,8 @@
 
 **Scope:** Cà phê muối — Một cỡ; Trà đào cam sả — S/M/L; one unassigned-Variant Bơ xay dừa non R36 benchmark. The R36 benchmark does not establish S/M/L applicability.
 
+**2026-12-03 delegated validation notice:** The [MAKE-48 Practical Validation Program](AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PROGRAM.md) and its [48-row plan register](AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PLAN_REGISTER.csv) now extend this protocol's evidence controls to every canonical MAKE Product/Variant. `AF-COM-DEC-SIZE-01` supplies reversible nominal trial targets S 360 ml, M 500 ml and L 700 ml, and the Candidate Recipe Register supplies independent S/M/L trial formulas. Later statements in this historical protocol that say no nominal target or S/M/L candidate exists are superseded only for internal planning. Exact vessel/package identity, measured usable capacity, physical fit and accepted output remain missing; no run or external action is authorized.
+
 ## 1. Authority and test governance
 
 This protocol converts public source formulations into controlled test records. It approves no Recipe, BOM, Ingredient, serving capacity, yield, waste/remake rate, packaging, supplier, cost, or commercial release.
@@ -557,3 +559,9 @@ The checklist explicitly covers scope identity, sample rationale, each material,
 The tester records source evidence and cannot approve the Recipe merely by completing a run. CE-02 evidence disposition, Owner candidate disposition, Recipe/BOM admission, canonical recording, costing calculation and independent review are separate events. An Owner-designated repeatability reviewer is an internal segregation control, not `CP3-E03`, `CP3-E04` or another independent assurance conclusion.
 
 This protocol performs no unit-cost or gross-margin calculation and creates no Owner decision, canonical ODB ID, supplier selection, purchase, disclosure, Gate A/B/C, implementation authorization, FOA, or Production Authorization. It changes no Product, Variant, Price, tax, rounding, schema, migration, database, API, code, or runtime behavior.
+
+### 11.3 MAKE-48 program handoff
+
+The full 48-combination program preserves this protocol's run identity, measurement, failure-retention, evidence handoff and separate-approval rules. Its delegated minimum is three independently prepared conforming runs per unchanged exact candidate, with every setup/failed/deviated/invalid run retained. Cà phê muối is the explicit six-run exception: three `CM-R04-01` runs and three `CM-R05-01` runs remain separately identified and separately counted; `R03` is provenance only, and no R04/R05 pooling or averaging is permitted. These counts support bounded comparison only; they are not statistical assurance or automatic Recipe approval.
+
+The eight shared-component groups in the Shared Component Candidate Register are planning hypotheses. They do not alter the canonical Shared Component Readiness Register's zero-approved state. Any reuse decision requires exact version, three component batches, measured output/loss/allocation, hold evidence and explicit applicability approval for every consuming Product/Variant.

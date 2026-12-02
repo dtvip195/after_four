@@ -41,6 +41,9 @@ module AfterFour
         ingredient_scenarios: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_SCENARIO_REGISTER.csv",
         ingredient_supplier_research: "docs/research/after_four_commercial_v1_external_ingredient_supplier_research.md",
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
+        make_validation_plans: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PLAN_REGISTER.csv",
+        make_component_candidates: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_CANDIDATE_REGISTER.csv",
+        make_validation_program: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PROGRAM.md",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
@@ -258,6 +261,25 @@ module AfterFour
           reusable_subrecipe_analysis_status approved_shared_component_ids
           accepted_evidence_reference variant_isolation_rule campaign_state
           required_evidence next_action
+        ],
+        make_validation_plans: %w[
+          validation_plan_id decision_id candidate_recipe_id product variant priority_rank
+          priority_wave priority_rationale priority_factor_assessment validation_mode
+          candidate_formula_reference parent_source_track shared_component_candidate_ids
+          track_specific_run_requirement setup_run_rule
+          minimum_conforming_runs sample_quantity_rule measurement_methods equipment_requirements
+          input_evidence_required yield_waste_measurement portion_consistency
+          preparation_time_capture temperature_storage_observation packaging_validation
+          acceptance_criteria repeatability_criteria failed_run_handling recipe_revision_rule
+          cost_recalculation_rule review_and_approval_gate campaign_state authorization_status
+          actual_run_count accepted_run_count external_action_status
+        ],
+        make_component_candidates: %w[
+          component_candidate_id decision_id component_name component_type candidate_products
+          candidate_recipe_ids candidate_source_tracks candidate_preparation_definition
+          batch_validation_requirement allocation_measurement_requirement
+          hold_storage_evidence_requirement applicability_evidence_requirement explicit_exclusions
+          reuse_scope classification approval_status approved_component_id external_action_status
         ],
         independent_review_index: %w[
           review_id index_item_id required_evidence authoritative_source current_state
@@ -511,8 +533,10 @@ module AfterFour
           AF-COM-DEC-BUY-MUF-01 AF-COM-DEC-PKG-01 AF-COM-DEC-SIZE-01
         ] +
         (1..24).map { |index| format("AF-COM-DEC-MAKE-%03d", index) } +
-        %w[AF-COM-DEC-ING-01]
+        %w[AF-COM-DEC-ING-01 AF-COM-DEC-VAL-01 AF-COM-DEC-VAL-02 AF-COM-DEC-VAL-03]
       ).freeze
+      DELEGATED_DECISION_CONTENT_SHA256 =
+        "981346117cdf7ba863519f178acd144eef90093599570ba704a03581814e5934"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -548,6 +572,32 @@ module AfterFour
         "eb7f1b61be148f629332067ede82163be1e9432111ebd44ebaab565e02895551"
       INGREDIENT_SCENARIO_CONTENT_SHA256 =
         "d44e5be16b5cfcaeb6ebf3f8c8c5997eb7bd9a8b5c789ca93e8cd44e28a78c5e"
+      MAKE_VALIDATION_PLAN_CONTENT_SHA256 =
+        "24737226e6123797176225a3a484960a9a4c1a888450eae79712afbebf63114d"
+      MAKE_COMPONENT_CANDIDATE_CONTENT_SHA256 =
+        "4b5ae867ada902c7b98f14656dc8526d2fbedfe0c419d201c719c7b75bf38cdc"
+      MAKE_VALIDATION_WAVE_RANGES = {
+        "WAVE_1_SIGNATURE_AND_MEASUREMENT_ANCHORS" => (1..8),
+        "WAVE_2_BASE_PROCESS_AND_MEDIUM_SIZE_COVERAGE" => (9..26),
+        "WAVE_3_SMALL_SIZE_AND_HIGH_VARIABILITY_COVERAGE" => (27..39),
+        "WAVE_4_LARGE_SIZE_COMPLETION" => (40..48)
+      }.freeze
+      MAKE_VALIDATION_PRIORITY_FACTORS = %w[
+        MENU_IMPORTANCE INGREDIENT_OVERLAP PREPARATION_COMPLEXITY COST_SENSITIVITY
+        PACKAGING_DEPENDENCY OPERATIONAL_RISK VARIANT
+      ].freeze
+      MAKE_BATCH_ALLOCATION_COUNTS = {
+        [ "Nước chanh", "S" ] => 3,
+        [ "Nước chanh", "M" ] => 2,
+        [ "Nước chanh", "L" ] => 1,
+        [ "Sữa chua trái cây", "Một cỡ" ] => 3
+      }.freeze
+      MAKE_SOURCE_UNIT_TOOL_REQUIREMENTS = {
+        /\boz\b/ => "source-unit 0.5-6 oz volume measure <=0.25 oz",
+        /\b(?:tbsp|tsp)\b/ => "source-unit tbsp/tsp measures",
+        /\bcups?\b/ => "source-unit cup measures",
+        /°F/ => "dual-display 32-212°F and 0-100 C thermometer with <=1°F and <=1 C resolution"
+      }.freeze
       UNIT_CONVERSION_CLAIM_FIELDS = %w[
         conversion_id from_unit to_unit conversion_rule evidence_requirement classification
         permitted_for_provisional_scenario permitted_for_verified_cost limitation
@@ -786,6 +836,16 @@ module AfterFour
           tables.fetch(:ingredient_market_evidence)
         )
         validate_make_ingredient_foundation
+        validate_make_validation_plans(
+          tables.fetch(:make_validation_plans),
+          tables.fetch(:make_candidates)
+        )
+        validate_make_component_candidates(
+          tables.fetch(:make_component_candidates),
+          tables.fetch(:make_candidates),
+          tables.fetch(:make_validation_plans)
+        )
+        validate_make_validation_program
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
@@ -840,6 +900,14 @@ module AfterFour
           ingredient_requirements: tables.fetch(:ingredient_requirements).size,
           ingredient_public_market_references: tables.fetch(:ingredient_market_evidence).size,
           ingredient_public_scenarios: tables.fetch(:ingredient_scenarios).size,
+          make_validation_plans: tables.fetch(:make_validation_plans).size,
+          shared_component_candidates: tables.fetch(:make_component_candidates).size,
+          actual_make_runs: tables.fetch(:make_validation_plans).sum do |row|
+            Integer(row["actual_run_count"], 10)
+          end,
+          accepted_make_runs: tables.fetch(:make_validation_plans).sum do |row|
+            Integer(row["accepted_run_count"], 10)
+          end,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -1096,6 +1164,9 @@ module AfterFour
       def validate_delegated_decisions(table)
         check(table.map { |row| row["decision_id"] } == DELEGATED_DECISION_IDS,
               "delegated decision register: exact decision identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:delegated_decisions)) ==
+              DELEGATED_DECISION_CONTENT_SHA256,
+              "delegated decision register: reviewed full-row content digest mismatch")
         table.each_with_index do |row, index|
           label = "delegated decision row #{index + 1}"
           SCHEMAS.fetch(:delegated_decisions).each do |field|
@@ -1375,6 +1446,211 @@ module AfterFour
               "MAKE/Ingredient foundation: fail-closed commercial state missing")
       rescue Errno::ENOENT => error
         @errors << "MAKE/Ingredient foundation: cannot read artifact: #{error.message}"
+      end
+
+      def validate_make_validation_plans(table, candidates)
+        check(table.size == 48, "MAKE validation plans: expected 48 exact Product/Variant plans")
+        check(table.map { |row| row["validation_plan_id"] } ==
+              (1..48).map { |index| format("MAKE-VAL-%03d", index) },
+              "MAKE validation plans: exact identity and candidate order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:make_validation_plans)) ==
+              MAKE_VALIDATION_PLAN_CONTENT_SHA256,
+              "MAKE validation plans: reviewed full-row content digest mismatch")
+
+        candidates_by_id = candidates.to_h { |row| [ row["candidate_recipe_id"], row ] }
+        ranks = []
+        planned_conforming_runs = []
+        table.each_with_index do |row, index|
+          label = "MAKE validation plan row #{index + 1}"
+          SCHEMAS.fetch(:make_validation_plans).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+
+          candidate = candidates_by_id[row["candidate_recipe_id"]]
+          check(candidate && row.values_at("candidate_recipe_id", "product", "variant") ==
+                candidate.values_at("candidate_recipe_id", "product", "variant"),
+                "#{label}: exact candidate Product/Variant mapping mismatch")
+          if candidate
+            expected_reference =
+              "AFTER_FOUR_COMMERCIAL_MAKE_CANDIDATE_RECIPE_REGISTER.csv##{candidate['candidate_recipe_id']}@#{candidate['candidate_version']}"
+            check(row["candidate_formula_reference"] == expected_reference,
+                  "#{label}: candidate formula/version reference mismatch")
+            check(row["parent_source_track"] == candidate["selected_source_track"],
+                  "#{label}: parent source track mismatch")
+          end
+
+          rank = integer(row["priority_rank"], "#{label} priority_rank")
+          ranks << rank if rank
+          range = MAKE_VALIDATION_WAVE_RANGES[row["priority_wave"]]
+          check(range&.cover?(rank), "#{label}: priority rank does not match its exact wave") if rank
+          MAKE_VALIDATION_PRIORITY_FACTORS.each do |factor|
+            check(row["priority_factor_assessment"].include?("#{factor}="),
+                  "#{label}: priority factor #{factor} is missing")
+          end
+          check(row["decision_id"] == "AF-COM-DEC-VAL-01", "#{label}: validation decision mismatch")
+          minimum_runs = integer(row["minimum_conforming_runs"], "#{label} minimum_conforming_runs")
+          planned_conforming_runs << minimum_runs if minimum_runs
+          if row["product"] == "Cà phê muối"
+            check(minimum_runs == 6, "#{label}: R04/R05 minimum must remain six non-pooled runs")
+            check(row["track_specific_run_requirement"] ==
+                  "CM-R04-01:3_INDEPENDENT_CONFORMING|CM-R05-01:3_INDEPENDENT_CONFORMING|R03:PROVENANCE_ONLY_NO_RUN_COUNT",
+                  "#{label}: exact R04/R05 3+3 separation contract mismatch")
+            check(row["setup_run_rule"] ==
+                  "OPTIONAL_SETUP_RUN_PER_R04_OR_R05_TRACK_RETAINED_SEPARATELY_AND_NEVER_COUNTED",
+                  "#{label}: R04/R05 setup-run separation mismatch")
+            check(row["sample_quantity_rule"].include?("three CM-R04-01 and three CM-R05-01") &&
+                  row["repeatability_criteria"].include?("never pool counts or average formulas"),
+                  "#{label}: R04/R05 samples and repeatability must remain independently recorded")
+          else
+            check(minimum_runs == 3, "#{label}: minimum conforming-run contract mismatch")
+            check(row["track_specific_run_requirement"] ==
+                  "ONE_EXACT_CANDIDATE_VERSION:3_INDEPENDENT_CONFORMING",
+                  "#{label}: exact-candidate three-run contract mismatch")
+            check(row["setup_run_rule"] ==
+                  "OPTIONAL_SETUP_RUN_RETAINED_AS_NONCONFORMING_AND_NEVER_COUNTED_AS_ONE_OF_THREE",
+                  "#{label}: setup-run retention rule mismatch")
+          end
+          if row["validation_mode"] == "BATCH_YIELD_AND_PORTION_ALLOCATION"
+            allocation_count = MAKE_BATCH_ALLOCATION_COUNTS[[ row["product"], row["variant"] ]]
+            allocation_phrase = allocation_count == 1 ? "allocation" : "allocations"
+            check(allocation_count &&
+                  row["sample_quantity_rule"].include?("Three independently prepared complete batches") &&
+                  row["sample_quantity_rule"].include?(
+                    "exactly #{allocation_count} separately measured #{row['variant']} saleable #{allocation_phrase}"
+                  ) && row["sample_quantity_rule"].include?("never enlarge or scale the candidate batch"),
+                  "#{label}: exact feasible batch sample/allocation design mismatch")
+          end
+          check(row["equipment_requirements"].include?("scale") &&
+                row["equipment_requirements"].include?("resolution") &&
+                row["equipment_requirements"].include?("not accuracy claims") &&
+                row["equipment_requirements"].include?("timer"),
+                "#{label}: measurement equipment capability contract is incomplete")
+          small_volume_required = candidate && candidate["candidate_formula_and_units"]
+            .scan(/(\d+(?:\.\d+)?) ml/).flatten.any? { |quantity| Float(quantity) < 10 }
+          if small_volume_required
+            check(row["equipment_requirements"].include?("1-50 ml measuring device <=1 ml"),
+                  "#{label}: sub-10 ml Recipe input requires a <=1 ml volume device")
+          end
+          if candidate
+            MAKE_SOURCE_UNIT_TOOL_REQUIREMENTS.each do |pattern, requirement|
+              next unless candidate["candidate_formula_and_units"].match?(pattern)
+
+              check(row["equipment_requirements"].include?(requirement),
+                    "#{label}: source-unit Recipe input lacks matching measurement equipment")
+            end
+          end
+          check(row["campaign_state"] == "PROTOCOL_READY__EXECUTION_NOT_AUTHORIZED",
+                "#{label}: protocol state must remain ready but unauthorized")
+          check(row["authorization_status"] == "REQUIRES_EXTERNAL_AUTHORIZATION",
+                "#{label}: physical execution must require external authorization")
+          check(row["actual_run_count"] == "0" && row["accepted_run_count"] == "0",
+                "#{label}: no actual or accepted run may be claimed")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain unperformed and unauthorized")
+        end
+
+        check(ranks.sort == (1..48).to_a,
+              "MAKE validation plans: priority ranks must be unique and complete from 1 through 48")
+        expected_wave_counts = MAKE_VALIDATION_WAVE_RANGES.transform_values(&:size)
+        check(table.map { |row| row["priority_wave"] }.tally == expected_wave_counts,
+              "MAKE validation plans: exact wave counts mismatch")
+        actual_batch_keys = table.select do |row|
+          row["validation_mode"] == "BATCH_YIELD_AND_PORTION_ALLOCATION"
+        end.map { |row| [ row["product"], row["variant"] ] }
+        check(actual_batch_keys.sort == MAKE_BATCH_ALLOCATION_COUNTS.keys.sort,
+              "MAKE validation plans: exact batch Product/Variant inventory mismatch")
+        check(planned_conforming_runs.sum == 147,
+              "MAKE validation plans: exact planned conforming-run total must remain 147")
+      end
+
+      def validate_make_component_candidates(table, candidates, validation_plans)
+        check(table.size == 8, "MAKE component candidates: expected eight exact hypotheses")
+        check(table.map { |row| row["component_candidate_id"] } ==
+              (1..8).map { |index| format("MAKE-COMP-CAND-%03d", index) },
+              "MAKE component candidates: exact identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:make_component_candidates)) ==
+              MAKE_COMPONENT_CANDIDATE_CONTENT_SHA256,
+              "MAKE component candidates: reviewed full-row content digest mismatch")
+
+        candidates_by_id = candidates.to_h { |row| [ row["candidate_recipe_id"], row ] }
+        table.each_with_index do |row, index|
+          label = "MAKE component candidate row #{index + 1}"
+          SCHEMAS.fetch(:make_component_candidates).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+
+          candidate_ids = row["candidate_recipe_ids"].split("|")
+          referenced = candidate_ids.filter_map { |candidate_id| candidates_by_id[candidate_id] }
+          check(candidate_ids.uniq.size == candidate_ids.size,
+                "#{label}: duplicate candidate Recipe reference")
+          check(referenced.size == candidate_ids.size,
+                "#{label}: unknown candidate Recipe reference")
+          check(row["candidate_products"].split("|") ==
+                referenced.map { |candidate| candidate["product"] }.uniq,
+                "#{label}: candidate Product inventory does not reconcile to Recipe references")
+          expected_tracks = referenced.uniq { |candidate| candidate["product"] }
+            .map { |candidate| candidate["selected_source_track"] }.join("|")
+          check(row["candidate_source_tracks"] == expected_tracks,
+                "#{label}: source-track provenance does not reconcile to Recipe references")
+          check(row["decision_id"] == "AF-COM-DEC-VAL-03", "#{label}: component decision mismatch")
+          check(row["reuse_scope"] ==
+                "CANDIDATE_ANALYSIS_ONLY__NO_CANONICAL_OR_OPERATIONAL_REUSE",
+                "#{label}: reuse scope exceeds analysis-only authorization")
+          check(row["classification"] == "PROVISIONAL_RECOMMENDATION",
+                "#{label}: hypothesis classification mismatch")
+          check(row["approval_status"] == "CANDIDATE_ONLY_NOT_APPROVED_FOR_REUSE" &&
+                row["approved_component_id"] == "NONE_APPROVED",
+                "#{label}: no shared component may be claimed approved for reuse")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain unperformed and unauthorized")
+        end
+
+        validation_plans.each_with_index do |plan, index|
+          expected = table.select do |component|
+            component["candidate_recipe_ids"].split("|").include?(plan["candidate_recipe_id"])
+          end.map { |component| component["component_candidate_id"] }
+          expected = [ "NONE_IDENTIFIED_FOR_THIS_CANDIDATE" ] if expected.empty?
+          check(plan["shared_component_candidate_ids"] == expected.join("|"),
+                "MAKE validation plan row #{index + 1}: shared-component mapping mismatch")
+        end
+      end
+
+      def validate_make_validation_program
+        text = path(:make_validation_program).read
+        check(text.include?("**Program state:** `PROTOCOL_READY__EXECUTION_NOT_AUTHORIZED`"),
+              "MAKE validation program: exact protocol state missing")
+        check(text.include?("**Actual runs:** 0") && text.include?("**Accepted runs:** 0"),
+              "MAKE validation program: zero-run assurance missing")
+        check(text.include?("Every unchanged exact Product/Variant candidate requires at least three") &&
+              text.include?("do not establish statistical assurance"),
+              "MAKE validation program: bounded repeatability limitation missing")
+        check(text.include?("three separately prepared `CM-R04-01` runs plus three separately prepared `CM-R05-01` runs") &&
+              text.include?("147 planned conforming run records"),
+              "MAKE validation program: R04/R05 3+3 sample contract missing")
+        normalized = text.downcase
+        check(MAKE_VALIDATION_PRIORITY_FACTORS.first(6).all? do |factor|
+          normalized.include?(factor.downcase.tr("_", " "))
+        end, "MAKE validation program: six-factor priority assessment missing")
+        check(text.include?("small-quantity scale `0–500 g`") &&
+              text.include?("food-contact `1–50 ml` measuring device with `≤1 ml` divisions") &&
+              text.include?("timer with `≤1 s`"),
+              "MAKE validation program: measurement capability minima missing")
+        check(text.include?("Nước chanh S records three allocations, M records two and L records one") &&
+              text.include?("never enlarged or implicitly scaled"),
+              "MAKE validation program: feasible batch allocation design missing")
+        check(text.include?("Candidate source units remain authoritative for first reproduction") &&
+              text.include?("They do not approve an automatic metric conversion"),
+              "MAKE validation program: source-unit measurement boundary missing")
+        check(text.include?("CANDIDATE_ONLY_NOT_APPROVED_FOR_REUSE") &&
+              text.include?("approved component ID is `NONE_APPROVED`"),
+              "MAKE validation program: zero-approved-component boundary missing")
+        check(text.include?("No Ingredient, package, equipment or Product has been acquired, prepared, tasted, measured or tested"),
+              "MAKE validation program: non-execution statement missing")
+        check(text.include?("Costing remains 0/52 verified and 0/52 calculable") &&
+              text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "MAKE validation program: fail-closed commercial state missing")
+      rescue Errno::ENOENT => error
+        @errors << "MAKE validation program: cannot read artifact: #{error.message}"
       end
 
       def validate_readiness(readiness, costing)
