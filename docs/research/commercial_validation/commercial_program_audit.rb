@@ -617,6 +617,8 @@ module AfterFour
         "305943bd0f3824e3c1b46ebf4a5ebecf86187ac3cc5e44f5eb870b49977aa257"
       DEPENDENCY_CLOSURE_CONTENT_SHA256 =
         "5bb4a32c48476e7b16c047923f74f8b745a5aee69892e0c0efe4d5ab46b930c1"
+      PR_177_MERGE_SHA = "107d7d6097c27580def51dd39d636ed1b975863c"
+      PR_178_MERGE_SHA = "2b94f14c297d2670d5e2e27f7919776657fc8075"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -951,6 +953,7 @@ module AfterFour
         owner_decision_dossier_metrics = validate_owner_decision_dossiers
         validate_owner_decision_packet
         validate_scope_rebaseline
+        validate_post_merge_integration_status
         validate_cross_workstream_reconciliation
 
         gap_metrics = validate_gap_register
@@ -2458,6 +2461,25 @@ module AfterFour
               "A-I reconciliation: Milestone A non-completion boundary missing")
       rescue Errno::ENOENT => error
         @errors << "A-I reconciliation: cannot read artifact: #{error.message}"
+      end
+
+      def validate_post_merge_integration_status
+        manifest = path(:execution_manifest).read
+        project_status = path(:project_status_register).read
+        exact_merge_metadata = [ PR_177_MERGE_SHA, PR_178_MERGE_SHA ]
+
+        check(exact_merge_metadata.all? { |sha| manifest.include?(sha) && project_status.include?(sha) },
+              "post-merge integration status: exact merged baseline metadata missing")
+        check(manifest.include?("**Post-campaign integrated baseline:** `development` / `#{PR_178_MERGE_SHA}`") &&
+              project_status.include?("synchronized `development` at `#{PR_178_MERGE_SHA}` after PR #178"),
+              "post-merge integration status: current development baseline declaration missing")
+
+        obsolete_current_lines = manifest.lines.grep(/^\*\*Current (?:delegated-campaign|stacked .+) branch:/)
+        obsolete_dependency_claims = manifest.lines.grep(/depends on integration .*before a development-targeted PR is opened/)
+        check(obsolete_current_lines.empty? && obsolete_dependency_claims.empty?,
+              "post-merge integration status: obsolete pending-integration declaration remains")
+      rescue Errno::ENOENT => error
+        @errors << "post-merge integration status: cannot read artifact: #{error.message}"
       end
 
       def extract_response_form(text, section_pattern, label)

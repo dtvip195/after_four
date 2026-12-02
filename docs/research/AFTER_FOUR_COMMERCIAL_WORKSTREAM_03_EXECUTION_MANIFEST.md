@@ -18,6 +18,8 @@
 
 **Autonomous delegated campaign base:** `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e` (PR #176 merge)
 
+**Post-campaign integrated baseline:** `development` / `2b94f14c297d2670d5e2e27f7919776657fc8075` (PR #178 merge; contains PR #177 merge `107d7d6097c27580def51dd39d636ed1b975863c`)
+
 **Execution branch:** `commercial/workstream-03-completion`
 
 **Post-integration planning branch:** `commercial/workstream-03-external-dependency-closure`
@@ -28,19 +30,19 @@
 
 **Owner-approval recording branch:** `commercial/record-owner-approvals-packaging-spec`
 
-**Current delegated-campaign branch:** `commercial/workstream-03-delegated-foundation`
+**Integrated C/D implementation branch:** `commercial/workstream-03-delegated-foundation` (merged through PR #177 as `107d7d6097c27580def51dd39d636ed1b975863c`)
 
-**Current stacked A/B branch:** `commercial/workstream-03-make-ingredient-foundation` (depends on integration of the delegated-foundation branch before a development-targeted PR is opened)
+**Historical A/B implementation branch:** `commercial/workstream-03-make-ingredient-foundation` (integrated through PR #178)
 
-**Current stacked E branch:** `commercial/workstream-03-make-validation-design` (depends on integration of the delegated-foundation and stacked A/B branches before a development-targeted PR is opened)
+**Historical E implementation branch:** `commercial/workstream-03-make-validation-design` (integrated through PR #178)
 
-**Current stacked F branch:** `commercial/workstream-03-management-reporting-completion` (depends on integration of the delegated-foundation, stacked A/B and stacked E branches before a development-targeted PR is opened)
+**Historical F implementation branch:** `commercial/workstream-03-management-reporting-completion` (integrated through PR #178)
 
-**Current stacked G branch:** `commercial/workstream-03-operational-control-foundation` (depends on integration of all preceding delegated-campaign branches before a development-targeted PR is opened)
+**Historical G implementation branch:** `commercial/workstream-03-operational-control-foundation` (integrated through PR #178)
 
-**Current stacked H branch:** `commercial/workstream-03-professional-review-dossiers` (depends on integration of all preceding delegated-campaign branches before a development-targeted PR is opened)
+**Historical H implementation branch:** `commercial/workstream-03-professional-review-dossiers` (integrated through PR #178)
 
-**Current stacked I branch:** `commercial/workstream-03-cross-workstream-reconciliation` (depends on integration of all preceding delegated-campaign branches before a development-targeted PR is opened)
+**Integrated A/B/E–I reconciliation branch:** `commercial/workstream-03-cross-workstream-reconciliation` (merged through PR #178 as `2b94f14c297d2670d5e2e27f7919776657fc8075`)
 
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
@@ -166,7 +168,7 @@ Final pre-commit validation passed with the following exact results:
 | Check | Result |
 |---|---|
 | `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS: 28 Products, 52 combinations, 48 MAKE, four BUY, 29 canonical dependency-model rows including six operational-control activation gates, 52 delegated decisions, seven professional-review dossiers, 0 professional conclusions, four reporting-policy and six operational-control decisions, 0 actual reporting datasets/controlled Operating Days, 48 validation plans, eight shared-component hypotheses, 0 actual/accepted MAKE runs and 0 verified/calculable costs. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 61203` | Exit 0; 92 runs, 419 assertions, 0 failures/errors/skips, including delegated-decision integrity, exact full-row dependency-contract and authority mapping, operational-activation completeness, exact CE-03/A–I/workbook status reconciliation, professional-dossier non-performance denial, reporting/operational non-runtime and zero-actual-operation boundaries, validation-design integrity and non-execution coverage. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 61203` | Exit 0; 94 runs, 425 assertions, 0 failures/errors/skips, including delegated-decision integrity, exact full-row dependency-contract and authority mapping, post-merge integration-baseline/pending-claim rejection, operational-activation completeness, exact CE-03/A–I/workbook status reconciliation, professional-dossier non-performance denial, reporting/operational non-runtime and zero-actual-operation boundaries, validation-design integrity and non-execution coverage. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 51203` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 51203` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/management_reporting_model_test.rb --seed 51203` | Exit 0; 7 runs, 35 assertions, 0 failures/errors/skips. |
