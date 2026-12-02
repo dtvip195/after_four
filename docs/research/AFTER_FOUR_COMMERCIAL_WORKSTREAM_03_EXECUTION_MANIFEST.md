@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Assessment:** `DELEGATED_CAMPAIGN_IN_PROGRESS__WORK_PACKAGES_C_D_INTERNAL_FOUNDATION_COMPLETE`
+**Assessment:** `DELEGATED_CAMPAIGN_IN_PROGRESS__WORK_PACKAGES_A_D_INTERNAL_FOUNDATION_COMPLETE`
 
 **Prepared:** 2026-12-01
 
@@ -30,13 +30,15 @@
 
 **Current delegated-campaign branch:** `commercial/workstream-03-delegated-foundation`
 
+**Current stacked A/B branch:** `commercial/workstream-03-make-ingredient-foundation` (depends on integration of the delegated-foundation branch before a development-targeted PR is opened)
+
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
 **Milestone A:** `NOT_COMPLETE`
 
 ## 0A. 2026-12-03 autonomous delegated-campaign checkpoint
 
-This section supersedes current-state statements below wherever they say that four BUY specifications remain internally deferred, only two packaging rows are internally prepared, the other 102 packaging rows remain unassessed, or all internally achievable work is closed. Those statements remain historical evidence of the PR #176 baseline.
+This section supersedes current-state statements below wherever they say that four BUY specifications remain internally deferred, MAKE has no internal candidate register, only two packaging rows are internally prepared, the other 102 packaging rows remain unassessed, or all campaign work is closed. Those statements remain historical evidence of the PR #176 baseline or earlier campaign phases.
 
 The later Acting Product & Commercial Owner mandate authorizes internal research, commercial design and documented delegated decisions across Work Packages A–I. It does not authorize supplier contact, quotation requests, procurement, spending, receipt, physical trials, evidence fabrication, professional engagement, Production changes or any external commitment.
 
@@ -44,14 +46,14 @@ Current checkpoint:
 
 | Work package | Internal state at this checkpoint | Controlling evidence |
 |---|---|---|
-| A — 24 MAKE Recipe/BOM | `IN_PROGRESS`; decision-ready schema and complete 24-Product source routing researched; candidate register and reconciliation remain for the next package | 2026-12-03 delegated specification primary research and existing 24-Product Recipe research |
-| B — Ingredient evidence/cost scenarios | `IN_PROGRESS`; strict market-reference-to-receipt chain researched; complete machine-readable Ingredient/scenario register remains | 2026-12-03 research and existing external Ingredient/supplier research |
+| A — 24 MAKE Recipe/BOM | `INTERNAL_FOUNDATION_COMPLETE`; 24 Product directions and 48/48 versioned canonical Product/Variant candidates recorded; all formulas remain provisional/unapproved and 0 physically validated | MAKE Recipe and Ingredient Foundation; Candidate Recipe Register; Yield/Waste Scenario Register |
+| B — Ingredient evidence/cost scenarios | `INTERNAL_FOUNDATION_COMPLETE`; 43 requirement families, 37 dated public listings, six bounded scenarios and ten conversion rules recorded without quotation/purchase/landed-cost promotion | MAKE Recipe and Ingredient Foundation; Ingredient Requirement, Public Market, Scenario and Unit Conversion registers |
 | C — four BUY Products | `INTERNAL_FOUNDATION_COMPLETE`; four exact internal directions and acceptance/evidence envelopes recorded under `OWNER_DELEGATED_DECISION`; no supplier/SKU/quote/purchase/receipt/physical/cost evidence accepted | Delegated Decision Register and BUY Product Specification Register |
 | D — 104 packaging rows | `INTERNAL_FOUNDATION_COMPLETE`; 104/104 exact rows mapped to 16 functional profiles; 0/104 physically validated; 0/104 cost-verified | Full Packaging Specification Foundation, Component Register and 104-row mapping |
 | E–H | `NOT_STARTED_IN_THIS_CAMPAIGN_PHASE`; existing protocols/models/dossiers retained and will be reconciled in later reviewable packages | Existing R04/R05, reporting, operational-control and professional-review artifacts |
-| I — cross-workstream reconciliation | `IN_PROGRESS`; current C/D registers, dependency routing and audit are reconciled; final A–I reconciliation remains | External Dependency Closure Register and CommercialProgramAudit |
+| I — cross-workstream reconciliation | `IN_PROGRESS`; current A–D registers, dependency routing and audit are reconciled; final A–I reconciliation remains | External Dependency Closure Register and CommercialProgramAudit |
 
-Five new delegated decisions are recorded: four BUY directions and the full packaging functional foundation. The four 2026-12-02 BUY deferrals and two-row packaging-preparation approval remain immutable historical records; current internal implementation status is superseded by the delegated decisions only. External action remains blocked and separately human-authorized.
+Thirty-one delegated decisions are recorded: four BUY directions, one full packaging functional foundation, one provisional size-target rule, 24 MAKE Product directions and one Ingredient public-evidence/scenario rule. The four 2026-12-02 BUY deferrals and two-row packaging-preparation approval remain immutable historical records; current internal implementation status is superseded only within the bounded internal decision scope. External action remains blocked and separately human-authorized.
 
 Current evidence counts remain deliberately fail-closed: 0/52 verified costs, 0/52 calculable costs, zero accepted supplier quotations, zero purchases/receipts, zero accepted R04/R05 runs and zero physical packaging validations. Commercial Milestone A remains `NOT_COMPLETE`.
 
@@ -87,7 +89,8 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Phase 2 closure | [Executive report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) and this manifest. All internally executable work is closed; external evidence lanes remain open. |
 | Gap register | [Governing 32-gap report](after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md), exact 32-row master/final identity and order parity, classification arithmetic, and row completeness validated. |
 | Evidence register | [77-row research register](after_four_comprehensive_evidence_register.csv) plus the [32-field intake register](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv), currently zero accepted/submitted items. |
-| Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`, plus the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), which records 0 approved components and 48 non-identifiable states; no fabricated measurements, reuse findings or approvals. |
+| Recipe/BOM records | [48-row canonical MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`; [48-row Candidate Recipe Register](AFTER_FOUR_COMMERCIAL_MAKE_CANDIDATE_RECIPE_REGISTER.csv), all `PROVISIONAL_RECOMMENDATION` and untested; [24-row Yield/Waste Scenario Register](AFTER_FOUR_COMMERCIAL_MAKE_YIELD_WASTE_SCENARIO_REGISTER.csv); plus the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), which records 0 approved components and 48 non-identifiable states. |
+| Ingredient evidence foundation | [43-row requirements register](AFTER_FOUR_COMMERCIAL_INGREDIENT_MASTER_REQUIREMENTS_REGISTER.csv), [37-row public market register](AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_MARKET_EVIDENCE_REGISTER.csv), [six-row bounded scenario register](AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_SCENARIO_REGISTER.csv), [ten-row Unit Conversion Register](AFTER_FOUR_COMMERCIAL_UNIT_CONVERSION_REGISTER.csv), and the [MAKE/Ingredient Foundation](AFTER_FOUR_COMMERCIAL_MAKE_AND_INGREDIENT_FOUNDATION.md); none is an accepted quotation, purchase, landed cost or approved SKU. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
 | External dependency closure | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering all eight requested categories without granting execution authority. |
 | Owner-decision closure | [Five sequential decision dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [five-row decision register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), and [consolidated future response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), recording the five exact 2026-12-02 approvals while preserving the future `CORE-OD-04` boundary and all non-execution limits. |
@@ -173,6 +176,6 @@ The final branch commit and remote CI state are reported in the PR and handoff.
 
 ## 8. Final assessment
 
-**`INTERNAL_REBASELINE_COMPLETE_WITH_EXTERNAL_DEPENDENCIES`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_D_INTERNAL_FOUNDATION_COMPLETE`**
 
-All currently achievable repository-internal work under the delegated Commercial Workstream 03 mandate is complete and reproducibly validated. External facts, activities, evidence, decisions, professional input, and independent review remain absent. Therefore Phase 2 external closure and Milestone A are **not complete**, no real unit economics are established, and no operational or commercial assurance is claimed.
+Work Packages A–D are internally complete and reproducibly validated; E–H and final I reconciliation remain campaign work, not external facts silently treated as complete. External activities, accepted evidence, professional input and independent review remain absent. Therefore Phase 2 external closure and Milestone A are **not complete**, no real unit economics are established, and no operational or commercial assurance is claimed.
