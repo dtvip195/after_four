@@ -28,6 +28,8 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
+    assert_equal 5, result.metrics.fetch(:owner_decision_preparations)
+    assert_equal 5, result.metrics.fetch(:owner_decision_dossiers)
     assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 2, result.metrics.fetch(:out_of_current_scope_dependencies)
     assert_equal 7, result.metrics.fetch(:professional_review_dependencies)
@@ -238,6 +240,77 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "exact non-authorizing decision state missing"
+    end
+  end
+
+  def test_rejects_false_owner_decision_register_approval
+    with_program_copy do |root|
+      mutate_csv(root, :owner_decision_register) do |table|
+        table.first["decision_status"] = "OWNER_APPROVED"
+        table.first["approval_date"] = "2026-12-02"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "decision must remain pending Owner authority"
+      assert_includes error.message, "approval date must remain blank without Owner approval"
+    end
+  end
+
+  def test_rejects_owner_decision_register_product_identity_drift
+    with_program_copy do |root|
+      mutate_csv(root, :owner_decision_register) do |table|
+        table.find { |row| row["decision_id"] == "BUY-CHE" }["canonical_product"] = "Cheese"
+        table.find { |row| row["decision_id"] == "BUY-BRO" }["canonical_product"] = "Bread"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Owner decision register row 2: canonical Product mapping mismatch"
+      assert_includes error.message, "Owner decision register row 3: canonical Product mapping mismatch"
+    end
+  end
+
+  def test_rejects_owner_decision_register_physical_trial_authority_gap
+    with_program_copy do |root|
+      mutate_csv(root, :owner_decision_register) do |table|
+        table.first["authorization_boundaries"] =
+          table.first["authorization_boundaries"].sub("|NO_PHYSICAL_TRIAL_AUTHORITY", "")
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "non-procurement and non-execution boundaries are required"
+    end
+  end
+
+  def test_rejects_owner_decision_register_approval_wording_drift
+    with_program_copy do |root|
+      mutate_csv(root, :owner_decision_register) do |table|
+        table.first["exact_approval_wording"] = "Different approval wording."
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact approval wording must match its dossier"
+    end
+  end
+
+  def test_rejects_missing_owner_decision_dossier
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_dossiers))
+      text = path.read.sub(/^## 4\. `BUY-MUF`.*?(?=^## 5\. `PKG-ACQUISITION`)/m, "")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact unique ordered decision headings mismatch"
+      assert_includes error.message, "BUY-MUF must have exactly one dossier"
     end
   end
 

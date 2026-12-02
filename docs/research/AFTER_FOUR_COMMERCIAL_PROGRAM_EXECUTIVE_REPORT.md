@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md)
 
-**Last reconciled:** 2026-12-02 Commercial scope re-baseline from `development` / `cc92de01b6f2f434d58bb578220c25278b140c01`
+**Last reconciled:** 2026-12-02 five-Owner-decision preparation from `development` / `6cd1bdf261458684178b8939ecf79d2673a8026d`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -97,7 +97,7 @@ Prioritized remaining actions are therefore: (1) Owner resolves the four BUY spe
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
 | External dependency sequencing | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
-| Owner-decision response surface | [Consolidated Owner decision and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), covering exactly four BUY specification rows and packaging acquisition while keeping `CORE-OD-04` separate |
+| Owner-decision response surface | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md) and [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), with the [consolidated response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md); all five remain pending, and `CORE-OD-04` remains separate |
 | Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [52-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and the [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md) |
 | MAKE shared-component readiness | [48-row shared-component register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), with 0 approved components and 48 explicit non-identifiable states pending accepted Recipe/BOM evidence |
 | Packaging execution readiness | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) |
@@ -118,7 +118,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No independent reviewer has been engaged. Seven professional-review rows remain for their separate privacy, Cash, records, access or report-governance purposes; the two historical Tax/Accounting rows are out of current Commercial scope.
 - No canonical commercial CSV has been populated with accepted evidence.
 - The 23-row external dependency register is planning/control evidence only: every current external activity remains unauthorized, every unit-economics and actual-management-report result remains blocked, and no row represents a completed external fact.
-- The five Owner-decision dependencies are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. Their consolidated packet reduces future interaction but records no Owner answer; all five remain blocked.
+- The five Owner-decision dependencies are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. Their ordered dossiers and machine-readable register reduce future interaction but record no Owner answer or approval date; all five remain blocked.
 - The campaign now retains 52 exact trial checks, including blank measurement-capability and nuisance-control records grounded in primary technical research; 48 MAKE shared-component assessments; 104 Product/Variant/channel packaging mappings; 20 independent-review index items; and a 21-task internal/external state ledger. Missing evidence and external action remain explicit; these controls create no observation, shared-component finding, declaration, review, test result or cost.
 
 Supplier identity, quotations, prices, budgets, professional providers, and reviewers must not be invented. Restricted supplier, personal, or payment data must not enter canonical files; payment credentials are prohibited.
