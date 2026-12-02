@@ -211,8 +211,8 @@ capability contracts exist, but no reader/export route or Production credential 
 activated. No Production database, data, credential, network, backup, traffic switch,
 or provider control plane was accessed.
 
-GitHub Actions still use mutable version tags—`actions/checkout@v4`,
-`ruby/setup-ruby@v1`, and `actions/setup-node@v4`—rather than immutable commit SHAs.
+GitHub Actions still use mutable version tags—`actions/checkout@v7`,
+`ruby/setup-ruby@v1`, and `actions/setup-node@v7`—rather than immutable commit SHAs.
 No supply-chain immutability is claimed for those actions, and dependency update/custody
 automation is not established.
 

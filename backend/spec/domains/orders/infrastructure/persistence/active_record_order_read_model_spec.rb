@@ -89,6 +89,7 @@ RSpec.describe Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel d
   end
 
   def create_order(branch_id:, status:, updated_at: Time.current)
+    ensure_order_branch_record(branch_id)
     Orders::Infrastructure::Persistence::OrderRecord.create!(
       branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,

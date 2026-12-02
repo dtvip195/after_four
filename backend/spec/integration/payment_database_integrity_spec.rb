@@ -1,6 +1,65 @@
 require "rails_helper"
 
 RSpec.describe "payment database integrity" do
+  it "prevents a Payment target or currency from drifting from its Order" do
+    order = create_order(total_amount: 80_000)
+    payment = payment_for(order)
+
+    expect do
+      Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
+        payment.update_columns(target_amount: 40_000)
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+    expect do
+      Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
+        payment.update_columns(currency_code: "USD")
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+        order.update_columns(total_amount: 40_000)
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+
+    expect(payment.reload).to have_attributes(target_amount: 80_000, currency_code: "VND")
+    expect(order.reload).to have_attributes(total_amount: 80_000, currency_code: "VND")
+  ensure
+    defer_constraints!
+  end
+
+  it "allows an atomic Draft reprice and freezes commercial identity after confirmation" do
+    order = create_order(total_amount: 80_000)
+    payment = payment_for(order)
+
+    Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+      order.update_columns(total_amount: 90_000)
+      payment.update_columns(target_amount: 90_000)
+      enforce_deferred_constraints!
+    end
+    expect(order.reload.total_amount).to eq(90_000)
+    expect(payment.reload.target_amount).to eq(90_000)
+
+    confirm_order_record(
+      order_id: order.id,
+      actor_id: SecureRandom.uuid,
+      idempotency_key: "database-integrity-confirm-freeze-#{SecureRandom.uuid}",
+      expected_version: order.lock_version,
+      now: Time.utc(2026, 11, 14, 10, 1, 0)
+    )
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+        order.update_columns(total_amount: 100_000)
+        payment.update_columns(target_amount: 100_000)
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+  ensure
+    defer_constraints!
+  end
+
   it "rejects fully paid without successful Payment Attempt evidence" do
     payment = payment_for(create_order)
 

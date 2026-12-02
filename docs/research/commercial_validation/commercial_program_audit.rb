@@ -770,10 +770,10 @@ module AfterFour
       end
 
       def validate_trial_checklist(table)
-        check(table.size == 48, "trial checklist: expected 48 exact evidence checks")
+        check(table.size == 52, "trial checklist: expected 52 exact evidence checks")
         ids = table.map { |row| row["check_id"] }
         check(ids.uniq.size == ids.size, "trial checklist: duplicate check ID")
-        check(table.map { |row| row["trial_id"] }.tally == { "R04" => 23, "R05" => 25 },
+        check(table.map { |row| row["trial_id"] }.tally == { "R04" => 25, "R05" => 27 },
               "trial checklist: exact R04/R05 check counts mismatch")
 
         table.each_with_index do |row, index|
@@ -787,7 +787,9 @@ module AfterFour
                 "#{label}: Product/Variant scope mismatch")
           check(row["channel"] == "NOT_APPLICABLE_RECIPE_TRIAL",
                 "#{label}: trial channel boundary mismatch")
-          check(%w[BLOCKED_EXTERNAL_EVIDENCE BLOCKED_OWNER_DECISION].include?(row["campaign_state"]),
+          check(
+            %w[BLOCKED_EXTERNAL_EVIDENCE BLOCKED_OWNER_DECISION BLOCKED_PROFESSIONAL_REVIEW]
+              .include?(row["campaign_state"]),
                 "#{label}: unsupported campaign state")
           check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
                 "#{label}: trial execution must remain unauthorized")

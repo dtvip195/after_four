@@ -23,7 +23,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
     assert_equal 22, result.metrics.fetch(:external_dependency_items)
-    assert_equal 48, result.metrics.fetch(:trial_checklist_items)
+    assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)

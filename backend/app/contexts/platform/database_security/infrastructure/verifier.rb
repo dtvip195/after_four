@@ -1,3 +1,5 @@
+require_relative "../../restore_control/infrastructure/postgresql_schema"
+
 module Platform
   module DatabaseSecurity
     module Infrastructure
@@ -31,7 +33,9 @@ module Platform
           verify_database_acl(bootstrap: false)
           verify_schemas(include_restore: true)
           verify_relations
+          verify_column_privileges
           verify_functions
+          verify_restore_schema_manifest
           verify_default_privileges
           verify_parameter_boundary
           Result.new(violations: violations.sort.freeze)
@@ -198,13 +202,47 @@ module Platform
             expected = function_privileges(schema, name, arguments)
             verify_acl_rows(rows, expected:, owner:, subject: "function #{schema}.#{name}(#{arguments})")
 
-            next unless schema == "public" && name == Provisioner::AUDIT_APPEND_FUNCTION
-            violations << "audit append function is not SECURITY DEFINER" unless rows.first.fetch("security_definer") == "true"
-            settings = rows.first.fetch("settings")
-            unless settings.split(",").map(&:strip) == %w[search_path=pg_catalog pg_temp]
-              violations << "audit append function search_path differs"
+            if schema == "public" && name == Provisioner::AUDIT_APPEND_FUNCTION
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "audit append function is not SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "audit append function search_path differs"
+              end
+            elsif schema == "restore_control" && Provisioner::RESTORE_FUNCTIONS.include?(name)
+              expected_definer = Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
+              actual_definer = rows.first.fetch("security_definer") == "true"
+              if expected_definer && !actual_definer
+                violations << "restore_control.#{name} is not SECURITY DEFINER"
+              elsif !expected_definer && actual_definer
+                violations << "restore_control.#{name} is unexpectedly SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "restore_control.#{name} search_path differs"
+              end
             end
           end
+        end
+
+        def verify_column_privileges
+          snapshot.fetch("column_privileges").each do |row|
+            violations << "column #{row.fetch('schema')}.#{row.fetch('name')}." \
+              "#{row.fetch('column_name')} exposes #{row.fetch('privilege_type')} " \
+              "to #{row.fetch('grantee')}"
+          end
+        end
+
+        def verify_restore_schema_manifest
+          Platform::RestoreControl::Infrastructure::PostgresqlSchema.verify!(
+            connection:, expected_owner: manifest.fetch(:restore_owner)
+          )
+        rescue Platform::RestoreControl::Infrastructure::PostgresqlSchema::SchemaOwnershipError,
+          Platform::RestoreControl::Infrastructure::PostgresqlSchema::SchemaVersionError => error
+          violations << error.message
+        end
+
+        def fixed_search_path?(function_row)
+          function_row.fetch("settings").split(",").map(&:strip) == %w[search_path=pg_catalog pg_temp]
         end
 
         def verify_default_privileges
@@ -269,7 +307,8 @@ module Platform
           end
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
-            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_READ_WRITE_TABLES +
+            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
+            Provisioner::RUNTIME_PURGEABLE_TABLES +
             Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
           return manifest.fetch(:application_owner) if application_relations.include?(name)
 
@@ -295,9 +334,10 @@ module Platform
             expected[manifest.fetch(:runtime)] = %w[SELECT]
           elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
-          elsif Provisioner::RUNTIME_READ_WRITE_TABLES.include?(name)
-            privileges = %w[DELETE INSERT SELECT UPDATE]
-            expected[manifest.fetch(:runtime)] = privileges
+          elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
+          elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
           end
           if Provisioner::AUDIT_TABLES.include?(name)
             expected[manifest.fetch(:audit_reader)] = %w[SELECT]
@@ -313,7 +353,7 @@ module Platform
           if kind == "S"
             return {} unless Provisioner::RESTORE_SEQUENCES.include?(name)
 
-            { manifest.fetch(:restore_controller) => %w[SELECT USAGE] }
+            {}
           else
             privileges = Provisioner::RESTORE_TABLE_PRIVILEGES[name]
             return {} unless privileges
@@ -339,7 +379,13 @@ module Platform
         end
 
         def function_privileges(schema, name, _arguments)
-          return {} if schema == "restore_control"
+          if schema == "restore_control"
+            if Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
+              return { manifest.fetch(:restore_controller) => %w[EXECUTE] }
+            end
+
+            return {}
+          end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if name == Provisioner::AUDIT_APPEND_FUNCTION
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }

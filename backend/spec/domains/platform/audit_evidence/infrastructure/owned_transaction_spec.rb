@@ -13,6 +13,8 @@ RSpec.describe Platform::AuditEvidence::Infrastructure::OwnedTransaction do
     result = wrapper.call do |capability, connection|
       yielded_capability = capability
       expect(capability.verify!(connection: connection, transaction: record_class.current_transaction)).to be(true)
+      expect { capability.dup }.to raise_error(TypeError, /cannot be copied/)
+      expect { capability.clone }.to raise_error(TypeError, /cannot be copied/)
       :completed
     end
 

@@ -15,6 +15,7 @@ module Platform
             "database_acl" => database_acl,
             "schemas" => schemas,
             "relations" => relations,
+            "column_privileges" => column_privileges,
             "functions" => functions,
             "default_privileges" => default_privileges
           }
@@ -118,6 +119,25 @@ module Platform
             WHERE namespaces.nspname = ANY($1::name[])
               AND classes.relkind IN ('r', 'p', 'S', 'v', 'm', 'f')
             ORDER BY schema, name, grantee, privilege_type
+          SQL
+        end
+
+        def column_privileges
+          query(<<~SQL, %w[public restore_control])
+            SELECT namespaces.nspname AS schema, classes.relname AS name,
+                   attributes.attname AS column_name,
+                   COALESCE(grantees.rolname, 'PUBLIC') AS grantee,
+                   privileges.privilege_type, privileges.is_grantable::text
+            FROM pg_attribute AS attributes
+            JOIN pg_class AS classes ON classes.oid = attributes.attrelid
+            JOIN pg_namespace AS namespaces ON namespaces.oid = classes.relnamespace
+            CROSS JOIN LATERAL aclexplode(attributes.attacl) AS privileges
+            LEFT JOIN pg_roles AS grantees ON grantees.oid = privileges.grantee
+            WHERE namespaces.nspname = ANY($1::name[])
+              AND classes.relkind IN ('r', 'p', 'v', 'm', 'f')
+              AND attributes.attnum > 0
+              AND NOT attributes.attisdropped
+            ORDER BY schema, name, column_name, grantee, privilege_type
           SQL
         end
 

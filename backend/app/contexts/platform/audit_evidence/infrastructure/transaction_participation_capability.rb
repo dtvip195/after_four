@@ -37,6 +37,10 @@ module Platform
 
         private
 
+        def initialize_copy(_source)
+          raise TypeError, "TransactionParticipationCapability cannot be copied"
+        end
+
         def invalidate!
           @active = false
         end

@@ -4,7 +4,7 @@
 
 **Campaign state:** `COMPLETED_DOCUMENTATION_ONLY`
 
-**Prepared:** 2026-12-01
+**Prepared:** 2026-12-01; primary-source evidence controls revalidated 2026-12-02
 
 **Authority:** Internal evidence preparation only; no acquisition, supplier contact, physical test, compliance conclusion, commercial acceptance, canonical recording, cost calculation or publication authority
 
@@ -30,6 +30,10 @@ Before acquisition can be proposed, each exact Product/Variant/channel row must 
 Blank, generic, visually similar or catalogue-only material information is insufficient. A supplier statement, test report or certificate must identify the issuing party, exact Product/material/SKU, test or declaration scope, applicable conditions, date/version and limitations. Public material descriptions are candidates only.
 
 The [official-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md) identifies the current evidence questions arising from Vietnam's Food Safety Law, declaration framework, material-specific QCVN families, labeling rules and 2026 transition. It does not classify any AFTER FOUR candidate. Exact material/layer, intended food, temperature, duration and use pattern remain prerequisites to selecting the applicable rule and evidence route.
+
+### 2.1 Laboratory and declaration evidence binding
+
+The [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md#5-food-contact-packaging-evidence-traceability-and-laboratory-competence) adds a fail-closed evidence rule without classifying any package. A laboratory report must bind the exact sample/SKU, manufacturer and component or layer to the sampling chain, method/version, analyte, simulant or extraction medium, temperature, duration, result, limit, uncertainty and conformity decision rule. It must also identify the report-issuing site and the current accredited scope covering that exact method/material/analyte on the test date. A generic accreditation logo, laboratory name, supplier declaration or directory listing is insufficient by itself. Declaration evidence, laboratory evidence, physical-fit evidence and commercial evidence remain distinct and non-substitutable.
 
 ## 3. Stage 1 — acquisition evidence
 

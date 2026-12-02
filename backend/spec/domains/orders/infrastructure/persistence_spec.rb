@@ -275,9 +275,11 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
   end
 
   def create_order_record
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     Orders::Infrastructure::Persistence::OrderRecord.create!(
       id: SecureRandom.uuid,
-      branch_id: SecureRandom.uuid,
+      branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,
       order_number: "AF-MAPPER",
       channel: "takeaway",
@@ -292,9 +294,11 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
   end
 
   def build_aggregate
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     Orders::Domain::Aggregates::Order.new(
       id: SecureRandom.uuid,
-      branch_id: SecureRandom.uuid,
+      branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,
       order_number: "AF-INFRA",
       channel: "takeaway",

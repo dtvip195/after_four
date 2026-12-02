@@ -16,7 +16,9 @@ module Identity
 
         class << self
           def allowed(authorization)
-            raise ArgumentError, "allowed requires BusinessAuthorization" unless authorization.is_a?(BusinessAuthorization)
+            unless BusinessAuthorization.trusted?(authorization)
+              raise ArgumentError, "allowed requires trusted BusinessAuthorization"
+            end
 
             new(status: :allowed, authorization: authorization)
           end

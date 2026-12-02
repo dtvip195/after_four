@@ -622,6 +622,60 @@ $$;
 
 
 --
+-- Name: enforce_order_payment_contract(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_order_payment_contract() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  order_total bigint;
+  order_currency varchar;
+  payment_target bigint;
+  payment_currency varchar;
+  contract_order_id uuid;
+BEGIN
+  IF TG_TABLE_NAME = 'orders' THEN
+    IF (NEW.total_amount IS DISTINCT FROM OLD.total_amount
+        OR NEW.currency_code IS DISTINCT FROM OLD.currency_code)
+       AND (OLD.status <> 'draft' OR NEW.status <> 'draft') THEN
+      RAISE EXCEPTION 'payment_order_contract freezes Order amount and currency after Draft'
+        USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+    END IF;
+    contract_order_id := NEW.id;
+  ELSIF TG_OP = 'UPDATE' AND NEW.order_id IS DISTINCT FROM OLD.order_id THEN
+    RAISE EXCEPTION 'payment_order_contract forbids changing Payment commercial identity'
+      USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+  ELSE
+    contract_order_id := NEW.order_id;
+  END IF;
+
+  SELECT orders.total_amount, orders.currency_code
+    INTO order_total, order_currency
+    FROM public.orders
+   WHERE orders.id = contract_order_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'payment_order_contract requires an existing Order'
+      USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+  END IF;
+
+  SELECT payments.target_amount, payments.currency_code
+    INTO payment_target, payment_currency
+    FROM public.payments
+   WHERE payments.order_id = contract_order_id;
+  IF FOUND
+     AND (payment_target IS DISTINCT FROM order_total
+       OR payment_currency IS DISTINCT FROM order_currency) THEN
+    RAISE EXCEPTION 'payment_order_contract requires exact Order amount and currency'
+      USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: enforce_payment_successful_total_from_attempt(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3364,6 +3418,13 @@ CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR
 
 
 --
+-- Name: orders orders_protect_payment_contract; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER orders_protect_payment_contract AFTER UPDATE ON public.orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
+
+
+--
 -- Name: organization_audit_event_catalog organization_audit_catalog_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -3403,6 +3464,13 @@ CREATE CONSTRAINT TRIGGER payment_attempts_successful_total_consistent AFTER INS
 --
 
 CREATE TRIGGER payment_attempts_terminal_evidence_immutable BEFORE UPDATE ON public.payment_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_terminal_payment_attempt_evidence();
+
+
+--
+-- Name: payments payments_enforce_order_contract; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER payments_enforce_order_contract AFTER INSERT OR UPDATE ON public.payments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
 
 
 --
@@ -3596,6 +3664,14 @@ ALTER TABLE ONLY public.employee_branch_assignments
 
 ALTER TABLE ONLY public.employees
     ADD CONSTRAINT fk_employees_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: orders fk_orders_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders
+    ADD CONSTRAINT fk_orders_branch FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON UPDATE RESTRICT ON DELETE RESTRICT;
 
 
 --
@@ -3962,6 +4038,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202121000'),
+('20261202120000'),
 ('20261201110000'),
 ('20261201100000'),
 ('20261201090000'),

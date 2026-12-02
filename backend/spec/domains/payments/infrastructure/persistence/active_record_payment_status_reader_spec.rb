@@ -59,8 +59,10 @@ RSpec.describe Payments::Infrastructure::Persistence::ActiveRecordPaymentStatusR
   end
 
   def create_order
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     Orders::Infrastructure::Persistence::OrderRecord.create!(
-      branch_id: SecureRandom.uuid,
+      branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,
       order_number: "AF-#{SecureRandom.hex(6).upcase}",
       channel: "takeaway",

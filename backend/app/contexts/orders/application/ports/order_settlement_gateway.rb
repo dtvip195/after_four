@@ -9,6 +9,10 @@ module Orders
         def save(_order)
           raise NotImplementedError
         end
+
+        def record_late_settlement_expiration(order:, now:)
+          raise NotImplementedError
+        end
       end
     end
   end

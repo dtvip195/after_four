@@ -11,12 +11,18 @@ module Identity
 
         def call(organization_id:, username:, password:)
           user = find_user(organization_id, username)
-          return unknown_user(password) unless user
+          normalized_password = password.to_s.unicode_normalize(:nfc)
+          password_digest = user ? user.encrypted_password : DUMMY_PASSWORD_DIGEST
+          password_valid = Devise::Encryptor.compare(
+            Persistence::UserRecord,
+            password_digest,
+            normalized_password
+          )
+          return nil unless user
           return nil unless user.active_for_authentication?
           return nil if user.access_locked?
 
-          normalized_password = password.to_s.unicode_normalize(:nfc)
-          return successful_authentication(user) if user.valid_password?(normalized_password)
+          return successful_authentication(user) if password_valid
 
           failed_authentication(user)
           nil
@@ -31,11 +37,6 @@ module Identity
           Persistence::UserRecord
             .where(organization_id: organization_id)
             .find_by("LOWER(username) = ?", username.to_s.strip.downcase)
-        end
-
-        def unknown_user(password)
-          BCrypt::Password.new(DUMMY_PASSWORD_DIGEST).is_password?(password.to_s.unicode_normalize(:nfc))
-          nil
         end
 
         def successful_authentication(user)

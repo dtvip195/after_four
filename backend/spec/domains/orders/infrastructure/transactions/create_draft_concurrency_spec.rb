@@ -5,6 +5,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
 
   it "returns the same Order to concurrent same-key same-payload callers" do
     branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     attributes = creation_attributes(branch_id:, idempotency_key: "concurrent-same-payload")
 
     results = race_creations([ attributes, attributes ])
@@ -22,6 +23,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
 
   it "allows one concurrent payload to win and rejects the other as a conflict" do
     branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     original = creation_attributes(branch_id:, idempotency_key: "concurrent-different-payload")
     changed = original.merge(channel: "dine_in", total_amount: 135_000)
 
@@ -45,6 +47,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
 
   it "creates independent complete aggregates for concurrent unrelated keys" do
     branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
     first = creation_attributes(branch_id:, idempotency_key: "concurrent-unrelated-one")
     second = creation_attributes(branch_id:, idempotency_key: "concurrent-unrelated-two")
 
@@ -148,5 +151,11 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(payment_id: payment_ids).delete_all
     Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
     Orders::Infrastructure::Persistence::OrderRecord.where(id: order_ids).delete_all
+    branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
+    brand = branch&.brand
+    organization = brand&.organization
+    branch&.delete
+    brand&.delete
+    organization&.delete
   end
 end

@@ -18,6 +18,7 @@ module Platform
           catalog_enforce_variant_transition catalog_reject_category_scope_change
           catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
           catalog_validate_active_product_category catalog_validate_active_product_default
+          enforce_order_payment_contract
           enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
           identity_protect_role_assignment identity_protect_session_mfa_assurance
           identity_protect_user_employee_link identity_reject_history_truncate
@@ -38,13 +39,15 @@ module Platform
         RUNTIME_UPDATE_ONLY_TABLES = %w[
           session_mfa_assurances
         ].freeze
-        RUNTIME_READ_WRITE_TABLES = %w[
+        RUNTIME_MUTABLE_TABLES = %w[
           authentication_sessions employees orders outbox_events payment_attempts payment_review_cases
-          payments preparation_dispatch_attempts preparation_dispatches
+          payments preparation_dispatch_attempts preparation_dispatches users
+        ].freeze
+        RUNTIME_PURGEABLE_TABLES = %w[
           solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions
           solid_queue_claimed_executions solid_queue_failed_executions solid_queue_jobs solid_queue_pauses
           solid_queue_processes solid_queue_ready_executions solid_queue_recurring_executions
-          solid_queue_recurring_tasks solid_queue_scheduled_executions solid_queue_semaphores users
+          solid_queue_recurring_tasks solid_queue_scheduled_executions solid_queue_semaphores
         ].freeze
         RUNTIME_SEQUENCES = %w[
           solid_queue_batch_executions_id_seq solid_queue_batches_id_seq
@@ -56,15 +59,20 @@ module Platform
         ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
-          "targets" => %w[SELECT INSERT UPDATE],
-          "generations" => %w[SELECT INSERT UPDATE],
-          "attempts" => %w[SELECT INSERT UPDATE],
-          "evidence" => %w[SELECT INSERT],
-          "transitions" => %w[SELECT INSERT]
+          "targets" => %w[SELECT],
+          "generations" => %w[SELECT],
+          "attempts" => %w[SELECT],
+          "evidence" => %w[SELECT],
+          "transitions" => %w[SELECT]
         }.freeze
         RESTORE_TABLES = RESTORE_TABLE_PRIVILEGES.keys.freeze
         RESTORE_FUNCTIONS = %w[
-          enforce_attempt_transition enforce_generation_transition enforce_target_transition reject_mutation
+          assert_complete_evidence complete_attempt create_generation enforce_attempt_transition
+          enforce_generation_transition enforce_target_transition promote_attempt record_evidence reject_mutation
+          schema_version start_attempt transition_attempt
+        ].freeze
+        RESTORE_CONTROLLER_FUNCTIONS = %w[
+          complete_attempt create_generation promote_attempt record_evidence start_attempt transition_attempt
         ].freeze
         RESTORE_SEQUENCES = %w[transitions_sequence_seq].freeze
 
@@ -177,7 +185,8 @@ module Platform
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
-            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_READ_WRITE_TABLES + MIGRATION_METADATA_TABLES
+            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES + RUNTIME_PURGEABLE_TABLES +
+            MIGRATION_METADATA_TABLES
           current_public_tables = relation_names("public", kind: "table")
           missing_public_tables = expected_public_tables - current_public_tables
           unclassified_public_tables = current_public_tables - expected_public_tables
@@ -324,7 +333,7 @@ module Platform
 
         def grant_runtime_privileges!
           runtime = identifier(manifest.fetch(:runtime))
-          readable = (runtime_read_write_tables + RUNTIME_READ_ONLY_TABLES +
+          readable = (runtime_mutable_tables + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
             RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
           if RUNTIME_UPDATE_ONLY_TABLES.any?
@@ -332,9 +341,14 @@ module Platform
               GRANT UPDATE ON #{relation_list("public", RUNTIME_UPDATE_ONLY_TABLES)} TO #{runtime}
             SQL
           end
-          if runtime_read_write_tables.any?
+          if runtime_mutable_tables.any?
             connection.exec(<<~SQL)
-              GRANT INSERT, UPDATE, DELETE ON #{relation_list("public", runtime_read_write_tables)} TO #{runtime}
+              GRANT INSERT, UPDATE ON #{relation_list("public", runtime_mutable_tables)} TO #{runtime}
+            SQL
+          end
+          if runtime_purgeable_tables.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT, UPDATE, DELETE ON #{relation_list("public", runtime_purgeable_tables)} TO #{runtime}
             SQL
           end
           connection.exec(<<~SQL)
@@ -369,7 +383,19 @@ module Platform
           end
           connection.exec("GRANT SELECT ON #{relation_list('restore_control', RESTORE_TABLES)} TO #{reader}")
           connection.exec(<<~SQL)
-            GRANT USAGE, SELECT ON #{relation_list("restore_control", RESTORE_SEQUENCES)} TO #{controller}
+            GRANT EXECUTE ON FUNCTION
+              restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz),
+              restore_control.start_attempt(
+                uuid, uuid, varchar, uuid, bigint, varchar, varchar, varchar, jsonb, jsonb, uuid, timestamptz
+              ),
+              restore_control.transition_attempt(uuid, varchar, timestamptz, varchar),
+              restore_control.record_evidence(
+                uuid, varchar, varchar, uuid, uuid, varchar, timestamptz, varchar, varchar,
+                varchar, varchar, varchar, jsonb
+              ),
+              restore_control.complete_attempt(uuid, timestamptz),
+              restore_control.promote_attempt(uuid, uuid, bigint, timestamptz)
+              TO #{controller};
           SQL
         end
 
@@ -416,6 +442,14 @@ module Platform
             object_type = kind == "S" ? "SEQUENCE" : "TABLE"
             connection.exec(<<~SQL)
               REVOKE ALL ON #{object_type} #{qualified(schema, name)}
+                FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
+          snapshot.fetch("column_privileges").map do |row|
+            [ row.fetch("schema"), row.fetch("name"), row.fetch("column_name"), row.fetch("grantee") ]
+          end.uniq.each do |schema, name, column_name, grantee|
+            connection.exec(<<~SQL)
+              REVOKE ALL (#{identifier(column_name)}) ON TABLE #{qualified(schema, name)}
                 FROM #{acl_grantee(grantee)} CASCADE
             SQL
           end
@@ -497,8 +531,12 @@ module Platform
           end
         end
 
-        def runtime_read_write_tables
-          RUNTIME_READ_WRITE_TABLES
+        def runtime_mutable_tables
+          RUNTIME_MUTABLE_TABLES
+        end
+
+        def runtime_purgeable_tables
+          RUNTIME_PURGEABLE_TABLES
         end
 
         def function_owner(name)

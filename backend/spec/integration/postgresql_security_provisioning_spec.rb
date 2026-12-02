@@ -1,8 +1,25 @@
 require "rails_helper"
 require "json"
+require "open3"
 require_relative "../support/disposable_migration_database"
 
 RSpec.describe "PostgreSQL security provisioning" do
+  it "loads the Restore manifest dependency in the Rails-free one-shot runtime" do
+    verifier_path = Rails.root.join(
+      "app/contexts/platform/database_security/infrastructure/verifier.rb"
+    )
+    program = <<~RUBY
+      require #{verifier_path.to_s.inspect}
+      abort "Restore schema verifier is not loaded" unless defined?(
+        Platform::RestoreControl::Infrastructure::PostgresqlSchema
+      )
+    RUBY
+
+    _stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-e", program)
+
+    expect(status).to be_success, stderr
+  end
+
   it "bootstraps a fresh database so migrations create objects as a non-login owner" do
     DisposableMigrationDatabase.open do |database|
       manifest = security_manifest(database)
@@ -48,6 +65,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         connection_factory: -> { raise "not used" }
       )
       database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      install_restore_generation(database)
       ids = install_audit_fixture(database)
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
@@ -57,8 +75,10 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(verifier(connection, manifest).call).to be_success
       end
       password = SecureRandom.hex(32)
+      restore_password = SecureRandom.hex(32)
       database.execute(<<~SQL)
-        ALTER ROLE #{quoted(manifest.fetch(:runtime))} PASSWORD '#{password}'
+        ALTER ROLE #{quoted(manifest.fetch(:runtime))} PASSWORD '#{password}';
+        ALTER ROLE #{quoted(manifest.fetch(:restore_controller))} PASSWORD '#{restore_password}';
       SQL
       with_runtime_login(database, manifest.fetch(:runtime), password) do |runtime|
         expect(runtime.exec("SELECT session_user, current_user").first.values).to eq(
@@ -72,6 +92,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect_sqlstate(runtime, "INSERT INTO public.session_mfa_assurances DEFAULT VALUES", "42501")
         expect_sqlstate(runtime, "SET ROLE #{quoted(manifest.fetch(:application_owner))}", "42501")
         expect_sqlstate(runtime, "SET session_replication_role = replica", "42501")
+        %w[
+          authentication_sessions employees orders outbox_events payment_attempts payment_review_cases
+          payments preparation_dispatch_attempts preparation_dispatches users
+        ].each do |retained_table|
+          expect_sqlstate(runtime, "DELETE FROM public.#{retained_table} WHERE false", "42501")
+        end
       end
 
       reader_count = database.execute_as(
@@ -83,11 +109,55 @@ RSpec.describe "PostgreSQL security provisioning" do
         "DELETE FROM public.organization_audit_events", "42501"
       )
 
-      install_restore_generation(database, manifest.fetch(:restore_controller))
       restore_count = database.execute_as(
         manifest.fetch(:restore_reader), "SELECT count(*) FROM restore_control.generations"
       ).getvalue(0, 0)
       expect(restore_count).to eq("1")
+      expect_sqlstate_as(
+        database, manifest.fetch(:restore_controller),
+        "INSERT INTO restore_control.generations " \
+          "(target_identity, target_generation, fencing_token, state, producer_identity, " \
+          "target_attestation, created_at) VALUES " \
+          "('forged', gen_random_uuid(), 2, 'quarantined', 'attacker', '{}'::jsonb, now())",
+        "42501"
+      )
+      controller_configuration = database.rails_configuration(
+        username: manifest.fetch(:restore_controller), password: restore_password
+      )
+      controller_factory = lambda do
+        PG.connect(
+          host: controller_configuration.fetch(:host), port: controller_configuration.fetch(:port),
+          dbname: controller_configuration.fetch(:database),
+          user: controller_configuration.fetch(:username), password: controller_configuration.fetch(:password)
+        )
+      end
+      controller_ledger = Platform::RestoreControl::Infrastructure::PostgresqlLedger.new(
+        connection_factory: controller_factory
+      )
+      controller_generation = SecureRandom.uuid
+      controller_attestation = Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
+        target_identity: "controller-function-test",
+        target_generation: controller_generation,
+        environment_identity: "local.security-proof",
+        database_system_identity: "postgres.security-proof",
+        storage_identity: "database.controller-function-test",
+        postgresql_version: "18.7",
+        observer_identity: "database.security.spec"
+      )
+      controller_token = controller_ledger.create_generation(
+        target_identity: "controller-function-test",
+        target_generation: controller_generation,
+        producer_identity: "security.provisioning",
+        target_attestation: controller_attestation,
+        created_at: Time.utc(2026, 12, 2)
+      )
+      expect(controller_token).to eq(1)
+      exercise_controller_restore_lifecycle(
+        ledger: controller_ledger,
+        target_generation: controller_generation,
+        target_attestation: controller_attestation,
+        fencing_token: controller_token
+      )
       expect_sqlstate_as(
         database, manifest.fetch(:restore_reader),
         "INSERT INTO restore_control.targets VALUES ('forbidden', gen_random_uuid(), 1, 'quarantined', now())",
@@ -121,7 +191,15 @@ RSpec.describe "PostgreSQL security provisioning" do
           GRANT SELECT ON TABLES TO #{quoted(outsider)};
         ALTER ROLE #{quoted(manifest.fetch(:runtime))} IN DATABASE #{quoted(database.name)}
           SET statement_timeout = '1ms';
+        GRANT UPDATE(state) ON restore_control.attempts
+          TO #{quoted(manifest.fetch(:restore_controller))};
       SQL
+      expect(
+        database.execute_as(
+          manifest.fetch(:restore_controller),
+          "UPDATE restore_control.attempts SET state = state WHERE false"
+        ).cmd_tuples
+      ).to eq(0)
       database.with_sql_connection do |connection|
         drift = verifier(connection, manifest).call
         expect(drift).not_to be_success
@@ -131,10 +209,17 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(drift.violations.join("\n")).to include("memberships differ")
         expect(drift.violations.join("\n")).to include("#{outsider} has unexpected membership")
         expect(drift.violations.join("\n")).to include("has database role settings")
+        expect(drift.violations.join("\n")).to include(
+          "column restore_control.attempts.state exposes UPDATE to #{manifest.fetch(:restore_controller)}"
+        )
 
         provisioner(connection, manifest).apply!
         expect(verifier(connection, manifest).call).to be_success
       end
+      expect_sqlstate_as(
+        database, manifest.fetch(:restore_controller),
+        "UPDATE restore_control.attempts SET state = state WHERE false", "42501"
+      )
       expect_sqlstate_as(database, outsider, "SET ROLE #{quoted(manifest.fetch(:audit_owner))}", "42501")
       expect_sqlstate_as(database, outsider, "SELECT * FROM public.organization_audit_events", "42501")
 
@@ -196,6 +281,50 @@ RSpec.describe "PostgreSQL security provisioning" do
     end
   end
 
+  it "detects Restore operation security-mode and search-path drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      manifest = security_manifest(database)
+      database.track_owned_roles!(*manifest.roles.values)
+
+      database.with_sql_connection do |connection|
+        provisioner(connection, manifest).apply!
+      end
+      database.execute(<<~SQL)
+        ALTER FUNCTION restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz)
+          SECURITY INVOKER;
+        ALTER FUNCTION restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz)
+          RESET ALL;
+      SQL
+
+      database.with_sql_connection do |connection|
+        violations = verifier(connection, manifest).call.violations.join("\n")
+        expect(violations).to include("restore_control.create_generation is not SECURITY DEFINER")
+        expect(violations).to include("restore_control.create_generation search_path differs")
+      end
+    end
+  end
+
+  it "detects Restore trigger-manifest drift after provisioning" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      manifest = security_manifest(database)
+      database.track_owned_roles!(*manifest.roles.values)
+
+      database.with_sql_connection do |connection|
+        provisioner(connection, manifest).apply!
+      end
+      database.execute("DROP TRIGGER restore_control_attempt_transition ON restore_control.attempts")
+
+      database.with_sql_connection do |connection|
+        expect(verifier(connection, manifest).call.violations.join("\n"))
+          .to include("restore_control trigger manifest differs")
+      end
+    end
+  end
+
   def security_manifest(database)
     suffix = database.name.split("_").last.first(8)
     Platform::DatabaseSecurity::Infrastructure::RoleManifest.new(prefix: "afb_#{suffix}")
@@ -243,7 +372,7 @@ RSpec.describe "PostgreSQL security provisioning" do
     SQL
   end
 
-  def install_restore_generation(database, role)
+  def install_restore_generation(database)
     generation = SecureRandom.uuid
     attestation = Platform::RestoreControl::Domain::TargetGenerationAttestation.new(
       target_identity: "security-test",
@@ -255,7 +384,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       observer_identity: "database.security.spec"
     )
     encoded_attestation = PG::Connection.escape_string(JSON.generate(attestation.to_h))
-    database.execute_as(role, <<~SQL)
+    database.execute(<<~SQL)
       INSERT INTO restore_control.generations (
         target_identity, target_generation, fencing_token, state, producer_identity,
         target_attestation, created_at
@@ -275,6 +404,74 @@ RSpec.describe "PostgreSQL security provisioning" do
     yield connection
   ensure
     connection&.close
+  end
+
+  def exercise_controller_restore_lifecycle(ledger:, target_generation:, target_attestation:, fencing_token:)
+    producer_identity = "security.provisioning"
+    authenticator = Platform::RestoreControl::Infrastructure::HmacProducerAuthenticator.new(
+      producer_identity => "security-provisioning-test-secret"
+    )
+    now = Time.utc(2026, 12, 2, 0, 0, 1)
+    control = Platform::RestoreControl::Application::ControlPlane.new(
+      ledger: ledger,
+      authenticator: authenticator,
+      clock: -> { now += 1 }
+    )
+    attempt_id = SecureRandom.uuid
+    invocation_id = SecureRandom.uuid
+    evidence_manifest_id = SecureRandom.uuid
+    restore_plan = Platform::RestoreControl::Application::RestorePlan.new(
+      source_artifact: Platform::RestoreControl::Domain::SourceArtifactDescriptor.new(
+        kind: "structure_sql",
+        identity: "repository.structure_sql",
+        content_digest: "a" * 64,
+        byte_size: 42
+      ),
+      target_attestation: target_attestation
+    )
+    control.start_attempt(
+      attempt_id: attempt_id,
+      invocation_id: invocation_id,
+      target_identity: "controller-function-test",
+      target_generation: target_generation,
+      fencing_token: fencing_token,
+      restore_class: "structure_sql",
+      producer_identity: producer_identity,
+      restore_plan: restore_plan,
+      evidence_manifest_id: evidence_manifest_id
+    )
+    control.begin_restore(attempt_id: attempt_id)
+    control.begin_validation(attempt_id: attempt_id)
+    Platform::RestoreControl::Infrastructure::PostgresqlLedger::REQUIRED_EVIDENCE.each do |evidence_type|
+      attributes = {
+        evidence_id: "#{evidence_type}-controller-proof",
+        evidence_type: evidence_type,
+        attempt_id: attempt_id,
+        invocation_id: invocation_id,
+        target_generation: target_generation,
+        producer_identity: producer_identity,
+        collected_at: now,
+        requirement: "required",
+        validation_outcome: "passed",
+        tool_metadata: { "tool" => "security-proof", "version" => "1" }
+      }
+      content = "#{evidence_type}:pass"
+      control.record_evidence(
+        **attributes,
+        content: content,
+        provenance_signature: authenticator.sign(**attributes, content: content)
+      )
+    end
+    control.complete(attempt_id: attempt_id)
+    expect(control.promote(
+      attempt_id: attempt_id,
+      target_generation: target_generation,
+      fencing_token: fencing_token
+    )).to be(true)
+    expect(control.accepted_generation(
+      target_identity: "controller-function-test",
+      target_generation: target_generation
+    )).to include("state" => "accepted")
   end
 
   def expect_sqlstate(connection, sql, expected)
