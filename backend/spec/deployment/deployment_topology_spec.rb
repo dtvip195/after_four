@@ -60,13 +60,39 @@ RSpec.describe "deployment security topology" do
     expect(backend.fetch("secrets")).to include("database_url_runtime")
     expect(worker.fetch("secrets")).to include("database_url_runtime")
     expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
-    expect(proof_compose.fetch("secrets").keys).to include(
-      "database_url_migration",
-      "database_url_provisioning",
-      "database_url_runtime",
-      "database_bootstrap_password",
-      "secret_key_base"
+    expect(services.fetch("database").fetch("secrets")).to eq([ "database_bootstrap_password" ])
+    expect(proof_compose.fetch("secrets")).to eq(
+      {
+        "database_bootstrap_password" => {
+          "file" => "${AF_DATABASE_BOOTSTRAP_PASSWORD_FILE:?set AF_DATABASE_BOOTSTRAP_PASSWORD_FILE}"
+        },
+        "database_url_migration" => {
+          "file" => "${AF_MIGRATION_DATABASE_URL_FILE:?set AF_MIGRATION_DATABASE_URL_FILE}"
+        },
+        "database_url_provisioning" => {
+          "file" => "${AF_PROVISIONING_DATABASE_URL_FILE:?set AF_PROVISIONING_DATABASE_URL_FILE}"
+        },
+        "database_url_runtime" => {
+          "file" => "${AF_RUNTIME_DATABASE_URL_FILE:?set AF_RUNTIME_DATABASE_URL_FILE}"
+        },
+        "secret_key_base" => {
+          "file" => "${AF_SECRET_KEY_BASE_FILE:?set AF_SECRET_KEY_BASE_FILE}"
+        }
+      }
     )
+  end
+
+  it "stages file-backed proof secrets for the exact non-root service identities" do
+    proof = File.read(backend_root.join("script/verify_deployment_topology"))
+
+    expect(proof).to include('chown 999:999 /proof/database_bootstrap_password')
+    expect(proof).to include(
+      "chown 10001:10001 /proof/database_url_migration /proof/database_url_provisioning " \
+        "/proof/database_url_runtime /proof/secret_key_base"
+    )
+    expect(proof).to include('chmod 0400 /proof/*')
+    expect(proof).to include('--user 999:999', '--user 10001:10001')
+    expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
   end
 
   it "drops application privileges and makes application roots read-only" do
