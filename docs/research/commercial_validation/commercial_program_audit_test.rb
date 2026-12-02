@@ -22,13 +22,17 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:calculable_costs)
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
-    assert_equal 22, result.metrics.fetch(:external_dependency_items)
+    assert_equal 23, result.metrics.fetch(:external_dependency_items)
     assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
     assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
+    assert_equal 2, result.metrics.fetch(:out_of_current_scope_dependencies)
+    assert_equal 7, result.metrics.fetch(:professional_review_dependencies)
+    assert_equal 21, result.metrics.fetch(:current_scope_dependency_items)
+    assert_equal 1, result.metrics.fetch(:management_reporting_data_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert result.metrics.frozen?
@@ -163,6 +167,47 @@ class CommercialProgramAuditTest < Minitest::Test
         Model::CommercialProgramAudit.new(root: root).call
       end
       assert_includes error.message, "campaign state does not match the exact blocker"
+    end
+  end
+
+  def test_rejects_reintroducing_core_accounting_tax_as_current_milestone_blockers
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        %w[QPI-CORE-OD-03 QPI-CORE-OD-04].each do |dependency_id|
+          row = table.find { |candidate| candidate["dependency_id"] == dependency_id }
+          row["campaign_state"] = "BLOCKED_PROFESSIONAL_REVIEW"
+        end
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "campaign state does not match the exact blocker"
+    end
+  end
+
+  def test_rejects_missing_current_scope_rebaseline_marker
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:executive_report))
+      path.write(path.read.sub("COMMERCIAL_SCOPE_REBASELINE_2026_12_02", "REMOVED_MARKER"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "current Commercial scope re-baseline marker missing"
+    end
+  end
+
+  def test_rejects_reintroduced_tax_accounting_costing_requirement
+    with_program_copy do |root|
+      mutate_csv(root, :readiness) do |table|
+        table.first["missing_required_inputs"] += "|TAX_ACCOUNTING_INPUT"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "missing-input inventory mismatch"
     end
   end
 
@@ -368,7 +413,7 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "external action must remain not performed and unauthorized"
+      assert_includes error.message, "external action state does not match current scope"
     end
   end
 

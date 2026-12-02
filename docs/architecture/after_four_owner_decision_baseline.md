@@ -4,7 +4,7 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-11-24
+**Latest decision update:** 2026-12-02
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
@@ -322,12 +322,22 @@ The first Hoi An Branch uses `Asia/Ho_Chi_Minh` with an initial `00:00` local Op
 | ID | Owner-confirmed decision | Implementation | Repository evidence / remaining boundary |
 |---|---|---|---|
 | `ODB-RPT-01` | AFTER FOUR will provide an Owner Dashboard and automatic daily report delivery through Telegram. | Not implemented. | This remains an approved future product direction. Initial automatic Telegram or other external delivery is deferred under later `CORE-OD-16D`; no recipient, schedule, disclosure, delivery, or implementation authority is granted. |
-| `ODB-RPT-02` | Dashboard views support daily, weekly, monthly, custom date ranges, and period comparison. | Not implemented. | Business-day and formula definitions remain `UNRESOLVED`. |
+| `ODB-RPT-02` | Dashboard views support daily, weekly, monthly, custom date ranges, and period comparison. | Not implemented. | The 2026-12-02 Commercial scope re-baseline defines current management formulas; final business-day, cross-midnight and application-implementation contracts remain `UNRESOLVED`. |
 | `ODB-RPT-03` | Excel export is deferred. | Not implemented. | It is not part of the current reporting scope. |
-| `ODB-RPT-04` | Reporting distinguishes revenue from cash flow. Daily reporting includes relevant gross/net sales, Order count, cash/bank-transfer split, Refunds, operating Expenses, float/top-ups, cancellations, and exceptions. | Not implemented. | Exact metric formulas remain `UNRESOLVED`. |
+| `ODB-RPT-04` | Reporting distinguishes revenue from cash flow. Daily reporting includes relevant gross/net sales, Order count, cash/bank-transfer split, Refunds, operating Expenses, float/top-ups, cancellations, and exceptions. | Read-only Commercial validation semantics implemented; application reporting is not implemented. | The 2026-12-02 Commercial scope re-baseline defines the minimum management formulas and evidence labels. It does not authorize reporting UI/runtime work or establish statutory accounting profit. |
 | `ODB-RPT-05` | Telegram delivery retains history, retries idempotently, and avoids sensitive information in messages. | Not implemented. | Message retention/privacy and failure escalation remain `UNRESOLVED`. |
 
-The following reporting details are explicitly `UNRESOLVED`: exact delivery time (including the unconfirmed 22:15 proposal), recipients, metric formulas, Branch scope, privacy details, failure escalation, and allocation of a shift crossing midnight. The first Hoi An Branch reporting cutoff itself is confirmed as `00:00 Asia/Ho_Chi_Minh`; only the Owner issues official reports. Issuance remains distinct from reading, export, delivery, recipients, retention, and legal hold.
+The following reporting details are explicitly `UNRESOLVED`: exact delivery time (including the unconfirmed 22:15 proposal), recipients, Branch scope, privacy details, failure escalation, application implementation, and allocation of a shift crossing midnight. The first Hoi An Branch reporting cutoff itself is confirmed as `00:00 Asia/Ho_Chi_Minh`; only the Owner issues official reports. Issuance remains distinct from reading, export, delivery, recipients, retention, and legal hold.
+
+**Commercial management-reporting scope re-baseline — Owner confirmed 2026-12-02:**
+
+- AFTER FOUR is an operational POS and internal business-management system, not professional accounting software.
+- Current reporting scope covers gross sales, discounts, Refunds, cancellation reversals, net sales, completed/cancelled Order counts, average Order value, cash and bank-transfer receipts, unreconciled receipt differences, Product/category/channel/time-period sales, evidence-backed COGS, gross profit, Operating Expenses, estimated net operating profit, margins and comparisons/trends.
+- Revenue recognition and Payment receipts are separate. A cancellation count contributes no monetary deduction unless a previously recognized amount has an explicit reversal. Management net sales are gross sales minus discounts, Refunds and such explicit cancellation reversals.
+- COGS requires accepted Recipe/BOM or BUY inputs, Ingredient/product price evidence, yield/waste/allocation and channel packaging. Missing inputs keep the affected cost, profit and margin unavailable; they are never defaulted.
+- All profit outputs are internal management figures or estimates. They are not formal accounting profit, audited profit or after-tax profit.
+- Legal-entity management, tax calculation/filing, invoice/e-invoice workflows, general ledger and statutory/professional accounting are outside current application scope. Absence of `CORE-OD-03/04` Tax/Accounting conclusions therefore does not block the current Commercial Milestone A management-reporting scope. Their historical packages remain traceable and may be reopened only by an explicit later scope decision.
+- This decision authorizes documentation, register and read-only validation reconciliation only. It does not authorize reporting UI/runtime implementation, schema or migration changes, procurement, physical trials, professional engagement, Production changes or external commitments.
 
 ## 5. Catalog/Pricing MVP
 

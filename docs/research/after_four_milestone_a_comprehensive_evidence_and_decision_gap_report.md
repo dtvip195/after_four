@@ -1,6 +1,6 @@
 # AFTER FOUR — Milestone A Comprehensive Evidence and Decision Gap Report
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 
 **Assessment date:** 2026-11-25
 
@@ -9,6 +9,8 @@
 **Governance state:** `NOT_DESIGN_READY`
 
 **Authority boundary:** research and planning only; no Owner decision, external contact, professional engagement, trial, purchase, implementation, Gate, FOA, or Production Authorization
+
+**2026-12-02 superseding scope notice:** This report preserves the original 32-gap identities and point-in-time classification arithmetic. The current Owner scope decision moves the professional accounting/tax/invoice conclusions represented by `CORE-OD-03/04` outside current application and Commercial Milestone A scope. They are not completed and are not current blockers. Current management-reporting definitions, blocker effects and the 21 in-scope plus two preserved out-of-scope dependency rows are governed by the [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) and [External Dependency Closure Register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv). Later sections remain historical evidence and must not override that decision.
 
 **Execution intake:** use the [Milestone A Evidence Intake Workbook](../architecture/after_four_milestone_a_evidence_intake_workbook.md) to route Owner facts, scenarios and later evidence into the existing authoritative protocol and CSV destinations. The workbook does not replace this gap register or any canonical decision source.
 

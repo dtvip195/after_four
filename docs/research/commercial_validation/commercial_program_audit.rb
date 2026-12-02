@@ -34,6 +34,10 @@ module AfterFour
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
+        executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
+        owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
+        milestone_workbook: "docs/architecture/after_four_milestone_a_evidence_intake_workbook.md",
+        core_od04_paper: "docs/research/AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
       }.freeze
@@ -193,7 +197,7 @@ module AfterFour
         PKG-ACQUISITION PKG-FIT PKG-COMMERCIAL QPI-CORE-OD-03
         QPI-CORE-OD-04 QPI-WS-C02-07 QPI-WS-C04-06 QPI-WS-C04-07
         QPI-WS-C04-08 QPI-WS-C04-09 QPI-WS-C04-10 QPI-WS-RPT-01
-        IR-CP3-E03 IR-CP3-E04 ECON-52
+        IR-CP3-E03 IR-CP3-E04 ECON-52 MGMT-REPORTING-DATA
       ].freeze
 
       OWNER_DECISION_DEPENDENCY_IDS = %w[
@@ -292,13 +296,16 @@ module AfterFour
         "MAKE_RECIPE_BOM" => 1,
         "BUY_PROCUREMENT" => 4,
         "PACKAGING_EVIDENCE" => 3,
-        "QUALIFIED_PROFESSIONAL_CONCLUSIONS" => 9,
+        "QUALIFIED_PROFESSIONAL_CONCLUSIONS" => 7,
+        "OUT_OF_CURRENT_SCOPE" => 2,
         "INDEPENDENT_REVIEWS" => 2,
-        "UNIT_ECONOMICS" => 1
+        "UNIT_ECONOMICS" => 1,
+        "MANAGEMENT_REPORTING_DATA_INPUTS" => 1
       }.freeze
 
       DEPENDENCY_AUTHORIZATION_STATUSES = %w[
         NOT_AUTHORIZED_PENDING_OWNER_DECISION BLOCKED_MISSING_ACCEPTED_EVIDENCE
+        NOT_APPLICABLE_CURRENT_SCOPE
       ].freeze
 
       EXPECTED_DEPENDENCY_CAMPAIGN_STATES = {
@@ -312,8 +319,8 @@ module AfterFour
         "PKG-ACQUISITION" => "BLOCKED_OWNER_DECISION",
         "PKG-FIT" => "BLOCKED_EXTERNAL_EVIDENCE",
         "PKG-COMMERCIAL" => "BLOCKED_EXTERNAL_EVIDENCE",
-        "QPI-CORE-OD-03" => "BLOCKED_PROFESSIONAL_REVIEW",
-        "QPI-CORE-OD-04" => "BLOCKED_PROFESSIONAL_REVIEW",
+        "QPI-CORE-OD-03" => "OUT_OF_CURRENT_SCOPE",
+        "QPI-CORE-OD-04" => "OUT_OF_CURRENT_SCOPE",
         "QPI-WS-C02-07" => "BLOCKED_PROFESSIONAL_REVIEW",
         "QPI-WS-C04-06" => "BLOCKED_PROFESSIONAL_REVIEW",
         "QPI-WS-C04-07" => "BLOCKED_PROFESSIONAL_REVIEW",
@@ -323,7 +330,8 @@ module AfterFour
         "QPI-WS-RPT-01" => "BLOCKED_PROFESSIONAL_REVIEW",
         "IR-CP3-E03" => "BLOCKED_EXTERNAL_EVIDENCE",
         "IR-CP3-E04" => "BLOCKED_EXTERNAL_EVIDENCE",
-        "ECON-52" => "BLOCKED_EXTERNAL_EVIDENCE"
+        "ECON-52" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "MGMT-REPORTING-DATA" => "BLOCKED_EXTERNAL_EVIDENCE"
       }.freeze
 
       PACKAGING_UNASSESSED_FIELDS = %w[
@@ -339,7 +347,7 @@ module AfterFour
       CAMPAIGN_TASK_STATES = %w[
         COMPLETED_VERIFIED COMPLETED_DOCUMENTATION_ONLY READY_FOR_AUTHORIZATION
         BLOCKED_EXTERNAL_EVIDENCE BLOCKED_OWNER_DECISION BLOCKED_FUNDING
-        BLOCKED_PROFESSIONAL_REVIEW NOT_STARTED NOT_APPLICABLE
+        BLOCKED_PROFESSIONAL_REVIEW OUT_OF_CURRENT_SCOPE NOT_STARTED NOT_APPLICABLE
       ].freeze
       EXPECTED_CAMPAIGN_TASK_STATES = {
         "A-01" => "COMPLETED_DOCUMENTATION_ONLY",
@@ -392,12 +400,10 @@ module AfterFour
       MAKE_MISSING_INPUTS = %w[
         APPROVED_RECIPE_BOM INGREDIENT_PRICE_EVIDENCE UNIT_CONVERSION
         MEASURED_YIELD_WASTE BATCH_ALLOCATION CHANNEL_PACKAGING
-        TAX_ACCOUNTING_INPUT
       ].freeze
       BUY_MISSING_INPUTS = %w[
         FINISHED_PRODUCT_SPECIFICATION PURCHASE_PRICE_EVIDENCE
         LANDED_COST_COMPONENTS SALEABLE_PORTIONS MEASURED_LOSS CHANNEL_PACKAGING
-        TAX_ACCOUNTING_INPUT
       ].freeze
 
       MAKE_UNSUPPORTED_FACT_FIELDS = %w[
@@ -490,6 +496,7 @@ module AfterFour
         validate_independent_review_index(tables.fetch(:independent_review_index))
         validate_campaign_task_ledger(tables.fetch(:campaign_task_ledger))
         validate_owner_decision_packet
+        validate_scope_rebaseline
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
@@ -513,6 +520,18 @@ module AfterFour
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
           owner_decision_dependencies: tables.fetch(:dependency_closure).count do |row|
             row["campaign_state"] == "BLOCKED_OWNER_DECISION"
+          end,
+          out_of_current_scope_dependencies: tables.fetch(:dependency_closure).count do |row|
+            row["campaign_state"] == "OUT_OF_CURRENT_SCOPE"
+          end,
+          professional_review_dependencies: tables.fetch(:dependency_closure).count do |row|
+            row["campaign_state"] == "BLOCKED_PROFESSIONAL_REVIEW"
+          end,
+          current_scope_dependency_items: tables.fetch(:dependency_closure).count do |row|
+            row["campaign_state"] != "OUT_OF_CURRENT_SCOPE"
+          end,
+          management_reporting_data_dependencies: tables.fetch(:dependency_closure).count do |row|
+            row["dependency_group"] == "MANAGEMENT_REPORTING_DATA_INPUTS"
           end,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count)
@@ -720,8 +739,8 @@ module AfterFour
                 "#{label}: campaign state must remain blocked by external evidence")
           check(row["authoritative_input_reference"] == expected_reference,
                 "#{label}: authoritative input reference mismatch")
-          check(row["rounding_policy_status"] == "CORE_OD_04_UNRESOLVED_NO_PUBLICATION",
-                "#{label}: rounding/publication boundary mismatch")
+          check(row["rounding_policy_status"] == "MANAGEMENT_REPORTING_SCOPE_NO_ACCOUNTING_TAX_GATE",
+                "#{label}: management-reporting scope boundary mismatch")
           check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
                 "#{label}: external action must remain not performed and unauthorized")
         end
@@ -756,16 +775,25 @@ module AfterFour
           end
           check(DEPENDENCY_AUTHORIZATION_STATUSES.include?(row["current_authorization_status"]),
                 "#{label}: unsupported authorization status")
-          expected_status = row["dependency_id"] == "ECON-52" ?
-            "BLOCKED_MISSING_ACCEPTED_EVIDENCE" : "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
+          expected_status = if %w[QPI-CORE-OD-03 QPI-CORE-OD-04].include?(row["dependency_id"])
+            "NOT_APPLICABLE_CURRENT_SCOPE"
+          elsif row["dependency_id"] == "ECON-52"
+            "BLOCKED_MISSING_ACCEPTED_EVIDENCE"
+          else
+            "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
+          end
           check(row["current_authorization_status"] == expected_status,
                 "#{label}: authorization status does not match dependency boundary")
           check(row["campaign_state"] == EXPECTED_DEPENDENCY_CAMPAIGN_STATES[row["dependency_id"]],
                 "#{label}: campaign state does not match the exact blocker")
-          check(row["internal_work_can_proceed_independently"] == "NO_CURRENT_INTERNAL_CLOSURE_STEP",
-                "#{label}: internal-work state must remain fail-closed")
-          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
-                "#{label}: external action must remain not performed and unauthorized")
+          expected_internal_state = row["campaign_state"] == "OUT_OF_CURRENT_SCOPE" ?
+            "CLOSED_WITH_SCOPE_DECISION" : "NO_CURRENT_INTERNAL_CLOSURE_STEP"
+          check(row["internal_work_can_proceed_independently"] == expected_internal_state,
+                "#{label}: internal-work state does not match current scope")
+          expected_external_state = row["campaign_state"] == "OUT_OF_CURRENT_SCOPE" ?
+            "NOT_PERFORMED_NOT_REQUIRED_CURRENT_SCOPE" : "NOT_PERFORMED_NOT_AUTHORIZED"
+          check(row["external_action_status"] == expected_external_state,
+                "#{label}: external action state does not match current scope")
         end
       end
 
@@ -1001,6 +1029,37 @@ module AfterFour
               "Owner decision packet: unresolved Owner-decision boundary missing")
         check(text.include?("all CE-03 controls remain pending and unauthorized"),
               "Owner decision packet: CE-03 non-authorization boundary missing")
+      end
+
+      def validate_scope_rebaseline
+        executive = path(:executive_report).read
+        owner = path(:owner_baseline).read
+        workbook = path(:milestone_workbook).read
+        gap_report = path(:gap_report).read
+        core_od04 = path(:core_od04_paper).read
+        packet = path(:owner_decision_packet).read
+
+        check(executive.include?("COMMERCIAL_SCOPE_REBASELINE_2026_12_02"),
+              "current Commercial scope re-baseline marker missing")
+        check(executive.include?("net sales - COGS") &&
+              executive.include?("cash receipts + bank-transfer receipts - net sales"),
+              "management-reporting formulas missing or incomplete")
+        check(executive.include?("never audited, statutory or after-tax profit") &&
+              executive.include?("Any provisional input forces `INTERNAL_MANAGEMENT_ESTIMATE`"),
+              "management-estimate non-accounting boundary missing")
+        check(owner.include?("not professional accounting software") &&
+              owner.include?("does not block the current Commercial Milestone A"),
+              "Owner baseline does not record the current Commercial scope decision")
+        check(workbook.scan(/^\| `CORE-OD-0[34]` \| `OUT_OF_CURRENT_SCOPE` \|/).size == 2,
+              "Milestone workbook must preserve exactly two out-of-scope CORE rows")
+        check(gap_report.include?("**Document status:** SUPERSEDED") &&
+              gap_report.include?("2026-12-02 superseding scope notice"),
+              "historical gap report supersession notice missing")
+        check(core_od04.include?("OUT_OF_CURRENT_SCOPE — OWNER_DECISION_NOT_RECORDED") &&
+              core_od04.include?("2026-12-02 scope notice"),
+              "historical CORE-OD-04 status is not preserved as out of current scope")
+        check(packet.include?("`CORE-OD-03/04` are `OUT_OF_CURRENT_SCOPE`"),
+              "Owner packet does not reconcile the dormant CORE-OD-03/04 packages")
       end
 
       def extract_response_form(text, section_pattern, label)

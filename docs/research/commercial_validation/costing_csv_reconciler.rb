@@ -3,8 +3,9 @@
 # Read-only bounded snapshot of the canonical 52-row costing input. This file
 # never writes the CSV and never promotes public candidates or caller-provided
 # status labels to accepted or verified evidence. Exact inventory, schema, and
-# scope parity are enforced by CommercialProgramAudit. Formal VND rounding and
-# publication policy remain externally dependent.
+# scope parity are enforced by CommercialProgramAudit. Statutory accounting,
+# tax, invoice, and formal customer-publication workflows are outside this
+# management-costing checkpoint.
 
 require "csv"
 require_relative "unit_economics_model"
@@ -33,7 +34,8 @@ module AfterFour
       EXPECTED_BUY_COUNT = 4
 
       DEFERRED_LIMITATIONS = %w[
-        FORMAL_VND_ROUNDING_AND_PUBLICATION_POLICY
+        STATUTORY_ACCOUNTING_TAX_AND_INVOICE_WORKFLOWS
+        FORMAL_CUSTOMER_FACING_PUBLICATION_POLICY
       ].freeze
 
       COMMON_AVAILABLE_FIELDS = %w[
@@ -59,8 +61,7 @@ module AfterFour
         "UNIT_CONVERSION" => %w[unit_conversion],
         "MEASURED_YIELD_WASTE" => %w[preparation_yield waste_quantity waste_or_remake_evidence],
         "BATCH_ALLOCATION" => %w[batch_output_quantity batch_allocation_method],
-        "CHANNEL_PACKAGING" => %w[dine_in_packaging_identity takeaway_packaging_identity],
-        "TAX_ACCOUNTING_INPUT" => %w[source_tax_information]
+        "CHANNEL_PACKAGING" => %w[dine_in_packaging_identity takeaway_packaging_identity]
       }.freeze
 
       BUY_MISSING_REQUIREMENTS = {
@@ -69,8 +70,7 @@ module AfterFour
         "LANDED_COST_COMPONENTS" => %w[freight delivery_cost landed_cost_basis],
         "SALEABLE_PORTIONS" => %w[batch_output_quantity],
         "MEASURED_LOSS" => %w[waste_quantity waste_or_remake_evidence],
-        "CHANNEL_PACKAGING" => %w[dine_in_packaging_identity takeaway_packaging_identity],
-        "TAX_ACCOUNTING_INPUT" => %w[source_tax_information]
+        "CHANNEL_PACKAGING" => %w[dine_in_packaging_identity takeaway_packaging_identity]
       }.freeze
 
       def reconcile(path)
