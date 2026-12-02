@@ -352,7 +352,7 @@ finished-Product cost per sale
 
 Every term must be evidenced; missing means unknown, not zero. Quote, purchase, receiving, acceptance, canonical recording and cost calculation remain separate controls. Current state for all four chains is `BLOCKED_OWNER_DECISION`; no inquiry has been sent.
 
-The [Commercial Owner decision closure and evidence-intake packet](../research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md#9-one-response-buy-decision-form) provides one exact response form for all four Product-scoped `-01` decisions. It records no Owner answer and grants no discovery, contact, procurement, receiving or recording authority.
+The [Commercial Owner decision closure and evidence-intake packet](../research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md#9-one-response-buy-decision-form) preserves one exact future response form for all four Product-scoped `-01` decisions. The Owner recorded `DEFER_SPECIFICATION` for all four on 2026-12-02; those outcomes grant no discovery, contact, procurement, receiving or recording authority, and any future exact specification requires a new complete decision.
 
 ## 9. Nine qualified-input packages
 

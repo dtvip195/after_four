@@ -14,6 +14,8 @@
 
 **Owner-decision closure base:** `development` / `146715520cff2ebe4e102b1f73cf005337164522` (PR #170 merge)
 
+**Owner-approval recording base:** `development` / `a94ecb96578bb35050cda207443c910b4a11c573` (PR #175 merge)
+
 **Execution branch:** `commercial/workstream-03-completion`
 
 **Post-integration planning branch:** `commercial/workstream-03-external-dependency-closure`
@@ -21,6 +23,8 @@
 **Seven-workstream campaign branch:** `commercial/workstream-03-seven-workstream-closure`
 
 **Owner-decision closure branch:** `commercial/workstream-03-owner-decision-closure`
+
+**Owner-approval recording branch:** `commercial/record-owner-approvals-packaging-spec`
 
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
@@ -61,7 +65,8 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | Recipe/BOM records | [48-row MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), all `MISSING_INPUT_NOT_OWNER_APPROVED`, plus the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), which records 0 approved components and 48 non-identifiable states; no fabricated measurements, reuse findings or approvals. |
 | 52-combination matrix | [Readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), exact 52 keys with source references, missing inputs, result state, dependency and next action. |
 | External dependency closure | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md), covering all eight requested categories without granting execution authority. |
-| Owner-decision closure | [Five sequential decision dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [five-row decision register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), and [consolidated response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), reconciling the exact five dependencies and future `CORE-OD-04` boundary without recording an Owner answer. |
+| Owner-decision closure | [Five sequential decision dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [five-row decision register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), and [consolidated future response-field/evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md), recording the five exact 2026-12-02 approvals while preserving the future `CORE-OD-04` boundary and all non-execution limits. |
+| First packaging specification slice | [Minimal functional packaging specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) and [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv): proposed functional requirements prepared only for `PKG-004-TAKEAWAY` then `PKG-004-DINE_IN`; 102 rows remain unassessed; no acquisition, cost or physical validation. |
 | R04/R05 execution readiness | [Signature Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), Workbook §7, [52-row evidence checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md); 0/6 planned run records exist and both trials remain unauthorized. |
 | Packaging execution readiness | [Packaging evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md) and [104-row exact mapping](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv); every specification and evidence field remains unresolved/missing. |
 | Qualified and independent review readiness | Workbook §§9–10, [official-source research](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md), and the [20-row independent-review evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv); nine QPI scopes and two independent-review packages are prepared, with no provider/reviewer selected or engaged. |
@@ -99,13 +104,13 @@ The post-integration [external dependency closure register](AFTER_FOUR_COMMERCIA
 
 The current ledger classifies nine rows `BLOCKED_EXTERNAL_EVIDENCE`, five `BLOCKED_OWNER_DECISION`, seven `BLOCKED_PROFESSIONAL_REVIEW` and two `OUT_OF_CURRENT_SCOPE`. All 21 current rows record `NOT_PERFORMED_NOT_AUTHORIZED` or the exact missing-evidence state; the two preserved rows record `NOT_PERFORMED_NOT_REQUIRED_CURRENT_SCOPE`. The separate campaign task ledger remains a historical execution ledger. The 52 trial checks, 48 MAKE shared-component assessments, 104 packaging mappings, 20 independent-review index items and all 52 costing rows are exact, machine-readable and fail closed.
 
-The Owner-decision closure pass proved that the five Owner rows are exactly the four BUY specification dependencies and packaging acquisition prerequisite. None is already resolved: existing public BUY candidates are not accepted specifications/quotations, and all packaging specifications/evidence remain unassessed/missing. One consolidated packet now supplies each exact question, provenance, unknowns, options, risks, recommendation, dependencies, CE-03 boundary and response wording. Packet preparation closes internal drafting only; all five remain Owner-reserved.
+The Owner-decision closure pass proved that the five Owner rows are exactly the four BUY specification dependencies and packaging acquisition prerequisite. The Owner recorded all five outcomes on 2026-12-02: four exact BUY specifications are deferred and internal preparation of the first two Cà phê muối packaging requirements is approved without acquisition authority. Existing public BUY candidates remain unaccepted, and exact packaging material, dimension, safety, supplier, physical and cost evidence remains missing. The consolidated packet preserves future complete response fields; all five dependencies remain blocked from execution.
 
 ## 5. Recipe/BOM, BUY, packaging, and unit economics result
 
 - MAKE: 48 exact combinations, all unapproved and missing Recipe/BOM, Ingredient-cost, conversion, measured yield/waste, batch-allocation and channel-packaging evidence. With no accepted Recipe/BOM to compare, 0 shared Ingredients or reusable sub-recipes are identified or approved; all 48 combinations remain isolated against cross-Variant reuse.
 - BUY: four exact combinations, all missing accepted specification, purchase evidence, landed-cost components, saleable portions, measured loss and channel packaging.
-- Packaging: acquisition, fit, commercial disposition, CE-02 acceptance, and exact-manifest recording remain separate. The recording-control design is complete; no packaging evidence exists.
+- Packaging: internal proposed requirements now exist only for `PKG-004-TAKEAWAY` and `PKG-004-DINE_IN`; 102 other rows remain unassessed. Acquisition, fit, commercial disposition, CE-02 acceptance, and exact-manifest recording remain separate. The recording-control design is complete; no supplier, acquisition, physical-validation or cost evidence exists.
 - Qualified/independent work: nine historical terms-of-reference packages and both E03/E04 manifests are internally complete; seven QPI packages remain current for separate non-costing purposes and two are out of current scope. Their 20-row evidence index records incomplete applicable inputs and absent reviewer/signature. No provider/reviewer, funding, engagement, conclusion, finding or signature exists.
 - Unit economics: 52/52 remain `MISSING_INPUT` and `NOT_CALCULABLE_MISSING_EVIDENCE`; 0 unit costs, gross-margin amounts, or gross-margin percentages are populated.
 - Selling prices: exact `CORE-OD-18` proposed costing inputs reconcile across the current artifacts. They remain candidate costing inputs, not approved or verified published prices.

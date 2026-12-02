@@ -154,8 +154,21 @@ DISCOVERY_BALLOT_IDS.each do |id|
   assert(control_ids.count(id) == 1, "#{id} must have exactly one §4 counterpart")
 end
 assert(ballot_lines.length == 75, "CE-03 §3 must contain exactly 75 ballot rows")
-assert(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") && line.include?("`PENDING_OWNER_DECISION`") },
-       "Every ballot must remain unauthorized and pending")
+owner_deferred_buy_ids = %w[
+  CE03-BUY-CRO-01 CE03-BUY-CHE-01 CE03-BUY-BRO-01 CE03-BUY-MUF-01
+]
+assert(ballot_lines.all? { |line| line.include?("`NOT_AUTHORIZED`") },
+       "Every ballot must remain unauthorized")
+owner_deferred_buy_ids.each do |id|
+  line = ballot_lines.find { |candidate| candidate.start_with?("| `#{id}` |") }
+  assert(line&.include?("`OWNER_DEFERRED_2026-12-02`"),
+         "#{id} must record the exact 2026-12-02 Owner deferral")
+end
+pending_lines = ballot_lines.reject do |line|
+  owner_deferred_buy_ids.any? { |id| line.start_with?("| `#{id}` |") }
+end
+assert(pending_lines.length == 71 && pending_lines.all? { |line| line.include?("`PENDING_OWNER_DECISION`") },
+       "The other 71 ballots must remain pending")
 
 discovery_control_rows = section42.lines.grep(/^\| `CE03-BUY-\{CRO,CHE,BRO\}-00D`/)
 assert(discovery_control_rows.length == 1, "CE-03 §4.2 must contain exactly one three-Product discovery pattern row")

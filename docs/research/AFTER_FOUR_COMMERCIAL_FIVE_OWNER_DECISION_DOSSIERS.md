@@ -1,16 +1,18 @@
 # AFTER FOUR — Five Commercial Owner decision dossiers
 
-**Document status:** PROPOSED
+**Document status:** ACTIVE
 
-**Preparation state:** `PREPARED_FOR_OWNER_RESPONSE — NO_OWNER_APPROVAL_RECORDED`
+**Decision record state:** `FIVE_OWNER_APPROVALS_RECORDED — IMPLEMENTATION_AND_EXECUTION_BOUNDED`
 
 **Prepared:** 2026-12-02
 
-**Repository baseline:** `development` / `6cd1bdf261458684178b8939ecf79d2673a8026d`
+**Repository baseline for approval recording:** `development` / `a94ecb96578bb35050cda207443c910b4a11c573`
 
 **Decision sequence:** `BUY-CRO` → `BUY-CHE` → `BUY-BRO` → `BUY-MUF` → `PKG-ACQUISITION`
 
-**Authority boundary:** `RECOMMENDATION_ONLY | NO_PROCUREMENT_AUTHORITY | NO_EXTERNAL_ACTIVITY_AUTHORITY | NO_PHYSICAL_TRIAL_AUTHORITY`
+**Authority boundary:** `OWNER_DECISIONS_RECORDED | NO_PROCUREMENT_AUTHORITY | NO_EXTERNAL_ACTIVITY_AUTHORITY | NO_PHYSICAL_TRIAL_AUTHORITY`
+
+**Approval provenance limitation:** The Owner supplied the five exact approvals dated 2026-12-02. No Owner identity, signature, approval channel or separate evidence reference was supplied or inferred.
 
 ## 0. Identity reconciliation before decision preparation
 
@@ -22,7 +24,7 @@ Evidence classifications used below are deliberately narrow. An Owner preference
 
 **Current status**
 
-`BLOCKED_OWNER_DECISION`; dossier `PREPARED_FOR_OWNER_RESPONSE`; no exact specification or execution authority is recorded.
+`OWNER_APPROVED_DEFERRED_SPECIFICATION`; `OWNER_APPROVAL_RECORDED_2026_12_02`. The exact Product specification remains deferred and the dependency remains `BLOCKED_OWNER_DECISION`; no implementation or execution authority is recorded.
 
 **Affected products**
 
@@ -70,7 +72,7 @@ Row `47` remains `MISSING_INPUT`; unit cost and gross margin remain blank. The p
 
 **Owner input still required**
 
-Approve the recommendation to defer, reject it, or provide every exact mandatory value in the existing BUY response form. The Owner need not research suppliers to select deferral.
+No further input is required to record this deferral. A future exact specification requires a new attributable Owner decision completing every mandatory value; the Owner need not research suppliers to preserve deferral.
 
 **Exact approval statement**
 
@@ -78,7 +80,7 @@ Approve the recommendation to defer, reject it, or provide every exact mandatory
 
 **What becomes authorized after approval**
 
-Only the attributable business decision to keep the exact specification deferred. No discovery, recording or execution step becomes authorized automatically.
+The recorded approval authorizes only the business decision to keep the exact specification deferred. No discovery, recording or execution step became authorized automatically.
 
 **What remains unauthorized after approval**
 
@@ -88,7 +90,7 @@ Supplier contact, discovery unless separately controlled, RFQ, supplier/quotatio
 
 **Current status**
 
-`BLOCKED_OWNER_DECISION`; dossier `PREPARED_FOR_OWNER_RESPONSE`; no exact specification or execution authority is recorded.
+`OWNER_APPROVED_DEFERRED_SPECIFICATION`; `OWNER_APPROVAL_RECORDED_2026_12_02`. The exact Cheesecake specification remains deferred and the dependency remains `BLOCKED_OWNER_DECISION`; no implementation or execution authority is recorded.
 
 **Affected products**
 
@@ -136,7 +138,7 @@ Row `48` remains `MISSING_INPUT`; unit cost and margin remain blank. The `65,000
 
 **Owner input still required**
 
-Approve deferral, reject it, or provide all exact mandatory values. Any proposal to use whole cake or another style requires an explicit Product amendment rather than an inferred substitution.
+No further input is required to record this deferral. A future exact specification requires a new attributable Owner decision with all mandatory values. Any proposal to use whole cake or another style requires an explicit Product amendment rather than an inferred substitution.
 
 **Exact approval statement**
 
@@ -144,7 +146,7 @@ Approve deferral, reject it, or provide all exact mandatory values. Any proposal
 
 **What becomes authorized after approval**
 
-Only the attributable decision to preserve the New York-style pre-portioned direction while deferring the exact specification.
+The recorded approval authorizes only preservation of the New York-style pre-portioned direction while deferring the exact specification.
 
 **What remains unauthorized after approval**
 
@@ -154,7 +156,7 @@ Supplier contact/discovery, RFQ, supplier/quotation selection, purchase, cold-ch
 
 **Current status**
 
-`BLOCKED_OWNER_DECISION`; dossier `PREPARED_FOR_OWNER_RESPONSE`; no exact specification, safety claim or execution authority is recorded.
+`OWNER_APPROVED_DEFERRED_SPECIFICATION`; `OWNER_APPROVAL_RECORDED_2026_12_02`. The exact Brownie chocolate specification remains deferred and the dependency remains `BLOCKED_OWNER_DECISION`; no positive free-from claim, implementation or execution authority is recorded.
 
 **Affected products**
 
@@ -202,7 +204,7 @@ Row `49` remains `MISSING_INPUT`; cost and margin remain blank. The `20,000 VND`
 
 **Owner input still required**
 
-Approve deferral, reject it, or provide all exact mandatory Product values and permitted safety wording. A change allowing added nuts would be a separate explicit Product decision.
+No further input is required to record this deferral and its no-positive-free-from-claim boundary. A future exact specification requires a new attributable Owner decision with all mandatory Product values and permitted safety wording. A change allowing added nuts would be a separate explicit Product decision.
 
 **Exact approval statement**
 
@@ -210,7 +212,7 @@ Approve deferral, reject it, or provide all exact mandatory Product values and p
 
 **What becomes authorized after approval**
 
-Only the attributable deferral and preservation of the no-added-nuts/neutral-claim business boundary.
+The recorded approval authorizes only the deferral and preservation of the no-added-nuts/neutral-claim business boundary.
 
 **What remains unauthorized after approval**
 
@@ -220,7 +222,7 @@ Any free-from claim, supplier contact/discovery, RFQ, supplier/quote approval, p
 
 **Current status**
 
-`BLOCKED_OWNER_DECISION`; dossier `PREPARED_FOR_OWNER_RESPONSE`; the Owner has not selected a flavor/formulation, and no pre-specification discovery control exists.
+`OWNER_APPROVED_DEFERRED_SPECIFICATION`; `OWNER_APPROVAL_RECORDED_2026_12_02`. Flavor/formulation remains unselected, the dependency remains `BLOCKED_OWNER_DECISION`, and no pre-specification discovery control or execution authority exists.
 
 **Affected products**
 
@@ -268,7 +270,7 @@ Row `50` remains `MISSING_INPUT`; cost and margin remain blank. The `30,000 VND`
 
 **Owner input still required**
 
-Approve deferral, reject it, or explicitly select the Product direction and provide every mandatory exact value. Supplier research cannot substitute for the Product choice.
+No further input is required to record this deferral. A future exact specification requires a new attributable Owner decision selecting the Product direction and every mandatory exact value. Supplier research cannot substitute for the Product choice.
 
 **Exact approval statement**
 
@@ -276,7 +278,7 @@ Approve deferral, reject it, or explicitly select the Product direction and prov
 
 **What becomes authorized after approval**
 
-Only the attributable decision to keep the Product direction and exact specification deferred.
+The recorded approval authorizes only keeping the Product direction and exact specification deferred.
 
 **What remains unauthorized after approval**
 
@@ -286,7 +288,7 @@ An inferred flavor, a new discovery control, supplier contact, RFQ, supplier/quo
 
 **Current status**
 
-`BLOCKED_OWNER_DECISION`; dossier `PREPARED_FOR_OWNER_RESPONSE`. All 104 exact Product/Variant/channel rows remain unassessed; no acquisition authority exists.
+`OWNER_APPROVED_INTERNAL_SPECIFICATION_PREPARATION_ONLY`; `OWNER_APPROVAL_RECORDED_2026_12_02`. Internal minimal-functional specification preparation is authorized only for `Cà phê muối / Một cỡ / TAKEAWAY`, then `DINE_IN`; `PKG-ACQUISITION` remains `BLOCKED_OWNER_DECISION` and no acquisition authority exists.
 
 **Affected products**
 
@@ -298,7 +300,7 @@ All 52 Product/Variant costing combinations have distinct DINE_IN and TAKEAWAY r
 
 **Existing verified evidence**
 
-The canonical inventory proves the 52 × 2 scope and all rows' `MISSING_INPUT`/`BLOCKED_OWNER_DECISION` state. The evidence package defines the required specification, acquisition, fit and commercial stages. Public leads for PET/PP/paper cups are catalogue/price planning inputs only; none is mapped to an exact row, lid, intended-use envelope, delivered price or accepted declaration. No acquisition, fit result, food-contact declaration/certificate/lab result or packaging cost is accepted.
+The canonical inventory proves the 52 × 2 scope. Proposed functional requirements are now prepared only for `PKG-004-TAKEAWAY` and `PKG-004-DINE_IN`; the other 102 rows remain unassessed, and all rows remain `BLOCKED_OWNER_DECISION` with exact evidence missing. The evidence package defines the required specification, acquisition, fit and commercial stages. Public leads for PET/PP/paper cups are catalogue/price planning inputs only; none is mapped to an exact row, lid, intended-use envelope, delivered price or accepted declaration. No acquisition, fit result, food-contact declaration/certificate/lab result or packaging cost is accepted.
 
 **Missing evidence**
 
@@ -326,7 +328,7 @@ Minimal packaging may limit branding and may later split into more than one comp
 
 **Operational consequences**
 
-An Owner response may prioritize one exact specification only. It does not establish a supplier, SKU or stock plan. Reusable dine-in items require later cleaning/handling evidence; takeaway components require later exact fit and transport screening. The 103 other rows remain independently unresolved after the first scope is chosen.
+The recorded response prioritizes the two exact channel specifications only. It establishes no supplier, SKU or stock plan. Reusable dine-in items require later cleaning/handling evidence; takeaway components require later exact fit and transport screening. The other 102 rows remain independently unassessed.
 
 **Costing consequences**
 
@@ -334,7 +336,7 @@ All packaging costs and all 52 unit costs/margins remain blank. Specification ap
 
 **Owner input still required**
 
-Confirm, reject or amend the exact first Product/Variant/channel and the minimal-functional/specification-only direction. Exact capacity/material/dimensions cannot yet be approved because serving and intended-use facts are missing. Any later acquisition requires a separate complete decision naming SKU, quantity, budget, supplier/location, receiver and limits.
+No further input is required to prepare the bounded internal functional specification. Exact capacity/material/dimensions and the resulting specification still require evidence and later Owner review. Any acquisition requires a separate complete decision naming SKU, quantity, budget, supplier/location, receiver and limits.
 
 **Exact approval statement**
 
@@ -342,7 +344,7 @@ Confirm, reject or amend the exact first Product/Variant/channel and the minimal
 
 **What becomes authorized after approval**
 
-Only internal specification preparation for the stated priority and business direction; the result remains subject to exact evidence and later Owner review.
+The recorded approval authorizes only internal specification preparation for the stated priority and business direction; the result remains subject to exact evidence and later Owner review.
 
 **What remains unauthorized after approval**
 
@@ -360,7 +362,7 @@ Canonical counts remain `28 Products / 52 Product-Variant combinations / 48 MAKE
 | `BUY-MUF` | Muffin / Một cái | 50 | Owner Product direction and exact portion precede `PKG-050-*` fit. |
 | `PKG-ACQUISITION` | all 52 combinations × two channels | 1–52 | Can start specification work on Cà phê muối independently; BUY package fit waits for exact BUY portions. |
 
-No provisional value is represented as verified, no public candidate is selected, no item is double-counted, and no procurement or physical-trial authority is inferred. Dine-in and takeaway remain distinct. The 28-Product menu is unchanged. Commercial Milestone A remains `NOT_COMPLETE`: all five decisions remain pending, 0/52 unit costs are verified or calculable, and supplier evidence, accepted quotations/transactions, physical fit, Recipe/BOM evidence, independent review and other external dependencies remain open.
+No provisional value is represented as verified, no public candidate is selected, no item is double-counted, and no procurement or physical-trial authority is inferred. Dine-in and takeaway remain distinct. The 28-Product menu is unchanged. The five Owner outcomes are recorded, but the four BUY specifications remain deferred and packaging acquisition remains unapproved. Commercial Milestone A remains `NOT_COMPLETE`: 0/52 unit costs are verified or calculable, and supplier evidence, accepted quotations/transactions, physical fit, Recipe/BOM evidence, independent review and other external dependencies remain open.
 
 ## 7. Canonical references
 

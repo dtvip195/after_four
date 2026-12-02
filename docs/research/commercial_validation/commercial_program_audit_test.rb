@@ -25,11 +25,14 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 23, result.metrics.fetch(:external_dependency_items)
     assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
+    assert_equal 2, result.metrics.fetch(:prepared_packaging_slices)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
     assert_equal 5, result.metrics.fetch(:owner_decision_preparations)
+    assert_equal 5, result.metrics.fetch(:owner_decision_approvals)
     assert_equal 5, result.metrics.fetch(:owner_decision_dossiers)
+    assert_equal 5, result.metrics.fetch(:owner_decision_dossier_approvals)
     assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 2, result.metrics.fetch(:out_of_current_scope_dependencies)
     assert_equal 7, result.metrics.fetch(:professional_review_dependencies)
@@ -37,6 +40,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 1, result.metrics.fetch(:management_reporting_data_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
+    assert_equal 4, result.metrics.fetch(:owner_deferred_buy_decisions)
     assert result.metrics.frozen?
     assert result.artifact_digests.frozen?
   end
@@ -231,8 +235,8 @@ class CommercialProgramAuditTest < Minitest::Test
     with_program_copy do |root|
       path = root.join(Model::CommercialProgramAudit::FILES.fetch(:owner_decision_packet))
       text = path.read.sub(
-        "FIVE_OWNER_ROWS_RECONCILED — FIVE_OWNER_RESPONSES_REQUIRED — NO_EXECUTION_AUTHORITY",
-        "FIVE_OWNER_ROWS_APPROVED"
+        "FIVE_OWNER_APPROVALS_RECORDED — NO_EXECUTION_AUTHORITY",
+        "FIVE_OWNER_APPROVALS_RECORDED — EXECUTION_AUTHORIZED"
       )
       path.write(text)
 
@@ -243,18 +247,18 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
-  def test_rejects_false_owner_decision_register_approval
+  def test_rejects_owner_decision_register_approval_date_or_status_drift
     with_program_copy do |root|
       mutate_csv(root, :owner_decision_register) do |table|
-        table.first["decision_status"] = "OWNER_APPROVED"
-        table.first["approval_date"] = "2026-12-02"
+        table.first["decision_status"] = "BLOCKED_OWNER_DECISION"
+        table.first["approval_date"] = nil
       end
 
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "decision must remain pending Owner authority"
-      assert_includes error.message, "approval date must remain blank without Owner approval"
+      assert_includes error.message, "exact Owner-approved decision status mismatch"
+      assert_includes error.message, "approval date must be 2026-12-02"
     end
   end
 
@@ -530,6 +534,48 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_packaging_preparation_outside_the_two_approved_slices
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_specification) do |table|
+        table.find { |row| row["packaging_requirement_id"] == "PKG-005-DINE_IN" }[
+          "material_specification"
+        ] = "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__EXACT_MATERIAL_MISSING"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "must remain unassessed outside the approved two-row slice"
+    end
+  end
+
+  def test_rejects_claimed_packaging_sample_result
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_specification) do |table|
+        table.find { |row| row["packaging_requirement_id"] == "PKG-004-TAKEAWAY" }[
+          "sample_inspection_acceptance"
+        ] = "PASSED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "no sample inspection or physical validation may be claimed"
+    end
+  end
+
+  def test_rejects_minimal_packaging_specification_without_non_acquisition_boundary
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:minimal_packaging_specification))
+      path.write(path.read.sub("NO_ACQUISITION_AUTHORITY", "REMOVED_BOUNDARY"))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "minimal packaging specification: non-acquisition boundary missing"
+    end
+  end
+
   def test_rejects_fabricated_approved_shared_component
     with_program_copy do |root|
       mutate_csv(root, :make_shared_components) do |table|
@@ -600,7 +646,23 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "every ballot must remain unauthorized and pending"
+      assert_includes error.message, "every ballot must remain unauthorized"
+    end
+  end
+
+  def test_rejects_owner_deferred_buy_ballot_returned_to_pending
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:ce03))
+      text = path.read.sub(
+        "`NOT_AUTHORIZED` / `OWNER_DEFERRED_2026-12-02`",
+        "`NOT_AUTHORIZED` / `PENDING_OWNER_DECISION`"
+      )
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "must record the exact Owner deferral"
     end
   end
 

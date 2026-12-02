@@ -81,7 +81,7 @@ Current CE-02 SHA-256: `c71f05ae7888b5ede0564ec3e23a098f742f45050c2d49fb48970d6c
 
 ### 4.3 CE-03
 
-[CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) currently contains 75 stable ballot definitions and matching execution-control records. Every ballot remains `NOT_AUTHORIZED` and `PENDING_OWNER_DECISION`.
+[CE-03 Owner Authorization Ballot Register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) currently contains 75 stable ballot definitions and matching execution-control records. Every ballot remains `NOT_AUTHORIZED`; the four BUY `-01` controls record `OWNER_DEFERRED_2026-12-02`, and the other 71 remain `PENDING_OWNER_DECISION`.
 
 The register separates:
 
@@ -92,7 +92,7 @@ The register separates:
 - professional engagement from independent review; and
 - `CP3-E03`, `CP3-E04`, and one-trigger/one-baseline synchronization authority.
 
-Current post-reconciliation CE-03 SHA-256: `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5`. The Phase 1 Owner acceptance remains historically anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery and packaging-recording controls do not retroactively change that historical acceptance.
+Current post-reconciliation CE-03 SHA-256: `62fa8b9893470c0e396192f934b34689ecbf1082068c0853a186352f76047bd4`. The Phase 1 Owner acceptance remains historically anchored to `e12f3566a03987d628f2998b0150d48cddd53e04cb7a937e6e44eeca647ea1e8`; later discovery, packaging-recording controls and non-authorizing deferral cross-references do not retroactively change that historical acceptance.
 
 The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-12-01 completion pass then created `CE03-PKG-01R`, `CE03-PKG-02R`, and `CE03-PKG-03R` as recording-only controls. They authorize nothing by existence, require separate evidence acceptance and an exact Owner-approved manifest, and never gate the next packaging activity or decision.
 
@@ -111,10 +111,11 @@ The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-
 | Packaging machine controls | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping; no material specification, declaration, inspection, commercial evidence or cost is accepted. |
 | Independent-review machine controls | [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) | Ten exact items per E03/E04 review; upstream gaps, absent reviewer and absent signed output remain explicit. Indexing is not review performance. |
 | Campaign task controls | [21-row task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) | Twenty internal tasks are documentation-only or structurally verified; external execution remains blocked. No internal completion closes an external dependency. |
-| Owner decision closure and next intake | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md); [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv); [consolidated packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) | Exact ordered five-row recommendations, machine-readable pending state, response forms, `CORE-OD-04` future boundary and seven smallest evidence-intake packages; records no approval date or authorization. |
+| Owner decision record and next intake | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md); [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv); [consolidated packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) | Exact ordered five-row approvals dated 2026-12-02, bounded implementation states, future response forms, `CORE-OD-04` boundary and seven smallest evidence-intake packages; records no execution authorization. |
+| Minimal packaging specification | [Two-row internal specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Proposed functional requirements only for Cà phê muối / Một cỡ / TAKEAWAY then DINE_IN; 102 rows unassessed; no acquisition, supplier evidence, cost or physical validation. |
 | Official tax/packaging/qualification research | [Primary-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md); [CORE-OD-04 paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) | Current-source questions and proposed internal controls only; no legal/tax/compliance/professional conclusion or Owner policy. |
 
-Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad491ccac53d99147`. Current Workbook SHA-256 is `e6af2b26e5557bfd2b4fd11d4c3333c3914008b20033325821cab8e7b1c7d1c7`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness, review-index and Owner-decision intake content; this does not rewrite the historical anchors or claim new evidence.
+Current Protocol SHA-256 is `a5041d87888faecb6e9be477c5ba6715989483aecafa6dbd0a2269681b808ce1`. Current Workbook SHA-256 is `4d9f5be50fb0a822578af08b4f3b7f3a8ce2929f4c2dc7240f48ba91ef31ea65`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness, review-index and Owner-decision intake content; this does not rewrite the historical anchors or claim new evidence.
 
 ## 6. Accepted Owner decisions and unresolved decisions
 
@@ -123,6 +124,7 @@ Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad49
 - `CORE-OD-01`: the 28 named Products, six menu groupings, presented Variant labels, and presented Modifier lists form the draft launch-menu baseline. It does not approve Recipes, prices by SKU, availability or implementation.
 - `CORE-OD-18`: the exact 52 combinations and proposed VND selling-price inputs are approved for Commercial V1 costing; dine-in and takeaway share the proposed price; scope is the First Branch's first Price Version with no active chain default or Branch override. It does not approve final publication, Recipe, cost, margin, schema, API or runtime behavior.
 - The Buy-vs-Make CSV records 24 MAKE Products and four BUY Products as Owner-confirmed.
+- The Owner's five exact 2026-12-02 Commercial outcomes are recorded: `BUY-CRO`, `BUY-CHE`, `BUY-BRO` and `BUY-MUF` are `DEFER_SPECIFICATION`; internal minimal-functional specification preparation only is approved for Cà phê muối / Một cỡ / TAKEAWAY then DINE_IN. No execution or acquisition authority follows.
 - The R04 provisional checkpoint is retained only as trial-preparation evidence; it is not an Ingredient, supplier, acquisition, Recipe, or trial approval.
 - First Branch non-operation, intended dine-in/takeaway scope, and limited receipt plans are recorded as Owner facts/plans, not verified legal/tax/bank/transaction evidence.
 
@@ -133,7 +135,7 @@ Current Protocol SHA-256 is `02b408a712ab448b49c3fd851d6df6afafbde6b28d45577ad49
 - Deferred First Branch seller/entity/registration/premises/rent/tax documentary facts until the Owner voluntarily resumes them.
 - All residual CORE-02/CORE-04 Owner-decision gaps and seven current-purpose qualified-input gaps tracked for their separate operational/governance purpose.
 - R04/R05 physical readiness, separate trial authorizations, real run evidence, Recipe review, Recipe/BOM approval, and canonical recording.
-- All 48 MAKE evidence chains, all four BUY specifications/procurement chains, and channel-specific packaging fit/cost evidence.
+- All 48 MAKE evidence chains, all four deferred BUY specification/procurement chains, and channel-specific packaging fit/cost evidence.
 - `CP3-E03` and `CP3-E04` independent review authorization, reviewer selection, performance, and acceptance.
 
 ## 7. Preserved 32-gap disposition and current scope
@@ -159,7 +161,7 @@ The current commercial subset is R04/R05 readiness and trials, 48 MAKE combinati
 - Added exact trial, packaging and all-52 campaign-state validation, plus adversarial rejection of unsupported Recipe quantity, public-listing quotation, trial result, packaging compliance and readiness claims.
 - Added an exact 48-row MAKE shared-component assessment, recording zero approved components and explicit non-identifiability until accepted Recipe/BOM evidence exists; adversarial validation rejects fabricated reuse approval.
 - Added a 20-row E03/E04 evidence index and 21-row campaign task ledger; adversarial validation rejects fabricated signed review, task-state upgrades and false external completion.
-- Reconciled the exact five Owner-decision dependencies into one non-authorizing response packet and added fail-closed audit coverage for row identity, packet linkage and false approval language.
+- Reconciled the exact five Owner-decision dependencies into one bounded record/future-response packet, recorded all five exact approvals dated 2026-12-02, and added fail-closed audit coverage for approval identity, scope and non-execution boundaries.
 - Preserved historical artifacts and canonical CSV headers while reconciling the current status sources.
 
 These actions improve execution readiness but do not close an evidence gap.
@@ -191,13 +193,13 @@ The following material requires classification rather than deletion:
 
 | Artifact | SHA-256 |
 |---|---|
-| Owner Decision Baseline | `33df74f13545f10154fb3997d799d918de9b62030b4ac0f1aa69df7330e73873` |
+| Owner Decision Baseline | `aadb7449d7ac2b8ffaf76105fcdf539f32451674d664f145e48ff041effb8516` |
 | Owner Decision Worksheet | `969ff569bd7cd850e41ed8ce753a02cd6c564b72637c8234c5730c43ebbd18a4` |
-| Evidence Intake Workbook (current campaign content) | `17feebf85a74f74afc8285feae089efa06f22212eb7659dd784f8a7b6dbc62f0` |
+| Evidence Intake Workbook (current campaign content) | `4d9f5be50fb0a822578af08b4f3b7f3a8ce2929f4c2dc7240f48ba91ef31ea65` |
 | Historical 32-gap report with current supersession notice | `c8f3a405976d0120cfd07993f6cebf2c13481a01533fd5d43f9279b806401cb8` |
 | Signature Practical Test Protocol (current campaign content) | `a5041d87888faecb6e9be477c5ba6715989483aecafa6dbd0a2269681b808ce1` |
 | CE-02 (current file; its embedded historical anchors remain unchanged) | `c71f05ae7888b5ede0564ec3e23a098f742f45050c2d49fb48970d6c25293ce5` |
-| CE-03 (current; historical acceptance hash remains recorded separately) | `03e2f10c2a06d709d491077de265d18bd176e5306c314afd2befdf1021044be5` |
+| CE-03 (current; historical acceptance hash remains recorded separately) | `62fa8b9893470c0e396192f934b34689ecbf1082068c0853a186352f76047bd4` |
 | 52-combination readiness matrix | `45e6f5f35dd6e7ad9633b414260d90712bc3600434e4a9456c317ce8626b5e77` |
 | Comprehensive evidence register | `8c1306cb976e72b9fcd4de9bfc17f0b79a5c42ffffd01f2c0818a580cd5c29de` |
 
