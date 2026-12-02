@@ -260,6 +260,36 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_missing_post_merge_development_baseline
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:project_status_register))
+      path.write(path.read.sub(
+        "synchronized `development` at `#{Model::CommercialProgramAudit::PR_178_MERGE_SHA}` after PR #178",
+        "synchronized `development` at an unverified revision"
+      ))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "current development baseline declaration missing"
+    end
+  end
+
+  def test_rejects_obsolete_pending_integration_declaration
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:execution_manifest))
+      path.write(path.read + <<~MARKDOWN)
+
+        **Current stacked I branch:** `commercial/workstream-03-cross-workstream-reconciliation` (depends on integration of all preceding delegated-campaign branches before a development-targeted PR is opened)
+      MARKDOWN
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "obsolete pending-integration declaration remains"
+    end
+  end
+
   def test_rejects_false_a_to_i_internal_completion_status
     with_program_copy do |root|
       path = root.join(Model::CommercialProgramAudit::FILES.fetch(:execution_manifest))
