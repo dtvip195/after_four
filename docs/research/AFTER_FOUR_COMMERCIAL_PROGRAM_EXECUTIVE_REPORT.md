@@ -6,7 +6,7 @@
 
 **Owner:** Commercial validation workstream; historical Owner decisions remain controlled by the [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), while current bounded Acting Owner decisions are controlled by the [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv)
 
-**Last reconciled:** 2026-12-03 autonomous delegated-campaign A–H foundation from base `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e`
+**Last reconciled:** 2026-12-03 autonomous delegated-campaign A–I internal closure from base `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e`
 
 **Authority boundary:** Evidence and decision routing only; no procurement, external contact, price publication, implementation, or production authority
 
@@ -15,17 +15,17 @@
 | Boundary | Current state | Controlling source |
 |---|---|---|
 | Phase 1 documentation | `PHASE_1_COMPLETE`; Owner acceptance is `ACCEPTED_DOCUMENTATION_ONLY` | [COMM-P1-ACCEPT-01](AFTER_FOUR_COMMERCIAL_PHASE_1_OWNER_ACCEPTANCE_DECISION.md) |
-| Phase 2 internal validation | `DELEGATED_CAMPAIGN_IN_PROGRESS__A_H_FOUNDATIONS_COMPLETE` | [Execution manifest](AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_EXECUTION_MANIFEST.md) and [primary-source inventory](AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) |
-| Milestone A | `NOT_COMPLETE_EXTERNAL_EVIDENCE_REMAIN` | 23-row dependency register and current delegated decision/specification registers |
+| Phase 2 internal validation | `DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN` | [Execution manifest](AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_EXECUTION_MANIFEST.md), [29-row canonical dependency model](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [primary-source inventory](AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md) |
+| Milestone A | `NOT_COMPLETE_EXTERNAL_EVIDENCE_REMAIN` | 29-row dependency register and current delegated decision/specification registers |
 | Real costs and margins | `NOT_ESTABLISHED` | Read-only validator and canonical commercial CSV inputs |
 | Procurement or evidence collection | `NOT_AUTHORIZED_BY_THIS_REPORT` | Applicable CE-02/CE-03 authorization package and exact Owner decision |
 | Statutory accounting, tax and invoice scope | `OUT_OF_CURRENT_APPLICATION_AND_COMMERCIAL_MILESTONE_SCOPE` | 2026-12-02 Owner scope re-baseline |
 
 Phase 1 acceptance is documentation/governance acceptance only. The current campaign has closed the avoidable internal candidate/specification gap for 24 MAKE Products/48 Variants, the Ingredient requirements/public-scenario foundation, four BUY Products and all 104 packaging rows. Commercial Milestone A remains incomplete because exact supplier/SKU evidence, quotation/procurement/receipt evidence, approved Recipe/BOM evidence, physical validation, accepted canonical cost inputs and independent review are absent. Professional conclusions retained for separate privacy, cash, records and report-governance purposes do not become Commercial costing evidence. No delegated decision, candidate, scenario, report or passing validator converts missing evidence into a commercial fact.
 
-## 2026-12-03 delegated internal A–H specification, validation-design, reporting, control and professional-dossier checkpoint
+## 2026-12-03 delegated internal A–I completion checkpoint
 
-Fifty-one bounded `OWNER_DELEGATED_DECISION` records govern the A–H foundation. Five supersede only the active internal implementation state of the earlier four BUY deferrals and two-row packaging scope; 26 establish a reversible size-target rule, 24 MAKE Product directions and an Ingredient public-evidence/scenario rule; three establish the MAKE-48 repeatability, priority-wave and shared-component-hypothesis boundaries; four establish period, revenue/receipt, dimensional-history and COGS/assurance reporting semantics; six establish minimum operational controls without assigning runtime capabilities; seven route the independent professional scopes and temporary fail-closed boundaries without supplying professional conclusions. The 2026-12-02 Owner approvals remain unchanged historical records.
+Fifty-two bounded `OWNER_DELEGATED_DECISION` records govern the A–I foundation. Five supersede only the active internal implementation state of the earlier four BUY deferrals and two-row packaging scope; 26 establish a reversible size-target rule, 24 MAKE Product directions and an Ingredient public-evidence/scenario rule; three establish the MAKE-48 repeatability, priority-wave and shared-component-hypothesis boundaries; four establish period, revenue/receipt, dimensional-history and COGS/assurance reporting semantics; six establish minimum operational controls without assigning runtime capabilities; seven route the independent professional scopes and temporary fail-closed boundaries without supplying professional conclusions; one makes the 29-row register the single current dependency model. The 2026-12-02 Owner approvals remain unchanged historical records.
 
 - All 24 MAKE Products and 48 canonical Product/Variant keys have versioned candidate Recipe records. They are untested `PROVISIONAL_RECOMMENDATION` records, not approved Recipe/BOM evidence; every S/M/L Variant is independently gated and no linear Ingredient scaling is approved.
 - The Ingredient foundation contains 43 requirement families, 37 dated public listings (36 clear displayed prices and one conflict), six bounded scenarios and ten conversion rules. Public prices remain non-quotation references and cannot populate canonical costs.
@@ -35,6 +35,7 @@ Fifty-one bounded `OWNER_DELEGATED_DECISION` records govern the A–H foundation
 - The read-only management-reporting period model now enforces sales/receipt separation, explicit cancellation reversal, correction linkage, Product/channel/time comparisons, evidence-classified COGS and fail-closed profit/margin propagation. Tests use only labelled synthetic fixtures; 0 actual AFTER FOUR period datasets exist, and application runtime was not changed or authorized.
 - Six operational-control decisions define 16 minimum Cash, handover, bank, correction, Refund/cancellation, Discount, report and period-close controls; 0 actual controlled Operating Days exist, unresolved capabilities remain blocked and no runtime was changed.
 - Seven independent professional-review dossiers define exact purpose, necessity, reviewer competence, minimum fact pack, questions, safe provisional policy and acceptance/exit criteria. All seven dependencies remain `BLOCKED_PROFESSIONAL_REVIEW`; 0 providers are selected or engaged and 0 conclusions exist.
+- The 29-row canonical dependency model assigns every remaining task a stable ID, exact delegated/human-Owner decision authority, prerequisite, state, evidence, acceptance criteria, next action, exit definition and external-action boundary. Its six operational-control activation rows prevent completed control design from being mistaken for authorized runtime capability. Historical documents remain evidence and cannot override this model.
 - No supplier was selected or contacted; no quotation, purchase, receipt, physical trial, external commitment or actual cost was created.
 - Costing remains 0/52 verified and 0/52 calculable. Commercial Milestone A remains `NOT_COMPLETE`.
 
@@ -74,7 +75,7 @@ Calculations preserve exact decimal values through intermediate management arith
 
 ## Blocker reconciliation and first slice
 
-The 23-row register is the single consolidated action register; its current classifications are:
+The 29-row register is the single consolidated action register; its current classifications are:
 
 | Dependency family | Rows | Current classification and effect |
 |---|---:|---|
@@ -87,10 +88,11 @@ The 23-row register is the single consolidated action register; its current clas
 | Independent reviews | 2 | `EXTERNAL_EVIDENCE_REQUIRED`; no reviewer or signed result exists. |
 | Unit economics | 1 | `EXTERNAL_EVIDENCE_REQUIRED`; aggregation remains blocked until underlying accepted inputs exist. |
 | Management-reporting actual data | 1 | `EXTERNAL_EVIDENCE_REQUIRED`; blocks actual daily/monthly reports and trend/profit validation, but not first-slice physical costing or internal re-baseline. |
+| Operational-control activation | 6 | `BLOCKED_OWNER_DECISION`; completed internal control design grants no runtime capability, assignment, access, deployment or implementation authority. |
 
 For `Cà phê muối / Một cỡ / DINE_IN + TAKEAWAY`, 0/1 Recipe/BOM is approved and 0/6 planned R04/R05 run records exist. Both rows have delegated functional profiles, as do the other 102 rows, but exact Recipe serving, material, dimension, safety, supplier, physical-validation and packaging-cost evidence remains absent. Ingredient price/conversion/yield/waste/allocation evidence also remains absent. The smallest admissible progression is: exact Ingredient/equipment/vessel and measurement-capability facts; separately authorized R04/R05 runs; accepted original evidence; separate packaging acquisition/physical-validation authority; actual purchase/packaging price evidence; reproducible management costing; then independent review.
 
-Prioritized remaining actions are therefore: (1) complete final Work Package I cross-artifact reconciliation; (2) use the completed A–H candidates, specifications, blank protocols, analytical/control contracts and professional dossiers only to prepare exact factual packs and authorization proposals; (3) the human Owner separately authorizes any supplier contact, acquisition, physical scope or professional engagement only after exact prerequisites exist; (4) authorized providers/operators return attributable originals under that authority; (5) evidence reviewers accept or reject each exact source or conclusion; and (6) independent reviewers assess the closed evidence-backed baseline. `CORE-OD-03/04` professional work is not a current action.
+All remaining actions are trigger-driven external-dependency work: (1) use the completed A–I candidates, specifications, blank protocols, analytical/control contracts and professional dossiers only to prepare an exact factual pack for the affected row; (2) the human Owner separately authorizes any supplier contact, acquisition, physical scope or professional engagement only after exact prerequisites exist; (3) authorized providers/operators return attributable originals under that authority; (4) evidence reviewers accept or reject each exact source or conclusion; (5) an exact authorized manifest records only the affected accepted facts; and (6) independent reviewers assess the later closed evidence-backed baseline. `CORE-OD-03/04` professional work is not a current action.
 
 ## Verified baseline
 
@@ -100,7 +102,7 @@ Prioritized remaining actions are therefore: (1) complete final Work Package I c
 - No accepted unit cost or gross margin exists. The historical 32-gap inventory is preserved; two `CORE-OD-03/04` rows are now out of current scope rather than current blockers.
 - The CE-03 register contains 75 stable, unique ballot identifiers, including three packaging recording-only controls; all remain unauthorized, with four BUY `-01` controls recorded as `OWNER_DEFERRED_2026-12-02` and the other 71 pending.
 - The supporting evidence register contains 77 rows. Count reconciliation is not evidence acceptance.
-- Row 30 is closed only for the current baseline and reopens on its stated trigger. Current dependency control is the 23-row register: 21 in-scope rows and two preserved out-of-scope rows.
+- Row 30 is closed only for the current baseline and reopens on its stated trigger. Current dependency control is the 29-row register: 27 in-scope rows and two preserved out-of-scope rows.
 
 ## Retained operating controls
 
@@ -111,7 +113,7 @@ Prioritized remaining actions are therefore: (1) complete final Work Package I c
 | Pending authorization choices | [CE-03 ballot register](AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md) |
 | BUY pre-specification discovery boundary | [BUY discovery authorization package](AFTER_FOUR_COMMERCIAL_BUY_PRE_SPECIFICATION_DISCOVERY_OWNER_AUTHORIZATION_PACKAGE.md) |
 | Evidence intake procedure | [Evidence Intake Runbook](AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_RUNBOOK.md) |
-| External dependency sequencing | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
+| External dependency sequencing | [29-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) and [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) |
 | Owner/delegated-decision record | [Five sequential historical dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md), [historical five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv), and current [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv). The four historical deferrals are preserved; four current internal BUY directions are decided; packaging acquisition remains unapproved. |
 | Trial execution readiness | [R04/R05 protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [52-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and the [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md) |
 | MAKE shared-component readiness | [48-row shared-component register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv), with 0 approved components and 48 explicit non-identifiable states pending accepted Recipe/BOM evidence |
@@ -136,7 +138,7 @@ Earlier roadmaps, completion reports, handoffs, status matrices, communication t
 - No channel-specific packaging fit or actual packaging cost is proven.
 - No independent reviewer has been engaged. Seven internally review-ready professional dossiers remain externally blocked for their separate privacy, Cash, records, access or report-governance purposes; no provider is selected or engaged and no conclusion exists. The two historical Tax/Accounting rows remain out of current Commercial scope.
 - No canonical commercial CSV has been populated with accepted evidence.
-- The 23-row external dependency register is planning/control evidence only: every current external activity remains unauthorized, every unit-economics and actual-management-report result remains blocked, and no row represents a completed external fact.
+- The 29-row external dependency register is planning/control evidence only: every current external activity and operational-control activation remains unauthorized, every unit-economics and actual-management-report result remains blocked, and no row represents a completed external fact.
 - The five external-action Owner-decision dependencies remain `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. The new internal decisions do not authorize contact, RFQ, acquisition, purchase, receipt or trial. All five remain blocked from external execution.
 - The [full packaging foundation](AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md) specifies all 104 rows through 16 functional profiles. All 104 remain unqualified, uncosted and physically unvalidated; exact numeric capacities/dimensions and exact candidates remain evidence-dependent.
 - The campaign now retains 52 exact trial checks, including blank measurement-capability and nuisance-control records grounded in primary technical research; 48 MAKE shared-component assessments; 104 Product/Variant/channel packaging mappings; 20 independent-review index items; and a 21-task internal/external state ledger. Missing evidence and external action remain explicit; these controls create no observation, shared-component finding, declaration, review, test result or cost.
@@ -177,4 +179,4 @@ The current CE-03 hash is `62fa8b9893470c0e396192f934b34689ecbf1082068c0853a1863
 
 Commercial completion requires accepted source evidence, evidence-backed canonical inputs, reproducible calculations, resolved governing gaps, and the exact required Owner approvals. Until then, the program remains evidence- and decision-gated.
 
-The delegated campaign assessment is **`IN_PROGRESS__WORK_PACKAGES_A_H_INTERNAL_FOUNDATION_COMPLETE`**: MAKE, Ingredient, BUY, packaging, validation-design, internal management-reporting, operational-control and professional-dossier foundations, blocker graph and validators are reconciled; final I reconciliation remains in the campaign sequence. Commercial Milestone A remains **`NOT_COMPLETE`** because approved Recipe/BOM and exact Ingredient evidence, exact supplier/procurement/receipt evidence, physical validation, accepted costing inputs, actual operating data, professional conclusions and independent review do not exist.
+The delegated campaign assessment is **`WORK_PACKAGES_A_I_INTERNAL_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN`**: MAKE, Ingredient, BUY, packaging, validation-design, internal management-reporting, operational-control, professional-dossier and cross-workstream dependency foundations are reconciled and reproducibly validated. Commercial Milestone A remains **`NOT_COMPLETE`** because approved Recipe/BOM and exact Ingredient evidence, exact supplier/procurement/receipt evidence, physical validation, accepted costing inputs, actual operating data, professional conclusions and independent review do not exist.

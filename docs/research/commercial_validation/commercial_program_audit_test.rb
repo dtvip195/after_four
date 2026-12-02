@@ -22,14 +22,15 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 0, result.metrics.fetch(:calculable_costs)
     assert_equal 77, result.metrics.fetch(:evidence_inventory_items)
     assert_equal 0, result.metrics.fetch(:evidence_intake_items)
-    assert_equal 23, result.metrics.fetch(:external_dependency_items)
+    assert_equal 29, result.metrics.fetch(:external_dependency_items)
+    assert_equal 29, result.metrics.fetch(:canonical_dependency_model_items)
     assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
     assert_equal 104, result.metrics.fetch(:specified_packaging_rows)
     assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
     assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
     assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
-    assert_equal 51, result.metrics.fetch(:delegated_decisions)
+    assert_equal 52, result.metrics.fetch(:delegated_decisions)
     assert_equal 48, result.metrics.fetch(:make_candidate_recipes)
     assert_equal 24, result.metrics.fetch(:make_candidate_products)
     assert_equal 24, result.metrics.fetch(:make_yield_scenarios)
@@ -54,11 +55,12 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 5, result.metrics.fetch(:owner_decision_approvals)
     assert_equal 5, result.metrics.fetch(:owner_decision_dossiers)
     assert_equal 5, result.metrics.fetch(:owner_decision_dossier_approvals)
-    assert_equal 5, result.metrics.fetch(:owner_decision_dependencies)
+    assert_equal 11, result.metrics.fetch(:owner_decision_dependencies)
     assert_equal 2, result.metrics.fetch(:out_of_current_scope_dependencies)
     assert_equal 7, result.metrics.fetch(:professional_review_dependencies)
-    assert_equal 21, result.metrics.fetch(:current_scope_dependency_items)
+    assert_equal 27, result.metrics.fetch(:current_scope_dependency_items)
     assert_equal 1, result.metrics.fetch(:management_reporting_data_dependencies)
+    assert_equal 6, result.metrics.fetch(:operational_activation_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
     assert_equal 4, result.metrics.fetch(:historical_owner_deferred_buy_records)
@@ -184,6 +186,20 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_external_dependency_decision_authority_drift
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "QPI-WS-C04-09" }
+        row["decision_authority"] = "GENERIC_STAFF_ROLE"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "decision authority does not match the exact dependency boundary"
+    end
+  end
+
   def test_rejects_external_dependency_false_campaign_state
     with_program_copy do |root|
       mutate_csv(root, :dependency_closure) do |table|
@@ -225,6 +241,40 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_stale_workbook_owner_and_professional_statuses
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:milestone_workbook))
+      text = path.read
+        .sub("Seven current-purpose packages remain `BLOCKED_PROFESSIONAL_REVIEW`; " \
+             "the two `CORE-OD-03/04` packages are dormant `OUT_OF_CURRENT_SCOPE`",
+             "All nine packages remain `BLOCKED_PROFESSIONAL_REVIEW`")
+        .sub("| B. Owner-gated decisions — not authorization-ready |",
+             "| B. Owner decisions genuinely ready now |")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Milestone workbook professional-review status is stale"
+      assert_includes error.message, "Milestone workbook Owner-gated rows are falsely presented as ready"
+    end
+  end
+
+  def test_rejects_false_a_to_i_internal_completion_status
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:execution_manifest))
+      path.write(path.read.gsub(
+        "DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN",
+        "DELEGATED_CAMPAIGN_COMPLETE__MILESTONE_A_COMPLETE"
+      ))
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact internal-completion/external-dependency status mismatch"
+    end
+  end
+
   def test_rejects_reintroduced_tax_accounting_costing_requirement
     with_program_copy do |root|
       mutate_csv(root, :readiness) do |table|
@@ -248,7 +298,52 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "every Owner-decision row must reference the consolidated packet"
+      assert_includes error.message, "five Commercial Owner-decision rows must reference the consolidated packet"
+    end
+  end
+
+  def test_rejects_missing_operational_activation_dependency
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "OPS-CASH-ACTIVATION" }
+        row["dependency_id"] = "REMOVED-OPS-CASH-ACTIVATION"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact dependency identity and order mismatch"
+    end
+  end
+
+  def test_rejects_weakened_operational_activation_contract
+    with_program_copy do |root|
+      mutate_csv(root, :dependency_closure) do |table|
+        row = table.find { |candidate| candidate["dependency_id"] == "OPS-CASH-ACTIVATION" }
+        row["acceptance_criteria"] = "Any nonzero variance may be released without hold"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed full-row content digest mismatch"
+    end
+  end
+
+  def test_rejects_stale_ce03_or_work_package_reconciliation
+    with_program_copy do |root|
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:dependency_closure_plan))
+      text = path.read
+        .sub("four BUY `-01` controls record `OWNER_DEFERRED_2026-12-02`",
+             "four BUY `-01` controls record `PENDING_OWNER_DECISION`")
+        .sub("| E — Practical validation program |", "| E — Qualified conclusions |")
+      path.write(text)
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "exact CE-03 deferred/pending state missing"
+      assert_includes error.message, "current Work Package deliverable map is incomplete"
     end
   end
 

@@ -56,8 +56,13 @@ module AfterFour
         make_ingredient_foundation: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_AND_INGREDIENT_FOUNDATION.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
+        execution_manifest: "docs/research/AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_EXECUTION_MANIFEST.md",
+        primary_source_inventory: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md",
+        dependency_closure_plan: "docs/research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md",
         owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
         milestone_workbook: "docs/architecture/after_four_milestone_a_evidence_intake_workbook.md",
+        workstream_register: "docs/architecture/after_four_workstream_register.md",
+        project_status_register: "docs/architecture/after_four_project_status_and_milestone_register.md",
         core_od04_paper: "docs/research/AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
@@ -181,7 +186,7 @@ module AfterFour
           responsible_party prerequisites current_authorization_status
           next_actionable_step internal_work_can_proceed_independently
           canonical_destination blocking_effect campaign_state internal_exit_criteria
-          authoritative_package_reference external_action_status
+          authoritative_package_reference external_action_status decision_authority
         ],
         trial_checklist: %w[
           check_id trial_id category required_evidence acceptance_criteria
@@ -308,11 +313,66 @@ module AfterFour
         QPI-CORE-OD-04 QPI-WS-C02-07 QPI-WS-C04-06 QPI-WS-C04-07
         QPI-WS-C04-08 QPI-WS-C04-09 QPI-WS-C04-10 QPI-WS-RPT-01
         IR-CP3-E03 IR-CP3-E04 ECON-52 MGMT-REPORTING-DATA
+        OPS-CASH-ACTIVATION OPS-RECON-CORRECTION-ACTIVATION
+        OPS-BANK-VERIFICATION-ACTIVATION OPS-REFUND-CANCELLATION-ACTIVATION
+        OPS-DISCOUNT-EXCEPTION-ACTIVATION OPS-REPORT-ACCESS-DELIVERY-ACTIVATION
       ].freeze
 
       OWNER_DECISION_DEPENDENCY_IDS = %w[
         BUY-CRO BUY-CHE BUY-BRO BUY-MUF PKG-ACQUISITION
       ].freeze
+
+      OPERATIONAL_ACTIVATION_DEPENDENCY_IDS = %w[
+        OPS-CASH-ACTIVATION OPS-RECON-CORRECTION-ACTIVATION
+        OPS-BANK-VERIFICATION-ACTIVATION OPS-REFUND-CANCELLATION-ACTIVATION
+        OPS-DISCOUNT-EXCEPTION-ACTIVATION OPS-REPORT-ACCESS-DELIVERY-ACTIVATION
+      ].freeze
+
+      DEPENDENCY_DECISION_AUTHORITIES = {
+        "TRIAL-R04" => "HUMAN_OWNER__CE03-R04-02_AND_CE03-R04-03; RECIPE_APPROVAL_AND_RECORDING_SEPARATE",
+        "TRIAL-R05" => "HUMAN_OWNER__CE03-R05-02_AND_CE03-R05-03; RECIPE_APPROVAL_AND_RECORDING_SEPARATE",
+        "MAKE-48" => "AF-COM-DEC-MAKE-001..024_AND_AF-COM-DEC-SIZE-01_INTERNAL_ONLY; " \
+          "HUMAN_OWNER__EXACT_FUTURE_PHYSICAL_ACTIVITY_RECIPE_APPROVAL_AND_RECORDING_AUTHORITY",
+        "BUY-CRO" => "AF-COM-DEC-BUY-CRO-01_INTERNAL_ONLY; " \
+          "HUMAN_OWNER__CE03-BUY-CRO-02/03/04/05_AND_CE03-BUY-CRO-01R/03R/04R/05R",
+        "BUY-CHE" => "AF-COM-DEC-BUY-CHE-01_INTERNAL_ONLY; " \
+          "HUMAN_OWNER__CE03-BUY-CHE-02/03/04/05_AND_CE03-BUY-CHE-01R/03R/04R/05R",
+        "BUY-BRO" => "AF-COM-DEC-BUY-BRO-01_INTERNAL_ONLY; " \
+          "HUMAN_OWNER__CE03-BUY-BRO-02/03/04/05_AND_CE03-BUY-BRO-01R/03R/04R/05R",
+        "BUY-MUF" => "AF-COM-DEC-BUY-MUF-01_INTERNAL_ONLY; " \
+          "HUMAN_OWNER__CE03-BUY-MUF-02/03/04/05_AND_CE03-BUY-MUF-01R/03R/04R/05R",
+        "PKG-ACQUISITION" => "AF-COM-DEC-PKG-01_INTERNAL_ONLY; HUMAN_OWNER__CE03-PKG-01_AND_CE03-PKG-01R",
+        "PKG-FIT" => "AF-COM-DEC-PKG-01_INTERNAL_REQUIREMENTS_ONLY; HUMAN_OWNER__CE03-PKG-02_AND_CE03-PKG-02R",
+        "PKG-COMMERCIAL" => "AF-COM-DEC-PKG-01_INTERNAL_REQUIREMENTS_ONLY; " \
+          "HUMAN_OWNER__CE03-PKG-03_AND_CE03-PKG-03R",
+        "QPI-CORE-OD-03" => "HUMAN_OWNER__EXPLICIT_SCOPE_EXPANSION_THEN_CE03-QPI-01",
+        "QPI-CORE-OD-04" => "HUMAN_OWNER__EXPLICIT_SCOPE_EXPANSION_THEN_CE03-QPI-02",
+        "QPI-WS-C02-07" => "AF-COM-DEC-PRF-01_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-03_AND_LATER_POLICY",
+        "QPI-WS-C04-06" => "AF-COM-DEC-PRF-02_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-04_AND_LATER_POLICY",
+        "QPI-WS-C04-07" => "AF-COM-DEC-PRF-03_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-05_AND_LATER_POLICY",
+        "QPI-WS-C04-08" => "AF-COM-DEC-PRF-04_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-06_AND_LATER_POLICY",
+        "QPI-WS-C04-09" => "AF-COM-DEC-PRF-05_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-07_AND_LATER_POLICY",
+        "QPI-WS-C04-10" => "AF-COM-DEC-PRF-06_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-08_AND_LATER_POLICY",
+        "QPI-WS-RPT-01" => "AF-COM-DEC-PRF-07_PROVISIONAL_INTERNAL_ONLY; HUMAN_OWNER__CE03-QPI-09_AND_LATER_POLICY",
+        "IR-CP3-E03" => "HUMAN_OWNER__CE03-IR-E03",
+        "IR-CP3-E04" => "HUMAN_OWNER__CE03-IR-E04",
+        "ECON-52" => "AF-COM-DEC-RPT-04_INTERNAL_METHOD_ONLY; " \
+          "HUMAN_OWNER__EVIDENCE_ACCEPTANCE_RECORDING_AND_RESULT_RELEASE",
+        "MGMT-REPORTING-DATA" => "AF-COM-DEC-RPT-01..04_INTERNAL_MODEL_ONLY; " \
+          "HUMAN_OWNER__RUNTIME_DATA_ACCESS_AND_REPORT_RELEASE",
+        "OPS-CASH-ACTIVATION" => "AF-COM-DEC-OPS-01_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__CASH_CAPABILITY_ASSIGNMENT_AND_RUNTIME_ACTIVATION",
+        "OPS-RECON-CORRECTION-ACTIVATION" => "AF-COM-DEC-OPS-02_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__DISPOSITION_CORRECTION_CAPABILITY_AND_RUNTIME_ACTIVATION",
+        "OPS-BANK-VERIFICATION-ACTIVATION" => "AF-COM-DEC-OPS-03_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__BANK_METHOD_VERIFIER_CAPABILITY_AND_RUNTIME_ACTIVATION",
+        "OPS-REFUND-CANCELLATION-ACTIVATION" => "AF-COM-DEC-OPS-04_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__REFUND_CANCELLATION_CORRECTION_CAPABILITY_AND_RUNTIME_ACTIVATION",
+        "OPS-DISCOUNT-EXCEPTION-ACTIVATION" => "AF-COM-DEC-OPS-05_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__PROMOTION_DISCOUNT_POLICY_CAPABILITY_AND_RUNTIME_ACTIVATION",
+        "OPS-REPORT-ACCESS-DELIVERY-ACTIVATION" => "AF-COM-DEC-OPS-06_INTERNAL_CONTROL_ONLY; " \
+          "HUMAN_OWNER__REPORT_ACCESS_DELIVERY_RETENTION_CLOSE_CAPABILITY_AND_RUNTIME_ACTIVATION"
+      }.freeze
 
       OWNER_DECISION_CANONICAL_PRODUCTS = {
         "BUY-CRO" => "Bánh croissant",
@@ -473,7 +533,8 @@ module AfterFour
         "OUT_OF_CURRENT_SCOPE" => 2,
         "INDEPENDENT_REVIEWS" => 2,
         "UNIT_ECONOMICS" => 1,
-        "MANAGEMENT_REPORTING_DATA_INPUTS" => 1
+        "MANAGEMENT_REPORTING_DATA_INPUTS" => 1,
+        "OPERATIONAL_CONTROL_ACTIVATION" => 6
       }.freeze
 
       DEPENDENCY_AUTHORIZATION_STATUSES = %w[
@@ -507,7 +568,13 @@ module AfterFour
         "IR-CP3-E03" => "BLOCKED_EXTERNAL_EVIDENCE",
         "IR-CP3-E04" => "BLOCKED_EXTERNAL_EVIDENCE",
         "ECON-52" => "BLOCKED_EXTERNAL_EVIDENCE",
-        "MGMT-REPORTING-DATA" => "BLOCKED_EXTERNAL_EVIDENCE"
+        "MGMT-REPORTING-DATA" => "BLOCKED_EXTERNAL_EVIDENCE",
+        "OPS-CASH-ACTIVATION" => "BLOCKED_OWNER_DECISION",
+        "OPS-RECON-CORRECTION-ACTIVATION" => "BLOCKED_OWNER_DECISION",
+        "OPS-BANK-VERIFICATION-ACTIVATION" => "BLOCKED_OWNER_DECISION",
+        "OPS-REFUND-CANCELLATION-ACTIVATION" => "BLOCKED_OWNER_DECISION",
+        "OPS-DISCOUNT-EXCEPTION-ACTIVATION" => "BLOCKED_OWNER_DECISION",
+        "OPS-REPORT-ACCESS-DELIVERY-ACTIVATION" => "BLOCKED_OWNER_DECISION"
       }.freeze
 
       PACKAGING_MISSING_EVIDENCE_FIELDS = %w[
@@ -543,11 +610,13 @@ module AfterFour
           AF-COM-DEC-OPS-04 AF-COM-DEC-OPS-05 AF-COM-DEC-OPS-06
           AF-COM-DEC-PRF-01 AF-COM-DEC-PRF-02 AF-COM-DEC-PRF-03
           AF-COM-DEC-PRF-04 AF-COM-DEC-PRF-05 AF-COM-DEC-PRF-06
-          AF-COM-DEC-PRF-07
+          AF-COM-DEC-PRF-07 AF-COM-DEC-REC-01
         ]
       ).freeze
       DELEGATED_DECISION_CONTENT_SHA256 =
-        "242295d52d6fdb7e0d17248997dbdbcd6fac9c28b72cfb9277f8bddc53e0eee3"
+        "305943bd0f3824e3c1b46ebf4a5ebecf86187ac3cc5e44f5eb870b49977aa257"
+      DEPENDENCY_CLOSURE_CONTENT_SHA256 =
+        "5bb4a32c48476e7b16c047923f74f8b745a5aee69892e0c0efe4d5ab46b930c1"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -882,6 +951,7 @@ module AfterFour
         owner_decision_dossier_metrics = validate_owner_decision_dossiers
         validate_owner_decision_packet
         validate_scope_rebaseline
+        validate_cross_workstream_reconciliation
 
         gap_metrics = validate_gap_register
         ce03_metrics = validate_ce03
@@ -898,6 +968,7 @@ module AfterFour
           evidence_inventory_items: tables.fetch(:evidence_inventory).size,
           evidence_intake_items: tables.fetch(:evidence_intake).size,
           external_dependency_items: tables.fetch(:dependency_closure).size,
+          canonical_dependency_model_items: tables.fetch(:dependency_closure).size,
           trial_checklist_items: tables.fetch(:trial_checklist).size,
           packaging_requirements: tables.fetch(:packaging_specification).size,
           specified_packaging_rows: specified_packaging_rows,
@@ -951,6 +1022,9 @@ module AfterFour
           end,
           management_reporting_data_dependencies: tables.fetch(:dependency_closure).count do |row|
             row["dependency_group"] == "MANAGEMENT_REPORTING_DATA_INPUTS"
+          end,
+          operational_activation_dependencies: tables.fetch(:dependency_closure).count do |row|
+            row["dependency_group"] == "OPERATIONAL_CONTROL_ACTIVATION"
           end,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count),
@@ -1832,14 +1906,18 @@ module AfterFour
         ids = table.map { |row| row["dependency_id"] }
         check(ids == EXPECTED_DEPENDENCY_IDS,
               "dependency closure: exact dependency identity and order mismatch")
+        check(table_claim_digest(table, SCHEMAS.fetch(:dependency_closure)) ==
+              DEPENDENCY_CLOSURE_CONTENT_SHA256,
+              "dependency closure: reviewed full-row content digest mismatch")
         check(table.map { |row| row["dependency_group"] }.tally == EXPECTED_DEPENDENCY_GROUP_COUNTS,
               "dependency closure: group counts mismatch")
         owner_rows = table.select { |row| row["campaign_state"] == "BLOCKED_OWNER_DECISION" }
-        check(owner_rows.map { |row| row["dependency_id"] } == OWNER_DECISION_DEPENDENCY_IDS,
+        expected_owner_rows = OWNER_DECISION_DEPENDENCY_IDS + OPERATIONAL_ACTIVATION_DEPENDENCY_IDS
+        check(owner_rows.map { |row| row["dependency_id"] } == expected_owner_rows,
               "dependency closure: exact Owner-decision dependency identity/order mismatch")
-        check(owner_rows.all? do |row|
+        check(owner_rows.first(OWNER_DECISION_DEPENDENCY_IDS.size).all? do |row|
           row["authoritative_package_reference"].to_s.include?("Owner Decision Closure and Evidence Intake Packet")
-        end, "dependency closure: every Owner-decision row must reference the consolidated packet")
+        end, "dependency closure: five Commercial Owner-decision rows must reference the consolidated packet")
 
         table.each_with_index do |row, index|
           label = "dependency closure row #{index + 1}"
@@ -1863,6 +1941,8 @@ module AfterFour
                 "#{label}: authorization status does not match dependency boundary")
           check(row["campaign_state"] == EXPECTED_DEPENDENCY_CAMPAIGN_STATES[row["dependency_id"]],
                 "#{label}: campaign state does not match the exact blocker")
+          check(row["decision_authority"] == DEPENDENCY_DECISION_AUTHORITIES[row["dependency_id"]],
+                "#{label}: decision authority does not match the exact dependency boundary")
           expected_internal_state = if row["campaign_state"] == "OUT_OF_CURRENT_SCOPE"
             "CLOSED_WITH_SCOPE_DECISION"
           elsif OWNER_DECISION_DEPENDENCY_IDS.include?(row["dependency_id"])
@@ -1871,6 +1951,8 @@ module AfterFour
             "INTERNAL_CANDIDATE_FOUNDATION_COMPLETE__EXTERNAL_EVIDENCE_REQUIRED"
           elsif row["dependency_id"] == "MGMT-REPORTING-DATA"
             "INTERNAL_ANALYTICAL_MODEL_COMPLETE__ACTUAL_DATA_EXTERNAL"
+          elsif OPERATIONAL_ACTIVATION_DEPENDENCY_IDS.include?(row["dependency_id"])
+            "INTERNAL_CONTROL_DESIGN_COMPLETE__RUNTIME_AUTHORIZATION_REQUIRED"
           elsif row["dependency_group"] == "QUALIFIED_PROFESSIONAL_CONCLUSIONS"
             "REVIEW_DOSSIER_READY__FACT_PACK_AND_AUTHORIZATION_REQUIRED"
           else
@@ -2310,6 +2392,12 @@ module AfterFour
               "Owner baseline does not record the current Commercial scope decision")
         check(workbook.scan(/^\| `CORE-OD-0[34]` \| `OUT_OF_CURRENT_SCOPE` \|/).size == 2,
               "Milestone workbook must preserve exactly two out-of-scope CORE rows")
+        check(workbook.include?("Seven current-purpose packages remain `BLOCKED_PROFESSIONAL_REVIEW`; " \
+                               "the two `CORE-OD-03/04` packages are dormant `OUT_OF_CURRENT_SCOPE`"),
+              "Milestone workbook professional-review status is stale")
+        check(workbook.include?("| B. Owner-gated decisions — not authorization-ready |") &&
+              workbook.include?("None of these eleven rows is `READY_FOR_AUTHORIZATION` or execution-ready"),
+              "Milestone workbook Owner-gated rows are falsely presented as ready")
         check(gap_report.include?("**Document status:** SUPERSEDED") &&
               gap_report.include?("2026-12-02 superseding scope notice"),
               "historical gap report supersession notice missing")
@@ -2318,6 +2406,58 @@ module AfterFour
               "historical CORE-OD-04 status is not preserved as out of current scope")
         check(packet.include?("`CORE-OD-03/04` are `OUT_OF_CURRENT_SCOPE`"),
               "Owner packet does not reconcile the dormant CORE-OD-03/04 packages")
+      end
+
+      def validate_cross_workstream_reconciliation
+        executive = path(:executive_report).read
+        manifest = path(:execution_manifest).read
+        inventory = path(:primary_source_inventory).read
+        plan = path(:dependency_closure_plan).read
+        workstreams = path(:workstream_register).read
+        project_status = path(:project_status_register).read
+
+        check(executive.include?("WORK_PACKAGES_A_I_INTERNAL_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN") &&
+              manifest.include?("DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN") &&
+              plan.include?("DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN"),
+              "A-I reconciliation: exact internal-completion/external-dependency status mismatch")
+        check(inventory.include?("Delegated Work Packages A–I are internally complete and reconciled"),
+              "A-I reconciliation: primary-source inventory completion statement missing")
+        check(plan.include?("single canonical model for every remaining task") &&
+              plan.include?("AF-COM-DEC-REC-01") &&
+              executive.include?("29-row canonical dependency model"),
+              "A-I reconciliation: single canonical dependency-model precedence missing")
+        check(plan.include?("All 75 CE-03 controls remain `NOT_AUTHORIZED`") &&
+              plan.include?("four BUY `-01` controls record `OWNER_DEFERRED_2026-12-02`") &&
+              plan.include?("the other 71 remain `PENDING_OWNER_DECISION`"),
+              "A-I reconciliation: exact CE-03 deferred/pending state missing")
+        current_work_packages = [
+          "A — MAKE Recipe/BOM", "B — Ingredient evidence and cost scenarios", "C — BUY",
+          "D — Packaging", "E — Practical validation program", "F — Management reporting",
+          "G — Operational controls", "H — Professional review and governance",
+          "I — Cross-workstream reconciliation"
+        ]
+        check(current_work_packages.all? { |label| plan.include?("| #{label} |") },
+              "A-I reconciliation: current Work Package deliverable map is incomplete")
+        check(workstreams.include?("29-row canonical dependency register") &&
+              workstreams.include?("27 current dependency rows") &&
+              workstreams.include?("six operational-control activation gates") &&
+              project_status.include?("29-row canonical register contains 27 current dependencies") &&
+              project_status.include?("including six operational-control activation gates"),
+              "A-I reconciliation: canonical project/workstream status registers are stale")
+        check(manifest.include?("all 104 Product/Variant/channel rows have internal functional requirements") &&
+              executive.include?("All 104 Product/Variant/channel packaging rows are internally mapped"),
+              "A-I reconciliation: current 104-row packaging state missing")
+        check(executive.include?("Fifty-two bounded `OWNER_DELEGATED_DECISION` records") &&
+              manifest.include?("Fifty-two delegated decisions are recorded") &&
+              inventory.include?("52 later bounded internal decisions across A–I"),
+              "A-I reconciliation: delegated-decision count/status mismatch")
+        check(executive.include?("Commercial Milestone A remains **`NOT_COMPLETE`") &&
+              manifest.include?("**Milestone A:** `NOT_COMPLETE`") &&
+              inventory.include?("Milestone A completion") &&
+              plan.include?("**Milestone A:** `NOT_COMPLETE`"),
+              "A-I reconciliation: Milestone A non-completion boundary missing")
+      rescue Errno::ENOENT => error
+        @errors << "A-I reconciliation: cannot read artifact: #{error.message}"
       end
 
       def extract_response_form(text, section_pattern, label)
