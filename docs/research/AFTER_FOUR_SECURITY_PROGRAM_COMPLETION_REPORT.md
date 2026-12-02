@@ -331,14 +331,3 @@ The final audit supersedes the historical `FAIL` only for the current program st
 it does not invalidate or erase the earlier baseline-specific finding.
 
 The Owner retains all merge, Production, FOA, and external-commitment authority.
-
-## 11. Subsequent 2026-12-02 gap-closure delta
-
-The [Autonomous Gap-Closure Campaign report](AFTER_FOUR_AUTONOMOUS_GAP_CLOSURE_CAMPAIGN_REPORT_2026_12_02.md)
-records a later repository-wide review from the PR #171 integration baseline. That
-campaign narrows ordinary runtime DELETE rights, replaces Restore controller table
-writes with an exact SQL operation interface, removes the default ordinary-pool Audit
-reader composition, strengthens password failure-path work, adds Order/Branch and
-Order/Payment database integrity, and closes additional test/CI/commercial consistency
-gaps. It does not rewrite the PR #166 audit evidence above and does not upgrade any
-Production, legal, provider, custody, or external assurance.

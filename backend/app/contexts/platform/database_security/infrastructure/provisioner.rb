@@ -69,7 +69,7 @@ module Platform
         RESTORE_FUNCTIONS = %w[
           assert_complete_evidence complete_attempt create_generation enforce_attempt_transition
           enforce_generation_transition enforce_target_transition promote_attempt record_evidence reject_mutation
-          start_attempt transition_attempt
+          schema_version start_attempt transition_attempt
         ].freeze
         RESTORE_CONTROLLER_FUNCTIONS = %w[
           complete_attempt create_generation promote_attempt record_evidence start_attempt transition_attempt

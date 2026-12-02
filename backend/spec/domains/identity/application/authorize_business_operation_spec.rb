@@ -406,6 +406,9 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
     forged = authorization_class.allocate
     expect(authorization_class.trusted?(forged)).to be(false)
     expect { result_class.allowed(forged) }.to raise_error(ArgumentError, /trusted BusinessAuthorization/)
+    authorization = use_case.call(context: context, request: request).authorization
+    expect { authorization.dup }.to raise_error(TypeError, /cannot be copied/)
+    expect { authorization.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
     expect do
       Identity::Application::Contracts::BusinessAuthorizationRequest.new(
         context: context,

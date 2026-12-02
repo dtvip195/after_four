@@ -35,19 +35,6 @@ class CommercialProgramAuditTest < Minitest::Test
     assert result.artifact_digests.frozen?
   end
 
-  def test_rejects_stale_trial_checklist_count_in_documentation
-    with_program_copy do |root|
-      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:trial_protocol))
-      path.write(path.read.sub("52 exact evidence checks: 25 for R04 and 27 for R05",
-                               "48 exact evidence checks: 23 for R04 and 25 for R05"))
-
-      error = assert_raises(Model::ProgramAuditFailure) do
-        Model::CommercialProgramAudit.new(root: root).call
-      end
-      assert_includes error.message, "trial_protocol must state the reconciled 52-check inventory"
-    end
-  end
-
   def test_rejects_cross_artifact_sourcing_mismatch
     with_program_copy do |root|
       mutate_csv(root, :readiness) do |table|

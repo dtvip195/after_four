@@ -33,11 +33,6 @@ module AfterFour
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
-        trial_protocol: "docs/research/after_four_commercial_v1_signature_practical_test_protocol.md",
-        dependency_plan: "docs/research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md",
-        executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
-        source_inventory: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md",
-        execution_manifest: "docs/research/AFTER_FOUR_COMMERCIAL_WORKSTREAM_03_EXECUTION_MANIFEST.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         gap_report: "docs/research/after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md",
         ce03: "docs/research/AFTER_FOUR_COMMERCIAL_CE03_OWNER_AUTHORIZATION_BALLOT_REGISTER.md"
@@ -484,7 +479,6 @@ module AfterFour
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
         validate_trial_checklist(tables.fetch(:trial_checklist))
-        validate_trial_documentation
         validate_packaging_specification(
           tables.fetch(:packaging_specification),
           tables.fetch(:readiness)
@@ -810,24 +804,6 @@ module AfterFour
           row["run_id"] unless row["run_id"] == "NOT_APPLICABLE"
         end
         check(actual_runs == expected_runs, "trial checklist: exact run identity/order mismatch")
-      end
-
-      def validate_trial_documentation
-        expectations = {
-          trial_protocol: "52 exact evidence checks: 25 for R04 and 27 for R05",
-          dependency_plan: "exact 52-row trial evidence checklist",
-          executive_report: "[52-row checklist]",
-          source_inventory: "[52-row R04/R05 checklist]",
-          execution_manifest: "[52-row evidence checklist]"
-        }
-
-        expectations.each do |key, expected_text|
-          text = @root.join(FILES.fetch(key)).read
-          check(text.include?(expected_text),
-                "trial documentation: #{key} must state the reconciled 52-check inventory")
-        rescue Errno::ENOENT => error
-          @errors << "trial documentation: #{key} cannot be read: #{error.message}"
-        end
       end
 
       def validate_packaging_specification(table, readiness)

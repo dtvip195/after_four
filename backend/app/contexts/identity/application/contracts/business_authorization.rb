@@ -11,7 +11,7 @@ module Identity
           :assurance_reference, :correlation_reference
 
         def self.trusted?(value)
-          value.instance_of?(self) && value.__send__(:issued_with?, ISSUANCE_MARKER)
+          value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
         end
 
         class << self
@@ -58,8 +58,14 @@ module Identity
           freeze
         end
 
+        private
+
         def issued_with?(marker)
           @issuance_marker.equal?(marker)
+        end
+
+        def initialize_copy(_source)
+          raise TypeError, "BusinessAuthorization cannot be copied"
         end
       end
     end

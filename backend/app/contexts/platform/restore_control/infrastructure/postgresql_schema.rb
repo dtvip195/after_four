@@ -2,7 +2,7 @@ module Platform
   module RestoreControl
     module Infrastructure
       module PostgresqlSchema
-        SQL = <<~SQL.freeze
+        BASE_SQL = <<~SQL.freeze
           CREATE SCHEMA IF NOT EXISTS restore_control;
 
           CREATE TABLE restore_control.targets (
@@ -96,7 +96,8 @@ module Platform
             occurred_at timestamptz NOT NULL
           );
 
-          CREATE FUNCTION restore_control.create_generation(
+          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN
+          CREATE OR REPLACE FUNCTION restore_control.create_generation(
             p_target_identity varchar,
             p_target_generation uuid,
             p_producer_identity varchar,
@@ -160,7 +161,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.start_attempt(
+          CREATE OR REPLACE FUNCTION restore_control.start_attempt(
             p_attempt_id uuid,
             p_invocation_id uuid,
             p_target_identity varchar,
@@ -226,7 +227,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.transition_attempt(
+          CREATE OR REPLACE FUNCTION restore_control.transition_attempt(
             p_attempt_id uuid,
             p_operation varchar,
             p_occurred_at timestamptz,
@@ -280,7 +281,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.record_evidence(
+          CREATE OR REPLACE FUNCTION restore_control.record_evidence(
             p_attempt_id uuid,
             p_evidence_id varchar,
             p_evidence_type varchar,
@@ -347,7 +348,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.assert_complete_evidence(p_attempt_id uuid)
+          CREATE OR REPLACE FUNCTION restore_control.assert_complete_evidence(p_attempt_id uuid)
           RETURNS void
           LANGUAGE plpgsql
           SET search_path TO pg_catalog, pg_temp AS $function$
@@ -378,7 +379,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.complete_attempt(
+          CREATE OR REPLACE FUNCTION restore_control.complete_attempt(
             p_attempt_id uuid,
             p_completed_at timestamptz
           ) RETURNS void
@@ -407,7 +408,7 @@ module Platform
           END;
           $function$;
 
-          CREATE FUNCTION restore_control.promote_attempt(
+          CREATE OR REPLACE FUNCTION restore_control.promote_attempt(
             p_attempt_id uuid,
             p_target_generation uuid,
             p_fencing_token bigint,
@@ -484,6 +485,7 @@ module Platform
           END;
           $function$;
 
+          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_END
           CREATE FUNCTION restore_control.enforce_attempt_transition()
           RETURNS trigger LANGUAGE plpgsql SET search_path TO pg_catalog, pg_temp AS $function$
           BEGIN
@@ -614,6 +616,104 @@ module Platform
             BEFORE TRUNCATE ON restore_control.attempts
             FOR EACH STATEMENT EXECUTE FUNCTION restore_control.reject_mutation();
         SQL
+
+        SCHEMA_VERSION = 2
+        REQUIRED_RELATIONS = %w[attempts evidence generations targets transitions].freeze
+        OPERATION_FUNCTIONS_SQL = BASE_SQL[/
+          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN\n(.*)
+          -- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_END
+        /mx, 1].freeze
+        VERSION_FUNCTION_SQL = <<~SQL.freeze
+          CREATE OR REPLACE FUNCTION restore_control.schema_version()
+          RETURNS integer
+          LANGUAGE sql
+          IMMUTABLE
+          SET search_path TO pg_catalog, pg_temp
+          AS 'SELECT #{SCHEMA_VERSION}';
+        SQL
+        LOCKDOWN_SQL = <<~SQL.freeze
+          REVOKE ALL ON SCHEMA restore_control FROM PUBLIC;
+          REVOKE ALL ON ALL FUNCTIONS IN SCHEMA restore_control FROM PUBLIC;
+        SQL
+        SQL = [ BASE_SQL, VERSION_FUNCTION_SQL, LOCKDOWN_SQL ].join("\n").freeze
+        UPGRADE_SQL = [ OPERATION_FUNCTIONS_SQL, VERSION_FUNCTION_SQL, LOCKDOWN_SQL ].join("\n").freeze
+
+        class SchemaOwnershipError < StandardError; end
+        class SchemaVersionError < StandardError; end
+
+        module_function
+
+        def apply!(connection:, expected_owner:)
+          existing = schema_exists?(connection)
+          verify_existing_schema!(connection, expected_owner:) if existing
+          version = existing ? current_version(connection) : nil
+          raise SchemaVersionError, "restore_control schema version #{version} is newer than #{SCHEMA_VERSION}" if version.to_i > SCHEMA_VERSION
+
+          connection.exec("BEGIN")
+          connection.exec(existing ? UPGRADE_SQL : SQL)
+          connection.exec("COMMIT")
+          return :installed unless existing
+          return :upgraded if version.to_i < SCHEMA_VERSION
+
+          :current
+        rescue StandardError
+          connection.exec("ROLLBACK") if connection.transaction_status != PG::PQTRANS_IDLE
+          raise
+        end
+
+        def schema_exists?(connection)
+          connection.exec("SELECT to_regnamespace('restore_control') IS NOT NULL").getvalue(0, 0) == "t"
+        end
+
+        def current_version(connection)
+          present = connection.exec(
+            "SELECT to_regprocedure('restore_control.schema_version()') IS NOT NULL"
+          ).getvalue(0, 0) == "t"
+          return 1 unless present
+
+          Integer(connection.exec("SELECT restore_control.schema_version()").getvalue(0, 0))
+        end
+
+        def verify_existing_schema!(connection, expected_owner:)
+          schema_owner = connection.exec(<<~SQL).getvalue(0, 0)
+            SELECT owners.rolname
+            FROM pg_namespace AS schemas
+            JOIN pg_roles AS owners ON owners.oid = schemas.nspowner
+            WHERE schemas.nspname = 'restore_control'
+          SQL
+          unless schema_owner == expected_owner
+            raise SchemaOwnershipError,
+              "restore_control schema owner #{schema_owner.inspect} does not match #{expected_owner.inspect}"
+          end
+
+          relation_rows = connection.exec(<<~SQL).to_a
+            SELECT relations.relname, owners.rolname
+            FROM pg_class AS relations
+            JOIN pg_roles AS owners ON owners.oid = relations.relowner
+            WHERE relations.relnamespace = 'restore_control'::regnamespace
+              AND relations.relkind IN ('r', 'S')
+          SQL
+          missing = REQUIRED_RELATIONS - relation_rows.map { |row| row.fetch("relname") }
+          raise SchemaVersionError, "restore_control schema is missing relations: #{missing.join(', ')}" if missing.any?
+          verify_owned_rows!(relation_rows, expected_owner:, object_type: "relation")
+
+          function_rows = connection.exec(<<~SQL).to_a
+            SELECT functions.proname, owners.rolname
+            FROM pg_proc AS functions
+            JOIN pg_roles AS owners ON owners.oid = functions.proowner
+            WHERE functions.pronamespace = 'restore_control'::regnamespace
+          SQL
+          verify_owned_rows!(function_rows, expected_owner:, object_type: "function")
+        end
+
+        def verify_owned_rows!(rows, expected_owner:, object_type:)
+          wrong = rows.reject { |row| row.fetch("rolname") == expected_owner }
+          return if wrong.empty?
+
+          names = wrong.map { |row| row.fetch(object_type == "relation" ? "relname" : "proname") }.uniq.sort
+          raise SchemaOwnershipError,
+            "restore_control #{object_type} owners do not match #{expected_owner.inspect}: #{names.join(', ')}"
+        end
       end
     end
   end
