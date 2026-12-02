@@ -620,7 +620,35 @@ module Platform
         SQL
 
         SCHEMA_VERSION = 2
-        REQUIRED_RELATIONS = %w[attempts evidence generations targets transitions].freeze
+        REQUIRED_RELATION_MANIFEST = [
+          %w[attempts r],
+          %w[attempts_evidence_manifest_id_key i],
+          %w[attempts_invocation_id_key i],
+          %w[attempts_pkey i],
+          %w[attempts_target_identity_target_generation_key i],
+          %w[evidence r],
+          %w[evidence_pkey i],
+          %w[generations r],
+          %w[generations_pkey i],
+          %w[generations_target_identity_fencing_token_key i],
+          %w[targets r],
+          %w[targets_pkey i],
+          %w[transitions r],
+          %w[transitions_pkey i],
+          %w[transitions_sequence_seq S]
+        ].freeze
+        REQUIRED_TYPE_MANIFEST = [
+          %w[_attempts b A false],
+          %w[_evidence b A false],
+          %w[_generations b A false],
+          %w[_targets b A false],
+          %w[_transitions b A false],
+          %w[attempts c C true],
+          %w[evidence c C true],
+          %w[generations c C true],
+          %w[targets c C true],
+          %w[transitions c C true]
+        ].freeze
         REQUIRED_TRIGGER_MANIFEST = [
           %w[restore_control_attempt_transition attempts restore_control.enforce_attempt_transition 19 O],
           %w[restore_control_attempts_no_delete attempts restore_control.reject_mutation 11 O],
@@ -640,6 +668,8 @@ module Platform
         REQUIRED_CONSTRAINT_MANIFEST_SHA256 = "5e060e4cfe925b3f7102bc70001adf13a08c41d85e67ed97fdd67f688b5436d6".freeze
         REQUIRED_FUNCTION_COUNT = 12
         REQUIRED_FUNCTION_MANIFEST_SHA256 = "45385c4f0ca4b097d44122f1a78c6db0be54e4c05809fa7af41970c9757e8219".freeze
+        LEGACY_FUNCTION_COUNT = 4
+        LEGACY_FUNCTION_MANIFEST_SHA256 = "af1f3c2e3dfe6a958fb8254730973cd972ad39141748a41a76af20b38e87d4f5".freeze
         OPERATION_FUNCTIONS_BEGIN = "-- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN".freeze
         OPERATION_FUNCTIONS_END = "-- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_END".freeze
         OPERATION_FUNCTIONS_SQL = BASE_SQL
@@ -669,8 +699,17 @@ module Platform
         def apply!(connection:, expected_owner:)
           existing = schema_exists?(connection)
           verify_existing_schema!(connection, expected_owner:) if existing
+          version_function_present = existing && schema_version_function_exists?(connection)
           version = existing ? current_version(connection) : nil
           raise SchemaVersionError, "restore_control schema version #{version} is newer than #{SCHEMA_VERSION}" if version.to_i > SCHEMA_VERSION
+          if version_function_present
+            unless version == SCHEMA_VERSION
+              raise SchemaVersionError, "restore_control schema version #{version} is not upgradeable"
+            end
+            verify_function_manifest!(connection)
+          elsif existing
+            verify_legacy_function_manifest!(connection)
+          end
 
           connection.exec("BEGIN")
           connection.exec(existing ? UPGRADE_SQL : SQL)
@@ -698,12 +737,15 @@ module Platform
         end
 
         def current_version(connection)
-          present = connection.exec(
-            "SELECT to_regprocedure('restore_control.schema_version()') IS NOT NULL"
-          ).getvalue(0, 0) == "t"
-          return 1 unless present
+          return 1 unless schema_version_function_exists?(connection)
 
           Integer(connection.exec("SELECT restore_control.schema_version()").getvalue(0, 0))
+        end
+
+        def schema_version_function_exists?(connection)
+          connection.exec(
+            "SELECT to_regprocedure('restore_control.schema_version()') IS NOT NULL"
+          ).getvalue(0, 0) == "t"
         end
 
         def verify_existing_schema!(connection, expected_owner:)
@@ -719,15 +761,19 @@ module Platform
           end
 
           relation_rows = connection.exec(<<~SQL).to_a
-            SELECT relations.relname, owners.rolname
+            SELECT relations.relname, relations.relkind::text, owners.rolname
             FROM pg_class AS relations
             JOIN pg_roles AS owners ON owners.oid = relations.relowner
             WHERE relations.relnamespace = 'restore_control'::regnamespace
-              AND relations.relkind IN ('r', 'S')
+            ORDER BY relations.relname
           SQL
-          missing = REQUIRED_RELATIONS - relation_rows.map { |row| row.fetch("relname") }
-          raise SchemaVersionError, "restore_control schema is missing relations: #{missing.join(', ')}" if missing.any?
+          relation_manifest = relation_rows.map { |row| row.values_at("relname", "relkind") }
+          unless relation_manifest == REQUIRED_RELATION_MANIFEST
+            raise SchemaVersionError, "restore_control relation manifest differs"
+          end
           verify_owned_rows!(relation_rows, expected_owner:, object_type: "relation")
+
+          verify_type_manifest!(connection, expected_owner:)
 
           function_rows = connection.exec(<<~SQL).to_a
             SELECT functions.proname, owners.rolname
@@ -763,6 +809,29 @@ module Platform
           raise SchemaVersionError, "restore_control trigger manifest differs"
         end
 
+        def verify_type_manifest!(connection, expected_owner:)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT types.typname, types.typtype::text, types.typcategory::text,
+                   (types.typrelid <> 0)::text AS relation_backed,
+                   owners.rolname
+            FROM pg_type AS types
+            JOIN pg_roles AS owners ON owners.oid = types.typowner
+            WHERE types.typnamespace = 'restore_control'::regnamespace
+            ORDER BY types.typname
+          SQL
+          manifest = rows.map do |row|
+            row.values_at("typname", "typtype", "typcategory", "relation_backed")
+          end
+          raise SchemaVersionError, "restore_control type manifest differs" unless manifest == REQUIRED_TYPE_MANIFEST
+
+          wrong = rows.reject { |row| row.fetch("rolname") == expected_owner }
+          return if wrong.empty?
+
+          raise SchemaOwnershipError,
+            "restore_control type owners do not match #{expected_owner.inspect}: " \
+              "#{wrong.map { |row| row.fetch('typname') }.sort.join(', ')}"
+        end
+
         def verify_constraint_manifest!(connection)
           rows = connection.exec(<<~SQL).to_a
             SELECT relations.relname, constraints.conname, constraints.contype,
@@ -782,7 +851,19 @@ module Platform
           raise SchemaVersionError, "restore_control constraint manifest differs"
         end
 
-        def verify_function_manifest!(connection)
+        def verify_legacy_function_manifest!(connection)
+          verify_function_manifest!(
+            connection,
+            expected_count: LEGACY_FUNCTION_COUNT,
+            expected_sha256: LEGACY_FUNCTION_MANIFEST_SHA256
+          )
+        end
+
+        def verify_function_manifest!(
+          connection,
+          expected_count: REQUIRED_FUNCTION_COUNT,
+          expected_sha256: REQUIRED_FUNCTION_MANIFEST_SHA256
+        )
           rows = connection.exec(<<~SQL).to_a
             SELECT functions.proname,
                    pg_get_function_identity_arguments(functions.oid) AS arguments,
@@ -802,8 +883,7 @@ module Platform
               "proname", "arguments", "result", "language", "security_definer", "settings", "definition"
             ).join("\0")
           end.join("\n")
-          return if rows.length == REQUIRED_FUNCTION_COUNT &&
-            Digest::SHA256.hexdigest(canonical) == REQUIRED_FUNCTION_MANIFEST_SHA256
+          return if rows.length == expected_count && Digest::SHA256.hexdigest(canonical) == expected_sha256
 
           raise SchemaVersionError, "restore_control function manifest differs"
         end

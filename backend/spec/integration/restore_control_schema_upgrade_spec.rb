@@ -141,4 +141,49 @@ RSpec.describe "Restore Control schema upgrade" do
       end
     end
   end
+
+  it "refuses to bless an existing schema with an unexpected relation" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec("CREATE TABLE restore_control.unexpected_relation (value integer)")
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /relation manifest differs/)
+      end
+    end
+  end
+
+  it "refuses current-version operation-function drift instead of silently repairing it" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          ALTER FUNCTION restore_control.create_generation(varchar, uuid, varchar, jsonb, timestamptz)
+            SECURITY INVOKER
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /function manifest differs/)
+      end
+    end
+  end
+
+  it "refuses an unexpected schema-owned type" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec("CREATE TYPE restore_control.unexpected_state AS ENUM ('unexpected')")
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /type manifest differs/)
+      end
+    end
+  end
 end

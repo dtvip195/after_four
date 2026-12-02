@@ -88,8 +88,9 @@ credential, verifies the exact database and migration session user, assumes the
 NOLOGIN Restore owner, and installs a fresh schema or upgrades an exact owner-controlled
 legacy schema inside one transaction before Workstream B applies final ACLs. Upgrade
 preserves retained ledger rows and restores versioned operation functions. It fails
-closed on wrong ownership, trigger/constraint/function drift, missing relations, or a
-newer schema version. The production-like topology proof exercised that sequence and
+closed on wrong ownership, relation/type/trigger/constraint/function drift, or an
+unsupported/newer schema version; current-version function drift is refused before
+replacement. The production-like topology proof exercised that sequence and
 verified the final manifest. Workstream C's role/installation dependency is therefore
 closed at the local repository level.
 
