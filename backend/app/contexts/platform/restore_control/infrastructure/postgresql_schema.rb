@@ -649,6 +649,12 @@ module Platform
           %w[targets c C true],
           %w[transitions c C true]
         ].freeze
+        REQUIRED_RELATION_STRUCTURE_COUNT = 15
+        REQUIRED_RELATION_STRUCTURE_SHA256 = "6845957d809f9d7e63813da9e16cc671debc0431a3b24314de372d09b959069b".freeze
+        REQUIRED_COLUMN_COUNT = 65
+        REQUIRED_COLUMN_MANIFEST_SHA256 = "fb978c55f596c38fdebc5aa8558913c23bf8e2e92f295a1fe7c2ddd961433aeb".freeze
+        REQUIRED_TYPE_STRUCTURE_COUNT = 10
+        REQUIRED_TYPE_STRUCTURE_SHA256 = "fc34b395eab83057d4c98720b5a6f1d3496976d95d8aaa45ef4949a14b9ea596".freeze
         REQUIRED_TRIGGER_MANIFEST = [
           %w[restore_control_attempt_transition attempts restore_control.enforce_attempt_transition 19 O],
           %w[restore_control_attempts_no_delete attempts restore_control.reject_mutation 11 O],
@@ -700,15 +706,12 @@ module Platform
           existing = schema_exists?(connection)
           verify_existing_schema!(connection, expected_owner:) if existing
           version_function_present = existing && schema_version_function_exists?(connection)
-          version = existing ? current_version(connection) : nil
-          raise SchemaVersionError, "restore_control schema version #{version} is newer than #{SCHEMA_VERSION}" if version.to_i > SCHEMA_VERSION
           if version_function_present
-            unless version == SCHEMA_VERSION
-              raise SchemaVersionError, "restore_control schema version #{version} is not upgradeable"
-            end
             verify_function_manifest!(connection)
+            version = SCHEMA_VERSION
           elsif existing
             verify_legacy_function_manifest!(connection)
+            version = 1
           end
 
           connection.exec("BEGIN")
@@ -734,12 +737,6 @@ module Platform
 
         def schema_exists?(connection)
           connection.exec("SELECT to_regnamespace('restore_control') IS NOT NULL").getvalue(0, 0) == "t"
-        end
-
-        def current_version(connection)
-          return 1 unless schema_version_function_exists?(connection)
-
-          Integer(connection.exec("SELECT restore_control.schema_version()").getvalue(0, 0))
         end
 
         def schema_version_function_exists?(connection)
@@ -772,6 +769,8 @@ module Platform
             raise SchemaVersionError, "restore_control relation manifest differs"
           end
           verify_owned_rows!(relation_rows, expected_owner:, object_type: "relation")
+          verify_relation_structure_manifest!(connection)
+          verify_column_manifest!(connection)
 
           verify_type_manifest!(connection, expected_owner:)
 
@@ -809,6 +808,90 @@ module Platform
           raise SchemaVersionError, "restore_control trigger manifest differs"
         end
 
+        def verify_relation_structure_manifest!(connection)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT classes.relname, classes.relkind::text, classes.relpersistence::text,
+                   classes.relrowsecurity::text, classes.relforcerowsecurity::text,
+                   classes.relreplident::text, classes.relispartition::text,
+                   (classes.reltoastrelid <> 0)::text AS has_toast,
+                   COALESCE(access_methods.amname, '') AS access_method,
+                   COALESCE(array_to_string(classes.reloptions, ','), '') AS options,
+                   COALESCE(tablespaces.spcname, '') AS tablespace,
+                   COALESCE(indexes.indisunique::text, '') AS index_unique,
+                   COALESCE(indexes.indisprimary::text, '') AS index_primary,
+                   COALESCE(indexes.indisexclusion::text, '') AS index_exclusion,
+                   COALESCE(indexes.indisvalid::text, '') AS index_valid,
+                   COALESCE(indexes.indisready::text, '') AS index_ready,
+                   CASE WHEN classes.relkind = 'i' THEN pg_get_indexdef(classes.oid) ELSE '' END AS index_definition,
+                   COALESCE(sequences.seqstart::text, '') AS sequence_start,
+                   COALESCE(sequences.seqincrement::text, '') AS sequence_increment,
+                   COALESCE(sequences.seqmax::text, '') AS sequence_maximum,
+                   COALESCE(sequences.seqmin::text, '') AS sequence_minimum,
+                   COALESCE(sequences.seqcache::text, '') AS sequence_cache,
+                   COALESCE(sequences.seqcycle::text, '') AS sequence_cycle,
+                   COALESCE(format_type(sequences.seqtypid, NULL), '') AS sequence_type
+            FROM pg_class AS classes
+            JOIN pg_namespace AS schemas ON schemas.oid = classes.relnamespace
+            LEFT JOIN pg_am AS access_methods ON access_methods.oid = classes.relam
+            LEFT JOIN pg_tablespace AS tablespaces ON tablespaces.oid = classes.reltablespace
+            LEFT JOIN pg_index AS indexes ON indexes.indexrelid = classes.oid
+            LEFT JOIN pg_sequence AS sequences ON sequences.seqrelid = classes.oid
+            WHERE schemas.nspname = 'restore_control'
+            ORDER BY classes.relname
+          SQL
+          verify_catalog_hash!(
+            rows,
+            expected_count: REQUIRED_RELATION_STRUCTURE_COUNT,
+            expected_sha256: REQUIRED_RELATION_STRUCTURE_SHA256,
+            error_message: "restore_control relation structure manifest differs"
+          )
+        end
+
+        def verify_column_manifest!(connection)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT classes.relname, attributes.attnum::text, attributes.attname,
+                   format_type(attributes.atttypid, attributes.atttypmod) AS formatted_type,
+                   attributes.attnotnull::text, attributes.atthasdef::text,
+                   COALESCE(pg_get_expr(defaults.adbin, defaults.adrelid), '') AS default_expression,
+                   attributes.attidentity::text, attributes.attgenerated::text,
+                   attributes.attndims::text, attributes.attstorage::text,
+                   attributes.attcompression::text, attributes.attstattarget::text,
+                   attributes.attislocal::text, attributes.attinhcount::text,
+                   attributes.atthasmissing::text,
+                   COALESCE(attributes.attmissingval::text, '') AS missing_value,
+                   COALESCE(collation_schemas.nspname || '.' || collations.collname, '') AS collation,
+                   COALESCE(
+                     array_to_string(
+                       ARRAY(
+                         SELECT option
+                         FROM unnest(COALESCE(attributes.attoptions, ARRAY[]::text[])) AS option
+                         WHERE option !~ '^pg_attver='
+                         ORDER BY option
+                       ),
+                       ','
+                     ),
+                     ''
+                   ) AS options
+            FROM pg_attribute AS attributes
+            JOIN pg_class AS classes ON classes.oid = attributes.attrelid
+            JOIN pg_namespace AS schemas ON schemas.oid = classes.relnamespace
+            LEFT JOIN pg_attrdef AS defaults
+              ON defaults.adrelid = attributes.attrelid AND defaults.adnum = attributes.attnum
+            LEFT JOIN pg_collation AS collations ON collations.oid = attributes.attcollation
+            LEFT JOIN pg_namespace AS collation_schemas ON collation_schemas.oid = collations.collnamespace
+            WHERE schemas.nspname = 'restore_control'
+              AND attributes.attnum > 0
+              AND NOT attributes.attisdropped
+            ORDER BY classes.relname, attributes.attnum
+          SQL
+          verify_catalog_hash!(
+            rows,
+            expected_count: REQUIRED_COLUMN_COUNT,
+            expected_sha256: REQUIRED_COLUMN_MANIFEST_SHA256,
+            error_message: "restore_control column manifest differs"
+          )
+        end
+
         def verify_type_manifest!(connection, expected_owner:)
           rows = connection.exec(<<~SQL).to_a
             SELECT types.typname, types.typtype::text, types.typcategory::text,
@@ -825,11 +908,45 @@ module Platform
           raise SchemaVersionError, "restore_control type manifest differs" unless manifest == REQUIRED_TYPE_MANIFEST
 
           wrong = rows.reject { |row| row.fetch("rolname") == expected_owner }
-          return if wrong.empty?
+          unless wrong.empty?
+            raise SchemaOwnershipError,
+              "restore_control type owners do not match #{expected_owner.inspect}: " \
+                "#{wrong.map { |row| row.fetch('typname') }.sort.join(', ')}"
+          end
 
-          raise SchemaOwnershipError,
-            "restore_control type owners do not match #{expected_owner.inspect}: " \
-              "#{wrong.map { |row| row.fetch('typname') }.sort.join(', ')}"
+          verify_type_structure_manifest!(connection)
+        end
+
+        def verify_type_structure_manifest!(connection)
+          rows = connection.exec(<<~SQL).to_a
+            SELECT types.typname, types.typtype::text, types.typcategory::text,
+                   types.typispreferred::text, types.typisdefined::text,
+                   types.typnotnull::text, types.typbyval::text, types.typlen::text,
+                   types.typalign::text, types.typstorage::text, types.typdelim::text,
+                   types.typndims::text, types.typtypmod::text,
+                   (types.typrelid <> 0)::text AS relation_backed,
+                   COALESCE(element_schemas.nspname || '.' || elements.typname, '') AS element_type,
+                   COALESCE(array_schemas.nspname || '.' || arrays.typname, '') AS array_type,
+                   COALESCE(format_type(NULLIF(types.typbasetype, 0), types.typtypmod), '') AS base_type,
+                   COALESCE(collation_schemas.nspname || '.' || collations.collname, '') AS collation,
+                   COALESCE(types.typdefault, '') AS default_value
+            FROM pg_type AS types
+            JOIN pg_namespace AS schemas ON schemas.oid = types.typnamespace
+            LEFT JOIN pg_type AS elements ON elements.oid = types.typelem
+            LEFT JOIN pg_namespace AS element_schemas ON element_schemas.oid = elements.typnamespace
+            LEFT JOIN pg_type AS arrays ON arrays.oid = types.typarray
+            LEFT JOIN pg_namespace AS array_schemas ON array_schemas.oid = arrays.typnamespace
+            LEFT JOIN pg_collation AS collations ON collations.oid = types.typcollation
+            LEFT JOIN pg_namespace AS collation_schemas ON collation_schemas.oid = collations.collnamespace
+            WHERE schemas.nspname = 'restore_control'
+            ORDER BY types.typname
+          SQL
+          verify_catalog_hash!(
+            rows,
+            expected_count: REQUIRED_TYPE_STRUCTURE_COUNT,
+            expected_sha256: REQUIRED_TYPE_STRUCTURE_SHA256,
+            error_message: "restore_control type structure manifest differs"
+          )
         end
 
         def verify_constraint_manifest!(connection)
@@ -857,6 +974,13 @@ module Platform
             expected_count: LEGACY_FUNCTION_COUNT,
             expected_sha256: LEGACY_FUNCTION_MANIFEST_SHA256
           )
+        end
+
+        def verify_catalog_hash!(rows, expected_count:, expected_sha256:, error_message:)
+          canonical = rows.map { |row| row.values.join("\0") }.join("\n")
+          return if rows.length == expected_count && Digest::SHA256.hexdigest(canonical) == expected_sha256
+
+          raise SchemaVersionError, error_message
         end
 
         def verify_function_manifest!(

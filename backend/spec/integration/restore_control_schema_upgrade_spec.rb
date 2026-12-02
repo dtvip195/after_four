@@ -186,4 +186,62 @@ RSpec.describe "Restore Control schema upgrade" do
       end
     end
   end
+
+  it "does not execute an unverified schema-version function" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          CREATE OR REPLACE FUNCTION restore_control.schema_version()
+          RETURNS integer LANGUAGE plpgsql VOLATILE
+          SET search_path TO pg_catalog, pg_temp AS $function$
+          BEGIN
+            CREATE TABLE restore_control.version_function_side_effect (value integer);
+            RETURN 2;
+          END;
+          $function$;
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /function manifest differs/)
+        expect(
+          connection.exec("SELECT to_regclass('restore_control.version_function_side_effect') IS NULL")
+            .getvalue(0, 0)
+        ).to eq("t")
+      end
+    end
+  end
+
+  it "refuses relation persistence drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec("ALTER TABLE restore_control.evidence SET UNLOGGED")
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /relation structure manifest differs/)
+      end
+    end
+  end
+
+  it "refuses column-definition drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          ALTER TABLE restore_control.evidence
+            ALTER COLUMN evidence_type TYPE varchar(121)
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /column manifest differs/)
+      end
+    end
+  end
 end
