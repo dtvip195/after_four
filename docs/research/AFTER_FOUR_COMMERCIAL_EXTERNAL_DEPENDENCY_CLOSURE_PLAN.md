@@ -18,6 +18,8 @@
 
 **2026-12-02 scope notice:** The register now contains 23 rows: 21 current rows and two preserved `OUT_OF_CURRENT_SCOPE` rows (`QPI-CORE-OD-03/04`). The added `MGMT-REPORTING-DATA` row makes actual operational reporting facts explicit rather than treating formulas as results. Seven professional-review rows remain for separate privacy, Cash, records, access or report-governance purposes and are not Product-cost inputs. Any later paragraph that describes nine current professional blockers or makes the combined `CORE-OD-03/04` pack the highest-priority current action is historical and superseded by this notice and the [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md).
 
+**2026-12-03 delegated-decision notice:** Four internal BUY Product directions and all 104 packaging functional mappings are now complete under five bounded `OWNER_DELEGATED_DECISION` records. This supersedes only the active internal deferral state; the 2026-12-02 Owner records remain historical evidence. All five `BLOCKED_OWNER_DECISION` rows still require separate human authorization for external contact/acquisition/trial, and no exact supplier/SKU/quote/purchase/receipt/physical/cost evidence has been created.
+
 ## 1. Purpose and authority boundary
 
 This plan continues Commercial Workstream 03 after PRs #168–#170. It converts every requested external dependency family into an exact, actionable record without manufacturing the external fact or granting execution authority. The machine-readable [closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) is the controlling 23-row inventory. The separate [21-row campaign task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) remains a historical execution ledger; internal completion never upgrades an external row. The [Owner decision closure and evidence-intake packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) is the response surface for the five current Owner-decision dependencies; its `CORE-OD-04` form is dormant historical preparation.
@@ -30,8 +32,8 @@ Nothing here authorizes supplier contact, RFQ, purchase, payment, receipt, packa
 |---|---:|---|---|
 | R04/R05 trials | 2 | Both tracks lack exact physical readiness, authority and real run evidence. | Protocol and 52-row machine checklist complete; three-run designs, failure handling, scope and handoff are explicit. |
 | MAKE Recipe/BOM evidence | 1 aggregate controlling 48 combinations | 48/48 remain unapproved and non-calculable; no shared Ingredient or reusable sub-recipe can be identified without accepted Recipe/BOM evidence. | All 48 exact canonical MAKE/readiness rows reconcile; the [shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv) records 0 approved components and 48 explicit non-identifiable states; completeness and contradiction checks are automated. |
-| BUY procurement chains | 4 Product-scoped rows | All specifications, contact/procurement evidence and receiving chains remain incomplete. | Four readiness records, specification/equivalence rules, dormant RFQ, comparison fields and landed-cost validation are complete. |
-| Packaging evidence | 3 separate acquisition, fit and commercial rows | No physical fit or actual packaging cost is proven. | Three-stage protocol and 104 exact Product/Variant/channel readiness rows are complete and validated. |
+| BUY procurement chains | 4 Product-scoped rows | Internal Product directions are complete; exact supplier/SKU, contact/procurement, receiving, physical and cost chains remain incomplete. | Four internal specifications, acceptance/rejection envelopes, readiness records, dormant RFQ/comparison fields and landed-cost validation are complete. |
+| Packaging evidence | 3 separate acquisition, fit and commercial rows | No acquisition, physical fit or actual packaging cost is proven. | 16 functional profiles, 104 exact Product/Variant/channel specifications and the three-stage protocol are complete and validated. |
 | Qualified professional conclusions | 7 current-scope QPI rows plus 2 preserved `OUT_OF_CURRENT_SCOPE` rows | No engagement or accepted qualified conclusion exists. The two Tax/Accounting packages are not current Commercial Milestone prerequisites. | Nine historical packages remain traceable; only seven are current for their separate privacy, Cash, records, access or report-governance purpose. |
 | Independent reviews | 2 exact E03/E04 rows | Upstream baselines are not closed and no independent reviewer is authorized. | Both manifests, reviewer criteria, procedures, sampling, finding/severity schema and sign-off boundary are complete; the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) records every missing or completed input without claiming a review. |
 | Unit cost and gross margin verification | 1 aggregate controlling 52 combinations | 0/52 verified and 0/52 calculable. | All 52 rows carry exact campaign state, source reference and current management-scope boundary; formula/audit controls are complete. |
@@ -44,7 +46,7 @@ The 23 register rows are the counting unit. The MAKE and ECON rows aggregate exa
 | State | Current rows | Meaning |
 |---|---:|---|
 | `BLOCKED_EXTERNAL_EVIDENCE` | 9 | R04, R05, MAKE, packaging fit/commercial, E03, E04, ECON and management-reporting data lack real attributable evidence. |
-| `BLOCKED_OWNER_DECISION` | 5 | Four BUY specifications and packaging acquisition need exact Owner scope before any external proposal. |
+| `BLOCKED_OWNER_DECISION` | 5 | Four BUY external-action chains and packaging acquisition need exact human Owner authorization; internal specifications are complete. |
 | `BLOCKED_PROFESSIONAL_REVIEW` | 7 | Seven qualified-conclusion packages require facts, funding, provider selection and authorized engagement for their separate purpose. |
 | `OUT_OF_CURRENT_SCOPE` | 2 | `QPI-CORE-OD-03/04` are preserved but require explicit future scope expansion before any action. |
 
@@ -58,8 +60,8 @@ The campaign task ledger uses the mandated task-state taxonomy. Twenty internal 
 |---|---|
 | A — R04/R05 | [Signature Practical Test Protocol](after_four_commercial_v1_signature_practical_test_protocol.md), [Workbook §7](../architecture/after_four_milestone_a_evidence_intake_workbook.md#7-r04r05-physical-evidence-routing), [52-row checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv), and [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md). |
 | B — MAKE | Canonical [MAKE CSV](../architecture/after_four_commercial_v1_make_recipe_bom_input.csv), the 48 MAKE rows in the [readiness matrix](AFTER_FOUR_COMMERCIAL_52_COMBINATION_COSTING_READINESS_MATRIX.csv), and the [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv). |
-| C — BUY | Canonical [BUY CSV](../architecture/after_four_commercial_v1_buy_finished_procurement_input.csv) and [Workbook §8.2](../architecture/after_four_milestone_a_evidence_intake_workbook.md#82-four-buy-evidence-checklists). |
-| D — Packaging | [Minimal Cà phê muối functional specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md), [packaging specification and evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md), and [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv). |
+| C — BUY | [BUY Product Specification Register](AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv), [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv), canonical [BUY CSV](../architecture/after_four_commercial_v1_buy_finished_procurement_input.csv), and [Workbook §8.2](../architecture/after_four_milestone_a_evidence_intake_workbook.md#82-four-buy-evidence-checklists). |
+| D — Packaging | [Full Packaging Specification Foundation](AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md), [16-profile component register](AFTER_FOUR_COMMERCIAL_PACKAGING_COMPONENT_REGISTER.csv), [packaging specification and evidence package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md), and [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv). |
 | E — Qualified conclusions | [Workbook §9](../architecture/after_four_milestone_a_evidence_intake_workbook.md#9-nine-qualified-input-packages) and the nine QPI ledger rows. |
 | F — Independent reviews | [Workbook §10](../architecture/after_four_milestone_a_evidence_intake_workbook.md#10-independent-review-intake-manifests), the E03/E04 ledger rows, the [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv), and the existing independent-review contract. |
 | G — CORE-OD-04 / economics | [CORE-OD-04 decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md), canonical Costing CSV, readiness matrix, unit-economics model and reconciler. |
@@ -68,9 +70,9 @@ The campaign task ledger uses the mandated task-state taxonomy. Twenty internal 
 
 ### 2.3 Owner-decision closure campaign
 
-The five `BLOCKED_OWNER_DECISION` rows are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. The Owner recorded the four BUY specifications as deferred on 2026-12-02; public candidates remain non-quotation references and no downstream activity is authorized. Internal functional requirements are proposed only for `PKG-004-TAKEAWAY` and `PKG-004-DINE_IN`; the other 102 rows remain unassessed, all exact packaging evidence remains missing, and acquisition/spend limits remain unapproved.
+The five `BLOCKED_OWNER_DECISION` rows are exactly `BUY-CRO`, `BUY-CHE`, `BUY-BRO`, `BUY-MUF` and `PKG-ACQUISITION`. The Owner recorded the four BUY specifications as deferred on 2026-12-02; five later delegated records now establish four internal BUY directions and the 104-row packaging foundation without rewriting history. Public candidates remain non-quotation references, all exact packaging evidence remains missing, acquisition/spend limits remain unapproved and no downstream external activity is authorized.
 
-Internal preparation and decision recording are complete for the five exact approvals: each row has its question, provenance, unknowns, outcome, downstream dependencies, CE-03 boundary and future complete response wording. Four future exact BUY specifications and any packaging acquisition remain Owner-reserved; a future packet response is a decision input, not external or recording authorization.
+Internal Product/functional specification and decision recording are complete for these five scopes. Exact supplier evidence, supplier-facing activity, acquisition, physical testing and any canonical evidence recording remain human Owner-reserved; a packet response or delegated decision is not external or recording authorization.
 
 ## 3. Required closure sequence
 
@@ -90,7 +92,7 @@ No arrow is reversible or implied. Receipt is not acceptance; acceptance is not 
 
 ### 3.1 Critical path
 
-1. Owner supplies one exact prerequisite fact set through the consolidated packet: a BUY specification, packaging specification, trial physical inventory, or deferred seller/tax facts.
+1. Internal work supplies a complete exact evidence-request package from the current BUY/packaging specifications, or the Owner supplies a trial physical-inventory prerequisite; no supplier-facing transmission follows automatically.
 2. Present only the first exact CE-03 control whose prerequisites are then complete; authorization remains a separate Owner act.
 3. Authorized external or physical work returns immutable original evidence through CE-02.
 4. CE-02 reviewer accepts/rejects/quarantines the exact evidence without making the business decision.
@@ -98,7 +100,7 @@ No arrow is reversible or implied. Receipt is not acceptance; acceptance is not 
 6. Re-run the audit and recalculate only the affected exact combination after every mandatory input and policy dependency is accepted.
 7. Close/synchronize CORE-02 and CORE-04 before commissioning E03/E04; resolve every material independent finding.
 
-The earliest currently executable action outside the repository is an Owner fact/specification submission. No external party can legitimately act before that trigger and its later exact authorization.
+The earliest possible action outside the repository is a separately human-Owner-authorized exact supplier, acquisition or physical activity after its evidence-request scope is complete. No external party can legitimately act from an internal specification alone.
 
 The highest-leverage current factual prerequisite is the exact Cà phê muối / Một cỡ Recipe/Ingredient/equipment/measurement and both-channel packaging scope. It connects R04/R05 to one MAKE Recipe and costing path. The historical combined `CORE-OD-03/04` pack is not a current Commercial Milestone action.
 
@@ -150,7 +152,7 @@ Escalation does not authorize continuation. Record the conflict or missing input
 
 ### 7.1 Remaining decisions, funding and external dependencies
 
-- Owner: exact R04/R05 physical scope/roles/location and later readiness/trial decisions; four BUY specifications; 104 exact channel-packaging specifications; every later CE-03 authorization. Seller/tax facts and `CORE-OD-03/04` policy are future-scope items only.
+- Owner: exact R04/R05 physical scope/roles/location and later readiness/trial decisions; every supplier-facing, acquisition, purchase, receipt or physical-test authorization for the four BUY and 104 packaging scopes; every later CE-03 authorization. Internal BUY and packaging specifications are complete. Seller/tax facts and `CORE-OD-03/04` policy are future-scope items only.
 - Funding: none approved for materials, purchases, packaging samples, professional services or independent reviews. Absence of funding is part of the later authorization package, not evidence of rejection.
 - Supplier/physical: no contact, quotation, transaction, receipt, inspection, trial, measurement or packaging test has occurred.
 - Professional: no provider is selected, contacted, appointed or paid; no professional conclusion exists.
@@ -158,6 +160,6 @@ Escalation does not authorize continuation. Record the conflict or missing input
 
 ## 8. Final status
 
-**`INTERNAL_REBASELINE_COMPLETE_WITH_EXTERNAL_DEPENDENCIES`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__C_D_INTERNAL_FOUNDATION_COMPLETE`**
 
-All currently achievable internal analysis, protocol design, evidence preparation, mapping and automated validation across the seven workstreams is complete. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no commercial evidence or assurance was created; all 52 unit costs and margins remain blank; Milestone A remains not complete.
+Current BUY and packaging internal specification work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence or assurance was created; all 52 unit costs and margins remain blank; Milestone A remains not complete.

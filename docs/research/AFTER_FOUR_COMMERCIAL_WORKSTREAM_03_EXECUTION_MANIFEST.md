@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Assessment:** `INTERNAL_REBASELINE_COMPLETE_WITH_EXTERNAL_DEPENDENCIES`
+**Assessment:** `DELEGATED_CAMPAIGN_IN_PROGRESS__WORK_PACKAGES_C_D_INTERNAL_FOUNDATION_COMPLETE`
 
 **Prepared:** 2026-12-01
 
@@ -16,6 +16,8 @@
 
 **Owner-approval recording base:** `development` / `a94ecb96578bb35050cda207443c910b4a11c573` (PR #175 merge)
 
+**Autonomous delegated campaign base:** `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e` (PR #176 merge)
+
 **Execution branch:** `commercial/workstream-03-completion`
 
 **Post-integration planning branch:** `commercial/workstream-03-external-dependency-closure`
@@ -26,9 +28,32 @@
 
 **Owner-approval recording branch:** `commercial/record-owner-approvals-packaging-spec`
 
+**Current delegated-campaign branch:** `commercial/workstream-03-delegated-foundation`
+
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
 **Milestone A:** `NOT_COMPLETE`
+
+## 0A. 2026-12-03 autonomous delegated-campaign checkpoint
+
+This section supersedes current-state statements below wherever they say that four BUY specifications remain internally deferred, only two packaging rows are internally prepared, the other 102 packaging rows remain unassessed, or all internally achievable work is closed. Those statements remain historical evidence of the PR #176 baseline.
+
+The later Acting Product & Commercial Owner mandate authorizes internal research, commercial design and documented delegated decisions across Work Packages A–I. It does not authorize supplier contact, quotation requests, procurement, spending, receipt, physical trials, evidence fabrication, professional engagement, Production changes or any external commitment.
+
+Current checkpoint:
+
+| Work package | Internal state at this checkpoint | Controlling evidence |
+|---|---|---|
+| A — 24 MAKE Recipe/BOM | `IN_PROGRESS`; decision-ready schema and complete 24-Product source routing researched; candidate register and reconciliation remain for the next package | 2026-12-03 delegated specification primary research and existing 24-Product Recipe research |
+| B — Ingredient evidence/cost scenarios | `IN_PROGRESS`; strict market-reference-to-receipt chain researched; complete machine-readable Ingredient/scenario register remains | 2026-12-03 research and existing external Ingredient/supplier research |
+| C — four BUY Products | `INTERNAL_FOUNDATION_COMPLETE`; four exact internal directions and acceptance/evidence envelopes recorded under `OWNER_DELEGATED_DECISION`; no supplier/SKU/quote/purchase/receipt/physical/cost evidence accepted | Delegated Decision Register and BUY Product Specification Register |
+| D — 104 packaging rows | `INTERNAL_FOUNDATION_COMPLETE`; 104/104 exact rows mapped to 16 functional profiles; 0/104 physically validated; 0/104 cost-verified | Full Packaging Specification Foundation, Component Register and 104-row mapping |
+| E–H | `NOT_STARTED_IN_THIS_CAMPAIGN_PHASE`; existing protocols/models/dossiers retained and will be reconciled in later reviewable packages | Existing R04/R05, reporting, operational-control and professional-review artifacts |
+| I — cross-workstream reconciliation | `IN_PROGRESS`; current C/D registers, dependency routing and audit are reconciled; final A–I reconciliation remains | External Dependency Closure Register and CommercialProgramAudit |
+
+Five new delegated decisions are recorded: four BUY directions and the full packaging functional foundation. The four 2026-12-02 BUY deferrals and two-row packaging-preparation approval remain immutable historical records; current internal implementation status is superseded by the delegated decisions only. External action remains blocked and separately human-authorized.
+
+Current evidence counts remain deliberately fail-closed: 0/52 verified costs, 0/52 calculable costs, zero accepted supplier quotations, zero purchases/receipts, zero accepted R04/R05 runs and zero physical packaging validations. Commercial Milestone A remains `NOT_COMPLETE`.
 
 ## 0. 2026-12-02 Commercial scope re-baseline
 

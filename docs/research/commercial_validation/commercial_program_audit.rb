@@ -30,12 +30,16 @@ module AfterFour
         dependency_closure: "docs/research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv",
         trial_checklist: "docs/research/AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv",
         packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv",
+        packaging_components: "docs/research/AFTER_FOUR_COMMERCIAL_PACKAGING_COMPONENT_REGISTER.csv",
+        buy_specification: "docs/research/AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv",
+        delegated_decisions: "docs/research/AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv",
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
         owner_decision_dossiers: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md",
         minimal_packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md",
+        full_packaging_specification: "docs/research/AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
         owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
@@ -172,12 +176,38 @@ module AfterFour
         ],
         packaging_specification: %w[
           packaging_requirement_id costing_row product variant channel
+          component_profile_id decision_id specification_status
           applicable_scope material_specification capacity_dimensions_tolerances
           compatibility_sealing_leakage_temperature food_contact_declaration_evidence
           storage_handling_evidence supplier_technical_evidence
           sample_inspection_acceptance cost_moq_wastage_conversion_evidence
           recipe_or_buy_dependency costing_dependency campaign_state
           authorization_status next_action
+        ],
+        packaging_components: %w[
+          component_profile_id decision_id service_format channel applicable_products
+          required_components per_sale_unit capacity_rule dimension_rule
+          material_requirement performance_requirement temperature_contact_rule
+          food_contact_evidence_requirement supplier_evidence_requirement
+          purchase_pack_cost_requirement inspection_acceptance_criteria
+          physical_validation_requirement change_control_rule specification_status
+        ],
+        buy_specification: %w[
+          specification_id decision_id product costing_row service_format
+          flavor_formulation_direction saleable_portion physical_specification_status
+          receipt_condition_requirement storage_handling_requirement
+          shelf_life_requirement allergen_cross_contact_requirement
+          packaging_requirement_ids supplier_qualification_criteria
+          quotation_landed_cost_requirement acceptance_criteria rejection_criteria
+          classification evidence_references confidence limitations reversible
+          downstream_status external_action_status
+        ],
+        delegated_decisions: %w[
+          decision_id work_package scope decision_statement classification
+          business_rationale evidence_and_sources alternatives_considered confidence
+          assumptions_and_unresolved_limitations implementation_consequences reversible
+          further_external_evidence_or_human_authorization_required decision_date
+          relationship_to_history
         ],
         make_shared_components: %w[
           make_row product variant shared_ingredient_analysis_status
@@ -381,6 +411,8 @@ module AfterFour
         NOT_AUTHORIZED_PENDING_OWNER_DECISION BLOCKED_MISSING_ACCEPTED_EVIDENCE
         NOT_APPLICABLE_CURRENT_SCOPE NOT_AUTHORIZED_OWNER_DEFERRED_SPECIFICATION
         INTERNAL_SPECIFICATION_PREPARATION_APPROVED__ACQUISITION_NOT_AUTHORIZED
+        INTERNAL_SPECIFICATION_DECIDED__EXTERNAL_ACTION_NOT_AUTHORIZED
+        INTERNAL_SPECIFICATION_COMPLETE__ACQUISITION_NOT_AUTHORIZED
       ].freeze
 
       EXPECTED_DEPENDENCY_CAMPAIGN_STATES = {
@@ -409,31 +441,46 @@ module AfterFour
         "MGMT-REPORTING-DATA" => "BLOCKED_EXTERNAL_EVIDENCE"
       }.freeze
 
-      PACKAGING_UNASSESSED_FIELDS = %w[
-        material_specification capacity_dimensions_tolerances
-        compatibility_sealing_leakage_temperature
-      ].freeze
       PACKAGING_MISSING_EVIDENCE_FIELDS = %w[
         food_contact_declaration_evidence storage_handling_evidence
-        supplier_technical_evidence sample_inspection_acceptance
-        cost_moq_wastage_conversion_evidence
+        supplier_technical_evidence cost_moq_wastage_conversion_evidence
       ].freeze
-
-      PREPARED_PACKAGING_REQUIREMENT_IDS = %w[
-        PKG-004-TAKEAWAY PKG-004-DINE_IN
-      ].freeze
-      PREPARED_PACKAGING_EXACT_VALUES = {
+      PACKAGING_SPECIFICATION_EXACT_VALUES = {
+        "decision_id" => "AF-COM-DEC-PKG-01",
+        "specification_status" =>
+          "OWNER_DELEGATED_INTERNAL_SPECIFICATION__REQUIRES_PHYSICAL_VALIDATION",
         "material_specification" =>
-          "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__EXACT_MATERIAL_MISSING",
+          "INTERNAL_FUNCTIONAL_REQUIREMENT_RECORDED__EXACT_ITEM_MATERIAL_AND_GRADE_REQUIRE_SUPPLIER_EVIDENCE",
         "capacity_dimensions_tolerances" =>
-          "UNKNOWN_REQUIRES_APPROVED_RECIPE_SERVING_AND_PHYSICAL_EVIDENCE",
+          "DERIVE_FROM_APPROVED_SERVING_OUTPUT_AND_VALIDATED_HEADSPACE_AND_FIT__NO_NUMERIC_DIMENSION_ASSUMED",
         "compatibility_sealing_leakage_temperature" =>
-          "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__UNVALIDATED",
+          "PROFILE_REQUIREMENTS_RECORDED__REQUIRES_EXACT_ITEM_PHYSICAL_VALIDATION",
         "sample_inspection_acceptance" => "NOT_PERFORMED_NOT_AUTHORIZED",
-        "campaign_state" => "BLOCKED_OWNER_DECISION",
+        "campaign_state" => "INTERNAL_SPECIFICATION_COMPLETE_EXTERNAL_EVIDENCE_REQUIRED",
         "authorization_status" =>
-          "INTERNAL_SPECIFICATION_PREPARATION_APPROVED__NO_ACQUISITION_OR_TEST_AUTHORITY"
+          "OWNER_DELEGATED_INTERNAL_SPECIFICATION__NO_ACQUISITION_OR_TEST_AUTHORITY"
       }.freeze
+
+      DELEGATED_DECISION_IDS = %w[
+        AF-COM-DEC-BUY-CRO-01 AF-COM-DEC-BUY-CHE-01 AF-COM-DEC-BUY-BRO-01
+        AF-COM-DEC-BUY-MUF-01 AF-COM-DEC-PKG-01
+      ].freeze
+      BUY_SPECIFICATION_PRODUCTS = {
+        "BUY-SPEC-CRO-01" => [ "AF-COM-DEC-BUY-CRO-01", "Bánh croissant", "47" ],
+        "BUY-SPEC-CHE-01" => [ "AF-COM-DEC-BUY-CHE-01", "Cheesecake", "48" ],
+        "BUY-SPEC-BRO-01" => [ "AF-COM-DEC-BUY-BRO-01", "Brownie chocolate", "49" ],
+        "BUY-SPEC-MUF-01" => [ "AF-COM-DEC-BUY-MUF-01", "Muffin", "50" ]
+      }.freeze
+      PACKAGING_PROFILE_IDS = %w[
+        PKG-PROFILE-BEV-STANDARD-DINE-IN PKG-PROFILE-BEV-STANDARD-TAKEAWAY
+        PKG-PROFILE-CARBONATED-DINE-IN PKG-PROFILE-CARBONATED-TAKEAWAY
+        PKG-PROFILE-THICK-BEVERAGE-DINE-IN PKG-PROFILE-THICK-BEVERAGE-TAKEAWAY
+        PKG-PROFILE-SPOONABLE-DINE-IN PKG-PROFILE-SPOONABLE-TAKEAWAY
+        PKG-PROFILE-BAKERY-DINE-IN PKG-PROFILE-BAKERY-TAKEAWAY
+        PKG-PROFILE-CHILLED-SLICE-DINE-IN PKG-PROFILE-CHILLED-SLICE-TAKEAWAY
+        PKG-PROFILE-SANDWICH-DINE-IN PKG-PROFILE-SANDWICH-TAKEAWAY
+        PKG-PROFILE-FRIES-DINE-IN PKG-PROFILE-FRIES-TAKEAWAY
+      ].freeze
 
       CAMPAIGN_TASK_STATES = %w[
         COMPLETED_VERIFIED COMPLETED_DOCUMENTATION_ONLY READY_FOR_AUTHORIZATION
@@ -446,7 +493,7 @@ module AfterFour
         "B-01" => "COMPLETED_VERIFIED",
         "B-02" => "COMPLETED_DOCUMENTATION_ONLY",
         "B-03" => "COMPLETED_VERIFIED",
-        "C-01" => "COMPLETED_DOCUMENTATION_ONLY",
+        "C-01" => "COMPLETED_VERIFIED",
         "C-02" => "COMPLETED_DOCUMENTATION_ONLY",
         "D-01" => "COMPLETED_VERIFIED",
         "D-02" => "COMPLETED_DOCUMENTATION_ONLY",
@@ -572,15 +619,23 @@ module AfterFour
         validate_fail_closed_costing(tables.fetch(:costing))
         validate_make(tables.fetch(:make))
         validate_buy(tables.fetch(:buy))
+        validate_buy_specification(
+          tables.fetch(:buy_specification),
+          tables.fetch(:buy)
+        )
+        validate_delegated_decisions(tables.fetch(:delegated_decisions))
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
         validate_trial_checklist(tables.fetch(:trial_checklist))
-        prepared_packaging_slices = validate_packaging_specification(
+        validate_packaging_components(tables.fetch(:packaging_components))
+        specified_packaging_rows = validate_packaging_specification(
           tables.fetch(:packaging_specification),
-          tables.fetch(:readiness)
+          tables.fetch(:readiness),
+          tables.fetch(:packaging_components)
         )
-        validate_minimal_packaging_specification
+        validate_historical_minimal_packaging_specification
+        validate_full_packaging_specification
         validate_make_shared_components(
           tables.fetch(:make_shared_components),
           tables.fetch(:readiness)
@@ -609,7 +664,13 @@ module AfterFour
           external_dependency_items: tables.fetch(:dependency_closure).size,
           trial_checklist_items: tables.fetch(:trial_checklist).size,
           packaging_requirements: tables.fetch(:packaging_specification).size,
-          prepared_packaging_slices: prepared_packaging_slices,
+          specified_packaging_rows: specified_packaging_rows,
+          physically_validated_packaging_rows: tables.fetch(:packaging_specification).count do |row|
+            row["sample_inspection_acceptance"] != "NOT_PERFORMED_NOT_AUTHORIZED"
+          end,
+          packaging_component_profiles: tables.fetch(:packaging_components).size,
+          buy_internal_specifications: tables.fetch(:buy_specification).size,
+          delegated_decisions: tables.fetch(:delegated_decisions).size,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -636,7 +697,7 @@ module AfterFour
           end,
           atomic_gaps: gap_metrics.fetch(:count),
           ce03_ballots: ce03_metrics.fetch(:count),
-          owner_deferred_buy_decisions: ce03_metrics.fetch(:owner_deferred_buy_count)
+          historical_owner_deferred_buy_records: ce03_metrics.fetch(:owner_deferred_buy_count)
         }.freeze
 
         ProgramAuditResult.new(metrics: metrics, artifact_digests: artifact_digests).freeze
@@ -813,6 +874,69 @@ module AfterFour
         end
       end
 
+      def validate_buy_specification(table, buy_table)
+        check(table.size == BUY_SPECIFICATION_PRODUCTS.size,
+              "BUY specification: expected four delegated internal specifications")
+        check(table.map { |row| row["specification_id"] } == BUY_SPECIFICATION_PRODUCTS.keys,
+              "BUY specification: exact identity and order mismatch")
+
+        buy_by_product = buy_table.to_h { |row| [ row["product"], row ] }
+        table.each_with_index do |row, index|
+          label = "BUY specification row #{index + 1}"
+          SCHEMAS.fetch(:buy_specification).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          expected = BUY_SPECIFICATION_PRODUCTS[row["specification_id"]]
+          next @errors << "#{label}: unexpected specification ID" unless expected
+
+          decision_id, product, costing_row = expected
+          check(row.values_at("decision_id", "product", "costing_row") == [ decision_id, product, costing_row ],
+                "#{label}: exact decision/Product/costing-row mapping mismatch")
+          check(row["classification"] == "OWNER_DELEGATED_DECISION",
+                "#{label}: classification must remain OWNER_DELEGATED_DECISION")
+          check(row["physical_specification_status"].start_with?("REQUIRES_EXACT_SUPPLIER_"),
+                "#{label}: exact physical specification must remain externally evidenced")
+          check(row["downstream_status"] ==
+                "INTERNAL_SPECIFICATION_COMPLETE__SUPPLIER_PROCUREMENT_RECEIPT_PHYSICAL_AND_COST_EVIDENCE_MISSING",
+                "#{label}: downstream evidence boundary mismatch")
+          check(row["external_action_status"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: external action must remain unperformed and unauthorized")
+          check(row["reversible"] == "YES_BEFORE_EXTERNAL_COMMITMENT",
+                "#{label}: reversibility boundary mismatch")
+          check(row["packaging_requirement_ids"] ==
+                "PKG-#{costing_row.rjust(3, '0')}-DINE_IN|PKG-#{costing_row.rjust(3, '0')}-TAKEAWAY",
+                "#{label}: exact packaging dependency mismatch")
+          check(buy_by_product.key?(product), "#{label}: no canonical BUY Product row")
+        end
+
+        muffin = table.find { |row| row["product"] == "Muffin" }
+        check(muffin && muffin["flavor_formulation_direction"].include?("Plain vanilla muffin"),
+              "BUY specification: delegated Muffin direction missing")
+        brownie = table.find { |row| row["product"] == "Brownie chocolate" }
+        check(brownie && brownie["allergen_cross_contact_requirement"].include?("positive free-from claims remain prohibited"),
+              "BUY specification: Brownie free-from boundary missing")
+      end
+
+      def validate_delegated_decisions(table)
+        check(table.map { |row| row["decision_id"] } == DELEGATED_DECISION_IDS,
+              "delegated decision register: exact decision identity and order mismatch")
+        table.each_with_index do |row, index|
+          label = "delegated decision row #{index + 1}"
+          SCHEMAS.fetch(:delegated_decisions).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["classification"] == "OWNER_DELEGATED_DECISION",
+                "#{label}: classification mismatch")
+          check(row["decision_date"] == "2026-12-03", "#{label}: decision date mismatch")
+          check(%w[YES YES_BEFORE_EXTERNAL_COMMITMENT].include?(row["reversible"]),
+                "#{label}: decision must record reversibility")
+          check(row["further_external_evidence_or_human_authorization_required"].include?("REQUIRES_EXTERNAL_AUTHORIZATION"),
+                "#{label}: external-authorization boundary missing")
+          check(row["relationship_to_history"].include?("preserves"),
+                "#{label}: historical decision relationship missing")
+        end
+      end
+
       def validate_readiness(readiness, costing)
         costing_by_key = costing.to_h { |row| [ [ row["product"], row["approved_variant"] ], row ] }
         readiness.each_with_index do |row, index|
@@ -882,9 +1006,9 @@ module AfterFour
           elsif row["dependency_id"] == "ECON-52"
             "BLOCKED_MISSING_ACCEPTED_EVIDENCE"
           elsif %w[BUY-CRO BUY-CHE BUY-BRO BUY-MUF].include?(row["dependency_id"])
-            "NOT_AUTHORIZED_OWNER_DEFERRED_SPECIFICATION"
+            "INTERNAL_SPECIFICATION_DECIDED__EXTERNAL_ACTION_NOT_AUTHORIZED"
           elsif row["dependency_id"] == "PKG-ACQUISITION"
-            "INTERNAL_SPECIFICATION_PREPARATION_APPROVED__ACQUISITION_NOT_AUTHORIZED"
+            "INTERNAL_SPECIFICATION_COMPLETE__ACQUISITION_NOT_AUTHORIZED"
           else
             "NOT_AUTHORIZED_PENDING_OWNER_DECISION"
           end
@@ -892,8 +1016,13 @@ module AfterFour
                 "#{label}: authorization status does not match dependency boundary")
           check(row["campaign_state"] == EXPECTED_DEPENDENCY_CAMPAIGN_STATES[row["dependency_id"]],
                 "#{label}: campaign state does not match the exact blocker")
-          expected_internal_state = row["campaign_state"] == "OUT_OF_CURRENT_SCOPE" ?
-            "CLOSED_WITH_SCOPE_DECISION" : "NO_CURRENT_INTERNAL_CLOSURE_STEP"
+          expected_internal_state = if row["campaign_state"] == "OUT_OF_CURRENT_SCOPE"
+            "CLOSED_WITH_SCOPE_DECISION"
+          elsif OWNER_DECISION_DEPENDENCY_IDS.include?(row["dependency_id"])
+            "INTERNAL_SPECIFICATION_COMPLETE__PUBLIC_EVIDENCE_RESEARCH_ONLY"
+          else
+            "NO_CURRENT_INTERNAL_CLOSURE_STEP"
+          end
           check(row["internal_work_can_proceed_independently"] == expected_internal_state,
                 "#{label}: internal-work state does not match current scope")
           expected_external_state = row["campaign_state"] == "OUT_OF_CURRENT_SCOPE" ?
@@ -940,7 +1069,28 @@ module AfterFour
         check(actual_runs == expected_runs, "trial checklist: exact run identity/order mismatch")
       end
 
-      def validate_packaging_specification(table, readiness)
+      def validate_packaging_components(table)
+        check(table.map { |row| row["component_profile_id"] } == PACKAGING_PROFILE_IDS,
+              "packaging components: exact profile identity and order mismatch")
+        table.each_with_index do |row, index|
+          label = "packaging component row #{index + 1}"
+          SCHEMAS.fetch(:packaging_components).each do |field|
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["decision_id"] == "AF-COM-DEC-PKG-01", "#{label}: decision mapping mismatch")
+          check(%w[DINE_IN TAKEAWAY].include?(row["channel"]), "#{label}: unsupported channel")
+          check(row["per_sale_unit"] == "ONE_COMPLETE_SERVICE_SET", "#{label}: per-sale unit mismatch")
+          check(row["specification_status"] ==
+                "OWNER_DELEGATED_INTERNAL_SPECIFICATION__REQUIRES_PHYSICAL_VALIDATION",
+                "#{label}: specification status mismatch")
+          check(row["physical_validation_requirement"].include?("NOT_PERFORMED_NOT_AUTHORIZED"),
+                "#{label}: physical-validation boundary missing")
+          check(row["capacity_rule"].include?("remains pending"),
+                "#{label}: non-fabricated capacity rule missing")
+        end
+      end
+
+      def validate_packaging_specification(table, readiness, component_table)
         expected = readiness.flat_map do |row|
           %w[DINE_IN TAKEAWAY].map do |channel|
             ordinal = integer(row["row"], "packaging costing row")
@@ -956,6 +1106,7 @@ module AfterFour
         check(table.size == 104, "packaging specification: expected 104 Product/Variant/channel rows")
         check(table.map { |row| row["packaging_requirement_id"] }.uniq.size == table.size,
               "packaging specification: duplicate requirement ID")
+        profile_ids = component_table.map { |row| row["component_profile_id"] }
 
         table.each_with_index do |row, index|
           label = "packaging specification row #{index + 1}"
@@ -972,54 +1123,35 @@ module AfterFour
               expected_row.values_at(:id, :costing_row, :product, :variant, :channel),
             "#{label}: exact Product/Variant/channel mapping mismatch"
           )
-          if PREPARED_PACKAGING_REQUIREMENT_IDS.include?(row["packaging_requirement_id"])
-            PREPARED_PACKAGING_EXACT_VALUES.each do |field, expected_value|
-              check(row[field] == expected_value, "#{label}: #{field} prepared-slice boundary mismatch")
-            end
-            %w[
-              food_contact_declaration_evidence storage_handling_evidence
-              supplier_technical_evidence cost_moq_wastage_conversion_evidence
-            ].each do |field|
-              check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
-            end
-            check(row["sample_inspection_acceptance"] == "NOT_PERFORMED_NOT_AUTHORIZED",
-                  "#{label}: no sample inspection or physical validation may be claimed")
-          else
-            PACKAGING_UNASSESSED_FIELDS.each do |field|
-              check(row[field] == "UNASSESSED_REQUIRES_OWNER_CHANNEL_SPECIFICATION",
-                    "#{label}: #{field} must remain unassessed outside the approved two-row slice")
-            end
-            PACKAGING_MISSING_EVIDENCE_FIELDS.each do |field|
-              check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
-            end
-            check(row["campaign_state"] == "BLOCKED_OWNER_DECISION",
-                  "#{label}: packaging scope must remain blocked by Owner specification")
-            check(row["authorization_status"] == "NOT_AUTHORIZED_PENDING_OWNER_DECISION",
-                  "#{label}: packaging activity must remain unauthorized")
+          check(profile_ids.include?(row["component_profile_id"]),
+                "#{label}: unknown component profile")
+          expected_profile_channel = row["channel"].tr("_", "-")
+          check(row["component_profile_id"].end_with?(expected_profile_channel),
+                "#{label}: component profile channel mismatch")
+          PACKAGING_SPECIFICATION_EXACT_VALUES.each do |field, expected_value|
+            check(row[field] == expected_value, "#{label}: delegated specification boundary mismatch for #{field}")
           end
+          PACKAGING_MISSING_EVIDENCE_FIELDS.each do |field|
+            check(row[field] == "MISSING_INPUT", "#{label}: #{field} must remain MISSING_INPUT")
+          end
+          check(row["sample_inspection_acceptance"] == "NOT_PERFORMED_NOT_AUTHORIZED",
+                "#{label}: no sample inspection or physical validation may be claimed")
         end
 
-        prepared_count = table.count do |row|
-          PREPARED_PACKAGING_REQUIREMENT_IDS.include?(row["packaging_requirement_id"])
+        specified_count = table.count do |row|
+          row["specification_status"] ==
+            "OWNER_DELEGATED_INTERNAL_SPECIFICATION__REQUIRES_PHYSICAL_VALIDATION"
         end
-        check(prepared_count == 2, "packaging specification: expected exactly two prepared rows")
-        prepared_count
+        check(specified_count == 104, "packaging specification: expected all 104 rows specified")
+        specified_count
       end
 
-      def validate_minimal_packaging_specification
+      def validate_historical_minimal_packaging_specification
         text = path(:minimal_packaging_specification).read
+        check(text.include?("HISTORICAL — SUPERSEDED FOR CURRENT INTERNAL SPECIFICATION SCOPE"),
+              "minimal packaging specification: historical status notice missing")
         check(text.include?("Priority 1 `PKG-004-TAKEAWAY`, then Priority 2 `PKG-004-DINE_IN`"),
-              "minimal packaging specification: exact approved priority missing")
-        check(text.include?("The other 102 Product/Variant/channel rows in the packaging register remain unassessed"),
-              "minimal packaging specification: 102-row non-expansion boundary missing")
-        check(text.include?("## 2. Confirmed repository facts") &&
-              text.include?("### 3.1 Proposed functional requirements") &&
-              text.include?("### 3.2 Unknowns requiring evidence") &&
-              text.include?("### 3.3 Future validation criteria") &&
-              text.include?("### 4.1 Proposed functional requirements") &&
-              text.include?("### 4.2 Unknowns requiring evidence") &&
-              text.include?("### 4.3 Future validation criteria"),
-              "minimal packaging specification: evidence classifications incomplete")
+              "minimal packaging specification: historical approved priority missing")
         check(text.include?("NO_ACQUISITION_AUTHORITY") &&
               text.include?("NO_BUDGET_AUTHORITY") &&
               text.include?("NO_SUPPLIER_AUTHORITY") &&
@@ -1031,9 +1163,29 @@ module AfterFour
         check(text.include?("Commercial Milestone A remains `NOT_COMPLETE`") &&
               text.include?("actual verified costing remains `0/52`") &&
               text.include?("actual calculable costing remains `0/52`"),
-              "minimal packaging specification: commercial status boundary missing")
+              "minimal packaging specification: historical commercial status boundary missing")
       rescue Errno::ENOENT => error
         @errors << "minimal packaging specification: cannot read artifact: #{error.message}"
+      end
+
+      def validate_full_packaging_specification
+        text = path(:full_packaging_specification).read
+        check(text.include?("104/104") && text.include?("16 functional component profiles"),
+              "full packaging specification: complete mapping counts missing")
+        check(text.include?("0/104 physically validated") && text.include?("0/104 cost-verified"),
+              "full packaging specification: external-evidence counts missing")
+        check(text.include?("NO_ACQUISITION_AUTHORITY") &&
+              text.include?("NO_PURCHASING_AUTHORITY") &&
+              text.include?("NO_PHYSICAL_TEST_AUTHORITY"),
+              "full packaging specification: non-execution boundary missing")
+        check(text.include?("REQUIRES_PHYSICAL_VALIDATION") &&
+              text.include?("REQUIRES_EXTERNAL_AUTHORIZATION"),
+              "full packaging specification: evidence classifications missing")
+        check(text.include?("Commercial Milestone A remains `NOT_COMPLETE`") &&
+              text.include?("0/52 verified") && text.include?("0/52 calculable"),
+              "full packaging specification: commercial status boundary missing")
+      rescue Errno::ENOENT => error
+        @errors << "full packaging specification: cannot read artifact: #{error.message}"
       end
 
       def validate_make_shared_components(table, readiness)

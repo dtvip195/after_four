@@ -25,7 +25,11 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 23, result.metrics.fetch(:external_dependency_items)
     assert_equal 52, result.metrics.fetch(:trial_checklist_items)
     assert_equal 104, result.metrics.fetch(:packaging_requirements)
-    assert_equal 2, result.metrics.fetch(:prepared_packaging_slices)
+    assert_equal 104, result.metrics.fetch(:specified_packaging_rows)
+    assert_equal 0, result.metrics.fetch(:physically_validated_packaging_rows)
+    assert_equal 16, result.metrics.fetch(:packaging_component_profiles)
+    assert_equal 4, result.metrics.fetch(:buy_internal_specifications)
+    assert_equal 5, result.metrics.fetch(:delegated_decisions)
     assert_equal 48, result.metrics.fetch(:make_shared_component_rows)
     assert_equal 20, result.metrics.fetch(:independent_review_index_items)
     assert_equal 21, result.metrics.fetch(:campaign_tasks)
@@ -40,7 +44,7 @@ class CommercialProgramAuditTest < Minitest::Test
     assert_equal 1, result.metrics.fetch(:management_reporting_data_dependencies)
     assert_equal 32, result.metrics.fetch(:atomic_gaps)
     assert_equal 75, result.metrics.fetch(:ce03_ballots)
-    assert_equal 4, result.metrics.fetch(:owner_deferred_buy_decisions)
+    assert_equal 4, result.metrics.fetch(:historical_owner_deferred_buy_records)
     assert result.metrics.frozen?
     assert result.artifact_digests.frozen?
   end
@@ -534,18 +538,18 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
-  def test_rejects_packaging_preparation_outside_the_two_approved_slices
+  def test_rejects_packaging_row_without_a_known_component_profile
     with_program_copy do |root|
       mutate_csv(root, :packaging_specification) do |table|
         table.find { |row| row["packaging_requirement_id"] == "PKG-005-DINE_IN" }[
-          "material_specification"
-        ] = "PROPOSED_FUNCTIONAL_REQUIREMENTS_RECORDED__EXACT_MATERIAL_MISSING"
+          "component_profile_id"
+        ] = "PKG-PROFILE-UNKNOWN-DINE-IN"
       end
 
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "must remain unassessed outside the approved two-row slice"
+      assert_includes error.message, "unknown component profile"
     end
   end
 
@@ -564,15 +568,42 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
-  def test_rejects_minimal_packaging_specification_without_non_acquisition_boundary
+  def test_rejects_full_packaging_specification_without_non_acquisition_boundary
     with_program_copy do |root|
-      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:minimal_packaging_specification))
+      path = root.join(Model::CommercialProgramAudit::FILES.fetch(:full_packaging_specification))
       path.write(path.read.sub("NO_ACQUISITION_AUTHORITY", "REMOVED_BOUNDARY"))
 
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "minimal packaging specification: non-acquisition boundary missing"
+      assert_includes error.message, "full packaging specification: non-execution boundary missing"
+    end
+  end
+
+  def test_rejects_delegated_buy_specification_as_external_acceptance
+    with_program_copy do |root|
+      mutate_csv(root, :buy_specification) do |table|
+        table.first["downstream_status"] = "SUPPLIER_AND_COST_VERIFIED"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "downstream evidence boundary mismatch"
+    end
+  end
+
+  def test_rejects_muffin_direction_drift
+    with_program_copy do |root|
+      mutate_csv(root, :buy_specification) do |table|
+        table.find { |row| row["product"] == "Muffin" }["flavor_formulation_direction"] =
+          "Interchangeable flavors"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "delegated Muffin direction missing"
     end
   end
 

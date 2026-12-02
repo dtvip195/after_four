@@ -1,6 +1,10 @@
 # AFTER FOUR — Minimal functional packaging specification: Cà phê muối / Một cỡ
 
-**Document status:** PROPOSED
+**Document status:** SUPERSEDED
+
+**Historical state:** `HISTORICAL — SUPERSEDED FOR CURRENT INTERNAL SPECIFICATION SCOPE`
+
+**Current-scope notice (2026-12-03):** This file preserves the exact two-row preparation authorized and recorded on 2026-12-02. The later delegated decision `AF-COM-DEC-PKG-01` expands current internal specification coverage to all 104 rows in the [Full Packaging Specification Foundation](AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md). This historical record grants no acquisition, supplier-contact, purchasing or physical-test authority.
 
 **Implementation status:** `INTERNAL_SPECIFICATION_PREPARED_NOT_APPROVED_OR_VALIDATED`
 

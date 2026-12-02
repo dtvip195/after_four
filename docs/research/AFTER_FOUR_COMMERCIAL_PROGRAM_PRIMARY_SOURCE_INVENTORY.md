@@ -3,11 +3,11 @@
 **Document status:** ACTIVE
 
 **Prepared:** 2026-11-27  
-**Reconciled:** 2026-12-02 Commercial scope re-baseline from `development` / `cc92de01b6f2f434d58bb578220c25278b140c01`
+**Reconciled:** 2026-12-03 delegated C/D internal foundation from base `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e`
 **Scope:** Commercial Foundation and Validation Program, repository-only reconnaissance  
 **Repository:** `/Users/tad/project/after_four`  
-**Integrated baseline inspected:** `development` / `cc92de01b6f2f434d58bb578220c25278b140c01`
-**Authority:** Documentation research only; no evidence collection, commercial execution, canonical write, external contact, purchase, trial, professional engagement, independent review, or other-workstream change
+**Integrated baseline inspected:** `development` / `39dccbd8abad48af9597f3ba85a7addf44777f4e`
+**Authority:** Bounded internal research, specification and delegated decision work only; no supplier contact, procurement, spending, receipt, physical trial, professional engagement, external commitment or Production change
 
 ## 1. Current-state conclusion
 
@@ -23,7 +23,7 @@ The current repository supports the established commercial baseline without nume
 - zero populated evidence-backed unit-cost or gross-margin results; and
 - the historical 32-gap inventory preserved, with two `CORE-OD-03/04` rows reclassified out of current scope and one synchronization row closed.
 
-The commercial documentation foundation is extensive and internally aligned, but it is not evidence-backed commercial completion. The governing verdict is `MILESTONE_A_NOT_COMPLETE_EXTERNAL_EVIDENCE_AND_OWNER_ACTION_REMAIN`. The re-baselined dependency register contains 23 rows: 21 in scope and two preserved `OUT_OF_CURRENT_SCOPE`. It adds one actual-management-reporting-data dependency absent from the historical 22. Professional accounting, Tax and invoice conclusions are not current Milestone prerequisites; real Recipe/BOM, procurement, packaging, trial, operational reporting data and independent-review evidence remains absent. Sources: [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md), [Evidence Intake Workbook](../architecture/after_four_milestone_a_evidence_intake_workbook.md), and the four canonical CSVs listed in §3.
+The commercial foundation is extensive and internally aligned, but it is not evidence-backed commercial completion. The governing verdict is `MILESTONE_A_NOT_COMPLETE_EXTERNAL_EVIDENCE_REMAIN`. Four BUY internal Product directions and 104/104 packaging functional mappings are now decided; exact supplier/SKU, quotation, procurement, receipt, physical, Recipe/BOM, actual-cost, operational-reporting and independent-review evidence remains absent. The dependency register still contains 23 rows: 21 in scope and two preserved `OUT_OF_CURRENT_SCOPE`. Professional accounting, Tax and invoice conclusions are not current Milestone prerequisites. Sources: [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv), [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md), [Evidence Intake Workbook](../architecture/after_four_milestone_a_evidence_intake_workbook.md), and the canonical registers listed below.
 
 ## 2. Repository and authority baseline
 
@@ -31,12 +31,13 @@ The original reconnaissance started on `development` at `7efb60b028de02126e8fc01
 
 The commercial authority order is:
 
-1. [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) for confirmed Owner decisions.
-2. [Real Menu & Pricing Specification](../architecture/after_four_real_menu_pricing_specification.md) for the exact `CORE-OD-18` 52-combination Commercial V1 baseline.
-3. [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) for current management-reporting semantics and blocker effects.
-4. [Milestone A Evidence Intake Workbook](../architecture/after_four_milestone_a_evidence_intake_workbook.md) for the operational intake route across the same 32 gaps.
-5. [Milestone A comprehensive gap report](after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md) for preserved historical 32-gap identities and point-in-time classifications.
-6. The four canonical Commercial V1 CSVs for current Product/Variant, MAKE/BUY, Recipe/BOM, procurement, and costing state.
+1. [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) for historical human Owner decisions and fixed business scope.
+2. [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv) for bounded current Acting Owner decisions under the later mandate.
+3. [Real Menu & Pricing Specification](../architecture/after_four_real_menu_pricing_specification.md) for the exact `CORE-OD-18` 52-combination Commercial V1 baseline.
+4. [Commercial Program Executive Report](AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md) for current management-reporting semantics and blocker effects.
+5. [Milestone A Evidence Intake Workbook](../architecture/after_four_milestone_a_evidence_intake_workbook.md) for the operational intake route across the same 32 gaps.
+6. [Milestone A comprehensive gap report](after_four_milestone_a_comprehensive_evidence_and_decision_gap_report.md) for preserved historical 32-gap identities and point-in-time classifications.
+7. Canonical Commercial V1 and current internal specification registers for Product/Variant, MAKE/BUY, Recipe/BOM, procurement, packaging and costing state.
 
 Repository presence does not create authority. Research, templates, blank capture records, market listings, recommendations, and ballot definitions remain subordinate to explicit Owner decisions and accepted attributable evidence.
 
@@ -102,17 +103,18 @@ The Phase 1 remediation resolved the original `CE03-PKG-01` ambiguity. The 2026-
 |---|---|---|
 | R04/R05 physical evidence | [Signature Practical Test Protocol](after_four_commercial_v1_signature_practical_test_protocol.md); [Workbook §7](../architecture/after_four_milestone_a_evidence_intake_workbook.md#7-r04r05-physical-evidence-routing) | Stable independent run identities, readiness checks, and blank capture records exist. No trial is authorized or completed. |
 | MAKE research | [Recipe quantity research](after_four_commercial_v1_recipe_quantity_research.md); [external Ingredient/supplier research](after_four_commercial_v1_external_ingredient_supplier_research.md) | Public reference material only; supplies no approved Recipe/BOM, actual Ingredient, yield, waste, conversion, supplier, transaction, or packaging allocation. |
-| BUY/procurement evidence definition | [Cost Evidence Collection Gaps](after_four_commercial_v1_cost_evidence_collection_gaps.md) | Defines minimum defensible evidence; supplies no accepted specification, supplier, quote, purchase, delivery, or receiving evidence. |
+| BUY internal specification and procurement evidence definition | [Four-row BUY Product Specification Register](AFTER_FOUR_COMMERCIAL_BUY_PRODUCT_SPECIFICATION_REGISTER.csv); [Cost Evidence Collection Gaps](after_four_commercial_v1_cost_evidence_collection_gaps.md) | Four internal directions are decided; no exact supplier/SKU, quote, purchase, delivery, receiving, physical or cost evidence is accepted. |
 | Market candidates | [R04/R05 market research](after_four_r04_r05_market_price_research.md), [Ingredient observations](after_four_r04_r05_ingredient_market_prices.csv), [equipment observations](after_four_r04_r05_equipment_market_prices.csv), [trial-kit mapping](after_four_r04_r05_trial_kit_market_mapping.csv) | `MARKET_REFERENCE_ONLY`; candidate planning, never procurement, physical identity, actual cost, Recipe, tolerance, or trial authority. |
 | Broader evidence map | [Comprehensive evidence report](after_four_comprehensive_evidence_research_and_closure_report.md); [evidence register](after_four_comprehensive_evidence_register.csv) | Supporting cross-domain research index. Current authority and gap state remain in the baseline, workbook, and governing gap report. |
 | External dependency closure | [23-row closure register](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv); [closure plan](AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_PLAN.md) | Exact planning inventory across trials, MAKE, BUY, packaging, qualified conclusions, independent reviews, unit economics and actual management-reporting data. It grants no execution authority and supplies no external evidence. |
 | Trial machine controls | [52-row R04/R05 checklist](AFTER_FOUR_COMMERCIAL_R04_R05_TRIAL_EVIDENCE_CHECKLIST.csv) and [2026-12-02 primary technical research](AFTER_FOUR_FULL_GAP_CLOSURE_PRIMARY_TECHNICAL_RESEARCH_2026_12_02.md) | Exact scope/material/tool/run/deviation/review/handoff, measurement-capability and nuisance-control checks; all evidence is `NONE_SUBMITTED` and all results `NOT_RECORDED`. |
 | MAKE shared-component controls | [48-row shared-component readiness register](AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv) | Exact MAKE identity/order; 0 approved shared components and 48 non-identifiable states because no accepted Recipe/BOM exists. Cross-Variant reuse remains prohibited. |
-| Packaging machine controls | [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping; no material specification, declaration, inspection, commercial evidence or cost is accepted. |
+| Packaging machine controls | [Full Packaging Specification Foundation](AFTER_FOUR_COMMERCIAL_FULL_PACKAGING_SPECIFICATION_FOUNDATION.md); [16-profile component register](AFTER_FOUR_COMMERCIAL_PACKAGING_COMPONENT_REGISTER.csv); [Packaging package](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_AND_EVIDENCE_PACKAGE.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Exact 52-combination × two-channel mapping with 104 internal functional specifications; 0 physical validations and 0 cost verifications; exact material/SKU/declaration/supplier evidence remains absent. |
 | Independent-review machine controls | [20-row evidence index](AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv) | Ten exact items per E03/E04 review; upstream gaps, absent reviewer and absent signed output remain explicit. Indexing is not review performance. |
 | Campaign task controls | [21-row task ledger](AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv) | Twenty internal tasks are documentation-only or structurally verified; external execution remains blocked. No internal completion closes an external dependency. |
-| Owner decision record and next intake | [Five sequential dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md); [five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv); [consolidated packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) | Exact ordered five-row approvals dated 2026-12-02, bounded implementation states, future response forms, `CORE-OD-04` boundary and seven smallest evidence-intake packages; records no execution authorization. |
-| Minimal packaging specification | [Two-row internal specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md); [104-row register](AFTER_FOUR_COMMERCIAL_PACKAGING_SPECIFICATION_REGISTER.csv) | Proposed functional requirements only for Cà phê muối / Một cỡ / TAKEAWAY then DINE_IN; 102 rows unassessed; no acquisition, supplier evidence, cost or physical validation. |
+| Owner and delegated decision records | [Five sequential historical dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md); [historical five-row register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv); [Delegated Decision Register](AFTER_FOUR_COMMERCIAL_DELEGATED_DECISION_REGISTER.csv); [consolidated packet](AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md) | Preserves the exact 2026-12-02 approvals and records five later bounded internal decisions; records no execution authorization. |
+| Historical minimal packaging slice | [Two-row historical specification](AFTER_FOUR_COMMERCIAL_MINIMAL_FUNCTIONAL_PACKAGING_SPECIFICATION.md) | Preserves the initial two-row approval and non-acquisition boundary; current internal scope is the full 104-row foundation. |
+| Delegated specification primary research | [2026-12-03 research note](AFTER_FOUR_COMMERCIAL_DELEGATED_SPECIFICATION_PRIMARY_RESEARCH_2026_12_03.md) | Primary/first-party source routing for A–D; research is not Recipe, supplier, packaging, physical or cost evidence. |
 | Official tax/packaging/qualification research | [Primary-source research note](AFTER_FOUR_COMMERCIAL_OFFICIAL_TAX_PACKAGING_AND_PROFESSIONAL_QUALIFICATION_RESEARCH.md); [CORE-OD-04 paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md) | Current-source questions and proposed internal controls only; no legal/tax/compliance/professional conclusion or Owner policy. |
 
 Current Protocol SHA-256 is `a5041d87888faecb6e9be477c5ba6715989483aecafa6dbd0a2269681b808ce1`. Current Workbook SHA-256 is `4d9f5be50fb0a822578af08b4f3b7f3a8ce2929f4c2dc7240f48ba91ef31ea65`. They differ from CE-02's historical control-point hashes because later authorized internal preparation added trial-readiness, review-index and Owner-decision intake content; this does not rewrite the historical anchors or claim new evidence.
@@ -125,6 +127,7 @@ Current Protocol SHA-256 is `a5041d87888faecb6e9be477c5ba6715989483aecafa6dbd0a2
 - `CORE-OD-18`: the exact 52 combinations and proposed VND selling-price inputs are approved for Commercial V1 costing; dine-in and takeaway share the proposed price; scope is the First Branch's first Price Version with no active chain default or Branch override. It does not approve final publication, Recipe, cost, margin, schema, API or runtime behavior.
 - The Buy-vs-Make CSV records 24 MAKE Products and four BUY Products as Owner-confirmed.
 - The Owner's five exact 2026-12-02 Commercial outcomes are recorded: `BUY-CRO`, `BUY-CHE`, `BUY-BRO` and `BUY-MUF` are `DEFER_SPECIFICATION`; internal minimal-functional specification preparation only is approved for Cà phê muối / Một cỡ / TAKEAWAY then DINE_IN. No execution or acquisition authority follows.
+- The later delegated decisions preserve those historical records while superseding their active internal implementation state: four BUY Product directions are specified and all 104 packaging rows have functional profiles. No supplier/SKU acceptance, external activity, acquisition, physical validation or cost conclusion follows.
 - The R04 provisional checkpoint is retained only as trial-preparation evidence; it is not an Ingredient, supplier, acquisition, Recipe, or trial approval.
 - First Branch non-operation, intended dine-in/takeaway scope, and limited receipt plans are recorded as Owner facts/plans, not verified legal/tax/bank/transaction evidence.
 
@@ -135,7 +138,7 @@ Current Protocol SHA-256 is `a5041d87888faecb6e9be477c5ba6715989483aecafa6dbd0a2
 - Deferred First Branch seller/entity/registration/premises/rent/tax documentary facts until the Owner voluntarily resumes them.
 - All residual CORE-02/CORE-04 Owner-decision gaps and seven current-purpose qualified-input gaps tracked for their separate operational/governance purpose.
 - R04/R05 physical readiness, separate trial authorizations, real run evidence, Recipe review, Recipe/BOM approval, and canonical recording.
-- All 48 MAKE evidence chains, all four deferred BUY specification/procurement chains, and channel-specific packaging fit/cost evidence.
+- All 48 MAKE evidence chains; all four BUY supplier/procurement/receipt/physical/cost chains after internal specification; and all channel-specific packaging fit/cost evidence.
 - `CP3-E03` and `CP3-E04` independent review authorization, reviewer selection, performance, and acceptance.
 
 ## 7. Preserved 32-gap disposition and current scope
@@ -171,7 +174,7 @@ These actions improve execution readiness but do not close an evidence gap.
 - Owner selection/authorization for every CE-03 ballot actually used.
 - Physical identification/acquisition, readiness inspection, and separately authorized R04/R05 trials.
 - Accepted Recipes/BOMs, measurements, yield/loss, actual purchase/receiving, and packaging evidence.
-- BUY specifications, supplier contact, quotations, purchases, deliveries, receiving, and loss evidence.
+- Exact BUY supplier/SKU technical evidence, supplier contact, quotations, purchases, deliveries, receiving, physical validation and loss evidence; internal Product directions are already recorded.
 - Qualified Vietnamese Tax/Accounting/Privacy/Legal/Governance or other scoped professional input.
 - Actual operational events after lawful operation.
 - Genuine independent reviews `CP3-E03` and `CP3-E04` after upstream closure and synchronization.
