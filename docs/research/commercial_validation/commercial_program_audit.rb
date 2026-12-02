@@ -46,6 +46,7 @@ module AfterFour
         make_validation_program: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PROGRAM.md",
         management_reporting_policy: "docs/research/AFTER_FOUR_COMMERCIAL_MANAGEMENT_REPORTING_POLICY.md",
         operational_control_policy: "docs/research/AFTER_FOUR_COMMERCIAL_OPERATIONAL_CONTROL_POLICY.md",
+        professional_review_dossiers: "docs/research/AFTER_FOUR_COMMERCIAL_PROFESSIONAL_REVIEW_DOSSIERS.md",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
@@ -540,10 +541,13 @@ module AfterFour
           AF-COM-DEC-RPT-01 AF-COM-DEC-RPT-02 AF-COM-DEC-RPT-03 AF-COM-DEC-RPT-04
           AF-COM-DEC-OPS-01 AF-COM-DEC-OPS-02 AF-COM-DEC-OPS-03
           AF-COM-DEC-OPS-04 AF-COM-DEC-OPS-05 AF-COM-DEC-OPS-06
+          AF-COM-DEC-PRF-01 AF-COM-DEC-PRF-02 AF-COM-DEC-PRF-03
+          AF-COM-DEC-PRF-04 AF-COM-DEC-PRF-05 AF-COM-DEC-PRF-06
+          AF-COM-DEC-PRF-07
         ]
       ).freeze
       DELEGATED_DECISION_CONTENT_SHA256 =
-        "d0d55a47fe387be5a9df302349253d38bfef580cdee589d8b053fea22d1e51ac"
+        "242295d52d6fdb7e0d17248997dbdbcd6fac9c28b72cfb9277f8bddc53e0eee3"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -855,6 +859,7 @@ module AfterFour
         validate_make_validation_program
         validate_management_reporting_policy
         validate_operational_control_policy
+        validate_professional_review_dossiers
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
@@ -921,6 +926,8 @@ module AfterFour
           actual_management_reporting_datasets: 0,
           operational_control_policy_decisions: 6,
           actual_controlled_operating_days: 0,
+          professional_review_dossiers: 7,
+          professional_conclusions_received: 0,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -1738,6 +1745,45 @@ module AfterFour
         @errors << "operational control policy: cannot read artifact: #{error.message}"
       end
 
+      def validate_professional_review_dossiers
+        text = path(:professional_review_dossiers).read
+        check(text.include?("REVIEW_DOSSIERS_READY__NO_REVIEW_COMMISSIONED_OR_PERFORMED"),
+              "professional review dossiers: exact non-performance status missing")
+        check(text.include?("**Professional conclusions received:** 0 of 7") &&
+              text.include?("**Owner engagement decisions recorded:** 0 of 7"),
+              "professional review dossiers: zero-conclusion/engagement boundary missing")
+        (3..9).each do |index|
+          dossier_id = format("AF-COM-QPI-DOS-%02d", index)
+          check(text.scan(/`#{Regexp.escape(dossier_id)}`/).size >= 2,
+                "professional review dossiers: #{dossier_id} is incomplete")
+        end
+        (1..7).each do |index|
+          decision_id = format("AF-COM-DEC-PRF-%02d", index)
+          check(text.include?(decision_id),
+                "professional review dossiers: delegated decision #{decision_id} missing")
+        end
+        %w[
+          QPI-WS-C02-07 QPI-WS-C04-06 QPI-WS-C04-07 QPI-WS-C04-08
+          QPI-WS-C04-09 QPI-WS-C04-10 QPI-WS-RPT-01
+        ].each do |dependency_id|
+          check(text.include?(dependency_id),
+                "professional review dossiers: dependency #{dependency_id} missing")
+        end
+        check(text.scan("BLOCKED_PROFESSIONAL_REVIEW").size >= 7,
+              "professional review dossiers: seven blocked states not preserved")
+        check(text.include?("The seven dossiers remain independent") &&
+              text.include?("are not revived here"),
+              "professional review dossiers: independence or scope-rebaseline boundary missing")
+        check(text.include?("No dossier may be sent or commissioned") &&
+              text.include?("REQUIRES_EXTERNAL_AUTHORIZATION"),
+              "professional review dossiers: external authorization boundary missing")
+        check(text.include?("Costing remains 0/52 verified and 0/52 calculable") &&
+              text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "professional review dossiers: fail-closed commercial state missing")
+      rescue Errno::ENOENT => error
+        @errors << "professional review dossiers: cannot read artifact: #{error.message}"
+      end
+
       def validate_readiness(readiness, costing)
         costing_by_key = costing.to_h { |row| [ [ row["product"], row["approved_variant"] ], row ] }
         readiness.each_with_index do |row, index|
@@ -1825,6 +1871,8 @@ module AfterFour
             "INTERNAL_CANDIDATE_FOUNDATION_COMPLETE__EXTERNAL_EVIDENCE_REQUIRED"
           elsif row["dependency_id"] == "MGMT-REPORTING-DATA"
             "INTERNAL_ANALYTICAL_MODEL_COMPLETE__ACTUAL_DATA_EXTERNAL"
+          elsif row["dependency_group"] == "QUALIFIED_PROFESSIONAL_CONCLUSIONS"
+            "REVIEW_DOSSIER_READY__FACT_PACK_AND_AUTHORIZATION_REQUIRED"
           else
             "NO_CURRENT_INTERNAL_CLOSURE_STEP"
           end
