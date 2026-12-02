@@ -39,6 +39,7 @@ module AfterFour
         ingredient_requirements: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_MASTER_REQUIREMENTS_REGISTER.csv",
         ingredient_market_evidence: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_MARKET_EVIDENCE_REGISTER.csv",
         ingredient_scenarios: "docs/research/AFTER_FOUR_COMMERCIAL_INGREDIENT_PUBLIC_SCENARIO_REGISTER.csv",
+        ingredient_supplier_research: "docs/research/after_four_commercial_v1_external_ingredient_supplier_research.md",
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
@@ -531,6 +532,47 @@ module AfterFour
         "M" => [ "500", "ml" ],
         "L" => [ "700", "ml" ]
       }.freeze
+      MAKE_CANDIDATE_CLAIM_FIELDS = %w[
+        candidate_recipe_id decision_id product variant product_direction selected_source_track
+        candidate_formula_and_units preparation_sequence
+      ].freeze
+      MAKE_CANDIDATE_CLAIMS_SHA256 =
+        "acab253a78c2bca434db3d51b922e5488e944f908d32a809f96c65736b5a1973"
+      UNIT_CONVERSION_CLAIM_FIELDS = %w[
+        conversion_id from_unit to_unit conversion_rule evidence_requirement classification
+        permitted_for_provisional_scenario permitted_for_verified_cost limitation
+      ].freeze
+      UNIT_CONVERSION_CLAIMS_SHA256 =
+        "b4d5e4b365667136ef1193df00630f7834e548b1c1da9f5948556fd143ab8edc"
+      INGREDIENT_SCENARIO_CONTRACTS = {
+        "ING-SCN-001" => [
+          "ING-MKT-028|ING-MKT-029|ING-MKT-030|ING-MKT-031", "120", "160", "170", "VND/g",
+          "Observed min; lower middle; max; duplicate 170 retained in evidence but not duplicated as a scenario point"
+        ],
+        "ING-SCN-002" => [
+          "ING-MKT-034|ING-MKT-035", "340", "490", "640", "VND/g",
+          "Observed min and max; arithmetic midpoint is explicitly modeled rather than observed"
+        ],
+        "ING-SCN-003" => [
+          "ING-MKT-036", "320", "336", "352", "VND/g",
+          "Observed sale and regular bounds; arithmetic midpoint is explicitly modeled rather than observed"
+        ],
+        "ING-SCN-004" => [
+          "ING-MKT-004|ING-MKT-005|ING-MKT-020|ING-MKT-021|ING-MKT-022|ING-MKT-023|" \
+            "ING-MKT-024|ING-MKT-025|ING-MKT-026|ING-MKT-027",
+          "140.528", "260", "286", "VND/ml",
+          "Observed LongBeach low; DaVinci middle; Torani high; excludes concentrate/jam/puree"
+        ],
+        "ING-SCN-005" => [
+          "ING-MKT-007|ING-MKT-011|ING-MKT-014|ING-MKT-017", "135", "137.5", "140", "VND/g",
+          "Observed min and max; arithmetic midpoint is explicitly modeled rather than observed"
+        ],
+        "ING-SCN-006" => [
+          "ING-MKT-009|ING-MKT-010|ING-MKT-013|ING-MKT-015|ING-MKT-018",
+          "150", "183", "203", "VND/g",
+          "Observed low; selected observed middle; observed high; excludes smoothie and concentrate forms"
+        ]
+      }.freeze
       BUY_SPECIFICATION_PRODUCTS = {
         "BUY-SPEC-CRO-01" => [ "AF-COM-DEC-BUY-CRO-01", "Bánh croissant", "47" ],
         "BUY-SPEC-CHE-01" => [ "AF-COM-DEC-BUY-CHE-01", "Cheesecake", "48" ],
@@ -717,7 +759,11 @@ module AfterFour
           tables.fetch(:buy)
         )
         validate_delegated_decisions(tables.fetch(:delegated_decisions))
-        validate_make_candidates(tables.fetch(:make_candidates), tables.fetch(:make))
+        validate_make_candidates(
+          tables.fetch(:make_candidates),
+          tables.fetch(:make),
+          tables.fetch(:delegated_decisions)
+        )
         validate_make_yield_scenarios(
           tables.fetch(:make_yield_scenarios),
           tables.fetch(:make_candidates)
@@ -1057,7 +1103,7 @@ module AfterFour
         end
       end
 
-      def validate_make_candidates(table, canonical_make)
+      def validate_make_candidates(table, canonical_make, decisions)
         check(table.size == 48, "MAKE candidates: expected 48 Product/Variant rows")
         expected_ids = (1..48).map { |index| format("MAKE-CAND-%03d", index) }
         check(table.map { |row| row["candidate_recipe_id"] } == expected_ids,
@@ -1070,6 +1116,9 @@ module AfterFour
         decisions_by_product = product_order.each_with_index.to_h do |product, index|
           [ product, format("AF-COM-DEC-MAKE-%03d", index + 1) ]
         end
+        decisions_by_id = decisions.to_h { |row| [ row["decision_id"], row ] }
+        check(table_claim_digest(table, MAKE_CANDIDATE_CLAIM_FIELDS) == MAKE_CANDIDATE_CLAIMS_SHA256,
+              "MAKE candidates: reviewed claim content digest mismatch")
 
         table.each_with_index do |row, index|
           label = "MAKE candidate row #{index + 1}"
@@ -1078,6 +1127,14 @@ module AfterFour
           end
           check(row["decision_id"] == decisions_by_product[row["product"]],
                 "#{label}: Product decision mapping mismatch")
+          decision = decisions_by_id[row["decision_id"]]
+          check(decision && decision["scope"] == row["product"],
+                "#{label}: delegated decision Product scope mismatch")
+          check(decision && decision["decision_statement"] ==
+                "Adopt candidate direction: #{row['product_direction']}",
+                "#{label}: Product direction does not match delegated decision")
+          check(decision && decision["evidence_and_sources"].include?("tracks #{row['selected_source_track']}"),
+                "#{label}: selected source track does not match delegated provenance")
           check(row["size_decision_id"] == "AF-COM-DEC-SIZE-01",
                 "#{label}: size decision mapping mismatch")
           check(row["candidate_version"] == "v0.1-UNTESTED-2026-12-03",
@@ -1104,6 +1161,17 @@ module AfterFour
           else
             check(row["scaling_basis"] == "ONE_SIZE_INDEPENDENT_TRIAL_TO_TARGET",
                   "#{label}: one-size scaling boundary mismatch")
+          end
+        end
+
+        table.group_by { |row| row["product"] }.each do |product, rows|
+          next unless rows.map { |row| row["variant"] }.sort == MAKE_SIZE_TARGETS.keys.sort
+
+          check(rows.map { |row| row["candidate_formula_and_units"] }.uniq.size == 3,
+                "MAKE candidates: #{product} S/M/L formulas must be independently specified")
+          rows.each do |row|
+            check(row["candidate_formula_and_units"].start_with?("Independent #{row['variant']} candidate"),
+                  "MAKE candidates: #{product} / #{row['variant']} formula lacks independent Variant identity")
           end
         end
       end
@@ -1144,6 +1212,8 @@ module AfterFour
         check(table.map { |row| row["conversion_id"] } ==
               (1..10).map { |index| format("UC-%03d", index) },
               "unit conversions: exact identity and order mismatch")
+        check(table_claim_digest(table, UNIT_CONVERSION_CLAIM_FIELDS) == UNIT_CONVERSION_CLAIMS_SHA256,
+              "unit conversions: reviewed rule content digest mismatch")
         table.each_with_index do |row, index|
           label = "unit conversion row #{index + 1}"
           SCHEMAS.fetch(:unit_conversions).each do |field|
@@ -1184,6 +1254,9 @@ module AfterFour
         check(table.map { |row| row["evidence_classification"] }.tally ==
               { "PUBLIC_LISTED_PRICE" => 36, "UNVERIFIED" => 1 },
               "Ingredient market evidence: expected 36 clear prices and one conflict")
+        source_rows = ingredient_market_source_rows
+        check(source_rows.size == 37,
+              "Ingredient market evidence: source Markdown must contain 37 rows")
         table.each_with_index do |row, index|
           label = "Ingredient market evidence row #{index + 1}"
           SCHEMAS.fetch(:ingredient_market_evidence).each do |field|
@@ -1197,6 +1270,20 @@ module AfterFour
                 "#{label}: purchase must remain absent")
           check(row["landed_cost_status"] == "NOT_ESTABLISHED",
                 "#{label}: landed cost must remain unestablished")
+          expected = source_rows[index]
+          check(expected && row.values_at(
+            "evidence_id", "ingredient_family", "candidate_identity", "package", "listed_price_text",
+            "normalized_reference_text", "availability_note", "source_id", "source_url", "evidence_classification"
+          ) == expected,
+                "#{label}: public listing does not match the source Markdown row")
+          expected_price_class = row["evidence_classification"] == "PUBLIC_LISTED_PRICE" ?
+            "DATED_PUBLIC_REFERENCE_NOT_QUOTE" : "CONFLICTING_PUBLIC_REFERENCE_UNVERIFIED"
+          check(row["price_classification"] == expected_price_class,
+                "#{label}: price classification does not match source evidence")
+          expected_scenario_use = row["evidence_classification"] == "PUBLIC_LISTED_PRICE" ?
+            "MAY_SUPPORT_BOUNDED_PROVISIONAL_SCENARIO_ONLY" : "EXCLUDED_UNTIL_CONFLICT_RESOLVED"
+          check(row["scenario_use_status"] == expected_scenario_use,
+                "#{label}: scenario-use boundary does not match source evidence")
         end
       end
 
@@ -1205,19 +1292,37 @@ module AfterFour
         check(table.map { |row| row["scenario_id"] } ==
               (1..6).map { |index| format("ING-SCN-%03d", index) },
               "Ingredient scenarios: exact identity and order mismatch")
-        evidence_ids = market_evidence.map { |row| row["evidence_id"] }
+        evidence_by_id = market_evidence.to_h { |row| [ row["evidence_id"], row ] }
         table.each_with_index do |row, index|
           label = "Ingredient scenario row #{index + 1}"
           SCHEMAS.fetch(:ingredient_scenarios).each do |field|
             check(!blank?(row[field]), "#{label}: #{field} is required")
           end
           references = row["evidence_ids"].split("|")
-          check((references - evidence_ids).empty?, "#{label}: unknown market evidence reference")
+          check((references - evidence_by_id.keys).empty?, "#{label}: unknown market evidence reference")
+          contract = INGREDIENT_SCENARIO_CONTRACTS[row["scenario_id"]]
+          check(contract && row.values_at(
+            "evidence_ids", "low_reference_vnd_per_unit", "base_reference_vnd_per_unit",
+            "high_reference_vnd_per_unit", "unit", "selection_rule"
+          ) == contract,
+                "#{label}: scenario derivation contract mismatch")
           values = %w[
             low_reference_vnd_per_unit base_reference_vnd_per_unit high_reference_vnd_per_unit
           ].map { |field| Float(row[field]) }
           check(values.each_cons(2).all? { |left, right| left < right },
                 "#{label}: low/base/high scenario values must be strictly increasing")
+          observed_values = references.flat_map do |evidence_id|
+            normalized_reference_values(evidence_by_id.fetch(evidence_id)["normalized_reference_text"])
+          end
+          check(!observed_values.empty? && values.first == observed_values.min && values.last == observed_values.max,
+                "#{label}: low/high scenario values must equal referenced observed bounds")
+          if row["selection_rule"].include?("midpoint")
+            check(values.fetch(1) == (values.first + values.last) / 2,
+                  "#{label}: modeled base must equal the low/high arithmetic midpoint")
+          else
+            check(observed_values.include?(values.fetch(1)),
+                  "#{label}: selected base must be an observed referenced value")
+          end
           check(row["classification"] == "INDICATIVE_CATEGORY_SCENARIO_NOT_SUBSTITUTION",
                 "#{label}: scenario classification mismatch")
           check(row["canonical_cost_use_status"] ==
@@ -1942,6 +2047,40 @@ module AfterFour
         FILES.to_h do |key, relative|
           [ key, Digest::SHA256.file(@root.join(relative)).hexdigest.freeze ]
         end.freeze
+      end
+
+      def table_claim_digest(table, fields)
+        payload = table.map do |row|
+          fields.map { |field| row[field] }.join("\0")
+        end.join("\n")
+        Digest::SHA256.hexdigest(payload)
+      end
+
+      def ingredient_market_source_rows
+        text = path(:ingredient_supplier_research).read
+        section = text[/## 4\. Public ingredient price comparison\n.*?\n\nThese listings/m]
+        return [] unless section
+
+        source_urls = text.scan(/^\| (SRC-\d+) \| \[[^\]]+\]\(([^)]+)\) \|/).to_h
+        lines = section.lines.select { |line| line.start_with?("| ") }
+        lines.drop(1).map.with_index do |line, index|
+          cells = markdown_cells(line)
+          next [] unless cells.size == 8
+
+          family, identity, package, price, normalized, availability, source_id, evidence = cells
+          [
+            format("ING-MKT-%03d", index + 1), family, identity, package, price, normalized,
+            availability, source_id, source_urls[source_id], strip_code(evidence)
+          ]
+        end
+      rescue Errno::ENOENT
+        []
+      end
+
+      def normalized_reference_values(text)
+        text.scan(/([\d,]+(?:\.\d+)?)\/(kg|L)/).map do |amount, _unit|
+          Float(amount.delete(",")) / 1000
+        end
       end
 
       def expand_control_id(pattern)

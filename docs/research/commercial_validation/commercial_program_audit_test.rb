@@ -672,6 +672,37 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_candidate_formula_or_direction_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        table.first["product_direction"] = "Fabricated different Product direction"
+        table.first["candidate_formula_and_units"] = "Fabricated nonblank formula"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed claim content digest mismatch"
+      assert_includes error.message, "Product direction does not match delegated decision"
+    end
+  end
+
+  def test_rejects_reused_formula_across_independent_size_variants
+    with_program_copy do |root|
+      mutate_csv(root, :make_candidates) do |table|
+        small = table.find { |row| row["product"] == "Trà đào cam sả" && row["variant"] == "S" }
+        large = table.find { |row| row["product"] == "Trà đào cam sả" && row["variant"] == "L" }
+        large["candidate_formula_and_units"] = small["candidate_formula_and_units"]
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "S/M/L formulas must be independently specified"
+      assert_includes error.message, "reviewed claim content digest mismatch"
+    end
+  end
+
   def test_rejects_claimed_make_physical_validation
     with_program_copy do |root|
       mutate_csv(root, :make_candidates) do |table|
@@ -718,6 +749,20 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_public_market_row_drift_from_source_markdown
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_market_evidence) do |table|
+        table.first["candidate_identity"] = "Fabricated SKU"
+        table.first["listed_price_text"] = "1"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "public listing does not match the source Markdown row"
+    end
+  end
+
   def test_rejects_public_ingredient_scenario_as_verified_cost
     with_program_copy do |root|
       mutate_csv(root, :ingredient_scenarios) do |table|
@@ -730,6 +775,33 @@ class CommercialProgramAuditTest < Minitest::Test
       end
       assert_includes error.message, "scenario classification mismatch"
       assert_includes error.message, "canonical cost prohibition missing"
+    end
+  end
+
+  def test_rejects_ingredient_scenario_value_not_derived_from_evidence
+    with_program_copy do |root|
+      mutate_csv(root, :ingredient_scenarios) do |table|
+        table.first["base_reference_vnd_per_unit"] = "165"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "scenario derivation contract mismatch"
+      assert_includes error.message, "selected base must be an observed referenced value"
+    end
+  end
+
+  def test_rejects_unit_conversion_rule_content_drift
+    with_program_copy do |root|
+      mutate_csv(root, :unit_conversions) do |table|
+        table.first["conversion_rule"] = "1 kg = 100 g"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "reviewed rule content digest mismatch"
     end
   end
 
