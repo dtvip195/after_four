@@ -2,7 +2,7 @@
 
 **Document status:** PROPOSED
 
-**Prepared:** 2026-12-01
+**Prepared:** 2026-12-01; five-dossier reconciliation added 2026-12-02
 
 **Repository baseline:** `development` / `146715520cff2ebe4e102b1f73cf005337164522`
 
@@ -11,6 +11,8 @@
 **Authority:** Decision preparation and evidence-intake readiness only; no supplier contact, procurement, acquisition, physical trial, professional engagement, independent review, evidence acceptance, canonical recording, calculation, publication or implementation authority
 
 **2026-12-02 scope notice:** The five Owner rows below remain current. `CORE-OD-03/04` and QPI-01/02 sections are preserved historical preparation and are `OUT_OF_CURRENT_SCOPE` for current Commercial Milestone A; they require explicit future scope expansion before use. They no longer block internal management reporting or current costing readiness.
+
+**2026-12-02 decision-preparation continuation:** The [five sequential decision dossiers](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md) contain the current evidence assessment, recommendation and ready-to-approve deferral/specification-only wording for each row. The [five-row decision register](AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv) is the machine-readable decision-preparation state. Both preserve all five rows as `BLOCKED_OWNER_DECISION`, record no approval date and grant no execution authority. This packet remains the detailed response-field and evidence-intake surface.
 
 ## 1. Exact scope and counting rule
 

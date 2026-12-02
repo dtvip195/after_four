@@ -33,6 +33,8 @@ module AfterFour
         make_shared_components: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_READINESS_REGISTER.csv",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
+        owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
+        owner_decision_dossiers: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_DOSSIERS.md",
         owner_decision_packet: "docs/research/AFTER_FOUR_COMMERCIAL_OWNER_DECISION_CLOSURE_AND_EVIDENCE_INTAKE_PACKET.md",
         executive_report: "docs/research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md",
         owner_baseline: "docs/architecture/after_four_owner_decision_baseline.md",
@@ -189,6 +191,13 @@ module AfterFour
         campaign_task_ledger: %w[
           task_id workstream task scope authoritative_artifact task_state
           verification_evidence external_completion_effect remaining_blocker next_action
+        ],
+        owner_decision_register: %w[
+          decision_order decision_id canonical_scope canonical_product
+          affected_costing_rows affected_costing_combinations decision_status
+          recommended_option evidence_supporting_recommendation
+          outstanding_owner_input exact_approval_wording approval_date
+          downstream_dependencies authorization_boundaries preparation_state
         ]
       }.transform_values(&:freeze).freeze
 
@@ -202,6 +211,41 @@ module AfterFour
 
       OWNER_DECISION_DEPENDENCY_IDS = %w[
         BUY-CRO BUY-CHE BUY-BRO BUY-MUF PKG-ACQUISITION
+      ].freeze
+
+      OWNER_DECISION_CANONICAL_PRODUCTS = {
+        "BUY-CRO" => "Bánh croissant",
+        "BUY-CHE" => "Cheesecake",
+        "BUY-BRO" => "Brownie chocolate",
+        "BUY-MUF" => "Muffin",
+        "PKG-ACQUISITION" => "ALL_28_PRODUCTS"
+      }.freeze
+
+      OWNER_DECISION_COSTING_ROWS = {
+        "BUY-CRO" => "47",
+        "BUY-CHE" => "48",
+        "BUY-BRO" => "49",
+        "BUY-MUF" => "50",
+        "PKG-ACQUISITION" => "1-52"
+      }.freeze
+
+      OWNER_DECISION_DOSSIER_LABELS = [
+        "Current status",
+        "Affected products",
+        "Affected costing combinations",
+        "Existing verified evidence",
+        "Missing evidence",
+        "Technical requirements",
+        "Options considered",
+        "Recommended option",
+        "Why this is recommended",
+        "Trade-offs and risks",
+        "Operational consequences",
+        "Costing consequences",
+        "Owner input still required",
+        "Exact approval statement",
+        "What becomes authorized after approval",
+        "What remains unauthorized after approval"
       ].freeze
 
       OWNER_DECISION_CONTROLS = {
@@ -495,6 +539,8 @@ module AfterFour
         )
         validate_independent_review_index(tables.fetch(:independent_review_index))
         validate_campaign_task_ledger(tables.fetch(:campaign_task_ledger))
+        validate_owner_decision_register(tables.fetch(:owner_decision_register))
+        owner_decision_dossier_count = validate_owner_decision_dossiers
         validate_owner_decision_packet
         validate_scope_rebaseline
 
@@ -518,6 +564,8 @@ module AfterFour
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
+          owner_decision_preparations: tables.fetch(:owner_decision_register).size,
+          owner_decision_dossiers: owner_decision_dossier_count,
           owner_decision_dependencies: tables.fetch(:dependency_closure).count do |row|
             row["campaign_state"] == "BLOCKED_OWNER_DECISION"
           end,
@@ -1029,6 +1077,76 @@ module AfterFour
               "Owner decision packet: unresolved Owner-decision boundary missing")
         check(text.include?("all CE-03 controls remain pending and unauthorized"),
               "Owner decision packet: CE-03 non-authorization boundary missing")
+      end
+
+      def validate_owner_decision_register(table)
+        dossier_text = path(:owner_decision_dossiers).exist? ? path(:owner_decision_dossiers).read : ""
+        check(table.map { |row| row["decision_id"] } == OWNER_DECISION_DEPENDENCY_IDS,
+              "Owner decision register: exact decision identity and order mismatch")
+        check(table.map { |row| row["decision_order"] } == %w[1 2 3 4 5],
+              "Owner decision register: exact sequential order mismatch")
+
+        table.each_with_index do |row, index|
+          label = "Owner decision register row #{index + 1}"
+          decision_id = row["decision_id"]
+          SCHEMAS.fetch(:owner_decision_register).each do |field|
+            next if field == "approval_date"
+
+            check(!blank?(row[field]), "#{label}: #{field} is required")
+          end
+          check(row["canonical_product"] == OWNER_DECISION_CANONICAL_PRODUCTS[decision_id],
+                "#{label}: canonical Product mapping mismatch")
+          check(row["affected_costing_rows"] == OWNER_DECISION_COSTING_ROWS[decision_id],
+                "#{label}: affected costing row mismatch")
+          check(row["decision_status"] == "BLOCKED_OWNER_DECISION",
+                "#{label}: decision must remain pending Owner authority")
+          check(blank?(row["approval_date"]),
+                "#{label}: approval date must remain blank without Owner approval")
+          check(row["preparation_state"] == "PREPARED_FOR_OWNER_RESPONSE",
+                "#{label}: unsupported decision-preparation state")
+          check(dossier_text.include?(row["exact_approval_wording"].to_s),
+                "#{label}: exact approval wording must match its dossier")
+          check(row["authorization_boundaries"].include?("NO_PROCUREMENT_AUTHORITY") &&
+                row["authorization_boundaries"].include?("NO_EXTERNAL_ACTIVITY_AUTHORITY") &&
+                row["authorization_boundaries"].include?("NO_PHYSICAL_TRIAL_AUTHORITY"),
+                "#{label}: non-procurement and non-execution boundaries are required")
+        end
+      end
+
+      def validate_owner_decision_dossiers
+        text = path(:owner_decision_dossiers).read
+        heading_pattern = /^## \d+\. `(#{OWNER_DECISION_DEPENDENCY_IDS.join("|")})` — (.+)$/
+        headings = text.scan(heading_pattern)
+        check(headings.map(&:first) == OWNER_DECISION_DEPENDENCY_IDS,
+              "Owner decision dossiers: exact unique ordered decision headings mismatch")
+
+        OWNER_DECISION_DEPENDENCY_IDS.each do |decision_id|
+          section_pattern = /^## \d+\. `#{Regexp.escape(decision_id)}` — [^\n]+\n(.*?)(?=^## \d+\. `|^## 6\. Cross-decision|\z)/m
+          sections = text.scan(section_pattern)
+          check(sections.size == 1,
+                "Owner decision dossiers: #{decision_id} must have exactly one dossier")
+          next unless sections.one?
+
+          labels = sections.first.first.scan(/^\*\*([^*]+)\*\*\s*$/).flatten
+          check(labels == OWNER_DECISION_DOSSIER_LABELS,
+                "Owner decision dossiers: #{decision_id} exact ordered field set mismatch")
+        end
+
+        check(text.include?("BUY-CHE` = `Cheesecake") &&
+              text.include?("BUY-BRO` = `Brownie chocolate"),
+              "Owner decision dossiers: canonical CHE/BRO mapping correction missing")
+        check(text.include?("28 Products / 52 Product-Variant combinations / 48 MAKE / 4 BUY / 104 channel packaging rows"),
+              "Owner decision dossiers: canonical cross-decision counts missing")
+        check(text.include?("NO_PROCUREMENT_AUTHORITY") &&
+              text.include?("NO_EXTERNAL_ACTIVITY_AUTHORITY") &&
+              text.include?("NO_PHYSICAL_TRIAL_AUTHORITY"),
+              "Owner decision dossiers: non-execution boundaries missing")
+        check(text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "Owner decision dossiers: Milestone A non-completion boundary missing")
+        headings.size
+      rescue Errno::ENOENT => error
+        @errors << "Owner decision dossiers: cannot read artifact: #{error.message}"
+        0
       end
 
       def validate_scope_rebaseline
