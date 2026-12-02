@@ -471,6 +471,28 @@ module AfterFour
         "BUY-SPEC-BRO-01" => [ "AF-COM-DEC-BUY-BRO-01", "Brownie chocolate", "49" ],
         "BUY-SPEC-MUF-01" => [ "AF-COM-DEC-BUY-MUF-01", "Muffin", "50" ]
       }.freeze
+      BUY_SPECIFICATION_CONTRACTS = {
+        "BUY-SPEC-CRO-01" => {
+          service_format: "FULLY_BAKED_READY_TO_SERVE",
+          direction: "Traditional plain butter croissant; laminated; no filling",
+          portion: "ONE_WHOLE_ITEM_PER_SALE"
+        },
+        "BUY-SPEC-CHE-01" => {
+          service_format: "PRE_PORTIONED_READY_TO_SERVE_CHILLED_SLICE",
+          direction: "Traditional New York-style cheesecake",
+          portion: "ONE_PRE_PORTIONED_SLICE_PER_SALE"
+        },
+        "BUY-SPEC-BRO-01" => {
+          service_format: "PRE_PORTIONED_READY_TO_SERVE_PIECE",
+          direction: "Traditional chocolate brownie; no added nuts",
+          portion: "ONE_PRE_PORTIONED_PIECE_PER_SALE"
+        },
+        "BUY-SPEC-MUF-01" => {
+          service_format: "FULLY_BAKED_READY_TO_SERVE",
+          direction: "Plain vanilla muffin; no filling topping or added inclusion",
+          portion: "ONE_WHOLE_ITEM_PER_SALE"
+        }
+      }.freeze
       PACKAGING_PROFILE_IDS = %w[
         PKG-PROFILE-BEV-STANDARD-DINE-IN PKG-PROFILE-BEV-STANDARD-TAKEAWAY
         PKG-PROFILE-CARBONATED-DINE-IN PKG-PROFILE-CARBONATED-TAKEAWAY
@@ -890,8 +912,15 @@ module AfterFour
           next @errors << "#{label}: unexpected specification ID" unless expected
 
           decision_id, product, costing_row = expected
+          contract = BUY_SPECIFICATION_CONTRACTS.fetch(row["specification_id"])
           check(row.values_at("decision_id", "product", "costing_row") == [ decision_id, product, costing_row ],
                 "#{label}: exact decision/Product/costing-row mapping mismatch")
+          check(row["service_format"] == contract.fetch(:service_format),
+                "#{label}: delegated service format drift")
+          check(row["flavor_formulation_direction"].start_with?(contract.fetch(:direction)),
+                "#{label}: delegated Product direction drift")
+          check(row["saleable_portion"] == contract.fetch(:portion),
+                "#{label}: delegated saleable portion drift")
           check(row["classification"] == "OWNER_DELEGATED_DECISION",
                 "#{label}: classification must remain OWNER_DELEGATED_DECISION")
           check(row["physical_specification_status"].start_with?("REQUIRES_EXACT_SUPPLIER_"),
@@ -1106,7 +1135,7 @@ module AfterFour
         check(table.size == 104, "packaging specification: expected 104 Product/Variant/channel rows")
         check(table.map { |row| row["packaging_requirement_id"] }.uniq.size == table.size,
               "packaging specification: duplicate requirement ID")
-        profile_ids = component_table.map { |row| row["component_profile_id"] }
+        profiles_by_id = component_table.to_h { |row| [ row["component_profile_id"], row ] }
 
         table.each_with_index do |row, index|
           label = "packaging specification row #{index + 1}"
@@ -1123,8 +1152,11 @@ module AfterFour
               expected_row.values_at(:id, :costing_row, :product, :variant, :channel),
             "#{label}: exact Product/Variant/channel mapping mismatch"
           )
-          check(profile_ids.include?(row["component_profile_id"]),
+          profile = profiles_by_id[row["component_profile_id"]]
+          check(!profile.nil?,
                 "#{label}: unknown component profile")
+          check(profile && profile["applicable_products"].split("|").include?(row["product"]),
+                "#{label}: Product is not applicable to component profile")
           expected_profile_channel = row["channel"].tr("_", "-")
           check(row["component_profile_id"].end_with?(expected_profile_channel),
                 "#{label}: component profile channel mismatch")

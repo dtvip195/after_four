@@ -553,6 +553,21 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_packaging_product_profile_drift
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_specification) do |table|
+        table.find { |row| row["packaging_requirement_id"] == "PKG-001-DINE_IN" }[
+          "component_profile_id"
+        ] = "PKG-PROFILE-FRIES-DINE-IN"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "Product is not applicable to component profile"
+    end
+  end
+
   def test_rejects_claimed_packaging_sample_result
     with_program_copy do |root|
       mutate_csv(root, :packaging_specification) do |table|
@@ -603,7 +618,21 @@ class CommercialProgramAuditTest < Minitest::Test
       error = assert_raises(Model::ProgramAuditFailure) do
         Model::CommercialProgramAudit.new(root: root).call
       end
-      assert_includes error.message, "delegated Muffin direction missing"
+      assert_includes error.message, "delegated Product direction drift"
+    end
+  end
+
+  def test_rejects_croissant_direction_drift
+    with_program_copy do |root|
+      mutate_csv(root, :buy_specification) do |table|
+        table.find { |row| row["product"] == "Bánh croissant" }["flavor_formulation_direction"] =
+          "Filled croissant"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "delegated Product direction drift"
     end
   end
 
