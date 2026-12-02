@@ -474,22 +474,27 @@ module AfterFour
       BUY_SPECIFICATION_CONTRACTS = {
         "BUY-SPEC-CRO-01" => {
           service_format: "FULLY_BAKED_READY_TO_SERVE",
-          direction: "Traditional plain butter croissant; laminated; no filling",
+          direction: "Traditional plain butter croissant; laminated; no filling; " \
+            "preferred flaky layers crisp exterior and soft airy interior",
           portion: "ONE_WHOLE_ITEM_PER_SALE"
         },
         "BUY-SPEC-CHE-01" => {
           service_format: "PRE_PORTIONED_READY_TO_SERVE_CHILLED_SLICE",
-          direction: "Traditional New York-style cheesecake",
+          direction: "Traditional New York-style cheesecake; smooth moderately firm " \
+            "clear cheese flavor and not excessively sweet",
           portion: "ONE_PRE_PORTIONED_SLICE_PER_SALE"
         },
         "BUY-SPEC-BRO-01" => {
           service_format: "PRE_PORTIONED_READY_TO_SERVE_PIECE",
-          direction: "Traditional chocolate brownie; no added nuts",
+          direction: "Traditional chocolate brownie; no added nuts; moist moderately dense " \
+            "and clear chocolate flavor; no positive nut-free allergen-free or " \
+            "cross-contact-free representation",
           portion: "ONE_PRE_PORTIONED_PIECE_PER_SALE"
         },
         "BUY-SPEC-MUF-01" => {
           service_format: "FULLY_BAKED_READY_TO_SERVE",
-          direction: "Plain vanilla muffin; no filling topping or added inclusion",
+          direction: "Plain vanilla muffin; no filling topping or added inclusion; " \
+            "one consistent formulation rather than interchangeable flavors",
           portion: "ONE_WHOLE_ITEM_PER_SALE"
         }
       }.freeze
@@ -917,7 +922,7 @@ module AfterFour
                 "#{label}: exact decision/Product/costing-row mapping mismatch")
           check(row["service_format"] == contract.fetch(:service_format),
                 "#{label}: delegated service format drift")
-          check(row["flavor_formulation_direction"].start_with?(contract.fetch(:direction)),
+          check(row["flavor_formulation_direction"] == contract.fetch(:direction),
                 "#{label}: delegated Product direction drift")
           check(row["saleable_portion"] == contract.fetch(:portion),
                 "#{label}: delegated saleable portion drift")
@@ -1108,6 +1113,8 @@ module AfterFour
           end
           check(row["decision_id"] == "AF-COM-DEC-PKG-01", "#{label}: decision mapping mismatch")
           check(%w[DINE_IN TAKEAWAY].include?(row["channel"]), "#{label}: unsupported channel")
+          check(row["component_profile_id"].end_with?(row["channel"].tr("_", "-")),
+                "#{label}: profile identity and declared channel mismatch")
           check(row["per_sale_unit"] == "ONE_COMPLETE_SERVICE_SET", "#{label}: per-sale unit mismatch")
           check(row["specification_status"] ==
                 "OWNER_DELEGATED_INTERNAL_SPECIFICATION__REQUIRES_PHYSICAL_VALIDATION",

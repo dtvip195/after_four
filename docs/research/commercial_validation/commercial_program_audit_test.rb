@@ -636,6 +636,33 @@ class CommercialProgramAuditTest < Minitest::Test
     end
   end
 
+  def test_rejects_contradictory_buy_direction_suffix
+    with_program_copy do |root|
+      mutate_csv(root, :buy_specification) do |table|
+        row = table.find { |candidate| candidate["product"] == "Bánh croissant" }
+        row["flavor_formulation_direction"] = "#{row['flavor_formulation_direction']}; with filling"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "delegated Product direction drift"
+    end
+  end
+
+  def test_rejects_packaging_profile_declared_channel_drift
+    with_program_copy do |root|
+      mutate_csv(root, :packaging_components) do |table|
+        table.first["channel"] = "TAKEAWAY"
+      end
+
+      error = assert_raises(Model::ProgramAuditFailure) do
+        Model::CommercialProgramAudit.new(root: root).call
+      end
+      assert_includes error.message, "profile identity and declared channel mismatch"
+    end
+  end
+
   def test_rejects_fabricated_approved_shared_component
     with_program_copy do |root|
       mutate_csv(root, :make_shared_components) do |table|
