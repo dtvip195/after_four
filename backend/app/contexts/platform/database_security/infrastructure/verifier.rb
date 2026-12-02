@@ -33,6 +33,7 @@ module Platform
           verify_database_acl(bootstrap: false)
           verify_schemas(include_restore: true)
           verify_relations
+          verify_column_privileges
           verify_functions
           verify_restore_schema_manifest
           verify_default_privileges
@@ -220,6 +221,14 @@ module Platform
                 violations << "restore_control.#{name} search_path differs"
               end
             end
+          end
+        end
+
+        def verify_column_privileges
+          snapshot.fetch("column_privileges").each do |row|
+            violations << "column #{row.fetch('schema')}.#{row.fetch('name')}." \
+              "#{row.fetch('column_name')} exposes #{row.fetch('privilege_type')} " \
+              "to #{row.fetch('grantee')}"
           end
         end
 

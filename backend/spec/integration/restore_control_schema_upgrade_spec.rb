@@ -244,4 +244,35 @@ RSpec.describe "Restore Control schema upgrade" do
       end
     end
   end
+
+  it "refuses column-level privilege drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec("GRANT UPDATE(state) ON restore_control.attempts TO PUBLIC")
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /column manifest differs/)
+      end
+    end
+  end
+
+  it "refuses rewrite-rule drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.with_sql_connection do |connection|
+        owner = connection.exec("SELECT current_user").getvalue(0, 0)
+        schema.apply!(connection:, expected_owner: owner)
+        connection.exec(<<~SQL)
+          CREATE RULE restore_control_attempts_rule_drift AS
+            ON UPDATE TO restore_control.attempts DO ALSO NOTHING
+        SQL
+
+        expect do
+          schema.apply!(connection:, expected_owner: owner)
+        end.to raise_error(schema::SchemaVersionError, /relation structure manifest differs/)
+      end
+    end
+  end
 end

@@ -191,7 +191,15 @@ RSpec.describe "PostgreSQL security provisioning" do
           GRANT SELECT ON TABLES TO #{quoted(outsider)};
         ALTER ROLE #{quoted(manifest.fetch(:runtime))} IN DATABASE #{quoted(database.name)}
           SET statement_timeout = '1ms';
+        GRANT UPDATE(state) ON restore_control.attempts
+          TO #{quoted(manifest.fetch(:restore_controller))};
       SQL
+      expect(
+        database.execute_as(
+          manifest.fetch(:restore_controller),
+          "UPDATE restore_control.attempts SET state = state WHERE false"
+        ).cmd_tuples
+      ).to eq(0)
       database.with_sql_connection do |connection|
         drift = verifier(connection, manifest).call
         expect(drift).not_to be_success
@@ -201,10 +209,17 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(drift.violations.join("\n")).to include("memberships differ")
         expect(drift.violations.join("\n")).to include("#{outsider} has unexpected membership")
         expect(drift.violations.join("\n")).to include("has database role settings")
+        expect(drift.violations.join("\n")).to include(
+          "column restore_control.attempts.state exposes UPDATE to #{manifest.fetch(:restore_controller)}"
+        )
 
         provisioner(connection, manifest).apply!
         expect(verifier(connection, manifest).call).to be_success
       end
+      expect_sqlstate_as(
+        database, manifest.fetch(:restore_controller),
+        "UPDATE restore_control.attempts SET state = state WHERE false", "42501"
+      )
       expect_sqlstate_as(database, outsider, "SET ROLE #{quoted(manifest.fetch(:audit_owner))}", "42501")
       expect_sqlstate_as(database, outsider, "SELECT * FROM public.organization_audit_events", "42501")
 

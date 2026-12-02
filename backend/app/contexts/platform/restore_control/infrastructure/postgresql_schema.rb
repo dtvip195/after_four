@@ -650,9 +650,9 @@ module Platform
           %w[transitions c C true]
         ].freeze
         REQUIRED_RELATION_STRUCTURE_COUNT = 15
-        REQUIRED_RELATION_STRUCTURE_SHA256 = "6845957d809f9d7e63813da9e16cc671debc0431a3b24314de372d09b959069b".freeze
+        REQUIRED_RELATION_STRUCTURE_SHA256 = "458d72d9bb645b82369c0a98df9e8290247888e159843fbc64d2932d5175cc42".freeze
         REQUIRED_COLUMN_COUNT = 65
-        REQUIRED_COLUMN_MANIFEST_SHA256 = "fb978c55f596c38fdebc5aa8558913c23bf8e2e92f295a1fe7c2ddd961433aeb".freeze
+        REQUIRED_COLUMN_MANIFEST_SHA256 = "bbbcf840e3e6ac3c47ce028aa85c292c47b1d2fb56dc0a787ccef33faa3f2d09".freeze
         REQUIRED_TYPE_STRUCTURE_COUNT = 10
         REQUIRED_TYPE_STRUCTURE_SHA256 = "fc34b395eab83057d4c98720b5a6f1d3496976d95d8aaa45ef4949a14b9ea596".freeze
         REQUIRED_TRIGGER_MANIFEST = [
@@ -813,6 +813,7 @@ module Platform
             SELECT classes.relname, classes.relkind::text, classes.relpersistence::text,
                    classes.relrowsecurity::text, classes.relforcerowsecurity::text,
                    classes.relreplident::text, classes.relispartition::text,
+                   classes.relhasrules::text,
                    (classes.reltoastrelid <> 0)::text AS has_toast,
                    COALESCE(access_methods.amname, '') AS access_method,
                    COALESCE(array_to_string(classes.reloptions, ','), '') AS options,
@@ -871,7 +872,8 @@ module Platform
                        ','
                      ),
                      ''
-                   ) AS options
+                   ) AS options,
+                   COALESCE(attributes.attacl::text, '') AS acl
             FROM pg_attribute AS attributes
             JOIN pg_class AS classes ON classes.oid = attributes.attrelid
             JOIN pg_namespace AS schemas ON schemas.oid = classes.relnamespace

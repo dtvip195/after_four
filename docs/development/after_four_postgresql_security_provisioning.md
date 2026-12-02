@@ -8,7 +8,7 @@
 
 ## Purpose
 
-The PostgreSQL security module reconciles a parameterized role graph, object ownership, memberships, database/schema/object ACLs, default ACLs, exact function execution, and a separately owned restore ledger. It is Infrastructure code under `Platform::DatabaseSecurity`; it does not decide human authorization or replace Identity, Audit Evidence, Restore Control, or a business context.
+The PostgreSQL security module reconciles a parameterized role graph, object ownership, memberships, database/schema/object and column ACLs, default ACLs, exact function execution, and a separately owned restore ledger. It is Infrastructure code under `Platform::DatabaseSecurity`; it does not decide human authorization or replace Identity, Audit Evidence, Restore Control, or a business context.
 
 Provisioning is transactional. A missing prerequisite, an unclassified new public table, injected failure, or verification drift rolls the entire transaction back. Login roles are created without passwords. A deployment platform must inject passwords, certificates, IAM bindings, or other authentication material outside this repository.
 
@@ -56,7 +56,7 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
    ```
 
 2. Apply reviewed Rails migrations with the isolated migration credential. Production database configuration requires `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner`; the container entrypoint also sets exact libpq `PGOPTIONS` so Rails' external `psql` structure loader cannot bypass the owner handoff. Migration objects are created under the non-login ordinary-object owner rather than the login.
-3. Before full privilege cutover, run `script/restore_control_schema_install` with only the migration credential, `AFTER_FOUR_MIGRATION_EXPECTED_DATABASE`, and the reviewed role prefix. It verifies the exact database and migration session user, resets the ordinary owner, assumes `<prefix>_restore_owner`, and transactionally installs a fresh Restore Control schema or upgrades an exact owner-controlled legacy schema. Upgrade preserves retained rows, restores the versioned operation functions, and refuses wrong ownership, relation/type drift, missing/disabled/altered triggers, constraint/function drift, or an unsupported/newer schema version. A current-version function manifest is verified before any replacement, so drift is not silently repaired. Full `apply` removes database `CREATE` after installation. The runtime restore controller cannot run this installer after privilege cutover.
+3. Before full privilege cutover, run `script/restore_control_schema_install` with only the migration credential, `AFTER_FOUR_MIGRATION_EXPECTED_DATABASE`, and the reviewed role prefix. It verifies the exact database and migration session user, resets the ordinary owner, assumes `<prefix>_restore_owner`, and transactionally installs a fresh Restore Control schema or upgrades an exact owner-controlled legacy schema. Upgrade preserves retained rows, restores the versioned operation functions, and refuses wrong ownership; relation persistence, rewrite-rule, column-definition, column-ACL, type, trigger, constraint, or function drift; and unsupported schema versions. A current-version function manifest is verified without executing its schema-owned version function and before any replacement, so drift is not silently executed or repaired. Full `apply` removes database `CREATE` after installation. The runtime restore controller cannot run this installer after privilege cutover.
 4. Run full `apply` through the provisioning administrator. It reclassifies Audit and Restore Control ownership, applies exact object ACLs, and refuses any table, sequence, or non-extension function absent from the reviewed manifest.
 5. Run inventory and retain the secret-free JSON result:
 
@@ -89,11 +89,13 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
 - Audit and restore reader positive reads and negative writes;
 - restore-controller positive ledger write and negative TRUNCATE;
 - Restore operation `SECURITY DEFINER`/fixed-search-path verification and exact
-  versioned trigger, constraint, and function-manifest drift detection;
+  versioned relation, rewrite-rule, column, type, trigger, constraint, and
+  function-manifest drift detection;
 - runtime denial for direct Audit mutation, privileged `SET ROLE`, and `session_replication_role`;
 - migration-only `SET ROLE` to an object owner;
 - outsider/PUBLIC denial;
-- detection and repair of a direct Audit UPDATE grant and runtime owner-membership drift;
+- detection and repair of a direct Audit UPDATE grant, a Restore column-level UPDATE
+  grant, and runtime owner-membership drift;
 - complete rollback of role creation and ownership transfer after an injected failure; and
 - the explicit limitation that an Audit owner can disable its trigger and mutate evidence, demonstrated only inside a rolled-back disposable transaction.
 

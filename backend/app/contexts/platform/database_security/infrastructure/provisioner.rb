@@ -445,6 +445,14 @@ module Platform
                 FROM #{acl_grantee(grantee)} CASCADE
             SQL
           end
+          snapshot.fetch("column_privileges").map do |row|
+            [ row.fetch("schema"), row.fetch("name"), row.fetch("column_name"), row.fetch("grantee") ]
+          end.uniq.each do |schema, name, column_name, grantee|
+            connection.exec(<<~SQL)
+              REVOKE ALL (#{identifier(column_name)}) ON TABLE #{qualified(schema, name)}
+                FROM #{acl_grantee(grantee)} CASCADE
+            SQL
+          end
           snapshot.fetch("functions").map do |row|
             [ row.fetch("identity"), row.fetch("owner"), row.fetch("grantee") ]
           end.uniq.each do |identity, owner, grantee|
