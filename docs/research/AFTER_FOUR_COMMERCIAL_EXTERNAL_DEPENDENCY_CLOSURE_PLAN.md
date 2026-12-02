@@ -139,6 +139,7 @@ The following internally achievable work is complete:
 - exact 48-row MAKE validation design, with six-factor unique ranks across four waves, mode-specific sample/equipment requirements, a three-conforming-run bounded-repeatability minimum, separate R04 3 + R05 3 sets, zero actual/accepted runs and physical execution still unauthorized;
 - eight shared-component hypotheses with exact Recipe/source provenance, three-batch validation requirements and zero approved canonical or operational reuse;
 - one strict management-reporting period model and policy covering sales, explicit cancellation reversals, receipts/corrections, Product/channel/time comparisons, evidence-classified COGS and fail-closed profit/margin propagation, with 0 actual AFTER FOUR datasets and no runtime implementation;
+- one first-branch operational-control policy covering 16 minimum Cash, handover, bank, correction, Refund/cancellation, Discount, report and period-close controls, with 0 actual controlled Operating Days and no runtime/capability assignment;
 - exact 43-row Ingredient requirement, 37-row dated public-reference, six-row bounded-scenario and ten-row unit-conversion foundation, with public-price-to-quotation/purchase/landed-cost promotion prohibited;
 - four BUY readiness packages, dormant RFQ/comparison content and landed-cost validation rules;
 - one consolidated five-row Owner decision packet with exact response wording and no implied execution/recording authority;
@@ -149,7 +150,7 @@ The following internally achievable work is complete:
 - a 21-task campaign ledger that records 20 internal documentation/verification completions and one blocked external-execution task without implying external closure;
 - documentation and repository integrity validation.
 
-For the A–F dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, process an actual authorized period dataset, or prepare the exact immutable baseline for a genuinely independent review. Separate G–H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
+For the A–G dependency paths covered above, further state-changing work is trigger-driven only: validate newly submitted evidence, synchronize an authorized decision, apply an exact recording manifest, recalculate an affected combination, process an actual authorized period dataset, or prepare the exact immutable baseline for a genuinely independent review. Separate H campaign reconciliation remains internal work and does not relax any external trigger. No triggered action may be performed before its stated prerequisite and authority.
 
 ## 7. Stop and escalation conditions
 
@@ -167,6 +168,6 @@ Escalation does not authorize continuation. Record the conflict or missing input
 
 ## 8. Final status
 
-**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_F_INTERNAL_FOUNDATION_COMPLETE`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_G_INTERNAL_FOUNDATION_COMPLETE`**
 
-Current MAKE, Ingredient, BUY, packaging, MAKE-validation-design and internal management-reporting work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence, actual reporting dataset or assurance was created; actual/accepted MAKE runs remain 0/0; all 52 unit costs and margins remain blank; Milestone A remains not complete.
+Current MAKE, Ingredient, BUY, packaging, MAKE-validation-design, internal management-reporting and operational-control work is complete and validated; remaining autonomous campaign packages continue separately. Of the 23 dependency rows, 21 remain externally triggered and not execution-ready and two are preserved `OUT_OF_CURRENT_SCOPE`; none records completed external work. No external action was performed; no supplier/procurement/physical commercial evidence, actual reporting/control dataset or assurance was created; actual/accepted MAKE runs remain 0/0; all 52 unit costs and margins remain blank; Milestone A remains not complete.

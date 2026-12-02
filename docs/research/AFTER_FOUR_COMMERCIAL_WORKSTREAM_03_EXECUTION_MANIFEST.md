@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Assessment:** `DELEGATED_CAMPAIGN_IN_PROGRESS__WORK_PACKAGES_A_F_INTERNAL_FOUNDATION_COMPLETE`
+**Assessment:** `DELEGATED_CAMPAIGN_IN_PROGRESS__WORK_PACKAGES_A_G_INTERNAL_FOUNDATION_COMPLETE`
 
 **Prepared:** 2026-12-01
 
@@ -36,11 +36,13 @@
 
 **Current stacked F branch:** `commercial/workstream-03-management-reporting-completion` (depends on integration of the delegated-foundation, stacked A/B and stacked E branches before a development-targeted PR is opened)
 
+**Current stacked G branch:** `commercial/workstream-03-operational-control-foundation` (depends on integration of all preceding delegated-campaign branches before a development-targeted PR is opened)
+
 **Authority:** 2026-12-01 Owner Delegation & Autonomous Completion Mandate
 
 **Milestone A:** `NOT_COMPLETE`
 
-## 0A. 2026-12-03 autonomous delegated-campaign A–F checkpoint
+## 0A. 2026-12-03 autonomous delegated-campaign A–G checkpoint
 
 This section supersedes current-state statements below wherever they say that four BUY specifications remain internally deferred, MAKE has no internal candidate register, only two packaging rows are internally prepared, the other 102 packaging rows remain unassessed, or all campaign work is closed. Those statements remain historical evidence of the PR #176 baseline or earlier campaign phases.
 
@@ -56,10 +58,11 @@ Current checkpoint:
 | D — 104 packaging rows | `INTERNAL_FOUNDATION_COMPLETE`; 104/104 exact rows mapped to 16 functional profiles; 0/104 physically validated; 0/104 cost-verified | Full Packaging Specification Foundation, Component Register and 104-row mapping |
 | E — practical validation program | `INTERNAL_FOUNDATION_COMPLETE`; 48/48 exact MAKE plans ranked across four waves using six recorded factors, minimum three conforming runs per unchanged candidate with R04 3 + R05 3 kept separate, feasible mode-specific samples/equipment and source-unit-capable tools without automatic conversion, eight shared-component hypotheses and zero approved reuse; actual/accepted runs remain 0/0 and execution is unauthorized | MAKE-48 Validation Program; Validation Plan Register; Shared Component Candidate Register; Signature Practical Test Protocol |
 | F — management reporting | `INTERNAL_ANALYTICAL_MODEL_COMPLETE`; strict read-only period contracts cover sales, cancellations, receipts, corrections, Product/channel/time comparisons, COGS, gross profit and estimated operating profit with missing/provisional/synthetic propagation; 0 actual AFTER FOUR datasets and no runtime change | Internal Management Reporting Policy; Management Reporting Period Model and tests |
-| G–H | `NOT_STARTED_IN_THIS_CAMPAIGN_PHASE`; existing operational-control and professional-review artifacts retained for later reviewable packages | Existing operational-control and professional-review artifacts |
-| I — cross-workstream reconciliation | `IN_PROGRESS`; current A–F registers, dependency routing and audit are reconciled; final A–I reconciliation remains | External Dependency Closure Register and CommercialProgramAudit |
+| G — operational controls | `INTERNAL_CONTROL_FOUNDATION_COMPLETE`; 16 minimum controls and six delegated decisions cover Cash, handover, bank verification, corrections, Refund/cancellation, Discount exceptions, reporting, period close and small-team fallback while unresolved capabilities remain blocked; 0 actual controlled Operating Days | First-Branch Operational Control Policy |
+| H — professional review/governance | `NOT_STARTED_IN_THIS_CAMPAIGN_PHASE`; existing blocker artifacts retained for the next reviewable package | Existing professional-review artifacts |
+| I — cross-workstream reconciliation | `IN_PROGRESS`; current A–G registers, dependency routing and audit are reconciled; final A–I reconciliation remains | External Dependency Closure Register and CommercialProgramAudit |
 
-Thirty-eight delegated decisions are recorded: four BUY directions, one full packaging functional foundation, one provisional size-target rule, 24 MAKE Product directions, one Ingredient public-evidence/scenario rule, three validation-program decisions and four management-reporting decisions. The four 2026-12-02 BUY deferrals and two-row packaging-preparation approval remain immutable historical records; current internal implementation status is superseded only within the bounded internal decision scope. External action remains blocked and separately human-authorized.
+Forty-four delegated decisions are recorded: four BUY directions, one full packaging functional foundation, one provisional size-target rule, 24 MAKE Product directions, one Ingredient public-evidence/scenario rule, three validation-program decisions, four management-reporting decisions and six operational-control decisions. The four 2026-12-02 BUY deferrals and two-row packaging-preparation approval remain immutable historical records; current internal implementation status is superseded only within the bounded internal decision scope. External action remains blocked and separately human-authorized.
 
 Current evidence counts remain deliberately fail-closed: 0/52 verified costs, 0/52 calculable costs, zero accepted supplier quotations, zero purchases/receipts, zero accepted R04/R05 runs and zero physical packaging validations. Commercial Milestone A remains `NOT_COMPLETE`.
 
@@ -108,6 +111,7 @@ The four canonical commercial inputs remained byte-identical to their frozen val
 | CORE-OD-04 decision readiness | [Decision paper](AFTER_FOUR_COMMERCIAL_CORE_OD_04_DECISION_PAPER.md), preserving the unresolved Owner/qualified-review boundary and 0/52 calculable results. |
 | Unit economics report | [Costing CSV](../architecture/after_four_commercial_v1_costing_input.csv), [model](commercial_validation/unit_economics_model.rb), and [reconciler](commercial_validation/costing_csv_reconciler.rb): 0/52 verified, 0/52 calculable, no unit-cost or margin result. |
 | Management reporting | [Internal Management Reporting Policy](AFTER_FOUR_COMMERCIAL_MANAGEMENT_REPORTING_POLICY.md), read-only [period model](commercial_validation/management_reporting_period_model.rb) and [synthetic tests](commercial_validation/management_reporting_period_model_test.rb): reporting semantics are executable; 0 actual AFTER FOUR period datasets and no runtime implementation. |
+| Operational controls | [First-Branch Operational Control Policy](AFTER_FOUR_COMMERCIAL_OPERATIONAL_CONTROL_POLICY.md): 16 minimum control paths are internally specified; 0 actual controlled Operating Days and no runtime/capability assignment. |
 | Test report | §6 below and the read-only [program validator](commercial_validation/validate_commercial_program.rb). |
 | Self-critique/risk register | §7 below. |
 
@@ -157,15 +161,15 @@ Final pre-commit validation passed with the following exact results:
 
 | Check | Result |
 |---|---|
-| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS: 28 Products, 52 combinations, 48 MAKE, four BUY, 38 delegated decisions, four reporting-policy decisions, 0 actual reporting datasets, 48 validation plans, eight shared-component hypotheses, 0 actual/accepted MAKE runs and 0 verified/calculable costs. |
-| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 61203` | Exit 0; 84 runs, 381 assertions, 0 failures/errors/skips, including delegated-decision integrity, management-reporting non-runtime/zero-actual-data boundary, validation-design integrity and non-execution denial coverage. |
+| `ruby docs/research/commercial_validation/validate_commercial_program.rb` | Exit 0; exact cross-artifact audit PASS: 28 Products, 52 combinations, 48 MAKE, four BUY, 44 delegated decisions, four reporting-policy and six operational-control decisions, 0 actual reporting datasets/controlled Operating Days, 48 validation plans, eight shared-component hypotheses, 0 actual/accepted MAKE runs and 0 verified/calculable costs. |
+| `ruby docs/research/commercial_validation/commercial_program_audit_test.rb --seed 61203` | Exit 0; 85 runs, 388 assertions, 0 failures/errors/skips, including delegated-decision integrity, reporting/operational non-runtime and zero-actual-operation boundaries, validation-design integrity and non-execution denial coverage. |
 | `ruby docs/research/commercial_validation/unit_economics_model_test.rb --seed 51203` | Exit 0; 22 runs, 75 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/costing_csv_reconciler_test.rb --seed 51203` | Exit 0; 7 runs, 51 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/management_reporting_model_test.rb --seed 51203` | Exit 0; 7 runs, 35 assertions, 0 failures/errors/skips. |
 | `ruby docs/research/commercial_validation/management_reporting_period_model_test.rb --seed 61203` | Exit 0; 14 runs, 135 assertions, 0 failures/errors/skips; transaction fixtures are explicitly synthetic, cross-period adjustment attribution/source chronology, complete-history evidence and running receipt balances are covered, while verified-period cases check attributable provenance, provisional propagation and six-place ratio rounding. |
 | Scoped RuboCop over the four changed Commercial validation Ruby files | Exit 0; 4 files inspected, no offenses detected. |
 | Ruby syntax checks | Exit 0; audit, audit test, period model and period-model test reported `Syntax OK`. |
-| `ruby script/verify_documentation.rb` | Exit 0; 241 Markdown documents and 31 canonical declarations passed. |
+| `ruby script/verify_documentation.rb` | Exit 0; 242 Markdown documents and 31 canonical declarations passed. |
 | Repository integrity | `git diff --check` exit 0; the two reviewed E register full-row digests match their fail-closed audit constants. |
 
 The final branch commit and remote CI state are reported in the PR and handoff.
@@ -184,6 +188,6 @@ The final branch commit and remote CI state are reported in the PR and handoff.
 
 ## 8. Final assessment
 
-**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_F_INTERNAL_FOUNDATION_COMPLETE`**
+**`DELEGATED_CAMPAIGN_IN_PROGRESS__A_G_INTERNAL_FOUNDATION_COMPLETE`**
 
-Work Packages A–F are internally complete and reproducibly validated; G–H and final I reconciliation remain campaign work, not external facts silently treated as complete. External activities, actual operating datasets, accepted evidence, professional input and independent review remain absent. Therefore Phase 2 external closure and Milestone A are **not complete**, no real unit economics or actual management result is established, and no operational or commercial assurance is claimed.
+Work Packages A–G are internally complete and reproducibly validated; H and final I reconciliation remain campaign work, not external facts silently treated as complete. External activities, actual operating datasets, accepted evidence, professional input and independent review remain absent. Therefore Phase 2 external closure and Milestone A are **not complete**, no real unit economics or actual management result is established, and no operational or commercial assurance is claimed.

@@ -45,6 +45,7 @@ module AfterFour
         make_component_candidates: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_SHARED_COMPONENT_CANDIDATE_REGISTER.csv",
         make_validation_program: "docs/research/AFTER_FOUR_COMMERCIAL_MAKE_48_VALIDATION_PROGRAM.md",
         management_reporting_policy: "docs/research/AFTER_FOUR_COMMERCIAL_MANAGEMENT_REPORTING_POLICY.md",
+        operational_control_policy: "docs/research/AFTER_FOUR_COMMERCIAL_OPERATIONAL_CONTROL_POLICY.md",
         independent_review_index: "docs/research/AFTER_FOUR_COMMERCIAL_INDEPENDENT_REVIEW_EVIDENCE_INDEX.csv",
         campaign_task_ledger: "docs/research/AFTER_FOUR_COMMERCIAL_SEVEN_WORKSTREAM_CAMPAIGN_TASK_LEDGER.csv",
         owner_decision_register: "docs/research/AFTER_FOUR_COMMERCIAL_FIVE_OWNER_DECISION_REGISTER.csv",
@@ -537,10 +538,12 @@ module AfterFour
         %w[
           AF-COM-DEC-ING-01 AF-COM-DEC-VAL-01 AF-COM-DEC-VAL-02 AF-COM-DEC-VAL-03
           AF-COM-DEC-RPT-01 AF-COM-DEC-RPT-02 AF-COM-DEC-RPT-03 AF-COM-DEC-RPT-04
+          AF-COM-DEC-OPS-01 AF-COM-DEC-OPS-02 AF-COM-DEC-OPS-03
+          AF-COM-DEC-OPS-04 AF-COM-DEC-OPS-05 AF-COM-DEC-OPS-06
         ]
       ).freeze
       DELEGATED_DECISION_CONTENT_SHA256 =
-        "89e83beb2b45a2262f38d749aa21589b6010124c92f696c0f79b78a7bbbd83a6"
+        "d0d55a47fe387be5a9df302349253d38bfef580cdee589d8b053fea22d1e51ac"
       MAKE_SINGLE_TARGETS = {
         "Cà phê đen" => [ "360", "ml" ],
         "Cà phê sữa" => [ "360", "ml" ],
@@ -851,6 +854,7 @@ module AfterFour
         )
         validate_make_validation_program
         validate_management_reporting_policy
+        validate_operational_control_policy
         validate_readiness(tables.fetch(:readiness), tables.fetch(:costing))
         validate_evidence_inventory(tables.fetch(:evidence_inventory))
         validate_dependency_closure(tables.fetch(:dependency_closure))
@@ -915,6 +919,8 @@ module AfterFour
           end,
           management_reporting_policy_decisions: 4,
           actual_management_reporting_datasets: 0,
+          operational_control_policy_decisions: 6,
+          actual_controlled_operating_days: 0,
           make_shared_component_rows: tables.fetch(:make_shared_components).size,
           independent_review_index_items: tables.fetch(:independent_review_index).size,
           campaign_tasks: tables.fetch(:campaign_task_ledger).size,
@@ -1689,6 +1695,47 @@ module AfterFour
               "management reporting policy: fail-closed commercial state missing")
       rescue Errno::ENOENT => error
         @errors << "management reporting policy: cannot read artifact: #{error.message}"
+      end
+
+      def validate_operational_control_policy
+        text = path(:operational_control_policy).read
+        check(text.include?("INTERNAL_CONTROL_FOUNDATION_COMPLETE__APPLICATION_RUNTIME_NOT_AUTHORIZED_OR_CHANGED"),
+              "operational control policy: exact implementation boundary missing")
+        check(text.include?("**Actual controlled Operating Days assessed:** 0"),
+              "operational control policy: zero-actual-operation statement missing")
+        (1..6).each do |index|
+          decision_id = format("AF-COM-DEC-OPS-%02d", index)
+          check(text.include?(decision_id),
+                "operational control policy: delegated decision #{decision_id} missing")
+        end
+        check(text.include?("2,000,000 VND") && text.include?("no tolerance is inferred"),
+              "operational control policy: confirmed Cash boundary missing")
+        check(text.include?("expected carried balance") &&
+              text.include?("Any opening shortage") &&
+              text.include?("outgoing actor, incoming actor, count, variance, reason and acknowledgement"),
+              "operational control policy: opening/handover accountability missing")
+        check(text.include?("refusal or disagreement escalates to the Owner") &&
+              text.include?("Acknowledgement is not approval or Session close"),
+              "operational control policy: handover disagreement boundary missing")
+        check(text.include?("HELD_FROM_AUTHORITATIVE_REPORTING") &&
+              text.include?("Closed totals never reopen or change"),
+              "operational control policy: reconciliation/correction boundary missing")
+        check(text.include?("speaker alert, screenshot, customer statement or acknowledgement is not settlement authority"),
+              "operational control policy: manual bank evidence boundary missing")
+        check(text.include?("Refund approval is Owner-only and distinct from execution") &&
+              text.include?("it neither authorizes nor executes a Refund"),
+              "operational control policy: Refund/cancellation separation missing")
+        check(text.include?("No manual Price override") &&
+              text.include?("Only the Owner issues an official report"),
+              "operational control policy: Discount/report authority boundary missing")
+        check(text.include?("No Cash capability assignment") &&
+              text.include?("No external contact, procurement, spending, physical trial"),
+              "operational control policy: deferred/external authority boundary missing")
+        check(text.include?("Costing remains 0/52 verified and 0/52 calculable") &&
+              text.include?("Commercial Milestone A remains `NOT_COMPLETE`"),
+              "operational control policy: fail-closed commercial state missing")
+      rescue Errno::ENOENT => error
+        @errors << "operational control policy: cannot read artifact: #{error.message}"
       end
 
       def validate_readiness(readiness, costing)
