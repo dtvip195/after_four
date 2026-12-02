@@ -59,7 +59,7 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     end
   end
 
-  it "has no route, controller, policy, job, callback, initializer, or feature-flag activation" do
+  it "limits production activation to the exact approved read-only authorization consumers" do
     activation_files = production_files.select do |path|
       path.include?("/app/controllers/") ||
         path.include?("/app/policies/") ||
@@ -67,11 +67,17 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
         path.include?("/config/initializers/") ||
         path.end_with?("/config/routes.rb")
     end
-    forbidden = /AuthorizeBusinessOperation|BusinessAuthorizationResult|PosCapability|BranchScope/
+    authorization_consumer = /BusinessAuthorizationRequest|business_authorization_use_case|PosCapability/
+    consumers = activation_files.select { |path| File.read(path).match?(authorization_consumer) }
+    expected = %w[
+      app/controllers/concerns/pos_business_authorization.rb
+      app/controllers/api/v1/catalog_controller.rb
+      app/controllers/api/v1/orders_controller.rb
+      app/controllers/api/v1/payments_controller.rb
+      app/controllers/api/v1/preparation_dispatches_controller.rb
+    ].map { |path| backend_root.join(path).to_s }
 
-    activation_files.each do |path|
-      expect(File.read(path)).not_to match(forbidden), path
-    end
+    expect(consumers.sort).to eq(expected.sort)
   end
 
   it "does not expose a production consumer of policy allow evidence" do

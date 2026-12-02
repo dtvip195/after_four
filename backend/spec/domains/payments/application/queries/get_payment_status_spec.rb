@@ -73,4 +73,35 @@ RSpec.describe Payments::Application::Queries::GetPaymentStatus do
         .call(branch_reference: order, order_reference: branch)
     ).to be_invalid
   end
+
+  it "maps dependency unavailability and malformed evidence safely" do
+    failure = contracts::SafeFailureReference.new("44444444-4444-4444-8444-444444444444")
+    reader = instance_double(reader_port)
+    allow(reader).to receive(:find)
+
+    scope_unavailable = described_class.new(
+      order_scope_resolver: instance_double(scope_port, resolve: scope_port::Result.unavailable(failure)),
+      reader: reader
+    ).call(branch_reference: branch, order_reference: order)
+    malformed_scope = described_class.new(
+      order_scope_resolver: instance_double(scope_port, resolve: Object.new),
+      reader: reader
+    ).call(branch_reference: branch, order_reference: order)
+
+    expect(scope_unavailable).to be_unavailable
+    expect(scope_unavailable.failure_reference).to equal(failure)
+    expect(malformed_scope).to be_inconsistent
+    expect(reader).not_to have_received(:find)
+  end
+
+  it "sanitizes unexpected reader defects" do
+    resolver = instance_double(scope_port, resolve: scope_port::Result.found)
+    reader = instance_double(reader_port)
+    allow(reader).to receive(:find).and_raise(StandardError, "secret SQL")
+
+    expect do
+      described_class.new(order_scope_resolver: resolver, reader: reader)
+        .call(branch_reference: branch, order_reference: order)
+    end.to raise_error(Payments::Application::Errors::UnexpectedFailure, "Payment status read failed")
+  end
 end

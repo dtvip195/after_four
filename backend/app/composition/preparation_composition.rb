@@ -65,4 +65,13 @@ module PreparationComposition
   def settlement_dispatch_gateway
     Preparation::Infrastructure::Adapters::ActiveRecordSettlementDispatchGateway.new
   end
+
+  def preparation_status_query
+    Preparation::Application::Queries::GetPreparationStatus.new(
+      order_scope_resolver: PreparationOrdersOrderScopeResolver.new(
+        order_query: OrderingComposition.order_read_query
+      ),
+      reader: Preparation::Infrastructure::Persistence::ActiveRecordPreparationStatusReader.new
+    )
+  end
 end

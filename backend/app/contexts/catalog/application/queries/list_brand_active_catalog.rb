@@ -17,8 +17,8 @@ module Catalog
           reader_result = reader.read(
             brand_reference: brand_reference,
             category_reference: page_request.category_reference,
-            offset: page_request.offset,
-            limit: page_request.limit
+            cursor: page_request.cursor,
+            limit: page_request.limit + 1
           )
           map_result(reader_result, brand_reference, page_request)
         rescue StandardError, NotImplementedError
@@ -40,28 +40,34 @@ module Catalog
 
         def map_found(reader_result, brand_reference, page_request)
           products = reader_result.products
-          total = reader_result.total
-          return Result.inconsistent unless valid_collection?(products, total, page_request)
+          return Result.inconsistent unless valid_collection?(products, page_request)
           return Result.inconsistent unless unique_product_ids?(products)
+          return Result.inconsistent unless stably_ordered?(products)
 
-          mapped = products.map do |fact|
+          visible_products = products.first(page_request.limit)
+          mapped = visible_products.map do |fact|
             return Result.inconsistent unless valid_product?(fact, brand_reference, page_request)
 
             map_product(fact)
           end
+          next_cursor = if products.length > page_request.limit
+            last = visible_products.last
+            Contracts::BrandActiveCatalogCursor.new(
+              category_position: last.category_position,
+              product_name: last.name,
+              product_id: last.id
+            )
+          end
           page = Contracts::BrandActiveCatalogPage.new(
             products: mapped.freeze,
-            page: page_request.page,
             limit: page_request.limit,
-            total: total,
-            total_pages: total.zero? ? 0 : (total.to_f / page_request.limit).ceil
+            next_cursor: next_cursor
           )
           Result.found(page)
         end
 
-        def valid_collection?(products, total, page_request)
-          products.is_a?(Array) && products.length <= page_request.limit &&
-            total.is_a?(Integer) && total >= products.length && total >= 0
+        def valid_collection?(products, page_request)
+          products.is_a?(Array) && products.length <= page_request.limit + 1
         end
 
         def unique_product_ids?(products)
@@ -77,7 +83,7 @@ module Catalog
             fact.category_position.is_a?(Integer) && fact.category_position >= 0 &&
             nonempty_string?(fact.code) && nonempty_string?(fact.name) &&
             (fact.description.nil? || fact.description.is_a?(String)) &&
-            valid_variants?(fact)
+            valid_variants?(fact) && after_cursor?(fact, page_request.cursor)
         end
 
         def category_matches?(fact, page_request)
@@ -122,6 +128,38 @@ module Catalog
             variants: variants,
             pricing_status: :price_unavailable
           )
+        end
+
+        def after_cursor?(fact, cursor)
+          return true unless cursor
+
+          tuple_after?(
+            fact.category_position,
+            fact.name,
+            fact.id,
+            cursor.category_position,
+            cursor.product_name,
+            cursor.product_id
+          )
+        end
+
+        def stably_ordered?(products)
+          products.each_cons(2).all? do |left, right|
+            tuple_after?(
+              right.category_position,
+              right.name,
+              right.id,
+              left.category_position,
+              left.name,
+              left.id
+            )
+          end
+        end
+
+        def tuple_after?(position, name, id, cursor_position, cursor_name, cursor_id)
+          position > cursor_position ||
+            (position == cursor_position && name > cursor_name) ||
+            (position == cursor_position && name == cursor_name && id > cursor_id)
         end
 
         def map_unavailable(reference)

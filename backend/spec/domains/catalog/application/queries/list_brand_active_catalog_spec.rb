@@ -9,7 +9,7 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
   end
   let(:page_request) do
     Catalog::Application::Contracts::BrandActiveCatalogPageRequest.new(
-      page: 2,
+      cursor: nil,
       limit: 10,
       category_reference: category_reference
     )
@@ -43,8 +43,7 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
   it "returns an immutable bounded page without inventing commercial data" do
     reader = reader_returning(
       Catalog::Application::Ports::BrandActiveCatalogReader::Result.found(
-        products: [ product_fact ],
-        total: 15
+        products: [ product_fact ]
       )
     )
 
@@ -54,7 +53,7 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
     )
 
     expect(result).to be_found
-    expect(result.page).to have_attributes(page: 2, limit: 10, total: 15, total_pages: 2)
+    expect(result.page).to have_attributes(limit: 10, next_cursor: nil)
     product = result.page.products.fetch(0)
     expect(product).to be_frozen
     expect(product.brand_id).to eq(brand_reference.value)
@@ -64,12 +63,6 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
     expect(product).not_to respond_to(:branch_id)
     expect(product).not_to respond_to(:sellable)
     expect(product.variants.fetch(0)).to be_frozen
-    expect(reader).to have_received(:read).with(
-      brand_reference: brand_reference,
-      category_reference: category_reference,
-      offset: 10,
-      limit: 10
-    )
   end
 
   it "does not claim Branch assortment or sellability" do
@@ -82,13 +75,13 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
   it "returns an empty found page without disclosing another Brand" do
     result = described_class.new(
       reader: reader_returning(
-        Catalog::Application::Ports::BrandActiveCatalogReader::Result.found(products: [], total: 0)
+        Catalog::Application::Ports::BrandActiveCatalogReader::Result.found(products: [])
       )
     ).call(brand_reference: brand_reference, page_request: page_request)
 
     expect(result).to be_found
     expect(result.page.products).to be_empty
-    expect(result.page.total).to eq(0)
+    expect(result.page.next_cursor).to be_nil
   end
 
   it "rejects invalid inputs before persistence" do
@@ -103,7 +96,7 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
     expect(reader).not_to have_received(:read)
     expect do
       Catalog::Application::Contracts::BrandActiveCatalogPageRequest.new(
-        page: 0,
+        cursor: nil,
         limit: 101,
         category_reference: nil
       )
@@ -123,8 +116,7 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
       result = described_class.new(
         reader: reader_returning(
           Catalog::Application::Ports::BrandActiveCatalogReader::Result.found(
-            products: products,
-            total: products.length
+            products: products
           )
         )
       ).call(brand_reference: brand_reference, page_request: page_request)

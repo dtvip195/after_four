@@ -22,21 +22,26 @@ module Orders
           @failure_reference_generator = failure_reference_generator
         end
 
-        def list(branch_reference:, status:, offset:, limit:)
-          validate_input!(branch_reference, status, offset, limit)
+        def list(branch_reference:, status:, cursor:, limit:)
+          validate_input!(branch_reference, status, cursor, limit)
           relation = record_class.where(branch_id: branch_reference.value)
           relation = relation.where(status: status) if status
-          total = relation.count
+          if cursor
+            relation = relation.where(
+              "updated_at < :updated_at OR (updated_at = :updated_at AND id > :id)",
+              updated_at: cursor.updated_at,
+              id: cursor.id
+            )
+          end
           rows = relation
             .order(updated_at: :desc, id: :asc)
-            .offset(offset)
             .limit(limit)
             .pluck(
               :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
               :lock_version, :created_at, :updated_at
             )
 
-          Result.found(facts: rows.map { |row| Fact.new(*row) }.freeze, total: total)
+          Result.found(facts: rows.map { |row| Fact.new(*row) }.freeze)
         rescue ActiveRecord::ConnectionTimeoutError,
           ActiveRecord::ConnectionFailed,
           ActiveRecord::AdapterTimeout,
@@ -68,15 +73,19 @@ module Orders
 
         attr_reader :record_class, :failure_reference_generator
 
-        def validate_input!(branch_reference, status, offset, limit)
+        def validate_input!(branch_reference, status, cursor, limit)
           unless branch_reference.instance_of?(BranchReference)
             raise ArgumentError, "branch_reference must be typed"
           end
           unless status.nil? || Domain::Aggregates::Order::STATUSES.include?(status)
             raise ArgumentError, "status is invalid"
           end
-          raise ArgumentError, "offset must be nonnegative" unless offset.is_a?(Integer) && offset >= 0
-          raise ArgumentError, "limit must be positive" unless limit.is_a?(Integer) && limit.positive?
+          unless cursor.nil? || cursor.instance_of?(Application::Contracts::OrderCursor)
+            raise ArgumentError, "cursor must be typed"
+          end
+          unless limit.is_a?(Integer) && limit.between?(1, Application::Contracts::OrderPageRequest::MAX_LIMIT + 1)
+            raise ArgumentError, "limit is invalid"
+          end
         end
       end
     end

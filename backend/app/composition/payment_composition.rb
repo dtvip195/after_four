@@ -36,4 +36,13 @@ module PaymentComposition
   def confirm_bank_transfer(**attributes)
     confirm_settlement(method: "bank_transfer", **attributes)
   end
+
+  def payment_status_query
+    Payments::Application::Queries::GetPaymentStatus.new(
+      order_scope_resolver: Payments::Infrastructure::Adapters::OrdersOrderScopeResolver.new(
+        order_query: OrderingComposition.order_read_query
+      ),
+      reader: Payments::Infrastructure::Persistence::ActiveRecordPaymentStatusReader.new
+    )
+  end
 end

@@ -9,10 +9,10 @@ module Orders
 
         class ListResult
           STATUSES = %i[found inconsistent unavailable].freeze
-          attr_reader :status, :facts, :total, :failure_reference
+          attr_reader :status, :facts, :failure_reference
 
           class << self
-            def found(facts:, total:) = new(status: :found, facts: facts, total: total)
+            def found(facts:) = new(status: :found, facts: facts)
             def inconsistent = new(status: :inconsistent)
             def unavailable(reference) = new(status: :unavailable, failure_reference: reference)
           end
@@ -21,10 +21,9 @@ module Orders
 
           private
 
-          def initialize(status:, facts: nil, total: nil, failure_reference: nil)
+          def initialize(status:, facts: nil, failure_reference: nil)
             @status = status
             @facts = facts&.dup&.freeze
-            @total = total
             @failure_reference = failure_reference
             freeze
           end

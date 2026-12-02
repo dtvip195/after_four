@@ -12,11 +12,11 @@ module Catalog
 
         class Result
           STATUSES = %i[found inconsistent unavailable].freeze
-          attr_reader :status, :products, :total, :failure_reference
+          attr_reader :status, :products, :failure_reference
 
           class << self
-            def found(products:, total:)
-              new(status: :found, products: products, total: total)
+            def found(products:)
+              new(status: :found, products: products)
             end
 
             def inconsistent = new(status: :inconsistent)
@@ -30,10 +30,9 @@ module Catalog
 
           private
 
-          def initialize(status:, products: nil, total: nil, failure_reference: nil)
+          def initialize(status:, products: nil, failure_reference: nil)
             @status = status
             @products = products&.dup&.freeze
-            @total = total
             @failure_reference = failure_reference
             freeze
           end
