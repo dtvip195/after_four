@@ -38,7 +38,7 @@ module IdentityComposition
     role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
     user_employee_link_reader: Identity::Infrastructure::Adapters::ActiveRecordUserEmployeeLinkReader.new,
     session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
-    clock: -> { Time.current }
+    clock: -> { Time.now.utc }
   )
     organization_query = Organization::Application::Queries::ResolveBranchAncestry.new(
       reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new

@@ -1,0 +1,145 @@
+require "rails_helper"
+
+RSpec.describe "POS read API dependency boundary" do
+  let(:backend_root) { Rails.root }
+  let(:controller_capabilities) do
+    {
+      "catalog_controller.rb" => "CATALOG_MENU_READ",
+      "orders_controller.rb" => "ORDERS_READ",
+      "payments_controller.rb" => "PAYMENTS_READ",
+      "preparation_dispatches_controller.rb" => "PREPARATION_DISPATCH_READ"
+    }
+  end
+
+  it "exposes only the five approved Branch-scoped GET routes" do
+    routes = Rails.application.routes.routes.filter_map do |route|
+      path = route.path.spec.to_s
+      next unless path.start_with?("/api/v1/branches/")
+
+      [ route.verb, path, route.defaults[:controller], route.defaults[:action] ]
+    end
+
+    expect(routes).to contain_exactly(
+      [ "GET", "/api/v1/branches/:branch_id/catalog(.:format)", "api/v1/catalog", "index" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders(.:format)", "api/v1/orders", "index" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:id(.:format)", "api/v1/orders", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
+        "api/v1/preparation_dispatches", "show" ]
+    )
+  end
+
+  it "binds each controller to its exact capability and trusted authorization concern" do
+    controller_capabilities.each do |filename, capability|
+      source = File.read(backend_root.join("app/controllers/api/v1", filename))
+
+      expect(source).to include("include IdentitySessionAuthentication")
+      expect(source).to include("include PosBusinessAuthorization")
+      referenced_capabilities = source.scan(/PosCapability::([A-Z_]+)/).flatten
+      expect(referenced_capabilities).not_to be_empty
+      expect(referenced_capabilities.uniq).to eq([ capability ])
+      expect(source).not_to match(/params\[.*(?:actor|role|organization|capability)/i)
+    end
+  end
+
+  it "allows only the approved read queries from exact composition roots" do
+    expected = {
+      "ListBrandActiveCatalog" => "pos_catalog_read_composition.rb",
+      "ListOrders" => "ordering_composition.rb",
+      "GetOrder" => "ordering_composition.rb",
+      "GetPaymentStatus" => "payment_composition.rb",
+      "GetPreparationStatus" => "preparation_composition.rb"
+    }
+    composition_files = Dir[backend_root.join("app/composition/*.rb")].sort
+
+    expected.each do |query, filename|
+      consumers = composition_files.select do |path|
+        File.read(path).include?("::Queries::#{query}")
+      end
+      expect(consumers).to eq([ backend_root.join("app/composition", filename).to_s ])
+    end
+  end
+
+  it "keeps controllers and presenters free of persistence and mutation consumers" do
+    presentation_files = Dir[backend_root.join("app/{controllers/api/v1,presenters/api/v1}/**/*.rb")]
+    forbidden_persistence = /\b(?:ActiveRecord|Infrastructure::Persistence|ApplicationRecord)\b/
+    forbidden_use_case = /::UseCases::/
+
+    presentation_files.each do |path|
+      source = File.read(path)
+      expect(source).not_to match(forbidden_persistence), path
+      expect(source).not_to match(forbidden_use_case), path
+    end
+  end
+
+  it "permits only the exact read composition entry points in each controller" do
+    allowed = {
+      "catalog_controller.rb" => [ "PosCatalogReadComposition.query" ],
+      "orders_controller.rb" => [
+        "OrderingComposition.order_read_query",
+        "OrderingComposition.orders_read_query"
+      ],
+      "payments_controller.rb" => [ "PaymentComposition.payment_status_query" ],
+      "preparation_dispatches_controller.rb" => [ "PreparationComposition.preparation_status_query" ]
+    }
+
+    allowed.each do |filename, expected_calls|
+      source = File.read(backend_root.join("app/controllers/api/v1", filename))
+      composition_calls = source.scan(/\b[A-Z][A-Za-z0-9]*Composition\.[a-z][a-z0-9_]*/).uniq
+
+      expect(composition_calls).to match_array(expected_calls), filename
+    end
+  end
+
+  it "prohibits direct Application Query, Use Case, and Command consumers in Presentation" do
+    presentation_files = Dir[backend_root.join("app/{controllers/api/v1,presenters/api/v1}/**/*.rb")]
+    direct_application_consumer = /::Application::(?:Queries|UseCases|Commands)::/
+
+    presentation_files.each do |path|
+      expect(File.read(path)).not_to match(direct_application_consumer), path
+    end
+  end
+
+  it "keeps Payment and Preparation scope resolution on Orders Application contracts" do
+    adapter_paths = [
+      "app/contexts/payments/infrastructure/adapters/orders_order_scope_resolver.rb",
+      "app/composition/preparation_orders_order_scope_resolver.rb"
+    ]
+
+    adapter_paths.each do |path|
+      source = File.read(backend_root.join(path))
+      expect(source).to include("Orders::Application::Contracts")
+      expect(source).not_to include("Orders::Infrastructure")
+    end
+  end
+
+  it "keeps Catalog cross-context orchestration in Application with an Organization contract adapter" do
+    composition = File.read(backend_root.join("app/composition/pos_catalog_read_composition.rb"))
+    query = File.read(
+      backend_root.join("app/contexts/catalog/application/queries/list_branch_active_catalog.rb")
+    )
+    adapter = File.read(
+      backend_root.join("app/contexts/catalog/infrastructure/adapters/organization_branch_brand_resolver.rb")
+    )
+
+    expect(composition).to include("ListBranchActiveCatalog.new")
+    expect(composition).not_to include("def call")
+    expect(query).to include("BranchBrandResolver")
+    expect(query).not_to match(/Organization::|Infrastructure::/)
+    expect(adapter).to include("Organization::Application::Contracts")
+    expect(adapter).not_to include("Organization::Infrastructure")
+  end
+
+  it "keeps offset pagination out of the exposed mutable read contracts" do
+    sources = %w[
+      app/controllers/api/v1/orders_controller.rb
+      app/controllers/api/v1/catalog_controller.rb
+      app/contexts/orders/application/contracts/order_page_request.rb
+      app/contexts/orders/infrastructure/persistence/active_record_order_read_model.rb
+      app/contexts/catalog/application/contracts/brand_active_catalog_page_request.rb
+      app/contexts/catalog/infrastructure/persistence/active_record_brand_active_catalog_reader.rb
+    ].map { |path| File.read(backend_root.join(path)) }.join("\n")
+
+    expect(sources).not_to match(/\.offset\(|def offset|page_number/)
+  end
+end

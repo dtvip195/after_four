@@ -20,26 +20,28 @@ RSpec.describe Orders::Application::Queries::ListOrders do
       created_at: now,
       updated_at: now
     )
-    reader = reader_returning(port::ListResult.found(facts: [ fact ], total: 1))
-    request = contracts::OrderPageRequest.new(page: 1, limit: 20, status: "confirmed")
+    older_fact = port::Fact.new(**fact.to_h.merge(
+      id: "33333333-3333-4333-8333-333333333333",
+      updated_at: now - 1.minute
+    ))
+    reader = reader_returning(port::ListResult.found(facts: [ fact, older_fact ]))
+    request = contracts::OrderPageRequest.new(cursor: nil, limit: 1, status: "confirmed")
 
     result = described_class.new(reader: reader).call(
       branch_reference: contracts::BranchReference.new(branch_id), page_request: request
     )
 
     expect(result).to be_found
-    expect(result.page).to have_attributes(page: 1, limit: 20, total: 1, total_pages: 1)
+    expect(result.page).to have_attributes(limit: 1)
     expect(result.page.orders.first).to have_attributes(
       id: order_id, branch_id: branch_id, status: "confirmed", total_amount: 80_000,
       currency_code: "VND", lock_version: 3
     )
     expect(result.page).to be_frozen
     expect(result.page.orders).to be_frozen
-    expect(reader).to have_received(:list).with(
-      branch_reference: contracts::BranchReference.new(branch_id),
-      status: "confirmed",
-      offset: 0,
-      limit: 20
+    expect(result.page.next_cursor).to have_attributes(
+      id: order_id,
+      updated_at: now
     )
   end
 
@@ -47,7 +49,7 @@ RSpec.describe Orders::Application::Queries::ListOrders do
     reader = instance_double(port)
     allow(reader).to receive(:list)
     query = described_class.new(reader: reader)
-    page = contracts::OrderPageRequest.new(page: 1, limit: 20, status: nil)
+    page = contracts::OrderPageRequest.new(cursor: nil, limit: 20, status: nil)
 
     expect(query.call(branch_reference: branch_id, page_request: page)).to be_invalid
     expect(query.call(branch_reference: contracts::BranchReference.new(branch_id), page_request: {})).to be_invalid
@@ -55,7 +57,7 @@ RSpec.describe Orders::Application::Queries::ListOrders do
   end
 
   it "fails closed for malformed, cross-Branch, or inconsistent completed evidence" do
-    request = contracts::OrderPageRequest.new(page: 1, limit: 20, status: nil)
+    request = contracts::OrderPageRequest.new(cursor: nil, limit: 20, status: nil)
     branch = contracts::BranchReference.new(branch_id)
     malformed = port::Fact.new(
       id: order_id,
@@ -71,7 +73,7 @@ RSpec.describe Orders::Application::Queries::ListOrders do
     )
 
     result = described_class.new(
-      reader: reader_returning(port::ListResult.found(facts: [ malformed ], total: 1))
+      reader: reader_returning(port::ListResult.found(facts: [ malformed ]))
     ).call(branch_reference: branch, page_request: request)
 
     expect(result).to be_inconsistent
@@ -82,7 +84,7 @@ RSpec.describe Orders::Application::Queries::ListOrders do
   end
 
   it "preserves safe unavailability references and sanitizes unexpected defects" do
-    request = contracts::OrderPageRequest.new(page: 1, limit: 20, status: nil)
+    request = contracts::OrderPageRequest.new(cursor: nil, limit: 20, status: nil)
     branch = contracts::BranchReference.new(branch_id)
     reference = contracts::SafeFailureReference.new("44444444-4444-4444-8444-444444444444")
     unavailable = described_class.new(

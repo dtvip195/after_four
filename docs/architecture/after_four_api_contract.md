@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; the bounded authentication-session subset is implemented, while listed business mutation routes remain inactive and unauthorized
-**Date:** 2026-11-14
+**Governance state:** Canonical logical HTTP contract; the bounded authentication-session and POS Milestone 2B read-only subsets are implemented, while listed business mutation routes remain inactive and unauthorized
+**Date:** 2026-12-03
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Contract stance and provenance
@@ -14,7 +14,7 @@ Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICA
 
 The current React prototype has no API client, persistence, identity, or production state. Its fixture types and UI status labels are not request/response contracts.
 
-**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. Server-authoritative item pricing and public POS business-operation authorization are still absent, so the remaining routes in this contract stay logical proposals rather than an active surface. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
+**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. The exact five-route POS Milestone 2B read-only surface in §2.9 is also implemented through trusted business authorization. Server-authoritative item pricing, Order Item/sold-snapshot behavior, all POS mutations, frontend integration, deployment and production activation remain absent or separately gated, so every other business route in this contract remains a logical proposal rather than an active surface. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
 
 ## 2. Global conventions
 
@@ -135,6 +135,26 @@ Clients never submit localized money strings or floating-point financial values.
 - Sensitive commands require `reason` where policy says so and always record actor, request ID, effective role/Branch, approver, and time.
 - Aggregate responses include integer `version` and `ETag: "v{version}"`. Required `If-Match` mismatch returns `409 concurrent_modification` with current version, never silent last-write-wins.
 - Idempotent replay with the same key/fingerprint returns the original semantic result and `Idempotent-Replayed: true`. Same key/different payload returns `409 idempotency_conflict`.
+
+### 2.9 Implemented POS Milestone 2B read-only surface
+
+The following safe `GET` routes are the complete implemented Milestone 2B business surface. Each requires a live opaque cookie Session and Identity-issued `BusinessAuthorization` for the exact capability shown. The path Branch is an untrusted target: Organization ancestry, effective Role Assignment, User–Employee Link, Employee Branch Assignment, required action-bound MFA and resource scope are resolved server-side. Owner Organization scope still requires exact valid MFA evidence; non-Owner access requires all effective Branch evidence. Client actor, role, Organization, capability and employee claims are ignored as authority.
+
+| Method/path | Exact capability | DTO and scope |
+|---|---|---|
+| `GET /api/v1/branches/{branch_id}/catalog` | `pos.catalog.menu.read` | Brand-active Category/Product/Variant projection for the server-derived Brand. It is not a sellable Branch menu. Every Product reports `pricing_status: price_unavailable`; no price, assortment, stock, sellability or publication fact is fabricated. |
+| `GET /api/v1/branches/{branch_id}/orders` | `pos.orders.read` | Branch-scoped Order resource collection with optional `filter[status]`. |
+| `GET /api/v1/branches/{branch_id}/orders/{order_id}` | `pos.orders.read` | Exact Branch-and-Order resource or concealed `404 resource_not_found`. |
+| `GET /api/v1/branches/{branch_id}/orders/{order_id}/payment` | `pos.payments.read` | Safe aggregate funding/activity status. Orders Application scope is resolved before Payment persistence is read; provider secrets and attempt internals are absent. |
+| `GET /api/v1/branches/{branch_id}/orders/{order_id}/preparation` | `pos.preparation.dispatch.read` | Safe Preparation Dispatch status. Orders Application scope is resolved before Dispatch persistence is read; retry/cancel/request behavior is absent. |
+
+Successes use the canonical `data` and `meta.request_id` envelope. Order list responses use `data[]`; single resources use `data.type`, `data.id` and explicit `data.attributes`. The Catalog is one `brand_active_catalog` resource whose bounded `attributes.products` collection preserves the Category/Product/Variant hierarchy. Order and Payment money uses decimal-string `{amount, currency}` objects. Persistence-only fields, raw actor identifiers, idempotency material, provider details and optimistic-lock internals are not serialized.
+
+Order and Catalog collections use `page[after]` and `page[limit]` (default 25, maximum 100). The Catalog additionally accepts `filter[category_id]`; Orders accepts `filter[status]`. Cursors are encrypted, authenticated and bound to the exact Branch and active filters. Orders sort by `(updated_at DESC, id ASC)`; Catalog sorts by `(category.position ASC, product.name COLLATE "C" ASC, product.id ASC)`. A Catalog page reads at most 1,001 active Variant rows and fails closed rather than returning a response if the 1,000-row projection bound would be exceeded. No offset/page-number fallback, total count, snapshot-isolation guarantee or immutable-collection claim exists. Empty and terminal pages return `next_cursor: null` and `has_more: false`.
+
+Malformed/tampered or cross-scope cursors return `400 invalid_cursor`; unsupported filters or pagination shapes return `400 invalid_filter`; authentication failure returns `401 authentication_required`; safely visible capability/MFA denial returns `403 forbidden`; hidden scope or resource absence returns `404 resource_not_found`; recognized dependency unavailability returns retryable `503 service_unavailable`; inconsistent/malformed internal evidence and unexpected defects return generic `500 internal_error`. All use the canonical error envelope and disclose no exception, SQL or persistence detail.
+
+This bounded surface performs no Order, Payment or Dispatch mutation; creates no price/commercial truth; activates no frontend, MFA ceremony, administration or Audit producer; and changes no schema, migration, seed, deployment, production configuration or infrastructure. Implementation is not Operational Acceptance, deployment approval, Production Authorization or evidence that the First Branch is launch-ready.
 
 ## 3. Shared representations
 
@@ -432,5 +452,5 @@ The existing `/pos` interaction areas map to Menu queries, Draft Order commands,
 
 ## 16. Review gate
 
-This contract is documentation only. Any future implementation requires explicit milestone authorization, accepted security/authorization prerequisites, resolution of the selected vertical slice's blockers, and contract/request tests. Identity Milestone 2B remains unauthorized.
+Only the authentication-session subset and the exact POS Milestone 2B read-only surface in §2.9 are implemented. Every other future implementation in this contract requires explicit milestone authorization, accepted security/authorization prerequisites, resolution of the selected vertical slice's blockers, and contract/request tests. Source implementation of the bounded read surface grants no frontend integration, mutation, deployment, Operational Acceptance or Production Authorization.
 

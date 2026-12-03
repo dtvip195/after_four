@@ -21,17 +21,17 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBrandActiveCata
 
     result = ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
       described_class.new.read(
-        brand_reference: brand_reference_class.new(brand.id), category_reference: nil, offset: 0, limit: 10
+        brand_reference: brand_reference_class.new(brand.id), category_reference: nil, cursor: nil, limit: 10
       )
     end
 
     expect(result).to be_found
-    expect(result.total).to eq(2)
     expect(result.products.map(&:id)).to eq([ earlier_product.id, later_product.id ])
     expect(result.products.first.variants.map(&:position)).to eq([ 0, 1 ])
     expect(result.products).not_to include(ActiveRecord::Base)
-    expect(observed_sql.length).to be <= 3
+    expect(observed_sql.length).to be <= 2
     expect(observed_sql.join(" ")).not_to match(/\bbranches\b/i)
+    expect(observed_sql.join(" ")).not_to match(/\b(?:COUNT|OFFSET)\b/i)
   end
 
   it "filters by the exact typed Category without leaking another Brand or inactive records" do
@@ -50,12 +50,11 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBrandActiveCata
     result = described_class.new.read(
       brand_reference: brand_reference_class.new(brand.id),
       category_reference: category_reference_class.new(requested_category.id),
-      offset: 0,
+      cursor: nil,
       limit: 10
     )
 
     expect(result).to be_found
-    expect(result.total).to eq(1)
     expect(result.products.map(&:id)).to eq([ included.id ])
   end
 
@@ -63,24 +62,40 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBrandActiveCata
     brand = create(:brand_record)
 
     result = described_class.new.read(
-      brand_reference: brand_reference_class.new(brand.id), category_reference: nil, offset: 10, limit: 10
+      brand_reference: brand_reference_class.new(brand.id), category_reference: nil, cursor: nil, limit: 10
     )
 
     expect(result).to be_found
     expect(result.products).to eq([])
-    expect(result.total).to eq(0)
+  end
+
+  it "fails closed when the bounded Variant projection would overflow" do
+    stub_const("#{described_class}::MAX_VARIANTS_PER_PAGE", 1)
+    brand = create(:brand_record)
+    category = activate_category(create(:category_record, brand_record: brand))
+    product = create_active_product(category: category)
+    activate_variant(create(:product_variant_record, product: product, position: 1))
+
+    result = described_class.new.read(
+      brand_reference: brand_reference_class.new(brand.id),
+      category_reference: nil,
+      cursor: nil,
+      limit: 10
+    )
+
+    expect(result).to be_inconsistent
   end
 
   it "rejects untyped inputs before persistence access" do
     reader = described_class.new
 
     expect do
-      reader.read(brand_reference: "brand", category_reference: nil, offset: 0, limit: 10)
+      reader.read(brand_reference: "brand", category_reference: nil, cursor: nil, limit: 10)
     end.to raise_error(ArgumentError, /brand_reference/)
     expect do
       reader.read(
         brand_reference: brand_reference_class.new("11111111-1111-1111-1111-111111111111"),
-        category_reference: "category", offset: 0, limit: 10
+        category_reference: "category", cursor: nil, limit: 10
       )
     end.to raise_error(ArgumentError, /category_reference/)
   end
@@ -91,7 +106,7 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBrandActiveCata
 
     result = reader.read(
       brand_reference: brand_reference_class.new("11111111-1111-1111-1111-111111111111"),
-      category_reference: nil, offset: 0, limit: 10
+      category_reference: nil, cursor: nil, limit: 10
     )
 
     expect(result).to be_unavailable
@@ -101,7 +116,7 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBrandActiveCata
     expect do
       reader_raising(rejected).read(
         brand_reference: brand_reference_class.new("11111111-1111-1111-1111-111111111111"),
-        category_reference: nil, offset: 0, limit: 10
+        category_reference: nil, cursor: nil, limit: 10
       )
     end.to raise_error(ActiveRecord::StatementInvalid, "bad SQL")
   end

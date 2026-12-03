@@ -17,28 +17,37 @@ RSpec.describe Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel d
       observed_sql << sql if payload.fetch(:name) != "SCHEMA" && sql.match?(/\ASELECT\b/i)
     end
 
-    result = ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
-      described_class.new.list(
-        branch_reference: branch_reference_class.new(branch_id), status: "draft", offset: 0, limit: 10
+    first, second = ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      reader = described_class.new
+      first_page = reader.list(
+        branch_reference: branch_reference_class.new(branch_id), status: "draft", cursor: nil, limit: 1
       )
+      cursor = Orders::Application::Contracts::OrderCursor.new(
+        updated_at: first_page.facts.last.updated_at,
+        id: first_page.facts.last.id
+      )
+      second_page = reader.list(
+        branch_reference: branch_reference_class.new(branch_id), status: "draft", cursor: cursor, limit: 10
+      )
+      [ first_page, second_page ]
     end
 
-    expect(result).to be_found
-    expect(result.total).to eq(2)
-    expect(result.facts.map(&:id)).to eq([ newer.id, older.id ])
-    expect(result.facts.map(&:branch_id).uniq).to eq([ branch_id ])
-    expect(result.facts).to all(be_a(Orders::Application::Ports::OrderReadModel::Fact))
+    expect(first).to be_found
+    expect(first.facts.map(&:id)).to eq([ newer.id ])
+    expect(second.facts.map(&:id)).to eq([ older.id ])
+    expect((first.facts + second.facts).map(&:branch_id).uniq).to eq([ branch_id ])
+    expect(first.facts + second.facts).to all(be_a(Orders::Application::Ports::OrderReadModel::Fact))
     expect(observed_sql.length).to eq(2)
+    expect(observed_sql.join(" ")).not_to match(/\b(?:COUNT|OFFSET)\b/i)
   end
 
   it "returns a found empty page for an absent exact Branch" do
     result = described_class.new.list(
-      branch_reference: branch_reference_class.new(branch_id), status: nil, offset: 0, limit: 10
+      branch_reference: branch_reference_class.new(branch_id), status: nil, cursor: nil, limit: 10
     )
 
     expect(result).to be_found
     expect(result.facts).to eq([])
-    expect(result.total).to eq(0)
   end
 
   it "finds only an exact Order inside the exact Branch" do
@@ -62,11 +71,11 @@ RSpec.describe Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel d
     reader = described_class.new
 
     expect do
-      reader.list(branch_reference: branch_id, status: nil, offset: 0, limit: 10)
+      reader.list(branch_reference: branch_id, status: nil, cursor: nil, limit: 10)
     end.to raise_error(ArgumentError, /branch_reference/)
     expect do
       reader.list(
-        branch_reference: branch_reference_class.new(branch_id), status: "unknown", offset: 0, limit: 10
+        branch_reference: branch_reference_class.new(branch_id), status: "unknown", cursor: nil, limit: 10
       )
     end.to raise_error(ArgumentError, /status/)
   end
@@ -74,7 +83,7 @@ RSpec.describe Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel d
   it "maps only narrow availability failures and lets SQL defects propagate" do
     recognized = ActiveRecord::ConnectionTimeoutError.new("pool unavailable")
     result = reader_raising(recognized).list(
-      branch_reference: branch_reference_class.new(branch_id), status: nil, offset: 0, limit: 10
+      branch_reference: branch_reference_class.new(branch_id), status: nil, cursor: nil, limit: 10
     )
 
     expect(result).to be_unavailable
@@ -83,7 +92,7 @@ RSpec.describe Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel d
     rejected = ActiveRecord::StatementInvalid.new("bad SQL")
     expect do
       reader_raising(rejected).list(
-        branch_reference: branch_reference_class.new(branch_id), status: nil, offset: 0, limit: 10
+        branch_reference: branch_reference_class.new(branch_id), status: nil, cursor: nil, limit: 10
       )
     end.to raise_error(ActiveRecord::StatementInvalid, "bad SQL")
   end

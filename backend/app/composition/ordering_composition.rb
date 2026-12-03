@@ -61,4 +61,16 @@ module OrderingComposition
       unit_of_work: current.unit_of_work
     )
   end
+
+  def order_read_query
+    Orders::Application::Queries::GetOrder.new(
+      reader: Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel.new
+    )
+  end
+
+  def orders_read_query
+    Orders::Application::Queries::ListOrders.new(
+      reader: Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel.new
+    )
+  end
 end
