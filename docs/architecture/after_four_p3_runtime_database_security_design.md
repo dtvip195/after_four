@@ -12,6 +12,8 @@
 
 **Evidence date:** 2026-11-15
 
+**Later candidate evidence:** POS 2C independent-review remediation adds the unmerged, non-production candidate described in §2.5. This does not retroactively change the 2026-11-15 design classification or authorize production role activation.
+
 ## 1. Purpose and authorization boundary
 
 P3 defines a reviewable PostgreSQL security architecture for separating ordinary application runtime access from migration ownership and exceptional break-glass authority. Its purpose is to prevent database credentials used by ordinary Rails processes from bypassing trusted Catalog lifecycle authorization, Brand isolation, P2 audit atomicity, append-only evidence, no-Purge rules, and Package B integrity mechanisms.
@@ -108,6 +110,26 @@ Canonical statuses remain unchanged:
 | `CAT-TRR-008` | `MEDIUM` / `VALIDATION_EVIDENCE_REQUIRED` | Fresh migration, A1 upgrade, rollback/refusal, injected failure/recovery, and semantic schema-equivalence specs exist for Package B. | P2/P3 role-aware provisioning, grants, rollback/roll-forward, and selected operation boundary are absent. |
 
 This document neither edits nor closes these findings.
+
+### 2.5 POS 2C remediation candidate evidence (2026-12-03)
+
+The POS 2C independent-review remediation selects a narrow PostgreSQL trigger/function boundary for the reviewable source candidate. It is not a production rollout and supplies no production credential, role change, migration execution, or authorization. Native PostgreSQL and the existing Rails provisioning code satisfy this repository-specific privilege requirement; no additional gem is needed.
+
+The candidate separates the Catalog guarded tables from ordinary runtime tables. Provisioning removes unrestricted Catalog DML and grants the ordinary runtime principal only:
+
+- read access required by approved Catalog readers;
+- the minimum guarded `INSERT`/`UPDATE` table privileges needed for legitimate operations after the trigger boundary opens; and
+- `EXECUTE` on the two allowlisted `catalog_open_runtime_mutation` and `catalog_complete_runtime_mutation` functions.
+
+The runtime principal receives no access to the private mutation-context or pending-audit tables, no function ownership, no Product lifecycle operation, no Price publication operation, and no Published Price cancellation operation. It remains a non-owner without superuser, DDL, role administration, trigger-disablement, `DELETE`, or `TRUNCATE` authority.
+
+`catalog_open_runtime_mutation` is `SECURITY DEFINER` with a fixed `pg_catalog, pg_temp` search path. It accepts only an explicit operation allowlist, exact scope/target identifiers, and the raw cookie Session secret supplied through a bind parameter. It verifies the secret digest against a live non-revoked persisted Session, active user and Organization, current Owner role assignment, operation-bound MFA assurance, and Brand/Branch ancestry. The raw secret is not persisted. The table guards then bind the same backend transaction to exact tables, targets, columns, and lifecycle transitions; arbitrary direct DML fails with SQLSTATE `42501`.
+
+Every guarded write records a private pending-audit requirement. Before commit, `catalog_complete_runtime_mutation` requires a matching receipt from an Audit Evidence-owned `SECURITY DEFINER` lookup function. A deferred constraint trigger rejects the transaction if completion and the matching append-only Organization Audit event are absent. This preserves mutation/audit atomicity without granting Catalog or the runtime principal direct access to Audit Evidence persistence.
+
+Price publication remains absent from the allowlist pending `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY`. A runtime principal therefore cannot convert Draft/Submitted to Published, insert an already Published Price, or cancel a Published Price. Product lifecycle mutation is similarly absent under `ODB-CAT-39`. Application-level production composition remains bound to `UnresolvedPricePublicationPolicy`; the database control is defense in depth, not a substitute authorization policy.
+
+Isolated provisioning verification uses the actual provisioned runtime login to prove read access, deny direct Product lifecycle and Price publication/cancellation, deny unaudited DML, and commit one approved Category creation only after the real Audit append and receipt completion. The verifier also checks object owners, grants, `SECURITY DEFINER` flags, and fixed search paths. Production-like operational activation and credential evidence remain outside this source remediation.
 
 ## 3. Owner-decision traceability
 

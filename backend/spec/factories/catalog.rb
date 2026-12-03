@@ -51,6 +51,8 @@ FactoryBot.define do
     branch_id { branch_record.id }
     variant_id { variant_record.id }
     creation_request_id { SecureRandom.uuid }
+    creation_request_fingerprint { "a" * 64 }
+    creation_result { { "id" => id } }
     amount_minor { 33_000 }
     currency_code { "VND" }
     lifecycle_status { "draft" }

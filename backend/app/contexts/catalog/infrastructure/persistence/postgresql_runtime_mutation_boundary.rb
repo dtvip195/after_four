@@ -1,0 +1,72 @@
+module Catalog
+  module Infrastructure
+    module Persistence
+      class PostgresqlRuntimeMutationBoundary
+        OPEN_SQL = <<~SQL.freeze
+          SELECT public.catalog_open_runtime_mutation(
+            $1::varchar, $2::varchar, $3::uuid, $4::uuid, $5::uuid,
+            $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid
+          ) AS context_id
+        SQL
+        COMPLETE_SQL = <<~SQL.freeze
+          SELECT public.catalog_complete_runtime_mutation($1::uuid, $2::uuid)
+        SQL
+
+        def open(connection:, authorization:, scope:, operation:, target_id:, session_secret:)
+          return unless guarded_runtime?(connection)
+          unless Application::Contracts::AdministrationAuthorization.trusted?(authorization, operation:)
+            raise Application::Errors::UnauthorizedAdministration
+          end
+          unless session_secret.instance_of?(String) && !session_secret.empty?
+            raise Application::Errors::UnauthorizedAdministration
+          end
+
+          row = connection.raw_connection.exec_params(
+            OPEN_SQL,
+            [
+              operation.to_s,
+              session_secret,
+              authorization.organization_id,
+              scope.brand_id,
+              scope.branch_id,
+              authorization.actor_id,
+              authorization.session_id,
+              authorization.correlation_id,
+              authorization.assurance_reference,
+              authorization.role_assignment_reference,
+              target_id
+            ]
+          ).first
+          row.fetch("context_id")
+        rescue PG::Error, KeyError
+          raise Application::Errors::RuntimeSecurityControlFailure
+        end
+
+        def complete(connection:, context_id:, audit_receipt:)
+          return unless context_id
+
+          connection.raw_connection.exec_params(
+            COMPLETE_SQL,
+            [ context_id, audit_receipt.event_id ]
+          )
+        rescue PG::Error
+          raise Application::Errors::RuntimeSecurityControlFailure
+        end
+
+        private
+
+        def guarded_runtime?(connection)
+          value = connection.select_value(<<~SQL)
+            SELECT NOT (
+              session_user = pg_get_userbyid(tables.relowner)
+              OR pg_has_role(session_user, pg_get_userbyid(tables.relowner), 'MEMBER')
+            )
+            FROM pg_class AS tables
+            WHERE tables.oid = 'public.categories'::regclass
+          SQL
+          ActiveModel::Type::Boolean.new.cast(value)
+        end
+      end
+    end
+  end
+end

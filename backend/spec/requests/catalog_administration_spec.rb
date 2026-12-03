@@ -112,34 +112,140 @@ RSpec.describe "Catalog administration API", type: :request do
     payload = {
       data: {
         variant_id: variant.id,
-        amount_minor: 33_000,
+        amount_minor: "9007199254740993",
         effective_from: (@now + 1.day).iso8601
       }
     }
 
-    2.times do
-      post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions",
-        params: payload,
-        headers: mutation_headers.merge("Idempotency-Key" => request_id)
-      expect(response).to have_http_status(:created)
-    end
+    post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions",
+      params: payload,
+      headers: mutation_headers.merge("Idempotency-Key" => request_id)
+    expect(response).to have_http_status(:created)
+    expect(response.headers["ETag"]).to eq('"v0"')
+    expect(response.headers["Idempotent-Replayed"]).to eq("false")
+    expect(response.parsed_body.dig("data", "attributes", "amount_minor")).to eq("9007199254740993")
+    creation_audit_event_id = response.parsed_body.dig("meta", "audit_event_id")
+    creation_audit_event_count = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+      organization_id: @organization.id
+    ).count
     price = Catalog::Infrastructure::Persistence::PriceVersionRecord.find_by!(
       creation_request_id: request_id
     )
     expect(Catalog::Infrastructure::Persistence::PriceVersionRecord.where(creation_request_id: request_id).count).to eq(1)
 
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/submissions",
-      headers: mutation_headers.merge("If-Match" => price.lock_version.to_s)
+      headers: mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
     expect(response).to have_http_status(:ok)
     price.reload
 
+    post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions",
+      params: payload,
+      headers: mutation_headers.merge("Idempotency-Key" => request_id)
+    expect(response).to have_http_status(:created)
+    expect(response.headers["Idempotent-Replayed"]).to eq("true")
+    expect(response.headers["ETag"]).to eq('"v0"')
+    expect(response.parsed_body.dig("meta", "audit_event_id")).to eq(creation_audit_event_id)
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: @organization.id
+      ).count
+    ).to eq(creation_audit_event_count + 1)
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "amount_minor" => "9007199254740993",
+      "lifecycle_status" => "draft",
+      "lock_version" => 0
+    )
+
     grant_mfa("catalog.price.publish")
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/publications",
-      headers: mutation_headers.merge("If-Match" => price.lock_version.to_s)
+      headers: mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
 
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body.dig("error", "code")).to eq("policy_decision_required")
     expect(price.reload).to have_attributes(lifecycle_status: "submitted", published_at: nil)
+  end
+
+  it "preserves bigint Price amounts exactly and rejects noncanonical money JSON" do
+    category = create(:category_record, brand_record: @brand)
+    product = create(:product_record, category: category)
+    variant = create(:product_variant_record, product: product)
+    grant_mfa("catalog.price.manage")
+    path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions"
+    base = { variant_id: variant.id, effective_from: (@now + 2.days).iso8601 }
+
+    post path,
+      params: { data: base.merge(amount_minor: "9223372036854775807") },
+      headers: mutation_headers.merge("Idempotency-Key" => "opaque-price-key-maximum"),
+      as: :json
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body.dig("data", "attributes", "amount_minor"))
+      .to eq("9223372036854775807")
+
+    [ 1, "+1", "01", "0", "-1", "1.0", "1e3", " 1", "1 ", "9223372036854775808" ].each do |amount|
+      post path,
+        params: { data: base.merge(amount_minor: amount) },
+        headers: mutation_headers.merge("Idempotency-Key" => "invalid-money-#{SecureRandom.hex(8)}"),
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content),
+        "#{amount.inspect} returned #{response.status}: #{response.body}"
+    end
+  end
+
+  it "accepts opaque idempotency keys and rejects invalid lengths or conflicting reuse" do
+    category = create(:category_record, brand_record: @brand)
+    product = create(:product_record, category: category)
+    variant = create(:product_variant_record, product: product)
+    grant_mfa("catalog.price.manage")
+    path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions"
+    payload = {
+      data: {
+        variant_id: variant.id,
+        amount_minor: "33000",
+        effective_from: (@now + 3.days).iso8601
+      }
+    }
+    key = "opaque-key-not-a-uuid"
+
+    post path, params: payload, headers: mutation_headers.merge("Idempotency-Key" => key)
+    expect(response).to have_http_status(:created)
+
+    post path,
+      params: { data: payload.fetch(:data).merge(amount_minor: "34000") },
+      headers: mutation_headers.merge("Idempotency-Key" => key)
+    expect(response).to have_http_status(:conflict)
+
+    [ "short", "x" * 201 ].each do |invalid_key|
+      post path, params: payload,
+        headers: mutation_headers.merge("Idempotency-Key" => invalid_key)
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
+  it "requires the canonical quoted If-Match precondition and rejects stale versions" do
+    category = create(:category_record, brand_record: @brand)
+    grant_mfa("catalog.category.manage")
+    path = "/api/v1/brands/#{@brand.id}/catalog/categories/#{category.id}"
+
+    patch path,
+      params: { data: { name: "Without precondition" } },
+      headers: mutation_headers
+    expect(response).to have_http_status(:unprocessable_content)
+
+    patch path,
+      params: { data: { name: "Bare version" } },
+      headers: mutation_headers.merge("If-Match" => "0")
+    expect(response).to have_http_status(:unprocessable_content)
+
+    patch path,
+      params: { data: { name: "Stale version" } },
+      headers: mutation_headers.merge("If-Match" => '"v9"')
+    expect(response).to have_http_status(:conflict)
+
+    patch path,
+      params: { data: { name: "Canonical version" } },
+      headers: mutation_headers.merge("If-Match" => '"v0"')
+    expect(response).to have_http_status(:ok)
+    expect(response.headers["ETag"]).to eq('"v1"')
   end
 
   it "cancels an unpublished Price with atomic reason evidence" do
@@ -155,7 +261,7 @@ RSpec.describe "Catalog administration API", type: :request do
 
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/cancellations",
       params: { data: { reason: "Incorrect amount requires replacement" } },
-      headers: mutation_headers.merge("If-Match" => price.lock_version.to_s)
+      headers: mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.dig("data", "attributes")).to include(
@@ -168,6 +274,34 @@ RSpec.describe "Catalog administration API", type: :request do
       "operation" => "price.cancel",
       "reason" => "Incorrect amount requires replacement"
     )
+  end
+
+  it "requires publication capability for Published Price cancellation and remains fail-closed" do
+    category = create(:category_record, brand_record: @brand)
+    product = create(:product_record, category: category)
+    variant = create(:product_variant_record, product: product)
+    price = create(
+      :catalog_price_version_record,
+      branch_record: @branch,
+      variant_record: variant,
+      lifecycle_status: "published",
+      submitted_at: @now - 2.hours,
+      published_at: @now - 1.hour,
+      publication_decision_reference: SecureRandom.uuid
+    )
+    path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/cancellations"
+    headers = mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
+    grant_mfa("catalog.price.manage")
+
+    post path, params: { data: { reason: "Withdraw" } }, headers: headers
+    expect(response).to have_http_status(:forbidden)
+    expect(price.reload.lifecycle_status).to eq("published")
+
+    grant_mfa("catalog.price.publish")
+    post path, params: { data: { reason: "Withdraw" } }, headers: headers
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("policy_decision_required")
+    expect(price.reload.lifecycle_status).to eq("published")
   end
 
   it "denies Branch Staff commercial mutation even with exact-action MFA evidence" do
@@ -216,7 +350,7 @@ RSpec.describe "Catalog administration API", type: :request do
       params: {
         data: {
           variant_id: SecureRandom.uuid,
-          amount_minor: 33_000,
+          amount_minor: "33000",
           effective_from: (@now + 1.day).iso8601
         }
       },

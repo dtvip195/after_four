@@ -92,7 +92,7 @@ type PriceVersionRecord = {
   branch_id: string
   variant_id: string
   creation_request_id: string
-  amount_minor: number
+  amount_minor: string
   currency_code: "VND"
   lifecycle_status: "draft" | "submitted" | "published" | "cancelled"
   effective_from: string
@@ -140,7 +140,6 @@ type CatalogAdministrationSnapshot = {
     truncated: string[]
   }
   policy_gates: {
-    product_lifecycle: "owner_decision_required"
     price_publication: "owner_decision_required"
     price_publication_decision: string
   }
@@ -148,7 +147,7 @@ type CatalogAdministrationSnapshot = {
 
 type CommercialPrice = {
   price_version_id: string
-  amount_minor: number
+  amount_minor: string
   currency_code: "VND"
   effective_from: string
   resolved_at: string

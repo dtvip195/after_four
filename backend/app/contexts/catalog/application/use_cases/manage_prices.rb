@@ -50,10 +50,11 @@ module Catalog
         end
 
         def cancel(authorization:, scope:, id:, reason:, expected_version:)
-          require_authorization!(authorization, :price_cancel)
+          status = repository.price_status(scope:, id:)
+          required_operation = status == "published" ? :price_cancel_published : :price_cancel
+          require_authorization!(authorization, required_operation)
           normalized_reason = Domain::ValueObjects::ChangeReason.new(reason).to_s
-          require_publication_authority!(authorization:, scope:, id:) if
-            repository.price_status(scope:, id:) == "published"
+          require_publication_authority!(authorization:, scope:, id:) if status == "published"
           repository.cancel_price(
             scope:,
             id:,

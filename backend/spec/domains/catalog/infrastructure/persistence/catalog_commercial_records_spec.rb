@@ -78,6 +78,8 @@ RSpec.describe "Catalog commercial persistence" do
         branch_id: other_branch.id,
         variant_id: variant.id,
         creation_request_id: SecureRandom.uuid,
+        creation_request_fingerprint: "0" * 64,
+        creation_result: { id: SecureRandom.uuid },
         amount_minor: 33_000,
         currency_code: "VND",
         lifecycle_status: "draft",

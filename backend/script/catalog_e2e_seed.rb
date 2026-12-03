@@ -1,4 +1,5 @@
 require "json"
+require "digest"
 
 abort("Catalog E2E seed is forbidden in production") if Rails.env.production?
 
@@ -13,6 +14,12 @@ brand = Organization::Infrastructure::Persistence::BrandRecord.find_or_create_by
 branch = Organization::Infrastructure::Persistence::BranchRecord.find_or_create_by!(
   brand_id: brand.id,
   name: "Playwright Branch"
+) do |record|
+  record.timezone_name = "Asia/Ho_Chi_Minh"
+end
+other_branch = Organization::Infrastructure::Persistence::BranchRecord.find_or_create_by!(
+  brand_id: brand.id,
+  name: "Playwright Other Branch"
 ) do |record|
   record.timezone_name = "Asia/Ho_Chi_Minh"
 end
@@ -44,10 +51,159 @@ Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
   record.approved_by_user_id = approver.id
 end
 
+staff = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
+  organization_id: organization.id,
+  username: "catalog-e2e-staff"
+)
+staff.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
+staff.password = password
+staff.password_confirmation = password
+staff.save!
+unassigned_staff = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
+  organization_id: organization.id,
+  username: "catalog-e2e-unassigned"
+)
+unassigned_staff.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
+unassigned_staff.password = password
+unassigned_staff.password_confirmation = password
+unassigned_staff.save!
+
+Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
+  user_id: staff.id,
+  organization_id: organization.id,
+  brand_id: brand.id,
+  branch_id: branch.id,
+  role_code: "staff",
+  terminated_at: nil
+) do |record|
+  record.effective_from = 1.hour.ago
+  record.owner_approval_reference = SecureRandom.uuid
+  record.approved_by_user_id = approver.id
+end
+employee_link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.find_by(
+  user_id: staff.id,
+  organization_id: organization.id,
+  terminated_at: nil
+)
+unless employee_link
+  employee = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(organization_id: organization.id)
+  employee_link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.create!(
+    user_id: staff.id,
+    employee_id: employee.id,
+    organization_id: organization.id,
+    effective_from: 1.hour.ago,
+    owner_approval_reference: SecureRandom.uuid,
+    approved_by_user_id: approver.id
+  )
+end
+Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord.find_or_create_by!(
+  organization_id: organization.id,
+  employee_id: employee_link.employee_id,
+  branch_id: branch.id,
+  terminated_at: nil
+) do |record|
+  record.brand_id = brand.id
+  record.assignment_kind = "primary"
+  record.effective_from = 1.hour.ago
+  record.reason = "Playwright Staff POS acceptance"
+  record.owner_approval_reference = SecureRandom.uuid
+  record.approved_by_actor_reference = approver.id
+end
+
+pagination_category = Catalog::Infrastructure::Persistence::CategoryRecord.find_or_create_by!(
+  brand_id: brand.id,
+  code: "E2E_PAGINATION"
+) do |record|
+  record.name = "Playwright Pagination"
+  record.position = 0
+  record.lifecycle_status = "draft"
+end
+pagination_category.update!(lifecycle_status: "active") unless pagination_category.lifecycle_status == "active"
+
+last_product_name = nil
+55.times do |index|
+  sequence = index + 1
+  code = format("E2E_PRODUCT_%03d", sequence)
+  product_name = format("Paginated Product %03d", sequence)
+  product = Catalog::Infrastructure::Persistence::ProductRecord.find_or_create_by!(
+    brand_id: brand.id,
+    code:
+  ) do |record|
+    record.category_id = pagination_category.id
+    record.name = product_name
+    record.lifecycle_status = "draft"
+  end
+  variant = Catalog::Infrastructure::Persistence::ProductVariantRecord.find_or_create_by!(
+    brand_id: brand.id,
+    code: "#{code}_VARIANT"
+  ) do |record|
+    record.product_id = product.id
+    record.name = "Regular"
+    record.position = sequence
+    record.lifecycle_status = "draft"
+    record.is_default = false
+    record.customer_visible = true
+  end
+  unless variant.lifecycle_status == "active" && variant.is_default
+    variant.update!(lifecycle_status: "active", is_default: true, customer_visible: true)
+  end
+  product.update!(lifecycle_status: "active") unless product.lifecycle_status == "active"
+
+  creation_key = format("playwright-pagination-price-%03d", sequence)
+  price = Catalog::Infrastructure::Persistence::PriceVersionRecord.find_or_initialize_by(
+    organization_id: organization.id,
+    creation_request_id: creation_key
+  )
+  unless price.persisted?
+    price.assign_attributes(
+      brand_id: brand.id,
+      branch_id: branch.id,
+      variant_id: variant.id,
+      amount_minor: 9_007_199_254_740_992 + sequence,
+      currency_code: "VND",
+      lifecycle_status: "published",
+      effective_from: 1.day.ago,
+      submitted_at: 2.days.ago,
+      published_at: 1.day.ago,
+      publication_decision_reference: SecureRandom.uuid,
+      creation_request_fingerprint: Digest::SHA256.hexdigest(creation_key),
+      creation_result: { "test_fixture" => true, "creation_request_id" => creation_key }
+    )
+    price.save!
+  end
+  assortment = Catalog::Infrastructure::Persistence::BranchAssortmentRecord.find_or_initialize_by(
+    branch_id: branch.id,
+    variant_id: variant.id
+  )
+  assortment.assign_attributes(
+    organization_id: organization.id,
+    brand_id: brand.id,
+    included: true,
+    available: true,
+    position: sequence
+  )
+  assortment.save!
+  last_product_name = product_name
+end
+
+menu = Catalog::Infrastructure::Persistence::BranchMenuRecord.find_or_initialize_by(branch_id: branch.id)
+menu.assign_attributes(
+  organization_id: organization.id,
+  brand_id: brand.id,
+  publication_status: "published",
+  published_at: Time.now.utc,
+  publication_revision: [ menu.publication_revision.to_i, 1 ].max
+)
+menu.save!
+
 puts "E2E_FIXTURE=#{JSON.generate(
   organization_id: organization.id,
   brand_id: brand.id,
   branch_id: branch.id,
+  other_branch_id: other_branch.id,
   username: owner.username,
+  staff_username: staff.username,
+  unassigned_username: unassigned_staff.username,
+  last_product_name:,
   password:
 )}"

@@ -7,7 +7,11 @@ type CatalogFixture = {
   organization_id: string
   brand_id: string
   branch_id: string
+  other_branch_id: string
   username: string
+  staff_username: string
+  unassigned_username: string
+  last_product_name: string
   password: string
 }
 
@@ -54,12 +58,20 @@ function grantCatalogAssurances(username: string) {
 }
 
 async function signIn(page: Page, fixture: CatalogFixture) {
+  await signInAs(page, fixture, fixture.username)
+}
+
+async function signInAs(page: Page, fixture: CatalogFixture, username: string) {
   await page.goto("/sign-in")
   await page.getByLabel("Organization ID").fill(fixture.organization_id)
-  await page.getByLabel("Tên đăng nhập").fill(fixture.username)
+  await page.getByLabel("Tên đăng nhập").fill(username)
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập" }).click()
   await expect(page).toHaveURL(/\/menu$/)
+}
+
+function revokeCatalogSessions(username: string) {
+  railsRunner("script/catalog_e2e_revoke_sessions.rb", username)
 }
 
 async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
@@ -70,5 +82,12 @@ async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
   await expect(page.getByLabel("Branch")).toContainText("Playwright Branch")
 }
 
-export { grantCatalogAssurances, seedCatalogFixture, signIn, unlockCatalogContext }
+export {
+  grantCatalogAssurances,
+  revokeCatalogSessions,
+  seedCatalogFixture,
+  signIn,
+  signInAs,
+  unlockCatalogContext,
+}
 export type { CatalogFixture }

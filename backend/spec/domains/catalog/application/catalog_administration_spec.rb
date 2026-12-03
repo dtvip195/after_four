@@ -74,7 +74,7 @@ RSpec.describe "Catalog administration Application" do
     end.to raise_error(Catalog::Application::Errors::StaleRecord)
   end
 
-  it "requires reasons for consequential lifecycle actions and blocks unresolved Product transitions" do
+  it "requires reasons for consequential lifecycle actions" do
     use_case = Catalog::Application::UseCases::ManageMasterData.new(repository:)
     category = use_case.create_category(
       authorization: authorization(:category_create),
@@ -92,20 +92,6 @@ RSpec.describe "Catalog administration Application" do
         expected_version: 0
       )
     end.to raise_error(Catalog::Application::Errors::ValidationFailed)
-
-    expect do
-      use_case.transition_product(
-        authorization: authorization(:product_transition),
-        scope:,
-        id: SecureRandom.uuid,
-        action: :activate,
-        reason: nil,
-        expected_version: 0
-      )
-    end.to raise_error(
-      Catalog::Application::Errors::PolicyDecisionRequired,
-      /Owner policy decision/
-    )
   end
 
   it "creates idempotent draft Prices but fails closed at publication authority" do
@@ -211,8 +197,43 @@ RSpec.describe "Catalog administration Application" do
         reason: "Withdraw published price",
         expected_version: published.lock_version
       )
+    end.to raise_error(Catalog::Application::Errors::UnauthorizedAdministration)
+
+    expect do
+      use_case.cancel(
+        authorization: authorization(:price_cancel_published),
+        scope:,
+        id: published.id,
+        reason: "Withdraw published price",
+        expected_version: published.lock_version
+      )
     end.to raise_error(Catalog::Application::Errors::PolicyDecisionRequired)
     expect(published.reload.lifecycle_status).to eq("published")
+
+    test_policy = Class.new do
+      include Catalog::Application::Ports::PricePublicationPolicy
+
+      def evaluate(**)
+        Catalog::Application::Ports::PricePublicationPolicy::Result.new(
+          allowed: true,
+          decision_reference: SecureRandom.uuid,
+          reason: "test-only"
+        )
+      end
+    end.new
+    authorized_use_case = Catalog::Application::UseCases::ManagePrices.new(
+      repository:,
+      publication_policy: test_policy,
+      clock: -> { now }
+    )
+    change = authorized_use_case.cancel(
+      authorization: authorization(:price_cancel_published),
+      scope:,
+      id: published.id,
+      reason: "Test-only exact publication authority",
+      expected_version: published.lock_version
+    )
+    expect(change.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
   end
 
   it "bounds administration collections and reports truncation" do

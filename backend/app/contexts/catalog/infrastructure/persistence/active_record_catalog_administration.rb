@@ -1,3 +1,7 @@
+require "digest"
+require "json"
+require "securerandom"
+
 module Catalog
   module Infrastructure
     module Persistence
@@ -276,24 +280,36 @@ module Catalog
         def create_price(scope:, attributes:)
           validate_branch_scope!(scope)
           variant = scoped_record(ProductVariantRecord, scope:, id: attributes.fetch(:variant_id))
-          request_id = canonical_uuid(attributes.fetch(:creation_request_id))
+          request_id = opaque_idempotency_key(attributes.fetch(:creation_request_id))
+          normalized = normalized_price_creation(scope:, variant:, attributes:)
+          fingerprint = price_creation_fingerprint(normalized)
           existing = PriceVersionRecord.find_by(
             organization_id: scope.organization_id,
             creation_request_id: request_id
           )
-          return replay_price(existing, scope:, variant:, attributes:) if existing
+          return replay_price(existing, fingerprint:) if existing
 
-          record = PriceVersionRecord.create!(
-            organization_id: scope.organization_id,
-            brand_id: scope.brand_id,
-            branch_id: scope.branch_id,
-            variant_id: variant.id,
+          id = SecureRandom.uuid
+          creation_result = normalized.merge(
+            id:,
             creation_request_id: request_id,
-            amount_minor: integer(attributes.fetch(:amount_minor)),
             currency_code: "VND",
             lifecycle_status: "draft",
-            effective_from: time(attributes.fetch(:effective_from)),
-            effective_until: optional_time(attributes[:effective_until])
+            submitted_at: nil,
+            published_at: nil,
+            cancelled_at: nil,
+            publication_decision_reference: nil,
+            lock_version: 0
+          )
+          creation_result[:amount_minor] = normalized.fetch(:amount_minor).to_s
+          record = PriceVersionRecord.create!(
+            **normalized,
+            id:,
+            creation_request_id: request_id,
+            currency_code: "VND",
+            lifecycle_status: "draft",
+            creation_request_fingerprint: fingerprint,
+            creation_result:
           )
           created_change(record, "catalog.price_version", "price.create")
         rescue KeyError, ArgumentError => error
@@ -301,7 +317,13 @@ module Catalog
         rescue ActiveRecord::RecordInvalid => error
           raise_record_validation(error)
         rescue ActiveRecord::RecordNotUnique
-          raise Errors::Conflict
+          existing = PriceVersionRecord.find_by(
+            organization_id: scope.organization_id,
+            creation_request_id: request_id
+          )
+          raise Errors::Conflict unless existing
+
+          replay_price(existing, fingerprint:)
         end
 
         def update_price(scope:, id:, attributes:, expected_version:)
@@ -497,8 +519,23 @@ module Catalog
           )
         end
 
-        def replay_price(existing, scope:, variant:, attributes:)
-          fingerprint = {
+        def replay_price(existing, fingerprint:)
+          raise Errors::Conflict unless existing.creation_request_fingerprint == fingerprint
+
+          state = existing.creation_result.deep_symbolize_keys
+          Change.new(
+            target_type: "catalog.price_version",
+            target_id: existing.id,
+            operation: "price.create",
+            before_state: state,
+            after_state: state,
+            reason: nil,
+            record: state
+          )
+        end
+
+        def normalized_price_creation(scope:, variant:, attributes:)
+          {
             organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
@@ -507,10 +544,13 @@ module Catalog
             effective_from: time(attributes.fetch(:effective_from)),
             effective_until: optional_time(attributes[:effective_until])
           }
-          actual = existing.attributes.symbolize_keys.slice(*fingerprint.keys)
-          raise Errors::Conflict unless actual == fingerprint
+        end
 
-          changed(existing, "catalog.price_version", "price.create", before: serialize(existing))
+        def price_creation_fingerprint(attributes)
+          canonical = attributes.sort.map do |key, value|
+            value.is_a?(Time) ? value.iso8601(6) : value
+          end
+          Digest::SHA256.hexdigest(canonical.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F"))
         end
 
         def variant_commercially_complete?(variant_id, scope, at)
@@ -614,7 +654,11 @@ module Catalog
         end
 
         def serialize(record)
-          record.attributes.except("created_at", "updated_at").transform_keys(&:to_sym).freeze
+          state = record.attributes.except(
+            "created_at", "updated_at", "creation_request_fingerprint", "creation_result"
+          ).transform_keys(&:to_sym)
+          state[:amount_minor] = state[:amount_minor].to_s if record.is_a?(PriceVersionRecord)
+          state.freeze
         end
 
         def serialized_collection(relation, key, truncated)
@@ -640,6 +684,14 @@ module Catalog
           unless value.is_a?(String) && value.match?(Application::Contracts::AdministrationAuthorization::UUID_PATTERN)
             raise ArgumentError, "must be a canonical UUID"
           end
+          value
+        end
+
+        def opaque_idempotency_key(value)
+          unless value.instance_of?(String) && value.length.between?(16, 200) && value.match?(/\A[\x21-\x7E]+\z/)
+            raise ArgumentError, "idempotency key is invalid"
+          end
+
           value
         end
 

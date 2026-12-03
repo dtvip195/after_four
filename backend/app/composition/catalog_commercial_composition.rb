@@ -42,11 +42,35 @@ module CatalogCommercialComposition
     read_query.call(authorization:, scope:)
   end
 
+  def price_cancellation_operation(context:, brand_id:, branch_id:, price_id:)
+    unless Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)
+      raise Catalog::Application::Errors::UnauthorizedAdministration
+    end
+    brand_result = brand_query.call(Organization::Application::Contracts::BrandReference.new(brand_id))
+    branch_result = branch_query.call(Organization::Application::Contracts::BranchReference.new(branch_id))
+    unless brand_result.resolved? && branch_result.resolved? &&
+        brand_result.ancestry.organization_id.value == context.organization_id &&
+        branch_result.ancestry.organization_id.value == context.organization_id &&
+        branch_result.ancestry.brand_id.value == brand_id
+      raise Catalog::Application::Errors::ResourceNotFound
+    end
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: context.organization_id,
+      brand_id:,
+      branch_id:
+    )
+    repository.price_status(scope:, id: price_id) == "published" ?
+      :price_cancel_published : :price_cancel
+  rescue ArgumentError, Organization::Application::Errors::UnexpectedFailure
+    raise Catalog::Application::Errors::ResourceNotFound
+  end
+
   def execute(
     identity_authorization:,
     operation:,
     scope:,
     arguments:,
+    session_secret: nil,
     transaction: Platform::AuditEvidence::Infrastructure::OwnedTransaction.new,
     registration_registry: Platform::AuditEvidence::Infrastructure::CatalogRegistrationRegistry.new,
     identifier_source: -> { SecureRandom.uuid }
@@ -55,6 +79,17 @@ module CatalogCommercialComposition
     change = nil
     receipt = nil
     transaction.call do |capability, connection, transaction_object|
+      boundary = Catalog::Infrastructure::Persistence::PostgresqlRuntimeMutationBoundary.new
+      mutation_context_id = unless operation == :price_cancel_published
+        boundary.open(
+          connection:,
+          authorization:,
+          scope:,
+          operation:,
+          target_id: arguments[:id],
+          session_secret:
+        )
+      end
       change = dispatch(operation, authorization:, scope:, arguments:)
       receipt = if idempotent_replay?(change)
         existing_audit_receipt(change:, authorization:, registration_registry:)
@@ -67,6 +102,7 @@ module CatalogCommercialComposition
           identifier_source:
         ).call(request: append_request(change:, authorization:, scope:, identity_authorization:))
       end
+      boundary.complete(connection:, context_id: mutation_context_id, audit_receipt: receipt)
     end
     Result.new(change:, audit_receipt: receipt)
   end
@@ -83,8 +119,6 @@ module CatalogCommercialComposition
       master_use_case.create_product(authorization:, scope:, attributes: arguments.fetch(:attributes))
     when :product_update
       master_use_case.update_product(authorization:, scope:, **arguments)
-    when :product_transition
-      master_use_case.transition_product(authorization:, scope:, **arguments)
     when :variant_create
       master_use_case.create_variant(authorization:, scope:, attributes: arguments.fetch(:attributes))
     when :variant_update
@@ -113,7 +147,7 @@ module CatalogCommercialComposition
       price_use_case.submit(authorization:, scope:, **arguments)
     when :price_publish
       price_use_case.publish(authorization:, scope:, **arguments)
-    when :price_cancel
+    when :price_cancel, :price_cancel_published
       price_use_case.cancel(authorization:, scope:, **arguments)
     when :assortment_upsert
       branch_menu_use_case.upsert_assortment(
@@ -202,23 +236,16 @@ module CatalogCommercialComposition
   def existing_audit_receipt(change:, authorization:, registration_registry:)
     registration = registration_registry.fetch(change.target_type.tr(".", "_").to_sym)
     stable_attempt_key = stable_attempt_key(change)
-    event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by(
-      organization_id: authorization.organization_id,
-      producer_key: registration.producer_key,
-      idempotency_key: stable_attempt_key
+    receipt = Platform::AuditEvidence::Application::FindAppendReceipt.new(
+      reader: Platform::AuditEvidence::Infrastructure::ActiveRecordAppendReceiptReader.new
+    ).call(
+      lookup: Platform::AuditEvidence::Application::Contracts::AppendReceiptLookup.new(
+        organization_id: authorization.organization_id,
+        producer_key: registration.producer_key,
+        stable_attempt_key:
+      )
     )
-    raise Platform::AuditEvidence::Application::Errors::StorageUnavailable unless event
-
-    Platform::AuditEvidence::Application::Contracts::PendingAppendReceipt.new(
-      event_id: event.id,
-      recorded_at: event.recorded_at,
-      registration_id: event.registration_id,
-      producer_key: event.producer_key,
-      event_type: event.event_type,
-      event_version: event.event_version,
-      stable_attempt_key:,
-      disposition: :matched_existing_in_current_snapshot
-    )
+    receipt || raise(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
   end
   private_class_method :existing_audit_receipt
 
@@ -257,6 +284,10 @@ module CatalogCommercialComposition
   private_class_method :append_request
 
   def stable_attempt_key(change)
+    if change.operation == "price.create"
+      return "catalog.price.create/#{change.target_id}/#{change.record.fetch(:creation_request_id)}"
+    end
+
     "catalog.#{change.operation}/#{change.target_id}/#{change.after_state.fetch(:lock_version, 0)}"
   end
   private_class_method :stable_attempt_key

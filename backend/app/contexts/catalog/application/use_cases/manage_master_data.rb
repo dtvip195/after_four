@@ -33,11 +33,6 @@ module Catalog
           repository.update_product(scope:, id:, attributes:, expected_version:)
         end
 
-        def transition_product(authorization:, **)
-          require_authorization!(authorization, :product_transition)
-          raise Errors::PolicyDecisionRequired, "ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY"
-        end
-
         def create_variant(authorization:, scope:, attributes:)
           require_authorization!(authorization, :variant_create)
           repository.create_variant(scope:, attributes:)
