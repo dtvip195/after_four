@@ -12,21 +12,18 @@ import {
   TextField,
 } from "@/features/catalog/components/catalog-administration-controls"
 import { LifecycleBadge } from "@/features/catalog/components/lifecycle-badge"
-import { catalogMutation } from "@/features/catalog/catalog-api"
 
-import type { RunMutation } from "@/features/catalog/components/catalog-administration-controls"
+import type { CatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
 import type { CatalogAdministrationSnapshot } from "@/features/catalog/types/catalog"
 
 function CatalogModifierPanel({
   snapshot,
-  brandId,
   busy,
-  runMutation,
+  mutations,
 }: {
   snapshot: CatalogAdministrationSnapshot
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
 }) {
   const [groupId, setGroupId] = useState("")
   const [productId, setProductId] = useState("")
@@ -40,15 +37,12 @@ function CatalogModifierPanel({
           <form className="grid gap-3 pt-1 sm:grid-cols-2" onSubmit={(event) => {
             event.preventDefault()
             const form = new FormData(event.currentTarget)
-            void runMutation(
-              () => catalogMutation(`/api/v1/brands/${brandId}/catalog/modifier-groups`, "POST", {
-                code: form.get("code"),
-                name: form.get("name"),
-                minimum_selections: Number(form.get("minimum")),
-                maximum_selections: Number(form.get("maximum")),
-              }),
-              "Đã tạo Modifier Group ở trạng thái Draft."
-            )
+            void mutations.createModifierGroup({
+              code: form.get("code"),
+              name: form.get("name"),
+              minimum_selections: Number(form.get("minimum")),
+              maximum_selections: Number(form.get("maximum")),
+            })
           }}>
             <TextField name="code" label="Group code" /><TextField name="name" label="Tên Group" />
             <TextField name="minimum" label="Minimum" type="number" defaultValue="0" />
@@ -60,14 +54,11 @@ function CatalogModifierPanel({
           <form className="space-y-3 pt-1" onSubmit={(event) => {
             event.preventDefault()
             const form = new FormData(event.currentTarget)
-            void runMutation(
-              () => catalogMutation(`/api/v1/brands/${brandId}/catalog/modifier-options`, "POST", {
-                modifier_group_id: groupId,
-                code: form.get("code"),
-                name: form.get("name"),
-              }),
-              "Đã tạo Modifier Option ở trạng thái Draft."
-            )
+            void mutations.createModifierOption({
+              modifier_group_id: groupId,
+              code: form.get("code"),
+              name: form.get("name"),
+            })
           }}>
             <SelectField
               label="Group"
@@ -86,16 +77,13 @@ function CatalogModifierPanel({
           <form className="space-y-3 pt-1" onSubmit={(event) => {
             event.preventDefault()
             const form = new FormData(event.currentTarget)
-            void runMutation(
-              () => catalogMutation(`/api/v1/brands/${brandId}/catalog/modifier-applications`, "PUT", {
-                modifier_group_id: groupId,
-                product_id: productId,
-                variant_id: variantId === "all" ? null : variantId,
-                enabled: applicationEnabled,
-                position: Number(form.get("position")),
-              }),
-              "Đã cập nhật phạm vi Modifier."
-            )
+            void mutations.upsertModifierApplication({
+              modifier_group_id: groupId,
+              product_id: productId,
+              variant_id: variantId === "all" ? null : variantId,
+              enabled: applicationEnabled,
+              position: Number(form.get("position")),
+            })
           }}>
             <SelectField
               label="Group"
@@ -139,14 +127,11 @@ function CatalogModifierPanel({
             <EditNameForm
               value={group.name}
               busy={busy}
-              onSave={(name) => runMutation(
-                () => catalogMutation(
-                  `/api/v1/brands/${brandId}/catalog/modifier-groups/${group.id}`,
-                  "PATCH",
-                  { name },
-                  { version: group.lock_version }
-                ),
-                `Đã cập nhật Modifier Group ${group.code}.`
+              onSave={(name) => mutations.updateModifierGroup(
+                group.id,
+                name,
+                group.lock_version,
+                group.code
               )}
             />
             <LifecycleActions
@@ -154,9 +139,8 @@ function CatalogModifierPanel({
               recordId={group.id}
               status={group.lifecycle_status}
               version={group.lock_version}
-              brandId={brandId}
               busy={busy}
-              runMutation={runMutation}
+              onTransition={mutations.transition}
             />
             {group.options.map((option) => (
               <div
@@ -172,14 +156,11 @@ function CatalogModifierPanel({
                 <EditNameForm
                   value={option.name}
                   busy={busy}
-                  onSave={(name) => runMutation(
-                    () => catalogMutation(
-                      `/api/v1/brands/${brandId}/catalog/modifier-options/${option.id}`,
-                      "PATCH",
-                      { name },
-                      { version: option.lock_version }
-                    ),
-                    `Đã cập nhật Modifier Option ${option.code}.`
+                  onSave={(name) => mutations.updateModifierOption(
+                    option.id,
+                    name,
+                    option.lock_version,
+                    option.code
                   )}
                 />
                 <LifecycleActions
@@ -187,9 +168,8 @@ function CatalogModifierPanel({
                   recordId={option.id}
                   status={option.lifecycle_status}
                   version={option.lock_version}
-                  brandId={brandId}
                   busy={busy}
-                  runMutation={runMutation}
+                  onTransition={mutations.transition}
                 />
               </div>
             ))}

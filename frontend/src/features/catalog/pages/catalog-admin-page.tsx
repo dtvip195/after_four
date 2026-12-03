@@ -12,6 +12,7 @@ import { CatalogMasterDataPanel } from "@/features/catalog/components/catalog-ma
 import { CatalogModifierPanel } from "@/features/catalog/components/catalog-modifier-panel"
 import { readBranchMenu, readCatalogAdministration } from "@/features/catalog/catalog-api"
 import { useCatalogContexts } from "@/features/catalog/hooks/use-catalog-contexts"
+import { useCatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
 import { ApiError } from "@/lib/api-client"
 
 import type { BranchCommercialMenu, CatalogAdministrationSnapshot } from "@/features/catalog/types/catalog"
@@ -88,6 +89,7 @@ function CatalogAdminPage() {
     },
     [reload]
   )
+  const mutations = useCatalogAdministrationMutations({ brandId, branchId, runMutation })
 
   const previewMenu = useCallback(async () => {
     if (!branchId) return
@@ -152,27 +154,23 @@ function CatalogAdminPage() {
             <TabsContent value="master">
               <CatalogMasterDataPanel
                 snapshot={snapshot}
-                brandId={brandId}
                 busy={busy}
-                runMutation={runMutation}
+                mutations={mutations}
               />
             </TabsContent>
             <TabsContent value="modifiers">
               <CatalogModifierPanel
                 snapshot={snapshot}
-                brandId={brandId}
                 busy={busy}
-                runMutation={runMutation}
+                mutations={mutations}
               />
             </TabsContent>
             <TabsContent value="commercial">
               <CatalogCommercialPanel
                 snapshot={snapshot}
-                brandId={brandId}
-                branchId={branchId}
                 busy={busy}
                 menu={menu}
-                runMutation={runMutation}
+                mutations={mutations}
                 previewMenu={previewMenu}
               />
             </TabsContent>

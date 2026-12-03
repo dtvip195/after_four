@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:3000',
+      '/api': process.env.VITE_BACKEND_ORIGIN ?? 'http://127.0.0.1:3000',
     },
   },
   resolve: {

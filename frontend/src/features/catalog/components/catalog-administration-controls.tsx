@@ -8,12 +8,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { LifecycleBadge } from "@/features/catalog/components/lifecycle-badge"
-import { catalogMutation } from "@/features/catalog/catalog-api"
 
 import type { LifecycleStatus } from "@/features/catalog/types/catalog"
 import type { ReactNode } from "react"
-
-type RunMutation = (action: () => Promise<unknown>, message: string) => Promise<void>
 
 function EntityCard({
   title,
@@ -64,17 +61,21 @@ function LifecycleActions({
   recordId,
   status,
   version,
-  brandId,
   busy,
-  runMutation,
+  onTransition,
 }: {
   type: "categories" | "variants" | "modifier-groups" | "modifier-options"
   recordId: string
   status: LifecycleStatus
   version: number
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  onTransition: (
+    type: "categories" | "variants" | "modifier-groups" | "modifier-options",
+    recordId: string,
+    action: string,
+    reason: string | undefined,
+    version: number
+  ) => Promise<void>
 }) {
   const [reason, setReason] = useState("")
   const actions = useMemo(() => {
@@ -97,14 +98,12 @@ function LifecycleActions({
               size="sm"
               variant="outline"
               disabled={busy || (needsReason && !reason.trim())}
-              onClick={() => void runMutation(
-                () => catalogMutation(
-                  `/api/v1/brands/${brandId}/catalog/${type}/${recordId}/transitions`,
-                  "POST",
-                  { action, reason: needsReason ? reason : undefined },
-                  { version }
-                ),
-                `Đã áp dụng chuyển trạng thái ${action}.`
+              onClick={() => void onTransition(
+                type,
+                recordId,
+                action,
+                needsReason ? reason : undefined,
+                version
               )}
             >
               {action === "archive" && <Archive aria-hidden="true" />}{action}
@@ -174,4 +173,3 @@ function SelectField({
 }
 
 export { EditNameForm, EntityCard, LifecycleActions, SelectField, TextField }
-export type { RunMutation }

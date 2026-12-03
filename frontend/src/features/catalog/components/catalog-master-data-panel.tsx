@@ -10,40 +10,34 @@ import {
   SelectField,
   TextField,
 } from "@/features/catalog/components/catalog-administration-controls"
-import { catalogMutation } from "@/features/catalog/catalog-api"
 
-import type { RunMutation } from "@/features/catalog/components/catalog-administration-controls"
+import type { CatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
 import type { CatalogAdministrationSnapshot } from "@/features/catalog/types/catalog"
 import type { ReactNode } from "react"
 
 function CatalogMasterDataPanel({
   snapshot,
-  brandId,
   busy,
-  runMutation,
+  mutations,
 }: {
   snapshot: CatalogAdministrationSnapshot
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
 }) {
   return (
     <div className="grid gap-5 xl:grid-cols-3">
       <EntityColumn title="Categories" description="Tổ chức cấp cao của menu.">
-        <CreateCategoryForm brandId={brandId} busy={busy} runMutation={runMutation} />
+        <CreateCategoryForm busy={busy} mutations={mutations} />
         {snapshot.categories.map((category) => (
           <EntityCard key={category.id} title={category.name} code={category.code} status={category.lifecycle_status}>
             <EditNameForm
               value={category.name}
               busy={busy}
-              onSave={(name) => runMutation(
-                () => catalogMutation(
-                  `/api/v1/brands/${brandId}/catalog/categories/${category.id}`,
-                  "PATCH",
-                  { name },
-                  { version: category.lock_version }
-                ),
-                `Đã cập nhật Category ${category.code}.`
+              onSave={(name) => mutations.updateCategory(
+                category.id,
+                name,
+                category.lock_version,
+                category.code
               )}
             />
             <LifecycleActions
@@ -51,29 +45,25 @@ function CatalogMasterDataPanel({
               recordId={category.id}
               status={category.lifecycle_status}
               version={category.lock_version}
-              brandId={brandId}
               busy={busy}
-              runMutation={runMutation}
+              onTransition={mutations.transition}
             />
           </EntityCard>
         ))}
       </EntityColumn>
 
       <EntityColumn title="Products" description="Product lifecycle chờ Owner policy.">
-        <CreateProductForm snapshot={snapshot} brandId={brandId} busy={busy} runMutation={runMutation} />
+        <CreateProductForm snapshot={snapshot} busy={busy} mutations={mutations} />
         {snapshot.products.map((product) => (
           <EntityCard key={product.id} title={product.name} code={product.code} status={product.lifecycle_status}>
             <EditNameForm
               value={product.name}
               busy={busy}
-              onSave={(name) => runMutation(
-                () => catalogMutation(
-                  `/api/v1/brands/${brandId}/catalog/products/${product.id}`,
-                  "PATCH",
-                  { name },
-                  { version: product.lock_version }
-                ),
-                `Đã cập nhật Product ${product.code}.`
+              onSave={(name) => mutations.updateProduct(
+                product.id,
+                name,
+                product.lock_version,
+                product.code
               )}
             />
             <p className="text-xs text-muted-foreground">
@@ -84,20 +74,17 @@ function CatalogMasterDataPanel({
       </EntityColumn>
 
       <EntityColumn title="Variants" description="Đơn vị sellable và gắn Price.">
-        <CreateVariantForm snapshot={snapshot} brandId={brandId} busy={busy} runMutation={runMutation} />
+        <CreateVariantForm snapshot={snapshot} busy={busy} mutations={mutations} />
         {snapshot.variants.map((variant) => (
           <EntityCard key={variant.id} title={variant.name} code={variant.code} status={variant.lifecycle_status}>
             <EditNameForm
               value={variant.name}
               busy={busy}
-              onSave={(name) => runMutation(
-                () => catalogMutation(
-                  `/api/v1/brands/${brandId}/catalog/variants/${variant.id}`,
-                  "PATCH",
-                  { name },
-                  { version: variant.lock_version }
-                ),
-                `Đã cập nhật Variant ${variant.code}.`
+              onSave={(name) => mutations.updateVariant(
+                variant.id,
+                name,
+                variant.lock_version,
+                variant.code
               )}
             />
             <LifecycleActions
@@ -105,9 +92,8 @@ function CatalogMasterDataPanel({
               recordId={variant.id}
               status={variant.lifecycle_status}
               version={variant.lock_version}
-              brandId={brandId}
               busy={busy}
-              runMutation={runMutation}
+              onTransition={mutations.transition}
             />
           </EntityCard>
         ))}
@@ -134,37 +120,30 @@ function EntityColumn({
 }
 
 function CreateCategoryForm({
-  brandId,
   busy,
-  runMutation,
+  mutations,
 }: {
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
 }) {
   return (
     <SimpleCreateForm
       title="Tạo Category"
       fields={["code", "name"]}
       busy={busy}
-      onSubmit={(data) => runMutation(
-        () => catalogMutation(`/api/v1/brands/${brandId}/catalog/categories`, "POST", data),
-        "Đã tạo Category ở trạng thái Draft."
-      )}
+      onSubmit={mutations.createCategory}
     />
   )
 }
 
 function CreateProductForm({
   snapshot,
-  brandId,
   busy,
-  runMutation,
+  mutations,
 }: {
   snapshot: CatalogAdministrationSnapshot
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
 }) {
   const [categoryId, setCategoryId] = useState("")
   return (
@@ -172,14 +151,7 @@ function CreateProductForm({
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        void runMutation(
-          () => catalogMutation(`/api/v1/brands/${brandId}/catalog/products`, "POST", {
-            category_id: categoryId,
-            code: form.get("code"),
-            name: form.get("name"),
-          }),
-          "Đã tạo Product ở trạng thái Draft."
-        )
+        void mutations.createProduct(categoryId, form.get("code"), form.get("name"))
       }}>
         <SelectField
           label="Category"
@@ -196,14 +168,12 @@ function CreateProductForm({
 
 function CreateVariantForm({
   snapshot,
-  brandId,
   busy,
-  runMutation,
+  mutations,
 }: {
   snapshot: CatalogAdministrationSnapshot
-  brandId: string
   busy: boolean
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
 }) {
   const [productId, setProductId] = useState("")
   return (
@@ -211,15 +181,7 @@ function CreateVariantForm({
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        void runMutation(
-          () => catalogMutation(`/api/v1/brands/${brandId}/catalog/variants`, "POST", {
-            product_id: productId,
-            code: form.get("code"),
-            name: form.get("name"),
-            customer_visible: false,
-          }),
-          "Đã tạo Variant ở trạng thái Draft."
-        )
+        void mutations.createVariant(productId, form.get("code"), form.get("name"))
       }}>
         <SelectField
           label="Product"

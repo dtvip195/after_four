@@ -8,42 +8,28 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { catalogMutation } from "@/features/catalog/catalog-api"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 
+import type { CatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
 import type {
   BranchAssortmentRecord,
   BranchCommercialMenu,
   CatalogAdministrationSnapshot,
 } from "@/features/catalog/types/catalog"
 
-type RunMutation = (action: () => Promise<unknown>, message: string) => Promise<void>
-
 type CatalogCommercialPanelProps = {
   snapshot: CatalogAdministrationSnapshot
-  brandId: string
-  branchId: string
   busy: boolean
   menu: BranchCommercialMenu | null
-  runMutation: RunMutation
+  mutations: CatalogAdministrationMutations
   previewMenu: () => Promise<void>
-}
-
-function utcDatetimeLocalToIso(value: string) {
-  const utcWallTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
-    ? `${value}:00.000Z`
-    : `${value}Z`
-
-  return new Date(utcWallTime).toISOString()
 }
 
 function CatalogCommercialPanel({
   snapshot,
-  brandId,
-  branchId,
   busy,
   menu,
-  runMutation,
+  mutations,
   previewMenu,
 }: CatalogCommercialPanelProps) {
   const [variantId, setVariantId] = useState("")
@@ -68,18 +54,10 @@ function CatalogCommercialPanel({
                   event.preventDefault()
                   const form = new FormData(event.currentTarget)
                   const utcTime = String(form.get("effective_from"))
-                  void runMutation(
-                    () => catalogMutation(
-                      `/api/v1/brands/${brandId}/branches/${branchId}/catalog/price-versions`,
-                      "POST",
-                      {
-                        variant_id: variantId,
-                        amount_minor: String(form.get("amount_minor")),
-                        effective_from: utcDatetimeLocalToIso(utcTime),
-                      },
-                      { idempotencyKey: crypto.randomUUID() }
-                    ),
-                    "Đã tạo Draft Price; giá chưa được bán."
+                  void mutations.createPrice(
+                    variantId,
+                    String(form.get("amount_minor")),
+                    utcTime
                   )
                 }}
               >
@@ -128,15 +106,7 @@ function CatalogCommercialPanel({
                         size="sm"
                         variant="outline"
                         disabled={busy}
-                        onClick={() => void runMutation(
-                          () => catalogMutation(
-                            `/api/v1/brands/${brandId}/branches/${branchId}/catalog/price-versions/${price.id}/submissions`,
-                            "POST",
-                            undefined,
-                            { version: price.lock_version }
-                          ),
-                          "Đã submit Price; vẫn chưa phải giá bán."
-                        )}
+                        onClick={() => void mutations.submitPrice(price.id, price.lock_version)}
                       >
                         <Send aria-hidden="true" />Submit
                       </Button>
@@ -158,15 +128,7 @@ function CatalogCommercialPanel({
                       onSubmit={(event) => {
                         event.preventDefault()
                         const reason = String(new FormData(event.currentTarget).get("reason") ?? "")
-                        void runMutation(
-                          () => catalogMutation(
-                            `/api/v1/brands/${brandId}/branches/${branchId}/catalog/price-versions/${price.id}/cancellations`,
-                            "POST",
-                            { reason },
-                            { version: price.lock_version }
-                          ),
-                          "Đã cancel Price chưa publish và giữ nguyên lịch sử."
-                        )
+                        void mutations.cancelPrice(price.id, reason, price.lock_version)
                       }}
                     >
                       <Label className="sr-only" htmlFor={`cancel-price-${price.id}`}>Lý do cancel Price</Label>
@@ -194,15 +156,7 @@ function CatalogCommercialPanel({
             <CardContent className="flex flex-wrap gap-2">
               <Button
                 disabled={busy}
-                onClick={() => void runMutation(
-                  () => catalogMutation(
-                    `/api/v1/brands/${brandId}/branches/${branchId}/catalog/menu-publications`,
-                    "POST",
-                    undefined,
-                    snapshot.branch_menu ? { version: snapshot.branch_menu.lock_version } : {}
-                  ),
-                  "Đã publish Branch menu sau khi máy chủ xác minh đầy đủ."
-                )}
+                onClick={() => void mutations.publishMenu(snapshot.branch_menu?.lock_version)}
               >
                 <Store aria-hidden="true" />Publish menu
               </Button>
@@ -219,15 +173,14 @@ function CatalogCommercialPanel({
                 variantName={variant.name}
                 assortment={assortment}
                 busy={busy}
-                update={(included, available) => runMutation(
-                  () => catalogMutation(
-                    `/api/v1/brands/${brandId}/branches/${branchId}/catalog/assortment`,
-                    "PUT",
-                    { variant_id: variant.id, included, available, position: variant.position },
-                    assortment ? { version: assortment.lock_version } : {}
-                  ),
-                  `Đã cập nhật assortment cho ${variant.name}.`
-                )}
+                update={(included, available) => mutations.upsertAssortment({
+                  variantId: variant.id,
+                  included,
+                  available,
+                  position: variant.position,
+                  version: assortment?.lock_version,
+                  variantName: variant.name,
+                })}
               />
             )
           })}

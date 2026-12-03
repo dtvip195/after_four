@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test"
 
+const frontendPort = process.env.PLAYWRIGHT_FRONTEND_PORT ?? "5173"
+const frontendURL = `http://localhost:${frontendPort}`
+const externalBackendURL = process.env.PLAYWRIGHT_EXTERNAL_BACKEND_URL
+
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: "./test-results",
@@ -13,7 +17,7 @@ export default defineConfig({
     ["html", { open: "never", outputFolder: "playwright-report" }],
   ],
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: frontendURL,
     screenshot: "only-on-failure",
     trace: "on-first-retry",
   },
@@ -27,17 +31,19 @@ export default defineConfig({
     },
   ],
   webServer: [
-    {
-      command: "cd ../backend && bin/rails server -b 127.0.0.1 -p 3000",
-      url: "http://127.0.0.1:3000/health/live",
-      reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
-    },
+    ...(externalBackendURL
+      ? []
+      : [{
+          command: "cd ../backend && bin/rails server -b 127.0.0.1 -p 3000",
+          url: "http://127.0.0.1:3000/health/live",
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        }]),
     {
       command: process.env.CI
-        ? "npm run dev -- --host 127.0.0.1 --port 5173 --strictPort"
-        : "/opt/homebrew/opt/node@24/bin/node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort",
-      url: "http://localhost:5173",
+        ? `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`
+        : `/opt/homebrew/opt/node@24/bin/node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      url: frontendURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
