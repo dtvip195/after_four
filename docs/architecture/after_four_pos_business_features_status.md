@@ -41,7 +41,7 @@
 | POS-2B implementation provenance | `feat/pos-2b-trusted-read-api` at reviewed head `7c153483b9a3d71ce45e97a277119865e4b1bae6` |
 | POS-2B integration merge | PR #180, `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
 | POS-2C starting baseline | `origin/development` `d093b99ebc3096db6852fc369d016aaa45332dd7` on 2026-12-03 |
-| POS-2C implementation provenance | `feat/pos-2c-authoritative-catalog`; dedicated PR to `development` pending |
+| POS-2C implementation provenance | `feat/pos-2c-authoritative-catalog`; [PR #183](https://github.com/dtvip195/after_four/pull/183) is open to `development`; initial three-commit reviewed head `c4b88e3f32b69c1766a5b16185d963eb83bbe5d5`; review/merge pending |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
 | Runtime/production state | POS 2B reads are integrated. POS 2C Catalog administration and commercial reads are feature-branch source only; not deployed, operationally accepted or production-authorized. Product lifecycle and published-Price authority remain fail-closed. Order, Payment and Preparation mutations remain absent. |
@@ -122,7 +122,7 @@ The repository evidence appendix and three external-review assignment documents 
 | POS 2C static backend gates | RuboCop: 655 files, no offenses. Packwerk: 646 files, no offenses or stale violations; validation successful. Zeitwerk: eager load successful. Brakeman 8.1.1: 0 errors, 0 warnings. Bundler Audit advisory commit `f77eb446ec31d7d1d1a56a1b06f76372d56f628f`: no vulnerabilities. |
 | POS 2C frontend gates | Node 24 direct TypeScript build, Oxlint, and Vite production build passed. No frontend unit/component test command is configured. Playwright real-API suite passed 4/4 Chromium journeys, including authentication/MFA failure, Catalog/Price/assortment workflow, real POS consumption, and mobile/desktop overflow checks. |
 | POS 2C documentation/commercial gates | Documentation verifier passed 245 Markdown documents and 31 canonical declarations; POS 2B status validator, CI workflow pin validator, commercial scope validator, and all four commercial model/audit test commands passed. |
-| POS 2C CI / PR | Pending until the dedicated feature branch is committed, pushed, and the exact PR HEAD is evaluated by GitHub Actions. No CI success is claimed yet. |
+| POS 2C CI / PR | [PR #183](https://github.com/dtvip195/after_four/pull/183) is open and initially reported `MERGEABLE`; GitHub Quality is evaluating the candidate. No final exact-head CI success or integration is claimed in this document. |
 
 Historical evidence only: `backend/spec/examples.txt` records 389 passing examples at 2026-11-26 11:34:44 +0900. This task does not represent them as newly executed.
 

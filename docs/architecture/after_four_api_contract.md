@@ -158,7 +158,7 @@ This bounded surface performs no Order, Payment or Dispatch mutation; creates no
 
 ### 2.10 POS Milestone 2C authoritative Catalog candidate
 
-This exact candidate surface is implemented on `feat/pos-2c-authoritative-catalog`, based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7`. It is reviewable source, not an integrated or deployed capability. Every route requires the live cookie Session. Administration resolves an Identity-issued Organization authorization for the exact capability; Branch commercial reads resolve the existing `pos.catalog.menu.read` authorization and server-derived Branch/Brand ancestry. Unsafe requests require same-origin and CSRF evidence. Client-supplied actor, role, Organization, Brand, Branch, capability, price, and assurance claims never grant authority.
+This exact candidate surface is implemented on `feat/pos-2c-authoritative-catalog`, based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7`, and submitted as [PR #183](https://github.com/dtvip195/after_four/pull/183). It is reviewable source, not an integrated or deployed capability. Every route requires the live cookie Session. Administration resolves an Identity-issued Organization authorization for the exact capability; Branch commercial reads resolve the existing `pos.catalog.menu.read` authorization and server-derived Branch/Brand ancestry. Unsafe requests require same-origin and CSRF evidence. Client-supplied actor, role, Organization, Brand, Branch, capability, price, and assurance claims never grant authority.
 
 | Method/path | Capability | Contract and boundary |
 |---|---|---|
