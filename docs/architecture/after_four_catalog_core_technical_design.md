@@ -6,13 +6,70 @@
 
 **Design scope:** Package B — Catalog schema and integrity foundation
 
-**Governance state:** `TECHNICAL_PROPOSAL`
+**Governance state:** Package B sections remain historical `TECHNICAL_PROPOSAL`; §0 records the separately authorized POS 2C feature-branch candidate
 
 **Package B verdict:** `READY_FOR_OWNER_APPROVAL`
 
-**Implementation authorization:** Not granted
+**Implementation authorization:** Package B was not authorized by this historical document. The later Owner-supplied POS 2C mandate separately authorizes the bounded implementation recorded in §0.
 
 Package B is an empty-schema and integrity package. This document is complete enough to submit a separate, narrowly scoped implementation-authorization request; it does not authorize implementation, runtime Catalog operations, data creation, or production use. Package C remains `BLOCKED`.
+
+## 0. POS Milestone 2C implementation addendum — 2026-12-03
+
+This addendum supersedes the current-state claims—but not the design provenance—of the historical Package B sections below. On branch `feat/pos-2c-authoritative-catalog`, based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7`, the Owner separately authorized a bounded authoritative Catalog commercial-management implementation. It is a review candidate, not integrated, deployed, operationally accepted, or production-authorized. The exact HTTP surface is canonical in [API Contract §2.10](after_four_api_contract.md#210-pos-milestone-2c-authoritative-catalog-candidate).
+
+### 0.1 Implemented ownership and layers
+
+Catalog owns Category, Product, Variant, Modifier Group/Option/applicability, Branch assortment/menu revision, Price version, sellability, and Catalog quote semantics. Organization remains authoritative for Organization/Brand/Branch ancestry and operational context; Identity remains authoritative for Session, exact capability, role/scope, and MFA assurance; Platform Audit Evidence owns append-only audit storage; Orders remains the future owner of Order Items and sold snapshots.
+
+- Domain contains Price and modifier entities/value objects plus lifecycle, modifier-selection, and sellability policies. It has no Rails, Active Record, HTTP, or Audit dependency.
+- Application contains explicit authorization contracts, use cases, queries, result/page contracts, and demonstrated persistence/publication ports. It coordinates rules but does not read another context's persistence model.
+- Infrastructure contains the Active Record Catalog repository/readers, effective-Price resolution, and the intentionally unresolved publication-policy adapter.
+- Presentation contains explicit controllers, presenters, cursor codecs, canonical envelopes, request parsing, CSRF/origin enforcement, and safe error translation.
+- Composition roots are the only cross-context assembly seam: they resolve Organization ancestry, consume Identity authorization, and place the Catalog mutation and Organization Audit append inside one owned database transaction.
+
+No new gem or frontend runtime dependency was required. Rails/Active Record/PostgreSQL, existing Identity/Audit contracts, shadcn/Radix, Tailwind and Lucide cover the demonstrated seams.
+
+### 0.2 Implemented commercial model and persistence
+
+The existing Category/Product/Variant foundation is extended by:
+
+| Aggregate/data | Implemented semantics |
+|---|---|
+| Modifier Group and Option | Brand-scoped Codes; lifecycle; ordered Group cardinality `minimum_selections..maximum_selections`; retained history and no purge. |
+| Modifier application | One Group applies to exactly one same-Brand Product or Variant; explicit enabled/position state. |
+| Branch assortment | Branch/Variant inclusion, availability, and position with Organization/Brand/Branch scope enforced through composite references. |
+| Price version | Branch/Variant, integer non-negative VND minor units, Draft/Submitted/Published/Cancelled lifecycle, UTC half-open interval, immutable publication history, and create idempotency reference. |
+| Branch menu | Branch revision/publication evidence used by sellability and commercial menu reads. |
+
+PostgreSQL independently enforces scoped references and checks, blocks retained-history purge, and uses a GiST exclusion constraint to prevent overlapping Published intervals for one Branch/Variant. Application validation supplies safe domain errors; database constraints remain the direct-write backstop. Published rows are not overwritten. The effective reader chooses only a Published interval containing the evaluated UTC instant and supplies no Brand/global/fabricated fallback.
+
+UTC is the commercial interval policy for this milestone. Inputs and API output are ISO 8601 UTC; the administration UI explicitly treats `datetime-local` wall values as UTC and displays UTC. Branch `timezone_name` remains operational context metadata. No local-midnight or Branch-business-date pricing rule is inferred.
+
+### 0.3 Authorization, audit, concurrency, and boundaries
+
+The candidate adds exact Organization capabilities for Catalog read, Category/Product/Variant/modifier management, Price management/publication, Branch assortment, and Branch menu publication. Organization-level authorization derives the Organization from the live Session and requires valid action-bound MFA; Branch ancestry is server-resolved. Missing, expired, malformed, or action-mismatched assurance fails closed. The non-production E2E harness may issue deterministic assurance to prove the path; no production factor enrollment/issuance ceremony is claimed.
+
+Nine exact Catalog producer registrations cover Category, Product, Variant, Modifier Group, Modifier Option, Modifier Application, Price Version, Branch Assortment, and Branch Menu changes. Each successful mutation and its Audit event commit atomically. Audit registration/storage/security failure rolls back the Catalog change. Audit metadata contains trusted actor/session/capability/assurance and canonical before/after evidence without storing credential or factor secrets.
+
+Optimistic versions and `If-Match` prevent silent overwrite. Price creation additionally requires `Idempotency-Key`; a same-request replay returns the existing semantic record and matching Audit receipt, while conflicting reuse is rejected. Administration reads are bounded and expose `collection_bounds`; they do not silently claim a complete unbounded export.
+
+### 0.4 Sellability, quote, and UI
+
+A Branch menu entry is sellable only when the menu is published, assortment is included and available, Category/Product/Variant are active, a current Published Price exists, and applicable modifier configuration is valid. Unavailable entries can remain visible with structured reasons, including inactive hierarchy, exclusion/unavailability, missing Price, and invalid modifier configuration. Quote evaluation checks selected Group cardinality, active option membership, and duplicates, then returns server-resolved commercial evidence. It accepts no client Price or total and creates no Order/sold snapshot.
+
+The React candidate replaces the Catalog/POS fixture path with live Identity Session, CSRF, context directory, administration, Branch menu and quote calls. `/menu` supports bounded master/modifier/Price/assortment/menu administration and visibly locked policy actions; `/pos` supports real search, availability, modifier selection and quote evaluation only. Ordering, payment, table and delivery workflows are neither implemented nor represented as 2C browser success. Desktop and tablet layouts, keyboard-accessible primitives, labeled controls, focus states, loading/empty/error/forbidden/stale/policy states, and the neutral token foundation are preserved.
+
+### 0.5 Unresolved Owner Decision Register and deferred work
+
+| Decision/gate | Current behavior | What remains required |
+|---|---|---|
+| `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` | Product lifecycle command fails closed with `policy_decision_required`. | Owner-confirmed transition matrix, authority, reasons/approval, then a separate policy implementation and tests. |
+| `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` | Publication and cancellation of a Published Price fail closed. No exact launch Price is seeded or published. | Owner-confirmed publisher/canceller roles, segregation/approval reference, exact launch Price evidence, then policy implementation and tests. |
+| Production MFA ceremony | Administration fails closed without Identity assurance; test issuance is non-production only. | Reviewed enrollment, issuance, recovery, rotation/revocation and operations. |
+| Production activation | Source candidate only. | Review/integration, deployment configuration, data preparation, Operational Acceptance, First Branch launch authority, monitoring/recovery, and Production Authorization. |
+
+Order Items, sold-price snapshots, Order quote acceptance/repricing, taxes/promotions, Inventory availability, Recipes/costs, media, mass import/export, unbounded administration export, and all Order/Payment/Preparation commands remain deferred. The existing 28-Product commercial inventory and unresolved exact launch prices are not mutated by migrations or seeds.
 
 ## 1. Authority, evidence, and classifications
 

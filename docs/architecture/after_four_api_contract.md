@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; the bounded authentication-session and POS Milestone 2B read-only subsets are implemented, while listed business mutation routes remain inactive and unauthorized
+**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, and the POS Milestone 2C Catalog candidate in §2.10 are implemented in source. The 2C candidate is pending review/integration and is not deployed or production-authorized.
 **Date:** 2026-12-03
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
@@ -12,9 +12,9 @@ The interface is a versioned REST/JSON seam over one logical modular monolith. N
 
 Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICAL_PROPOSAL`, `OPEN_DECISION`, and `LEGAL_VALIDATION`. Unlabeled HTTP mechanics are `TECHNICAL_PROPOSAL`.
 
-The current React prototype has no API client, persistence, identity, or production state. Its fixture types and UI status labels are not request/response contracts.
+The React application now consumes the live Identity Session and POS Milestone 2C Catalog candidate APIs. Ordering, payment, table, and delivery workflows remain outside this milestone; no removed demo fixture is an API contract.
 
-**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. The exact five-route POS Milestone 2B read-only surface in §2.9 is also implemented through trusted business authorization. Server-authoritative item pricing, Order Item/sold-snapshot behavior, all POS mutations, frontend integration, deployment and production activation remain absent or separately gated, so every other business route in this contract remains a logical proposal rather than an active surface. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
+**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. The exact five-route POS Milestone 2B surface in §2.9 remains implemented unchanged. The separately authorized POS Milestone 2C candidate adds the exact Catalog administration, Branch commercial menu, and server-authoritative quote surface in §2.10. It does not add Order Items, sold-price snapshots, Order/Payment/Preparation mutations, deployment, Operational Acceptance, or Production Authorization. Published-price actions remain fail-closed pending the exact Owner authority decision, and Product lifecycle remains fail-closed under `ODB-CAT-39`. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
 
 ## 2. Global conventions
 
@@ -156,6 +156,42 @@ Malformed/tampered or cross-scope cursors return `400 invalid_cursor`; unsupport
 
 This bounded surface performs no Order, Payment or Dispatch mutation; creates no price/commercial truth; activates no frontend, MFA ceremony, administration or Audit producer; and changes no schema, migration, seed, deployment, production configuration or infrastructure. Implementation is not Operational Acceptance, deployment approval, Production Authorization or evidence that the First Branch is launch-ready.
 
+### 2.10 POS Milestone 2C authoritative Catalog candidate
+
+This exact candidate surface is implemented on `feat/pos-2c-authoritative-catalog`, based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7`. It is reviewable source, not an integrated or deployed capability. Every route requires the live cookie Session. Administration resolves an Identity-issued Organization authorization for the exact capability; Branch commercial reads resolve the existing `pos.catalog.menu.read` authorization and server-derived Branch/Brand ancestry. Unsafe requests require same-origin and CSRF evidence. Client-supplied actor, role, Organization, Brand, Branch, capability, price, and assurance claims never grant authority.
+
+| Method/path | Capability | Contract and boundary |
+|---|---|---|
+| `GET /api/v1/catalog-contexts` | `catalog.read` | Bounded Organization/Brand/Branch directory for an authorized administrator; maximum 100 Brands and 500 Branches. |
+| `GET /api/v1/brands/{brand_id}/catalog-administration?branch_id={branch_id}` | `catalog.read` | Bounded administration snapshot. Collection bounds are reported; truncation is explicit rather than silent. |
+| `POST/PATCH /api/v1/brands/{brand_id}/catalog/categories[/{id}]` and `POST .../categories/{id}/transitions` | `catalog.category.manage` | Create/update Category and execute the approved Category lifecycle matrix with optimistic concurrency. |
+| `POST/PATCH /api/v1/brands/{brand_id}/catalog/products[/{id}]` and `POST .../products/{id}/transitions` | `catalog.product.manage` | Create/update Product. Lifecycle endpoint is present only as a fail-closed policy boundary and returns `policy_decision_required` under `ODB-CAT-39`. Category reassignment is not accepted. |
+| `POST/PATCH /api/v1/brands/{brand_id}/catalog/variants[/{id}]` and `POST .../variants/{id}/transitions` | `catalog.variant.manage` | Create/update Variant and execute the approved Variant lifecycle matrix with optimistic concurrency. |
+| `POST/PATCH /api/v1/brands/{brand_id}/catalog/modifier-groups[/{id}]`, `POST .../modifier-groups/{id}/transitions`, and corresponding `modifier-options` routes | `catalog.modifier.manage` | Manage modifier cardinality, options, and their lifecycle. |
+| `PUT /api/v1/brands/{brand_id}/catalog/modifier-applications` | `catalog.modifier.manage` | Enable/disable a Group for exactly one Product or Variant, with same-Brand enforcement. |
+| `POST /api/v1/brands/{brand_id}/branches/{branch_id}/catalog/price-versions` | `catalog.price.manage` | Create an idempotent Draft Branch Price version. Requires `Idempotency-Key`; amount is a non-negative integer VND minor-unit value and never accepted from POS quote clients. |
+| `PATCH .../price-versions/{id}`, `POST .../{id}/submissions`, and `POST .../{id}/cancellations` | `catalog.price.manage` for Draft/Submitted operations; `catalog.price.publish` for a published cancellation | Edit Draft, submit Draft, or cancel with a nonblank reason. A published cancellation fails closed pending `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY`. |
+| `POST .../price-versions/{id}/publications` | `catalog.price.publish` | Publication command exists but always fails closed with `policy_decision_required` until `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` is Owner-decided and implemented. No launch price is inferred or seeded. |
+| `PUT /api/v1/brands/{brand_id}/branches/{branch_id}/catalog/assortment` | `catalog.branch_assortment.manage` | Upsert Branch inclusion, availability, and position for one Variant. |
+| `POST /api/v1/brands/{brand_id}/branches/{branch_id}/catalog/menu-publications` | `catalog.branch_menu.publish` | Publish the Branch menu revision only when its current Catalog state is complete and sellable under implemented rules. |
+| `GET /api/v1/branches/{branch_id}/menu` | `pos.catalog.menu.read` | Branch commercial menu with effective Price, modifier requirements, availability and structured unsellability reasons. Opaque authenticated keyset cursor uses `(position, id)`; default 25, maximum 50. |
+| `POST /api/v1/branches/{branch_id}/catalog-quotes` | `pos.catalog.menu.read` | Evaluate one Variant and modifier selection at server time. The server resolves the effective Price and returns evidence/reasons; no client total or price is accepted. This is not an Order or sold-price snapshot. |
+
+Administration mutations require the corresponding exact Organization capability and operation-bound valid MFA assurance. The current repository contains only deterministic test issuance for non-production browser evidence; it does not contain a production enrollment/issuance ceremony. Absence, expiry, action mismatch, or malformed evidence fails closed. All successful Catalog mutations append one of nine registered Organization Audit event types in the same database transaction; audit failure rolls the business mutation back. Reads do not fabricate audit evidence.
+
+Prices use integer VND minor units (VND has zero decimal places in this contract). Effective intervals are persisted and compared as UTC instants with half-open semantics `[effective_from, effective_until)`; `effective_until` may be absent. API clients submit ISO 8601 UTC. The administration UI labels entry/display as UTC and converts no Branch-local commercial day. Branch IANA timezone remains context metadata and does not redefine a Price interval. PostgreSQL excludes overlapping published intervals for the same Branch/Variant, while the effective-price reader returns no fallback when no published interval matches.
+
+Menu sellability is the conjunction of published menu revision, Branch assortment inclusion/availability, active Category/Product/Variant, a current published Price, and valid active modifier configuration. The menu may include unavailable entries so the operator can see structured reasons such as inactive hierarchy, exclusion, unavailable Branch state, missing Price, or invalid modifier configuration. Quotes additionally validate Group minimum/maximum selections, option membership, active state, and duplicates. Neither route mutates an Order.
+
+Mutations return optimistic-lock conflicts rather than last-write-wins. Draft Price creation alone has replay semantics bound to `Idempotency-Key`; same-key successful replay returns the original semantic change and Audit receipt. The administration snapshot is deliberately bounded to 100 Categories, 250 Products, 500 Variants, 100 Modifier Groups, 250 Options per Group, 1,000 applications, 500 Price versions, and 1,000 assortment rows, with `collection_bounds` exposing each limit and truncation state.
+
+The unresolved Owner Decision Register for this candidate is:
+
+1. `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` — exact Product Activate/Deactivate/Archive/Restore matrix and authority. Until decided, all Product lifecycle attempts fail closed.
+2. `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` — exact publisher/canceller authority, separation-of-duties/approval reference, and exact launch prices. Until decided, Price publication and published-price cancellation fail closed; no exact launch price is published.
+
+These decision gates do not block Draft Price preparation, submitted-state preparation, master-data administration, modifiers, Branch assortment, server-side sellability evaluation, or the reviewable UI/API implementation. Production MFA ceremony, deployment configuration, data migration/backfill, Operational Acceptance, and Production Authorization remain separate prerequisites.
+
 ## 3. Shared representations
 
 ### 3.1 Order summary
@@ -190,7 +226,7 @@ Invitation-only policy, individual 6–8 digit enrolled-POS-only PIN scope, requ
 
 ## 5. Product and menu contracts
 
-This section is a future contract, not an active route or implementation authorization. Product is Brand-global; Categories are flat; every Product remains in its original Category and no reassignment command/API is supported in MVP (`ODB-CAT-41`). Category/Variant create Draft and follow `ODB-CAT-30`–`ODB-CAT-32`; Variant Archive/Restore changes status only and preserves `is_default` and `customer_visible` (`ODB-CAT-40`). Product Activate, Deactivate, Archive, and Restore commands/APIs are excluded from initial Catalog Core MVP (`ODB-CAT-39`). Every Product has at most one designated Default; Active requires Active Category and exactly one Active Default independent of visibility (`ODB-CAT-28`, `ODB-CAT-29`, `ODB-CAT-38`). Codes remain separately Brand/type scoped and SKU input is deferred. No implementation is authorized.
+This section preserves the earlier logical proposal. The implemented POS Milestone 2C candidate is defined narrowly and exactly in §2.10; where paths or activation state differ, §2.10 controls the candidate. Product is Brand-global; Categories are flat; every Product remains in its original Category and no reassignment command/API is supported in MVP (`ODB-CAT-41`). Category/Variant create Draft and follow `ODB-CAT-30`–`ODB-CAT-32`; Variant Archive/Restore changes status only and preserves `is_default` and `customer_visible` (`ODB-CAT-40`). Product lifecycle remains fail-closed under `ODB-CAT-39`. Every Product has at most one designated Default; Active requires Active Category and exactly one Active Default independent of visibility (`ODB-CAT-28`, `ODB-CAT-29`, `ODB-CAT-38`). Codes remain separately Brand/type scoped and SKU input is deferred.
 
 | Method/path | Contract | Authorization / controls | Main errors |
 |---|---|---|---|
@@ -452,5 +488,5 @@ The existing `/pos` interaction areas map to Menu queries, Draft Order commands,
 
 ## 16. Review gate
 
-Only the authentication-session subset and the exact POS Milestone 2B read-only surface in §2.9 are implemented. Every other future implementation in this contract requires explicit milestone authorization, accepted security/authorization prerequisites, resolution of the selected vertical slice's blockers, and contract/request tests. Source implementation of the bounded read surface grants no frontend integration, mutation, deployment, Operational Acceptance or Production Authorization.
+The authentication-session subset and exact POS Milestone 2B read surface in §2.9 are integrated. The exact POS Milestone 2C Catalog candidate in §2.10 is implemented on its feature branch and remains pending review/integration. Every other future implementation requires explicit milestone authorization, accepted security/authorization prerequisites, resolution of the selected vertical slice's blockers, and contract/request tests. Source implementation grants no deployment, Operational Acceptance, Production Authorization, production MFA ceremony, Product lifecycle policy, or exact Price publication authority.
 

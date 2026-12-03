@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-03
 
-**Current process revision:** `POS-2B-TRUSTED-BRANCH-READ-API-2026-12-03-R1`
+**Current process revision:** `POS-2C-AUTHORITATIVE-CATALOG-CANDIDATE-2026-12-03-R1`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
@@ -13,6 +13,10 @@
 **Current integration:** PR #180 merged as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` into `development`
 
 **Current verdict:** `POS_2B_READ_API_INTEGRATED_AND_POST_MERGE_VERIFIED — MUTATIONS_AND_PRODUCTION_ACTIVATION_NOT_AUTHORIZED`
+
+> **2026-12-03 Milestone 2C superseding current-state notice.** The Owner separately authorized the full autonomous implementation of the authoritative Catalog commercial-management slice on `feat/pos-2c-authoritative-catalog`. The candidate adds Layered-DDD Catalog administration, modifiers, Branch assortment and menu publication, immutable effective Price versions, server-authoritative Branch menu/quotes, exact Identity capabilities with action-bound MFA, atomic Organization Audit, PostgreSQL integrity, and real-API React/Playwright workflows. The exact candidate routes and boundaries are recorded in [API Contract §2.10](after_four_api_contract.md#210-pos-milestone-2c-authoritative-catalog-candidate). The five Milestone 2B routes remain unchanged. Product lifecycle commands fail closed pending `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY`; published Price publication/cancellation fails closed pending `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY`. No exact launch price is inferred or seeded. The candidate contains no Order Item/sold-price snapshot, Order/Payment/Preparation mutation, production MFA ceremony, deployment, Operational Acceptance, or Production Authorization.
+
+> **2C frontend/evidence boundary.** `/menu` is an authenticated Catalog administration workspace and `/pos` consumes the real Branch commercial menu and quote API. They expose loading, empty, forbidden, stale, unavailable and policy-gated states. Fixture-only browser specifications for unrelated ordering, payment, table and delivery demos were removed so they cannot be mistaken for 2C acceptance evidence. The replacement browser suite signs in through real Identity, proves missing MFA fails closed, and exercises real Catalog/Branch/POS API data. Deterministic MFA issuance exists only in the non-production E2E harness; production enrollment/issuance remains an external security prerequisite.
 
 > **2026-12-03 Milestone 2B superseding current-state notice.** The Owner separately authorized the exact trusted read-only API milestone after the historical 2A closure below. The dedicated `feat/pos-2b-trusted-read-api` branch started at `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67`; PR #180 subsequently merged its reviewed head `7c153483b9a3d71ce45e97a277119865e4b1bae6` into `development` as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`. The integrated implementation contains only the five allowlisted `GET` routes recorded in [API Contract §2.9](after_four_api_contract.md#29-implemented-pos-milestone-2b-read-only-surface). They use the existing live cookie Session, Identity business authorization, server-verified Branch/resource scope, explicit presenters, canonical envelopes and encrypted keyset cursors. No command, commercial price truth, frontend integration, schema/migration, infrastructure or production activation is included. The 2A evidence, Gate C2 history and limitations below remain historical provenance and are not rewritten by this later bounded implementation.
 
@@ -36,9 +40,11 @@
 | POS-2B starting baseline | `origin/development` `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67` on 2026-12-03 |
 | POS-2B implementation provenance | `feat/pos-2b-trusted-read-api` at reviewed head `7c153483b9a3d71ce45e97a277119865e4b1bae6` |
 | POS-2B integration merge | PR #180, `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
+| POS-2C starting baseline | `origin/development` `d093b99ebc3096db6852fc369d016aaa45332dd7` on 2026-12-03 |
+| POS-2C implementation provenance | `feat/pos-2c-authoritative-catalog`; dedicated PR to `development` pending |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
-| Runtime/production state | Read adapters/routes implemented in source and locally testable; not deployed, operationally accepted or production-authorized. All business mutation routes remain absent. |
+| Runtime/production state | POS 2B reads are integrated. POS 2C Catalog administration and commercial reads are feature-branch source only; not deployed, operationally accepted or production-authorized. Product lifecycle and published-Price authority remain fail-closed. Order, Payment and Preparation mutations remain absent. |
 
 ## Scope completed
 
@@ -55,6 +61,10 @@
 - The three R1 external-review assignments remain preserved as optional future instructions. Their integrity gate applies only to historical R1 bytes; using them against revised R2 documents must stop on hash mismatch and requires a new review bundle revision.
 - Existing DDD contexts, use cases, composition roots, Packwerk direction, and Audit workstream boundaries preserved.
 - Milestone 2B exposes only Brand-active Catalog, Order list/detail, Payment status and Preparation Dispatch status through exact read capabilities and server-derived scope. Order and Catalog collections use scope/filter-bound opaque keyset cursors; no offset fallback exists.
+- Milestone 2C preserves that 2B surface and adds the separately bounded Catalog commercial candidate: master-data create/edit, approved Category/Variant and modifier lifecycle operations, modifier applicability, Draft/Submitted Price preparation, Branch assortment/menu publication, Branch commercial menu, and server-authoritative quote evaluation.
+- Every successful 2C Catalog mutation is registered and appended to Organization Audit in the same PostgreSQL transaction. Audit append failure rolls back the business change; optimistic concurrency and database constraints reject stale, cross-scope, overlapping-published-Price, invalid-cardinality, and purge attempts.
+- Price intervals use UTC half-open semantics `[effective_from, effective_until)`, integer VND minor units, and no fallback. Browser input/display is explicitly UTC. The Branch timezone is returned as operational context but does not redefine interval boundaries.
+- Administration snapshots are explicitly bounded and report truncation. Branch menu pagination uses an opaque authenticated `(position, id)` cursor with a maximum page size of 50. Quotes accept Variant and modifier IDs only; they never accept client-authored prices or totals.
 - The post-merge request evidence directly proves that idle-expired and absolute-expired Sessions disclose no protected resource and never reach business authorization, and that client actor/user/role/Organization/Branch/resource-Branch/capability claims cannot elevate a Staff principal missing a Role Assignment.
 - No external independent review has yet occurred; no external reviewer, declaration, finding, disposition or approval is represented as complete.
 - The Workforce-owned `EmployeeBranchAssignment` Domain model, closed Application query, read-only persistence adapter, PostgreSQL 18.7 migration pair and exact database/concurrency/lifecycle evidence are implemented.
@@ -71,7 +81,7 @@ All eleven Gate A decisions are `OWNER_DECIDED` under [`POS-2A-GATE-A-OWNER-DECI
 - Non-Owner Branch authorization requires exact capability, effective Role Assignment, and effective Employee Branch Assignment; uncertainty fails closed.
 - The Milestone 2B Presentation authorization concern remains a thin adapter over Identity Application business authorization; it does not reproduce role, MFA or Workforce policy in controllers. Pundit remains limited to the earlier own-session seam.
 - Existing Orders, Payments, and Preparation Application use cases and composition roots remain the required command path.
-- The independent Organization-Level Audit Foundation is not modified and supplies no currently authorized POS producer.
+- POS 2C registers nine exact Catalog producer operations against the independent Organization Audit foundation and consumes its existing atomic append contract; it does not activate a general Audit reader or expand unrelated producer authority.
 
 ## Files changed in the Gate B package-preparation task
 
@@ -105,6 +115,14 @@ The repository evidence appendix and three external-review assignment documents 
 | POS request evidence closure | Passed locally: 25 examples, 0 failures, seed `21356`; includes both expired-Session cases and denied-principal claim injection |
 | POS integration-status validator tests | Passed locally: 4 runs, 5 assertions, 0 failures; explicitly historical pending-integration text remains accepted |
 | Post-merge reconciliation full backend suite | Passed locally: 713 examples, 0 failures, seed `14697`; line coverage 95.07%, branch coverage 73.58% |
+| POS 2C focused Catalog/authorization/audit/concurrency suite | Passed locally: 82 examples, 0 failures. |
+| POS 2C final full backend suite | Passed locally with PostgreSQL 18 client/server: 795 examples, 0 failures, seed `10588`; line coverage 92.73%, branch coverage 69.54%. |
+| Authorized disposable B2 database proofs after 2C | Passed locally: 23 examples, 0 failures, seed `1367`; the rollback proof is explicitly bounded before dependent POS 2C foreign keys. |
+| Migration/schema/security/restore compatibility | Migration-vs-`structure.sql` semantic equivalence passed; affected 45-example database/security/restore/concurrency set passed after the schema/security manifests and cleanup inventory were reconciled. |
+| POS 2C static backend gates | RuboCop: 655 files, no offenses. Packwerk: 646 files, no offenses or stale violations; validation successful. Zeitwerk: eager load successful. Brakeman 8.1.1: 0 errors, 0 warnings. Bundler Audit advisory commit `f77eb446ec31d7d1d1a56a1b06f76372d56f628f`: no vulnerabilities. |
+| POS 2C frontend gates | Node 24 direct TypeScript build, Oxlint, and Vite production build passed. No frontend unit/component test command is configured. Playwright real-API suite passed 4/4 Chromium journeys, including authentication/MFA failure, Catalog/Price/assortment workflow, real POS consumption, and mobile/desktop overflow checks. |
+| POS 2C documentation/commercial gates | Documentation verifier passed 245 Markdown documents and 31 canonical declarations; POS 2B status validator, CI workflow pin validator, commercial scope validator, and all four commercial model/audit test commands passed. |
+| POS 2C CI / PR | Pending until the dedicated feature branch is committed, pushed, and the exact PR HEAD is evaluated by GitHub Actions. No CI success is claimed yet. |
 
 Historical evidence only: `backend/spec/examples.txt` records 389 passing examples at 2026-11-26 11:34:44 +0900. This task does not represent them as newly executed.
 
@@ -115,14 +133,17 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 - Role Assignment and User–Employee Link persistence remain outside B1/B2. Employee Branch Assignment read persistence and its migration are implemented; mutation commands, backfill, production DML and Audit-backed assignment administration remain outside scope.
 - Branch Manager MFA, step-up, POS-device enrollment, PIN controls, and assurance invalidation remain security-gated; the Owner cannot waive the B1 Session-MFA and fail-closed boundaries through risk acceptance.
 - Assignment mutations require future approved Audit integration; the active Audit workstream grants no producer authority.
-- Milestone 2C Order Items, sold-price snapshots, and authoritative Pricing require a separate approved Domain design.
+- Milestone 2C authoritative Catalog pricing/menu/quote preparation is implemented as the current candidate. Order Items, confirmed sold-price snapshots, order repricing/confirmation, and every sales mutation remain later work and are not implied by a server-side Catalog quote.
+- `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` remains Owner-undecided. Product creation/editing is available within the authorized scope, but every Product lifecycle transition fails closed.
+- `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` remains Owner-undecided. Draft creation/edit/submission and unpublished cancellation are available, but publication and published cancellation fail closed; the repository contains no invented launch prices.
+- A production MFA enrollment/issuance/recovery ceremony is not implemented. Test-only action-bound assurance generation is limited to the E2E harness and cannot establish production assurance.
 - Order and Catalog cursors provide authenticated scope/filter-bound continuation, but there is no multi-key/key-identifier rotation compatibility: rotating the application key can invalidate outstanding cursors. Collections also make no snapshot-isolation or immutable-collection guarantee, so concurrent changes may move entries between pages.
 - The later autonomous-completion mandate authorized the bounded B2 implementation and disposable proof. It did not authorize production runtime activation or any downstream Milestone 2B capability.
 - The immutable historical Gate C2 runner was not executed. Its exact candidate still requires strict bound Owner attestation JSON. Closure verification validated every historical build-evidence checksum and both local image identities, then reconfirmed three successor-remediation needs: unavailable Rails 8 `db:structure:dump`, absent `B2_DATABASE_PROOF_AUTHORIZED=1`, and disposable-database specs invoked through a `NOCREATEDB` migration role. Static validation is not Gate execution or PASS.
 
 ## Next milestone action
 
-Review the separate post-merge documentation/test evidence-closure PR through the normal `development` process. PR #180 source integration is complete, but it grants no production activation or downstream milestone authority. Frontend consumption, POS mutations, authoritative price/sold-snapshot work, deployment, Operational Acceptance and Production Authorization remain separately gated and must not be inferred from the read API.
+Review the dedicated POS 2C feature PR against `development` without merging it to `main`. If the exact head passes required review and CI, integration may establish only the source candidate recorded here. The Owner must separately decide `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` and `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY`; production MFA ceremony, data preparation, deployment, Operational Acceptance, First Branch launch, and Production Authorization remain separately gated.
 
 ## Gate and acceptance status
 
@@ -144,6 +165,10 @@ Review the separate post-merge documentation/test evidence-closure PR through th
 | B2 read/schema implementation | `IMPLEMENTED_AND_DISPOSABLY_VERIFIED` |
 | B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
 | POS Milestone 2B trusted read API | `INTEGRATED_IN_DEVELOPMENT — POST_MERGE_VERIFIED — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
+| POS Milestone 2C authoritative Catalog | `FEATURE_BRANCH_CANDIDATE — REVIEW_AND_INTEGRATION_PENDING — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
+| Product lifecycle policy | `BLOCKED_OWNER_DECISION — ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` |
+| Exact Price publication/cancellation authority | `BLOCKED_OWNER_DECISION — CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` |
+| Production MFA issuance ceremony | `NOT_IMPLEMENTED — TEST_ONLY_EVIDENCE_IS_NON_PRODUCTION` |
 | Topology C Gate C2 exact runner execution | `SUCCESSOR_PREPARED — BUILD_AUTHORIZATION_MISSING — NOT_BUILT — EXECUTION_AUTHORIZATION_MISSING — NOT_EXECUTED — NO_PASS` |
 
 Terminal authorization statuses:
@@ -163,3 +188,9 @@ Terminal authorization statuses:
 `DEPLOYMENT_NOT_AUTHORIZED`
 
 `PRODUCTION_AUTHORIZATION_NOT_GRANTED`
+
+`POS_2C_REVIEW_AND_INTEGRATION_PENDING`
+
+`PRODUCT_LIFECYCLE_OWNER_DECISION_REQUIRED`
+
+`EXACT_PRICE_PUBLICATION_AUTHORITY_OWNER_DECISION_REQUIRED`

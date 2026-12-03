@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical transition specification for review; no implementation is authorized
-**Date:** 2026-11-14  
+**Governance state:** Canonical transition specification. POS 2C Category/Variant/modifier and Price preparation transitions are implemented on its feature branch; unresolved transitions remain fail-closed.
+**Date:** 2026-12-03
 **Sources:** [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [API Contract](after_four_api_contract.md) · [Payment Model](after_four_payment_model.md)
 
 Owner-confirmed policy is sourced from the [Owner Decision Baseline](after_four_owner_decision_baseline.md). The [DDD Foundation](after_four_ddd_foundation.md) proposes context ownership and coordination boundaries.
@@ -78,6 +78,17 @@ Draft -----------------------> Archived -> Inactive
 ```
 
 Only policy-eligible Active Products and persisted Variants can be selected for a sale. Every Product has at most one Variant with `is_default = true`; Draft, Inactive, and Archived Products may have zero or one, while an Active Product must have exactly one and that Variant must be Active (`ODB-CAT-04`, `ODB-CAT-19`, `ODB-CAT-23`, `ODB-CAT-28`, `ODB-CAT-38`). Default designation, lifecycle status, and visibility remain independent; hidden Active is valid while Inactive/Archived cannot satisfy the Active Product requirement (`ODB-CAT-20`, `ODB-CAT-28`, `ODB-CAT-31`, `ODB-CAT-38`). Restoration to Inactive does not make a Product sellable. Default uniqueness and concurrency enforcement remain `TECHNICAL_PROPOSAL`. Price does not use an editable “current” lifecycle: each published Price Version is immutable and effective-dated, and a correction creates another version (`ODB-CAT-08`).
+
+POS 2C implements the following Price preparation state boundary:
+
+```text
+Draft -> Submitted
+Draft/Submitted -> Cancelled
+Submitted -X-> Published
+Published -X-> Cancelled
+```
+
+`Submitted -> Published` and `Published -> Cancelled` are intentionally blocked by `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY`. They return `policy_decision_required` and make no state or Audit change. Draft editing is allowed with optimistic concurrency; Published history is not editable. A non-Published cancellation requires a reason and is atomically audited. Future-dated UTC intervals are supported, but only Published intervals participate in effective-price resolution.
 
 Category and Variant are created Draft and share this `OWNER_CONFIRMED` matrix (`ODB-CAT-30`–`ODB-CAT-32`):
 

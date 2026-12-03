@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Logical recommendations for review; not a migration specification
-**Date:** 2026-11-14  
+**Governance state:** Canonical logical dictionary. §5.0 records the POS 2C physical candidate; other recommendations remain non-migration proposals unless explicitly implemented.
+**Date:** 2026-12-03
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md) · [PostgreSQL ADR](adr/0003-postgresql-version-baseline.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md)
 
 ## 1. Reading conventions
@@ -172,6 +172,21 @@ Keys/indexes: UQ `(payroll_id, idempotency_key)`; index `(payroll_id, status)`; 
 
 ## 5. Catalog and recipes
 
+### 5.0 POS Milestone 2C physical candidate
+
+The feature-branch candidate based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7` implements the following physical Catalog commercial tables. This table supersedes the older proposed `branch_product_availabilities`, `product_prices`, `modifiers`, and `product_modifier_groups` shapes for the candidate only; those sections remain historical logical provenance.
+
+| Table | Authoritative fields and physical invariants |
+|---|---|
+| `modifier_groups` | Brand-scoped UUID; canonical Code/name; `minimum_selections`, `maximum_selections`, position, lifecycle, optimistic version. Check `0 <= minimum <= maximum`; retained/no purge. |
+| `modifier_options` | Same-Brand Group reference; canonical Code/name, position, lifecycle, optimistic version; retained/no purge. No price-delta field exists in POS 2C. |
+| `modifier_applications` | Brand/Group plus exactly one Product or Variant target, enabled and position; composite same-scope references and target exclusivity. |
+| `branch_assortments` | Organization/Brand/Branch/Variant scope, `included`, `available`, position and optimistic version. This is commercial availability, not stock evidence. |
+| `price_versions` | Organization/Brand/Branch/Variant scope; `currency_code = 'VND'`; integer `amount_minor >= 0`; Draft/Submitted/Published/Cancelled lifecycle; UTC `effective_from`, optional later `effective_until`; creator request identity and optimistic version. Published overlap is excluded per Branch/Variant. Published history is protected from mutation/purge. |
+| `branch_menus` | Organization/Brand/Branch identity; revision, published flag/time and optimistic version. Branch menu publication is separate from assortment membership and effective Price. |
+
+Price intervals are UTC instants with half-open semantics `[effective_from, effective_until)`. POS 2C implements Branch-scoped Price versions only and has no chain-default fallback. VND has zero decimal places here: one integer minor unit is one đồng. The exact publication authority and exact launch prices remain Owner-undecided, so publication and cancellation of a Published Price fail closed and migrations/seeds create no launch Price rows.
+
 ### `categories`, `products`, `product_variants`
 
 | Table / purpose | Specific fields | Constraints, indexes, history |
@@ -182,19 +197,19 @@ Keys/indexes: UQ `(payroll_id, idempotency_key)`; index `(payroll_id, status)`; 
 
 `OWNER_CONFIRMED` Catalog Core MVP retains Category/Product/Variant through lifecycle/Archive, introduces no Soft Delete or `deleted_at`, reserves Code/SKU after Archive or any future Soft Delete, and prohibits Purge for Draft, Active, Inactive, and Archived records (`ODB-CAT-35`–`ODB-CAT-37`, `ODB-DATA-01`). No deletion command/job is approved. Future Soft Delete mechanics and reuse after hypothetical physical Draft deletion require separate decisions.
 
-### `branch_product_availabilities` — effective Branch override (`OWNER_CONFIRMED`, `ODB-CAT-06`)
+### Historical proposal: `branch_product_availabilities` — effective Branch override (`OWNER_CONFIRMED`, `ODB-CAT-06`)
 
 Fields: `branch_id uuid R FK`; `product_variant_id uuid R FK`; `is_available boolean R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `reason text O`; `changed_by_user_id uuid R FK`; immutable versions.  
 Keys/indexes: index `(branch_id, product_variant_id, effective_from)`; non-overlap per Branch/Variant. An effective row is an explicit available/unavailable override; no effective row means inherit the chain default. Time-based menu policy and publishing authority remain unresolved.
 
-### `product_prices` — immutable chain default/Branch override versions (`OWNER_CONFIRMED`, `ODB-CAT-07`, `ODB-CAT-08`)
+### Historical proposal: `product_prices` — immutable chain default/Branch override versions (`OWNER_CONFIRMED`, `ODB-CAT-07`, `ODB-CAT-08`)
 
 Fields: `product_variant_id uuid R FK`; `branch_id uuid O FK`; `amount bigint R`; `currency_code char(3) R`; `effective_from timestamptz R`; `effective_to timestamptz O`; `created_by_user_id uuid R FK`; `approval_request_id uuid O FK`; immutable.  
 Keys/indexes: index `(product_variant_id, branch_id, effective_from)`; non-overlap per nullable Branch scope; check amount non-negative. Null Branch means chain default; an effective Branch row explicitly overrides it. Price versions are immutable. Zero/free pricing, Price composition, publication authority, and manual sold-price overrides remain unresolved, so `amount >= 0` is a structural proposal rather than an approved free-item policy.
 
 `OWNER_CONFIRMED`, `SCOPE_RECONCILED` `CORE-OD-18` records 52 exact Commercial V1 costing inputs scoped directly to the First Branch/first Price Version with no chain default or Branch override. Those inputs are not published `product_prices`. The Owner's 2026-11-25 reconciliation preserves `ODB-CAT-07` as a future direction that requires a separate explicit Owner decision before application; it grants no Price-publication, schema-finalization, or implementation authority.
 
-### `modifier_groups`, `modifiers`, `product_modifier_groups`
+### Historical proposal: `modifier_groups`, `modifiers`, `product_modifier_groups`
 
 | Table / purpose | Specific fields | Constraints, indexes, history |
 |---|---|---|
