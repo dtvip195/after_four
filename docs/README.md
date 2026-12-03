@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-11-30
+**Last reconciled:** 2026-12-03
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -31,6 +31,7 @@ The registers route readers to detail instead of restating it. If a register con
 
 - Domain ownership and vocabulary: [Business Domain Model](architecture/after_four_business_domain_model.md).
 - Project-wide source-code responsibilities: [DDD Foundation](architecture/after_four_ddd_foundation.md) and [ADR-0011](architecture/adr/0011-project-wide-layered-ddd.md).
+- Core platform dependency decisions and integration conventions: [Core platform dependencies](architecture/after_four_core_platform_dependencies.md).
 - API surface: [API Contract](architecture/after_four_api_contract.md) and [API Error Catalog](architecture/after_four_api_error_catalog.md).
 - Data model: [Data Dictionary](architecture/after_four_data_dictionary.md), [Data Integrity Rules](architecture/after_four_data_integrity_rules.md), and [ERD](architecture/after_four_erd.md).
 - Frontend design history: [`design/`](design/).

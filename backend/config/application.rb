@@ -1,4 +1,6 @@
 require_relative "boot"
+require_relative "../lib/platform/background_job_configuration"
+require_relative "../lib/platform/cache_configuration"
 require_relative "../lib/platform/structured_log_formatter"
 require_relative "../lib/platform/payment_window_configuration"
 
@@ -34,6 +36,10 @@ module Backend
     config.time_zone = "UTC"
     config.active_record.default_timezone = :utc
     config.active_record.schema_format = :sql
+    config.i18n.available_locales = %i[en vi]
+    config.i18n.default_locale = :en
+    config.i18n.enforce_available_locales = true
+    config.i18n.fallbacks = { vi: :en }
 
     config.generators do |generators|
       generators.orm :active_record, primary_key_type: :uuid
@@ -42,7 +48,8 @@ module Backend
       generators.system_tests = nil
     end
 
-    config.active_job.queue_adapter = :solid_queue
+    background_jobs = Platform::BackgroundJobConfiguration.load
+    config.active_job.queue_adapter = background_jobs.adapter
     config.log_tags = [ :request_id ]
     config.log_formatter = Platform::StructuredLogFormatter.new
     config.x.orders.payment_window_seconds = Platform::PaymentWindowConfiguration.load

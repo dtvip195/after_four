@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR architecture maintainers
 
-**Last reconciled:** 2026-12-01
+**Last reconciled:** 2026-12-03
 
 **Scope:** Accepted architecture routing; does not authorize unrelated migration or feature work
 
@@ -22,6 +22,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | API contracts and errors | [API Contract](after_four_api_contract.md), [API Error Catalog](after_four_api_error_catalog.md) |
 | Data definitions and integrity | [Data Dictionary](after_four_data_dictionary.md), [Data Integrity Rules](after_four_data_integrity_rules.md), [ERD](after_four_erd.md) |
 | Security boundaries | [Security Threat Model](after_four_security_threat_model.md) plus context-specific accepted reviews |
+| Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
 
 ## ADR register
 
