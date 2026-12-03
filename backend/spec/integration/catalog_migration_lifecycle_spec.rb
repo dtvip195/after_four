@@ -11,7 +11,9 @@ RSpec.describe "Package B migration lifecycle" do
       expect(database.reference_objects).to eq(
         DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS_WITH_B2
       )
-      expect(database.catalog_objects).to eq(DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS)
+      expect(database.catalog_objects).to eq(
+        DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS_WITH_2C
+      )
     end
   end
 

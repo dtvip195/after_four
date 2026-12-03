@@ -3,6 +3,9 @@ require Rails.root.join("spec/support/disposable_migration_database")
 
 RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
   SUCCESSOR_MIGRATION_VERSIONS = %w[20261201100000 20261201090000].freeze
+  # Exercise B2 rollback before the later POS 2C foreign keys deliberately make
+  # the candidate ancestry indexes non-removable.
+  PRE_POS_2C_MIGRATION_VERSION = "20261202121000"
 
   around do |example|
     DisposableMigrationDatabase.open do |database|
@@ -12,7 +15,7 @@ RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
   end
 
   it "migrates the exact versions and rolls an empty relation down in reverse order" do
-    @database.migrate!
+    @database.migrate!(target: PRE_POS_2C_MIGRATION_VERSION)
     expect(@database.migration_versions).to include(
       DisposableMigrationDatabase::B2_EXTENSION_MIGRATION_VERSION,
       DisposableMigrationDatabase::B2_ASSIGNMENT_MIGRATION_VERSION
@@ -31,7 +34,7 @@ RSpec.describe "POS-2A B2 migration lifecycle", :b2_database do
   end
 
   it "refuses relation rollback when a test fixture exists" do
-    @database.migrate!
+    @database.migrate!(target: PRE_POS_2C_MIGRATION_VERSION)
     fixture = @database.insert_reference_fixture
     employee_id = SecureRandom.uuid
     now = Time.utc(2026, 11, 28)

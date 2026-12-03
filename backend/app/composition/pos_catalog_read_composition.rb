@@ -13,4 +13,10 @@ module PosCatalogReadComposition
       )
     )
   end
+
+  def effective_price_query
+    Catalog::Application::Queries::ResolveEffectiveVariantPrice.new(
+      reader: Catalog::Infrastructure::Persistence::ActiveRecordEffectiveVariantPriceReader.new
+    )
+  end
 end

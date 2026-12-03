@@ -21,7 +21,9 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
       TRUNCATE TABLE organization_audit_events,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
         employee_branch_assignments, employees, preparation_dispatch_attempts, preparation_dispatches,
-        payment_review_cases, payment_attempts, payments, outbox_events, orders, product_variants, products,
+        payment_review_cases, payment_attempts, payments, outbox_events, orders, catalog_branch_menus,
+        catalog_price_versions, catalog_branch_assortments, catalog_modifier_applications,
+        catalog_modifier_options, catalog_modifier_groups, product_variants, products,
         categories, branches, brands, organizations;
       ALTER TABLE session_mfa_assurances ENABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE user_employee_links ENABLE TRIGGER user_employee_links_reject_truncate;

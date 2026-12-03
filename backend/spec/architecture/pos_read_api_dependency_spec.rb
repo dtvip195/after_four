@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "POS read API dependency boundary" do
+RSpec.describe "POS API dependency boundary" do
   let(:backend_root) { Rails.root }
   let(:controller_capabilities) do
     {
@@ -11,7 +11,7 @@ RSpec.describe "POS read API dependency boundary" do
     }
   end
 
-  it "exposes only the five approved Branch-scoped GET routes" do
+  it "exposes only the seven approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -21,6 +21,8 @@ RSpec.describe "POS read API dependency boundary" do
 
     expect(routes).to contain_exactly(
       [ "GET", "/api/v1/branches/:branch_id/catalog(.:format)", "api/v1/catalog", "index" ],
+      [ "GET", "/api/v1/branches/:branch_id/menu(.:format)", "api/v1/catalog", "menu" ],
+      [ "POST", "/api/v1/branches/:branch_id/catalog-quotes(.:format)", "api/v1/catalog", "quote" ],
       [ "GET", "/api/v1/branches/:branch_id/orders(.:format)", "api/v1/orders", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:id(.:format)", "api/v1/orders", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
@@ -74,7 +76,12 @@ RSpec.describe "POS read API dependency boundary" do
 
   it "permits only the exact read composition entry points in each controller" do
     allowed = {
-      "catalog_controller.rb" => [ "PosCatalogReadComposition.query" ],
+      "catalog_controller.rb" => [
+        "CatalogCommercialReadComposition.menu",
+        "CatalogCommercialReadComposition.quote",
+        "CatalogCommercialReadComposition.scope_for",
+        "PosCatalogReadComposition.query"
+      ],
       "orders_controller.rb" => [
         "OrderingComposition.order_read_query",
         "OrderingComposition.orders_read_query"

@@ -19,7 +19,9 @@ RSpec.describe "Migration and structure.sql semantic equivalence" do
         expect(structure_database.reference_objects).to eq(
           DisposableMigrationDatabase::EXPECTED_REFERENCE_OBJECTS_WITH_B2
         )
-        expect(structure_database.catalog_objects).to eq(DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS)
+        expect(structure_database.catalog_objects).to eq(
+          DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS_WITH_2C
+        )
       end
     end
   end

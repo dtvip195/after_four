@@ -1,0 +1,87 @@
+module Catalog
+  module Application
+    module UseCases
+      class ManagePrices
+        include AuthorizationGuard
+
+        PUBLICATION_DECISION = "CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY"
+
+        def initialize(repository:, publication_policy:, clock: -> { Time.current })
+          @repository = repository
+          @publication_policy = publication_policy
+          @clock = clock
+        end
+
+        def create(authorization:, scope:, attributes:)
+          require_authorization!(authorization, :price_create)
+          repository.create_price(scope:, attributes:)
+        end
+
+        def update(authorization:, scope:, id:, attributes:, expected_version:)
+          require_authorization!(authorization, :price_update)
+          repository.update_price(scope:, id:, attributes:, expected_version:)
+        end
+
+        def submit(authorization:, scope:, id:, expected_version:)
+          require_authorization!(authorization, :price_submit)
+          repository.submit_price(scope:, id:, expected_version:, at: clock.call)
+        end
+
+        def publish(authorization:, scope:, id:, expected_version:)
+          require_authorization!(authorization, :price_publish)
+          decision = publication_policy.evaluate(
+            authorization:,
+            scope:,
+            price_version_id: id,
+            evaluated_at: clock.call
+          )
+          unless decision.is_a?(Ports::PricePublicationPolicy::Result) && decision.allowed? &&
+              decision.decision_reference.is_a?(String)
+            raise Errors::PolicyDecisionRequired, PUBLICATION_DECISION
+          end
+
+          repository.publish_price(
+            scope:,
+            id:,
+            expected_version:,
+            at: clock.call,
+            publication_decision_reference: decision.decision_reference
+          )
+        end
+
+        def cancel(authorization:, scope:, id:, reason:, expected_version:)
+          require_authorization!(authorization, :price_cancel)
+          normalized_reason = Domain::ValueObjects::ChangeReason.new(reason).to_s
+          require_publication_authority!(authorization:, scope:, id:) if
+            repository.price_status(scope:, id:) == "published"
+          repository.cancel_price(
+            scope:,
+            id:,
+            expected_version:,
+            reason: normalized_reason,
+            at: clock.call
+          )
+        rescue ArgumentError => error
+          raise Errors::ValidationFailed, { reason: [ error.message ] }
+        end
+
+        private
+
+        attr_reader :repository, :publication_policy, :clock
+
+        def require_publication_authority!(authorization:, scope:, id:)
+          decision = publication_policy.evaluate(
+            authorization:,
+            scope:,
+            price_version_id: id,
+            evaluated_at: clock.call
+          )
+          return if decision.is_a?(Ports::PricePublicationPolicy::Result) && decision.allowed? &&
+            decision.decision_reference.is_a?(String)
+
+          raise Errors::PolicyDecisionRequired, PUBLICATION_DECISION
+        end
+      end
+    end
+  end
+end

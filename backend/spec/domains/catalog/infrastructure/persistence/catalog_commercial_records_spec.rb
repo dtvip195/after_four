@@ -1,0 +1,99 @@
+require "rails_helper"
+
+RSpec.describe "Catalog commercial persistence" do
+  let(:organization) { create(:organization_record) }
+  let(:brand) { create(:brand_record, organization: organization) }
+  let(:branch) { create(:branch_record, brand: brand) }
+  let(:category) { create(:category_record, brand_record: brand) }
+  let(:product) { create(:product_record, category: category) }
+  let(:variant) { create(:product_variant_record, product: product) }
+  let(:decision_reference) { SecureRandom.uuid }
+  let(:now) { Time.utc(2026, 12, 3, 4) }
+
+  def create_published_price(from:, until_time: nil, amount: 33_000)
+    create(
+      :catalog_price_version_record,
+      branch_record: branch,
+      variant_record: variant,
+      amount_minor: amount,
+      lifecycle_status: "published",
+      effective_from: from,
+      effective_until: until_time,
+      submitted_at: from - 2.hours,
+      published_at: from - 1.hour,
+      publication_decision_reference: decision_reference
+    )
+  end
+
+  it "resolves exactly one effective published Branch Price and excludes boundaries" do
+    historical = create_published_price(from: now - 2.days, until_time: now)
+    current = create_published_price(from: now, until_time: now + 1.day, amount: 39_000)
+    reader = Catalog::Infrastructure::Persistence::ActiveRecordEffectiveVariantPriceReader.new
+
+    result = reader.resolve(
+      branch_reference: Catalog::Application::Contracts::BranchReference.new(branch.id),
+      variant_reference: Catalog::Application::Contracts::VariantReference.new(variant.id),
+      at: now
+    )
+
+    expect(result).to be_found
+    expect(result.fact.price_version_id).to eq(current.id)
+    expect(result.fact.amount).to eq(39_000)
+    expect(result.fact.price_version_id).not_to eq(historical.id)
+  end
+
+  it "rejects overlapping published periods for the same Branch and Variant" do
+    create_published_price(from: now, until_time: now + 2.days)
+
+    expect do
+      create_published_price(from: now + 1.day, until_time: now + 3.days)
+    end.to raise_error(ActiveRecord::StatementInvalid, /catalog_price_versions_no_published_overlap/)
+  end
+
+  it "allows overlapping drafts but protects published commercial history" do
+    published = create_published_price(from: now)
+    create(
+      :catalog_price_version_record,
+      branch_record: branch,
+      variant_record: variant,
+      effective_from: now,
+      amount_minor: 45_000
+    )
+
+    expect { published.update!(amount_minor: 1) }
+      .to raise_error(ActiveRecord::StatementInvalid, /Published Price history is immutable/)
+    expect { published.delete }
+      .to raise_error(ActiveRecord::StatementInvalid, /Catalog commercial history cannot be deleted/)
+  end
+
+  it "rejects cross-Brand Branch, Variant, and Organization scope" do
+    other_organization = create(:organization_record)
+    other_brand = create(:brand_record, organization: other_organization)
+    other_branch = create(:branch_record, brand: other_brand)
+
+    expect do
+      Catalog::Infrastructure::Persistence::PriceVersionRecord.create!(
+        organization_id: organization.id,
+        brand_id: brand.id,
+        branch_id: other_branch.id,
+        variant_id: variant.id,
+        creation_request_id: SecureRandom.uuid,
+        amount_minor: 33_000,
+        currency_code: "VND",
+        lifecycle_status: "draft",
+        effective_from: now
+      )
+    end.to raise_error(ActiveRecord::InvalidForeignKey)
+  end
+
+  it "retains Branch assortment identity instead of deleting it" do
+    assortment = create(
+      :catalog_branch_assortment_record,
+      branch_record: branch,
+      variant_record: variant
+    )
+
+    expect { assortment.delete }
+      .to raise_error(ActiveRecord::StatementInvalid, /Catalog commercial history cannot be deleted/)
+  end
+end
