@@ -46,8 +46,12 @@ RSpec.describe "deployment security topology" do
       .to eq("/run/secrets/database_url_migration")
     expect(backend.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_runtime")
+    expect(backend.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_identity_authentication")
     expect(worker.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_runtime")
+    expect(worker.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
+      .to eq("/run/secrets/database_url_identity_authentication")
     expect(provisioning.dig("environment", "PROVISIONING_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_provisioning")
     expect(migration.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("migration")
@@ -57,8 +61,10 @@ RSpec.describe "deployment security topology" do
     expect(provisioning.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("provisioning")
     expect(provisioning.dig("environment", "SECRET_KEY_BASE_FILE")).to eq("")
     expect(migration.fetch("secrets")).to include("database_url_migration")
-    expect(backend.fetch("secrets")).to include("database_url_runtime")
-    expect(worker.fetch("secrets")).to include("database_url_runtime")
+    expect(backend.fetch("secrets"))
+      .to include("database_url_runtime", "database_url_identity_authentication")
+    expect(worker.fetch("secrets"))
+      .to include("database_url_runtime", "database_url_identity_authentication")
     expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
     expect(services.fetch("database").fetch("secrets")).to eq([ "database_bootstrap_password" ])
     expect(proof_compose.fetch("secrets")).to eq(
@@ -68,6 +74,10 @@ RSpec.describe "deployment security topology" do
         },
         "database_url_migration" => {
           "file" => "${AF_MIGRATION_DATABASE_URL_FILE:?set AF_MIGRATION_DATABASE_URL_FILE}"
+        },
+        "database_url_identity_authentication" => {
+          "file" =>
+            "${AF_IDENTITY_AUTHENTICATION_DATABASE_URL_FILE:?set AF_IDENTITY_AUTHENTICATION_DATABASE_URL_FILE}"
         },
         "database_url_provisioning" => {
           "file" => "${AF_PROVISIONING_DATABASE_URL_FILE:?set AF_PROVISIONING_DATABASE_URL_FILE}"
@@ -87,13 +97,14 @@ RSpec.describe "deployment security topology" do
 
     expect(proof).to include('chown 999:999 /proof/database_bootstrap_password')
     expect(proof).to include(
-      "chown 10001:10001 /proof/database_url_migration /proof/database_url_provisioning " \
-        "/proof/database_url_runtime /proof/secret_key_base"
+      "chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration " \
+        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base"
     )
     expect(proof).to include('chmod 0711 "$proof_directory"', 'chmod 0700 "$proof_directory"')
     expect(proof).to include(
-      "chmod 0400 /proof/database_bootstrap_password /proof/database_url_migration " \
-        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base"
+      "chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication " \
+        "/proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime " \
+        "/proof/secret_key_base"
     )
     expect(proof).to include('--user 999:999', '--user 10001:10001')
     expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
