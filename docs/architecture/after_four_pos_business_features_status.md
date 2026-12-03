@@ -8,11 +8,15 @@
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2B — Trusted Branch-Scoped Read-Only API Implemented on Feature Branch; Integration and Production Activation Not Granted
+**Current milestone:** Milestone 2B — Trusted Branch-Scoped Read-Only API Integrated into `development`; Production Activation Not Granted
 
-**Current verdict:** `POS_2B_READ_API_IMPLEMENTED_AND_LOCALLY_VERIFIED — PR_INTEGRATION_PENDING — MUTATIONS_AND_PRODUCTION_ACTIVATION_NOT_AUTHORIZED`
+**Current integration:** PR #180 merged as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` into `development`
 
-> **2026-12-03 Milestone 2B superseding current-state notice.** The Owner separately authorized the exact trusted read-only API milestone after the historical 2A closure below. The dedicated `feat/pos-2b-trusted-read-api` branch starts at `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67` and implements only the five allowlisted `GET` routes recorded in [API Contract §2.9](after_four_api_contract.md#29-implemented-pos-milestone-2b-read-only-surface). They use the existing live cookie Session, Identity business authorization, server-verified Branch/resource scope, explicit presenters, canonical envelopes and encrypted keyset cursors. No command, commercial price truth, frontend integration, schema/migration, infrastructure or production activation is included. The 2A evidence, Gate C2 history and limitations below remain historical provenance and are not rewritten by this later bounded implementation.
+**Current verdict:** `POS_2B_READ_API_INTEGRATED_AND_POST_MERGE_VERIFIED — MUTATIONS_AND_PRODUCTION_ACTIVATION_NOT_AUTHORIZED`
+
+> **2026-12-03 Milestone 2B superseding current-state notice.** The Owner separately authorized the exact trusted read-only API milestone after the historical 2A closure below. The dedicated `feat/pos-2b-trusted-read-api` branch started at `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67`; PR #180 subsequently merged its reviewed head `7c153483b9a3d71ce45e97a277119865e4b1bae6` into `development` as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`. The integrated implementation contains only the five allowlisted `GET` routes recorded in [API Contract §2.9](after_four_api_contract.md#29-implemented-pos-milestone-2b-read-only-surface). They use the existing live cookie Session, Identity business authorization, server-verified Branch/resource scope, explicit presenters, canonical envelopes and encrypted keyset cursors. No command, commercial price truth, frontend integration, schema/migration, infrastructure or production activation is included. The 2A evidence, Gate C2 history and limitations below remain historical provenance and are not rewritten by this later bounded implementation.
+
+> **2026-12-03 post-merge evidence closure.** The exact merge tree passed GitHub Quality run `47013087227` (all five jobs). Direct request proofs added after that merge now cover idle expiry, the absolute-lifetime boundary and denied-Staff client-claim injection: expired Sessions return canonical `401 authentication_required` before business authorization, while a Staff principal with no effective Role Assignment remains concealed by canonical `404 resource_not_found`. These tests close the two accepted LOW evidence gaps without changing production behavior or authorization policy.
 
 > **2026-11-30 implementation update.** Owner mandate `POS-2A AUTONOMOUS COMPLETION MANDATE` authorized the bounded B1/B2 application, database, test, documentation and PR work described in the [completion report](../research/after_four_pos_2a_autonomous_completion_report.md). It did not authorize Milestone 2B, production deployment, production data, assignment mutation workflows, Role Assignment/User–Employee Link persistence, real MFA, Audit producer activation or business HTTP activation. The older preparation and authorization history below is retained for provenance; where it says B2 implementation is absent or unauthorized, this update records the later state.
 
@@ -30,7 +34,8 @@
 | POS-2A completion implementation commit | `206d523d1dec59dff67fd848d9f5441b7307d8ec` |
 | POS-2A integration merge | PR #144, `073bedc2231c24db4dac438d11378618132a3a36` |
 | POS-2B starting baseline | `origin/development` `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67` on 2026-12-03 |
-| POS-2B feature branch | `feat/pos-2b-trusted-read-api`; PR integration pending |
+| POS-2B implementation provenance | `feat/pos-2b-trusted-read-api` at reviewed head `7c153483b9a3d71ce45e97a277119865e4b1bae6` |
+| POS-2B integration merge | PR #180, `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
 | Runtime/production state | Read adapters/routes implemented in source and locally testable; not deployed, operationally accepted or production-authorized. All business mutation routes remain absent. |
@@ -50,6 +55,7 @@
 - The three R1 external-review assignments remain preserved as optional future instructions. Their integrity gate applies only to historical R1 bytes; using them against revised R2 documents must stop on hash mismatch and requires a new review bundle revision.
 - Existing DDD contexts, use cases, composition roots, Packwerk direction, and Audit workstream boundaries preserved.
 - Milestone 2B exposes only Brand-active Catalog, Order list/detail, Payment status and Preparation Dispatch status through exact read capabilities and server-derived scope. Order and Catalog collections use scope/filter-bound opaque keyset cursors; no offset fallback exists.
+- The post-merge request evidence directly proves that idle-expired and absolute-expired Sessions disclose no protected resource and never reach business authorization, and that client actor/user/role/Organization/Branch/resource-Branch/capability claims cannot elevate a Staff principal missing a Role Assignment.
 - No external independent review has yet occurred; no external reviewer, declaration, finding, disposition or approval is represented as complete.
 - The Workforce-owned `EmployeeBranchAssignment` Domain model, closed Application query, read-only persistence adapter, PostgreSQL 18.7 migration pair and exact database/concurrency/lifecycle evidence are implemented.
 - Identity Infrastructure now translates the Workforce Application result into the existing B1 `EmployeeBranchScope` port, and `IdentityComposition` constructs the real Organization and Workforce read paths. Deferred Role Assignment, User–Employee Link and MFA ports remain required injections and fail closed; no endpoint or business command is activated.
@@ -95,6 +101,10 @@ The repository evidence appendix and three external-review assignment documents 
 | Packwerk | 437 files inspected; no offenses and no stale violations |
 | Brakeman / Bundler Audit | 0 security warnings; no vulnerable dependencies found |
 | Documentation verifier | Passed: 204 Markdown documents and 30 canonical declarations |
+| PR #180 post-merge GitHub Quality | Run `47013087227` passed all 5 jobs on exact merge `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
+| POS request evidence closure | Passed locally: 25 examples, 0 failures, seed `21356`; includes both expired-Session cases and denied-principal claim injection |
+| POS integration-status validator tests | Passed locally: 4 runs, 5 assertions, 0 failures; explicitly historical pending-integration text remains accepted |
+| Post-merge reconciliation full backend suite | Passed locally: 713 examples, 0 failures, seed `14697`; line coverage 95.07%, branch coverage 73.58% |
 
 Historical evidence only: `backend/spec/examples.txt` records 389 passing examples at 2026-11-26 11:34:44 +0900. This task does not represent them as newly executed.
 
@@ -106,12 +116,13 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 - Branch Manager MFA, step-up, POS-device enrollment, PIN controls, and assurance invalidation remain security-gated; the Owner cannot waive the B1 Session-MFA and fail-closed boundaries through risk acceptance.
 - Assignment mutations require future approved Audit integration; the active Audit workstream grants no producer authority.
 - Milestone 2C Order Items, sold-price snapshots, and authoritative Pricing require a separate approved Domain design.
+- Order and Catalog cursors provide authenticated scope/filter-bound continuation, but there is no multi-key/key-identifier rotation compatibility: rotating the application key can invalidate outstanding cursors. Collections also make no snapshot-isolation or immutable-collection guarantee, so concurrent changes may move entries between pages.
 - The later autonomous-completion mandate authorized the bounded B2 implementation and disposable proof. It did not authorize production runtime activation or any downstream Milestone 2B capability.
 - The immutable historical Gate C2 runner was not executed. Its exact candidate still requires strict bound Owner attestation JSON. Closure verification validated every historical build-evidence checksum and both local image identities, then reconfirmed three successor-remediation needs: unavailable Rails 8 `db:structure:dump`, absent `B2_DATABASE_PROOF_AUTHORIZED=1`, and disposable-database specs invoked through a `NOCREATEDB` migration role. Static validation is not Gate execution or PASS.
 
 ## Next milestone action
 
-Complete review and CI for the dedicated Milestone 2B PR targeting `development`; do not merge it as part of implementation handoff. A successful merge would establish source integration only. Frontend consumption, POS mutations, authoritative price/sold-snapshot work, deployment, Operational Acceptance and Production Authorization remain separately gated and must not be inferred from the read API.
+Review the separate post-merge documentation/test evidence-closure PR through the normal `development` process. PR #180 source integration is complete, but it grants no production activation or downstream milestone authority. Frontend consumption, POS mutations, authoritative price/sold-snapshot work, deployment, Operational Acceptance and Production Authorization remain separately gated and must not be inferred from the read API.
 
 ## Gate and acceptance status
 
@@ -124,7 +135,7 @@ Complete review and CI for the dedicated Milestone 2B PR targeting `development`
 | B1 technical-evidence acceptance | `ACCEPTED_BY_OWNER_WITH_RECORDED_EXCEPTIONS` |
 | B1 Owner Control Acceptance | `APPROVE_WITH_RECORDED_EXCEPTIONS` |
 | External independent review | `NOT_PERFORMED` |
-| Integration | PR #144 merge `073bedc2231c24db4dac438d11378618132a3a36` is the verified `development`/`origin/development` baseline |
+| Integration | PR #144 integrated POS 2A as `073bedc2231c24db4dac438d11378618132a3a36`; PR #180 integrated the bounded POS 2B read API as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
 | Runtime activation | `NOT_AUTHORIZED` |
 | Operational Acceptance | `NOT_GRANTED` |
 | Deployment | `NOT_AUTHORIZED` |
@@ -132,7 +143,7 @@ Complete review and CI for the dedicated Milestone 2B PR targeting `development`
 | B2 exact specification | `OWNER_APPROVED_WITH_RECORDED_LIMITATIONS` |
 | B2 read/schema implementation | `IMPLEMENTED_AND_DISPOSABLY_VERIFIED` |
 | B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
-| POS Milestone 2B trusted read API | `IMPLEMENTED_ON_FEATURE_BRANCH — PR_INTEGRATION_PENDING` |
+| POS Milestone 2B trusted read API | `INTEGRATED_IN_DEVELOPMENT — POST_MERGE_VERIFIED — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
 | Topology C Gate C2 exact runner execution | `SUCCESSOR_PREPARED — BUILD_AUTHORIZATION_MISSING — NOT_BUILT — EXECUTION_AUTHORIZATION_MISSING — NOT_EXECUTED — NO_PASS` |
 
 Terminal authorization statuses:

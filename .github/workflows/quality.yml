@@ -19,6 +19,7 @@ jobs:
         with:
           ruby-version: 3.4.13
       - run: ruby script/verify_documentation.rb
+      - run: ruby script/pos_milestone_2b_current_status_validator_test.rb
       - run: ruby script/verify_ci_workflow_security.rb
       - name: Validate Commercial scope and cross-artifact integrity
         run: ruby docs/research/commercial_validation/validate_commercial_program.rb

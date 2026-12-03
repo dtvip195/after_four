@@ -60,6 +60,10 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
     expect_forbidden_resource_to_be_concealed
   end
 
+  it "does not let client claims elevate a Staff principal whose Role Assignment is missing", :without_role do
+    expect_client_claims_cannot_elevate_denied_staff
+  end
+
   it "conceals the resource when the User–Employee Link is missing", :without_link do
     expect_forbidden_resource_to_be_concealed
   end
@@ -182,6 +186,29 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
 
     expect(response).to have_http_status(:not_found)
     expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
+  def expect_client_claims_cannot_elevate_denied_staff
+    cookie = sign_in_staff
+    expect(OrderingComposition).not_to receive(:order_read_query)
+
+    get "/api/v1/branches/#{@branch.id}/orders/#{@order.id}",
+      params: {
+        actor_id: @approver.id,
+        user_id: @approver.id,
+        role: "owner",
+        organization_id: @organization.id,
+        branch_id: @branch.id,
+        resource_branch_id: @branch.id,
+        capability: "pos.orders.read"
+      },
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+    expect(response.parsed_body).not_to have_key("data")
+    expect(response.body).not_to include(@order.id, @order.order_number)
+    expect(controller.current_business_authorization).to be_nil
   end
 
   def clean_nontransactional_identity_fixture
