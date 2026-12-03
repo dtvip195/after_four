@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "POS Order read API", type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:organization) { create(:organization_record) }
   let(:brand) { create(:brand_record, organization: organization) }
   let(:branch) { create(:branch_record, brand: brand) }
@@ -84,6 +86,23 @@ RSpec.describe "POS Order read API", type: :request do
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
+  it "rejects an idle-expired Session before issuing a trusted authorization context" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.orders.read")
+    expire_owner_session_by_idle_timeout!
+
+    expect_expired_session_rejected_without_authorization(cookie)
+  end
+
+  it "rejects a Session at its absolute expiry boundary before issuing a trusted authorization context" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.orders.read")
+
+    at_owner_session_absolute_expiry do
+      expect_expired_session_rejected_without_authorization(cookie)
+    end
   end
 
   it "fails closed when Owner MFA evidence is missing or bound to another action" do
@@ -606,6 +625,36 @@ RSpec.describe "POS Order read API", type: :request do
       verified_at: verified_at,
       expires_at: expires_at
     )
+  end
+
+  def expire_owner_session_by_idle_timeout!
+    owner_session.update!(idle_expires_at: now - 1.second)
+  end
+
+  def at_owner_session_absolute_expiry(&block)
+    absolute_expiry = now + 1.minute
+    owner_session.update!(
+      idle_expires_at: absolute_expiry,
+      absolute_expires_at: absolute_expiry
+    )
+
+    travel_to(absolute_expiry, &block)
+  end
+
+  def expect_expired_session_rejected_without_authorization(cookie)
+    expect(IdentityComposition).not_to receive(:business_authorization_use_case)
+
+    get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+    expect(response.parsed_body).not_to have_key("data")
+    expect(response.body).not_to include(order.id, order.order_number)
+    expect(controller.current_authorization_context).to be_nil
+  end
+
+  def owner_session
+    Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
   end
 
   def create_order(id:, order_number:, updated_at:)

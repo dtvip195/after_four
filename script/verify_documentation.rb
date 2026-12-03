@@ -2,6 +2,7 @@
 
 require "cgi"
 require "pathname"
+require_relative "pos_milestone_2b_current_status_validator"
 
 ROOT = Pathname(__dir__).join("..").expand_path
 STATUSES = %w[CANONICAL ACTIVE PROPOSED SUPERSEDED ARCHIVED].freeze
@@ -80,6 +81,13 @@ require "set"
 errors = []
 markdown = tracked_markdown
 canonical = []
+
+errors.concat(
+  PosMilestone2BCurrentStatusValidator.validate(
+    pos_status: ROOT.join("docs/architecture/after_four_pos_business_features_status.md").read,
+    project_register: ROOT.join("docs/architecture/after_four_project_status_and_milestone_register.md").read
+  )
+)
 
 markdown.each do |relative|
   path = ROOT.join(relative)
