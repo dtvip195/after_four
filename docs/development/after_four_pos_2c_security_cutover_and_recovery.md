@@ -4,7 +4,7 @@
 
 **Operational state:** review candidate; production execution is not authorized
 
-**Applies to:** PR #186 candidate based on `19e540bee740ff525bef08755b5bb485d4f13cb9`
+**Applies to:** PR #186 remediation candidate descended from verified PR head `547aaecedd868cd47375d7a52f26b56436df59e4` and base `d093b99ebc3096db6852fc369d016aaa45332dd7`
 
 **Cutover model:** maintenance window only; no rolling or mixed-version deployment
 
@@ -19,8 +19,10 @@ The PR #186 migration sequence is:
 3. `20261204102000_restore_catalog_replay_and_lock_order.rb`
 4. `20261204103000_allow_exact_assortment_secondary_evidence.rb`
 5. `20261204104000_prove_catalog_price_replay_across_owner_boundary.rb`
+6. `20261204105000_bind_catalog_price_creation_to_actor.rb`
+7. `20261204106000_close_catalog_lockout_and_audit_fabrication.rb`
 
-These migrations are deliberately irreversible. The first removes caller-asserted authentication functions and replaces their authority contract. The remaining migrations change retained audit evidence, security-definer functions, trigger behavior, and replay proof. An automatic `down` would either restore a known identity-minting API or discard evidence needed to distinguish legitimate mutations and replays. Recovery therefore restores the whole pre-cutover checkpoint; it never runs a reverse migration.
+These migrations are deliberately irreversible. The first removes caller-asserted authentication functions and replaces their authority contract. The remaining migrations change retained audit evidence, security-definer functions, trigger behavior, Price replay ownership, and active-lock enforcement. Migration `1050` backfills each retained Price from one exact historical Catalog v2 `price_create` event and aborts if any actor cannot be resolved uniquely; it then installs the actor-scoped unique identity and composite User/Organization foreign key. Migration `1060` installs active-lock checks and the transaction-bound Catalog Audit append guard. An automatic `down` would either restore a known identity-minting API or discard evidence needed to distinguish legitimate mutations and replays. Recovery therefore restores the whole pre-cutover checkpoint; it never runs a reverse migration.
 
 ## 2. Deployment prerequisites and owners
 
@@ -105,13 +107,15 @@ The Security verifier and database recovery operator must jointly reject cutover
 - CSRF succeeds for an expired, revoked, locked, suspended, or deactivated Session/User;
 - provisioning or inventory reports drift;
 - Catalog DML can commit without exact current-transaction Audit evidence;
-- Price creation accepts inconsistent fingerprint/result evidence;
+- Price creation accepts inconsistent fingerprint/result evidence, a noncanonical result JSON type/timestamp, or an actor not bound to the trusted Organization authorization;
+- another actor can retrieve or conflict with the first actor's same-key Price replay or receipt;
+- a Catalog v2 success event can be appended without exact current-transaction mutation evidence;
 - backup, restore rehearsal, monitoring, or named recovery ownership is missing; or
 - Product lifecycle, Price publication, or Published Price cancellation has been enabled without the unresolved Owner decisions.
 
 ## 6. Failure handling
 
-Every Rails migration is transactional where PostgreSQL permits it, but the five-file sequence is not one transaction. A failure can therefore leave a valid prefix applied.
+Every Rails migration is transactional where PostgreSQL permits it, but the seven-file sequence is not one transaction. A failure can therefore leave a valid prefix applied.
 
 - **Before the first migration:** keep the old application stopped until the cause is resolved, or restart the unchanged release. No database restore is needed if the checkpoint comparison proves no mutation occurred.
 - **During migrations:** do not start old or new application code. Capture the exact applied version and error. The go/no-go authority chooses either a reviewed forward repair or full checkpoint restore. Never run `db:rollback` for these migrations.

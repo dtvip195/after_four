@@ -38,7 +38,7 @@ Runtime, authentication executor, restore controller, and migration are `NOSUPER
 - Catalog and Organization reference tables are runtime read-only. Catalog lifecycle mutation remains unavailable through ordinary runtime DML.
 - Role Assignment and User–Employee Link are runtime read-only. Session MFA assurance is runtime read/update-only; INSERT and DELETE are denied and its trigger permits only the one-way invalidation update used by Session revocation.
 - `audit_events` permits runtime `SELECT, INSERT`, while UPDATE, DELETE, and TRUNCATE remain unavailable and database-trigger protected.
-- Organization Audit event persistence is reachable through the exact 17-argument `SECURITY DEFINER` append signature. `PUBLIC EXECUTE` and all overload access are denied.
+- Organization Audit event persistence remains reachable through the exact 17-argument `SECURITY DEFINER` append signature for approved generic producers. `PUBLIC EXECUTE` and all overload access are denied. Catalog runtime success events additionally require `catalog_append_runtime_audit(uuid, varchar)`: its context identifier must belong to the current backend and transaction, and the Organization Audit insert trigger accepts Catalog v2 only when every protected field equals database-derived pending Catalog evidence. Direct fabricated Catalog success append fails closed without weakening non-Catalog producers.
 - Audit readers can select Audit relations and cannot append, mutate, truncate, alter, or own them.
 - Restore readers can select the ledger. The controller reaches state changes only through six exact Restore-owner operations with fixed search paths; it has no direct table DML or sequence access and cannot mutate append-only evidence/transitions, truncate, alter, own, or create ledger objects.
 - Object-level and owner-specific global/per-schema default ACLs revoke `PUBLIC` table, sequence, and function access. Future functions do not inherit PostgreSQL's default `PUBLIC EXECUTE`.
@@ -92,6 +92,10 @@ The transition to these signatures is not mixed-version compatible. Use the main
 - secret-free provisioning followed by an externally supplied, in-memory random runtime password;
 - fresh-database bootstrap where the runtime cannot create an object and the migration login can create one only after assuming the non-login owner;
 - successful runtime Organization Audit append through the exact function;
+- active User lockout denial at Catalog context opening, lock/freshness recheck, concurrent authorization race, direct DML, replay/completion, with Identity-consistent expiry;
+- rejection of direct or field-tampered Catalog v2 success append under the runtime role, while approved non-Catalog append remains available;
+- exact one-time binding of a legitimate Catalog event to current-transaction mutation evidence and atomic rollback on failure;
+- actor-bound Price creation and replay across two authenticated Owners using the same request key;
 - Audit and restore reader positive reads and negative writes;
 - restore-controller positive ledger write and negative TRUNCATE;
 - Restore operation `SECURITY DEFINER`/fixed-search-path verification and exact
