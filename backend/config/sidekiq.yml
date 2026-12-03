@@ -1,0 +1,6 @@
+---
+:concurrency: 5
+:timeout: 25
+:queues:
+  - [default, 3]
+  - [platform_low, 1]

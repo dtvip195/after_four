@@ -14,8 +14,20 @@ gem "devise", "5.0.4"
 # HTTP authorization adapter; Identity Application remains the authorization source of truth.
 gem "pundit", "2.5.2"
 
-# Database-backed Active Job adapter; business jobs begin in a later milestone.
+# Bounded page/offset pagination for explicitly ordered Active Record reads.
+gem "kaminari-activerecord", "~> 1.3.3"
+
+# Rails RedisCacheStore client. Cache and job Redis services remain isolated.
+gem "redis", "~> 6.1.1"
+
+# Locale data for the explicitly supported English and Vietnamese locales.
+gem "rails-i18n", "~> 8.1.0"
+
+# Database-backed Active Job adapter; remains the default and production adapter.
 gem "solid_queue", "~> 1.7.2"
+
+# Staged Active Job backend; production activation requires a separate cutover approval.
+gem "sidekiq", "~> 8.1.7"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 # gem "bcrypt", "~> 3.1.7"

@@ -77,9 +77,23 @@ Before implementing a source change:
 - When Better Design MCP tools are available, load focused guidance before visual work and run its review workflow afterward. Never claim MCP review when only the local skill is available.
 - Keep mock data in explicit development fixtures or stories. Production modules must not contain mock business logic.
 
-## Dependencies
+## Gem-first engineering
 
-Use existing platform and shadcn capabilities first. Before adding a dependency, explain the unmet need, check maintenance and compatibility, and obtain user approval for a new UI library or substantial runtime package. Never replace major dependencies as incidental cleanup.
+Before implementing an established technical capability, complete this dependency decision:
+
+1. State the actual requirement and constraints.
+2. Search the repository for an installed gem, Rails/Ruby capability or existing internal implementation.
+3. Research mature Ruby/Rails gems from official sources.
+4. Check current Ruby/Rails compatibility, maintenance and release activity, license, security advisories and transitive footprint.
+5. Compare gem adoption with an internal implementation and its operational cost.
+6. Prefer one established gem when it materially improves correctness, security, maintainability or delivery time; present its concise trade-off when a decision is needed.
+7. Record a material addition's capability, selected gem and version constraint, official source, alternatives, rationale, operational requirements, security/maintenance result and reason custom code was rejected or retained.
+
+Apply this process especially to pagination, caching, background jobs, authentication and authorization primitives, serialization/parsing, validation, file processing, retry/backoff, rate limiting, observability, internationalization, date/time handling, HTTP clients, cryptography and testing infrastructure.
+
+Keep the capability internal when Rails/Ruby already supplies it, the implementation is genuinely trivial, or a candidate gem is unmaintained, incompatible, duplicative, oversized, operationally disproportionate, hides business semantics, expands security surface without benefit or violates DDD boundaries. A gem is an implementation tool: business rules stay in their owning Bounded Context, and infrastructure dependencies stay behind a demonstrated boundary. Add an adapter only where it creates a real seam; do not wrap a gem merely to rename its API. Replacing existing secure or domain-specific behavior requires explicit compatibility and security review.
+
+For frontend dependencies, use existing platform and shadcn capabilities first and obtain user approval for a new UI library or substantial runtime package. Never replace major dependencies as incidental cleanup.
 
 ## Verification
 

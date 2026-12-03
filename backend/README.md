@@ -124,6 +124,8 @@ docker compose run --rm backend bin/jobs
 
 Solid Queue runs the pending-payment expiration scan. Phase 1 persists preparation-dispatch outbox events but intentionally has no delivery consumer or business preparation job yet. See [the transactional outbox boundary](docs/transactional-outbox.md).
 
+Sidekiq is installed as a staged alternative but is not the current or production-activated adapter. After a separately approved cutover and dedicated `REDIS_SIDEKIQ_URL` service, its worker command is `bundle exec sidekiq -C config/sidekiq.yml`; never run it against the cache Redis role. Development may opt into Redis caching with `REDIS_CACHE_URL`. See [Core platform dependencies](../docs/architecture/after_four_core_platform_dependencies.md) for configuration, isolation, retry and transition gates.
+
 The payment window defaults to five minutes (`300` seconds). `ORDER_PAYMENT_WINDOW_SECONDS` is read once while each Rails process boots. An explicit value must be a base-10 positive integer whose resulting boot-time deadline fits PostgreSQL `timestamptz`; zero, negative, blank, decimal, non-numeric, and unrepresentable values fail boot instead of falling back to the default. Keep one value across web and job processes.
 
 ## Checks

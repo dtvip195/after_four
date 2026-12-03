@@ -41,12 +41,9 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Replace the default in-process memory cache store with a durable alternative.
-  # config.cache_store = :mem_cache_store
-
-  # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
-  # the I18n.default_locale when a translation cannot be found).
-  config.i18n.fallbacks = true
+  # Cache is an optional performance service and never an authority source.
+  # Missing Redis configuration disables caching instead of using process-local state.
+  config.cache_store = Platform::CacheConfiguration.store(environment_name: "production")
 
   # Production images are immutable and do not carry schema-dump tooling. The
   # designated migration step applies reviewed migrations; CI owns checking
