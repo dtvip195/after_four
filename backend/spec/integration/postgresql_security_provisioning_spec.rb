@@ -69,8 +69,12 @@ RSpec.describe "PostgreSQL security provisioning" do
       database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
       install_restore_generation(database)
       ids = install_audit_fixture(database)
-      catalog_ids = install_catalog_security_fixture(database, references: ids)
       runtime_authorization = install_catalog_runtime_authorization_fixture(database, references: ids)
+      catalog_ids = install_catalog_security_fixture(
+        database,
+        references: ids,
+        actor_id: runtime_authorization.fetch(:actor_id)
+      )
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
 
@@ -101,7 +105,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(appended.fetch("disposition")).to eq("inserted_in_current_transaction")
         expect_sqlstate(runtime, "SELECT * FROM public.organization_audit_events", "42501")
         expect_sqlstate(runtime, "UPDATE public.organization_audit_events SET outcome = 'changed'", "42501")
-        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("1")
+        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("2")
         expect_sqlstate(
           runtime,
           "UPDATE public.authentication_sessions " \
@@ -177,6 +181,17 @@ RSpec.describe "PostgreSQL security provisioning" do
           runtime, references: ids, authorization: runtime_authorization,
           organization_id: ids.fetch(:other_organization_id)
         )
+        exercise_catalog_active_lockout(
+          runtime,
+          database:,
+          references: ids,
+          authorization: runtime_authorization
+        )
+        expect_fabricated_catalog_append_rejected(
+          runtime,
+          references: ids,
+          authorization: runtime_authorization
+        )
         exercise_authorized_runtime_category_create(
           runtime,
           references: ids,
@@ -202,12 +217,14 @@ RSpec.describe "PostgreSQL security provisioning" do
           runtime,
           <<~SQL,
             INSERT INTO public.catalog_price_versions (
-              id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+              id, organization_id, brand_id, branch_id, variant_id, created_by_actor_id,
+              creation_request_id,
               amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
               published_at, publication_decision_reference, lock_version, created_at, updated_at
             ) VALUES (
               '#{SecureRandom.uuid}', '#{ids.fetch(:organization_id)}', '#{catalog_ids.fetch(:brand_id)}',
-              '#{catalog_ids.fetch(:branch_id)}', '#{catalog_ids.fetch(:variant_id)}', '#{SecureRandom.uuid}',
+              '#{catalog_ids.fetch(:branch_id)}', '#{catalog_ids.fetch(:variant_id)}',
+              '#{runtime_authorization.fetch(:actor_id)}', '#{SecureRandom.uuid}',
               23000, 'VND', 'published', now(), now(), now(), '#{SecureRandom.uuid}', 0, now(), now()
             )
           SQL
@@ -425,8 +442,12 @@ RSpec.describe "PostgreSQL security provisioning" do
       )
       database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
       references = install_audit_fixture(database)
-      catalog = install_catalog_security_fixture(database, references:)
       authorization = install_catalog_runtime_authorization_fixture(database, references:)
+      catalog = install_catalog_security_fixture(
+        database,
+        references:,
+        actor_id: authorization.fetch(:actor_id)
+      )
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
       database.with_sql_connection do |connection|
@@ -514,6 +535,46 @@ RSpec.describe "PostgreSQL security provisioning" do
       expect(request.response.parsed_body.dig("data", "id")).to eq(price_body.dig("data", "id"))
       expect(request.response.parsed_body.dig("meta", "audit_event_id"))
         .to eq(price_body.dig("meta", "audit_event_id"))
+
+      request.post(
+        price_path,
+        params: { data: price_params.fetch(:data).merge(amount_minor: "33001") },
+        headers: price_headers,
+        as: :json
+      )
+      expect(request.response).to have_http_status(:conflict)
+
+      second_owner = authorization.fetch(:second_owner)
+      second_owner_headers = {
+        "Cookie" => "after_four_session=#{second_owner.fetch(:session_id)}." \
+          "#{second_owner.fetch(:session_secret)}",
+        "Origin" => "http://localhost:5173",
+        "X-CSRF-Token" => second_owner.fetch(:csrf_token),
+        "Idempotency-Key" => price_request_id
+      }
+      request.post(price_path, params: price_params, headers: second_owner_headers, as: :json)
+      expect(request.response).to have_http_status(:created)
+      expect(request.response.headers.fetch("Idempotent-Replayed")).to eq("false")
+      second_owner_price_body = request.response.parsed_body
+      expect(second_owner_price_body.dig("data", "id")).not_to eq(price_body.dig("data", "id"))
+      expect(second_owner_price_body.dig("meta", "audit_event_id"))
+        .not_to eq(price_body.dig("meta", "audit_event_id"))
+
+      request.post(price_path, params: price_params, headers: second_owner_headers, as: :json)
+      expect(request.response).to have_http_status(:created)
+      expect(request.response.headers.fetch("Idempotent-Replayed")).to eq("true")
+      expect(request.response.parsed_body.dig("data", "id"))
+        .to eq(second_owner_price_body.dig("data", "id"))
+      expect(request.response.parsed_body.dig("meta", "audit_event_id"))
+        .to eq(second_owner_price_body.dig("meta", "audit_event_id"))
+
+      request.post(
+        price_path,
+        params: { data: price_params.fetch(:data).merge(amount_minor: "33002") },
+        headers: second_owner_headers,
+        as: :json
+      )
+      expect(request.response).to have_http_status(:conflict)
 
       other_price_headers = price_headers.merge("Idempotency-Key" => SecureRandom.uuid)
       request.post(
@@ -652,8 +713,14 @@ RSpec.describe "PostgreSQL security provisioning" do
         FROM public.organization_audit_events
         WHERE id = '#{event_id}'::uuid
       SQL
-      expect(database.query_value(<<~SQL)).to eq("1")
+      expect(database.query_value(<<~SQL)).to eq("2")
         SELECT count(*)
+        FROM public.catalog_price_versions
+        WHERE organization_id = '#{references.fetch(:organization_id)}'::uuid
+          AND creation_request_id = '#{price_request_id}'
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("2")
+        SELECT count(DISTINCT created_by_actor_id)
         FROM public.catalog_price_versions
         WHERE organization_id = '#{references.fetch(:organization_id)}'::uuid
           AND creation_request_id = '#{price_request_id}'
@@ -788,7 +855,7 @@ RSpec.describe "PostgreSQL security provisioning" do
     )
   end
 
-  def install_catalog_security_fixture(database, references:)
+  def install_catalog_security_fixture(database, references:, actor_id:)
     organization_id = references.fetch(:organization_id)
     category_id = SecureRandom.uuid
     product_id = SecureRandom.uuid
@@ -798,12 +865,12 @@ RSpec.describe "PostgreSQL security provisioning" do
     publication_reference = SecureRandom.uuid
     submitted_evidence = catalog_price_creation_evidence(
       id: submitted_price_id, organization_id:, brand_id: references.fetch(:brand_id),
-      branch_id: references.fetch(:branch_id), variant_id:, amount_minor: 23_000,
+      branch_id: references.fetch(:branch_id), variant_id:, actor_id:, amount_minor: 23_000,
       effective_from: Time.now.utc.change(usec: 0)
     )
     published_evidence = catalog_price_creation_evidence(
       id: published_price_id, organization_id:, brand_id: references.fetch(:brand_id),
-      branch_id: references.fetch(:branch_id), variant_id:, amount_minor: 24_000,
+      branch_id: references.fetch(:branch_id), variant_id:, actor_id:, amount_minor: 24_000,
       effective_from: Time.now.utc.change(usec: 0) + 1.day
     )
     database.execute(<<~SQL)
@@ -830,25 +897,25 @@ RSpec.describe "PostgreSQL security provisioning" do
         'Security Variant', 0, 'draft', false, false, 0, now(), now()
       );
       INSERT INTO public.catalog_price_versions (
-        id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+        id, organization_id, brand_id, branch_id, variant_id, created_by_actor_id, creation_request_id,
         amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
         creation_request_fingerprint, creation_result, lock_version, created_at, updated_at
       ) VALUES (
         '#{submitted_price_id}', '#{organization_id}', '#{references.fetch(:brand_id)}',
-        '#{references.fetch(:branch_id)}', '#{variant_id}',
+        '#{references.fetch(:branch_id)}', '#{variant_id}', '#{actor_id}',
         '#{submitted_evidence.fetch(:request_id)}', 23000, 'VND', 'submitted',
         '#{submitted_evidence.fetch(:effective_from)}'::timestamptz, now(),
         '#{submitted_evidence.fetch(:fingerprint)}',
         '#{submitted_evidence.fetch(:creation_result)}'::jsonb, 0, now(), now()
       );
       INSERT INTO public.catalog_price_versions (
-        id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+        id, organization_id, brand_id, branch_id, variant_id, created_by_actor_id, creation_request_id,
         amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
         published_at, publication_decision_reference, creation_request_fingerprint,
         creation_result, lock_version, created_at, updated_at
       ) VALUES (
         '#{published_price_id}', '#{organization_id}', '#{references.fetch(:brand_id)}',
-        '#{references.fetch(:branch_id)}', '#{variant_id}',
+        '#{references.fetch(:branch_id)}', '#{variant_id}', '#{actor_id}',
         '#{published_evidence.fetch(:request_id)}', 24000, 'VND', 'published',
         '#{published_evidence.fetch(:effective_from)}'::timestamptz, now(), now(),
         '#{publication_reference}', '#{published_evidence.fetch(:fingerprint)}',
@@ -865,15 +932,15 @@ RSpec.describe "PostgreSQL security provisioning" do
   end
 
   def catalog_price_creation_evidence(
-    id:, organization_id:, brand_id:, branch_id:, variant_id:, amount_minor:, effective_from:
+    id:, organization_id:, brand_id:, branch_id:, variant_id:, actor_id:, amount_minor:, effective_from:
   )
     request_id = SecureRandom.uuid
     canonical_time = effective_from.utc.iso8601(6)
     canonical = [
-      amount_minor, branch_id, brand_id, canonical_time, nil, organization_id, variant_id
+      amount_minor, branch_id, brand_id, actor_id, canonical_time, nil, organization_id, variant_id
     ]
     result = {
-      id:, organization_id:, brand_id:, branch_id:, variant_id:,
+      id:, organization_id:, brand_id:, branch_id:, variant_id:, created_by_actor_id: actor_id,
       creation_request_id: request_id, amount_minor: amount_minor.to_s,
       currency_code: "VND", lifecycle_status: "draft", effective_from: canonical_time,
       effective_until: nil, submitted_at: nil, published_at: nil, cancelled_at: nil,
@@ -899,9 +966,15 @@ RSpec.describe "PostgreSQL security provisioning" do
     assortment_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
+    second_actor_id = SecureRandom.uuid
+    second_session_id = SecureRandom.uuid
+    second_role_assignment_id = SecureRandom.uuid
+    second_price_assurance_id = SecureRandom.uuid
     session_secret = SecureRandom.urlsafe_base64(32, padding: false)
     csrf_token = SecureRandom.urlsafe_base64(32, padding: false)
     locked_race_session_secret = SecureRandom.urlsafe_base64(32, padding: false)
+    second_session_secret = SecureRandom.urlsafe_base64(32, padding: false)
+    second_csrf_token = SecureRandom.urlsafe_base64(32, padding: false)
     authentication_password = "correct horse battery staple"
     other_password = "another correct horse battery staple"
     authentication_digest = Devise::Encryptor.digest(
@@ -923,6 +996,8 @@ RSpec.describe "PostgreSQL security provisioning" do
           '#{other_digest}', 2, 0, now(), now()),
         ('#{actor_id}', '#{references.fetch(:organization_id)}', 'security-owner', 'active',
           '#{authentication_digest}', 0, 0, now(), now()),
+        ('#{second_actor_id}', '#{references.fetch(:organization_id)}', 'security-owner-two', 'active',
+          '#{other_digest}', 0, 0, now(), now()),
         ('#{disabled_id}', '#{references.fetch(:organization_id)}', 'security-disabled', 'suspended',
           '#{other_digest}', 0, 0, now(), now());
       INSERT INTO public.authentication_sessions (
@@ -939,12 +1014,23 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{Digest::SHA256.hexdigest(locked_race_session_secret)}',
         '#{Digest::SHA256.hexdigest('locked-race-csrf')}', now(), now(),
         now() + interval '30 minutes', now() + interval '12 hours', 0, now(), now()
+      ),
+      (
+        '#{second_session_id}', '#{second_actor_id}',
+        '#{Digest::SHA256.hexdigest(second_session_secret)}',
+        '#{Digest::SHA256.hexdigest(second_csrf_token)}', now(), now(),
+        now() + interval '30 minutes', now() + interval '12 hours', 0, now(), now()
       );
       INSERT INTO public.role_assignments (
         id, user_id, organization_id, role_code, effective_from, owner_approval_reference,
         approved_by_user_id, lock_version, created_at, updated_at
-      ) VALUES (
+      ) VALUES
+      (
         '#{role_assignment_id}', '#{actor_id}', '#{references.fetch(:organization_id)}',
+        'owner', now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+      ),
+      (
+        '#{second_role_assignment_id}', '#{second_actor_id}', '#{references.fetch(:organization_id)}',
         'owner', now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
       );
       INSERT INTO public.session_mfa_assurances (
@@ -970,6 +1056,11 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{second_price_assurance_id}', '#{second_session_id}', '#{second_actor_id}',
+        '#{references.fetch(:organization_id)}', 'catalog.price.manage', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       );
     SQL
     {
@@ -986,6 +1077,15 @@ RSpec.describe "PostgreSQL security provisioning" do
       authentication_password:,
       disabled_authentication_password: other_password,
       correlation_id: SecureRandom.uuid,
+      second_owner: {
+        actor_id: second_actor_id,
+        session_id: second_session_id,
+        role_assignment_id: second_role_assignment_id,
+        assurance_id: second_price_assurance_id,
+        session_secret: second_session_secret,
+        csrf_token: second_csrf_token,
+        correlation_id: SecureRandom.uuid
+      },
       locked_race: {
         actor_id:,
         session_id: locked_race_session_id,
@@ -1559,6 +1659,18 @@ RSpec.describe "PostgreSQL security provisioning" do
   )
     cases = [
       {
+        label: "User lockout",
+        mutation: "UPDATE public.users SET locked_at = clock_timestamp(), " \
+          "lock_version = lock_version + 1, updated_at = now() " \
+          "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid",
+        verification: "SELECT (locked_at IS NOT NULL)::text FROM public.users " \
+          "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid",
+        expected: "true",
+        restore: "UPDATE public.users SET locked_at = NULL, failed_attempts = 0, " \
+          "lock_version = lock_version + 1, updated_at = now() " \
+          "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid"
+      },
+      {
         label: "User disablement",
         mutation: "UPDATE public.users SET status = 'suspended' " \
           "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid",
@@ -1681,6 +1793,13 @@ RSpec.describe "PostgreSQL security provisioning" do
   )
     checks = [
       [
+        "actively locked User",
+        "UPDATE public.users SET locked_at = clock_timestamp() " \
+          "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid",
+        "UPDATE public.users SET locked_at = NULL, failed_attempts = 0 " \
+          "WHERE id = '#{authorization.fetch(:actor_id)}'::uuid"
+      ],
+      [
         "expired Session",
         "UPDATE public.authentication_sessions SET idle_expires_at = now() - interval '1 second' " \
           "WHERE id = '#{authorization.fetch(:session_id)}'::uuid",
@@ -1796,6 +1915,79 @@ RSpec.describe "PostgreSQL security provisioning" do
     )
   end
 
+  def exercise_catalog_active_lockout(runtime, database:, references:, authorization:)
+    category_count = database.query_value("SELECT count(*) FROM public.categories")
+    audit_count = database.query_value("SELECT count(*) FROM public.organization_audit_events")
+    database.execute(<<~SQL)
+      UPDATE public.users
+      SET locked_at = clock_timestamp(), failed_attempts = 5,
+          lock_version = lock_version + 1, updated_at = clock_timestamp()
+      WHERE id = '#{authorization.fetch(:actor_id)}'::uuid
+    SQL
+    expect_catalog_open_rejected(runtime, references:, authorization:)
+    expect_sqlstate(
+      runtime,
+      "UPDATE public.categories SET name = name WHERE id IS NOT NULL",
+      "42501"
+    )
+    expect(database.query_value("SELECT count(*) FROM public.categories")).to eq(category_count)
+    expect(database.query_value("SELECT count(*) FROM public.organization_audit_events")).to eq(audit_count)
+
+    database.execute(<<~SQL)
+      UPDATE public.users
+      SET locked_at = clock_timestamp() - interval '16 minutes',
+          lock_version = lock_version + 1, updated_at = clock_timestamp()
+      WHERE id = '#{authorization.fetch(:actor_id)}'::uuid
+    SQL
+    runtime.exec("BEGIN")
+    context = open_catalog_category_mutation(runtime, references:, authorization:)
+    runtime.exec_params("SELECT public.catalog_lock_runtime_authorization($1::uuid)", [ context ])
+    runtime.exec("ROLLBACK")
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
+    database.execute(<<~SQL) if authorization
+      UPDATE public.users
+      SET locked_at = NULL, failed_attempts = 0,
+          lock_version = lock_version + 1, updated_at = clock_timestamp()
+      WHERE id = '#{authorization.fetch(:actor_id)}'::uuid
+    SQL
+  end
+
+  def expect_fabricated_catalog_append_rejected(runtime, references:, authorization:)
+    event_id = SecureRandom.uuid
+    target_id = SecureRandom.uuid
+    metadata = PG::Connection.escape_string(JSON.generate(
+      "operation" => "category_create",
+      "brand_reference" => references.fetch(:brand_id),
+      "branch_reference" => "none",
+      "capability" => "catalog.category.manage",
+      "assurance_reference" => authorization.fetch(:assurance_id),
+      "role_assignment_reference" => authorization.fetch(:role_assignment_id),
+      "mutation_attempt_id" => event_id,
+      "before_state" => "null",
+      "before_state_digest" => Digest::SHA256.hexdigest("null"),
+      "after_state" => "{}",
+      "after_state_digest" => Digest::SHA256.hexdigest("{}"),
+      "reason" => "fabricated"
+    ))
+    expect_sqlstate(
+      runtime,
+      <<~SQL,
+        SELECT * FROM public.audit_evidence_append_organization_event(
+          '#{event_id}'::uuid, '#{references.fetch(:organization_id)}'::uuid,
+          'b4000000-0000-4000-8000-000000000101'::uuid, 'security_critical'::varchar,
+          'catalog.commercial_administration'::varchar, 'catalog.fabricated/#{event_id}'::varchar,
+          'catalog.category.changed'::varchar, 2::smallint, now(),
+          '#{authorization.fetch(:actor_id)}'::uuid, '#{authorization.fetch(:session_id)}'::uuid,
+          '#{authorization.fetch(:correlation_id)}'::uuid, NULL::uuid,
+          'catalog.category'::varchar, '#{target_id}'::uuid, 'succeeded'::varchar,
+          '#{metadata}'::jsonb
+        )
+      SQL
+      "42501"
+    )
+  end
+
   def append_old_catalog_receipt(runtime, references:, authorization:)
     event_id = SecureRandom.uuid
     target_id = SecureRandom.uuid
@@ -1880,7 +2072,13 @@ RSpec.describe "PostgreSQL security provisioning" do
           '#{metadata}'::jsonb
         )
       SQL
-      if append_override.empty?
+      fabricated_catalog_event = append_override.empty? && (
+        event_override.any? || event_organization_id != references.fetch(:organization_id) ||
+          !event_target_id.nil?
+      )
+      if fabricated_catalog_event
+        expect_sqlstate(runtime, append_sql, "42501")
+      elsif append_override.empty?
         runtime.exec(append_sql)
         completion_sql =
           "SELECT public.catalog_complete_runtime_mutation('#{context}'::uuid, '#{context}'::uuid)"

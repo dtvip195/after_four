@@ -14,7 +14,7 @@ module Catalog
 
         def create(authorization:, scope:, attributes:)
           require_authorization!(authorization, :price_create)
-          repository.create_price(scope:, attributes:)
+          repository.create_price(scope:, actor_id: authorization.actor_id, attributes:)
         end
 
         def update(authorization:, scope:, id:, attributes:, expected_version:)

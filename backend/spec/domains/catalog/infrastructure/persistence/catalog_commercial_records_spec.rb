@@ -7,6 +7,7 @@ RSpec.describe "Catalog commercial persistence" do
   let(:category) { create(:category_record, brand_record: brand) }
   let(:product) { create(:product_record, category: category) }
   let(:variant) { create(:product_variant_record, product: product) }
+  let(:actor) { create(:identity_user_record, organization_id: organization.id) }
   let(:decision_reference) { SecureRandom.uuid }
   let(:now) { Time.utc(2026, 12, 3, 4) }
 
@@ -93,6 +94,7 @@ RSpec.describe "Catalog commercial persistence" do
         brand_id: brand.id,
         branch_id: branch.id,
         variant_id: variant.id,
+        created_by_actor_id: actor.id,
         creation_request_id: SecureRandom.uuid,
         creation_request_fingerprint: "0" * 64,
         creation_result: { "id" => id },
@@ -108,6 +110,58 @@ RSpec.describe "Catalog commercial persistence" do
       ActiveRecord::StatementInvalid,
       /catalog_price_versions_creation_integrity|Price creation replay evidence is inconsistent/
     )
+  end
+
+  it "requires exact JSON scalar types and canonical UTC timestamps in Price creation results" do
+    valid = create(
+      :catalog_price_version_record,
+      branch_record: branch,
+      variant_record: variant,
+      actor_record: actor,
+      effective_from: now
+    )
+
+    invalid_results = [
+      valid.creation_result.merge("amount_minor" => valid.amount_minor),
+      valid.creation_result.merge("lock_version" => "0"),
+      valid.creation_result.merge("effective_from" => "2026-12-03T04:00:00+00:00"),
+      valid.creation_result.except("submitted_at"),
+      valid.creation_result.merge("unexpected" => "field")
+    ]
+
+    invalid_results.each do |creation_result|
+      id = SecureRandom.uuid
+      request_id = "canonical-price-test-#{SecureRandom.hex(8)}"
+      candidate_result = creation_result.merge(
+        "id" => id,
+        "creation_request_id" => request_id
+      )
+      expect do
+        ActiveRecord::Base.transaction(requires_new: true) do
+          Catalog::Infrastructure::Persistence::PriceVersionRecord.insert_all!([ {
+            id:,
+            organization_id: valid.organization_id,
+            brand_id: valid.brand_id,
+            branch_id: valid.branch_id,
+            variant_id: valid.variant_id,
+            created_by_actor_id: valid.created_by_actor_id,
+            creation_request_id: request_id,
+            creation_request_fingerprint: valid.creation_request_fingerprint,
+            creation_result: candidate_result,
+            amount_minor: valid.amount_minor,
+            currency_code: "VND",
+            lifecycle_status: "draft",
+            effective_from: valid.effective_from,
+            lock_version: 0,
+            created_at: now,
+            updated_at: now
+          } ])
+        end
+      end.to raise_error(
+        ActiveRecord::StatementInvalid,
+        /catalog_price_versions_creation_integrity|Price creation replay evidence is inconsistent/
+      )
+    end
   end
 
   it "keeps the validated Price request fingerprint immutable" do

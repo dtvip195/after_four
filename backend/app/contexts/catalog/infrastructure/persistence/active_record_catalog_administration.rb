@@ -279,14 +279,16 @@ module Catalog
           raise_record_validation(error)
         end
 
-        def create_price(scope:, attributes:)
+        def create_price(scope:, actor_id:, attributes:)
           validate_branch_scope!(scope)
+          canonical_uuid(actor_id)
           variant = scoped_record(ProductVariantRecord, scope:, id: attributes.fetch(:variant_id))
           request_id = opaque_idempotency_key(attributes.fetch(:creation_request_id))
-          normalized = normalized_price_creation(scope:, variant:, attributes:)
+          normalized = normalized_price_creation(scope:, actor_id:, variant:, attributes:)
           fingerprint = price_creation_fingerprint(normalized)
           existing = PriceVersionRecord.find_by(
             organization_id: scope.organization_id,
+            created_by_actor_id: actor_id,
             creation_request_id: request_id
           )
           return replay_price(existing, fingerprint:) if existing
@@ -308,6 +310,7 @@ module Catalog
           creation_result[:effective_until] = normalized[:effective_until]&.utc&.iso8601(6)
           record = PriceVersionRecord.create_or_find_by!(
             organization_id: scope.organization_id,
+            created_by_actor_id: actor_id,
             creation_request_id: request_id
           ) do |candidate|
             candidate.assign_attributes(
@@ -553,11 +556,12 @@ module Catalog
           )
         end
 
-        def normalized_price_creation(scope:, variant:, attributes:)
+        def normalized_price_creation(scope:, actor_id:, variant:, attributes:)
           {
             organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
+            created_by_actor_id: actor_id,
             variant_id: variant.id,
             amount_minor: integer(attributes.fetch(:amount_minor)),
             effective_from: time(attributes.fetch(:effective_from)),

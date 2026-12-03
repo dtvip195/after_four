@@ -15,6 +15,7 @@ module Platform
         AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
         AUDIT_CATALOG_REGISTRATION_FUNCTION = "audit_evidence_catalog_registration".freeze
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
+        CATALOG_AUDIT_APPEND_FUNCTION = "catalog_append_runtime_audit".freeze
         AUDIT_CATALOG_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_catalog_receipt_matches(
             uuid, uuid, uuid, uuid, uuid, varchar, uuid, varchar, varchar, uuid, uuid,
@@ -57,6 +58,7 @@ module Platform
           catalog_require_fresh_runtime_authorization
           catalog_capture_runtime_mutation_evidence catalog_runtime_mutation_evidence
           catalog_complete_runtime_mutation catalog_require_runtime_audit
+          catalog_append_runtime_audit catalog_validate_runtime_audit_insert
           catalog_validate_price_creation_integrity
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
@@ -93,6 +95,7 @@ module Platform
         CATALOG_RUNTIME_FUNCTIONS = %w[
           catalog_open_runtime_mutation catalog_lock_runtime_authorization
           catalog_runtime_mutation_evidence catalog_complete_runtime_mutation
+          catalog_append_runtime_audit
         ].freeze
         RUNTIME_PURGEABLE_TABLES = %w[
           solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions
@@ -437,8 +440,10 @@ module Platform
               public.audit_evidence_metadata_keys_well_formed(text[])
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
+            GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE}
+              TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
-              uuid, varchar, uuid, varchar, varchar
+              uuid, uuid, varchar, uuid, varchar, varchar
             ) TO #{runtime}, #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION #{AUDIT_CATALOG_RECEIPT_SIGNATURE}
               TO #{identifier(manifest.fetch(:application_owner))};
@@ -450,7 +455,8 @@ module Platform
               ),
               public.catalog_lock_runtime_authorization(uuid),
               public.catalog_runtime_mutation_evidence(uuid),
-              public.catalog_complete_runtime_mutation(uuid, uuid)
+              public.catalog_complete_runtime_mutation(uuid, uuid),
+              public.catalog_append_runtime_audit(uuid, varchar)
               TO #{runtime};
           SQL
         end

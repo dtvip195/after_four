@@ -152,6 +152,7 @@ last_product_name = nil
   creation_key = format("playwright-pagination-price-%03d", sequence)
   price = Catalog::Infrastructure::Persistence::PriceVersionRecord.find_or_initialize_by(
     organization_id: organization.id,
+    created_by_actor_id: owner.id,
     creation_request_id: creation_key
   )
   unless price.persisted?
@@ -162,6 +163,7 @@ last_product_name = nil
       amount_minor,
       branch.id,
       brand.id,
+      owner.id,
       effective_from.utc.iso8601(6),
       nil,
       organization.id,
@@ -184,6 +186,7 @@ last_product_name = nil
         "brand_id" => brand.id,
         "branch_id" => branch.id,
         "variant_id" => variant.id,
+        "created_by_actor_id" => owner.id,
         "creation_request_id" => creation_key,
         "amount_minor" => amount_minor.to_s,
         "currency_code" => "VND",

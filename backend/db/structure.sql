@@ -258,7 +258,7 @@ CREATE FUNCTION public.audit_evidence_catalog_receipt_matches(p_event_id uuid, p
         p_before_state_digest
       AND encode(sha256(convert_to(events.metadata->>'after_state', 'UTF8')), 'hex') =
         p_after_state_digest
-      AND events.xmin::text::bigint = mod(p_transaction_id, 4294967296)
+
   );
 $$;
 
@@ -285,10 +285,10 @@ $$;
 
 
 --
--- Name: audit_evidence_find_catalog_append_receipt(uuid, character varying, uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
+-- Name: audit_evidence_find_catalog_append_receipt(uuid, uuid, character varying, uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization_id uuid, p_target_type character varying, p_target_id uuid, p_operation character varying, p_stable_attempt_key character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
+CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization_id uuid, p_actor_id uuid, p_target_type character varying, p_target_id uuid, p_operation character varying, p_stable_attempt_key character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -304,6 +304,7 @@ CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization
   JOIN public.organization_audit_event_catalog AS registrations
     ON registrations.registration_id = events.registration_id
   WHERE events.organization_id = p_organization_id
+    AND events.actor_user_id = p_actor_id
     AND events.producer_key = 'catalog.commercial_administration'
     AND events.target_type = p_target_type
     AND events.target_id = p_target_id
@@ -378,6 +379,91 @@ CREATE FUNCTION public.audit_evidence_reject_row_mutation() RETURNS trigger
     AS $$
 BEGIN
   RAISE EXCEPTION 'Organization audit evidence is append-only' USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
+-- Name: catalog_append_runtime_audit(uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_append_runtime_audit(p_context_id uuid, p_reason character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, disposition character varying, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
+  pending_record public.catalog_runtime_pending_audits%ROWTYPE;
+BEGIN
+  IF p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'Catalog Audit reason is invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO STRICT context_record
+  FROM public.catalog_runtime_mutation_contexts
+  WHERE id = p_context_id
+    AND backend_pid = pg_backend_pid()
+    AND transaction_id = txid_current();
+  SELECT pending.* INTO STRICT pending_record
+  FROM public.catalog_runtime_pending_audits AS pending
+  WHERE pending.context_id = context_record.id
+    AND pending.transaction_id = context_record.transaction_id
+    AND pending.row_count > 0
+    AND pending.registration_id IS NOT NULL
+    AND pending.stable_attempt_key IS NOT NULL
+    AND pending.before_state_digest IS NOT NULL
+    AND pending.after_state_digest IS NOT NULL
+    AND NOT pending.audited
+    AND pending.event_id IS NULL;
+  IF NOT public.catalog_runtime_authorization_is_current(context_record.id) THEN
+    RAISE EXCEPTION 'Catalog runtime authorization is stale' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    appended.event_id,
+    appended.recorded_at,
+    appended.disposition,
+    pending_record.registration_id,
+    pending_record.producer_key,
+    pending_record.event_type,
+    pending_record.event_version,
+    pending_record.stable_attempt_key
+  FROM public.audit_evidence_append_organization_event(
+    context_record.id,
+    context_record.organization_id,
+    pending_record.registration_id,
+    'security_critical'::varchar,
+    pending_record.producer_key,
+    pending_record.stable_attempt_key,
+    pending_record.event_type,
+    pending_record.event_version,
+    context_record.opened_at,
+    context_record.actor_id,
+    context_record.session_id,
+    context_record.correlation_id,
+    NULL::uuid,
+    pending_record.target_type,
+    pending_record.target_id,
+    pending_record.outcome,
+    jsonb_build_object(
+      'operation', pending_record.operation,
+      'brand_reference', context_record.brand_id::text,
+      'branch_reference', COALESCE(context_record.branch_id::text, 'none'),
+      'capability', context_record.capability,
+      'assurance_reference', context_record.assurance_reference::text,
+      'role_assignment_reference', context_record.role_assignment_reference::text,
+      'mutation_attempt_id', context_record.id::text,
+      'before_state', pending_record.before_state::text,
+      'before_state_digest', pending_record.before_state_digest,
+      'after_state', pending_record.after_state::text,
+      'after_state_digest', pending_record.after_state_digest,
+      'reason', p_reason
+    )
+  ) AS appended;
+EXCEPTION
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'Catalog Audit append requires one exact pending mutation'
+      USING ERRCODE = '42501';
 END;
 $$;
 
@@ -569,6 +655,7 @@ BEGIN
       FROM public.catalog_price_versions AS prices
       JOIN LATERAL public.audit_evidence_find_catalog_append_receipt(
         context_record.organization_id,
+        context_record.actor_id,
         'catalog.price_version',
         prices.id,
         'price_create',
@@ -577,16 +664,18 @@ BEGIN
       WHERE prices.organization_id = context_record.organization_id
         AND prices.brand_id = context_record.brand_id
         AND prices.branch_id = context_record.branch_id
+        AND prices.created_by_actor_id = context_record.actor_id
         AND prices.creation_request_id = context_record.replay_key
     ) THEN
       DELETE FROM public.catalog_runtime_mutation_contexts WHERE id = p_context_id;
       RETURN;
     END IF;
-    RAISE EXCEPTION 'Catalog completion requires mutation evidence or an exact database-proven replay'
+    RAISE EXCEPTION 'Catalog completion requires mutation evidence or an exact actor-bound replay'
       USING ERRCODE = '42501';
   END IF;
-  IF pending_record.audited OR pending_record.event_id IS NOT NULL THEN
-    RAISE EXCEPTION 'Catalog mutation evidence was already completed' USING ERRCODE = '42501';
+  IF pending_record.audited OR pending_record.event_id IS DISTINCT FROM p_event_id THEN
+    RAISE EXCEPTION 'Catalog mutation evidence is not bound to this Audit event'
+      USING ERRCODE = '42501';
   END IF;
 
   SELECT
@@ -643,8 +732,8 @@ BEGIN
   END IF;
 
   UPDATE public.catalog_runtime_pending_audits
-  SET audited = true, event_id = p_event_id
-  WHERE id = pending_record.id AND NOT audited AND event_id IS NULL;
+  SET audited = true
+  WHERE id = pending_record.id AND NOT audited AND event_id = p_event_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Catalog mutation evidence completion is one-time'
       USING ERRCODE = '42501';
@@ -908,7 +997,8 @@ BEGIN
         OR new_row->>'submitted_at' IS NOT NULL
         OR new_row->>'published_at' IS NOT NULL
         OR new_row->>'publication_decision_reference' IS NOT NULL
-  OR new_row->>'creation_request_id' IS DISTINCT FROM context_record.replay_key THEN
+  OR new_row->>'creation_request_id' IS DISTINCT FROM context_record.replay_key
+  OR new_row->>'created_by_actor_id' IS DISTINCT FROM context_record.actor_id::text THEN
         RAISE EXCEPTION 'Invalid Price create boundary' USING ERRCODE = '42501';
       END IF;
       target_type := 'catalog.price_version';
@@ -1013,6 +1103,8 @@ BEGIN
   WHERE users.id = context_record.actor_id
     AND users.organization_id = context_record.organization_id
     AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
   FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Live locked User authority is required' USING ERRCODE = '42501';
@@ -1153,6 +1245,8 @@ BEGIN
       AND statement_timestamp() < sessions.absolute_expires_at
       AND users.organization_id = p_organization_id
       AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
   ) THEN
     RAISE EXCEPTION 'Verified live Session is required for Catalog mutation'
       USING ERRCODE = '42501';
@@ -1232,10 +1326,11 @@ BEGIN
     OR NEW.brand_id IS DISTINCT FROM OLD.brand_id
     OR NEW.branch_id IS DISTINCT FROM OLD.branch_id
     OR NEW.variant_id IS DISTINCT FROM OLD.variant_id
+    OR NEW.created_by_actor_id IS DISTINCT FROM OLD.created_by_actor_id
     OR NEW.creation_request_id IS DISTINCT FROM OLD.creation_request_id
     OR NEW.creation_request_fingerprint IS DISTINCT FROM OLD.creation_request_fingerprint
     OR NEW.creation_result IS DISTINCT FROM OLD.creation_result THEN
-    RAISE EXCEPTION 'Price creation scope and replay evidence are immutable'
+    RAISE EXCEPTION 'Price creation scope, actor, and replay evidence are immutable'
       USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_scope_immutable';
   END IF;
 
@@ -1494,6 +1589,8 @@ CREATE FUNCTION public.catalog_runtime_authorization_is_current(p_context_id uui
       AND statement_timestamp() < sessions.idle_expires_at
       AND statement_timestamp() < sessions.absolute_expires_at
       AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
       AND roles.role_code = 'owner'
       AND roles.brand_id IS NULL
       AND roles.branch_id IS NULL
@@ -1735,23 +1832,29 @@ DECLARE
   expected_fingerprint varchar;
   actual_keys text[];
   expected_keys constant text[] := ARRAY[
-    'amount_minor', 'branch_id', 'brand_id', 'cancelled_at', 'creation_request_id',
-    'currency_code', 'effective_from', 'effective_until', 'id', 'lifecycle_status',
-    'lock_version', 'organization_id', 'publication_decision_reference', 'published_at',
-    'submitted_at', 'variant_id'
+    'amount_minor', 'branch_id', 'brand_id', 'cancelled_at', 'created_by_actor_id',
+    'creation_request_id', 'currency_code', 'effective_from', 'effective_until', 'id',
+    'lifecycle_status', 'lock_version', 'organization_id',
+    'publication_decision_reference', 'published_at', 'submitted_at', 'variant_id'
   ];
+  canonical_effective_from varchar;
+  canonical_effective_until varchar;
 BEGIN
+  canonical_effective_from := to_char(
+    NEW.effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+  );
+  canonical_effective_until := CASE WHEN NEW.effective_until IS NULL THEN NULL ELSE
+    to_char(NEW.effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+  END;
   expected_fingerprint := encode(
     sha256(convert_to(
       concat_ws(chr(31),
         NEW.amount_minor::text,
         NEW.branch_id::text,
         NEW.brand_id::text,
-        to_char(NEW.effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-        COALESCE(
-          to_char(NEW.effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-          '<null>'
-        ),
+        NEW.created_by_actor_id::text,
+        canonical_effective_from,
+        COALESCE(canonical_effective_until, '<null>'),
         NEW.organization_id::text,
         NEW.variant_id::text
       ),
@@ -1764,21 +1867,36 @@ BEGIN
 
   IF NEW.creation_request_fingerprint IS DISTINCT FROM expected_fingerprint
     OR actual_keys IS DISTINCT FROM expected_keys
+    OR jsonb_typeof(NEW.creation_result->'id') <> 'string'
     OR NEW.creation_result->>'id' IS DISTINCT FROM NEW.id::text
+    OR jsonb_typeof(NEW.creation_result->'organization_id') <> 'string'
     OR NEW.creation_result->>'organization_id' IS DISTINCT FROM NEW.organization_id::text
+    OR jsonb_typeof(NEW.creation_result->'brand_id') <> 'string'
     OR NEW.creation_result->>'brand_id' IS DISTINCT FROM NEW.brand_id::text
+    OR jsonb_typeof(NEW.creation_result->'branch_id') <> 'string'
     OR NEW.creation_result->>'branch_id' IS DISTINCT FROM NEW.branch_id::text
+    OR jsonb_typeof(NEW.creation_result->'variant_id') <> 'string'
     OR NEW.creation_result->>'variant_id' IS DISTINCT FROM NEW.variant_id::text
+    OR jsonb_typeof(NEW.creation_result->'created_by_actor_id') <> 'string'
+    OR NEW.creation_result->>'created_by_actor_id' IS DISTINCT FROM NEW.created_by_actor_id::text
+    OR jsonb_typeof(NEW.creation_result->'creation_request_id') <> 'string'
     OR NEW.creation_result->>'creation_request_id' IS DISTINCT FROM NEW.creation_request_id
+    OR jsonb_typeof(NEW.creation_result->'amount_minor') <> 'string'
     OR NEW.creation_result->>'amount_minor' IS DISTINCT FROM NEW.amount_minor::text
+    OR jsonb_typeof(NEW.creation_result->'currency_code') <> 'string'
     OR NEW.creation_result->>'currency_code' IS DISTINCT FROM 'VND'
+    OR jsonb_typeof(NEW.creation_result->'lifecycle_status') <> 'string'
     OR NEW.creation_result->>'lifecycle_status' IS DISTINCT FROM 'draft'
-    OR NEW.creation_result->>'lock_version' IS DISTINCT FROM '0'
-    OR (NEW.creation_result->>'effective_from')::timestamptz IS DISTINCT FROM NEW.effective_from
-    OR (NEW.effective_until IS NULL
-      AND NEW.creation_result->'effective_until' IS DISTINCT FROM 'null'::jsonb)
-    OR (NEW.effective_until IS NOT NULL
-      AND (NEW.creation_result->>'effective_until')::timestamptz IS DISTINCT FROM NEW.effective_until)
+    OR jsonb_typeof(NEW.creation_result->'lock_version') <> 'number'
+    OR NEW.creation_result->'lock_version' IS DISTINCT FROM '0'::jsonb
+    OR jsonb_typeof(NEW.creation_result->'effective_from') <> 'string'
+    OR NEW.creation_result->>'effective_from' IS DISTINCT FROM canonical_effective_from
+    OR (NEW.effective_until IS NULL AND
+      NEW.creation_result->'effective_until' IS DISTINCT FROM 'null'::jsonb)
+    OR (NEW.effective_until IS NOT NULL AND (
+      jsonb_typeof(NEW.creation_result->'effective_until') <> 'string'
+      OR NEW.creation_result->>'effective_until' IS DISTINCT FROM canonical_effective_until
+    ))
     OR NEW.creation_result->'submitted_at' IS DISTINCT FROM 'null'::jsonb
     OR NEW.creation_result->'published_at' IS DISTINCT FROM 'null'::jsonb
     OR NEW.creation_result->'cancelled_at' IS DISTINCT FROM 'null'::jsonb
@@ -1787,10 +1905,91 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_creation_integrity';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: catalog_validate_runtime_audit_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_validate_runtime_audit_insert() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  table_owner varchar;
+  context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
+  pending_record public.catalog_runtime_pending_audits%ROWTYPE;
+BEGIN
+  IF NEW.producer_key <> 'catalog.commercial_administration' OR NEW.event_version <> 2 THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT roles.rolname INTO table_owner
+  FROM pg_class AS tables
+  JOIN pg_roles AS roles ON roles.oid = tables.relowner
+  WHERE tables.oid = TG_RELID;
+  IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO STRICT context_record
+  FROM public.catalog_runtime_mutation_contexts
+  WHERE id = NEW.id
+    AND backend_pid = pg_backend_pid()
+    AND transaction_id = txid_current();
+  SELECT * INTO STRICT pending_record
+  FROM public.catalog_runtime_pending_audits
+  WHERE context_id = context_record.id
+    AND transaction_id = context_record.transaction_id
+    AND row_count > 0
+    AND NOT audited
+    AND event_id IS NULL;
+
+  IF NOT public.catalog_runtime_authorization_is_current(context_record.id)
+    OR NEW.organization_id IS DISTINCT FROM context_record.organization_id
+    OR NEW.actor_user_id IS DISTINCT FROM context_record.actor_id
+    OR NEW.actor_session_id IS DISTINCT FROM context_record.session_id
+    OR NEW.correlation_id IS DISTINCT FROM context_record.correlation_id
+    OR NEW.causation_id IS NOT NULL
+    OR NEW.target_type IS DISTINCT FROM pending_record.target_type
+    OR NEW.target_id IS DISTINCT FROM pending_record.target_id
+    OR NEW.registration_id IS DISTINCT FROM pending_record.registration_id
+    OR NEW.producer_key IS DISTINCT FROM pending_record.producer_key
+    OR NEW.event_type IS DISTINCT FROM pending_record.event_type
+    OR NEW.event_version IS DISTINCT FROM pending_record.event_version
+    OR NEW.idempotency_key IS DISTINCT FROM pending_record.stable_attempt_key
+    OR NEW.outcome IS DISTINCT FROM pending_record.outcome
+    OR NEW.metadata->>'operation' IS DISTINCT FROM pending_record.operation
+    OR NEW.metadata->>'brand_reference' IS DISTINCT FROM context_record.brand_id::text
+    OR NEW.metadata->>'branch_reference' IS DISTINCT FROM
+      COALESCE(context_record.branch_id::text, 'none')
+    OR NEW.metadata->>'capability' IS DISTINCT FROM context_record.capability
+    OR NEW.metadata->>'assurance_reference' IS DISTINCT FROM
+      context_record.assurance_reference::text
+    OR NEW.metadata->>'role_assignment_reference' IS DISTINCT FROM
+      context_record.role_assignment_reference::text
+    OR NEW.metadata->>'mutation_attempt_id' IS DISTINCT FROM context_record.id::text
+    OR NEW.metadata->>'before_state' IS DISTINCT FROM pending_record.before_state::text
+    OR NEW.metadata->>'before_state_digest' IS DISTINCT FROM pending_record.before_state_digest
+    OR NEW.metadata->>'after_state' IS DISTINCT FROM pending_record.after_state::text
+    OR NEW.metadata->>'after_state_digest' IS DISTINCT FROM pending_record.after_state_digest THEN
+    RAISE EXCEPTION 'Catalog Audit event must match exact current-transaction mutation evidence'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.catalog_runtime_pending_audits
+  SET event_id = NEW.id
+  WHERE id = pending_record.id AND event_id IS NULL AND NOT audited;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Catalog Audit evidence can be bound to one event only'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
 EXCEPTION
-  WHEN invalid_datetime_format OR datetime_field_overflow THEN
-    RAISE EXCEPTION 'Price creation replay evidence contains invalid time values'
-      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_creation_integrity';
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'Catalog Audit event requires one exact current-transaction mutation context'
+      USING ERRCODE = '42501';
 END;
 $$;
 
@@ -2673,7 +2872,7 @@ CREATE TABLE public.audit_events (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     occurred_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY (ARRAY[('user'::character varying)::text, ('system'::character varying)::text])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
+    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY ((ARRAY['user'::character varying, 'system'::character varying])::text[])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
 );
 
 
@@ -2771,7 +2970,7 @@ CREATE TABLE public.catalog_branch_menus (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_branch_menus_publication_evidence_valid CHECK (((((publication_status)::text = 'draft'::text) AND (published_at IS NULL)) OR (((publication_status)::text = 'published'::text) AND (published_at IS NOT NULL)))),
-    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text]))),
+    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying])::text[]))),
     CONSTRAINT catalog_branch_menus_versions_nonnegative CHECK (((publication_revision >= 0) AND (lock_version >= 0)))
 );
 
@@ -2814,7 +3013,7 @@ CREATE TABLE public.catalog_modifier_groups (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_groups_cardinality_valid CHECK (((minimum_selections >= 0) AND (maximum_selections > 0) AND (maximum_selections >= minimum_selections))),
     CONSTRAINT catalog_modifier_groups_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_groups_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_groups_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_groups_position_nonnegative CHECK (("position" >= 0))
@@ -2837,7 +3036,7 @@ CREATE TABLE public.catalog_modifier_options (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_options_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_options_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_options_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_options_position_nonnegative CHECK (("position" >= 0))
@@ -2869,13 +3068,14 @@ CREATE TABLE public.catalog_price_versions (
     updated_at timestamp(6) with time zone NOT NULL,
     creation_request_fingerprint character varying(64) NOT NULL,
     creation_result jsonb NOT NULL,
+    created_by_actor_id uuid NOT NULL,
     CONSTRAINT catalog_price_versions_amount_positive CHECK ((amount_minor > 0)),
     CONSTRAINT catalog_price_versions_creation_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK (((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
+    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK ((((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200)) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
     CONSTRAINT catalog_price_versions_creation_result_object CHECK ((jsonb_typeof(creation_result) = 'object'::text)),
     CONSTRAINT catalog_price_versions_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
     CONSTRAINT catalog_price_versions_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
-    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('published'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'published'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT catalog_price_versions_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_price_versions_state_evidence_valid CHECK (((((lifecycle_status)::text = 'draft'::text) AND (submitted_at IS NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'submitted'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'published'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NOT NULL) AND (cancelled_at IS NULL) AND (publication_decision_reference IS NOT NULL)) OR (((lifecycle_status)::text = 'cancelled'::text) AND (cancelled_at IS NOT NULL))))
 );
@@ -2952,7 +3152,7 @@ CREATE TABLE public.categories (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT categories_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT categories_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT categories_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT categories_position_nonnegative CHECK (("position" >= 0))
@@ -2988,7 +3188,7 @@ CREATE TABLE public.employee_branch_assignments (
     CONSTRAINT employee_branch_assignments_effective_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
     CONSTRAINT employee_branch_assignments_ended_by_actor_reference_nonzero CHECK (((ended_by_actor_reference IS NULL) OR (ended_by_actor_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
     CONSTRAINT employee_branch_assignments_generation_nonnegative CHECK ((supersession_generation >= 0)),
-    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY (ARRAY[('primary'::character varying)::text, ('temporary'::character varying)::text]))),
+    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY ((ARRAY['primary'::character varying, 'temporary'::character varying])::text[]))),
     CONSTRAINT employee_branch_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT employee_branch_assignments_not_self_superseded CHECK (((superseded_by_assignment_id IS NULL) OR (superseded_by_assignment_id <> id))),
     CONSTRAINT employee_branch_assignments_owner_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
@@ -3045,10 +3245,10 @@ CREATE TABLE public.orders (
     updated_at timestamp(6) with time zone NOT NULL,
     hold_idempotency_key character varying,
     creation_request_fingerprint character varying(64) NOT NULL,
-    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text]))),
+    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY ((ARRAY['dine_in'::character varying, 'takeaway'::character varying])::text[]))),
     CONSTRAINT orders_creation_request_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'confirmed'::character varying, 'held'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT orders_total_positive CHECK ((total_amount > 0))
 );
 
@@ -3083,12 +3283,12 @@ CREATE TABLE public.organization_audit_event_catalog (
     CONSTRAINT organization_audit_event_catalog_allowed_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((allowed_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((failure_class)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
     CONSTRAINT organization_audit_event_catalog_metadata_limit_positive CHECK ((metadata_max_bytes > 0)),
-    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((target_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((correlation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((causation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = 'forbidden'::text))),
+    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((target_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((correlation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((causation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = 'forbidden'::text))),
     CONSTRAINT organization_audit_event_catalog_outcomes_nonempty CHECK (public.audit_evidence_outcomes_well_formed((allowed_outcomes)::text[])),
     CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
     CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_system_shape CHECK ((((actor_type)::text = 'human'::text) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND ((system_invocation_mode)::text = 'forbidden'::text))),
-    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY (ARRAY[('optional'::character varying)::text, ('required'::character varying)::text])) AND (target_type IS NOT NULL)))),
+    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY ((ARRAY['optional'::character varying, 'required'::character varying])::text[])) AND (target_type IS NOT NULL)))),
     CONSTRAINT organization_audit_event_catalog_version_positive CHECK ((event_version > 0))
 );
 
@@ -3162,7 +3362,7 @@ CREATE TABLE public.outbox_events (
     published_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('published'::character varying)::text])))
+    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'published'::character varying])::text[])))
 );
 
 
@@ -3186,8 +3386,8 @@ CREATE TABLE public.payment_attempts (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_attempts_amounts_positive CHECK (((requested_amount > 0) AND ((confirmed_amount IS NULL) OR (confirmed_amount > 0)))),
     CONSTRAINT payment_attempts_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY (ARRAY[('cash'::character varying)::text, ('bank_transfer'::character varying)::text]))),
-    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('initiated'::character varying)::text, ('pending'::character varying)::text, ('unknown'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY ((ARRAY['cash'::character varying, 'bank_transfer'::character varying])::text[]))),
+    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['initiated'::character varying, 'pending'::character varying, 'unknown'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT payment_attempts_succeeded_evidence_complete CHECK ((((status)::text <> 'succeeded'::text) OR ((confirmed_by_actor_id IS NOT NULL) AND (confirmed_at IS NOT NULL) AND (confirmed_amount IS NOT NULL) AND (confirmed_amount = requested_amount) AND (failure_code IS NULL))))
 );
 
@@ -3208,7 +3408,7 @@ CREATE TABLE public.payment_review_cases (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_review_cases_kind_allowed CHECK (((kind)::text = 'late_success'::text)),
-    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('resolved'::character varying)::text])))
+    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'resolved'::character varying])::text[])))
 );
 
 
@@ -3230,10 +3430,10 @@ CREATE TABLE public.payments (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payments_amounts_valid CHECK (((target_amount > 0) AND (successful_amount >= 0) AND (refunded_amount >= 0) AND (successful_amount <= target_amount) AND (refunded_amount <= successful_amount))),
-    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))),
+    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))),
     CONSTRAINT payments_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text, ('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text]))),
-    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text])) AND ((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))) OR (((funding_status)::text = ANY (ARRAY[('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text])) AND ((attempt_activity)::text = 'idle'::text))))
+    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying, 'fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[]))),
+    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying])::text[])) AND ((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))) OR (((funding_status)::text = ANY ((ARRAY['fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[])) AND ((attempt_activity)::text = 'idle'::text))))
 );
 
 
@@ -3253,7 +3453,7 @@ CREATE TABLE public.preparation_dispatch_attempts (
     error_code character varying,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['started'::character varying, 'succeeded'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -3273,7 +3473,7 @@ CREATE TABLE public.preparation_dispatches (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('dispatched'::character varying)::text])))
+    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'dispatched'::character varying])::text[])))
 );
 
 
@@ -3295,7 +3495,7 @@ CREATE TABLE public.product_variants (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT product_variants_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT product_variants_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT product_variants_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT product_variants_position_nonnegative CHECK (("position" >= 0))
@@ -3318,7 +3518,7 @@ CREATE TABLE public.products (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT products_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT products_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT products_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
 );
@@ -3349,8 +3549,8 @@ CREATE TABLE public.role_assignments (
     CONSTRAINT role_assignments_effective_interval CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
     CONSTRAINT role_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT role_assignments_no_self_approval CHECK ((approved_by_user_id <> user_id)),
-    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
-    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
+    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[]))),
+    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY ((ARRAY['branch_manager'::character varying, 'staff'::character varying])::text[])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
     CONSTRAINT role_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
     CONSTRAINT role_assignments_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
     CONSTRAINT role_assignments_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
@@ -3386,7 +3586,7 @@ CREATE TABLE public.session_mfa_assurances (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT session_mfa_assurances_action_code_format CHECK (((action_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
-    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY (ARRAY[('totp'::character varying)::text, ('webauthn'::character varying)::text, ('hardware_key'::character varying)::text, ('recovery_dual_control'::character varying)::text, ('test'::character varying)::text]))),
+    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY ((ARRAY['totp'::character varying, 'webauthn'::character varying, 'hardware_key'::character varying, 'recovery_dual_control'::character varying, 'test'::character varying])::text[]))),
     CONSTRAINT session_mfa_assurances_invalidation_after_verification CHECK (((invalidated_at IS NULL) OR (invalidated_at >= verified_at))),
     CONSTRAINT session_mfa_assurances_invalidation_pair CHECK (((invalidated_at IS NULL) = (invalidation_reference IS NULL))),
     CONSTRAINT session_mfa_assurances_positive_window CHECK ((expires_at > verified_at)),
@@ -3888,7 +4088,7 @@ CREATE TABLE public.users (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT users_failed_attempts_nonnegative CHECK ((failed_attempts >= 0)),
     CONSTRAINT users_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('deactivated'::character varying)::text])))
+    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'deactivated'::character varying])::text[])))
 );
 
 
@@ -5075,10 +5275,10 @@ CREATE UNIQUE INDEX uq_catalog_modifier_options_brand_code ON public.catalog_mod
 
 
 --
--- Name: uq_catalog_price_versions_creation_request; Type: INDEX; Schema: public; Owner: -
+-- Name: uq_catalog_price_versions_actor_creation_request; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_catalog_price_versions_creation_request ON public.catalog_price_versions USING btree (organization_id, creation_request_id);
+CREATE UNIQUE INDEX uq_catalog_price_versions_actor_creation_request ON public.catalog_price_versions USING btree (organization_id, created_by_actor_id, creation_request_id);
 
 
 --
@@ -5593,6 +5793,13 @@ CREATE TRIGGER organization_audit_catalog_reject_update_delete BEFORE DELETE OR 
 
 
 --
+-- Name: organization_audit_events organization_audit_events_catalog_runtime_exact; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_events_catalog_runtime_exact BEFORE INSERT ON public.organization_audit_events FOR EACH ROW EXECUTE FUNCTION public.catalog_validate_runtime_audit_insert();
+
+
+--
 -- Name: organization_audit_events organization_audit_events_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5826,6 +6033,14 @@ ALTER TABLE ONLY public.catalog_modifier_groups
 
 ALTER TABLE ONLY public.catalog_modifier_options
     ADD CONSTRAINT fk_catalog_modifier_options_group_brand FOREIGN KEY (modifier_group_id, brand_id) REFERENCES public.catalog_modifier_groups(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_price_versions fk_catalog_price_versions_actor_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_catalog_price_versions_actor_organization FOREIGN KEY (created_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
 
 
 --
@@ -6568,6 +6783,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204106000'),
+('20261204105000'),
 ('20261204104000'),
 ('20261204103000'),
 ('20261204102000'),

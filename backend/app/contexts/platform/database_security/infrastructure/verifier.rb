@@ -227,7 +227,7 @@ module Platform
                   catalog_runtime_authorization_is_current
                   catalog_guard_runtime_mutation catalog_require_fresh_runtime_authorization
                   catalog_capture_runtime_mutation_evidence
-                  catalog_require_runtime_audit
+                  catalog_require_runtime_audit catalog_validate_runtime_audit_insert
                 ]).include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
@@ -428,7 +428,12 @@ module Platform
 
             return {}
           end
-          return { manifest.fetch(:runtime) => %w[EXECUTE] } if name == Provisioner::AUDIT_APPEND_FUNCTION
+          if name == Provisioner::AUDIT_APPEND_FUNCTION
+            return {
+              manifest.fetch(:runtime) => %w[EXECUTE],
+              manifest.fetch(:application_owner) => %w[EXECUTE]
+            }
+          end
           if name == Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
             return {
               manifest.fetch(:runtime) => %w[EXECUTE],

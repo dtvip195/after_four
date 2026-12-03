@@ -12,6 +12,7 @@ RSpec.describe "Catalog administration Application" do
     )
   end
   let(:repository) { Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new }
+  let(:actor) { create(:identity_user_record, organization_id: organization.id) }
   let(:now) { Time.utc(2026, 12, 3, 5) }
 
   def authorization(operation)
@@ -19,7 +20,7 @@ RSpec.describe "Catalog administration Application" do
       :issue,
       operation:,
       organization_id: organization.id,
-      actor_id: SecureRandom.uuid,
+      actor_id: actor.id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       assurance_reference: SecureRandom.uuid,
