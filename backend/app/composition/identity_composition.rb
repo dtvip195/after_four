@@ -13,8 +13,7 @@ module IdentityComposition
   def sign_in_use_case
     current = dependencies
     Identity::Application::UseCases::SignIn.new(
-      credential_authenticator: current.credential_authenticator,
-      session_store: current.session_store
+      credential_authenticator: current.credential_authenticator
     )
   end
 

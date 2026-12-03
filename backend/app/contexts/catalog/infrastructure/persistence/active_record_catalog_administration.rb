@@ -269,7 +269,9 @@ module Catalog
             enabled: boolean(attributes.fetch(:enabled)),
             position: integer(attributes.fetch(:position, 0))
           )
+          mutation_required = record.has_changes_to_save?
           record.save!
+          capture_no_op_runtime_evidence!(record) unless mutation_required
           changed(record, "catalog.modifier_application", operation(:modifier_application_upsert), before:)
         rescue KeyError, ArgumentError => error
           raise_validation(error)
@@ -302,6 +304,8 @@ module Catalog
             lock_version: 0
           )
           creation_result[:amount_minor] = normalized.fetch(:amount_minor).to_s
+          creation_result[:effective_from] = normalized.fetch(:effective_from).utc.iso8601(6)
+          creation_result[:effective_until] = normalized[:effective_until]&.utc&.iso8601(6)
           record = PriceVersionRecord.create_or_find_by!(
             organization_id: scope.organization_id,
             creation_request_id: request_id
@@ -326,9 +330,6 @@ module Catalog
 
         def update_price(scope:, id:, attributes:, expected_version:)
           record = scoped_price(scope:, id:)
-          unless record.lifecycle_status == "draft"
-            raise Errors::ValidationFailed, { lifecycle_status: [ "must be draft" ] }
-          end
           permitted = {}
           permitted[:amount_minor] = integer(attributes[:amount_minor]) if attributes.key?(:amount_minor)
           permitted[:effective_from] = time(attributes[:effective_from]) if attributes.key?(:effective_from)
@@ -341,7 +342,7 @@ module Catalog
 
         def submit_price(scope:, id:, expected_version:, at:)
           transition_price(
-            scope:, id:, expected_version:, expected_status: "draft",
+            scope:, id:, expected_version:,
             attributes: { lifecycle_status: "submitted", submitted_at: at },
             operation: operation(:price_submit)
           )
@@ -349,7 +350,7 @@ module Catalog
 
         def publish_price(scope:, id:, expected_version:, at:, publication_decision_reference:)
           transition_price(
-            scope:, id:, expected_version:, expected_status: "submitted",
+            scope:, id:, expected_version:,
             attributes: {
               lifecycle_status: "published",
               published_at: at,
@@ -367,9 +368,6 @@ module Catalog
 
         def cancel_price(scope:, id:, expected_version:, reason:, at:, operation:)
           record = scoped_price(scope:, id:)
-          unless %w[draft submitted published].include?(record.lifecycle_status)
-            raise Errors::ValidationFailed, { lifecycle_status: [ "cannot be cancelled" ] }
-          end
           update_record(
             record:,
             expected_version:,
@@ -382,7 +380,7 @@ module Catalog
           raise Errors::Conflict, cause: error
         end
 
-        def upsert_assortment(scope:, attributes:)
+        def upsert_assortment(scope:, attributes:, menu_transition:)
           validate_branch_scope!(scope)
           variant = scoped_record(ProductVariantRecord, scope:, id: attributes.fetch(:variant_id))
           record = BranchAssortmentRecord.find_or_initialize_by(
@@ -398,8 +396,10 @@ module Catalog
             position: integer(attributes.fetch(:position, 0))
           )
           enforce_version!(record, attributes[:expected_version]) if record.persisted?
+          mutation_required = record.has_changes_to_save?
           record.save!
-          mark_menu_draft(scope)
+          capture_no_op_runtime_evidence!(record) unless mutation_required
+          apply_menu_transition(scope, menu_transition)
           changed(record, "catalog.branch_assortment", operation(:assortment_upsert), before:)
         rescue KeyError, ArgumentError => error
           raise_validation(error)
@@ -409,17 +409,6 @@ module Catalog
 
         def publish_menu(scope:, expected_version:, at:)
           validate_branch_scope!(scope)
-          assortment = BranchAssortmentRecord.where(
-            organization_id: scope.organization_id,
-            brand_id: scope.brand_id,
-            branch_id: scope.branch_id,
-            included: true,
-            available: true
-          ).lock.order(:id).to_a
-          if assortment.empty? || assortment.any? { |item| !variant_commercially_complete?(item.variant_id, scope, at) }
-            raise Errors::ValidationFailed, { menu: [ "contains incomplete or unsellable Variants" ] }
-          end
-
           record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)
           before = record.persisted? ? serialize(record) : nil
           enforce_version!(record, expected_version) if record.persisted?
@@ -434,6 +423,38 @@ module Catalog
           changed(record, "catalog.branch_menu", operation(:menu_publish), before:)
         rescue ActiveRecord::RecordInvalid => error
           raise_record_validation(error)
+        end
+
+        def branch_menu_commercial_facts(scope:, at:)
+          validate_branch_scope!(scope)
+          BranchAssortmentRecord.where(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            included: true,
+            available: true
+          ).lock.order(:id).map do |item|
+            variant = ProductVariantRecord.includes(product: :category).find_by!(
+              id: item.variant_id,
+              brand_id: scope.brand_id
+            )
+            Domain::Services::BranchMenuCommercialCompleteness::EntryFacts.new(
+              category_status: variant.product.category.lifecycle_status,
+              product_status: variant.product.lifecycle_status,
+              variant_status: variant.lifecycle_status,
+              effective_published_price: PriceVersionRecord.where(
+                organization_id: scope.organization_id,
+                brand_id: scope.brand_id,
+                branch_id: scope.branch_id,
+                variant_id: variant.id,
+                lifecycle_status: "published"
+              ).where("effective_from <= ?", at)
+                .where("effective_until IS NULL OR effective_until > ?", at).exists?,
+              modifier_groups: modifier_group_facts(variant)
+            )
+          end.freeze
+        rescue ActiveRecord::RecordNotFound
+          raise Errors::ResourceNotFound
         end
 
         private
@@ -496,7 +517,10 @@ module Catalog
         def update_record(record:, expected_version:, permitted:, target_type:, operation:, reason: nil)
           before = serialize(record)
           enforce_version!(record, expected_version)
-          record.update!(permitted)
+          record.assign_attributes(permitted)
+          mutation_required = record.has_changes_to_save?
+          record.save!
+          capture_no_op_runtime_evidence!(record) unless mutation_required
           changed(record, target_type, operation, before:, reason:)
         rescue ArgumentError => error
           raise_validation(error)
@@ -506,11 +530,8 @@ module Catalog
           raise_record_validation(error)
         end
 
-        def transition_price(scope:, id:, expected_version:, expected_status:, attributes:, operation:)
+        def transition_price(scope:, id:, expected_version:, attributes:, operation:)
           record = scoped_price(scope:, id:)
-          unless record.lifecycle_status == expected_status
-            raise Errors::ValidationFailed, { lifecycle_status: [ "must be #{expected_status}" ] }
-          end
           update_record(
             record:, expected_version:, permitted: attributes,
             target_type: "catalog.price_version", operation:
@@ -546,60 +567,47 @@ module Catalog
 
         def price_creation_fingerprint(attributes)
           canonical = attributes.sort.map do |key, value|
-            value.is_a?(Time) ? value.iso8601(6) : value
+            value.is_a?(Time) ? value.utc.iso8601(6) : value
           end
           Digest::SHA256.hexdigest(canonical.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F"))
         end
 
-        def variant_commercially_complete?(variant_id, scope, at)
-          variant = ProductVariantRecord.joins(product: :category).find_by(
-            id: variant_id,
-            brand_id: scope.brand_id,
-            lifecycle_status: "active",
-            products: { lifecycle_status: "active", brand_id: scope.brand_id },
-            categories: { lifecycle_status: "active", brand_id: scope.brand_id }
-          )
-          return false unless variant
-          return false unless PriceVersionRecord.where(
-            organization_id: scope.organization_id,
-            brand_id: scope.brand_id,
-            branch_id: scope.branch_id,
-            variant_id:,
-            lifecycle_status: "published"
-          ).where("effective_from <= ?", at)
-            .where("effective_until IS NULL OR effective_until > ?", at).exists?
-
-          applicable_groups_valid?(variant)
-        end
-
-        def applicable_groups_valid?(variant)
+        def modifier_group_facts(variant)
           applications = ModifierApplicationRecord.where(
             brand_id: variant.brand_id,
             product_id: variant.product_id,
             enabled: true
           ).where("variant_id IS NULL OR variant_id = ?", variant.id)
-          applications.all? do |application|
-            group = ModifierGroupRecord.find_by(
+          applications.map do |application|
+            group = ModifierGroupRecord.find_by!(
               id: application.modifier_group_id,
-              brand_id: variant.brand_id,
-              lifecycle_status: "active"
+              brand_id: variant.brand_id
             )
-            next false unless group
-
-            active_options = group.modifier_options.where(lifecycle_status: "active").count
-            group.minimum_selections <= active_options && group.maximum_selections <= active_options
-          end
+            Domain::Services::BranchMenuCommercialCompleteness::ModifierGroupFacts.new(
+              status: group.lifecycle_status,
+              minimum_selections: group.minimum_selections,
+              maximum_selections: group.maximum_selections,
+              active_options: group.modifier_options.where(lifecycle_status: "active").count
+            )
+          end.freeze
         end
 
-        def mark_menu_draft(scope)
+        def apply_menu_transition(scope, transition)
           record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)
           record.assign_attributes(
             organization_id: scope.organization_id,
             brand_id: scope.brand_id,
-            publication_status: "draft",
-            published_at: nil
+            publication_status: transition.status.to_s,
+            published_at: transition.published_at
           )
           record.save!
+        end
+
+        def capture_no_op_runtime_evidence!(record)
+          record.class.where(id: record.id).update_all(
+            lock_version: Arel.sql("lock_version")
+          )
+          record.reload
         end
 
         def scoped_price(scope:, id:)

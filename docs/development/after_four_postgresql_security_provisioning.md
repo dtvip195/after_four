@@ -19,8 +19,10 @@ The default prefix is `after_four`; `AFTER_FOUR_DATABASE_ROLE_PREFIX` may supply
 | Suffix | Login | Ownership or authority |
 |---|---:|---|
 | `object_owner` | No | Owns reviewed ordinary `public` tables, sequences, and non-extension functions. |
-| `migration` | Yes | May `SET ROLE` to the four non-login owners with `INHERIT FALSE`, `SET TRUE`, `ADMIN FALSE`; owns no application object and has database `CONNECT` only. |
+| `migration` | Yes | May `SET ROLE` to the reviewed non-login owners with `INHERIT FALSE`, `SET TRUE`, `ADMIN FALSE`; owns no application object and has database `CONNECT` only. |
 | `runtime` | Yes | Rails web/job identity. Receives an explicit table allowlist, Phase 1 audit append, and exact Organization Audit append-function execution. |
+| `identity_authentication_executor` | Yes | Isolated credential-verification/login identity. Receives only the exact atomic credential-authentication function. It has no direct Identity DML and no Catalog/Audit authority. |
+| `identity_function_owner` | No | Owns Identity authentication/session security-definer functions and minimum Identity table/crypto privileges. No application process can assume it. |
 | `audit_owner` | No | Owns Branch and Organization Audit relations and protection/helper functions. |
 | `audit_function_owner` | No | Owns only the Organization Audit append function and receives the minimum catalog/event/helper privileges needed by that function. |
 | `audit_reader` | No | Receives Audit `SELECT` only. No login or membership is provisioned, so application reader/export authorization remains a separate Workstream A/D concern. |
@@ -28,7 +30,7 @@ The default prefix is `after_four`; `AFTER_FOUR_DATABASE_ROLE_PREFIX` may supply
 | `restore_controller` | Yes | Receives ledger `SELECT` plus `EXECUTE` on six exact Restore-owner `SECURITY DEFINER` operations. It has no table DML or sequence privilege. |
 | `restore_reader` | No | Receives restore ledger `SELECT` only; no login or membership is provisioned. |
 
-Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`. They receive database `CONNECT` only. During the pre-migration bootstrap window, the non-login `object_owner` and `restore_owner` receive database `CREATE`; the migration login may assume them but never inherits their authority. This permits trusted extensions/schema creation through the exact owner. Full `apply` revokes database `CREATE` after installation. `PUBLIC` receives no database, application-schema, protected-relation, or application-function access.
+Runtime, authentication executor, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`. They receive database `CONNECT` only. During the pre-migration bootstrap window, the non-login `object_owner` and `restore_owner` receive database `CREATE`; the migration login may assume reviewed owners but never inherits their authority. This permits trusted extensions/schema creation through the exact owner. Full `apply` revokes database `CREATE` after installation. `PUBLIC` receives no database, application-schema, protected-relation, or application-function access.
 
 ## Exact object policy
 
@@ -77,7 +79,11 @@ Runtime, restore controller, and migration are `NOSUPERUSER NOCREATEDB NOCREATER
    ```
 
 8. Run `check` through the same isolated provisioning channel. A nonzero result blocks cutover. Mutating modes additionally require the expected database and session user to match the live connection before the transaction starts. The provisioning database-administration URL is not a migration or runtime credential and must be removed when reconciliation finishes.
-9. Inject only `RUNTIME_DATABASE_URL` or `RUNTIME_DATABASE_URL_FILE` into runtime web/job processes. Inject only `MIGRATION_DATABASE_URL` or its file form plus `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner` into the migration process. Supply provisioning through its distinct URL/file only to the one-shot process. Never place provisioning, migration, owner, restore-controller, or break-glass credentials in a runtime environment.
+9. Inject only `RUNTIME_DATABASE_URL` or `RUNTIME_DATABASE_URL_FILE` into runtime web/job processes. Inject only `IDENTITY_AUTHENTICATION_DATABASE_URL` or its file form into the isolated authentication process. Inject only `MIGRATION_DATABASE_URL` or its file form plus `MIGRATION_OBJECT_OWNER_ROLE=<prefix>_object_owner` into the migration process. Supply provisioning through its distinct URL/file only to the one-shot process. Never place authentication-executor, provisioning, migration, owner, restore-controller, or break-glass credentials in a runtime or worker environment. The executable local topology verifies exact mounts and routes.
+
+The PR #186 function split is exact: the authentication executor may execute only `identity_authenticate_credentials(uuid, varchar, varchar)`; runtime may execute only Session authentication, fresh CSRF verification, single-session revocation, and authenticated all-session revocation. `PUBLIC` and other managed roles receive no execution. The Identity function owner, not either login, owns those functions and the underlying minimum table/pgcrypto privileges.
+
+The transition to these signatures is not mixed-version compatible. Use the maintenance-window and full-checkpoint procedure in [POS 2C Security Cutover and Recovery](after_four_pos_2c_security_cutover_and_recovery.md).
 
 ## Executable evidence
 

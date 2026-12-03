@@ -169,7 +169,8 @@ module CatalogCommercialComposition
           scope:,
           operation:,
           target_id: arguments[:id],
-          session_secret:
+          session_secret:,
+          replay_key: operation == :price_create ? arguments.dig(:attributes, :creation_request_id) : nil
         )
       end
       change = dispatch(operation, authorization:, scope:, arguments:)

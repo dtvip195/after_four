@@ -72,20 +72,68 @@ RSpec.describe "Catalog commercial persistence" do
     other_branch = create(:branch_record, brand: other_brand)
 
     expect do
-      Catalog::Infrastructure::Persistence::PriceVersionRecord.create!(
+      create(
+        :catalog_price_version_record,
+        branch_record: other_branch,
+        variant_record: variant,
         organization_id: organization.id,
         brand_id: brand.id,
-        branch_id: other_branch.id,
-        variant_id: variant.id,
-        creation_request_id: SecureRandom.uuid,
-        creation_request_fingerprint: "0" * 64,
-        creation_result: { id: SecureRandom.uuid },
-        amount_minor: 33_000,
-        currency_code: "VND",
-        lifecycle_status: "draft",
         effective_from: now
       )
     end.to raise_error(ActiveRecord::InvalidForeignKey)
+  end
+
+  it "rejects forged Price replay metadata at the database boundary" do
+    id = SecureRandom.uuid
+
+    expect do
+      Catalog::Infrastructure::Persistence::PriceVersionRecord.insert_all!([ {
+        id:,
+        organization_id: organization.id,
+        brand_id: brand.id,
+        branch_id: branch.id,
+        variant_id: variant.id,
+        creation_request_id: SecureRandom.uuid,
+        creation_request_fingerprint: "0" * 64,
+        creation_result: { "id" => id },
+        amount_minor: 33_000,
+        currency_code: "VND",
+        lifecycle_status: "draft",
+        effective_from: now,
+        lock_version: 0,
+        created_at: now,
+        updated_at: now
+      } ])
+    end.to raise_error(
+      ActiveRecord::StatementInvalid,
+      /catalog_price_versions_creation_integrity|Price creation replay evidence is inconsistent/
+    )
+  end
+
+  it "keeps the validated Price request fingerprint immutable" do
+    price = create(
+      :catalog_price_version_record,
+      branch_record: branch,
+      variant_record: variant,
+      effective_from: now
+    )
+
+    expect do
+      price.update_columns(creation_request_fingerprint: "0" * 64)
+    end.to raise_error(ActiveRecord::StatementInvalid, /replay evidence are immutable/)
+  end
+
+  it "keeps the validated Price creation result immutable" do
+    price = create(
+      :catalog_price_version_record,
+      branch_record: branch,
+      variant_record: variant,
+      effective_from: now
+    )
+
+    expect do
+      price.update_columns(creation_result: price.creation_result.merge("id" => SecureRandom.uuid))
+    end.to raise_error(ActiveRecord::StatementInvalid, /replay evidence are immutable/)
   end
 
   it "retains Branch assortment identity instead of deleting it" do

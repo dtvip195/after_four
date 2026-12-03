@@ -41,7 +41,7 @@ if [ -n "${PGOPTIONS:-}" ]; then
 fi
 case "$database_mode" in
   runtime)
-    if [ -n "${MIGRATION_DATABASE_URL:-}${MIGRATION_DATABASE_URL_FILE:-}${PROVISIONING_DATABASE_URL:-}${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
+    if [ -n "${IDENTITY_AUTHENTICATION_DATABASE_URL:-}${IDENTITY_AUTHENTICATION_DATABASE_URL_FILE:-}${MIGRATION_DATABASE_URL:-}${MIGRATION_DATABASE_URL_FILE:-}${PROVISIONING_DATABASE_URL:-}${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
       echo "runtime process received another database credential class" >&2
       exit 78
     fi
@@ -52,6 +52,12 @@ case "$database_mode" in
       fi
       RUNTIME_DATABASE_URL="$(read_secret "$RUNTIME_DATABASE_URL_FILE" RUNTIME_DATABASE_URL)"
       export RUNTIME_DATABASE_URL
+    fi
+    ;;
+  authentication)
+    if [ -n "${RUNTIME_DATABASE_URL:-}${RUNTIME_DATABASE_URL_FILE:-}${MIGRATION_DATABASE_URL:-}${MIGRATION_DATABASE_URL_FILE:-}${PROVISIONING_DATABASE_URL:-}${PROVISIONING_DATABASE_URL_FILE:-}" ]; then
+      echo "authentication process received another database credential class" >&2
+      exit 78
     fi
     if [ -n "${IDENTITY_AUTHENTICATION_DATABASE_URL_FILE:-}" ]; then
       if [ -n "${IDENTITY_AUTHENTICATION_DATABASE_URL:-}" ]; then
@@ -100,7 +106,7 @@ case "$database_mode" in
     fi
     ;;
   *)
-    echo "AFTER_FOUR_DATABASE_MODE must be runtime, migration, or provisioning" >&2
+    echo "AFTER_FOUR_DATABASE_MODE must be runtime, authentication, migration, or provisioning" >&2
     exit 78
     ;;
 esac
@@ -127,8 +133,8 @@ if [ "${RAILS_ENV:-}" = "production" ]; then
   case "$database_mode" in
     runtime)
       : "${RUNTIME_DATABASE_URL:?RUNTIME_DATABASE_URL or RUNTIME_DATABASE_URL_FILE is required}"
-      : "${IDENTITY_AUTHENTICATION_DATABASE_URL:?IDENTITY_AUTHENTICATION_DATABASE_URL or IDENTITY_AUTHENTICATION_DATABASE_URL_FILE is required}"
       ;;
+    authentication) : "${IDENTITY_AUTHENTICATION_DATABASE_URL:?IDENTITY_AUTHENTICATION_DATABASE_URL or IDENTITY_AUTHENTICATION_DATABASE_URL_FILE is required}" ;;
     migration) : "${MIGRATION_DATABASE_URL:?MIGRATION_DATABASE_URL or MIGRATION_DATABASE_URL_FILE is required}" ;;
     provisioning) : "${PROVISIONING_DATABASE_URL:?PROVISIONING_DATABASE_URL or PROVISIONING_DATABASE_URL_FILE is required}" ;;
   esac

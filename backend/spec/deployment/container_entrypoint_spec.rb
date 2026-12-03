@@ -6,23 +6,18 @@ require "tmpdir"
 RSpec.describe "production container entrypoint" do
   let(:entrypoint) { Pathname.new(__dir__).join("../../bin/container-entrypoint").expand_path }
 
-  it "loads the runtime database and Rails secrets from separate files without printing them" do
+  it "loads only the runtime database and Rails secrets without printing them" do
     Dir.mktmpdir("after-four-entrypoint") do |directory|
       database_url = "postgresql://runtime:proof@database/after_four"
-      identity_authentication_url = "postgresql://identity-authentication:proof@database/after_four"
       secret_key_base = "proof-secret-key-base"
       database_file = write_secret(directory, "database_url", database_url)
-      identity_authentication_file =
-        write_secret(directory, "identity_authentication_url", identity_authentication_url)
       key_file = write_secret(directory, "secret_key_base", secret_key_base)
       environment = {
         "RAILS_ENV" => "production",
         "AFTER_FOUR_DATABASE_MODE" => "runtime",
-        "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication_file,
         "RUNTIME_DATABASE_URL_FILE" => database_file,
         "SECRET_KEY_BASE_FILE" => key_file,
         "EXPECTED_DATABASE_URL" => database_url,
-        "EXPECTED_IDENTITY_AUTHENTICATION_DATABASE_URL" => identity_authentication_url,
         "EXPECTED_SECRET_KEY_BASE" => secret_key_base
       }
 
@@ -32,14 +27,39 @@ RSpec.describe "production container entrypoint" do
         entrypoint.to_s,
         "sh",
         "-c",
-        '[ "$RUNTIME_DATABASE_URL" = "$EXPECTED_DATABASE_URL" ] && ' \
-          '[ "$IDENTITY_AUTHENTICATION_DATABASE_URL" = "$EXPECTED_IDENTITY_AUTHENTICATION_DATABASE_URL" ] && ' \
+          '[ "$RUNTIME_DATABASE_URL" = "$EXPECTED_DATABASE_URL" ] && ' \
+          '[ -z "${IDENTITY_AUTHENTICATION_DATABASE_URL:-}" ] && ' \
           '[ "$SECRET_KEY_BASE" = "$EXPECTED_SECRET_KEY_BASE" ]'
       )
 
       expect(status).to be_success
       expect(output).to be_empty
       expect(error).to be_empty
+    end
+  end
+
+
+  it "loads only the Identity credential for the authentication process" do
+    Dir.mktmpdir("after-four-entrypoint") do |directory|
+      identity_url = "postgresql://identity-authentication:proof@database/after_four"
+      identity_file = write_secret(directory, "identity", identity_url)
+      key_file = write_secret(directory, "key", "proof-key")
+
+      result = run_entrypoint(
+        {
+          "RAILS_ENV" => "production",
+          "AFTER_FOUR_DATABASE_MODE" => "authentication",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_file,
+          "SECRET_KEY_BASE_FILE" => key_file,
+          "EXPECTED_URL" => identity_url
+        },
+        command: '[ "$IDENTITY_AUTHENTICATION_DATABASE_URL" = "$EXPECTED_URL" ] && ' \
+          '[ -z "${RUNTIME_DATABASE_URL:-}" ]'
+      )
+
+      expect(result.last).to be_success
+      expect(result.first).to be_empty
+      expect(result[1]).to be_empty
     end
   end
 
@@ -87,10 +107,9 @@ RSpec.describe "production container entrypoint" do
       ambiguous = run_entrypoint(
         {
           "RAILS_ENV" => "production",
-          "AFTER_FOUR_DATABASE_MODE" => "runtime",
+          "AFTER_FOUR_DATABASE_MODE" => "authentication",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL" => "postgresql://inline",
           "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
-          "RUNTIME_DATABASE_URL" => "postgresql://inline",
-          "RUNTIME_DATABASE_URL_FILE" => multiline_database,
           "SECRET_KEY_BASE_FILE" => valid_key
         }
       )
@@ -98,7 +117,6 @@ RSpec.describe "production container entrypoint" do
         {
           "RAILS_ENV" => "production",
           "AFTER_FOUR_DATABASE_MODE" => "runtime",
-          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
           "RUNTIME_DATABASE_URL_FILE" => empty_database,
           "SECRET_KEY_BASE_FILE" => valid_key
         }
@@ -107,7 +125,6 @@ RSpec.describe "production container entrypoint" do
         {
           "RAILS_ENV" => "production",
           "AFTER_FOUR_DATABASE_MODE" => "runtime",
-          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
           "RUNTIME_DATABASE_URL_FILE" => multiline_database,
           "SECRET_KEY_BASE_FILE" => valid_key
         }

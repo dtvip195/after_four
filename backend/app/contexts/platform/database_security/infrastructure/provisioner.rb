@@ -22,18 +22,29 @@ module Platform
             varchar, varchar, bigint
           )
         SQL
-        IDENTITY_AUTHORITY_FUNCTIONS = %w[
-          identity_authenticate_session identity_issue_authentication_session
-          identity_record_authentication_attempt identity_revoke_all_authentication_sessions
+        IDENTITY_CREDENTIAL_FUNCTIONS = %w[
+          identity_authenticate_credentials
+        ].freeze
+        IDENTITY_SESSION_FUNCTIONS = %w[
+          identity_authenticate_session identity_revoke_all_authentication_sessions
           identity_revoke_authentication_session identity_verify_session_csrf
         ].freeze
-        IDENTITY_AUTHORITY_FUNCTION_SIGNATURES = [
-          "public.identity_record_authentication_attempt(uuid, boolean, timestamptz, integer)",
-          "public.identity_issue_authentication_session(uuid, uuid, varchar, varchar, timestamptz)",
-          "public.identity_authenticate_session(uuid, varchar, timestamptz, interval)",
-          "public.identity_verify_session_csrf(uuid, uuid, varchar, timestamptz, interval)",
-          "public.identity_revoke_authentication_session(uuid, varchar, timestamptz, varchar)",
-          "public.identity_revoke_all_authentication_sessions(uuid, uuid, timestamptz, varchar, uuid)"
+        IDENTITY_AUTHORITY_FUNCTIONS = (
+          IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS
+        ).freeze
+        IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES = [
+          "public.identity_authenticate_credentials(uuid, varchar, varchar)"
+        ].freeze
+        IDENTITY_SESSION_FUNCTION_SIGNATURES = [
+          "public.identity_authenticate_session(uuid, varchar)",
+          "public.identity_verify_session_csrf(uuid, uuid, varchar, varchar)",
+          "public.identity_revoke_authentication_session(uuid, varchar, varchar)",
+          "public.identity_revoke_all_authentication_sessions(uuid, varchar, varchar)"
+        ].freeze
+        IDENTITY_CRYPTO_FUNCTION_SIGNATURES = [
+          "public.crypt(text, text)",
+          "public.digest(bytea, text)",
+          "public.gen_random_bytes(integer)"
         ].freeze
         APPLICATION_OWNER_FUNCTIONS = %w[
           assert_payment_successful_total_consistent catalog_enforce_category_initial_status
@@ -46,6 +57,7 @@ module Platform
           catalog_require_fresh_runtime_authorization
           catalog_capture_runtime_mutation_evidence catalog_runtime_mutation_evidence
           catalog_complete_runtime_mutation catalog_require_runtime_audit
+          catalog_validate_price_creation_integrity
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
           enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
@@ -427,14 +439,14 @@ module Platform
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
               uuid, varchar, uuid, varchar, varchar
-            ) TO #{runtime};
+            ) TO #{runtime}, #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION #{AUDIT_CATALOG_RECEIPT_SIGNATURE}
               TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_catalog_registration(varchar)
               TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION
               public.catalog_open_runtime_mutation(
-                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
+                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar
               ),
               public.catalog_lock_runtime_authorization(uuid),
               public.catalog_runtime_mutation_evidence(uuid),
@@ -446,13 +458,20 @@ module Platform
         def grant_identity_authority_privileges!
           function_owner = identifier(manifest.fetch(:identity_function_owner))
           executor = identifier(manifest.fetch(:identity_authentication_executor))
+          runtime = identifier(manifest.fetch(:runtime))
           connection.exec(<<~SQL)
             GRANT SELECT, UPDATE ON public.users TO #{function_owner};
             GRANT SELECT, INSERT, UPDATE ON public.authentication_sessions TO #{function_owner};
             GRANT SELECT, UPDATE ON public.session_mfa_assurances TO #{function_owner};
             GRANT EXECUTE ON FUNCTION
-              #{IDENTITY_AUTHORITY_FUNCTION_SIGNATURES.join(",\n              ")}
+              #{IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES.join(",\n              ")}
               TO #{executor};
+            GRANT EXECUTE ON FUNCTION
+              #{IDENTITY_SESSION_FUNCTION_SIGNATURES.join(",\n              ")}
+              TO #{runtime};
+            GRANT EXECUTE ON FUNCTION
+              #{IDENTITY_CRYPTO_FUNCTION_SIGNATURES.join(",\n              ")}
+              TO #{function_owner};
           SQL
         end
 

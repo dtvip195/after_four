@@ -155,21 +155,55 @@ last_product_name = nil
     creation_request_id: creation_key
   )
   unless price.persisted?
+    price.id = SecureRandom.uuid
+    amount_minor = 9_007_199_254_740_992 + sequence
+    effective_from = 1.day.ago
+    canonical_values = [
+      amount_minor,
+      branch.id,
+      brand.id,
+      effective_from.utc.iso8601(6),
+      nil,
+      organization.id,
+      variant.id
+    ]
     price.assign_attributes(
       brand_id: brand.id,
       branch_id: branch.id,
       variant_id: variant.id,
-      amount_minor: 9_007_199_254_740_992 + sequence,
+      amount_minor:,
       currency_code: "VND",
-      lifecycle_status: "published",
-      effective_from: 1.day.ago,
-      submitted_at: 2.days.ago,
-      published_at: 1.day.ago,
-      publication_decision_reference: SecureRandom.uuid,
-      creation_request_fingerprint: Digest::SHA256.hexdigest(creation_key),
-      creation_result: { "test_fixture" => true, "creation_request_id" => creation_key }
+      lifecycle_status: "draft",
+      effective_from:,
+      creation_request_fingerprint: Digest::SHA256.hexdigest(
+        canonical_values.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F")
+      ),
+      creation_result: {
+        "id" => price.id,
+        "organization_id" => organization.id,
+        "brand_id" => brand.id,
+        "branch_id" => branch.id,
+        "variant_id" => variant.id,
+        "creation_request_id" => creation_key,
+        "amount_minor" => amount_minor.to_s,
+        "currency_code" => "VND",
+        "lifecycle_status" => "draft",
+        "effective_from" => effective_from.utc.iso8601(6),
+        "effective_until" => nil,
+        "submitted_at" => nil,
+        "published_at" => nil,
+        "cancelled_at" => nil,
+        "publication_decision_reference" => nil,
+        "lock_version" => 0
+      }
     )
     price.save!
+    price.update!(lifecycle_status: "submitted", submitted_at: 2.days.ago)
+    price.update!(
+      lifecycle_status: "published",
+      published_at: 1.day.ago,
+      publication_decision_reference: SecureRandom.uuid
+    )
   end
   assortment = Catalog::Infrastructure::Persistence::BranchAssortmentRecord.find_or_initialize_by(
     branch_id: branch.id,

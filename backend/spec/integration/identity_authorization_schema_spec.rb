@@ -52,13 +52,10 @@ RSpec.describe "Identity authorization database controls" do
   end
 
   it "rolls back lifecycle revocation with the enclosing transaction" do
-    identity = Identity::Application::Contracts::AuthenticatedIdentity.new(
-      user_id: user.id,
-      organization_id: organization.id
-    )
-    issued = Identity::Infrastructure::Adapters::ActiveRecordSessionStore.new.issue(
-      identity: identity,
-      now: now
+    issued = Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
+      organization_id: organization.id,
+      username: user.username,
+      password: "correct horse battery staple"
     )
 
     expect do

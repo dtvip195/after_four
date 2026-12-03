@@ -2,23 +2,19 @@ module Identity
   module Application
     module Ports
       module SessionStore
-        def issue(identity:, now:)
+        def authenticate(cookie_value:)
           raise NotImplementedError
         end
 
-        def authenticate(cookie_value:, now:)
+        def verify_csrf(actor:, cookie_value:, token:)
           raise NotImplementedError
         end
 
-        def verify_csrf(actor:, token:)
+        def revoke(cookie_value:, reason:)
           raise NotImplementedError
         end
 
-        def revoke(cookie_value:, now:, reason:)
-          raise NotImplementedError
-        end
-
-        def revoke_all(user_id:, organization_id:, now:, reason:)
+        def revoke_all(cookie_value:, reason:)
           raise NotImplementedError
         end
       end

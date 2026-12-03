@@ -5,7 +5,7 @@ RSpec.describe "Catalog operation registry" do
     registry = Catalog::Application::OperationRegistry
     function_definition = ActiveRecord::Base.connection.select_value(<<~SQL)
       SELECT pg_get_functiondef(
-        'public.catalog_open_runtime_mutation(varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid)'::regprocedure
+        'public.catalog_open_runtime_mutation(varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar)'::regprocedure
       )
     SQL
     database_operations = function_definition

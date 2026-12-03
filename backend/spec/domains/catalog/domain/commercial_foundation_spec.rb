@@ -126,4 +126,80 @@ RSpec.describe "Catalog commercial foundation" do
       ])
     end
   end
+
+  describe Catalog::Domain::Services::PriceLifecyclePolicy do
+    it "owns update, submission, publication, and cancellation eligibility" do
+      expect(described_class.evaluate(status: "draft", action: :update)).to be_allowed
+      expect(described_class.evaluate(status: "draft", action: :submit)).to be_allowed
+      expect(described_class.evaluate(status: "submitted", action: :publish)).to be_allowed
+      expect(described_class.evaluate(status: "submitted", action: :cancel)).to be_allowed
+
+      expect(described_class.evaluate(status: "submitted", action: :update)).not_to be_allowed
+      expect(described_class.evaluate(status: "draft", action: :publish)).not_to be_allowed
+      expect(described_class.evaluate(status: "published", action: :publish)).not_to be_allowed
+      expect(described_class.evaluate(status: "cancelled", action: :publish)).not_to be_allowed
+      expect(described_class.evaluate(status: "published", action: :cancel)).not_to be_allowed
+      expect(described_class.evaluate(status: "cancelled", action: :submit)).not_to be_allowed
+    end
+  end
+
+  describe Catalog::Domain::Services::BranchMenuCommercialCompleteness do
+    def modifier_group(**overrides)
+      described_class::ModifierGroupFacts.new(
+        status: "active",
+        minimum_selections: 1,
+        maximum_selections: 2,
+        active_options: 2,
+        **overrides
+      )
+    end
+
+    def entry(**overrides)
+      described_class::EntryFacts.new(
+        category_status: "active",
+        product_status: "active",
+        variant_status: "active",
+        effective_published_price: true,
+        modifier_groups: [ modifier_group ],
+        **overrides
+      )
+    end
+
+    it "accepts a non-empty menu only when every persisted commercial fact is complete" do
+      complete = described_class.evaluate(entries: [ entry ])
+
+      expect(complete).to be_complete
+      expect(described_class.evaluate(entries: [])).not_to be_complete
+    end
+
+    it "returns stable reasons for lifecycle, price, and modifier incompleteness" do
+      result = described_class.evaluate(entries: [ entry(
+        category_status: "inactive",
+        product_status: "draft",
+        variant_status: "archived",
+        effective_published_price: false,
+        modifier_groups: [ modifier_group(
+          status: "draft", minimum_selections: 2, maximum_selections: 3, active_options: 1
+        ) ]
+      ) ])
+
+      expect(result).not_to be_complete
+      expect(result.reasons).to contain_exactly(
+        :category_inactive,
+        :product_inactive,
+        :variant_inactive,
+        :no_effective_published_price,
+        :modifier_group_inactive,
+        :modifier_cardinality_unsatisfied
+      )
+    end
+  end
+
+  describe Catalog::Domain::Services::BranchMenuLifecyclePolicy do
+    it "owns the Branch Menu invalidation caused by an Assortment change" do
+      transition = described_class.after_assortment_change
+
+      expect(transition).to have_attributes(status: :draft, published_at: nil)
+    end
+  end
 end

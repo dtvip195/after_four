@@ -11,12 +11,24 @@ module Catalog
 
         def upsert_assortment(authorization:, scope:, attributes:)
           require_authorization!(authorization, :assortment_upsert)
-          repository.upsert_assortment(scope:, attributes:)
+          repository.upsert_assortment(
+            scope:,
+            attributes:,
+            menu_transition: Domain::Services::BranchMenuLifecyclePolicy.after_assortment_change
+          )
         end
 
         def publish_menu(authorization:, scope:, expected_version:)
           require_authorization!(authorization, :menu_publish)
-          repository.publish_menu(scope:, expected_version:, at: clock.call)
+          evaluated_at = clock.call
+          completeness = Domain::Services::BranchMenuCommercialCompleteness.evaluate(
+            entries: repository.branch_menu_commercial_facts(scope:, at: evaluated_at)
+          )
+          unless completeness.complete?
+            raise Errors::ValidationFailed, { menu: [ "contains incomplete or unsellable Variants" ] }
+          end
+
+          repository.publish_menu(scope:, expected_version:, at: evaluated_at)
         end
 
         private

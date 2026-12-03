@@ -22,13 +22,10 @@ RSpec.describe "Identity authentication database integrity" do
 
   it "restricts User deletion while authentication evidence exists" do
     user = create(:identity_user_record)
-    identity = Identity::Application::Contracts::AuthenticatedIdentity.new(
-      user_id: user.id,
-      organization_id: user.organization_id
-    )
-    Identity::Infrastructure::Adapters::ActiveRecordSessionStore.new.issue(
-      identity: identity,
-      now: Time.current
+    Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
+      organization_id: user.organization_id,
+      username: user.username,
+      password: "correct horse battery staple"
     )
 
     expect { user.delete }.to raise_error(ActiveRecord::StatementInvalid) do |error|

@@ -631,14 +631,14 @@ RSpec.describe "POS Order read API", type: :request do
     owner_session.update!(idle_expires_at: now - 1.second)
   end
 
-  def at_owner_session_absolute_expiry(&block)
-    absolute_expiry = now + 1.minute
-    owner_session.update!(
-      idle_expires_at: absolute_expiry,
-      absolute_expires_at: absolute_expiry
-    )
-
-    travel_to(absolute_expiry, &block)
+  def at_owner_session_absolute_expiry
+    Identity::Infrastructure::Persistence::AuthenticationSessionRecord
+      .where(id: owner_session.id)
+      .update_all(
+        idle_expires_at: Arel.sql("clock_timestamp()"),
+        absolute_expires_at: Arel.sql("clock_timestamp()")
+      )
+    yield
   end
 
   def expect_expired_session_rejected_without_authorization(cookie)

@@ -20,6 +20,7 @@ module IdentitySessionAuthentication
     token = request.headers["X-CSRF-Token"]
     valid = current_authorization_context && IdentityComposition.dependencies.session_store.verify_csrf(
       actor: current_authorization_context,
+      cookie_value: cookies[identity_session_cookie_name],
       token: token
     )
     return if valid

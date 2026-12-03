@@ -151,6 +151,70 @@ RSpec.describe "Catalog administration Application" do
       .to have_attributes(lifecycle_status: "submitted", published_at: nil)
   end
 
+  it "applies Domain publication lifecycle eligibility after exact publication authority" do
+    decision_reference = SecureRandom.uuid
+    publication_policy = Class.new do
+      include Catalog::Application::Ports::PricePublicationPolicy
+
+      define_method(:initialize) { |reference| @reference = reference }
+      define_method(:evaluate) do |**|
+        Catalog::Application::Ports::PricePublicationPolicy::Result.new(
+          allowed: true,
+          decision_reference: @reference,
+          reason: "test-only exact authority"
+        )
+      end
+    end.new(decision_reference)
+    price_id = SecureRandom.uuid
+
+    %w[draft published cancelled].each do |status|
+      application_repository = instance_double(
+        Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration,
+        price_status: status
+      )
+      expect(application_repository).not_to receive(:publish_price)
+
+      expect do
+        Catalog::Application::UseCases::ManagePrices.new(
+          repository: application_repository,
+          publication_policy:,
+          clock: -> { now }
+        ).publish(
+          authorization: authorization(:price_publish),
+          scope:,
+          id: price_id,
+          expected_version: 0
+        )
+      end.to raise_error(Catalog::Application::Errors::ValidationFailed)
+    end
+
+    submitted_repository = instance_double(
+      Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration,
+      price_status: "submitted"
+    )
+    expected_result = Object.new
+    expect(submitted_repository).to receive(:publish_price).with(
+      scope:,
+      id: price_id,
+      expected_version: 2,
+      at: now,
+      publication_decision_reference: decision_reference
+    ).and_return(expected_result)
+
+    result = Catalog::Application::UseCases::ManagePrices.new(
+      repository: submitted_repository,
+      publication_policy:,
+      clock: -> { now }
+    ).publish(
+      authorization: authorization(:price_publish),
+      scope:,
+      id: price_id,
+      expected_version: 2
+    )
+
+    expect(result).to equal(expected_result)
+  end
+
   it "cancels unpublished Prices with a reason and blocks published cancellation authority" do
     category = create(:category_record, brand_record: brand)
     product = create(:product_record, category: category)
@@ -242,17 +306,44 @@ RSpec.describe "Catalog administration Application" do
       publication_policy: test_policy,
       clock: -> { now }
     )
-    change = authorized_use_case.cancel(
-      authorization_resolver: authorization_resolver(:price_cancel_published),
-      before_mutation: no_op_mutation_gate,
-      scope:,
-      id: published.id,
-      reason: "Test-only exact publication authority",
-      expected_version: published.lock_version
+    expect do
+      authorized_use_case.cancel(
+        authorization_resolver: authorization_resolver(:price_cancel_published),
+        before_mutation: no_op_mutation_gate,
+        scope:,
+        id: published.id,
+        reason: "Test-only exact publication authority",
+        expected_version: published.lock_version
+      )
+    end.to raise_error(Catalog::Application::Errors::ValidationFailed)
+    expect(published.reload.lifecycle_status).to eq("published")
+  end
+
+  it "orchestrates Assortment-driven Branch Menu invalidation through Domain policy" do
+    application_repository = instance_double(
+      Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration
     )
-    expect(change.change.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
-    expect(change.operation).to eq(:price_cancel_published)
-    expect(change.change.operation).to eq("price_cancel_published")
+    attributes = {
+      variant_id: SecureRandom.uuid,
+      included: true,
+      available: true,
+      position: 1
+    }
+    expect(application_repository).to receive(:upsert_assortment).with(
+      scope:,
+      attributes:,
+      menu_transition: have_attributes(status: :draft, published_at: nil)
+    ).and_return(:changed)
+
+    result = Catalog::Application::UseCases::ManageBranchMenu.new(
+      repository: application_repository
+    ).upsert_assortment(
+      authorization: authorization(:assortment_upsert),
+      scope:,
+      attributes:
+    )
+
+    expect(result).to eq(:changed)
   end
 
   it "bounds administration collections and reports truncation" do
