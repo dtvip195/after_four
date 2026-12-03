@@ -6,7 +6,12 @@ RSpec.describe Platform::DatabaseSecurity::Infrastructure::RoleManifest do
 
     expect(manifest.roles.values.uniq.size).to eq(manifest.roles.size)
     expect(manifest.fetch(:runtime)).to eq("after_four_test_runtime")
-    expect(manifest.login_roles.keys).to contain_exactly(:migration_executor, :runtime, :restore_controller)
+    expect(manifest.login_roles.keys).to contain_exactly(
+      :migration_executor,
+      :runtime,
+      :identity_authentication_executor,
+      :restore_controller
+    )
     expect(manifest.expected_memberships.fetch(manifest.fetch(:runtime))).to be_empty
     expect(manifest.expected_memberships.fetch(manifest.fetch(:migration_executor))).to match_array(manifest.owners.values)
   end

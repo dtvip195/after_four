@@ -76,4 +76,10 @@ module IdentityComposition
   def read_own_session_use_case
     Identity::Application::UseCases::ReadOwnSession.new
   end
+
+  def effective_role_assignments_query
+    Identity::Application::Queries::ListEffectiveRoleAssignments.new(
+      reader: Identity::Infrastructure::Adapters::ActiveRecordEffectiveRoleAssignmentsReader.new
+    )
+  end
 end

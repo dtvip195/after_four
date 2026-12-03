@@ -9,6 +9,10 @@ module Identity
           "not-a-real-after-four-password"
         ).freeze
 
+        def initialize(authority: PostgresqlAuthenticationAuthority.new)
+          @authority = authority
+        end
+
         def call(organization_id:, username:, password:)
           user = find_user(organization_id, username)
           normalized_password = password.to_s.unicode_normalize(:nfc)
@@ -40,8 +44,14 @@ module Identity
         end
 
         def successful_authentication(user)
-          user.unlock_access! if user.locked_at
-          user.update_columns(failed_attempts: 0, updated_at: Time.current) if user.failed_attempts.positive?
+          if user.locked_at || user.failed_attempts.positive?
+            authority.record_attempt(
+              user_id: user.id,
+              succeeded: true,
+              attempted_at: Time.current,
+              maximum_attempts: Devise.maximum_attempts
+            )
+          end
           Application::Contracts::AuthenticatedIdentity.new(
             user_id: user.id,
             organization_id: user.organization_id
@@ -49,11 +59,15 @@ module Identity
         end
 
         def failed_authentication(user)
-          user.with_lock do
-            user.increment!(:failed_attempts)
-            user.lock_access!(send_instructions: false) if user.failed_attempts >= Devise.maximum_attempts
-          end
+          authority.record_attempt(
+            user_id: user.id,
+            succeeded: false,
+            attempted_at: Time.current,
+            maximum_attempts: Devise.maximum_attempts
+          )
         end
+
+        attr_reader :authority
       end
     end
   end

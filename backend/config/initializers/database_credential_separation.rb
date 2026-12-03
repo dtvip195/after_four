@@ -4,18 +4,30 @@ if Rails.env.production?
     raise "AFTER_FOUR_DATABASE_MODE must be runtime or migration"
   end
 
-  required_key = database_mode == "migration" ? "MIGRATION_DATABASE_URL" : "RUNTIME_DATABASE_URL"
-  forbidden_key = database_mode == "migration" ? "RUNTIME_DATABASE_URL" : "MIGRATION_DATABASE_URL"
+  required_keys = if database_mode == "migration"
+    %w[MIGRATION_DATABASE_URL]
+  else
+    %w[RUNTIME_DATABASE_URL IDENTITY_AUTHENTICATION_DATABASE_URL]
+  end
+  forbidden_keys = if database_mode == "migration"
+    %w[RUNTIME_DATABASE_URL IDENTITY_AUTHENTICATION_DATABASE_URL]
+  else
+    %w[MIGRATION_DATABASE_URL]
+  end
 
-  raise "#{required_key} is required" if ENV[required_key].to_s.empty?
   unless ENV["DATABASE_URL"].to_s.empty?
     raise "DATABASE_URL is unsupported; use the mode-specific database URL"
   end
   unless ENV["PROVISIONING_DATABASE_URL"].to_s.empty?
     raise "PROVISIONING_DATABASE_URL must not be exposed to an application process"
   end
-  unless ENV[forbidden_key].to_s.empty?
-    raise "#{forbidden_key} must not be exposed to the #{database_mode} process"
+  forbidden_keys.each do |key|
+    unless ENV[key].to_s.empty?
+      raise "#{key} must not be exposed to the #{database_mode} process"
+    end
+  end
+  required_keys.each do |key|
+    raise "#{key} is required" if ENV[key].to_s.empty?
   end
   if database_mode == "migration"
     expected_owner = "#{ENV.fetch('AFTER_FOUR_DATABASE_ROLE_PREFIX', 'after_four')}_object_owner"

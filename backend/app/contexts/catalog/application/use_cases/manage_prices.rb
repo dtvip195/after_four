@@ -49,18 +49,26 @@ module Catalog
           )
         end
 
-        def cancel(authorization:, scope:, id:, reason:, expected_version:)
+        def cancel(authorization_resolver:, before_mutation:, scope:, id:, reason:, expected_version:)
           status = repository.price_status(scope:, id:)
           required_operation = status == "published" ? :price_cancel_published : :price_cancel
+          authorization = authorization_resolver.resolve(operation: required_operation)
           require_authorization!(authorization, required_operation)
           normalized_reason = Domain::ValueObjects::ChangeReason.new(reason).to_s
           require_publication_authority!(authorization:, scope:, id:) if status == "published"
-          repository.cancel_price(
+          before_mutation.call(operation: required_operation, authorization:)
+          change = repository.cancel_price(
             scope:,
             id:,
             expected_version:,
             reason: normalized_reason,
-            at: clock.call
+            at: clock.call,
+            operation: required_operation
+          )
+          Contracts::PriceCancellationResult.new(
+            change:,
+            authorization:,
+            operation: required_operation
           )
         rescue ArgumentError => error
           raise Errors::ValidationFailed, { reason: [ error.message ] }

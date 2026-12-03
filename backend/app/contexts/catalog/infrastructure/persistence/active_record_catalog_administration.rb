@@ -71,7 +71,7 @@ module Catalog
             position: integer(attributes.fetch(:position, 0)),
             lifecycle_status: "draft"
           )
-          created_change(record, "catalog.category", "category.create")
+          created_change(record, "catalog.category", operation(:category_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -89,7 +89,7 @@ module Catalog
             expected_version:,
             permitted:,
             target_type: "catalog.category",
-            operation: "category.update"
+            operation: operation(:category_update)
           )
         end
 
@@ -104,7 +104,7 @@ module Catalog
             description: normalized_optional_text(attributes[:description]),
             lifecycle_status: "draft"
           )
-          created_change(record, "catalog.product", "product.create")
+          created_change(record, "catalog.product", operation(:product_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -122,7 +122,7 @@ module Catalog
             expected_version:,
             permitted:,
             target_type: "catalog.product",
-            operation: "product.update"
+            operation: operation(:product_update)
           )
         end
 
@@ -139,7 +139,7 @@ module Catalog
             is_default: false,
             customer_visible: boolean(attributes.fetch(:customer_visible, false))
           )
-          created_change(record, "catalog.variant", "variant.create")
+          created_change(record, "catalog.variant", operation(:variant_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -158,7 +158,7 @@ module Catalog
             expected_version:,
             permitted:,
             target_type: "catalog.variant",
-            operation: "variant.update"
+            operation: operation(:variant_update)
           )
         end
 
@@ -176,7 +176,7 @@ module Catalog
           Change.new(
             target_type: "catalog.#{type}",
             target_id: record.id,
-            operation: "#{type}.#{action}",
+            operation: operation(:"#{type}_transition"),
             before_state: before,
             after_state: serialize(record),
             reason:,
@@ -201,7 +201,7 @@ module Catalog
             position: integer(attributes.fetch(:position, 0)),
             lifecycle_status: "draft"
           )
-          created_change(record, "catalog.modifier_group", "modifier_group.create")
+          created_change(record, "catalog.modifier_group", operation(:modifier_group_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -218,7 +218,7 @@ module Catalog
           end
           update_record(
             record: scoped_record(ModifierGroupRecord, scope:, id:), expected_version:, permitted:,
-            target_type: "catalog.modifier_group", operation: "modifier_group.update"
+            target_type: "catalog.modifier_group", operation: operation(:modifier_group_update)
           )
         end
 
@@ -233,7 +233,7 @@ module Catalog
             position: integer(attributes.fetch(:position, 0)),
             lifecycle_status: "draft"
           )
-          created_change(record, "catalog.modifier_option", "modifier_option.create")
+          created_change(record, "catalog.modifier_option", operation(:modifier_option_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -248,7 +248,7 @@ module Catalog
           permitted[:position] = integer(attributes[:position]) if attributes.key?(:position)
           update_record(
             record: scoped_record(ModifierOptionRecord, scope:, id:), expected_version:, permitted:,
-            target_type: "catalog.modifier_option", operation: "modifier_option.update"
+            target_type: "catalog.modifier_option", operation: operation(:modifier_option_update)
           )
         end
 
@@ -270,7 +270,7 @@ module Catalog
             position: integer(attributes.fetch(:position, 0))
           )
           record.save!
-          changed(record, "catalog.modifier_application", "modifier_application.upsert", before:)
+          changed(record, "catalog.modifier_application", operation(:modifier_application_upsert), before:)
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -302,28 +302,26 @@ module Catalog
             lock_version: 0
           )
           creation_result[:amount_minor] = normalized.fetch(:amount_minor).to_s
-          record = PriceVersionRecord.create!(
-            **normalized,
-            id:,
-            creation_request_id: request_id,
-            currency_code: "VND",
-            lifecycle_status: "draft",
-            creation_request_fingerprint: fingerprint,
-            creation_result:
-          )
-          created_change(record, "catalog.price_version", "price.create")
+          record = PriceVersionRecord.create_or_find_by!(
+            organization_id: scope.organization_id,
+            creation_request_id: request_id
+          ) do |candidate|
+            candidate.assign_attributes(
+              **normalized.except(:organization_id),
+              id:,
+              currency_code: "VND",
+              lifecycle_status: "draft",
+              creation_request_fingerprint: fingerprint,
+              creation_result:
+            )
+          end
+          return replay_price(record, fingerprint:) unless record.id == id
+
+          created_change(record, "catalog.price_version", operation(:price_create))
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
           raise_record_validation(error)
-        rescue ActiveRecord::RecordNotUnique
-          existing = PriceVersionRecord.find_by(
-            organization_id: scope.organization_id,
-            creation_request_id: request_id
-          )
-          raise Errors::Conflict unless existing
-
-          replay_price(existing, fingerprint:)
         end
 
         def update_price(scope:, id:, attributes:, expected_version:)
@@ -337,7 +335,7 @@ module Catalog
           permitted[:effective_until] = optional_time(attributes[:effective_until]) if attributes.key?(:effective_until)
           update_record(
             record:, expected_version:, permitted:,
-            target_type: "catalog.price_version", operation: "price.update"
+            target_type: "catalog.price_version", operation: operation(:price_update)
           )
         end
 
@@ -345,7 +343,7 @@ module Catalog
           transition_price(
             scope:, id:, expected_version:, expected_status: "draft",
             attributes: { lifecycle_status: "submitted", submitted_at: at },
-            operation: "price.submit"
+            operation: operation(:price_submit)
           )
         end
 
@@ -357,7 +355,7 @@ module Catalog
               published_at: at,
               publication_decision_reference: canonical_uuid(publication_decision_reference)
             },
-            operation: "price.publish"
+            operation: operation(:price_publish)
           )
         rescue ActiveRecord::StatementInvalid => error
           raise Errors::Conflict, cause: error
@@ -367,7 +365,7 @@ module Catalog
           scoped_price(scope:, id:).lifecycle_status
         end
 
-        def cancel_price(scope:, id:, expected_version:, reason:, at:)
+        def cancel_price(scope:, id:, expected_version:, reason:, at:, operation:)
           record = scoped_price(scope:, id:)
           unless %w[draft submitted published].include?(record.lifecycle_status)
             raise Errors::ValidationFailed, { lifecycle_status: [ "cannot be cancelled" ] }
@@ -377,7 +375,7 @@ module Catalog
             expected_version:,
             permitted: { lifecycle_status: "cancelled", cancelled_at: at },
             target_type: "catalog.price_version",
-            operation: "price.cancel",
+            operation: operation(operation),
             reason:
           )
         rescue ActiveRecord::StatementInvalid => error
@@ -402,7 +400,7 @@ module Catalog
           enforce_version!(record, attributes[:expected_version]) if record.persisted?
           record.save!
           mark_menu_draft(scope)
-          changed(record, "catalog.branch_assortment", "assortment.upsert", before:)
+          changed(record, "catalog.branch_assortment", operation(:assortment_upsert), before:)
         rescue KeyError, ArgumentError => error
           raise_validation(error)
         rescue ActiveRecord::RecordInvalid => error
@@ -433,7 +431,7 @@ module Catalog
             publication_revision: record.publication_revision.to_i + 1
           )
           record.save!
-          changed(record, "catalog.branch_menu", "menu.publish", before:)
+          changed(record, "catalog.branch_menu", operation(:menu_publish), before:)
         rescue ActiveRecord::RecordInvalid => error
           raise_record_validation(error)
         end
@@ -526,7 +524,7 @@ module Catalog
           Change.new(
             target_type: "catalog.price_version",
             target_id: existing.id,
-            operation: "price.create",
+            operation: operation(:price_create),
             before_state: state,
             after_state: state,
             reason: nil,
@@ -659,6 +657,10 @@ module Catalog
           ).transform_keys(&:to_sym)
           state[:amount_minor] = state[:amount_minor].to_s if record.is_a?(PriceVersionRecord)
           state.freeze
+        end
+
+        def operation(key)
+          Application::OperationRegistry.fetch(key).code
         end
 
         def serialized_collection(relation, key, truncated)

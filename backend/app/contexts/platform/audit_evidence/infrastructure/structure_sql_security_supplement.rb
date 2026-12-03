@@ -1,5 +1,6 @@
 require_relative "workforce_employee_created_registration"
 require_relative "catalog_commercial_registrations"
+require_relative "catalog_integrity_registrations"
 
 module Platform
   module AuditEvidence
@@ -28,6 +29,8 @@ module Platform
           #{WorkforceEmployeeCreatedRegistration::CATALOG_INSERT_SQL}
 
           #{CatalogCommercialRegistrations.catalog_insert_sql}
+
+          #{CatalogIntegrityRegistrations.catalog_insert_sql}
         SQL
 
         module_function
