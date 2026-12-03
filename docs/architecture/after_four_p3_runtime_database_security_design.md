@@ -131,6 +131,78 @@ Price publication remains absent from the allowlist pending `CATALOG_EXACT_PRICE
 
 Isolated provisioning verification uses the actual provisioned runtime login to prove read access, deny direct Product lifecycle and Price publication/cancellation, deny unaudited DML, and commit one approved Category creation only after the real Audit append and receipt completion. The verifier also checks object owners, grants, `SECURITY DEFINER` flags, and fixed search paths. Production-like operational activation and credential evidence remain outside this source remediation.
 
+### 2.6 POS 2C security-boundary remediation design (2026-12-03)
+
+The independent review of the §2.5 candidate found that its ordinary runtime principal could update the Identity rows trusted by `catalog_open_runtime_mutation`, that audit completion was not bound to the exact database mutation, and that authorization could become stale during a long-running transaction. The following design is authorized only for the unmerged POS 2C remediation candidate. It does not activate production roles or resolve an Owner decision.
+
+#### Identity write authority
+
+The ordinary application runtime principal is read-only for `users`, `authentication_sessions`, `role_assignments`, `user_employee_links`, `session_mfa_assurances`, and Workforce assignment evidence. A separate login principal, `identity_authentication_executor`, is used only by the Identity Infrastructure authentication adapter. It owns no database objects and receives no direct table DML. It may execute only the reviewed Identity authentication/session functions. Those functions are owned by a non-login `identity_function_owner`, use `SECURITY DEFINER`, pin `search_path` to `pg_catalog, pg_temp`, schema-qualify every sensitive object, and implement the bounded state transitions for authentication-attempt recording, session issue, session authentication/idle renewal, CSRF verification, single-session revocation, and all-session revocation with MFA invalidation.
+
+The application runtime credential cannot execute those functions and the authentication executor cannot invoke Catalog mutation or Audit append functions. Production runtime processes require separate `RUNTIME_DATABASE_URL` and `IDENTITY_AUTHENTICATION_DATABASE_URL` credentials; migration processes receive neither runtime credential. Local development and test may connect both adapters through the isolated owner connection, but that is not privilege evidence.
+
+The effective source-candidate privilege matrix is:
+
+| Principal | Login | Owned objects | Direct trusted Identity DML | Approved executable surface |
+|---|---:|---|---|---|
+| `application_owner` | No | Ordinary application tables, Catalog guard functions/triggers | Owner-only migration/repair authority; never a runtime credential | None as an application caller |
+| `identity_function_owner` | No | Six bounded Identity authentication/session functions | Minimum `SELECT`/`INSERT`/`UPDATE` needed inside those functions | None as a login |
+| `identity_authentication_executor` | Yes | None | None | Only the six Identity authentication/session functions |
+| `runtime` | Yes | None | Read-only trusted Identity evidence; no direct write | Allowlisted Catalog mutation functions and the existing reviewed Audit append function |
+| `audit_function_owner` / `audit_owner` | No | Audit functions / Audit relations | None | Internal Audit lookup and append implementation |
+| `migration_executor` | Yes | None directly; may assume non-login owners | Reviewed migration and grant reconciliation only | Owner roles during deployment, never runtime traffic |
+| `audit_reader` | No | None | None | Read-only Audit evidence |
+
+The exact ACL verifier rejects unexpected relation, function, schema, database, default-ACL, membership, owner, `SECURITY DEFINER`, or search-path state. Neither `runtime` nor `identity_authentication_executor` can assume an owner role. The separate authentication executor remains a trusted Identity adapter credential: a browser or ordinary Catalog runtime caller never receives it. Credential authentication chooses the User before session issuance; the ordinary runtime role cannot pass an arbitrary Owner identity to the issuance function because it has no `EXECUTE` privilege on that function.
+
+#### Catalog mutation-attempt and audit lifecycle
+
+`catalog_open_runtime_mutation` creates a database-generated UUID attempt identity and records the current backend and transaction identity. The row guard derives the exact target, canonical operation, stable request identity, approved Audit registration, and canonical SHA-256 digests of the database-observed before/after row states. The runtime cannot write the private context or pending-evidence tables.
+
+After DML, the Catalog Infrastructure boundary reads the database-derived attempt evidence and includes only those derived values in the Audit metadata. Completion requires an append-only event inserted by the current PostgreSQL transaction whose Organization, actor, Session, correlation, target, registered producer, event type/version, canonical operation, successful outcome, stable request identity, mutation-attempt identity, and before/after state digests exactly match the pending record. Completion is one-time. The deferred constraint trigger repeats the verification immediately before commit and aborts the transaction if the receipt is absent, substituted, stale, cross-transaction, or state-inconsistent.
+
+#### Authorization freshness and concurrency
+
+Opening an attempt validates and takes row-level `FOR SHARE` locks on the exact User, Session, Role Assignment, and MFA assurance used by the operation. Revocation or invalidation that starts later waits for the mutation transaction; therefore the mutation linearizes before that revocation. A revocation committed before the locks are acquired makes opening fail. Session/user/role/assurance validity and time-based expiry are revalidated before every protected row mutation, at explicit completion, and by deferred commit verification. The design locks only the four authoritative evidence rows for one attempted operation, not unrelated Identity data.
+
+This concurrency contract prevents a revocation from committing and then being ignored by a stale open context. Expiry remains fail-closed even while locks are held because the mutation and deferred verification compare current database time to the authoritative expiry values.
+
+Organization-level Catalog administration is authorized by the exact User, Session, Organization Owner Role Assignment, and operation-bound MFA assurance. Employee link and Employee Branch Assignment facts are deliberately not part of this Organization Owner operation; treating an unrelated Workforce assignment as authority would broaden the policy. Database foreign keys make the User/Role Organization pair immutable while referenced, and Brand/Branch ancestry is revalidated by the opening function. Branch-scoped POS reads obtain effective role facts through the Identity Application query described below and retain their existing Employee/Branch semantics.
+
+The concurrency tests cover both orderings around the lock point. An invalidation that commits after opening but before the authorization locks causes lock acquisition to fail. Once the four exact rows are locked, a concurrent revocation waits and therefore linearizes after the mutation transaction. User suspension also revokes Sessions and invalidates MFA evidence through the existing Identity trigger. Session expiry, Role termination, MFA invalidation, actor substitution, and Organization substitution all fail closed.
+
+#### Canonical operation and Audit contract
+
+`Catalog::Application::OperationRegistry` is the single Application vocabulary for operation key, canonical underscore code, capability, Audit target type, and runtime-permission status. Authorization adaptation, repository change results, mutation-boundary calls, Audit metadata, idempotency handling, and tests all consume that registry. An architecture spec compares every runtime-permitted registry code to the live `catalog_open_runtime_mutation` allowlist and verifies that every target type has a registered version-2 Audit contract.
+
+`price_publish` and `price_cancel_published` remain registered only so the Application can classify and deny them consistently; `runtime_permitted` is false and the PostgreSQL allowlist excludes both. No Product lifecycle transition is registered. This preserves `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` and `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` without fabricating approval.
+
+#### Price-create idempotency and transaction ownership
+
+Price creation uses Rails `create_or_find_by!`, whose uniqueness-race recovery is contained in its savepoint. A losing concurrent insert therefore does not leave the outer owned Audit transaction in PostgreSQL's failed state. The immutable request fingerprint still distinguishes same-key/same-payload replay from same-key/different-payload conflict, and lifecycle advancement does not rewrite the original result. Runtime replay retrieves only the exact previously committed Catalog receipt through a fixed-contract `SECURITY DEFINER` Audit lookup; runtime receives no direct Audit table read privilege. The production-composition concurrency proof uses independent connections and a synchronization barrier and asserts one Price row, one semantic result, and one Audit event. A separate provisioned-runtime request proof confirms first-create and replay behavior through the real controller and production composition.
+
+The `OwnedTransaction` remains the only outer transaction owner for Catalog change plus synchronous Audit append. A missing, rejected, or substituted receipt raises before commit; the deferred trigger repeats the exact receipt and freshness verification at commit. Savepoint release does not discharge the deferred requirement. Audit append failure and deferred verification failure roll back the Catalog row and the attempted Audit event together.
+
+#### Stable menu pagination
+
+The commercial-menu cursor format is version 2 and is encrypted and signed by the existing cursor codec. It binds Organization, Branch, publication status/revision, menu `lock_version`, a SHA-256 digest of the ordered included assortment, and the last `(position, id)` key. The reader takes a shared lock on the Branch menu while deriving that snapshot identity. A later request whose revision, lock version, or assortment digest differs returns a retryable `409` snapshot-change response and requires a complete restart; it never silently mixes revisions.
+
+The frontend accumulator rejects a repeated cursor, duplicate Variant, or inconsistent `has_more`/cursor pair. A later-page API failure propagates as failure, so the client never labels a partial traversal complete.
+
+#### Cross-context Application contracts
+
+POS Catalog context construction calls `Identity::Application::Queries::ListEffectiveRoleAssignments` through an explicit reader port. The result contains only effective role facts scoped to the trusted actor and Organization; no Active Record object crosses the context boundary. Missing, ambiguous, malformed, or unavailable results fail closed. The POS composition no longer references Identity Infrastructure records.
+
+Price cancellation is one Catalog Application command. It loads the authoritative Price state, chooses `price_cancel` or `price_cancel_published`, resolves that exact authorization through an Application port, applies the policy and step-up requirement, opens the matching mutation boundary, appends the matching Audit event, and returns a stable result. Controllers and composition do not query persistence to preclassify the command. Draft and Submitted cancellation use `price_cancel`; Published cancellation resolves `price_cancel_published` and remains denied by the production unresolved policy.
+
+#### Rollout and rollback boundary
+
+Three migrations are authored but remain unapplied to production: the Identity function authority, the preserved CSRF digest contract, and exact Catalog Audit/freshness binding. Production prerequisites are provisioned non-login owners and separate login credentials, secrets supplied as distinct `RUNTIME_DATABASE_URL` and `IDENTITY_AUTHENTICATION_DATABASE_URL` values, a reviewed maintenance window, a database backup/restore checkpoint, and successful disposable-topology and effective-ACL verification against the exact release SHA.
+
+Deployment order is application-compatible migration, role reconciliation, separate credential injection, runtime restart, and post-start verification. The operational verifier must confirm owners, memberships, ACLs/default ACLs, function `SECURITY DEFINER` flags, fixed search paths, runtime direct-DML denials, executor isolation, and a synthetic non-production session issue/authenticate/CSRF/revoke cycle before traffic is admitted. No step in this source candidate performs that rollout.
+
+The exact Audit/freshness migration is intentionally irreversible in place because reverting it would silently weaken a security invariant. Rollback is fail-closed: stop runtime traffic, preserve evidence, restore the prior application and database from the approved checkpoint through the migration principal, rerun the verifier, and investigate before reopening. Never regrant broad Identity DML or bypass deferred Audit verification as a rollback shortcut. Audit attempt rows are transaction-private working evidence and leave no committed residue after success or rollback.
+
 ## 3. Owner-decision traceability
 
 ### 3.1 C0-R09 — trusted authorization remains outside PostgreSQL
