@@ -10,7 +10,6 @@ import {
   Package,
   ReceiptText,
   Settings,
-  Tags,
   Users,
 } from "lucide-react"
 
@@ -44,7 +43,7 @@ const navigationGroups: NavigationGroup[] = [
       {
         title: "POS",
         path: "/pos",
-        description: "Điểm truy cập cho trải nghiệm bán hàng trong phase sau.",
+        description: "Catalog thương mại thực tế theo Branch; chưa có cart hay checkout.",
         icon: ReceiptText,
       },
       {
@@ -73,14 +72,8 @@ const navigationGroups: NavigationGroup[] = [
       {
         title: "Menu",
         path: "/menu",
-        description: "Không gian quản lý danh mục đồ uống và sản phẩm.",
+        description: "Quản trị Catalog, Price Version và Branch assortment.",
         icon: Coffee,
-      },
-      {
-        title: "Categories",
-        path: "/categories",
-        description: "Không gian tổ chức nhóm sản phẩm trong tương lai.",
-        icon: Tags,
       },
     ],
   },

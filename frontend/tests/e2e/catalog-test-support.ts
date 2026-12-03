@@ -1,0 +1,74 @@
+import { execFileSync } from "node:child_process"
+import path from "node:path"
+
+import { expect, type Page } from "@playwright/test"
+
+type CatalogFixture = {
+  organization_id: string
+  brand_id: string
+  branch_id: string
+  username: string
+  password: string
+}
+
+const backendDirectory = path.resolve(import.meta.dirname, "../../../backend")
+const projectDirectory = path.resolve(backendDirectory, "..")
+
+function railsRunner(script: string, ...arguments_: string[]) {
+  if (!process.env.CI) {
+    return execFileSync(
+      "docker",
+      [
+        "compose",
+        "-f",
+        "backend/compose.yml",
+        "exec",
+        "-T",
+        "backend",
+        "bundle",
+        "exec",
+        "rails",
+        "runner",
+        script,
+        ...arguments_,
+      ],
+      { cwd: projectDirectory, encoding: "utf8" }
+    )
+  }
+  return execFileSync(
+    "bundle",
+    ["exec", "rails", "runner", script, ...arguments_],
+    { cwd: backendDirectory, encoding: "utf8" }
+  )
+}
+
+function seedCatalogFixture(): CatalogFixture {
+  const output = railsRunner("script/catalog_e2e_seed.rb")
+  const line = output.split("\n").find((candidate) => candidate.startsWith("E2E_FIXTURE="))
+  if (!line) throw new Error(`Catalog E2E seed did not return fixture evidence: ${output}`)
+  return JSON.parse(line.slice("E2E_FIXTURE=".length)) as CatalogFixture
+}
+
+function grantCatalogAssurances(username: string) {
+  railsRunner("script/catalog_e2e_grant_assurances.rb", username)
+}
+
+async function signIn(page: Page, fixture: CatalogFixture) {
+  await page.goto("/sign-in")
+  await page.getByLabel("Organization ID").fill(fixture.organization_id)
+  await page.getByLabel("Tên đăng nhập").fill(fixture.username)
+  await page.getByLabel("Mật khẩu").fill(fixture.password)
+  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await expect(page).toHaveURL(/\/menu$/)
+}
+
+async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
+  grantCatalogAssurances(fixture.username)
+  const retry = page.getByRole("button", { name: "Thử lại" })
+  if (await retry.isVisible().catch(() => false)) await retry.click()
+  await expect(page.getByLabel("Brand")).toContainText("AF Playwright")
+  await expect(page.getByLabel("Branch")).toContainText("Playwright Branch")
+}
+
+export { grantCatalogAssurances, seedCatalogFixture, signIn, unlockCatalogContext }
+export type { CatalogFixture }

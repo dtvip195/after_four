@@ -1,8 +1,5 @@
-import { useState } from "react"
 import { Outlet, useLocation } from "react-router"
 
-import type { FloorId } from "@/app/components/floor-options"
-import { getFloorLabel } from "@/app/components/floor-options"
 import { AppHeader } from "@/app/layout/app-header"
 import { AppSidebar } from "@/app/layout/app-sidebar"
 import { findNavigationItem } from "@/app/navigation/navigation-config"
@@ -11,14 +8,8 @@ const standalonePageTitles: Record<string, string> = {
   "/upstairs-delivery": "Upstairs Delivery",
 }
 
-type AppShellOutletContext = {
-  selectedFloor: FloorId
-  selectedFloorLabel: string
-}
-
 function AppShell() {
   const location = useLocation()
-  const [selectedFloor, setSelectedFloor] = useState<FloorId>("floor-1")
   const navigationItem = findNavigationItem(location.pathname)
   const pageTitle = navigationItem?.title ?? standalonePageTitles[location.pathname] ?? "Không tìm thấy trang"
 
@@ -32,20 +23,10 @@ function AppShell() {
       </a>
       <AppSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader
-          pageTitle={pageTitle}
-          selectedFloor={selectedFloor}
-          showFloorSelector={location.pathname !== "/upstairs-delivery"}
-          onFloorChange={setSelectedFloor}
-        />
+        <AppHeader pageTitle={pageTitle} />
         <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-5 md:py-8 lg:px-8">
           <div className="mx-auto w-full max-w-[96rem]">
-            <Outlet
-              context={{
-                selectedFloor,
-                selectedFloorLabel: getFloorLabel(selectedFloor),
-              } satisfies AppShellOutletContext}
-            />
+            <Outlet />
           </div>
         </main>
       </div>
@@ -54,4 +35,3 @@ function AppShell() {
 }
 
 export { AppShell }
-export type { AppShellOutletContext }

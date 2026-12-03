@@ -6,6 +6,8 @@ import { AppShell } from "@/app/layout/app-shell"
 import { navigationItems } from "@/app/navigation/navigation-config"
 import { NotFoundPage } from "@/app/pages/not-found-page"
 import { PlaceholderPage } from "@/app/pages/placeholder-page"
+import { ProtectedRoute } from "@/features/auth/components/protected-route"
+import { SignInPage } from "@/features/auth/pages/sign-in-page"
 
 const DesignSystemPage = lazy(() =>
   import("@/app/design-system/design-system-page").then((module) => ({
@@ -16,6 +18,12 @@ const DesignSystemPage = lazy(() =>
 const PosPage = lazy(() =>
   import("@/features/pos/pages/pos-page").then((module) => ({
     default: module.PosPage,
+  }))
+)
+
+const CatalogAdminPage = lazy(() =>
+  import("@/features/catalog/pages/catalog-admin-page").then((module) => ({
+    default: module.CatalogAdminPage,
   }))
 )
 
@@ -42,7 +50,8 @@ function PageLoading() {
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<Navigate to="/menu" replace />} />
+      <Route path="/sign-in" element={<SignInPage />} />
       <Route
         path="/design-system"
         element={
@@ -51,7 +60,8 @@ function App() {
           </Suspense>
         }
       />
-      <Route element={<AppShell />}>
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppShell />}>
         <Route
           path="/upstairs-delivery"
           element={
@@ -68,7 +78,15 @@ function App() {
             </Suspense>
           }
         />
-        {navigationItems.filter((item) => item.path !== "/pos").map((item) => (
+        <Route
+          path="/menu"
+          element={
+            <Suspense fallback={<PageLoading />}>
+              <CatalogAdminPage />
+            </Suspense>
+          }
+        />
+        {navigationItems.filter((item) => !["/pos", "/menu"].includes(item.path)).map((item) => (
           <Route
             key={item.path}
             path={item.path}
@@ -76,6 +94,7 @@ function App() {
           />
         ))}
         <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Route>
     </Routes>
   )
