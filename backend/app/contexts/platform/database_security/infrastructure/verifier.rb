@@ -215,12 +215,24 @@ module Platform
             elsif schema == "public" &&
                 [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
-                  Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION ].include?(name)
+                  Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
+                  Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
               end
               unless fixed_search_path?(rows.first)
                 violations << "audit append function search_path differs"
+              end
+            elsif schema == "public" &&
+                (Provisioner::POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS + %w[
+                  claim_order_item_identity retire_order_item_identity
+                  validate_order_repricing_acceptance_insert
+                ]).include?(name)
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "#{name} is not SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "#{name} search_path differs"
               end
             elsif schema == "public" &&
                 (Provisioner::CATALOG_RUNTIME_FUNCTIONS + %w[
@@ -332,10 +344,10 @@ module Platform
             return nil
           end
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
-          application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
+          application_relations = runtime_read_only_tables +
             Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
-            Provisioner::RUNTIME_DELETABLE_TABLES + Provisioner::RUNTIME_APPEND_ONLY_TABLES +
-            Provisioner::CATALOG_RUNTIME_GUARDED_TABLES + Provisioner::APPLICATION_PRIVATE_TABLES +
+            runtime_deletable_tables + runtime_append_only_tables +
+            Provisioner::CATALOG_RUNTIME_GUARDED_TABLES + application_private_tables +
             Provisioner::RUNTIME_PURGEABLE_TABLES +
             Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
           return manifest.fetch(:application_owner) if application_relations.include?(name)
@@ -358,15 +370,15 @@ module Platform
             expected[manifest.fetch(:audit_function_owner)] = %w[SELECT]
           elsif name == "organization_audit_events"
             expected[manifest.fetch(:audit_function_owner)] = %w[INSERT SELECT]
-          elsif Provisioner::RUNTIME_READ_ONLY_TABLES.include?(name)
+          elsif runtime_read_only_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT]
           elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
           elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
-          elsif Provisioner::RUNTIME_DELETABLE_TABLES.include?(name)
+          elsif runtime_deletable_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
-          elsif Provisioner::RUNTIME_APPEND_ONLY_TABLES.include?(name)
+          elsif runtime_append_only_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
           elsif Provisioner::CATALOG_RUNTIME_GUARDED_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
@@ -416,7 +428,8 @@ module Platform
           return manifest.fetch(:audit_function_owner) if [
             Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
             Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
-            Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
+            Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
+            Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
@@ -459,13 +472,65 @@ module Platform
           if name == Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
+          if name == Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if
             Provisioner::CATALOG_RUNTIME_FUNCTIONS.include?(name)
+          if Provisioner::ORDER_RUNTIME_FUNCTIONS.include?(name) &&
+              migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }
           end
 
           {}
+        end
+
+        def runtime_deletable_tables
+          return [] unless migration_applied?(Provisioner::POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+
+          Provisioner::RUNTIME_DELETABLE_TABLES
+        end
+
+        def runtime_append_only_tables
+          return [] unless migration_applied?(Provisioner::POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+
+          tables = [ "order_operation_receipts" ]
+          if migration_applied?(Provisioner::POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
+              !migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables << "order_repricing_acceptances"
+          end
+          tables
+        end
+
+        def runtime_read_only_tables
+          tables = Provisioner::BASE_RUNTIME_READ_ONLY_TABLES.dup
+          if migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables << "order_repricing_acceptances"
+          end
+          tables
+        end
+
+        def application_private_tables
+          tables = Provisioner::BASE_APPLICATION_PRIVATE_TABLES.dup
+          if migration_applied?(Provisioner::POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION)
+            tables << "order_item_ownerships"
+          end
+          if migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(%w[
+              order_commercial_transition_attempts order_commercial_transition_contexts
+            ])
+          end
+          tables
+        end
+
+        def migration_applied?(version)
+          connection.exec_params(
+            "SELECT EXISTS (SELECT 1 FROM public.schema_migrations WHERE version = $1)",
+            [ version ]
+          ).getvalue(0, 0) == "t"
         end
       end
     end

@@ -178,7 +178,7 @@ module Orders
             )
           end
           ensure_version!(expected_version, include_current_version: true)
-          if items.empty? && !total.positive?
+          if items.empty?
             raise Errors::RuleViolation.new("empty_order", "An Order must contain an item before confirmation")
           end
           if request_fingerprint && !request_fingerprint.to_s.match?(FINGERPRINT_FORMAT)
@@ -274,7 +274,12 @@ module Orders
         end
 
         def validate_total!
-          return if items.empty?
+          if items.empty?
+            if commercial_schema_version == 2 && total.positive?
+              raise ArgumentError, "empty POS 2D Draft must have a zero total"
+            end
+            return
+          end
 
           expected = items.sum(&:line_total_amount)
           raise ArgumentError, "Order total does not equal its items" unless expected == total.amount

@@ -10,26 +10,30 @@ module Orders
         Result = Data.define(:order, :payment_reference, :replayed)
 
         def initialize(
-          order_repository:, quote_gateway:, payment_gateway:, audit_log:, unit_of_work:,
-          payment_window:, clock:
+          order_repository:, quote_gateway:, payment_gateway:, receipt_repository:,
+          commercial_transition_boundary:, audit_log:, unit_of_work:, payment_window:, clock:
         )
           @order_repository = order_repository
           @quote_gateway = quote_gateway
           @payment_gateway = payment_gateway
+          @receipt_repository = receipt_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @payment_window = payment_window
           @clock = clock
         end
 
-        def call(authorization:, order_id:, idempotency_key:, expected_version:)
+        def call(
+          authorization:, order_id:, idempotency_key:, expected_version:, session_secret: nil
+        )
           ensure_authorized!(authorization)
           normalized_order_id = canonical_order_id(order_id)
           key = require_idempotency_key!(idempotency_key)
           version = Integer(expected_version)
           result = nil
 
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(normalized_order_id)
             ensure_scope!(authorization, order)
             request_fingerprint = fingerprint(
@@ -57,6 +61,17 @@ module Orders
 
             now = clock.call
             revalidate_items!(authorization, order, now)
+            before_state = OrderEvidence.order_state(order)
+            context_id = commercial_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              operation: :confirm,
+              order_id: order.id.to_s,
+              item_id: nil,
+              idempotency_key: key,
+              request_fingerprint: request_fingerprint,
+              session_secret: session_secret
+            )
             outcome = order.confirm(
               idempotency_key: key,
               expected_version: version,
@@ -71,7 +86,31 @@ module Orders
               now: now
             )
             order_repository.save(order)
-            audit_log.order_confirmed(order: order, actor_id: authorization.actor_id, now: now)
+            receipt_repository.add(
+              Ports::OperationReceiptRepository::Receipt.new(
+                branch_id: order.branch_id,
+                order_id: order.id.to_s,
+                operation_type: "confirm",
+                idempotency_key: key,
+                request_fingerprint: request_fingerprint,
+                result_order_version: order.lock_version,
+                result_item_id: nil,
+                actor_id: authorization.actor_id,
+                occurred_at: now
+              )
+            )
+            audit_receipt = audit_log.order_confirmed(
+              transaction: transaction,
+              order: order,
+              authorization: authorization,
+              before_state: before_state,
+              now: now
+            )
+            commercial_transition_boundary.complete(
+              transaction: transaction,
+              context_id: context_id,
+              audit_receipt: audit_receipt
+            ) if context_id
             result = Result.new(
               order: order,
               payment_reference: payment_reference,
@@ -89,14 +128,19 @@ module Orders
             "concurrent_modification",
             "Order changed while confirmation was being evaluated"
           )
+        rescue Ports::UnitOfWork::IncompatibleIsolation
+          raise Domain::Errors::RuleViolation.new(
+            "incompatible_transaction_isolation",
+            "Order confirmation requires repeatable-read isolation"
+          )
         rescue ArgumentError, TypeError
           raise Domain::Errors::RuleViolation.new("invalid_request", "Order confirmation request is invalid")
         end
 
         private
 
-        attr_reader :order_repository, :quote_gateway, :payment_gateway, :audit_log,
-          :unit_of_work, :payment_window, :clock
+        attr_reader :order_repository, :quote_gateway, :payment_gateway, :receipt_repository,
+          :commercial_transition_boundary, :audit_log, :unit_of_work, :payment_window, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :confirm)

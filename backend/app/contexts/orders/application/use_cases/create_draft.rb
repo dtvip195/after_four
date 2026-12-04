@@ -9,10 +9,12 @@ module Orders
         Result = Data.define(:order, :payment_reference, :replayed)
 
         def initialize(
-          order_repository:, audit_log:, unit_of_work:, id_generator:,
-          order_number_token_generator:, clock:
+          order_repository:, receipt_repository:, commercial_transition_boundary:, audit_log:,
+          unit_of_work:, id_generator:, order_number_token_generator:, clock:
         )
           @order_repository = order_repository
+          @receipt_repository = receipt_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @id_generator = id_generator
@@ -20,7 +22,7 @@ module Orders
           @clock = clock
         end
 
-        def call(authorization:, channel:, currency_code:, idempotency_key:)
+        def call(authorization:, channel:, currency_code:, idempotency_key:, session_secret: nil)
           ensure_authorized!(authorization)
           input = normalize(
             authorization: authorization,
@@ -38,9 +40,42 @@ module Orders
           order_number = Domain::ValueObjects::OrderNumber.generate(token: order_number_token_generator.call)
           request_fingerprint = fingerprint(input)
           order = build_order(authorization, input, order_number, request_fingerprint, now)
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
+            context_id = commercial_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              operation: :draft_create,
+              order_id: order.id.to_s,
+              item_id: nil,
+              idempotency_key: input.fetch(:idempotency_key),
+              request_fingerprint: request_fingerprint,
+              session_secret: session_secret
+            )
             order_repository.add(order)
-            audit_log.order_created(order: order, actor_id: authorization.actor_id, now: now)
+            receipt_repository.add(
+              Ports::OperationReceiptRepository::Receipt.new(
+                branch_id: order.branch_id,
+                order_id: order.id.to_s,
+                operation_type: "draft_create",
+                idempotency_key: input.fetch(:idempotency_key),
+                request_fingerprint: request_fingerprint,
+                result_order_version: order.lock_version,
+                result_item_id: nil,
+                actor_id: authorization.actor_id,
+                occurred_at: now
+              )
+            )
+            audit_receipt = audit_log.order_created(
+              transaction: transaction,
+              order: order,
+              authorization: authorization,
+              now: now
+            )
+            commercial_transition_boundary.complete(
+              transaction: transaction,
+              context_id: context_id,
+              audit_receipt: audit_receipt
+            ) if context_id
           end
           Result.new(order: order, payment_reference: nil, replayed: false)
         rescue Ports::OrderRepository::DuplicateCreationKey
@@ -55,8 +90,8 @@ module Orders
 
         private
 
-        attr_reader :order_repository, :audit_log, :unit_of_work,
-          :id_generator, :order_number_token_generator, :clock
+        attr_reader :order_repository, :receipt_repository, :commercial_transition_boundary,
+          :audit_log, :unit_of_work, :id_generator, :order_number_token_generator, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :draft_create)

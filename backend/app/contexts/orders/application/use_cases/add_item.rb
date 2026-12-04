@@ -13,6 +13,7 @@ module Orders
           order_repository:,
           quote_gateway:,
           receipt_repository:,
+          commercial_transition_boundary:,
           audit_log:,
           unit_of_work:,
           id_generator:,
@@ -21,6 +22,7 @@ module Orders
           @order_repository = order_repository
           @quote_gateway = quote_gateway
           @receipt_repository = receipt_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @id_generator = id_generator
@@ -29,7 +31,7 @@ module Orders
 
         def call(
           authorization:, order_id:, variant_id:, selections:, quantity:, note:,
-          idempotency_key:, expected_version:
+          idempotency_key:, expected_version:, session_secret: nil
         )
           ensure_authorized!(authorization)
           input = normalize(
@@ -43,7 +45,7 @@ module Orders
             expected_version: expected_version
           )
           result = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(input.fetch(:order_id))
             ensure_scope!(authorization, order)
             fingerprint = fingerprint(input)
@@ -69,7 +71,8 @@ module Orders
               selections: input.fetch(:selections),
               at: now
             )
-            terms = accepted_terms(quote_result, authorization, now)
+            quote = CommercialQuoteSupport.accepted_quote!(quote_result, authorization)
+            terms = CommercialQuoteSupport.terms_for(quote, accepted_at: now)
             item = order.add_item(
               id: id_generator.call,
               terms: terms,
@@ -77,6 +80,16 @@ module Orders
               note: input.fetch(:note),
               expected_version: input.fetch(:expected_version),
               now: now
+            )
+            context_id = commercial_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              operation: :item_add,
+              order_id: order.id.to_s,
+              item_id: item.id,
+              idempotency_key: input.fetch(:idempotency_key),
+              request_fingerprint: fingerprint,
+              session_secret: session_secret
             )
             order_repository.save(order)
             receipt_repository.add(
@@ -93,13 +106,19 @@ module Orders
                 occurred_at: now
               )
             )
-            audit_log.order_item_added(
+            audit_receipt = audit_log.order_item_added(
+              transaction: transaction,
               order: order,
               item: item,
-              actor_id: authorization.actor_id,
+              authorization: authorization,
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )
+            commercial_transition_boundary.complete(
+              transaction: transaction,
+              context_id: context_id,
+              audit_receipt: audit_receipt
+            ) if context_id
             result = Result.new(order: order, item_id: item.id, replayed: false)
           end
           result
@@ -107,8 +126,8 @@ module Orders
 
         private
 
-        attr_reader :order_repository, :quote_gateway, :receipt_repository, :audit_log,
-          :unit_of_work, :id_generator, :clock
+        attr_reader :order_repository, :quote_gateway, :receipt_repository,
+          :commercial_transition_boundary, :audit_log, :unit_of_work, :id_generator, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :item_add)
@@ -128,7 +147,7 @@ module Orders
             order_id: canonical_uuid(order_id, "Order"),
             variant_id: canonical_uuid(variant_id, "Variant"),
             selections: normalize_selections(selections),
-            quantity: Integer(quantity),
+            quantity: require_json_integer!(quantity, label: "Quantity"),
             note: normalize_note(note),
             idempotency_key: require_idempotency_key!(idempotency_key),
             expected_version: Integer(expected_version)
@@ -184,38 +203,6 @@ module Orders
             "idempotency_conflict",
             "Idempotency key was already used with different item input"
           )
-        end
-
-        def accepted_terms(result, authorization, now)
-          unless result.is_a?(Ports::CommercialQuoteGateway::Result) && result.found? &&
-              result.quote.is_a?(Ports::CommercialQuoteGateway::Quote) && result.quote.accepted?
-            code = result.respond_to?(:unavailable?) && result.unavailable? ? "service_unavailable" : "product_unavailable"
-            raise Domain::Errors::RuleViolation.new(code, "Commercial Quote is not accepted")
-          end
-          quote = result.quote
-          unless quote.branch_id == authorization.branch_id && quote.publication_decision_reference
-            raise Domain::Errors::RuleViolation.new("product_unavailable", "Commercial Quote authority is invalid")
-          end
-
-          Domain::ValueObjects::AcceptedCommercialTerms.new(
-            category_id: quote.category_id,
-            category_name: quote.category_name,
-            product_id: quote.product_id,
-            product_name: quote.product_name,
-            variant_id: quote.variant_id,
-            variant_name: quote.variant_name,
-            modifier_snapshot: quote.modifier_snapshot,
-            price_version_id: quote.price_version_id,
-            publication_decision_reference: quote.publication_decision_reference,
-            unit_price_amount: quote.unit_price_amount,
-            currency_code: quote.currency_code,
-            menu_revision: quote.menu_revision,
-            evaluated_at: quote.evaluated_at,
-            accepted_at: now,
-            evidence_fingerprint: quote.evidence_fingerprint
-          )
-        rescue ArgumentError
-          raise Domain::Errors::RuleViolation.new("product_unavailable", "Commercial Quote evidence is invalid")
         end
       end
     end

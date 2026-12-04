@@ -6,6 +6,8 @@ require_relative "../../../../app/contexts/orders/domain/value_objects/money"
 require_relative "../../../../app/contexts/orders/domain/value_objects/order_total"
 require_relative "../../../../app/contexts/orders/domain/value_objects/service_channel"
 require_relative "../../../../app/contexts/orders/domain/value_objects/payment_window"
+require_relative "../../../../app/contexts/orders/domain/value_objects/accepted_commercial_terms"
+require_relative "../../../../app/contexts/orders/domain/entities/order_item"
 require_relative "../../../../app/contexts/orders/domain/aggregates/order"
 
 RSpec.describe Orders::Domain::Aggregates::Order do
@@ -151,7 +153,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
         created_by_actor_id: "e75b9410-c367-490b-bb05-fd0bd86a54ba",
         order_number: Orders::Domain::ValueObjects::OrderNumber.generate(token: "a1b2c3d4e5f6"),
         channel: "takeaway",
-        total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
+          total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 0, currency_code: "VND"),
         creation_idempotency_key: "create-1",
         creation_request_fingerprint: "a" * 64,
         created_at: now
@@ -190,6 +192,22 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       expect do
         Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VN")
       end.to raise_error(ArgumentError, "Order total currency must be a three-letter code")
+    end
+
+    it "rejects a positive total when a POS 2D Draft has no items" do
+      expect do
+        described_class.draft(
+          id: "0d13889c-916c-43e7-8f25-f21e19b6ef71",
+          branch_id: "d4a98431-609d-4b50-92f5-c973aec268db",
+          created_by_actor_id: "e75b9410-c367-490b-bb05-fd0bd86a54ba",
+          order_number: "AF-EMPTY-POS2D",
+          channel: "takeaway",
+          total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 1, currency_code: "VND"),
+          creation_idempotency_key: "positive-empty",
+          creation_request_fingerprint: "a" * 64,
+          created_at: now
+        )
+      end.to raise_error(ArgumentError, /empty POS 2D Draft must have a zero total/)
     end
   end
 
@@ -254,8 +272,37 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       creation_request_fingerprint: "a" * 64,
       lock_version: 0,
       created_at: now,
-      updated_at: now
+      updated_at: now,
+      items: [ build_item ]
     }.merge(overrides))
+  end
+
+  def build_item
+    terms = Orders::Domain::ValueObjects::AcceptedCommercialTerms.new(
+      category_id: "1d13889c-916c-43e7-8f25-f21e19b6ef71",
+      category_name: "Coffee",
+      product_id: "2d13889c-916c-43e7-8f25-f21e19b6ef71",
+      product_name: "Cold Brew",
+      variant_id: "3d13889c-916c-43e7-8f25-f21e19b6ef71",
+      variant_name: "Regular",
+      modifier_snapshot: [],
+      price_version_id: "4d13889c-916c-43e7-8f25-f21e19b6ef71",
+      publication_decision_reference: "5d13889c-916c-43e7-8f25-f21e19b6ef71",
+      unit_price_amount: 80_000,
+      currency_code: "VND",
+      menu_revision: 1,
+      evaluated_at: now,
+      accepted_at: now,
+      evidence_fingerprint: "b" * 64
+    )
+    Orders::Domain::Entities::OrderItem.new(
+      id: "6d13889c-916c-43e7-8f25-f21e19b6ef71",
+      terms: terms,
+      quantity: 1,
+      note: nil,
+      created_at: now,
+      updated_at: now
+    )
   end
 
   def confirmation_evidence

@@ -9,8 +9,12 @@ RSpec.describe Orders::Application::UseCases::Confirm do
   let(:repository) { OrderingApplicationSpecSupport::InMemoryOrderRepository.new }
   let(:quotes) { OrderingApplicationSpecSupport::CommercialQuoteGatewayFake.new }
   let(:payments) { OrderingApplicationSpecSupport::PaymentGatewayFake.new }
+  let(:receipts) { OrderingApplicationSpecSupport::OperationReceiptRepositoryFake.new }
   let(:audit_log) { OrderingApplicationSpecSupport::AuditLogFake.new }
   let(:unit_of_work) { OrderingApplicationSpecSupport::UnitOfWorkFake.new }
+  let(:commercial_transition_boundary) do
+    OrderingApplicationSpecSupport::CommercialTransitionBoundaryFake.new
+  end
   let(:authorization) do
     Orders::Application::Contracts::CommandAuthorization.__send__(
       :issue,
@@ -20,6 +24,11 @@ RSpec.describe Orders::Application::UseCases::Confirm do
       branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
+      capability: "pos.orders.confirm",
+      authority_kind: :owner,
+      role_assignment_reference: SecureRandom.uuid,
+      employee_reference: nil,
+      assurance_reference: SecureRandom.uuid,
       authorized_at: now
     )
   end
@@ -46,6 +55,12 @@ RSpec.describe Orders::Application::UseCases::Confirm do
     expect(result.order.items).to all(be_confirmed)
     expect(payments.created_targets).to eq([ [ order.id.to_s, 40_000, "VND", now ] ])
     expect(repository.saves).to contain_exactly(order)
+    expect(receipts.receipts).to contain_exactly(have_attributes(
+      operation_type: "confirm",
+      order_id: order.id.to_s,
+      result_order_version: 2,
+      result_item_id: nil
+    ))
     expect(audit_log.events.map(&:first)).to eq([ :confirmed ])
     expect(unit_of_work.calls).to eq(1)
   end
@@ -152,6 +167,8 @@ RSpec.describe Orders::Application::UseCases::Confirm do
       order_repository: repository,
       quote_gateway: quotes,
       payment_gateway: payments,
+      receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
       audit_log: audit_log,
       unit_of_work: conflicting_unit_of_work,
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
@@ -199,6 +216,8 @@ RSpec.describe Orders::Application::UseCases::Confirm do
       order_repository: repository,
       quote_gateway: quotes,
       payment_gateway: payments,
+      receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),

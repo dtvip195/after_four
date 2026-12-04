@@ -16,12 +16,13 @@ module Api
         authorization = order_authorization(:draft_create)
         return unless authorization
 
-        data = permitted_data(%i[channel currency_code], required: true)
+        data = permitted_data(%i[channel currency_code], required: true, required_keys: [ :channel ])
         result = OrderingComposition.create_draft_use_case.call(
           authorization: authorization,
           channel: data.fetch(:channel),
           currency_code: data.fetch(:currency_code, "VND"),
-          idempotency_key: idempotency_key
+          idempotency_key: idempotency_key,
+          session_secret: identity_session_database_secret
         )
         render_result(result, status: result.replayed ? :ok : :created)
       end
@@ -30,7 +31,11 @@ module Api
         authorization = order_authorization(:item_add)
         return unless authorization
 
-        data = permitted_data(%i[variant_id selections quantity note], required: true)
+        data = permitted_data(
+          %i[variant_id selections quantity note],
+          required: true,
+          required_keys: %i[variant_id quantity]
+        )
         result = OrderingComposition.add_item_use_case.call(
           authorization: authorization,
           order_id: params[:order_id],
@@ -39,7 +44,8 @@ module Api
           quantity: data.fetch(:quantity),
           note: data[:note],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, status: result.replayed ? :ok : :created)
       end
@@ -48,14 +54,15 @@ module Api
         authorization = order_authorization(:item_update)
         return unless authorization
 
-        data = permitted_data([ :quantity ], required: true)
+        data = permitted_data([ :quantity ], required: true, required_keys: [ :quantity ])
         result = OrderingComposition.change_item_quantity_use_case.call(
           authorization: authorization,
           order_id: params[:order_id],
           item_id: params[:id],
           quantity: data.fetch(:quantity),
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -70,7 +77,8 @@ module Api
           order_id: params[:order_id],
           item_id: params[:id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -84,7 +92,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, meta: { changed_item_ids: result.changed_item_ids })
       end
@@ -98,7 +107,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, meta: { payment_reference: result.payment_reference })
       end
@@ -133,11 +143,12 @@ module Api
         )
       end
 
-      def permitted_data(keys, required:)
+      def permitted_data(keys, required:, required_keys: [])
         value = params[:data]
         raise invalid_request if required && !value.is_a?(ActionController::Parameters)
         return {} unless value.is_a?(ActionController::Parameters)
         raise invalid_request unless (value.keys.map(&:to_sym) - keys).empty?
+        raise invalid_request unless required_keys.all? { |key| value.key?(key) }
 
         value.to_unsafe_h.symbolize_keys
       end

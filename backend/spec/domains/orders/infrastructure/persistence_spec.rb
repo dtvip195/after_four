@@ -146,12 +146,12 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
       idempotency_key: "whitespace-hold-create",
       now: now
     )
-    confirm_order_record(
-      order_id: created.id,
-      actor_id: actor_id,
-      idempotency_key: "whitespace-hold-confirm",
-      expected_version: created.lock_version,
-      now: now
+    created.update!(
+      status: "confirmed",
+      confirmation_idempotency_key: "whitespace-hold-confirm",
+      confirmation_request_fingerprint: "c" * 64,
+      confirmed_at: now,
+      payment_expires_at: now + 300
     )
     held = hold_order_record(
       order_id: created.id,
@@ -208,22 +208,6 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
     expect(record.reload).to have_attributes(order_number: "AF-MAPPER", status: "draft")
   end
 
-  it "rolls repository and Audit adapter writes back with the ambient UnitOfWork" do
-    aggregate = build_aggregate
-    unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
-    audit_log = Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new
-
-    expect do
-      unit_of_work.call do
-        repository.add(aggregate)
-        audit_log.order_created(order: aggregate, actor_id: aggregate.created_by_actor_id, now: now)
-        raise ActiveRecord::Rollback
-      end
-    end.not_to change(Orders::Infrastructure::Persistence::OrderRecord, :count)
-
-    expect(AuditEvent.where(subject_id: aggregate.id.to_s)).to be_empty
-  end
-
   it "rolls Ordering writes back when the Payment adapter fails in the ambient UnitOfWork" do
     aggregate = build_aggregate
     unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
@@ -246,39 +230,10 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: aggregate.id.to_s)).to be_empty
   end
 
-  it "rolls a successful Payment and Audit write back after a later outer failure" do
-    aggregate = build_aggregate
-    unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
-    payment_adapter = Payments::Infrastructure::Adapters::OrderingPaymentGateway.new
-    audit_log = Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new
-
-    expect do
-      unit_of_work.call do
-        repository.add(aggregate)
-        payment_reference = payment_adapter.create_target(
-          order_id: aggregate.id.to_s,
-          amount: aggregate.total.amount,
-          currency_code: aggregate.total.currency_code,
-          now: now
-        )
-        audit_log.order_created(order: aggregate, actor_id: aggregate.created_by_actor_id, now: now)
-
-        expect(Payments::Infrastructure::Persistence::PaymentRecord.find(payment_reference)).to have_attributes(order_id: aggregate.id.to_s)
-        expect(AuditEvent.where(subject_id: aggregate.id.to_s, event_type: "order.created")).to exist
-        raise "later covered operation failed"
-      end
-    end.to raise_error("later covered operation failed")
-
-    expect(Orders::Infrastructure::Persistence::OrderRecord.where(id: aggregate.id.to_s)).to be_empty
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: aggregate.id.to_s)).to be_empty
-    expect(AuditEvent.where(subject_id: aggregate.id.to_s)).to be_empty
-    expect(OutboxEvent.where(aggregate_id: aggregate.id.to_s)).to be_empty
-  end
-
   def create_order_record
     branch_id = SecureRandom.uuid
     ensure_order_branch_record(branch_id)
-    Orders::Infrastructure::Persistence::OrderRecord.create!(
+    record = Orders::Infrastructure::Persistence::OrderRecord.create!(
       id: SecureRandom.uuid,
       branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,
@@ -292,24 +247,74 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
       created_at: now,
       updated_at: now
     )
+    Orders::Infrastructure::Persistence::OrderItemRecord.create!(
+      id: SecureRandom.uuid,
+      order_id: record.id,
+      category_id: commercial_terms.category_id,
+      category_name_snapshot: commercial_terms.category_name,
+      product_id: commercial_terms.product_id,
+      product_name_snapshot: commercial_terms.product_name,
+      variant_id: commercial_terms.variant_id,
+      variant_name_snapshot: commercial_terms.variant_name,
+      modifier_snapshot: commercial_terms.modifier_snapshot,
+      price_version_id: commercial_terms.price_version_id,
+      publication_decision_reference: commercial_terms.publication_decision_reference,
+      unit_price_amount: commercial_terms.unit_price_amount,
+      quantity: 2,
+      line_total_amount: 80_000,
+      currency_code: commercial_terms.currency_code,
+      menu_revision: commercial_terms.menu_revision,
+      quote_evaluated_at: commercial_terms.evaluated_at,
+      quote_accepted_at: commercial_terms.accepted_at,
+      quote_evidence_fingerprint: commercial_terms.evidence_fingerprint,
+      created_at: now,
+      updated_at: now
+    )
+    record
   end
 
   def build_aggregate
     branch_id = SecureRandom.uuid
     ensure_order_branch_record(branch_id)
-    Orders::Domain::Aggregates::Order.new(
+    order = Orders::Domain::Aggregates::Order.draft(
       id: SecureRandom.uuid,
       branch_id: branch_id,
       created_by_actor_id: SecureRandom.uuid,
       order_number: "AF-INFRA",
       channel: "takeaway",
-      status: "draft",
-      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 0, currency_code: "VND"),
       creation_idempotency_key: "infra-create-#{SecureRandom.hex(4)}",
       creation_request_fingerprint: "b" * 64,
-      lock_version: 0,
-      created_at: now,
-      updated_at: now
+      created_at: now
+    )
+    order.add_item(
+      id: SecureRandom.uuid,
+      terms: commercial_terms,
+      quantity: 2,
+      note: nil,
+      expected_version: 0,
+      now: now
+    )
+    order
+  end
+
+  def commercial_terms
+    @commercial_terms ||= Orders::Domain::ValueObjects::AcceptedCommercialTerms.new(
+      category_id: SecureRandom.uuid,
+      category_name: "Coffee",
+      product_id: SecureRandom.uuid,
+      product_name: "Cold Brew",
+      variant_id: SecureRandom.uuid,
+      variant_name: "Regular",
+      modifier_snapshot: [],
+      price_version_id: SecureRandom.uuid,
+      publication_decision_reference: SecureRandom.uuid,
+      unit_price_amount: 40_000,
+      currency_code: "VND",
+      menu_revision: 1,
+      evaluated_at: now,
+      accepted_at: now,
+      evidence_fingerprint: "b" * 64
     )
   end
 

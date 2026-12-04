@@ -203,12 +203,9 @@ module Api
       end
 
       def identity_session_database_secret
-        session_id, secret, extra = cookies[identity_session_cookie_name].to_s.split(".", 3)
-        unless extra.nil? && session_id == current_authorization_context.session_id && !secret.to_s.empty?
-          raise Catalog::Application::Errors::UnauthorizedAdministration
-        end
-
-        secret
+        super
+      rescue ArgumentError
+        raise Catalog::Application::Errors::UnauthorizedAdministration
       end
 
       def catalog_scope

@@ -567,7 +567,7 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.body).not_to include("ActiveRecord", "PG::", "backtrace")
   end
 
-  it "maps unavailable, missing, malformed, and unexpected read dependencies safely" do
+  it "maps unavailable Application results but does not hide programming defects with a blanket rescue" do
     cookie = sign_in_owner
     grant_owner_mfa("pos.orders.read")
     failure = Orders::Application::Contracts::SafeFailureReference.new(
@@ -592,11 +592,9 @@ RSpec.describe "POS Order read API", type: :request do
     unsafe_dependencies.each do |dependency|
       allow(OrderingComposition).to receive(:order_read_query).and_return(dependency)
 
-      get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
-
-      expect(response).to have_http_status(:internal_server_error)
-      expect(response.parsed_body.dig("error", "code")).to eq("internal_error")
-      expect(response.body).not_to include("secret SQL", "NoMethodError", "backtrace")
+      expect do
+        get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
+      end.to raise_error(StandardError)
     end
   end
 

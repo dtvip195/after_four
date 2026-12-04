@@ -2,6 +2,18 @@ require "rails_helper"
 require_relative "../application/support/application_fakes"
 
 RSpec.describe "Order operation persistence" do
+  it "makes the legacy Audit adapter selectable only for the recorded Hold and Expire limitation" do
+    legacy = Orders::Infrastructure::Adapters::ActiveRecordAuditLog
+    human_command_methods = %i[
+      order_created order_item_added order_item_quantity_changed
+      order_item_removed order_draft_repriced order_confirmed
+    ]
+
+    expect(legacy.public_instance_methods(false)).to contain_exactly(:order_held, :order_expired)
+    expect(human_command_methods).to all(satisfy { |method| !legacy.new.respond_to?(method) })
+    expect(OrderingComposition.dependencies.audit_log).to be_a(OrderingAuditAdapter)
+  end
+
   it "commits one item, semantic receipt, and Audit event atomically" do
     now = Time.utc(2026, 12, 4, 10, 0, 0)
     branch_id = OrderingApplicationSpecSupport::BRANCH_ID
@@ -18,14 +30,10 @@ RSpec.describe "Order operation persistence" do
       currency_code: "VND",
       idempotency_key: "persistent-add-create"
     )
-    authorization = Orders::Application::Contracts::CommandAuthorization.__send__(
-      :issue,
+    authorization = issue_order_command_authorization(
       operation: :item_add,
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      organization_id: SecureRandom.uuid,
-      branch_id: branch_id,
-      session_id: SecureRandom.uuid,
-      correlation_id: SecureRandom.uuid,
+      branch: Organization::Infrastructure::Persistence::BranchRecord.find(branch_id),
       authorized_at: now
     )
     quotes = OrderingApplicationSpecSupport::CommercialQuoteGatewayFake.new
@@ -34,8 +42,9 @@ RSpec.describe "Order operation persistence" do
       order_repository: Orders::Infrastructure::Persistence::ActiveRecordOrderRepository.new,
       quote_gateway: quotes,
       receipt_repository: Orders::Infrastructure::Persistence::ActiveRecordOperationReceiptRepository.new,
-      audit_log: Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new,
-      unit_of_work: Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new,
+      commercial_transition_boundary: OrderingCommercialTransitionBoundaryAdapter.new,
+      audit_log: OrderingAuditAdapter.new,
+      unit_of_work: OrderingTransactionAdapter.new,
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now + 1 }
     )
@@ -53,7 +62,12 @@ RSpec.describe "Order operation persistence" do
 
     expect(result).to have_attributes(replayed: false)
     expect(Orders::Infrastructure::Persistence::OrderItemRecord.where(order_id: result.order.id.to_s).count).to eq(1)
-    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: result.order.id.to_s).count).to eq(1)
-    expect(AuditEvent.where(subject_id: result.order.id.to_s, event_type: "order.item_added").count).to eq(1)
+    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: result.order.id.to_s).count).to eq(2)
+    event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by!(
+      target_id: result.order.id.to_s,
+      producer_key: "orders.pos_operations",
+      event_type: "orders.order.item_added"
+    )
+    expect(event.metadata).to include("operation" => "item_add", "branch_reference" => branch_id)
   end
 end

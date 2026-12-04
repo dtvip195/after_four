@@ -17,6 +17,8 @@ require_relative "../../../../../app/contexts/orders/application/ports/unit_of_w
 require_relative "../../../../../app/contexts/orders/application/contracts/command_authorization"
 require_relative "../../../../../app/contexts/orders/application/ports/commercial_quote_gateway"
 require_relative "../../../../../app/contexts/orders/application/ports/operation_receipt_repository"
+require_relative "../../../../../app/contexts/orders/application/ports/repricing_acceptance_repository"
+require_relative "../../../../../app/contexts/orders/application/ports/commercial_transition_boundary"
 require_relative "../../../../../app/contexts/orders/application/use_cases/create_draft"
 require_relative "../../../../../app/contexts/orders/application/use_cases/confirm"
 require_relative "../../../../../app/contexts/orders/application/use_cases/hold"
@@ -45,24 +47,34 @@ module OrderingApplicationSpecSupport
   end
 
   def draft_order(id: ORDER_ID, branch_id: BRANCH_ID, key: "create-1")
-    Orders::Domain::Aggregates::Order.draft(
+    order = Orders::Domain::Aggregates::Order.draft(
       id: id,
       branch_id: branch_id,
       created_by_actor_id: ACTOR_ID,
       order_number: "AF-TEST",
       channel: "takeaway",
-      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 0, currency_code: "VND"),
       creation_idempotency_key: key,
       creation_request_fingerprint: "a" * 64,
       created_at: NOW
     )
+    quote = OrderingApplicationSpecSupport.accepted_quote_result(at: NOW).quote
+    order.add_item(
+      id: "2e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+      terms: Orders::Application::CommercialQuoteSupport.terms_for(quote, accepted_at: NOW),
+      quantity: 2,
+      note: nil,
+      expected_version: 0,
+      now: NOW
+    )
+    order
   end
 
   def confirmed_order(id: ORDER_ID)
     order = draft_order(id: id)
     order.confirm(
       idempotency_key: "confirm-#{id}",
-      expected_version: 0,
+      expected_version: order.lock_version,
       now: NOW,
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300)
     )
@@ -147,40 +159,52 @@ module OrderingApplicationSpecSupport
 
   class AuditLogFake
     include Orders::Application::Ports::AuditLog
+    Receipt = Data.define(:event_id)
     attr_reader :events
 
     def initialize
       @events = []
     end
 
-    def order_created(order:, actor_id:, now:)
-      events << [ :created, { order: order, actor_id: actor_id, now: now } ]
+    def order_created(transaction:, order:, authorization:, now:)
+      events << [ :created, { transaction:, order:, authorization:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
-    def order_confirmed(order:, actor_id:, now:)
-      events << [ :confirmed, { order: order, actor_id: actor_id, now: now } ]
+    def order_confirmed(transaction:, order:, authorization:, before_state:, now:)
+      events << [ :confirmed, { transaction:, order:, authorization:, before_state:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
-    def order_item_added(order:, item:, actor_id:, idempotency_key:, now:)
+    def order_item_added(transaction:, order:, item:, authorization:, idempotency_key:, now:)
       events << [ :item_added, {
+        transaction: transaction,
         order: order,
         item: item,
-        actor_id: actor_id,
+        authorization: authorization,
         idempotency_key: idempotency_key,
         now: now
       } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
-    def order_item_quantity_changed(order:, item:, actor_id:, idempotency_key:, now:)
-      events << [ :item_quantity_changed, { order:, item:, actor_id:, idempotency_key:, now: } ]
+    def order_item_quantity_changed(
+      transaction:, order:, item:, authorization:, idempotency_key:, before_state:, now:
+    )
+      events << [ :item_quantity_changed, {
+        transaction:, order:, item:, authorization:, idempotency_key:, before_state:, now:
+      } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
-    def order_item_removed(order:, item:, actor_id:, idempotency_key:, now:)
-      events << [ :item_removed, { order:, item:, actor_id:, idempotency_key:, now: } ]
+    def order_item_removed(transaction:, order:, item:, authorization:, idempotency_key:, now:)
+      events << [ :item_removed, { transaction:, order:, item:, authorization:, idempotency_key:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
-    def order_draft_repriced(order:, changed_item_ids:, actor_id:, idempotency_key:, now:)
-      events << [ :draft_repriced, { order:, changed_item_ids:, actor_id:, idempotency_key:, now: } ]
+    def order_draft_repriced(transaction:, order:, acceptances:, authorization:, idempotency_key:, now:)
+      events << [ :draft_repriced, { transaction:, order:, acceptances:, authorization:, idempotency_key:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_held(order:, actor_id:, reason:, now:)
@@ -223,7 +247,42 @@ module OrderingApplicationSpecSupport
     end
 
     def add(receipt)
-      receipts << receipt
+      stored = receipt.with(id: receipt.id || SecureRandom.uuid)
+      receipts << stored
+      stored
+    end
+  end
+
+  class RepricingAcceptanceRepositoryFake
+    include Orders::Application::Ports::RepricingAcceptanceRepository
+    attr_reader :acceptances
+
+    def initialize
+      @acceptances = []
+    end
+
+    def next_sequence_for(order_item_id:)
+      acceptances.count { |acceptance| acceptance.order_item_id == order_item_id } + 1
+    end
+
+    def append_all(values)
+      acceptances.concat(values)
+    end
+  end
+
+  class CommercialTransitionBoundaryFake
+    include Orders::Application::Ports::CommercialTransitionBoundary
+
+    def open(**)
+      nil
+    end
+
+    def evidence(**)
+      []
+    end
+
+    def complete(**)
+      nil
     end
   end
 

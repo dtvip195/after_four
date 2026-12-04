@@ -202,12 +202,16 @@ PostgreSQL deferred constraints enforce the final transaction graph in both dire
 - any Payment that exists has the exact Order amount/currency;
 - Confirmed, Held, and Expired Orders have exactly one Payment;
 - Draft total is nonnegative and every non-Draft total is positive;
+- an empty schema-version `2` Draft has exactly zero total, and an empty schema-version `2` Order cannot be confirmed;
 - item sum/currency equals Order total/currency;
+- Order Item ownership is immutable, so direct SQL cannot move an item and leave the former Order unreconciled;
 - a Draft has no confirmed sold item, every item after Draft is confirmed, and a schema-version `2` Confirmed/Held/Expired Order is nonempty;
-- confirmed sold evidence and operation receipts reject update/delete; and
+- confirmed sold evidence, operation receipts, and per-item Repricing Acceptances reject update/delete; and
 - Payment `order_id` is immutable and required Payment deletion fails.
 
-Confirmation locks Order first, samples decision time after the lock, uses `REPEATABLE READ` to revalidate all accepted commercial evidence at one database snapshot, rejects any semantic change, freezes every item, creates or verifies the exact unused Payment target, persists the confirmation fingerprint, and appends required Audit evidence in one transaction. Legacy schema-version `1` rows are not backfilled with fabricated items or price provenance.
+Each accepted repricing transition appends its before/after Price Version, fingerprint, unit amount, publication authority, quantity, actor, time, correlation, and receipt identity in the same transaction that replaces the Draft item's current accepted terms. A later transition appends the next per-item sequence and never overwrites earlier acceptance evidence. Idempotent replay appends nothing.
+
+Confirmation locks Order first, samples decision time after the lock, uses `REPEATABLE READ` to revalidate all accepted commercial evidence at one database snapshot, rejects any semantic change, freezes every item, creates or verifies the exact unused Payment target, persists the confirmation fingerprint, and appends required Audit evidence in one transaction. An ambient weaker isolation level is rejected before mutation; an ambient repeatable-read transaction participates through a savepoint. Legacy schema-version `1` rows are not backfilled with fabricated items or price provenance.
 
 ### 8.2 Payment arithmetic
 
@@ -343,7 +347,7 @@ Idempotency keys are opaque, stable per user intent, and scoped to the command/a
 
 Domain-specific UQ keys remain the final guard even when a generic `idempotency_records` row exists.
 
-For POS 2D `CreateDraft`, the scope is `(branch_id, creation_idempotency_key)`. Fingerprint version `after_four.order.create.v2` hashes normalized trusted actor, channel, and uppercase currency; total is always server-established zero and no Payment reference exists. Branch is represented by key scope; time and generated identifiers are excluded. Item/repricing receipts scope keys by Order and operation and retain a versioned semantic fingerprint/result identity. Confirmation stores its key/fingerprint and committed Payment reference. Exact replay returns the original result without quote, deadline, Payment, or Audit duplication; different input is `idempotency_conflict`.
+For POS 2D `CreateDraft`, the scope is `(branch_id, creation_idempotency_key)`. Fingerprint version `after_four.order.create.v2` hashes normalized trusted actor, channel, and uppercase currency; total is always server-established zero and no Payment reference exists. Branch is represented by key scope; time and generated identifiers are excluded. Item/repricing receipts scope keys by `(Order, operation, key)` and retain a versioned semantic fingerprint/result identity. The Organization Audit stable-attempt key also binds operation and Order identity before hashing the client key. Confirmation stores its key/fingerprint and committed Payment reference. Exact replay returns the original result without quote, deadline, Payment, acceptance evidence, or Audit duplication; different input is `idempotency_conflict`.
 
 ### 11.2 External provider and printer boundaries
 

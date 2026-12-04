@@ -16,7 +16,8 @@ module Orders
         end
 
         def add(receipt)
-          OrderOperationReceiptRecord.create!(receipt.to_h)
+          attributes = receipt.to_h.compact
+          to_receipt(OrderOperationReceiptRecord.create!(attributes))
         rescue ActiveRecord::RecordNotUnique => error
           raise unless constraint_name(error) == SEMANTIC_KEY_CONSTRAINT
 
@@ -27,6 +28,7 @@ module Orders
 
         def to_receipt(record)
           Application::Ports::OperationReceiptRepository::Receipt.new(
+            id: record.id,
             branch_id: record.branch_id,
             order_id: record.order_id,
             operation_type: record.operation_type,

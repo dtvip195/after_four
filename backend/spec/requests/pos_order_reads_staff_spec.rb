@@ -38,6 +38,7 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
       status: "draft",
       total_amount: 45_000,
       currency_code: "VND",
+        commercial_schema_version: 1,
       creation_idempotency_key: "pos-staff-read-#{SecureRandom.uuid}",
       creation_request_fingerprint: "b" * 64
     )

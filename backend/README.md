@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-API-only Rails modular-monolith backend for AFTER FOUR. It includes the internal Ordering/Payment/Preparation DDD foundations, the Organization reference foundation, Catalog integrity foundations, and bounded Identity authentication and trusted-authorization foundations. Public business mutation endpoints and frontend integration remain deferred.
+API-only Rails modular-monolith backend for AFTER FOUR. It includes the internal Ordering/Payment/Preparation DDD foundations, the Organization reference foundation, Catalog integrity foundations, and bounded Identity authentication and trusted-authorization foundations. The source includes six authenticated, Branch-scoped POS 2D Order mutation routes: Draft creation, item add, item quantity change, item removal, explicit Draft repricing, and confirmation. Frontend integration, deployment, operational acceptance, and Production Authorization remain deferred; route presence is not evidence that production POS mutation is active.
 
 ## Runtime baseline
 
@@ -100,7 +100,7 @@ docker compose run --rm backend bin/rails db:schema:dump
 docker compose run --rm backend bin/rails db:schema:load
 ```
 
-`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, Organization references, Catalog integrity schema, Identity `users` and opaque `authentication_sessions`, effective Role Assignment and User–Employee Link history, and action-bound Session MFA assurance evidence. MFA factor enrollment/verification, invitations, recovery, refund, inventory, pricing, availability, menu data, and KDS tables remain excluded.
+`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, POS 2D `order_items`, append-only `order_operation_receipts`, append-only `order_repricing_acceptances`, and the private permanent-item-ownership and transaction-bound commercial-transition relations; Organization references; Catalog integrity schema; Identity `users` and opaque `authentication_sessions`; effective Role Assignment and User–Employee Link history; and action-bound Session MFA assurance evidence. Runtime may not access the private POS 2D relations or insert acceptance evidence directly: reviewed functions and deferred triggers require every Draft-create, item-add/update/remove, reprice, or confirmation mutation to complete with its exact database-timestamped operation receipt and canonical Audit append. The transition context records the opening Order version and requires one exact version advance for every applied non-create mutation; quantity/reprice changes also require database-captured immutable acceptance evidence. Creation identity is immutable and uniqueness-target upserts cannot reinterpret an existing Order as a new Draft. MFA factor enrollment/verification, invitations, recovery, refund, inventory, KDS tables, and Payment settlement remain excluded. Catalog stores controlled availability and Price-version evidence, but actual real-price operation remains fail-closed until exact Owner-authorized publication evidence exists.
 
 To reset only the development database, stop the backend and workers, verify `RAILS_ENV` is not `production`, then run:
 

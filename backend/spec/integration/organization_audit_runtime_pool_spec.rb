@@ -53,20 +53,20 @@ RSpec.describe "Organization audit Rails runtime credential and pool" do
         rescue StandardError => error
           error
         end.value
-        expect(thread_error).to be_a(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+        expect(thread_error).to be_a(Platform::AuditEvidence::Infrastructure::TransactionThreadMismatch)
 
         fiber_error = Fiber.new do
           capability.verify!(connection:, transaction: record_class.current_transaction)
         rescue StandardError => error
           error
         end.resume
-        expect(fiber_error).to be_a(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+        expect(fiber_error).to be_a(Platform::AuditEvidence::Infrastructure::TransactionFiberMismatch)
       end
       expect do
         record_class.connection_pool.with_connection do |connection|
           stale_capability.verify!(connection:, transaction: record_class.current_transaction)
         end
-      end.to raise_error(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+      end.to raise_error(Platform::AuditEvidence::Infrastructure::StaleTransactionCapability)
 
       record_class.connection_pool.disconnect!
       wrapper.call do |_capability, connection|

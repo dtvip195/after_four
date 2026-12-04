@@ -9,19 +9,26 @@ module Orders
 
         Result = Data.define(:order, :item_id, :replayed)
 
-        def initialize(order_repository:, receipt_repository:, audit_log:, unit_of_work:, clock:)
+        def initialize(
+          order_repository:, receipt_repository:, commercial_transition_boundary:,
+          audit_log:, unit_of_work:, clock:
+        )
           @order_repository = order_repository
           @receipt_repository = receipt_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @clock = clock
         end
 
-        def call(authorization:, order_id:, item_id:, idempotency_key:, expected_version:)
+        def call(
+          authorization:, order_id:, item_id:, idempotency_key:, expected_version:,
+          session_secret: nil
+        )
           ensure_authorized!(authorization)
           input = normalize(authorization, order_id, item_id, idempotency_key, expected_version)
           result = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(input.fetch(:order_id))
             ensure_scope!(authorization, order)
             request_fingerprint = Digest::SHA256.hexdigest(JSON.generate({
@@ -47,15 +54,31 @@ module Orders
               expected_version: input.fetch(:expected_version),
               now: now
             )
+            context_id = commercial_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              operation: :item_remove,
+              order_id: order.id.to_s,
+              item_id: item.id,
+              idempotency_key: input.fetch(:idempotency_key),
+              request_fingerprint: request_fingerprint,
+              session_secret: session_secret
+            )
             order_repository.save(order)
             receipt_repository.add(receipt_for(order, item, authorization, input, request_fingerprint, now))
-            audit_log.order_item_removed(
+            audit_receipt = audit_log.order_item_removed(
+              transaction: transaction,
               order: order,
               item: item,
-              actor_id: authorization.actor_id,
+              authorization: authorization,
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )
+            commercial_transition_boundary.complete(
+              transaction: transaction,
+              context_id: context_id,
+              audit_receipt: audit_receipt
+            ) if context_id
             result = Result.new(order: order, item_id: item.id, replayed: false)
           end
           result
@@ -63,7 +86,8 @@ module Orders
 
         private
 
-        attr_reader :order_repository, :receipt_repository, :audit_log, :unit_of_work, :clock
+        attr_reader :order_repository, :receipt_repository, :commercial_transition_boundary,
+          :audit_log, :unit_of_work, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :item_remove)

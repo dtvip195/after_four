@@ -9,7 +9,9 @@ RSpec.describe "Ordering, Payment, and Preparation composition contracts" do
     Orders::Application::Ports::PaymentGateway =>
       Payments::Infrastructure::Adapters::OrderingPaymentGateway,
     Orders::Application::Ports::AuditLog =>
-      Orders::Infrastructure::Adapters::ActiveRecordAuditLog,
+      OrderingAuditAdapter,
+    Orders::Application::Ports::CommercialTransitionBoundary =>
+      OrderingCommercialTransitionBoundaryAdapter,
     Orders::Application::Ports::UnitOfWork =>
       Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork,
     Payments::Application::Ports::PaymentRepository =>
@@ -87,11 +89,16 @@ RSpec.describe "Ordering, Payment, and Preparation composition contracts" do
     preparation = PreparationComposition.dependencies
 
     expect(OrderingComposition::Dependencies.members).to eq(
-      %i[order_repository payment_gateway quote_gateway receipt_repository audit_log unit_of_work]
+      %i[
+        order_repository payment_gateway quote_gateway receipt_repository
+        repricing_acceptance_repository commercial_transition_boundary audit_log unit_of_work
+      ]
     )
     expect(ordering).to have_attributes(
       order_repository: an_instance_of(Orders::Infrastructure::Persistence::ActiveRecordOrderRepository),
-      payment_gateway: an_instance_of(Payments::Infrastructure::Adapters::OrderingPaymentGateway)
+      payment_gateway: an_instance_of(Payments::Infrastructure::Adapters::OrderingPaymentGateway),
+      commercial_transition_boundary:
+        an_instance_of(OrderingCommercialTransitionBoundaryAdapter)
     )
     expect(preparation).to have_attributes(
       order_gateway: an_instance_of(Orders::Infrastructure::Adapters::PreparationOrderDispatchGateway),

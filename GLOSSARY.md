@@ -137,6 +137,10 @@ _Avoid_: separate Cart, payable Order
 Orders-owned evidence that a Catalog quote was accepted for one Draft item: scoped product/variant/modifier identities and names, Published Price-version and authority reference, VND unit amount, menu revision, times, and semantic fingerprint. It is revalidated at confirmation and becomes immutable sold evidence.
 _Avoid_: client price, signed quote token
 
+**Repricing Acceptance**:
+An immutable Orders-owned record that one explicit Draft repricing command accepted a changed commercial transition for one Order Item. It links the operation receipt and correlation to the prior and new Price Version, publication authority, fingerprint, unit amount, quantity, trusted actor, time, and per-item sequence; later acceptance never replaces earlier history.
+_Avoid_: current price snapshot, overwritten quote, implicit reprice
+
 **Order Item**:  
 A sold product configuration and quantity whose confirmed description and commercial terms remain historical.  
 _Avoid_: current menu item

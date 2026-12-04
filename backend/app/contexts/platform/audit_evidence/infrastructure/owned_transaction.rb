@@ -2,16 +2,18 @@ module Platform
   module AuditEvidence
     module Infrastructure
       class OwnedTransaction
-        def initialize(record_class: Persistence::Record)
+        def initialize(record_class: Persistence::Record, isolation: nil)
           @record_class = record_class
+          @isolation = isolation
         end
 
         def call
           record_class.connection_pool.with_connection do |connection|
-            raise TransactionIdentityMismatch if connection.transaction_open?
+            raise TransactionOwnershipMismatch if connection.transaction_open?
 
             capability = nil
-            connection.transaction do |transaction|
+            transaction_options = isolation ? { isolation: isolation } : {}
+            connection.transaction(**transaction_options) do |transaction|
               capability = TransactionParticipationCapability.__send__(
                 :issue,
                 connection: connection,
@@ -26,7 +28,7 @@ module Platform
 
         private
 
-        attr_reader :record_class
+        attr_reader :record_class, :isolation
       end
     end
   end

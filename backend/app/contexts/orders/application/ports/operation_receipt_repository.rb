@@ -3,6 +3,7 @@ module Orders
     module Ports
       module OperationReceiptRepository
         Receipt = Data.define(
+          :id,
           :branch_id,
           :order_id,
           :operation_type,
@@ -14,12 +15,12 @@ module Orders
           :actor_id,
           :occurred_at
         ) do
-          def initialize(result_metadata: {}, **attributes)
+          def initialize(id: nil, result_metadata: {}, **attributes)
             unless result_metadata.is_a?(Hash)
               raise ArgumentError, "Operation receipt metadata must be a Hash"
             end
 
-            super(result_metadata: result_metadata.dup.freeze, **attributes)
+            super(id: id, result_metadata: result_metadata.dup.freeze, **attributes)
           end
         end
 

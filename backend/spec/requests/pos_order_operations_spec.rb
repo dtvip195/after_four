@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "POS Order operations API", type: :request do
+  self.use_transactional_tests = false
+
   let(:organization) { create(:organization_record) }
   let(:brand) { create(:brand_record, organization: organization) }
   let(:branch) { create(:branch_record, brand: brand) }
@@ -27,6 +29,18 @@ RSpec.describe "POS Order operations API", type: :request do
     )
   end
 
+  after do
+    connection = ActiveRecord::Base.connection
+    truncate_guards.each do |table, trigger|
+      connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}")
+    end
+    connection.execute("TRUNCATE TABLE public.organizations CASCADE")
+  ensure
+    truncate_guards.reverse_each do |table, trigger|
+      connection&.execute("ALTER TABLE public.#{table} ENABLE TRIGGER #{trigger}")
+    end
+  end
+
   it "creates, edits, and confirms an Order using only server-derived commercial terms" do
     variant = create_sellable_variant
     cookie, csrf = sign_in_owner
@@ -35,7 +49,8 @@ RSpec.describe "POS Order operations API", type: :request do
 
     post "/api/v1/branches/#{branch.id}/orders",
       params: { data: { channel: "takeaway", currency_code: "VND" } },
-      headers: headers.merge("Idempotency-Key" => "order-create-request-001")
+      headers: headers.merge("Idempotency-Key" => "order-create-request-001"),
+      as: :json
 
     expect(response).to have_http_status(:created), response.body
     order_id = response.parsed_body.dig("data", "id")
@@ -47,7 +62,8 @@ RSpec.describe "POS Order operations API", type: :request do
       headers: headers.merge(
         "Idempotency-Key" => "order-add-item-request-001",
         "If-Match" => '"v0"'
-      )
+      ),
+      as: :json
 
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "total", "amount")).to eq("66000")
@@ -56,12 +72,24 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(item.dig("unit_price", "amount")).to eq("33000")
     expect(item.dig("commercial_evidence", "publication_decision_reference")).to be_present
 
+    post "/api/v1/branches/#{branch.id}/orders/#{order_id}/pricing",
+      params: {},
+      headers: headers.merge(
+        "Idempotency-Key" => "order-reprice-request-001",
+        "If-Match" => '"v1"'
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("meta", "changed_item_ids")).to eq([])
+
     post "/api/v1/branches/#{branch.id}/orders/#{order_id}/confirmations",
       params: {},
       headers: headers.merge(
         "Idempotency-Key" => "order-confirm-request-001",
-        "If-Match" => '"v1"'
-      )
+        "If-Match" => '"v2"'
+      ),
+      as: :json
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("confirmed")
@@ -69,6 +97,24 @@ RSpec.describe "POS Order operations API", type: :request do
     payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by!(order_id: order_id)
     expect(payment).to have_attributes(target_amount: 66_000, currency_code: "VND")
     expect(response.parsed_body.dig("meta", "payment_reference")).to eq(payment.id)
+
+    audit_events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
+      .where(organization_id: organization.id, target_id: order_id)
+      .order(:occurred_at)
+    expect(audit_events.pluck(:producer_key).uniq).to eq([ "orders.pos_operations" ])
+    expect(audit_events.pluck(:event_version).uniq).to eq([ 1 ])
+    expect(audit_events.pluck(:event_type)).to contain_exactly(
+      "orders.order.created",
+      "orders.order.item_added",
+      "orders.order.draft_repriced",
+      "orders.order.confirmed"
+    )
+    expect(audit_events).to all(have_attributes(
+      actor_user_id: owner.id,
+      actor_session_id: be_present,
+      correlation_id: be_present,
+      outcome: "succeeded"
+    ))
   end
 
   it "rejects client prices, missing mutation proofs, and another Organization Branch" do
@@ -78,20 +124,84 @@ RSpec.describe "POS Order operations API", type: :request do
 
     post "/api/v1/branches/#{branch.id}/orders",
       params: { data: { channel: "takeaway", currency_code: "VND", total_amount: "1" } },
-      headers: headers.merge("Idempotency-Key" => "order-create-client-price")
+      headers: headers.merge("Idempotency-Key" => "order-create-client-price"),
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: {
+        data: {
+          channel: "takeaway",
+          actor_id: SecureRandom.uuid,
+          organization_id: organization.id,
+          capability: "pos.orders.create"
+        }
+      },
+      headers: headers.merge("Idempotency-Key" => "order-create-client-provenance"),
+      as: :json
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
 
     post "/api/v1/branches/#{branch.id}/orders",
       params: { data: { channel: "takeaway" } },
-      headers: { "Cookie" => cookie }
+      headers: { "Cookie" => cookie },
+      as: :json
     expect(response).to have_http_status(:unprocessable_content)
 
     other_branch = create(:branch_record)
     post "/api/v1/branches/#{other_branch.id}/orders",
       params: { data: { channel: "takeaway" } },
-      headers: headers.merge("Idempotency-Key" => "order-create-other-branch")
+      headers: headers.merge("Idempotency-Key" => "order-create-other-branch"),
+      as: :json
     expect(response).to have_http_status(:not_found)
+  end
+
+  it "returns structured validation errors for missing fields and non-integer quantities" do
+    variant = create_sellable_variant
+    cookie, csrf = sign_in_owner
+    %w[pos.orders.create pos.orders.update].each { |capability| grant_owner_mfa(capability) }
+    headers = mutation_headers(cookie, csrf)
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: {} },
+      headers: headers.merge("Idempotency-Key" => "missing-order-channel-001"),
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway" } },
+      headers: headers.merge("Idempotency-Key" => "quantity-validation-order"),
+      as: :json
+    order_id = response.parsed_body.dig("data", "id")
+
+    [
+      { quantity: 1 },
+      { variant_id: variant.id }
+    ].each_with_index do |data, index|
+      post "/api/v1/branches/#{branch.id}/orders/#{order_id}/items",
+        params: { data: data },
+        headers: headers.merge(
+          "Idempotency-Key" => "missing-item-member-#{index}",
+          "If-Match" => '"v0"'
+        ),
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+    end
+
+    [ nil, 1.0, 1.9, "1", true, 0, -1, 100 ].each_with_index do |quantity, index|
+      post "/api/v1/branches/#{branch.id}/orders/#{order_id}/items",
+        params: { data: { variant_id: variant.id, selections: {}, quantity: quantity } },
+        headers: headers.merge(
+          "Idempotency-Key" => "invalid-api-quantity-#{index}",
+          "If-Match" => '"v0"'
+        ),
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content), response.body
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_request").or eq("invalid_quantity")
+    end
   end
 
   private
@@ -131,11 +241,13 @@ RSpec.describe "POS Order operations API", type: :request do
 
   def create_sellable_variant
     category = create(:category_record, brand_record: brand, name: "Coffee")
-    category.update!(lifecycle_status: "active")
     product = create(:product_record, category: category, name: "Cold Brew")
-    product.update!(lifecycle_status: "active")
     variant = create(:product_variant_record, product: product, name: "Regular", customer_visible: true)
-    variant.update!(lifecycle_status: "active")
+    Catalog::Infrastructure::Persistence::ProductRecord.transaction do
+      category.update!(lifecycle_status: "active")
+      variant.update!(lifecycle_status: "active", is_default: true)
+      product.update!(lifecycle_status: "active")
+    end
     create(
       :catalog_branch_assortment_record,
       branch_record: branch,
@@ -163,5 +275,17 @@ RSpec.describe "POS Order operations API", type: :request do
       publication_revision: 1
     )
     variant
+  end
+
+  def truncate_guards
+    [
+      %w[audit_events audit_events_reject_truncate],
+      %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
+      %w[employees employees_reject_truncate],
+      %w[organization_audit_events organization_audit_events_reject_truncate],
+      %w[role_assignments role_assignments_reject_truncate],
+      %w[session_mfa_assurances session_mfa_assurances_reject_truncate],
+      %w[user_employee_links user_employee_links_reject_truncate]
+    ]
   end
 end

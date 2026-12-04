@@ -114,7 +114,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
         actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
         reason: "Review",
         idempotency_key: "hold-draft",
-        expected_version: 0,
+          expected_version: order.lock_version,
         now: OrderingApplicationSpecSupport::NOW
       )
     end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|

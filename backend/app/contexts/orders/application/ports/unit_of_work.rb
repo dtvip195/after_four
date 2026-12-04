@@ -3,6 +3,8 @@ module Orders
     module Ports
       module UnitOfWork
         class Conflict < StandardError; end
+        class IncompatibleIsolation < StandardError; end
+        class TransactionIntegrityFailure < StandardError; end
 
         def call(&)
           raise NotImplementedError

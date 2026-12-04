@@ -25,6 +25,75 @@ RSpec.describe "Order Item database integrity" do
     end.to raise_error(ActiveRecord::StatementInvalid)
   end
 
+  it "requires an empty POS 2D Draft to retain a zero total" do
+    order = create_empty_draft
+
+    expect(order).to have_attributes(total_amount: 0, commercial_schema_version: 2)
+    expect(order.order_item_records).to be_empty
+
+    expect do
+      order.update!(total_amount: 1)
+      ApplicationRecord.connection.execute("SET CONSTRAINTS orders_enforce_item_contract IMMEDIATE")
+    end.to raise_error(ActiveRecord::StatementInvalid, /order_item_contract/)
+  end
+
+
+  it "reconciles direct SQL updates and deletions against the owning Draft total" do
+    order = create_empty_draft
+    item = nil
+    Orders::Infrastructure::Persistence::OrderItemRecord.transaction(requires_new: true) do
+      item = Orders::Infrastructure::Persistence::OrderItemRecord.create!(
+        item_attributes(order: order, quantity: 1, unit_price_amount: 55_000, line_total_amount: 55_000)
+      )
+      order.update!(total_amount: 55_000)
+    end
+
+    expect do
+      Orders::Infrastructure::Persistence::OrderItemRecord.transaction(requires_new: true) do
+        ApplicationRecord.connection.execute(<<~SQL)
+          UPDATE public.order_items
+             SET quantity = 2, line_total_amount = 110000
+           WHERE id = '#{item.id}'::uuid
+        SQL
+        ApplicationRecord.connection.execute("SET CONSTRAINTS orders_enforce_item_contract IMMEDIATE")
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /order_item_contract/)
+
+    expect do
+      Orders::Infrastructure::Persistence::OrderItemRecord.transaction(requires_new: true) do
+        ApplicationRecord.connection.execute(
+          "DELETE FROM public.order_items WHERE id = '#{item.id}'::uuid"
+        )
+        ApplicationRecord.connection.execute("SET CONSTRAINTS orders_enforce_item_contract IMMEDIATE")
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /order_item_contract/)
+
+    expect(item.reload).to have_attributes(quantity: 1, line_total_amount: 55_000)
+    expect(order.reload.total_amount).to eq(55_000)
+  end
+
+  it "rejects Order Item reparenting at the database boundary" do
+    source = create_empty_draft
+    target = create_empty_draft
+    item = nil
+    Orders::Infrastructure::Persistence::OrderItemRecord.transaction(requires_new: true) do
+      item = Orders::Infrastructure::Persistence::OrderItemRecord.create!(
+        item_attributes(order: source, quantity: 1, unit_price_amount: 55_000, line_total_amount: 55_000)
+      )
+      source.update!(total_amount: 55_000)
+    end
+
+    expect do
+      item.class.transaction(requires_new: true) { item.update_columns(order_id: target.id) }
+    end
+      .to raise_error(ActiveRecord::StatementInvalid, /order_item_order_immutable/)
+
+    item.reload
+    item.order_id = target.id
+    expect(item).not_to be_valid
+    expect(item.errors[:order_id]).to include("is immutable")
+  end
+
   it "rejects modification or deletion of confirmed sold evidence" do
     order = create_empty_draft
     item = Orders::Infrastructure::Persistence::OrderItemRecord.create!(
