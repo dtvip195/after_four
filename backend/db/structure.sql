@@ -468,6 +468,25 @@ $$;
 
 
 --
+-- Name: audit_evidence_find_preparation_system_receipt(uuid, uuid, uuid, uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_find_preparation_system_receipt(p_organization_id uuid, p_ticket_id uuid, p_dispatch_id uuid, p_outbox_event_id uuid, p_source_snapshot_fingerprint character varying) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+  SELECT events.id
+    FROM public.organization_audit_events AS events
+   WHERE public.audit_evidence_preparation_system_receipt_matches(
+     events.id, p_organization_id, p_ticket_id, p_dispatch_id,
+     p_outbox_event_id, p_source_snapshot_fingerprint, 0, false
+   )
+   ORDER BY events.recorded_at, events.id
+   LIMIT 1;
+$$;
+
+
+--
 -- Name: audit_evidence_metadata_keys_well_formed(text[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -565,6 +584,97 @@ CREATE FUNCTION public.audit_evidence_outcomes_well_formed(p_values text[]) RETU
         GROUP BY element.value COLLATE "C" HAVING count(*) > 1
      );
 $_$;
+
+
+--
+-- Name: audit_evidence_preparation_human_receipt_matches(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying, character varying, character varying, uuid, uuid, uuid, character varying, jsonb, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_preparation_human_receipt_matches(p_event_id uuid, p_organization_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_branch_id uuid, p_ticket_id uuid, p_item_id uuid, p_operation character varying, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_idempotency_key character varying, p_before_state jsonb, p_after_state jsonb, p_transaction_id bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organization_audit_events AS events
+     WHERE events.id = p_event_id
+       AND events.organization_id = p_organization_id
+       AND events.actor_type = 'human'
+       AND events.actor_user_id = p_actor_id
+       AND events.actor_session_id = p_session_id
+       AND events.correlation_id = p_correlation_id
+       AND events.producer_key = 'preparation.pos_operations'
+       AND events.event_version = 1
+       AND events.event_type = CASE p_operation
+         WHEN 'item_start' THEN 'preparation.item.started'
+         WHEN 'item_complete' THEN 'preparation.item.completed'
+         WHEN 'ticket_complete' THEN 'preparation.ticket.completed'
+       END
+       AND events.target_type = CASE WHEN p_item_id IS NULL
+         THEN 'preparation.ticket' ELSE 'preparation.item' END
+       AND events.target_id = COALESCE(p_item_id, p_ticket_id)
+       AND events.idempotency_key =
+         'preparation/' || p_operation || '/' || p_ticket_id || '/' ||
+         encode(sha256(convert_to(p_idempotency_key, 'UTF8')), 'hex')
+       AND events.outcome = 'succeeded'
+       AND events.metadata->>'operation' = p_operation
+       AND events.metadata->>'branch_reference' = p_branch_id::text
+       AND events.metadata->>'ticket_reference' = p_ticket_id::text
+       AND events.metadata->>'item_reference' = COALESCE(p_item_id::text, 'none')
+       AND events.metadata->>'capability' = p_capability
+       AND events.metadata->>'authority_kind' = p_authority_kind
+       AND events.metadata->>'role_assignment_reference' = p_role_assignment_reference::text
+       AND events.metadata->>'employee_reference' = COALESCE(p_employee_reference::text, 'none')
+       AND events.metadata->>'assurance_reference' = COALESCE(p_assurance_reference::text, 'none')
+       AND events.metadata->>'authorization_reference' = p_correlation_id::text
+       AND (events.metadata->>'before_state')::jsonb = p_before_state
+       AND (events.metadata->>'after_state')::jsonb = p_after_state
+       AND events.metadata->>'before_state_digest' = encode(
+         sha256(convert_to(events.metadata->>'before_state', 'UTF8')), 'hex'
+       )
+       AND events.metadata->>'after_state_digest' = encode(
+         sha256(convert_to(events.metadata->>'after_state', 'UTF8')), 'hex'
+       )
+       AND events.xmin::text::bigint = mod(p_transaction_id, 4294967296)
+  );
+$$;
+
+
+--
+-- Name: audit_evidence_preparation_system_receipt_matches(uuid, uuid, uuid, uuid, uuid, character varying, bigint, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.audit_evidence_preparation_system_receipt_matches(p_event_id uuid, p_organization_id uuid, p_ticket_id uuid, p_dispatch_id uuid, p_outbox_event_id uuid, p_source_snapshot_fingerprint character varying, p_transaction_id bigint, p_require_current_transaction boolean) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.organization_audit_events AS events
+     WHERE events.id = p_event_id
+       AND events.organization_id = p_organization_id
+       AND events.actor_type = 'system'
+       AND events.actor_user_id IS NULL
+       AND events.actor_session_id IS NULL
+       AND events.system_producer_key = 'preparation.dispatch_consumer'
+       AND events.system_producer_version = 1
+       AND events.system_invocation_id = p_outbox_event_id
+       AND events.producer_key = 'preparation.dispatch_consumer'
+       AND events.event_type = 'preparation.ticket.created'
+       AND events.event_version = 1
+       AND events.target_type = 'preparation.ticket'
+       AND events.target_id = p_ticket_id
+       AND events.correlation_id = p_dispatch_id
+       AND events.causation_id = p_outbox_event_id
+       AND events.outcome = 'succeeded'
+       AND events.metadata->>'operation' = 'ticket_create'
+       AND events.metadata->>'dispatch_reference' = p_dispatch_id::text
+       AND events.metadata->>'outbox_event_reference' = p_outbox_event_id::text
+       AND events.metadata->>'source_snapshot_fingerprint' = p_source_snapshot_fingerprint
+       AND (
+         NOT p_require_current_transaction
+         OR events.xmin::text::bigint = mod(p_transaction_id, 4294967296)
+       )
+  );
+$$;
 
 
 --
@@ -2712,6 +2822,138 @@ $$;
 
 
 --
+-- Name: guard_preparation_runtime_transition(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_preparation_runtime_transition() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_owner name;
+  v_context public.preparation_transition_contexts%ROWTYPE;
+BEGIN
+  SELECT roles.rolname INTO v_owner FROM pg_class AS tables
+    JOIN pg_roles AS roles ON roles.oid = tables.relowner
+   WHERE tables.oid = TG_RELID;
+  IF session_user = v_owner OR pg_has_role(session_user, v_owner, 'MEMBER') THEN
+    RETURN NEW;
+  END IF;
+  IF TG_TABLE_NAME = 'outbox_events' AND TG_OP = 'UPDATE' AND EXISTS (
+    SELECT 1 FROM public.preparation_delivery_contexts AS delivery
+     WHERE delivery.backend_pid = pg_backend_pid()
+       AND delivery.transaction_id = txid_current()
+       AND delivery.outbox_event_id = NEW.id
+       AND delivery.mutation_kind = 'retry_schedule'
+       AND delivery.completed_at IS NULL
+  ) THEN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.event_key IS DISTINCT FROM OLD.event_key
+       OR NEW.event_type IS DISTINCT FROM OLD.event_type
+       OR NEW.aggregate_type IS DISTINCT FROM OLD.aggregate_type
+       OR NEW.aggregate_id IS DISTINCT FROM OLD.aggregate_id
+       OR NEW.payload IS DISTINCT FROM OLD.payload
+       OR NEW.status IS DISTINCT FROM OLD.status
+       OR NEW.delivery_attempts IS DISTINCT FROM OLD.delivery_attempts
+       OR NEW.occurred_at IS DISTINCT FROM OLD.occurred_at
+       OR NEW.published_at IS DISTINCT FROM OLD.published_at
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'Preparation retry scheduling may change only availability'
+        USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO STRICT v_context FROM public.preparation_transition_contexts
+   WHERE backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND completed_at IS NULL;
+
+  IF TG_TABLE_NAME = 'preparation_tickets' AND TG_OP = 'INSERT' THEN
+    IF v_context.context_kind <> 'intake'
+       OR NEW.preparation_dispatch_id IS DISTINCT FROM v_context.preparation_dispatch_id
+       OR NEW.source_snapshot_fingerprint IS DISTINCT FROM v_context.source_snapshot_fingerprint
+       OR NEW.status <> 'queued' THEN
+      RAISE EXCEPTION 'Preparation Ticket insert is outside intake context' USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'preparation_items' AND TG_OP = 'INSERT' THEN
+    IF v_context.context_kind <> 'intake'
+       OR NOT EXISTS (
+         SELECT 1 FROM public.preparation_tickets AS tickets
+          WHERE tickets.id = NEW.preparation_ticket_id
+            AND tickets.preparation_dispatch_id = v_context.preparation_dispatch_id
+       ) OR NEW.status <> 'queued' THEN
+      RAISE EXCEPTION 'Preparation Item insert is outside intake context' USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'preparation_dispatches' AND TG_OP = 'UPDATE' THEN
+    IF v_context.context_kind <> 'intake'
+       OR NEW.id IS DISTINCT FROM v_context.preparation_dispatch_id
+       OR OLD.status <> 'pending' OR NEW.status <> 'dispatched' THEN
+      RAISE EXCEPTION 'Preparation Dispatch update is outside intake context' USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'outbox_events' AND TG_OP = 'UPDATE' THEN
+    IF v_context.context_kind <> 'intake'
+       OR NEW.id IS DISTINCT FROM v_context.outbox_event_id
+       OR OLD.status <> 'pending' OR NEW.status <> 'published'
+       OR NEW.aggregate_id IS DISTINCT FROM v_context.preparation_dispatch_id THEN
+      RAISE EXCEPTION 'Preparation Outbox acknowledgement is outside intake context'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'preparation_tickets' AND TG_OP = 'UPDATE' THEN
+    IF v_context.context_kind <> 'execution'
+       OR NEW.id IS DISTINCT FROM v_context.preparation_ticket_id
+       OR NEW.lock_version <> OLD.lock_version + 1
+       OR (v_context.operation_type = 'item_start' AND NOT (
+         OLD.status IN ('queued', 'in_progress') AND NEW.status = 'in_progress'
+         AND NEW.completed_at IS NULL AND NEW.completed_by_actor_id IS NULL
+       ))
+       OR (v_context.operation_type = 'item_complete' AND NOT (
+         OLD.status = 'in_progress' AND NEW.status = 'in_progress'
+       ))
+       OR (v_context.operation_type = 'ticket_complete' AND NOT (
+         OLD.status = 'in_progress' AND NEW.status = 'completed'
+         AND NEW.completed_by_actor_id = v_context.actor_id
+       )) THEN
+      RAISE EXCEPTION 'Preparation Ticket update is outside execution context'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'preparation_items' AND TG_OP = 'UPDATE' THEN
+    IF v_context.context_kind <> 'execution'
+       OR NEW.id IS DISTINCT FROM v_context.preparation_item_id
+       OR (v_context.operation_type = 'item_start' AND NOT (
+         OLD.status = 'queued' AND NEW.status = 'in_progress'
+         AND NEW.started_by_actor_id = v_context.actor_id
+       ))
+       OR (v_context.operation_type = 'item_complete' AND NOT (
+         OLD.status = 'in_progress' AND NEW.status = 'completed'
+         AND NEW.completed_by_actor_id = v_context.actor_id
+       ))
+       OR v_context.operation_type = 'ticket_complete' THEN
+      RAISE EXCEPTION 'Preparation Item update is outside execution context'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'preparation_execution_receipts' AND TG_OP = 'INSERT' THEN
+    IF v_context.context_kind <> 'execution'
+       OR NEW.preparation_ticket_id IS DISTINCT FROM v_context.preparation_ticket_id
+       OR NEW.preparation_item_id IS DISTINCT FROM v_context.preparation_item_id
+       OR NEW.operation_type IS DISTINCT FROM v_context.operation_type
+       OR NEW.idempotency_key IS DISTINCT FROM v_context.idempotency_key
+       OR NEW.request_fingerprint IS DISTINCT FROM v_context.request_fingerprint
+       OR NEW.actor_id IS DISTINCT FROM v_context.actor_id THEN
+      RAISE EXCEPTION 'Preparation receipt insert is outside execution context'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Preparation runtime mutation is not approved' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Preparation transition context is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: identity_authenticate_credentials(uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3960,6 +4202,784 @@ $$;
 
 
 --
+-- Name: preparation_append_intake_audit(uuid, uuid, uuid, uuid, character varying, character varying, character varying, character varying, smallint, timestamp with time zone, character varying, smallint, uuid, uuid, uuid, character varying, uuid, character varying, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_append_intake_audit(p_context_id uuid, p_event_id uuid, p_organization_id uuid, p_registration_id uuid, p_registration_failure_class character varying, p_producer_key character varying, p_stable_attempt_key character varying, p_event_type character varying, p_event_version smallint, p_occurred_at timestamp with time zone, p_system_producer_key character varying, p_system_producer_version smallint, p_system_invocation_id uuid, p_correlation_id uuid, p_causation_id uuid, p_target_type character varying, p_target_id uuid, p_outcome character varying, p_metadata jsonb) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, disposition character varying)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context public.preparation_transition_contexts%ROWTYPE;
+  v_ticket public.preparation_tickets%ROWTYPE;
+  v_appended_event_id uuid;
+  v_recorded_at timestamptz;
+  v_disposition varchar;
+BEGIN
+  SELECT * INTO STRICT v_context FROM public.preparation_transition_contexts
+   WHERE id = p_context_id
+     AND backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND context_kind = 'intake'
+     AND completed_at IS NULL;
+  SELECT * INTO STRICT v_ticket FROM public.preparation_tickets
+   WHERE preparation_dispatch_id = v_context.preparation_dispatch_id;
+  IF p_organization_id IS DISTINCT FROM v_ticket.organization_id
+     OR p_registration_id IS DISTINCT FROM 'c5000000-0000-4000-8000-000000000201'::uuid
+     OR p_registration_failure_class IS DISTINCT FROM 'security_critical'
+     OR p_producer_key IS DISTINCT FROM 'preparation.dispatch_consumer'
+     OR p_stable_attempt_key IS DISTINCT FROM
+        'preparation/ticket_created/' || v_context.preparation_dispatch_id::text
+     OR p_event_type IS DISTINCT FROM 'preparation.ticket.created'
+     OR p_event_version IS DISTINCT FROM 1
+     OR p_system_producer_key IS DISTINCT FROM 'preparation.dispatch_consumer'
+     OR p_system_producer_version IS DISTINCT FROM 1
+     OR p_system_invocation_id IS DISTINCT FROM v_context.outbox_event_id
+     OR p_correlation_id IS DISTINCT FROM v_context.preparation_dispatch_id
+     OR p_causation_id IS DISTINCT FROM v_context.outbox_event_id
+     OR p_target_type IS DISTINCT FROM 'preparation.ticket'
+     OR p_target_id IS DISTINCT FROM v_ticket.id
+     OR p_outcome IS DISTINCT FROM 'succeeded'
+     OR p_metadata->>'operation' IS DISTINCT FROM 'ticket_create'
+     OR p_metadata->>'branch_reference' IS DISTINCT FROM v_ticket.branch_id::text
+     OR p_metadata->>'dispatch_reference' IS DISTINCT FROM
+        v_context.preparation_dispatch_id::text
+     OR p_metadata->>'outbox_event_reference' IS DISTINCT FROM
+        v_context.outbox_event_id::text
+     OR p_metadata->>'order_reference' IS DISTINCT FROM v_ticket.order_id::text
+     OR p_metadata->>'source_snapshot_fingerprint' IS DISTINCT FROM
+        v_context.source_snapshot_fingerprint THEN
+    RAISE EXCEPTION 'Preparation intake Audit append is outside its transition context'
+      USING ERRCODE = '42501';
+  END IF;
+  SELECT appended.event_id, appended.recorded_at, appended.disposition
+    INTO STRICT v_appended_event_id, v_recorded_at, v_disposition
+    FROM public.audit_evidence_append_system_organization_event(
+      p_event_id, p_organization_id, p_registration_id,
+      p_registration_failure_class, p_producer_key, p_stable_attempt_key,
+      p_event_type, p_event_version, p_occurred_at, p_system_producer_key,
+      p_system_producer_version, p_system_invocation_id, p_correlation_id,
+      p_causation_id, p_target_type, p_target_id, p_outcome, p_metadata
+    ) AS appended;
+  IF v_appended_event_id IS DISTINCT FROM p_event_id
+     OR v_disposition IS DISTINCT FROM 'inserted_in_current_transaction' THEN
+    RAISE EXCEPTION 'Preparation intake Audit must be inserted in its transition transaction'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.preparation_transition_contexts
+     SET audit_event_id = v_appended_event_id
+   WHERE id = v_context.id AND audit_event_id IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Preparation intake Audit context is already bound'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT v_appended_event_id, v_recorded_at, v_disposition;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Preparation intake Audit context is required'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_bind_intake_snapshot(uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_bind_intake_snapshot(p_context_id uuid, p_source_snapshot_fingerprint character varying) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+BEGIN
+  UPDATE public.preparation_transition_contexts
+     SET source_snapshot_fingerprint = p_source_snapshot_fingerprint
+   WHERE id = p_context_id
+     AND backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND context_kind = 'intake'
+     AND source_snapshot_fingerprint IS NULL
+     AND p_source_snapshot_fingerprint ~ '^[0-9a-f]{64}$';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Preparation intake snapshot context is invalid' USING ERRCODE = '42501';
+  END IF;
+  RETURN TRUE;
+END;
+$_$;
+
+
+--
+-- Name: preparation_claim_dispatch_delivery(uuid, uuid, uuid, character varying, timestamp with time zone, integer, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_claim_dispatch_delivery(p_outbox_event_id uuid, p_system_invocation_id uuid, p_lease_token uuid, p_lease_owner character varying, p_lease_expires_at timestamp with time zone, p_maximum_attempts integer, p_now timestamp with time zone) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_event public.outbox_events%ROWTYPE;
+  v_latest public.preparation_dispatch_attempts%ROWTYPE;
+  v_number integer;
+  v_attempt_id uuid := public.gen_random_uuid();
+BEGIN
+  IF p_system_invocation_id IS DISTINCT FROM p_outbox_event_id
+     OR p_lease_token IS NULL
+     OR p_lease_owner IS NULL
+     OR char_length(btrim(p_lease_owner)) NOT BETWEEN 1 AND 200
+     OR p_lease_expires_at <= p_now
+     OR p_maximum_attempts NOT BETWEEN 1 AND 32 THEN
+    RAISE EXCEPTION 'preparation_dispatch_candidate_claim_invalid' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_event
+    FROM public.outbox_events
+   WHERE id = p_outbox_event_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'preparation_dispatch_candidate_event_missing' USING ERRCODE = '23514';
+  END IF;
+  IF v_event.event_type <> 'preparation.dispatch_requested'
+     OR v_event.aggregate_type <> 'PreparationDispatch'
+     OR v_event.status <> 'pending'
+     OR v_event.available_at > p_now THEN
+    RAISE EXCEPTION 'preparation_dispatch_candidate_event_inconsistent' USING ERRCODE = '23514';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.preparation_dispatch_quarantines
+     WHERE outbox_event_id = v_event.id
+  ) THEN
+    RETURN NULL;
+  END IF;
+
+  PERFORM 1 FROM public.preparation_dispatches
+   WHERE id = v_event.aggregate_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'preparation_dispatch_candidate_dispatch_missing' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_latest
+    FROM public.preparation_dispatch_attempts
+   WHERE outbox_event_id = v_event.id
+   ORDER BY attempt_number DESC
+   LIMIT 1
+   FOR UPDATE;
+  IF FOUND AND v_latest.status = 'started' THEN
+    IF v_latest.lease_expires_at > p_now THEN
+      RETURN NULL;
+    END IF;
+    UPDATE public.preparation_dispatch_attempts
+       SET status = 'failed', completed_at = p_now,
+           failure_classification = 'transient', error_code = 'worker_lease_expired',
+           failure_reference = public.gen_random_uuid(), updated_at = p_now
+     WHERE id = v_latest.id;
+  END IF;
+
+  SELECT count(*)::integer + 1 INTO v_number
+    FROM public.preparation_dispatch_attempts
+   WHERE outbox_event_id = v_event.id;
+  IF v_number > p_maximum_attempts THEN
+    RETURN NULL;
+  END IF;
+
+  INSERT INTO public.preparation_dispatch_attempts (
+    id, preparation_dispatch_id, outbox_event_id, attempt_number, status,
+    idempotency_key, actor_type, actor_id, system_invocation_id,
+    lease_token, lease_owner, lease_expires_at, heartbeat_at,
+    started_at, created_at, updated_at
+  ) VALUES (
+    v_attempt_id, v_event.aggregate_id, v_event.id, v_number, 'started',
+    'delivery/' || v_event.id::text || '/' || v_number::text,
+    'system', NULL, p_system_invocation_id,
+    p_lease_token, btrim(p_lease_owner), p_lease_expires_at, p_now,
+    p_now, p_now, p_now
+  );
+  RETURN v_attempt_id;
+END;
+$$;
+
+
+--
+-- Name: preparation_complete_execution_transition(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_complete_execution_transition(p_context_id uuid, p_audit_event_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context public.preparation_transition_contexts%ROWTYPE;
+  v_receipt public.preparation_execution_receipts%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT v_context FROM public.preparation_transition_contexts
+   WHERE id = p_context_id
+     AND backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND context_kind = 'execution'
+     AND completed_at IS NULL
+   FOR UPDATE;
+  SELECT * INTO STRICT v_receipt FROM public.preparation_execution_receipts
+   WHERE preparation_ticket_id = v_context.preparation_ticket_id
+     AND operation_type = v_context.operation_type
+     AND idempotency_key = v_context.idempotency_key;
+  IF v_receipt.preparation_item_id IS DISTINCT FROM v_context.preparation_item_id
+     OR v_receipt.organization_id IS DISTINCT FROM v_context.organization_id
+     OR v_receipt.branch_id IS DISTINCT FROM v_context.branch_id
+     OR v_receipt.actor_id IS DISTINCT FROM v_context.actor_id
+     OR v_receipt.request_fingerprint IS DISTINCT FROM v_context.request_fingerprint
+     OR v_receipt.xmin::text::bigint <> mod(v_context.transaction_id, 4294967296)
+     OR NOT EXISTS (
+       SELECT 1 FROM public.preparation_tickets AS tickets
+        WHERE tickets.id = v_context.preparation_ticket_id
+          AND tickets.lock_version = v_receipt.result_ticket_version
+          AND tickets.xmin::text::bigint = mod(v_context.transaction_id, 4294967296)
+     )
+     OR NOT public.audit_evidence_preparation_human_receipt_matches(
+       p_audit_event_id, v_context.organization_id, v_context.actor_id,
+       v_context.session_id, v_context.correlation_id, v_context.branch_id,
+       v_context.preparation_ticket_id, v_context.preparation_item_id,
+       v_context.operation_type, v_context.capability, v_context.authority_kind,
+       v_context.role_assignment_reference, v_context.employee_reference,
+       v_context.assurance_reference, v_context.idempotency_key,
+       v_context.before_state, v_receipt.result_snapshot, v_context.transaction_id
+     ) THEN
+    RAISE EXCEPTION 'Exact Preparation execution receipt and Audit evidence are required'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.preparation_transition_contexts
+     SET audit_event_id = p_audit_event_id, completed_at = statement_timestamp()
+   WHERE id = v_context.id;
+  RETURN TRUE;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'Exact Preparation execution evidence is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_complete_intake_transition(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_complete_intake_transition(p_context_id uuid, p_audit_event_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context public.preparation_transition_contexts%ROWTYPE;
+  v_ticket public.preparation_tickets%ROWTYPE;
+  v_audit_id uuid;
+BEGIN
+  SELECT * INTO STRICT v_context FROM public.preparation_transition_contexts
+   WHERE id = p_context_id
+     AND backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND context_kind = 'intake'
+     AND completed_at IS NULL
+   FOR UPDATE;
+  IF v_context.source_snapshot_fingerprint IS NULL THEN
+    RAISE EXCEPTION 'Preparation intake snapshot fingerprint is required' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT v_ticket FROM public.preparation_tickets
+   WHERE preparation_dispatch_id = v_context.preparation_dispatch_id;
+  IF v_ticket.source_snapshot_fingerprint IS DISTINCT FROM v_context.source_snapshot_fingerprint
+     OR NOT EXISTS (
+       SELECT 1 FROM public.preparation_dispatches AS dispatches
+        WHERE dispatches.id = v_context.preparation_dispatch_id
+          AND dispatches.order_id = v_ticket.order_id
+          AND dispatches.branch_id = v_ticket.branch_id
+          AND dispatches.status = 'dispatched'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.outbox_events AS events
+        WHERE events.id = v_context.outbox_event_id
+          AND events.aggregate_id = v_context.preparation_dispatch_id
+          AND events.status = 'published'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.preparation_dispatch_attempts AS attempts
+        WHERE attempts.id = v_context.dispatch_attempt_id
+          AND attempts.lease_token = v_context.lease_token
+          AND attempts.status = 'succeeded'
+     )
+     OR (SELECT count(*) FROM public.preparation_items AS items
+          WHERE items.preparation_ticket_id = v_ticket.id) <>
+        (SELECT count(*) FROM public.order_items AS source
+          WHERE source.order_id = v_ticket.order_id AND source.confirmed_at IS NOT NULL)
+     OR EXISTS (
+       SELECT 1 FROM public.order_items AS source
+        WHERE source.order_id = v_ticket.order_id AND source.confirmed_at IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM public.preparation_items AS items
+             WHERE items.preparation_ticket_id = v_ticket.id
+               AND items.source_order_item_id = source.id
+               AND items.order_id = source.order_id
+               AND items.product_id = source.product_id
+               AND items.product_name_snapshot = source.product_name_snapshot
+               AND items.variant_id = source.variant_id
+               AND items.variant_name_snapshot = source.variant_name_snapshot
+               AND items.modifier_snapshot = source.modifier_snapshot
+               AND items.source_confirmed_at IS NOT DISTINCT FROM source.confirmed_at
+               AND items.source_price_version_id = source.price_version_id
+               AND items.source_publication_decision_reference = source.publication_decision_reference
+               AND items.source_quote_evidence_fingerprint = source.quote_evidence_fingerprint
+               AND items.quantity = source.quantity
+               AND items.note IS NOT DISTINCT FROM source.note
+          )
+     ) THEN
+    RAISE EXCEPTION 'Exact Preparation intake result is required' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_context.ticket_existed_at_open THEN
+    IF p_audit_event_id IS NOT NULL THEN
+      RAISE EXCEPTION 'Preparation intake replay must not append Audit evidence'
+        USING ERRCODE = '42501';
+    END IF;
+    SELECT public.audit_evidence_find_preparation_system_receipt(
+      v_ticket.organization_id, v_ticket.id, v_context.preparation_dispatch_id,
+      v_context.outbox_event_id, v_context.source_snapshot_fingerprint
+    ) INTO STRICT v_audit_id;
+    IF v_audit_id IS NULL THEN
+      RAISE EXCEPTION 'Canonical Preparation intake Audit evidence is missing'
+        USING ERRCODE = '42501';
+    END IF;
+    IF NOT public.audit_evidence_preparation_system_receipt_matches(
+      v_audit_id, v_ticket.organization_id, v_ticket.id,
+      v_context.preparation_dispatch_id, v_context.outbox_event_id,
+      v_context.source_snapshot_fingerprint, v_context.transaction_id, false
+    ) THEN
+      RAISE EXCEPTION 'Canonical Preparation intake Audit evidence is missing'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF p_audit_event_id IS NULL
+    OR v_context.audit_event_id IS DISTINCT FROM p_audit_event_id
+    OR NOT public.audit_evidence_preparation_system_receipt_matches(
+    p_audit_event_id, v_ticket.organization_id, v_ticket.id,
+    v_context.preparation_dispatch_id, v_context.outbox_event_id,
+    v_context.source_snapshot_fingerprint, v_context.transaction_id, false
+  ) THEN
+    RAISE EXCEPTION 'Current-transaction Preparation intake Audit evidence is required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.preparation_transition_contexts
+     SET preparation_ticket_id = v_ticket.id,
+         organization_id = v_ticket.organization_id,
+         branch_id = v_ticket.branch_id,
+         audit_event_id = COALESCE(p_audit_event_id, v_audit_id),
+         completed_at = statement_timestamp()
+   WHERE id = v_context.id;
+  RETURN TRUE;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'Exact Preparation intake evidence is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_fail_dispatch_delivery(uuid, uuid, character varying, character varying, uuid, timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_fail_dispatch_delivery(p_attempt_id uuid, p_lease_token uuid, p_classification character varying, p_error_code character varying, p_failure_reference uuid, p_retry_at timestamp with time zone, p_now timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context_id uuid;
+  v_outbox_event_id uuid;
+  v_attempt public.preparation_dispatch_attempts%ROWTYPE;
+BEGIN
+  SELECT outbox_event_id INTO STRICT v_outbox_event_id
+    FROM public.preparation_dispatch_attempts
+   WHERE id = p_attempt_id;
+  PERFORM 1 FROM public.outbox_events
+   WHERE id = v_outbox_event_id
+   FOR UPDATE;
+  SELECT * INTO STRICT v_attempt
+    FROM public.preparation_dispatch_attempts
+   WHERE id = p_attempt_id
+   FOR UPDATE;
+  IF v_attempt.status <> 'started'
+     OR v_attempt.lease_token IS DISTINCT FROM p_lease_token
+     OR p_classification NOT IN ('transient', 'unsupported', 'evidence_integrity', 'permanent')
+     OR p_error_code IS NULL OR char_length(btrim(p_error_code)) NOT BETWEEN 1 AND 120
+     OR p_failure_reference IS NULL
+     OR (p_classification = 'transient') IS DISTINCT FROM (p_retry_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'preparation_dispatch_lease_inactive' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.preparation_dispatch_attempts
+     SET status = 'failed', completed_at = p_now,
+         failure_classification = p_classification, error_code = btrim(p_error_code),
+         failure_reference = p_failure_reference, updated_at = p_now
+   WHERE id = p_attempt_id;
+  IF p_classification = 'transient' THEN
+    v_context_id := public.gen_random_uuid();
+    INSERT INTO public.preparation_delivery_contexts (
+      id, backend_pid, transaction_id, outbox_event_id, mutation_kind, opened_at
+    ) VALUES (
+      v_context_id, pg_backend_pid(), txid_current(), v_outbox_event_id,
+      'retry_schedule', statement_timestamp()
+    );
+    UPDATE public.outbox_events
+       SET available_at = p_retry_at, updated_at = p_now
+     WHERE id = v_outbox_event_id AND status = 'pending';
+    UPDATE public.preparation_delivery_contexts
+       SET completed_at = statement_timestamp()
+     WHERE id = v_context_id;
+  END IF;
+  RETURN TRUE;
+EXCEPTION WHEN no_data_found THEN
+  RAISE EXCEPTION 'preparation_dispatch_lease_missing' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_heartbeat_dispatch_delivery(uuid, uuid, timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_heartbeat_dispatch_delivery(p_attempt_id uuid, p_lease_token uuid, p_lease_expires_at timestamp with time zone, p_now timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_attempt public.preparation_dispatch_attempts%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT v_attempt
+    FROM public.preparation_dispatch_attempts
+   WHERE id = p_attempt_id
+   FOR UPDATE;
+  IF v_attempt.status <> 'started'
+     OR v_attempt.lease_token IS DISTINCT FROM p_lease_token
+     OR v_attempt.lease_expires_at <= p_now
+     OR p_lease_expires_at <= p_now THEN
+    RAISE EXCEPTION 'preparation_dispatch_lease_inactive' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.preparation_dispatch_attempts
+     SET heartbeat_at = p_now,
+         lease_expires_at = greatest(v_attempt.lease_expires_at, p_lease_expires_at),
+         updated_at = p_now
+   WHERE id = p_attempt_id;
+  RETURN TRUE;
+EXCEPTION WHEN no_data_found THEN
+  RAISE EXCEPTION 'preparation_dispatch_lease_missing' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_lock_order_snapshot(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_lock_order_snapshot(p_order_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  PERFORM 1 FROM public.orders WHERE id = p_order_id FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN FALSE;
+  END IF;
+  PERFORM 1 FROM public.order_items
+   WHERE order_id = p_order_id
+   ORDER BY created_at, id
+   FOR SHARE;
+  RETURN TRUE;
+END;
+$$;
+
+
+--
+-- Name: preparation_open_execution_transition(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, character varying, character varying, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_open_execution_transition(p_operation_type character varying, p_session_secret character varying, p_organization_id uuid, p_branch_id uuid, p_ticket_id uuid, p_item_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_idempotency_key character varying, p_request_fingerprint character varying, p_before_state jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+  v_context_id uuid := public.gen_random_uuid();
+  v_role public.role_assignments%ROWTYPE;
+BEGIN
+  IF p_operation_type NOT IN ('item_start', 'item_complete', 'ticket_complete')
+     OR p_capability <> 'pos.preparation.work.execute'
+     OR p_authority_kind NOT IN ('owner', 'branch_manager', 'staff')
+     OR (p_operation_type = 'ticket_complete') IS DISTINCT FROM (p_item_id IS NULL)
+     OR p_request_fingerprint !~ '^[0-9a-f]{64}$'
+     OR jsonb_typeof(p_before_state) <> 'object'
+     OR char_length(p_idempotency_key) NOT BETWEEN 16 AND 200 THEN
+    RAISE EXCEPTION 'Preparation execution operation is not approved' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1 FROM public.authentication_sessions AS sessions
+    JOIN public.users AS users ON users.id = sessions.user_id
+   WHERE sessions.id = p_session_id
+     AND sessions.user_id = p_actor_id
+     AND sessions.secret_verifier_digest = encode(
+       sha256(convert_to(p_session_secret, 'UTF8')), 'hex'
+     )
+     AND sessions.revoked_at IS NULL
+     AND statement_timestamp() < sessions.idle_expires_at
+     AND statement_timestamp() < sessions.absolute_expires_at
+     AND users.organization_id = p_organization_id
+     AND users.status = 'active'
+   FOR SHARE OF sessions, users;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Verified live Session is required for Preparation execution'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT roles.* INTO STRICT v_role FROM public.role_assignments AS roles
+   WHERE roles.id = p_role_assignment_reference
+     AND roles.user_id = p_actor_id
+     AND roles.organization_id = p_organization_id
+     AND roles.role_code = p_authority_kind
+     AND roles.effective_from <= statement_timestamp()
+     AND (roles.effective_until IS NULL OR roles.effective_until > statement_timestamp())
+     AND (roles.terminated_at IS NULL OR roles.terminated_at > statement_timestamp())
+   FOR SHARE;
+  IF (p_authority_kind = 'owner' AND (v_role.brand_id IS NOT NULL OR v_role.branch_id IS NOT NULL))
+     OR (p_authority_kind <> 'owner' AND v_role.branch_id IS DISTINCT FROM p_branch_id) THEN
+    RAISE EXCEPTION 'Effective scoped Preparation role is required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_authority_kind IN ('owner', 'branch_manager') THEN
+    PERFORM 1 FROM public.session_mfa_assurances AS assurances
+     WHERE assurances.id = p_assurance_reference
+       AND assurances.session_id = p_session_id
+       AND assurances.user_id = p_actor_id
+       AND assurances.organization_id = p_organization_id
+       AND assurances.action_code = p_capability
+       AND assurances.branch_id IS NOT DISTINCT FROM
+         CASE WHEN p_authority_kind = 'owner' THEN NULL ELSE p_branch_id END
+       AND assurances.verified_at <= statement_timestamp()
+       AND assurances.expires_at > statement_timestamp()
+       AND assurances.invalidated_at IS NULL
+     FOR SHARE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Exact active MFA assurance is required for Preparation execution'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF p_assurance_reference IS NOT NULL THEN
+    RAISE EXCEPTION 'Staff Preparation execution must not invent MFA provenance'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF p_authority_kind = 'owner' THEN
+    IF p_employee_reference IS NOT NULL THEN
+      RAISE EXCEPTION 'Owner Preparation execution must not invent Workforce provenance'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    PERFORM 1 FROM public.user_employee_links AS links
+      JOIN public.employees AS employees
+        ON employees.id = links.employee_id AND employees.organization_id = links.organization_id
+     WHERE links.user_id = p_actor_id
+       AND links.employee_id = p_employee_reference
+       AND links.organization_id = p_organization_id
+       AND links.effective_from <= statement_timestamp()
+       AND (links.effective_until IS NULL OR links.effective_until > statement_timestamp())
+       AND (links.terminated_at IS NULL OR links.terminated_at > statement_timestamp())
+     FOR SHARE OF links, employees;
+    IF NOT FOUND OR NOT EXISTS (
+      SELECT 1 FROM public.employee_branch_assignments AS assignments
+       WHERE assignments.employee_id = p_employee_reference
+         AND assignments.organization_id = p_organization_id
+         AND assignments.branch_id = p_branch_id
+         AND assignments.effective_from <= statement_timestamp()
+         AND (assignments.effective_until IS NULL OR assignments.effective_until > statement_timestamp())
+         AND (assignments.terminated_at IS NULL OR assignments.terminated_at > statement_timestamp())
+    ) THEN
+      RAISE EXCEPTION 'Effective Workforce scope is required for Preparation execution'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  PERFORM 1 FROM public.preparation_tickets AS tickets
+   WHERE tickets.id = p_ticket_id
+     AND tickets.organization_id = p_organization_id
+     AND tickets.branch_id = p_branch_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Preparation execution Ticket scope is invalid' USING ERRCODE = '42501';
+  END IF;
+  IF p_item_id IS NOT NULL THEN
+    PERFORM 1 FROM public.preparation_items AS items
+     WHERE items.id = p_item_id AND items.preparation_ticket_id = p_ticket_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Preparation execution Item scope is invalid' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  INSERT INTO public.preparation_transition_contexts (
+    id, backend_pid, transaction_id, context_kind, operation_type,
+    organization_id, branch_id, preparation_ticket_id, preparation_item_id,
+    actor_id, session_id, correlation_id, capability, authority_kind,
+    role_assignment_reference, employee_reference, assurance_reference,
+    idempotency_key, request_fingerprint, before_state, opened_at
+  ) VALUES (
+    v_context_id, pg_backend_pid(), txid_current(), 'execution', p_operation_type,
+    p_organization_id, p_branch_id, p_ticket_id, p_item_id,
+    p_actor_id, p_session_id, p_correlation_id, p_capability, p_authority_kind,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_idempotency_key, p_request_fingerprint, p_before_state, statement_timestamp()
+  );
+  RETURN v_context_id;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Preparation execution authorization is required'
+    USING ERRCODE = '42501';
+END;
+$_$;
+
+
+--
+-- Name: preparation_open_intake_transition(uuid, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_open_intake_transition(p_outbox_event_id uuid, p_attempt_id uuid, p_lease_token uuid, p_system_invocation_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context_id uuid := public.gen_random_uuid();
+  v_event public.outbox_events%ROWTYPE;
+  v_attempt public.preparation_dispatch_attempts%ROWTYPE;
+  v_ticket_id uuid;
+BEGIN
+  SELECT * INTO STRICT v_event FROM public.outbox_events
+   WHERE id = p_outbox_event_id FOR UPDATE;
+  IF v_event.event_type <> 'preparation.dispatch_requested'
+     OR v_event.aggregate_type <> 'PreparationDispatch'
+     OR v_event.status NOT IN ('pending', 'published')
+     OR p_system_invocation_id IS DISTINCT FROM p_outbox_event_id THEN
+    RAISE EXCEPTION 'Preparation intake event is invalid' USING ERRCODE = '42501';
+  END IF;
+  PERFORM 1 FROM public.preparation_dispatches
+   WHERE id = v_event.aggregate_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Preparation intake Dispatch is missing' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT v_attempt FROM public.preparation_dispatch_attempts
+   WHERE id = p_attempt_id FOR UPDATE;
+  IF v_attempt.outbox_event_id IS DISTINCT FROM v_event.id
+     OR v_attempt.preparation_dispatch_id IS DISTINCT FROM v_event.aggregate_id
+     OR v_attempt.system_invocation_id IS DISTINCT FROM p_system_invocation_id
+     OR v_attempt.status <> 'started'
+     OR v_attempt.lease_token IS DISTINCT FROM p_lease_token
+     OR v_attempt.lease_expires_at <= statement_timestamp() THEN
+    RAISE EXCEPTION 'Active fenced Preparation intake lease is required' USING ERRCODE = '42501';
+  END IF;
+  SELECT id INTO v_ticket_id FROM public.preparation_tickets
+   WHERE preparation_dispatch_id = v_event.aggregate_id;
+
+  INSERT INTO public.preparation_transition_contexts (
+    id, backend_pid, transaction_id, context_kind, operation_type,
+    outbox_event_id, preparation_dispatch_id, dispatch_attempt_id, lease_token,
+    preparation_ticket_id, ticket_existed_at_open, opened_at
+  ) VALUES (
+    v_context_id, pg_backend_pid(), txid_current(), 'intake', 'dispatch_accept',
+    v_event.id, v_event.aggregate_id, v_attempt.id, p_lease_token,
+    v_ticket_id, v_ticket_id IS NOT NULL, statement_timestamp()
+  );
+  RETURN v_context_id;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Preparation intake context is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_quarantine_dispatch_event(uuid, character varying, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_quarantine_dispatch_event(p_outbox_event_id uuid, p_reason_code character varying, p_failure_reference uuid, p_system_invocation_id uuid, p_now timestamp with time zone) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_event public.outbox_events%ROWTYPE;
+  v_quarantine_id uuid;
+BEGIN
+  SELECT * INTO STRICT v_event
+    FROM public.outbox_events
+   WHERE id = p_outbox_event_id
+   FOR UPDATE;
+  IF v_event.event_type <> 'preparation.dispatch_requested'
+     OR p_reason_code IS NULL OR char_length(btrim(p_reason_code)) NOT BETWEEN 1 AND 80
+     OR p_failure_reference IS NULL
+     OR p_system_invocation_id IS DISTINCT FROM p_outbox_event_id THEN
+    RAISE EXCEPTION 'preparation_dispatch_quarantine_invalid' USING ERRCODE = '42501';
+  END IF;
+  SELECT id INTO v_quarantine_id
+    FROM public.preparation_dispatch_quarantines
+   WHERE outbox_event_id = p_outbox_event_id;
+  IF FOUND THEN
+    RETURN v_quarantine_id;
+  END IF;
+  v_quarantine_id := public.gen_random_uuid();
+  INSERT INTO public.preparation_dispatch_quarantines (
+    id, outbox_event_id, preparation_dispatch_id, reason_code,
+    failure_reference, system_invocation_id, payload_digest,
+    quarantined_at, created_at
+  ) VALUES (
+    v_quarantine_id, v_event.id,
+    CASE WHEN v_event.aggregate_type = 'PreparationDispatch'
+              AND EXISTS (SELECT 1 FROM public.preparation_dispatches WHERE id = v_event.aggregate_id)
+         THEN v_event.aggregate_id ELSE NULL END,
+    btrim(p_reason_code), p_failure_reference, p_system_invocation_id,
+    encode(public.digest(convert_to(v_event.payload::text, 'UTF8'), 'sha256'), 'hex'),
+    p_now, p_now
+  );
+  RETURN v_quarantine_id;
+EXCEPTION WHEN no_data_found THEN
+  RAISE EXCEPTION 'preparation_dispatch_quarantine_event_missing' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: preparation_succeed_dispatch_delivery(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_succeed_dispatch_delivery(p_attempt_id uuid, p_lease_token uuid, p_now timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_attempt public.preparation_dispatch_attempts%ROWTYPE;
+  v_owner_bypass boolean;
+BEGIN
+  SELECT session_user = pg_get_userbyid(tables.relowner)
+      OR pg_has_role(session_user, pg_get_userbyid(tables.relowner), 'MEMBER')
+    INTO v_owner_bypass
+    FROM pg_class AS tables
+   WHERE tables.oid = 'public.preparation_dispatch_attempts'::regclass;
+  SELECT * INTO STRICT v_attempt FROM public.preparation_dispatch_attempts
+   WHERE id = p_attempt_id FOR UPDATE;
+  IF v_attempt.status <> 'started'
+     OR v_attempt.lease_token IS DISTINCT FROM p_lease_token
+     OR v_attempt.lease_expires_at <= p_now
+     OR (NOT v_owner_bypass AND NOT EXISTS (
+       SELECT 1 FROM public.preparation_transition_contexts AS contexts
+        WHERE contexts.backend_pid = pg_backend_pid()
+          AND contexts.transaction_id = txid_current()
+          AND contexts.context_kind = 'intake'
+          AND contexts.dispatch_attempt_id = p_attempt_id
+          AND contexts.lease_token = p_lease_token
+          AND contexts.completed_at IS NULL
+     )) THEN
+    RAISE EXCEPTION 'Preparation dispatch lease or transition context is inactive'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.preparation_dispatch_attempts
+     SET status = 'succeeded', completed_at = p_now, updated_at = p_now
+   WHERE id = p_attempt_id;
+  RETURN TRUE;
+EXCEPTION WHEN no_data_found THEN
+  RAISE EXCEPTION 'Preparation dispatch lease is missing' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: prevent_audit_event_mutation(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4123,11 +5143,7 @@ CREATE FUNCTION public.protect_preparation_dispatch_attempt_evidence() RETURNS t
     SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
-      USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
-  END IF;
-  IF OLD.status <> 'started'
+  IF TG_OP = 'DELETE' OR OLD.status <> 'started'
      OR NEW.id IS DISTINCT FROM OLD.id
      OR NEW.preparation_dispatch_id IS DISTINCT FROM OLD.preparation_dispatch_id
      OR NEW.attempt_number IS DISTINCT FROM OLD.attempt_number
@@ -4138,11 +5154,44 @@ BEGIN
      OR NEW.system_invocation_id IS DISTINCT FROM OLD.system_invocation_id
      OR NEW.started_at IS DISTINCT FROM OLD.started_at
      OR NEW.created_at IS DISTINCT FROM OLD.created_at
-     OR NEW.status NOT IN ('succeeded', 'failed') THEN
+     OR NEW.lease_token IS DISTINCT FROM OLD.lease_token
+     OR NEW.lease_owner IS DISTINCT FROM OLD.lease_owner THEN
+    RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
+  END IF;
+
+  IF NEW.status = 'started' THEN
+    IF NEW.completed_at IS DISTINCT FROM OLD.completed_at
+       OR NEW.failure_classification IS DISTINCT FROM OLD.failure_classification
+       OR NEW.error_code IS DISTINCT FROM OLD.error_code
+       OR NEW.failure_reference IS DISTINCT FROM OLD.failure_reference
+       OR NEW.lease_expires_at < OLD.lease_expires_at
+       OR NEW.heartbeat_at < OLD.heartbeat_at THEN
+      RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
+        USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
+    END IF;
+  ELSIF NEW.status NOT IN ('succeeded', 'failed')
+     OR NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at
+     OR NEW.heartbeat_at IS DISTINCT FROM OLD.heartbeat_at THEN
     RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
       USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: protect_preparation_dispatch_quarantine(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_preparation_dispatch_quarantine() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'preparation_dispatch_quarantine_immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_quarantine_immutable';
 END;
 $$;
 
@@ -4309,6 +5358,50 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: require_preparation_delivery_context_completion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.require_preparation_delivery_context_completion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.preparation_delivery_contexts AS contexts
+     WHERE contexts.id = NEW.id AND contexts.completed_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Preparation delivery context must complete in its opening transaction'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_delivery_context_completion';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+
+--
+-- Name: require_preparation_transition_completion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.require_preparation_transition_completion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.preparation_transition_contexts AS contexts
+     WHERE contexts.id = NEW.id
+       AND contexts.completed_at IS NOT NULL
+       AND contexts.audit_event_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Preparation transition context must be completed in its opening transaction'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_transition_context_completion';
+  END IF;
+  RETURN NULL;
 END;
 $$;
 
@@ -5660,6 +6753,22 @@ CREATE TABLE public.payments (
 
 
 --
+-- Name: preparation_delivery_contexts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_delivery_contexts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    backend_pid integer NOT NULL,
+    transaction_id bigint NOT NULL,
+    outbox_event_id uuid NOT NULL,
+    mutation_kind character varying(32) NOT NULL,
+    opened_at timestamp(6) without time zone NOT NULL,
+    completed_at timestamp(6) without time zone,
+    CONSTRAINT preparation_delivery_contexts_kind_allowed CHECK (((mutation_kind)::text = 'retry_schedule'::text))
+);
+
+
+--
 -- Name: preparation_dispatch_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5680,10 +6789,34 @@ CREATE TABLE public.preparation_dispatch_attempts (
     system_invocation_id uuid,
     failure_classification character varying(32),
     failure_reference uuid,
+    lease_token uuid,
+    lease_owner character varying(200),
+    lease_expires_at timestamp(6) without time zone,
+    heartbeat_at timestamp(6) without time zone,
     CONSTRAINT preparation_dispatch_attempts_actor_shape CHECK (((((actor_type)::text = 'human'::text) AND (actor_id IS NOT NULL) AND (system_invocation_id IS NULL) AND (outbox_event_id IS NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL) AND (system_invocation_id IS NOT NULL) AND (outbox_event_id IS NOT NULL)))),
     CONSTRAINT preparation_dispatch_attempts_actor_type_allowed CHECK (((actor_type)::text = ANY (ARRAY[('human'::character varying)::text, ('system'::character varying)::text]))),
+    CONSTRAINT preparation_dispatch_attempts_lease_shape CHECK (((((actor_type)::text = 'human'::text) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR (((actor_type)::text = 'system'::text) AND ((((status)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text])) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR ((lease_token IS NOT NULL) AND ((char_length(btrim((lease_owner)::text)) >= 1) AND (char_length(btrim((lease_owner)::text)) <= 200)) AND (lease_expires_at IS NOT NULL) AND (heartbeat_at IS NOT NULL) AND (lease_expires_at > started_at) AND (heartbeat_at >= started_at)))))),
     CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('evidence_integrity'::character varying)::text, ('permanent'::character varying)::text])) AND (failure_reference IS NOT NULL)))),
     CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
+);
+
+
+--
+-- Name: preparation_dispatch_quarantines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_dispatch_quarantines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    outbox_event_id uuid NOT NULL,
+    preparation_dispatch_id uuid,
+    reason_code character varying(80) NOT NULL,
+    failure_reference uuid NOT NULL,
+    system_invocation_id uuid NOT NULL,
+    payload_digest character varying(64) NOT NULL,
+    quarantined_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT preparation_dispatch_quarantines_payload_digest_format CHECK (((payload_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT preparation_dispatch_quarantines_reason_present CHECK (((char_length(btrim((reason_code)::text)) >= 1) AND (char_length(btrim((reason_code)::text)) <= 80)))
 );
 
 
@@ -5798,6 +6931,46 @@ CREATE TABLE public.preparation_tickets (
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
     CONSTRAINT preparation_tickets_source_fingerprint_format CHECK (((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text])))
+);
+
+
+--
+-- Name: preparation_transition_contexts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_transition_contexts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    backend_pid integer NOT NULL,
+    transaction_id bigint NOT NULL,
+    context_kind character varying(16) NOT NULL,
+    operation_type character varying(32) NOT NULL,
+    organization_id uuid,
+    branch_id uuid,
+    outbox_event_id uuid,
+    preparation_dispatch_id uuid,
+    dispatch_attempt_id uuid,
+    lease_token uuid,
+    preparation_ticket_id uuid,
+    preparation_item_id uuid,
+    actor_id uuid,
+    session_id uuid,
+    correlation_id uuid,
+    capability character varying(120),
+    authority_kind character varying(32),
+    role_assignment_reference uuid,
+    employee_reference uuid,
+    assurance_reference uuid,
+    idempotency_key character varying(200),
+    request_fingerprint character varying(64),
+    before_state jsonb,
+    source_snapshot_fingerprint character varying(64),
+    ticket_existed_at_open boolean DEFAULT false NOT NULL,
+    audit_event_id uuid,
+    opened_at timestamp(6) without time zone NOT NULL,
+    completed_at timestamp(6) without time zone,
+    CONSTRAINT preparation_transition_contexts_kind_allowed CHECK (((context_kind)::text = ANY (ARRAY[('intake'::character varying)::text, ('execution'::character varying)::text]))),
+    CONSTRAINT preparation_transition_contexts_shape CHECK (((((context_kind)::text = 'intake'::text) AND ((operation_type)::text = 'dispatch_accept'::text) AND (outbox_event_id IS NOT NULL) AND (preparation_dispatch_id IS NOT NULL) AND (dispatch_attempt_id IS NOT NULL) AND (lease_token IS NOT NULL) AND (actor_id IS NULL) AND (session_id IS NULL) AND (capability IS NULL) AND (idempotency_key IS NULL) AND (request_fingerprint IS NULL) AND (before_state IS NULL)) OR (((context_kind)::text = 'execution'::text) AND ((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text, ('ticket_complete'::character varying)::text])) AND (organization_id IS NOT NULL) AND (branch_id IS NOT NULL) AND (preparation_ticket_id IS NOT NULL) AND (actor_id IS NOT NULL) AND (session_id IS NOT NULL) AND (correlation_id IS NOT NULL) AND ((capability)::text = 'pos.preparation.work.execute'::text) AND ((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (role_assignment_reference IS NOT NULL) AND (idempotency_key IS NOT NULL) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(before_state) = 'object'::text) AND ((((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)) OR (((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text])) AND (preparation_item_id IS NOT NULL)))))),
+    CONSTRAINT preparation_transition_contexts_snapshot_fingerprint CHECK (((source_snapshot_fingerprint IS NULL) OR ((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)))
 );
 
 
@@ -6796,11 +7969,27 @@ ALTER TABLE ONLY public.payments
 
 
 --
+-- Name: preparation_delivery_contexts preparation_delivery_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_delivery_contexts
+    ADD CONSTRAINT preparation_delivery_contexts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: preparation_dispatch_attempts preparation_dispatch_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_dispatch_attempts
     ADD CONSTRAINT preparation_dispatch_attempts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_dispatch_quarantines preparation_dispatch_quarantines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_quarantines
+    ADD CONSTRAINT preparation_dispatch_quarantines_pkey PRIMARY KEY (id);
 
 
 --
@@ -6833,6 +8022,14 @@ ALTER TABLE ONLY public.preparation_items
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT preparation_tickets_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_transition_contexts preparation_transition_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT preparation_transition_contexts_pkey PRIMARY KEY (id);
 
 
 --
@@ -7258,6 +8455,20 @@ CREATE UNIQUE INDEX index_payments_on_order_id ON public.payments USING btree (o
 
 
 --
+-- Name: index_preparation_delivery_contexts_on_backend_transaction; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_preparation_delivery_contexts_on_backend_transaction ON public.preparation_delivery_contexts USING btree (backend_pid, transaction_id);
+
+
+--
+-- Name: index_preparation_dispatch_attempts_on_lease_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_preparation_dispatch_attempts_on_lease_token ON public.preparation_dispatch_attempts USING btree (lease_token) WHERE (lease_token IS NOT NULL);
+
+
+--
 -- Name: index_preparation_dispatch_attempts_on_outbox_event; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7269,6 +8480,20 @@ CREATE INDEX index_preparation_dispatch_attempts_on_outbox_event ON public.prepa
 --
 
 CREATE INDEX index_preparation_dispatch_attempts_on_preparation_dispatch_id ON public.preparation_dispatch_attempts USING btree (preparation_dispatch_id);
+
+
+--
+-- Name: index_preparation_dispatch_quarantines_on_outbox_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_preparation_dispatch_quarantines_on_outbox_event ON public.preparation_dispatch_quarantines USING btree (outbox_event_id);
+
+
+--
+-- Name: index_preparation_dispatch_quarantines_on_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_dispatch_quarantines_on_time ON public.preparation_dispatch_quarantines USING btree (quarantined_at, outbox_event_id);
 
 
 --
@@ -7367,6 +8592,13 @@ CREATE UNIQUE INDEX index_preparation_tickets_on_dispatch_id ON public.preparati
 --
 
 CREATE UNIQUE INDEX index_preparation_tickets_on_identity_scope ON public.preparation_tickets USING btree (id, order_id);
+
+
+--
+-- Name: index_preparation_transition_contexts_on_backend_transaction; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_preparation_transition_contexts_on_backend_transaction ON public.preparation_transition_contexts USING btree (backend_pid, transaction_id);
 
 
 --
@@ -8511,6 +9743,13 @@ CREATE CONSTRAINT TRIGGER payments_successful_total_consistent AFTER INSERT OR U
 
 
 --
+-- Name: preparation_delivery_contexts preparation_delivery_contexts_require_completion; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER preparation_delivery_contexts_require_completion AFTER INSERT OR UPDATE ON public.preparation_delivery_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_preparation_delivery_context_completion();
+
+
+--
 -- Name: preparation_dispatch_attempts preparation_dispatch_attempts_protect_evidence; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8518,10 +9757,31 @@ CREATE TRIGGER preparation_dispatch_attempts_protect_evidence BEFORE DELETE OR U
 
 
 --
+-- Name: preparation_dispatch_quarantines preparation_dispatch_quarantines_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_dispatch_quarantines_reject_mutation BEFORE DELETE OR UPDATE ON public.preparation_dispatch_quarantines FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_dispatch_quarantine();
+
+
+--
+-- Name: preparation_dispatches preparation_dispatches_runtime_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_dispatches_runtime_transition_guard BEFORE UPDATE ON public.preparation_dispatches FOR EACH ROW EXECUTE FUNCTION public.guard_preparation_runtime_transition();
+
+
+--
 -- Name: preparation_execution_receipts preparation_execution_receipts_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER preparation_execution_receipts_reject_mutation BEFORE DELETE OR UPDATE ON public.preparation_execution_receipts FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_execution_receipt();
+
+
+--
+-- Name: preparation_execution_receipts preparation_execution_receipts_runtime_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_execution_receipts_runtime_transition_guard BEFORE INSERT ON public.preparation_execution_receipts FOR EACH ROW EXECUTE FUNCTION public.guard_preparation_runtime_transition();
 
 
 --
@@ -8539,10 +9799,24 @@ CREATE TRIGGER preparation_items_protect_source_evidence BEFORE DELETE OR UPDATE
 
 
 --
+-- Name: preparation_items preparation_items_runtime_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_items_runtime_transition_guard BEFORE INSERT OR UPDATE ON public.preparation_items FOR EACH ROW EXECUTE FUNCTION public.guard_preparation_runtime_transition();
+
+
+--
 -- Name: preparation_items preparation_items_validate_source_evidence; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER preparation_items_validate_source_evidence BEFORE INSERT OR UPDATE OF preparation_ticket_id, order_id, source_order_item_id, product_id, product_name_snapshot, variant_id, variant_name_snapshot, modifier_snapshot, source_confirmed_at, source_price_version_id, source_publication_decision_reference, source_quote_evidence_fingerprint, quantity, note ON public.preparation_items FOR EACH ROW EXECUTE FUNCTION public.validate_preparation_item_source_evidence();
+
+
+--
+-- Name: outbox_events preparation_outbox_runtime_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_outbox_runtime_transition_guard BEFORE UPDATE ON public.outbox_events FOR EACH ROW WHEN (((old.event_type)::text = 'preparation.dispatch_requested'::text)) EXECUTE FUNCTION public.guard_preparation_runtime_transition();
 
 
 --
@@ -8553,10 +9827,24 @@ CREATE TRIGGER preparation_tickets_protect_source_evidence BEFORE DELETE OR UPDA
 
 
 --
+-- Name: preparation_tickets preparation_tickets_runtime_transition_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_tickets_runtime_transition_guard BEFORE INSERT OR UPDATE ON public.preparation_tickets FOR EACH ROW EXECUTE FUNCTION public.guard_preparation_runtime_transition();
+
+
+--
 -- Name: preparation_tickets preparation_tickets_validate_organization; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER preparation_tickets_validate_organization BEFORE INSERT OR UPDATE OF preparation_dispatch_id, order_id, organization_id, branch_id ON public.preparation_tickets FOR EACH ROW EXECUTE FUNCTION public.validate_preparation_ticket_organization();
+
+
+--
+-- Name: preparation_transition_contexts preparation_transition_contexts_require_completion; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER preparation_transition_contexts_require_completion AFTER INSERT OR UPDATE ON public.preparation_transition_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_preparation_transition_completion();
 
 
 --
@@ -8978,6 +10266,14 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: preparation_dispatch_quarantines fk_rails_04b3a15bc4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_quarantines
+    ADD CONSTRAINT fk_rails_04b3a15bc4 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: session_mfa_assurances fk_rails_17b6a76973; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8994,6 +10290,14 @@ ALTER TABLE ONLY public.preparation_tickets
 
 
 --
+-- Name: preparation_transition_contexts fk_rails_243d117320; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT fk_rails_243d117320 FOREIGN KEY (preparation_ticket_id) REFERENCES public.preparation_tickets(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_execution_receipts fk_rails_245f0d0ce7; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9007,6 +10311,14 @@ ALTER TABLE ONLY public.preparation_execution_receipts
 
 ALTER TABLE ONLY public.preparation_dispatch_attempts
     ADD CONSTRAINT fk_rails_27bdb573b1 FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id);
+
+
+--
+-- Name: preparation_transition_contexts fk_rails_295a7038f9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT fk_rails_295a7038f9 FOREIGN KEY (dispatch_attempt_id) REFERENCES public.preparation_dispatch_attempts(id) ON DELETE RESTRICT;
 
 
 --
@@ -9047,6 +10359,14 @@ ALTER TABLE ONLY public.solid_queue_failed_executions
 
 ALTER TABLE ONLY public.user_employee_links
     ADD CONSTRAINT fk_rails_3fbc788a78 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_transition_contexts fk_rails_47c1511a9e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT fk_rails_47c1511a9e FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id) ON DELETE RESTRICT;
 
 
 --
@@ -9146,6 +10466,14 @@ ALTER TABLE ONLY public.preparation_tickets
 
 
 --
+-- Name: preparation_transition_contexts fk_rails_9c2449d9ed; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT fk_rails_9c2449d9ed FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_claimed_executions fk_rails_9cfe4d4944; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9186,6 +10514,14 @@ ALTER TABLE ONLY public.payment_attempts
 
 
 --
+-- Name: preparation_dispatch_quarantines fk_rails_b8f35bd8df; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_quarantines
+    ADD CONSTRAINT fk_rails_b8f35bd8df FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_bc9f981155; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9218,6 +10554,14 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: preparation_delivery_contexts fk_rails_ce652ed789; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_delivery_contexts
+    ADD CONSTRAINT fk_rails_ce652ed789 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: role_assignments fk_rails_d5d049f535; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9247,6 +10591,14 @@ ALTER TABLE ONLY public.order_items
 
 ALTER TABLE ONLY public.preparation_dispatches
     ADD CONSTRAINT fk_rails_f784b3fb57 FOREIGN KEY (order_id) REFERENCES public.orders(id);
+
+
+--
+-- Name: preparation_transition_contexts fk_rails_f9beddc07a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_transition_contexts
+    ADD CONSTRAINT fk_rails_f9beddc07a FOREIGN KEY (preparation_item_id) REFERENCES public.preparation_items(id) ON DELETE RESTRICT;
 
 
 --
@@ -9848,6 +11200,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205106000'),
+('20261205105000'),
 ('20261205104000'),
 ('20261205103000'),
 ('20261205102000'),

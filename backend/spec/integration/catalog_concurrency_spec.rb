@@ -20,7 +20,9 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
       ALTER TABLE employees DISABLE TRIGGER employees_reject_truncate;
       TRUNCATE TABLE organization_audit_events,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
-        employee_branch_assignments, employees, preparation_execution_receipts,
+        employee_branch_assignments, employees, preparation_transition_contexts,
+        preparation_delivery_contexts, preparation_dispatch_quarantines,
+        preparation_execution_receipts,
         preparation_items, preparation_tickets, preparation_dispatch_attempts, preparation_dispatches,
         payment_review_cases, payment_attempts, payments, order_repricing_acceptances,
         order_commercial_transition_attempts, order_commercial_transition_contexts,

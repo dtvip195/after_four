@@ -75,6 +75,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         references: ids,
         actor_id: runtime_authorization.fetch(:actor_id)
       )
+      preparation_ids = install_preparation_security_fixture(
+        database,
+        references: ids,
+        actor_id: runtime_authorization.fetch(:actor_id),
+        catalog: catalog_ids
+      )
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
 
@@ -286,17 +292,66 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect_sqlstate(worker, "UPDATE public.payments SET target_amount = 0 WHERE false", "42501")
         expect_sqlstate(worker, "INSERT INTO public.payments DEFAULT VALUES", "42501")
         expect_sqlstate(worker, "DELETE FROM public.preparation_dispatches WHERE false", "42501")
+        expect_sqlstate(
+          worker,
+          "UPDATE public.preparation_dispatches SET status = 'dispatched', dispatched_at = now() " \
+            "WHERE id = '#{preparation_ids.fetch(:dispatch_id)}'::uuid",
+          "42501"
+        )
+        expect_sqlstate(
+          worker,
+          "UPDATE public.outbox_events SET status = 'published', published_at = now() " \
+            "WHERE id = '#{preparation_ids.fetch(:outbox_event_id)}'::uuid",
+          "42501"
+        )
+        expect_sqlstate(
+          worker,
+          "INSERT INTO public.preparation_dispatch_attempts DEFAULT VALUES",
+          "42501"
+        )
         expect_sqlstate(worker, "UPDATE public.preparation_tickets SET status = 'queued' WHERE false", "42501")
         expect_sqlstate(worker, "UPDATE public.preparation_items SET status = 'queued' WHERE false", "42501")
         expect_sqlstate(worker, "SELECT * FROM public.organization_audit_events", "42501")
-        expect(worker.exec(<<~SQL).getvalue(0, 0)).to eq("true")
+        expect(worker.exec(<<~SQL).getvalue(0, 0)).to eq("false")
           SELECT has_function_privilege(
             current_user,
             'public.audit_evidence_append_system_organization_event(uuid,uuid,uuid,varchar,varchar,varchar,varchar,smallint,timestamptz,varchar,smallint,uuid,uuid,uuid,varchar,uuid,varchar,jsonb)'::regprocedure,
             'EXECUTE'
           )::text
         SQL
+        expect(worker.exec(<<~SQL).getvalue(0, 0)).to eq("true")
+          SELECT has_function_privilege(
+            current_user,
+            'public.preparation_append_intake_audit(uuid,uuid,uuid,uuid,varchar,varchar,varchar,varchar,smallint,timestamptz,varchar,smallint,uuid,uuid,uuid,varchar,uuid,varchar,jsonb)'::regprocedure,
+            'EXECUTE'
+          )::text
+        SQL
+        expect_sqlstate(
+          worker,
+          <<~SQL,
+            SELECT * FROM public.preparation_append_intake_audit(
+              '#{SecureRandom.uuid}'::uuid, '#{SecureRandom.uuid}'::uuid,
+              '#{ids.fetch(:organization_id)}'::uuid,
+              'c5000000-0000-4000-8000-000000000201'::uuid,
+              'security_critical', 'preparation.dispatch_consumer',
+              'preparation/ticket_created/#{preparation_ids.fetch(:dispatch_id)}',
+              'preparation.ticket.created', 1::smallint, now(),
+              'preparation.dispatch_consumer', 1::smallint,
+              '#{preparation_ids.fetch(:outbox_event_id)}'::uuid,
+              '#{preparation_ids.fetch(:dispatch_id)}'::uuid,
+              '#{preparation_ids.fetch(:outbox_event_id)}'::uuid,
+              'preparation.ticket', '#{SecureRandom.uuid}'::uuid, 'succeeded', '{}'::jsonb
+            )
+          SQL
+          "42501"
+        )
       end
+      exercise_authorized_preparation_worker_intake(
+        database,
+        manifest.fetch(:preparation_worker),
+        worker_password,
+        preparation: preparation_ids
+      )
       pos2d_fixture = prepare_pos2d_runtime_fixture(
         database,
         references: ids,
@@ -366,7 +421,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       reader_count = database.execute_as(
         manifest.fetch(:audit_reader), "SELECT count(*) FROM public.organization_audit_events"
       ).getvalue(0, 0)
-      expect(reader_count).to eq("20")
+      expect(reader_count).to eq("21")
       expect_sqlstate_as(
         database, manifest.fetch(:audit_reader),
         "DELETE FROM public.organization_audit_events", "42501"
@@ -929,6 +984,103 @@ RSpec.describe "PostgreSQL security provisioning" do
     )
   end
 
+  def install_preparation_security_fixture(database, references:, actor_id:, catalog:)
+    order_id = SecureRandom.uuid
+    item_id = SecureRandom.uuid
+    payment_id = SecureRandom.uuid
+    dispatch_id = SecureRandom.uuid
+    outbox_event_id = SecureRandom.uuid
+    now = Time.now.utc.iso8601(6)
+    database.execute(<<~SQL)
+      INSERT INTO public.orders (
+        id, branch_id, created_by_actor_id, order_number, channel, status,
+        total_amount, currency_code, creation_idempotency_key,
+        confirmation_idempotency_key, confirmed_at, payment_expires_at,
+        creation_request_fingerprint, confirmation_request_fingerprint,
+        commercial_schema_version,
+        lock_version, created_at, updated_at
+      ) VALUES (
+        '#{order_id}', '#{references.fetch(:branch_id)}', '#{actor_id}',
+        'AF-PREP-SECURITY', 'takeaway', 'confirmed', 24000, 'VND',
+        'prep-security-#{order_id}', 'prep-confirm-#{order_id}',
+        '#{now}'::timestamptz, '#{now}'::timestamptz + interval '5 minutes',
+        repeat('1', 64), repeat('2', 64), 2, 0,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      #{owner_item_insert_sql(
+        id: item_id,
+        order_id: order_id,
+        terms: {
+          category_id: catalog.fetch(:category_id),
+          product_id: catalog.fetch(:product_id),
+          variant_id: catalog.fetch(:variant_id),
+          price_version_id: catalog.fetch(:published_price_id),
+          publication_decision_reference: catalog.fetch(:publication_reference),
+          unit_price_amount: 24_000,
+          menu_revision: 0,
+          evidence_fingerprint: "a" * 64
+        },
+        quote_at: Time.parse(now),
+        quantity: 1
+      )}
+      UPDATE public.order_items
+         SET confirmed_at = '#{now}'::timestamptz, updated_at = '#{now}'::timestamptz
+       WHERE id = '#{item_id}'::uuid;
+      INSERT INTO public.payments (
+        id, order_id, target_amount, currency_code, created_at, updated_at
+      ) VALUES (
+        '#{payment_id}', '#{order_id}', 24000, 'VND',
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      INSERT INTO public.preparation_dispatches (
+        id, order_id, payment_id, branch_id, status, idempotency_key,
+        requested_at, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{dispatch_id}', '#{order_id}', '#{payment_id}',
+        '#{references.fetch(:branch_id)}', 'pending', 'prep-security-#{payment_id}',
+        '#{now}'::timestamptz, 0, '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      INSERT INTO public.outbox_events (
+        id, event_key, event_type, aggregate_type, aggregate_id, payload,
+        status, delivery_attempts, occurred_at, available_at, created_at, updated_at
+      ) VALUES (
+        '#{outbox_event_id}', 'preparation.dispatch_requested:#{dispatch_id}',
+        'preparation.dispatch_requested', 'PreparationDispatch', '#{dispatch_id}',
+        jsonb_build_object(
+          'order_id', '#{order_id}', 'payment_id', '#{payment_id}',
+          'branch_id', '#{references.fetch(:branch_id)}'
+        ),
+        'pending', 0, '#{now}'::timestamptz, '#{now}'::timestamptz,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+    SQL
+    { order_id:, item_id:, payment_id:, dispatch_id:, outbox_event_id: }
+  end
+
+  def exercise_authorized_preparation_worker_intake(database, username, password, preparation:)
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
+    at = Time.now.utc
+
+    work = PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at })
+      .call(limit: 100)
+      .find { |candidate| candidate.outbox_event_id == preparation.fetch(:outbox_event_id) }
+    expect(work).not_to be_nil
+    result = PreparationComposition.accept_dispatch(
+      outbox_event_id: work.outbox_event_id,
+      attempt_id: work.attempt_id,
+      lease_token: work.lease_token,
+      clock: -> { at }
+    )
+    expect(result).not_to be_replayed
+    expect(result.ticket).to have_attributes(
+      dispatch_id: preparation.fetch(:dispatch_id),
+      order_id: preparation.fetch(:order_id)
+    )
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
   def install_catalog_security_fixture(database, references:, actor_id:)
     organization_id = references.fetch(:organization_id)
     category_id = SecureRandom.uuid
@@ -1001,7 +1153,8 @@ RSpec.describe "PostgreSQL security provisioning" do
       product_id:,
       variant_id:,
       submitted_price_id:,
-      published_price_id:
+      published_price_id:,
+      publication_reference:
     )
   end
 
@@ -3006,7 +3159,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       idempotency_key:, request_fingerprint:
     )
     runtime.exec(runtime_item_insert_sql(
-      id: item_id, order_id:, terms:, quote_at: Time.now.utc, quantity:
+      id: item_id, order_id:, terms:, quote_at: Time.now.utc - 1.second, quantity:
     ))
     item_state = runtime_item_state(runtime.exec_params(
       "SELECT * FROM public.order_items WHERE id = $1::uuid", [ item_id ]
@@ -3309,7 +3462,9 @@ RSpec.describe "PostgreSQL security provisioning" do
     sequence = Integer(runtime.exec_params(<<~SQL, [ item_id ]).getvalue(0, 0)) + 1
       SELECT count(*) FROM public.order_repricing_acceptances WHERE order_item_id = $1::uuid
     SQL
-    quote_at = Time.now.utc
+    # Keep the fixture behind PostgreSQL's statement clock. The host and
+    # disposable database clocks can differ by a few milliseconds.
+    quote_at = Time.now.utc - 1.second
     request_fingerprint = Digest::SHA256.hexdigest("#{idempotency_key}/#{terms.fetch(:price_version_id)}")
     receipt_id = SecureRandom.uuid
     event_id = SecureRandom.uuid

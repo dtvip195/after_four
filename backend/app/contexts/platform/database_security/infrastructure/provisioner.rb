@@ -18,6 +18,11 @@ module Platform
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
         AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION =
           "audit_evidence_order_transition_receipt_matches".freeze
+        AUDIT_PREPARATION_RECEIPT_FUNCTIONS = %w[
+          audit_evidence_find_preparation_system_receipt
+          audit_evidence_preparation_human_receipt_matches
+          audit_evidence_preparation_system_receipt_matches
+        ].freeze
         CATALOG_AUDIT_APPEND_FUNCTION = "catalog_append_runtime_audit".freeze
         AUDIT_CATALOG_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_catalog_receipt_matches(
@@ -88,11 +93,26 @@ module Platform
         POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_preparation_dispatch_attempt_evidence
         ].freeze
+        POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS = %w[
+          preparation_claim_dispatch_delivery preparation_fail_dispatch_delivery
+          preparation_heartbeat_dispatch_delivery preparation_quarantine_dispatch_event
+          preparation_succeed_dispatch_delivery protect_preparation_dispatch_quarantine
+        ].freeze
+        POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS = %w[
+          guard_preparation_runtime_transition preparation_bind_intake_snapshot
+          preparation_append_intake_audit
+          preparation_complete_execution_transition preparation_complete_intake_transition
+          preparation_lock_order_snapshot preparation_open_execution_transition
+          preparation_open_intake_transition require_preparation_delivery_context_completion
+          require_preparation_transition_completion
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
           POS2E_EXECUTION_APPLICATION_OWNER_FUNCTIONS +
-          POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS
+          POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS +
+          POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
+          POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -103,6 +123,8 @@ module Platform
         POS2E_SYSTEM_AUDIT_MIGRATION_VERSION = "20261205101000".freeze
         POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION = "20261205103000".freeze
         POS2E_RECOVERY_HARDENING_MIGRATION_VERSION = "20261205104000".freeze
+        POS2E_DELIVERY_LEASE_MIGRATION_VERSION = "20261205105000".freeze
+        POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION = "20261205106000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -202,10 +224,38 @@ module Platform
         PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES = {
           "outbox_events" => %w[SELECT UPDATE],
           "preparation_dispatches" => %w[SELECT UPDATE],
-          "preparation_dispatch_attempts" => %w[INSERT SELECT UPDATE],
+          "preparation_dispatch_attempts" => %w[SELECT],
           "preparation_tickets" => %w[INSERT SELECT],
-          "preparation_items" => %w[INSERT SELECT]
+          "preparation_items" => %w[INSERT SELECT],
+          "preparation_dispatch_quarantines" => %w[SELECT]
         }.freeze
+        PREPARATION_RUNTIME_INSERT_TABLES = %w[outbox_events preparation_dispatches].freeze
+        PREPARATION_RUNTIME_UPDATE_TABLES = %w[preparation_items preparation_tickets].freeze
+        PREPARATION_RUNTIME_READ_TABLES = %w[
+          preparation_dispatch_attempts preparation_dispatch_quarantines
+        ].freeze
+        PREPARATION_WORKER_FUNCTION_SIGNATURES = [
+          "public.preparation_claim_dispatch_delivery(" \
+            "uuid, uuid, uuid, varchar, timestamptz, integer, timestamptz)",
+          "public.preparation_heartbeat_dispatch_delivery(uuid, uuid, timestamptz, timestamptz)",
+          "public.preparation_succeed_dispatch_delivery(uuid, uuid, timestamptz)",
+          "public.preparation_fail_dispatch_delivery(" \
+            "uuid, uuid, varchar, varchar, uuid, timestamptz, timestamptz)",
+          "public.preparation_quarantine_dispatch_event(uuid, varchar, uuid, uuid, timestamptz)",
+          "public.preparation_open_intake_transition(uuid, uuid, uuid, uuid)",
+          "public.preparation_bind_intake_snapshot(uuid, varchar)",
+          "public.preparation_append_intake_audit(" \
+            "uuid, uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, " \
+            "timestamptz, varchar, smallint, uuid, uuid, uuid, varchar, uuid, varchar, jsonb)",
+          "public.preparation_complete_intake_transition(uuid, uuid)",
+          "public.preparation_lock_order_snapshot(uuid)"
+        ].freeze
+        PREPARATION_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.preparation_open_execution_transition(" \
+            "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
+            "uuid, uuid, uuid, timestamptz, varchar, varchar, jsonb)",
+          "public.preparation_complete_execution_transition(uuid, uuid)"
+        ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
           "targets" => %w[SELECT],
@@ -332,6 +382,9 @@ module Platform
           if migration_applied?(POS2E_SYSTEM_AUDIT_MIGRATION_VERSION)
             expected_public_functions << AUDIT_SYSTEM_APPEND_FUNCTION
           end
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            expected_public_functions.concat(AUDIT_PREPARATION_RECEIPT_FUNCTIONS)
+          end
           if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             expected_public_functions << AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
           end
@@ -344,7 +397,8 @@ module Platform
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + runtime_read_only_tables +
-            RUNTIME_UPDATE_ONLY_TABLES + runtime_mutable_tables +
+            runtime_update_only_tables + runtime_mutable_tables +
+            preparation_runtime_insert_tables +
             runtime_deletable_tables + runtime_append_only_tables +
             CATALOG_RUNTIME_GUARDED_TABLES +
             application_private_tables + RUNTIME_PURGEABLE_TABLES +
@@ -510,11 +564,16 @@ module Platform
           runtime = identifier(manifest.fetch(:runtime))
           readable = (runtime_mutable_tables + runtime_deletable_tables + runtime_append_only_tables +
             CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + runtime_read_only_tables +
-            RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
+            runtime_update_only_tables + preparation_runtime_insert_tables).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
-          if RUNTIME_UPDATE_ONLY_TABLES.any?
+          if runtime_update_only_tables.any?
             connection.exec(<<~SQL)
-              GRANT UPDATE ON #{relation_list("public", RUNTIME_UPDATE_ONLY_TABLES)} TO #{runtime}
+              GRANT UPDATE ON #{relation_list("public", runtime_update_only_tables)} TO #{runtime}
+            SQL
+          end
+          if preparation_runtime_insert_tables.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT ON #{relation_list("public", preparation_runtime_insert_tables)} TO #{runtime}
             SQL
           end
           if runtime_mutable_tables.any?
@@ -555,14 +614,18 @@ module Platform
               #{relation_list("public", RUNTIME_PURGEABLE_TABLES)} TO #{worker};
             GRANT USAGE, SELECT ON #{relation_list("public", RUNTIME_SEQUENCES)} TO #{worker};
           SQL
-          PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.each do |table, privileges|
+          preparation_worker_table_privileges.each do |table, privileges|
             connection.exec(<<~SQL)
               GRANT #{privileges.join(', ')} ON #{qualified("public", table)} TO #{worker}
             SQL
           end
-          connection.exec(<<~SQL)
-            GRANT EXECUTE ON FUNCTION #{AUDIT_SYSTEM_APPEND_SIGNATURE} TO #{worker}
-          SQL
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION
+                #{PREPARATION_WORKER_FUNCTION_SIGNATURES.join(",\n                ")}
+                TO #{worker}
+            SQL
+          end
         end
 
         def grant_audit_privileges!
@@ -598,9 +661,25 @@ module Platform
               public.catalog_append_runtime_audit(uuid, varchar)
               TO #{runtime};
           SQL
-          if migration_applied?(POS2E_SYSTEM_AUDIT_MIGRATION_VERSION)
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             connection.exec(<<~SQL)
-              GRANT EXECUTE ON FUNCTION #{AUDIT_SYSTEM_APPEND_SIGNATURE} TO #{runtime}
+              GRANT EXECUTE ON FUNCTION
+                #{PREPARATION_RUNTIME_FUNCTION_SIGNATURES.join(",\n                ")}
+                TO #{runtime};
+              GRANT EXECUTE ON FUNCTION
+                public.audit_evidence_find_preparation_system_receipt(
+                  uuid, uuid, uuid, uuid, varchar
+                ),
+                public.audit_evidence_preparation_system_receipt_matches(
+                  uuid, uuid, uuid, uuid, uuid, varchar, bigint, boolean
+                ),
+                public.audit_evidence_preparation_human_receipt_matches(
+                  uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar,
+                  varchar, uuid, uuid, uuid, varchar, jsonb, jsonb, bigint
+                )
+                TO #{identifier(manifest.fetch(:application_owner))};
+              GRANT EXECUTE ON FUNCTION #{AUDIT_SYSTEM_APPEND_SIGNATURE}
+                TO #{identifier(manifest.fetch(:application_owner))};
             SQL
           end
           return unless migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
@@ -796,7 +875,32 @@ module Platform
           if migration_applied?(POS2E_FOUNDATION_MIGRATION_VERSION)
             tables.concat(%w[preparation_items preparation_tickets])
           end
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables -= %w[
+              outbox_events preparation_dispatch_attempts preparation_dispatches
+              preparation_items preparation_tickets
+            ]
+          end
           tables
+        end
+
+        def runtime_update_only_tables
+          return [] unless migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+          PREPARATION_RUNTIME_UPDATE_TABLES
+        end
+
+        def preparation_runtime_insert_tables
+          return [] unless migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+          PREPARATION_RUNTIME_INSERT_TABLES
+        end
+
+        def preparation_worker_table_privileges
+          PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.reject do |table, _privileges|
+            table == "preparation_dispatch_quarantines" &&
+              !migration_applied?(POS2E_DELIVERY_LEASE_MIGRATION_VERSION)
+          end
         end
 
         def runtime_deletable_tables
@@ -824,6 +928,9 @@ module Platform
           if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
           end
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(PREPARATION_RUNTIME_READ_TABLES)
+          end
           tables
         end
 
@@ -837,6 +944,9 @@ module Platform
               order_commercial_transition_attempts order_commercial_transition_contexts
             ])
           end
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(%w[preparation_delivery_contexts preparation_transition_contexts])
+          end
           tables
         end
 
@@ -849,7 +959,7 @@ module Platform
           return :audit_function_owner if [
             AUDIT_APPEND_FUNCTION, AUDIT_SYSTEM_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
             AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION,
-            AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+            AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION, *AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
@@ -887,6 +997,12 @@ module Platform
           end
           if migration_applied?(POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
             functions.concat(POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2E_DELIVERY_LEASE_MIGRATION_VERSION)
+            functions.concat(POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            functions.concat(POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end
