@@ -28,6 +28,24 @@ Neither envelope proves a historical creator after the transaction has ended. Be
 
 Migration `1050` consequently has no automatic populated-database path. It establishes its transaction boundary, locks Price and Audit evidence, and rejects the lexicographically first retained Price with a Price-specific error requiring a separately Owner-approved reconciliation policy. It never selects a current Owner, guesses from an Audit actor, rewrites a retained Price, drops the history trigger, or installs a migration bypass. Only a database with zero retained Prices continues to the actor-bound schema. Migration `1060` remains the authority that installs active-lock checks and the transaction-bound Catalog Audit append guard for new mutations. Recovery restores the whole pre-cutover checkpoint; it never runs a reverse migration.
 
+### 1.1 Migration `1050` SQLSTATE contract
+
+When `20261204105000_bind_catalog_price_creation_to_actor.rb` detects at least one retained Price row, it raises `SQLSTATE 23514`. For this migration, `SQLSTATE 23514` means that the database contains retained Price records whose historical actor provenance cannot be established from the currently retained trustworthy protected evidence. It does not mean that the Price records themselves are invalid or corrupt. The migration intentionally refuses to infer or fabricate a historical actor; its only supported automatic path is a database with zero retained Prices.
+
+The required response is to stop and keep the migration fail-closed. A populated database cannot proceed until a separate Owner-approved historical reconciliation decision and procedure have been explicitly authorized and implemented. No such procedure is authorized by this runbook.
+
+Operators must not:
+
+- bypass or suppress `SQLSTATE 23514`;
+- retry the migration as though it were a transient database failure;
+- treat it as a routine constraint violation repairable through arbitrary data updates;
+- assign the current Owner or another User as the historical actor;
+- fabricate historical Sessions, assurance records, role assignments or Audit evidence;
+- rewrite immutable historical Audit events; or
+- delete retained Price records merely to make the migration pass.
+
+This contract does not authorize production migration, populated-database reconciliation, deployment or production activation, Price publication or cancellation, or any unresolved Catalog policy decision.
+
 ## 2. Deployment prerequisites and owners
 
 The change coordinator must record all of the following before approving the window:

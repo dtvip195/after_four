@@ -45,6 +45,22 @@ Migration `20261204105000` adds the Price actor schema only when `catalog_price_
 
 `1050` takes locks in Price → registration catalog → Audit event order, then performs one bounded first-Price check. A retained Price raises a Price-specific reconciliation-required error. No Audit candidate is selected; no Price result, fingerprint, or actor is rewritten; the history trigger is never dropped; and no temporary table or migration function exists. PostgreSQL rollback removes the newly added column/comment and restores the exact pre-migration schema, data, triggers, functions, ACLs and migration version. The Audit relation `SHARE` lock blocks all generic and context-specific inserts while the gate is active and releases on commit or rollback. On an empty database, `1050` installs the actor-bound schema and migration `1060` remains unchanged.
 
+### Migration `1050` SQLSTATE contract
+
+When `20261204105000_bind_catalog_price_creation_to_actor.rb` detects at least one retained Price row, it raises `SQLSTATE 23514`. For this migration, `SQLSTATE 23514` means that retained Price records exist whose historical actor provenance cannot be established from the currently retained trustworthy protected evidence. It does not mean that the Price records themselves are invalid or corrupt. The migration intentionally refuses to infer or fabricate a historical actor, and a database with zero retained Prices is its only supported automatic path.
+
+The migration must remain fail-closed until a separate Owner-approved historical reconciliation decision and procedure have been explicitly authorized and implemented. No such procedure is approved by this closure record. Operators must not:
+
+- bypass or suppress `SQLSTATE 23514`;
+- retry the migration as though it were a transient database failure;
+- treat it as a routine constraint violation repairable through arbitrary data updates;
+- assign the current Owner or another User as the historical actor;
+- fabricate historical Sessions, assurance records, role assignments or Audit evidence;
+- rewrite immutable historical Audit events; or
+- delete retained Price records merely to make the migration pass.
+
+This documentation does not authorize production migration, populated-database reconciliation, deployment or production activation, Price publication or cancellation, or any unresolved Catalog policy decision.
+
 Migration `20261204106000` adds the active-lock predicate to all Catalog authorization functions, installs the exact Catalog Audit insert guard and Catalog-specific append function, removes transaction identity dependence on PostgreSQL subtransaction `xmin`, and relies on trigger-bound one-time event identity. The provisioning manifest owns the new functions, grants runtime only the reviewed Catalog entrypoints, preserves generic non-Catalog append, revokes `PUBLIC`, and verifies exact owners, security mode, search paths and ACLs.
 
 Both migrations are irreversible. Deployment requires the maintenance-window checkpoint and whole-checkpoint recovery procedure in [POS 2C Security Cutover and Recovery](after_four_pos_2c_security_cutover_and_recovery.md). The disposable populated-migration suite proves the exact pre-`1050` boundary and exercised failure rollback paths; it does not establish the quality of production history, production lock duration, provider backup/restore rehearsal, credential custody, monitoring, operator readiness, or Production Authorization.
