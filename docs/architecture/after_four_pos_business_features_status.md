@@ -2,17 +2,19 @@
 
 **Document status:** ACTIVE
 
-**Updated:** 2026-12-04
+**Updated:** 2026-12-05
 
-**Current process revision:** `POS-2D-ORDER-OPERATIONS-ROADMAP-REBASELINE-2026-12-04-R1`
+**Current process revision:** `POS-2E-PREPARATION-EXECUTION-2026-12-05-R1`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2D — Order Operations Implemented; Integration and Production Activation Pending
+**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 0 Architecture Complete
 
-**Current integration:** POS 2B PR #180 is integrated; POS 2C PRs #183–#187 are integrated through merge `e79c839c3f4adce82704b65cb0572f341feafd45`
+**Current integration:** POS 2B and POS 2C remain integrated; POS 2D and its corrective work are integrated through PR #191 at `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6`
 
-**Current verdict:** `POS_2D_ORDER_OPERATIONS_IMPLEMENTED — INTEGRATION_AND_PRODUCTION_ACTIVATION_PENDING`
+**Current verdict:** `POS_2E_IMPLEMENTATION_AUTHORIZED — PHASE_0_ARCHITECTURE_COMPLETE`
+
+> **2026-12-05 POS 2E rebaseline and Phase 0 closure.** POS 2E now means Preparation & Kitchen Execution; the historical labels “2E Payment Operations” and “2F Preparation Operations” are superseded. Payment/Settlement changes remain outside POS 2E. [ADR-0015](adr/0015-pos-2e-preparation-execution.md) resolves `OPP-ARCH-16`, first-release Item applicability, work capabilities, and the canonical system Audit producer. The [POS 2E design](after_four_pos_2e_preparation_execution_design.md) fixes the Ticket/Item lifecycle, Orders snapshot seam, Dispatch acceptance, database invariants, APIs, migration/security work and Phase 1–4 manifest. Phase 0 changes documentation only.
 
 > **2026-12-04 POS 2D delivery.** POS 2B and POS 2C remain completed and are not reopened. POS 2D now implements Draft-as-Cart, Order Items, exact server totals, quote acceptance/repricing, immutable sold evidence, trusted Branch commands, and confirmation-time Payment creation under ADR-0014. `OPP-ARCH-15` is resolved. Real-price operation remains fail-closed without an actually eligible Published Price and publication authority; `ODB-CAT-39` remains a Product-lifecycle exclusion.
 
@@ -44,7 +46,9 @@
 | POS-2B integration merge | PR #180, `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e` |
 | POS-2C starting baseline | `origin/development` `d093b99ebc3096db6852fc369d016aaa45332dd7` on 2026-12-03 |
 | POS-2C implementation provenance | PR #183 integrated the Catalog foundation as `9d730297698626cd9217377dd2da3cdcd8a70977`; remediation PRs #184–#187 are integrated through `e79c839c3f4adce82704b65cb0572f341feafd45` |
-| POS-2D Order Operations | Implemented on 2026-12-04 under delegated authority; `OPP-ARCH-15` resolved; merge/CI pending; exact Price publication evidence remains an external real-operation dependency |
+| POS-2D Order Operations | Implemented and integrated through PR #191; `OPP-ARCH-15` resolved; exact Price publication evidence remains an external real-operation dependency |
+| POS-2E starting baseline | Synchronized `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6` on 2026-12-05 |
+| POS-2E architecture | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015; implementation manifest recorded; Phase 1–4 runtime work pending |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
 | Runtime/production state | POS 2B reads and POS 2C Catalog remain integrated source. POS 2D Order mutation routes are implemented but not deployed, operationally accepted, or production-authorized. Product lifecycle and Price publication remain fail-closed; Payment settlement and Preparation mutation are unchanged. |
@@ -139,7 +143,7 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 - Milestone 2C authoritative Catalog pricing/menu/quote preparation remains integrated. POS 2D now consumes that Application contract to implement Order Items, sold evidence, totals, repricing, and confirmation without treating a browser quote as authority.
 - `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` is an `OWNER_CONFIRMED` initial-scope exclusion. Product creation/editing is available within the bounded 2C scope, but no Product lifecycle command/use case/route exists; future lifecycle transitions and authority require separate Owner approval.
 - `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` remains Owner-undecided. Draft creation/edit/submission and unpublished cancellation are available, but publication and published cancellation fail closed; the repository contains no invented launch prices.
-- `OPP-ARCH-15` is resolved by ADR-0014: new Drafts have no Payment; confirmation creates or validates the exact unused target atomically; deferred PostgreSQL enforcement covers presence, equality, deletion, and lifecycle.
+- `OPP-ARCH-15` is resolved by ADR-0014. `OPP-ARCH-16` is resolved by ADR-0015: one Preparation Ticket aggregate contains one Preparation Item per supported immutable source Order Item.
 - A production MFA enrollment/issuance/recovery ceremony is not implemented. Test-only action-bound assurance generation is limited to the E2E harness and cannot establish production assurance.
 - Order and Catalog cursors provide authenticated scope/filter-bound continuation, but there is no multi-key/key-identifier rotation compatibility: rotating the application key can invalidate outstanding cursors. Collections also make no snapshot-isolation or immutable-collection guarantee, so concurrent changes may move entries between pages.
 - The later autonomous-completion mandate authorized the bounded B2 implementation and disposable proof. It did not authorize production runtime activation or any downstream Milestone 2B capability.
@@ -147,7 +151,7 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 
 ## Next milestone action
 
-Merge the POS 2D implementation only after its full CI/security/migration evidence is green. Exact Price publication authority and actual Published Price evidence, production MFA ceremony, data preparation, deployment, Operational Acceptance, First Branch launch, and Production Authorization remain separate gates.
+Execute POS 2E Phases 1–4 sequentially on the isolated authorized feature branch, beginning with Dispatch-to-Ticket intake and its PostgreSQL/Audit/security proofs. Payment/Settlement, frontend, deployment, Operational Acceptance, First Branch launch, and Production Authorization remain separate gates.
 
 ## Gate and acceptance status
 
@@ -170,7 +174,8 @@ Merge the POS 2D implementation only after its full CI/security/migration eviden
 | B2 mutation/runtime activation | `NOT_AUTHORIZED_NOT_IMPLEMENTED` |
 | POS Milestone 2B trusted read API | `INTEGRATED_IN_DEVELOPMENT — POST_MERGE_VERIFIED — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
 | POS Milestone 2C authoritative Catalog | `INTEGRATED_IN_DEVELOPMENT — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
-| POS Milestone 2D Order Operations | `IMPLEMENTED — PR_INTEGRATION_AND_CI_PENDING — REAL_PRICE_AUTHORITY_EXTERNAL` |
+| POS Milestone 2D Order Operations | `IMPLEMENTED_AND_INTEGRATED — REAL_PRICE_AUTHORITY_EXTERNAL` |
+| POS Milestone 2E Preparation Execution | `IMPLEMENTATION_AUTHORIZED — PHASE_0_ARCHITECTURE_COMPLETE — PHASES_1_TO_4_PENDING` |
 | Product lifecycle policy | `OWNER_CONFIRMED_SCOPE_EXCLUSION — ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` |
 | Exact Price publication/cancellation authority | `BLOCKED_OWNER_DECISION — CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` |
 | Production MFA issuance ceremony | `NOT_IMPLEMENTED — TEST_ONLY_EVIDENCE_IS_NON_PRODUCTION` |
@@ -198,7 +203,9 @@ Terminal authorization statuses:
 
 `POS_2D_ROADMAP_REBASELINED_WITH_RECORDED_LIMITATIONS`
 
-`POS_2D_IMPLEMENTED_IN_SOURCE_INTEGRATION_PENDING`
+`POS_2D_IMPLEMENTED_AND_INTEGRATED`
+
+`POS_2E_PHASE_0_ARCHITECTURE_COMPLETE`
 
 `PRODUCT_LIFECYCLE_CONFIRMED_SCOPE_EXCLUSION`
 

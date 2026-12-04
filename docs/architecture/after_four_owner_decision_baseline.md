@@ -4,7 +4,7 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-12-03
+**Latest decision update:** 2026-12-05
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
@@ -218,6 +218,21 @@ Reconciliation: sixteen previously recorded decisions + twenty-two newly confirm
 | ID | Owner-confirmed decision | Implementation | Repository evidence / remaining boundary |
 |---|---|---|---|
 | `ODB-ARCH-01` | Layered DDD is mandatory for all AFTER FOUR source code created or modified from 2026-11-15 onward. Domain, Application, Infrastructure and Presentation responsibilities and dependencies follow [ADR-0011](adr/0011-project-wide-layered-ddd.md). Existing code is not automatically authorized for wholesale refactoring; relevant migration requires an explicitly authorized scope. | `IMPLEMENTED` for the A1 Organization/Brand/Branch reference foundation only. Other existing contexts are `NOT_YET_MIGRATED` or `UNVERIFIED`. | This is a forward-compliance architecture decision, not proof of repository-wide conformance, production readiness, a cross-context interface, or authorization to refactor unrelated code. |
+
+### POS 2E delegated Preparation decisions
+
+**Source:** Owner's POS 2E Autonomous Sequential Implementation Campaign supplied on 2026-12-05.
+
+The Owner rebaselined POS 2E as **Preparation & Kitchen Execution** and delegated implementation of the following exact decisions. [ADR-0015](adr/0015-pos-2e-preparation-execution.md) is controlling.
+
+| Decision | Owner-authorized outcome | Boundary |
+|---|---|---|
+| `OPP-ARCH-16` | One `PreparationTicket` aggregate root contains `PreparationItem` entities; exactly one Ticket exists per accepted Dispatch and one Item per supported immutable source Order Item. | Quantity-level progress and independent Item aggregate roots are excluded. |
+| POS 2E applicability | Every immutable Order Item in an eligible supported POS 2D Order creates exactly one Preparation Item, including ready-to-serve handling work. | No Catalog applicability field, Recipe inference, name/category inference, or fabricated legacy Item. |
+| POS 2E authorization | Owner, assigned Branch Manager, and assigned Staff use only `pos.preparation.work.read` and `pos.preparation.work.execute` through the existing trusted Identity/Workforce calculation. | No new role, station, assignment system, or request-supplied provenance. |
+| POS 2E system Audit producer | `preparation.dispatch_consumer` version `1` may emit only `preparation.ticket.created` schema version `1`, bound to the Dispatch/Outbox invocation and the accepting transaction. | It is not a human actor and grants no generic system-producer authority. Human mutations use canonical Audit Evidence with sealed authorization. |
+
+Ticket and Item states are `queued`, `in_progress`, and `completed`. First Item start starts the Ticket; Item completion never completes it; Ticket completion is explicit and requires every Item complete. Preparation completion is not handover or Order closure. Payment/Settlement changes, Inventory/Recipe work, station/worker assignment, cancellation, exceptions/remakes, frontend, deployment, and Production operations are excluded from this authorization.
 
 **Workforce / Identity / Organization bounded-context ownership — Owner confirmed 2026-11-26:** Workforce owns Employee identity, employment facts, and Employee Branch Assignment. Identity owns User, authentication, Sessions, Role Assignment, trusted authorization context, and authorization resolution. Organization owns Organization, Brand, and Branch. Identity consumes authoritative Employee Branch Assignment information only through a narrow Workforce Application read contract and never owns or mutates Workforce records. Non-Owner Branch authorization requires the applicable capability plus both an effective Role Assignment and an effective Employee Branch Assignment; either assignment alone is insufficient, and missing, stale, unavailable, invalid, or mismatched Workforce evidence fails closed. The approved Owner Organization-wide scope is unchanged. Contexts use narrow Application contracts, composition roots wire adapters, and no context directly accesses another context's Infrastructure or Active Record records. A future separately approved physical FK would not authorize such access.
 

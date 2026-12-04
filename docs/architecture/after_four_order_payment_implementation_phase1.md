@@ -8,6 +8,8 @@
 
 **Decision references:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Payment Model](after_four_payment_model.md)
 
+> **2026-12-05 reconciliation note:** This remains the historical implementation record for the starting command foundation. [ADR-0015](adr/0015-pos-2e-preparation-execution.md) subsequently resolves `OPP-ARCH-16` and authorizes POS 2E Ticket/Item and Outbox-consumer implementation. Statements below that those capabilities are absent or deferred describe the recorded baseline, not the current architecture decision.
+
 The Owner-confirmed excess-received outcome does not alter this implementation record: Phase 1 still enforces exact-balance settlement. Future excess/refund evidence and Cash/Expense/Reporting workflows require separate design and authorization.
 
 ## 1. Scope decision

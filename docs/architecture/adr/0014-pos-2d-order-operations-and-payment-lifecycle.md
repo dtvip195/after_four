@@ -128,4 +128,4 @@ Both migrations hold their locks for the migration transaction. Deployment must 
 
 POS 2D operates with controlled eligible Published Price evidence. Real-price operation remains fail-closed until `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` supplies actual authorized Published Prices. This ADR authorizes no Price publication, frontend, Payment settlement, Preparation, inventory, reporting, cancellation, closure, deployment, or Production Authorization.
 
-`OPP-ARCH-15` is resolved by this ADR. `OPP-ARCH-13`, `OPP-ARCH-14`, and `OPP-ARCH-16` remain unresolved.
+`OPP-ARCH-15` is resolved by this ADR. `OPP-ARCH-16` was subsequently resolved by [ADR-0015](0015-pos-2e-preparation-execution.md). `OPP-ARCH-13` and `OPP-ARCH-14` remain unresolved.

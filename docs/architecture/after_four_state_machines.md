@@ -134,7 +134,7 @@ sequenceDiagram
   end
 ```
 
-The worker/ticket portion of this diagram is a target `TECHNICAL_PROPOSAL`, not implemented behavior. The current command foundation stops after committing the pending Dispatch and Outbox Event. `Preparation::Application::UseCases::RetryDispatch` requeues that same Outbox Event and appends an Audit Event; it does not create a Dispatch Attempt record. Delivery execution and attempt-outcome recording remain deferred.
+At the POS 2E starting baseline, the command foundation stops after committing the pending Dispatch and Outbox Event. ADR-0015 authorizes the worker/ticket portion for sequential implementation: the same Dispatch/Outbox identity creates or locates one Ticket and its Items, records the attempt and canonical system Audit event, then acknowledges the Outbox atomically. Before Phase 1, `RetryDispatch` only requeues the Outbox and writes legacy Audit evidence.
 
 `OWNER_CONFIRMED` Full successful settlement precedes Preparation Dispatch. Timeout/client success screens/provider initiation never prove success.
 
@@ -264,15 +264,15 @@ stateDiagram-v2
 
 ### 8.2 Technical Dispatch Attempt
 
-`TECHNICAL_PROPOSAL` target lifecycle: `started → succeeded` or `started → failed`. A future delivery worker would append a new attempt number without creating a new Dispatch.
+POS 2E processing-attempt lifecycle: `started → succeeded` or `started → failed`. The consumer appends a new attempt number without creating a new Dispatch.
 
-Implemented Phase 1 has reserved `preparation_dispatch_attempts` schema/model scaffolding but no command that creates these records. Retry Dispatch is not a delivery-attempt transition: it resets the existing Outbox Event to pending and appends an Audit Event for the retry request.
+The starting baseline has reserved `preparation_dispatch_attempts` schema/model scaffolding but no writer. POS 2E Phase 1 activates bounded processing-attempt evidence. Retry Dispatch remains a requeue request, not a Payment or business Dispatch transition.
 
 | Transition | Guard | Side effects / audit | Idempotency |
 |---|---|---|---|
 | — → Pending | Payment funding Fully Paid; unique Order dispatch absent | DispatchRequested/outbox | UQ Order and scoped key |
-| Pending → Pending, attempt failed (`TECHNICAL_PROPOSAL`) | Future worker/delivery/ticket transaction fails | Append safe failure attempt; operator visibility | Same Dispatch; retry key per attempt |
-| Pending → Dispatched (`TECHNICAL_PROPOSAL`) | Future worker creates/locates unique tickets/items atomically | DispatchCompleted, ticket available | Unique Dispatch/station/sequence; replay returns tickets |
+| Pending → Pending, attempt failed | Consumer transaction fails or source is unsupported | Append safe classified attempt; retain Outbox and operator visibility | Same Dispatch; stable event plus numbered attempt |
+| Pending → Dispatched | Consumer creates/locates unique Ticket/Items and canonical system Audit atomically | Ticket available; Outbox acknowledged only after success | Unique Dispatch/Ticket; replay verifies and returns Ticket |
 
 Forbidden: Pending creation without full settlement; new Payment attempt to repair Dispatch; duplicate ticket on retry; reverting Dispatched to Pending.
 
@@ -280,21 +280,19 @@ Forbidden: Pending creation without full settlement; new Payment attempt to repa
 
 ### Ticket states
 
-`queued → in_progress → partially_ready → ready → completed`; `queued/in_progress/partially_ready → cancelled` only under approved cancellation policy.
+`queued → in_progress → completed`. First Item start moves the Ticket to `in_progress`. Completion is explicit and allowed only when every required Item is complete.
 
 ### Item states
 
-`queued → in_progress → ready → completed`; partial quantities may derive `partially_ready`; explicit cancellation tracks cancelled quantity. Remake creates a Preparation Deviation and new linked work; it never changes completed history back to queued.
+`queued → in_progress → completed`. One Item represents one immutable source Order Item. Quantity is evidence only; no partial-quantity transition exists.
 
 | Command | Guards | Effects |
 |---|---|---|
-| Start item | Ticket queued/in progress; positive remaining quantity | Started quantity/time; recipe-based stock event under approved timing |
-| Ready confirmation | Started quantity sufficient | Ready quantity/time; Ticket derived state |
-| Complete item/ticket | Required ready quantities | Completed quantity/time; delivery/pickup work may be created |
-| Remake | Authorized reason/quantity | Deviation, stock waste/remake effects, new work |
-| Cancel | Approved policy; remaining quantity | Deviation/cancellation and refund/stock coordination |
+| Start item | Ticket queued/in progress; Item queued; exact authorization/version | Record start actor/time; start Ticket if needed |
+| Complete item | Ticket in progress; Item in progress; exact authorization/version | Record completion actor/time; do not complete Ticket |
+| Complete ticket | Every Item completed; Ticket in progress; exact authorization/version | Record Ticket completion actor/time and terminal version |
 
-Forbidden: any Preparation work without Dispatch; quantities above requested; ticket completion with incomplete required items; print success as preparation completion.
+Forbidden in POS 2E: work without an accepted Dispatch; quantity-level progress; Ticket completion with incomplete Items; reopening/mutating a completed Ticket; station/assignment, ready/partial, remake, cancellation, handover, Inventory or print effects.
 
 ### Customer custody-transfer desired process
 
@@ -473,7 +471,7 @@ Guards: Branch scope, privacy-limited Customer/Order access, assigned owner for 
 | Payment attempt/result/reconciliation | intent key, provider event/reference, safe result, actor/device/request |
 | Full settlement/dispatch | atomic `PaymentFullySettled`, `PreparationDispatchRequested`; unique Order identity |
 | Phase 1 Dispatch retry request | Reset existing Outbox Event to pending; append `preparation.dispatch_retry_requested` Audit Event; no Dispatch Attempt record |
-| Future dispatch attempt/ticket creation (`TECHNICAL_PROPOSAL`) | Append attempt outcome; `PreparationTicketCreated` once |
+| POS 2E dispatch attempt/Ticket creation | Append classified attempt; canonical system `preparation.ticket.created` exactly once; Ticket/Items/Dispatch/Outbox/Audit commit atomically |
 | Refund | request, approval policy/decision, provider result, revenue/loyalty/cash effects |
 | Preparation deviation | actor, quantity, reason, original item, stock effect |
 | Stock transfer/receipt | actors at source/destination, lots/cost, quantity, discrepancies |

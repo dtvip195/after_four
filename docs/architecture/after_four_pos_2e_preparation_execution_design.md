@@ -1,0 +1,205 @@
+# AFTER FOUR — POS 2E Preparation Execution Design
+
+**Document status:** CANONICAL
+
+**Decision status:** `OWNER_AUTHORIZED_IMPLEMENTATION_BASELINE`
+
+**Date:** 2026-12-05
+
+**Controlling decision:** [ADR-0015](adr/0015-pos-2e-preparation-execution.md)
+
+**Scope:** Phase 0 architecture closure and the exact Phase 1–4 implementation manifest. This document grants no deployment, Production migration, Production data mutation, Operational Acceptance, or First Branch launch authority.
+
+## 1. Milestone boundary
+
+POS 2E means **Preparation & Kitchen Execution**. It accepts an already eligible Preparation Dispatch, creates one immutable Preparation Ticket containing one Preparation Item per supported source Order Item, exposes a Branch-scoped queue/detail view, and lets authorized Branch workers start and complete Items and explicitly complete a ready Ticket.
+
+POS 2D is complete and integrated. Payment/Settlement mutation, Inventory/Recipe consumption, Catalog lifecycle/applicability, station routing, worker assignment, exception/remake/cancellation, handover, Order closure, printing, frontend, deployment, and Production operations remain outside POS 2E.
+
+## 2. Domain model and lifecycle
+
+`PreparationTicket` is the aggregate root. `PreparationItem` is an entity within that aggregate, not an independent aggregate root.
+
+| Concept | Identity and immutable evidence | Lifecycle evidence |
+|---|---|---|
+| Preparation Ticket | Ticket, Dispatch, Order, Organization, Branch, order display reference, accepted time | status, version, first-start time, completion actor/time |
+| Preparation Item | Item and source Order Item identities, Product/Variant display snapshots, modifier snapshot, quantity, optional note | status, start actor/time, completion actor/time |
+
+Ticket transitions:
+
+```text
+queued --first Item start--> in_progress --explicit complete when every Item is completed--> completed
+```
+
+Item transitions:
+
+```text
+queued --explicit start--> in_progress --explicit complete--> completed
+```
+
+Rules:
+
+1. Every supported immutable source Order Item creates exactly one Preparation Item, including ready-to-serve products.
+2. Quantity remains one immutable Item attribute; no quantity-level progress exists.
+3. A Ticket contains at least one Item.
+4. The first Item start moves a queued Ticket to `in_progress`; later Item starts preserve that state.
+5. Item completion never completes a Ticket automatically.
+6. Ticket completion is a separate human command and requires every Item to be completed.
+7. Completed execution evidence is immutable; no first-release command reopens or mutates it.
+8. Ticket completion is neither customer handover nor Order closure.
+
+## 3. Cross-context interfaces
+
+### 3.1 Immutable Orders snapshot
+
+Orders Application exposes one read interface for Preparation acceptance. Its result is one of `found`, `not_found`, `unsupported`, `inconsistent`, or `unavailable` and carries a safe failure reference when unavailable.
+
+The found contract contains:
+
+- Order ID, Branch ID, order number, lifecycle status, commercial schema version, confirmation time, and current Order version;
+- one immutable entry for each source Order Item: source ID, Product/Variant names and identities, modifier snapshot, quantity, optional note, confirmation time, accepted Price Version/publication references and commercial fingerprint needed for traceability; and
+- a deterministic snapshot fingerprint over the accepted fields.
+
+Preparation composition resolves the Branch through the existing Organization Application ancestry query and adds the authoritative Organization ID. Organization/Branch mismatch, a non-Confirmed lifecycle, schema version without supported immutable Items, no Items, a mutable/unconfirmed Item, or a fingerprint mismatch fails closed. Preparation does not access Orders or Organization Active Record classes and never reads current Catalog data.
+
+### 3.2 Dispatch/Outbox acceptance
+
+The external seam is one `AcceptDispatch` Application command invoked with the persisted Outbox event ID and Dispatch ID. The implementation owns claim verification, snapshot acquisition, aggregate creation, canonical Audit append, Dispatch transition, attempt evidence, and Outbox acknowledgement.
+
+The existing Outbox event key `preparation.dispatch_requested:{dispatch_id}` and event type `preparation.dispatch_requested` remain stable. A successful replay locates the existing Ticket and verifies the stored source fingerprint and identities. Any incompatible duplicate is an integrity failure, not a new Ticket.
+
+Failure classes are:
+
+| Class | Examples | Disposition |
+|---|---|---|
+| transient | connection timeout, dependency unavailable, lock timeout | retain pending delivery; bounded retry/backoff |
+| unsupported | legacy Order without immutable source Items | retain evidence; no Ticket; manual evidence-backed reconciliation |
+| integrity | scope/payload/fingerprint mismatch, incompatible duplicate | retain evidence; stop automatic retry until reviewed |
+| permanent | missing Dispatch/Order or invalid terminal state | retain evidence; stop automatic retry until reviewed |
+
+No failed attempt partially creates Ticket/Items or acknowledges the Outbox event. After a committed response loss, replay returns the same Ticket.
+
+## 4. Audit contracts
+
+### 4.1 System producer
+
+| Field | Value |
+|---|---|
+| producer | `preparation.dispatch_consumer` |
+| producer version | `1` |
+| event | `preparation.ticket.created` |
+| event schema version | `1` |
+| actor type | `system` |
+| invocation | Outbox event UUID; bound to Dispatch UUID and stable event key |
+| target | `preparation.ticket` / Ticket UUID |
+| stable attempt | `preparation/ticket_create/{dispatch_id}` |
+| required scope | Organization and Branch from authoritative ancestry/snapshot |
+| causation | Dispatch UUID |
+
+The Audit catalog registration allows this event only. The system append contract requires producer identity/version and invocation identity, forbids human actor/Session fields, and participates in the accepting transaction. It does not weaken human registrations or expose a generic runtime writer.
+
+### 4.2 Human producer
+
+Producer `preparation.work_execution`, event schema version `1`, registers only:
+
+- `preparation.item.started`;
+- `preparation.item.completed`; and
+- `preparation.ticket.completed`.
+
+Each append uses the sealed Identity authorization to preserve actor User, Session, capability, authority kind, Role Assignment, Employee reference where present, assurance reference where present, Organization, Branch, request correlation, resource, before/after state digests, idempotency identity, outcome, and authoritative timestamp. Business state, command receipt, and Audit Evidence commit atomically.
+
+## 5. Authorization and HTTP contract
+
+Capabilities:
+
+- `pos.preparation.work.read` for Owner, assigned Branch Manager, and assigned Staff;
+- `pos.preparation.work.execute` for Owner, assigned Branch Manager, and assigned Staff.
+
+The existing Identity business-authorization calculation remains authoritative. The HTTP Branch is an untrusted target. Non-Owner access requires current Role Assignment, User–Employee Link, and Employee Branch Assignment. Concealed scope/resource failures return `resource_not_found`.
+
+Planned v1 routes:
+
+| Method and path | Capability | Contract |
+|---|---|---|
+| `GET /api/v1/branches/{branch_id}/preparation-tickets` | read | bounded queue; optional lifecycle status filter; `(created_at, id)` keyset cursor bound to Branch/filter |
+| `GET /api/v1/branches/{branch_id}/preparation-tickets/{id}` | read | Ticket and immutable Item details, timestamps, version/ETag |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/starts` | execute | empty data; `Idempotency-Key`; `If-Match` |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/completions` | execute | empty data; `Idempotency-Key`; `If-Match` |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{id}/completions` | execute | empty data; `Idempotency-Key`; `If-Match` |
+
+Queue default limit is 25 and maximum is 100. Ordering is `created_at ASC, id ASC`, keeping oldest work first. The cursor is encrypted/authenticated and binds Branch plus normalized status filter. Detail exposes no Payment credential, Audit payload, commercial margin/cost, or persistence model.
+
+The existing `GET /api/v1/branches/{branch_id}/orders/{order_id}/preparation` remains compatible and may add the resulting Ticket reference/status without changing its authorization or exposing execution internals.
+
+Commands return ETag `"v{version}"` and `Idempotent-Replayed`. Stable errors include `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict`, and retryable `service_unavailable`. Raw exceptions are never returned.
+
+## 6. Persistence and transaction invariants
+
+Additive relations:
+
+1. `preparation_tickets`: unique Dispatch, scope/source identities, immutable accepted snapshot fingerprint/reference, status, version, lifecycle actors/times.
+2. `preparation_items`: Ticket/source Item identities, immutable display/instruction snapshot, quantity, status, lifecycle actors/times.
+3. `preparation_operation_receipts`: append-only human command replay/concurrency/Audit binding.
+
+The existing `preparation_dispatch_attempts` relation records consumer/retry attempt number, stable identity, timestamps, status and safe failure classification; no second attempt table is introduced. Outbox processing state remains on `outbox_events`; no second queue or source of truth is introduced.
+
+PostgreSQL enforces unique Dispatch/Ticket, unique Ticket/source Item, Organization/Branch/source consistency, allowed state/timestamp combinations, positive quantity, immutable snapshots and terminal evidence, valid receipt/Audit binding, and append-only attempt/receipt evidence. Application validations mirror but do not replace these constraints.
+
+Acceptance locks the Outbox event then Dispatch, and locks/reads the source Order snapshot through its contract before creating the aggregate. Human commands lock the Ticket first and then the addressed Items in stable UUID order. The Ticket row is the aggregate serialization boundary: different Item commands may wait, but they cannot produce a stale Ticket version or complete a Ticket against an incomplete Item set.
+
+## 7. Migration and runtime security
+
+The migration is additive and performs a populated-data preflight only; it never backfills Tickets or Items. Existing Dispatches remain pending. Broad consumption is disabled until the source-readiness query classifies existing pending Dispatches. Unsupported legacy rows are visible recovery work, not migration failure and not fabricated history.
+
+The migration takes reviewed short catalog locks to create empty relations, constraints, indexes, functions/triggers, registrations, and grants. It does not rewrite Orders, Order Items, Payments, Dispatches, Outbox events, or Audit events. Roll-forward is the supported recovery; destructive rollback is not required.
+
+The runtime principal receives only the exact read/write/sequence/function privileges used by HTTP composition. The worker principal receives only Dispatch/Outbox claim, Ticket/Item creation, attempt evidence, Orders snapshot read contract, Organization ancestry read contract, and the registered system append function. Private transition/evidence relations are not directly mutable by ordinary runtime sessions. Provisioner, verifier, structure supplement, schema equivalence, and negative privilege tests change together.
+
+## 8. Phase implementation manifest
+
+### Phase 1 — intake
+
+- Orders Application: preparation snapshot contracts/query/port and Orders Infrastructure reader.
+- Preparation Domain: Ticket aggregate, Item entity, identifiers/errors.
+- Preparation Application: acceptance command, snapshot/ancestry/outbox/audit/repository/unit-of-work ports and result contracts.
+- Preparation Infrastructure: Ticket/Item/attempt/outbox persistence, mappers, repository, consumer job and adapters.
+- Platform Audit Evidence: system actor value/request/appender and Preparation registrations without weakening human append behavior.
+- Composition: Orders/Organization snapshot adapter and Preparation intake composition.
+- Database/security: one additive POS 2E migration, `structure.sql`, exact grants/provisioner/verifier/supplement.
+- Tests: Domain/Application tracer slices; PostgreSQL duplicate consumers, rollback, replay, Audit atomicity, migration empty/populated, privilege positive/negative and existing Dispatch recovery regression.
+
+### Phase 2 — reads
+
+- Preparation Application query contracts/ports for queue and detail.
+- Preparation Infrastructure Branch-scoped keyset read model.
+- Identity capability catalog/policy addition for read.
+- Presentation routes/controller/presenter/cursor codec.
+- Request/authorization/Branch isolation/cursor/DTO/dependency tests.
+
+### Phase 3 — execution
+
+- Preparation Domain lifecycle methods.
+- Preparation Application start Item, complete Item and complete Ticket commands plus receipt/audit ports.
+- Preparation Infrastructure receipt repository, transaction/audit adapters and locking persistence.
+- Identity execute capability and Presentation named command routes.
+- PostgreSQL multi-connection concurrency, replay/conflict, stale ETag, rollback and Audit-failure tests.
+
+### Phase 4 — recovery/readiness
+
+- bounded retry/backoff and attempt classification using the existing Outbox and Dispatch identities;
+- source-readiness/preflight query, stuck-work visibility and safe manual retry integration;
+- privilege and tamper hardening, regression review, operational recovery documentation and full scoped verification.
+
+No new runtime dependency is required: Rails Active Job, existing Solid Queue, Active Record, PostgreSQL, existing cursor cryptography, and current Audit/Identity modules satisfy the technical requirements. This is the completed gem-first decision for POS 2E.
+
+## 9. Verification matrix
+
+Each phase requires focused Domain/Application/Infrastructure/request specs plus Packwerk and Zeitwerk for affected packages. Database behavior is proven on disposable PostgreSQL, including two independent connections for duplicate intake and command races. Phase 4 adds full RSpec, RuboCop, Brakeman, Bundler Audit, migration structure dump/load equivalence, runtime-role security verification, documentation links/anchors, and applicable CI on the exact feature HEAD.
+
+No test may use the Owner's persistent development database. No SQLite or mock substitutes for constraints, locks, triggers, transaction atomicity, or concurrency.
+
+## 10. Recovery and rollout boundary
+
+Operators distinguish pending Dispatch, pending Outbox, processing attempt, accepted Ticket, retryable failure, unsupported source, integrity failure, and overdue work using the existing identities. Retry never recharges a Payment or re-runs settlement. Evidence-backed remediation may restore supported source evidence only through a separately authorized correction path; POS 2E never guesses it.
+
+Future deployment requires a verified backup/restore checkpoint, migration lock/timeout plan, source-readiness report, worker supervision and backlog alerts, privilege verification, and a separate deployment/Production authorization. This campaign performs none of those Production actions.
