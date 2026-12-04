@@ -91,9 +91,9 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     branch, order, _item_id, quote_gateway = create_itemized_draft
     locked = Queue.new
     release = Queue.new
-    attempting = Queue.new
+    waiting_backend = Queue.new
     first_repository = pause_after_lock_repository(locked:, release:)
-    second_repository = signal_before_lock_repository(attempting:)
+    second_repository = signal_before_lock_repository(waiting_backend:)
     first = confirm_use_case_for(repository: first_repository, quote_gateway: quote_gateway)
     second = confirm_use_case_for(repository: second_repository, quote_gateway: quote_gateway)
 
@@ -104,7 +104,7 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     second_thread = run_in_connection do
       second.call(**confirmation_input(branch, order, key: "concurrent-confirm-second"))
     end
-    attempting.pop
+    expect_postgresql_lock_wait(waiting_backend.pop)
     release << true
     results = [ first_thread.value, second_thread.value ]
 
@@ -113,6 +113,8 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
     expect(persisted).to have_attributes(status: "confirmed", lock_version: 2)
     expect(persisted.items).to all(be_confirmed)
+    expect(persisted.items.sole.terms.price_version_id).not_to be_nil
+    expect(persisted.confirmation_idempotency_key).to eq("concurrent-confirm-first")
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
     expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
   ensure
@@ -125,14 +127,14 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     branch, order, _item_id, quote_gateway = create_itemized_draft
     locked = Queue.new
     release = Queue.new
-    attempting = Queue.new
+    waiting_backend = Queue.new
     confirm = confirm_use_case_for(
       repository: pause_after_lock_repository(locked:, release:),
       quote_gateway: quote_gateway
     )
     current = OrderingComposition.dependencies
     hold = Orders::Application::UseCases::Hold.new(
-      order_repository: signal_before_lock_repository(attempting:),
+      order_repository: signal_before_lock_repository(waiting_backend:),
       payment_gateway: current.payment_gateway,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work
@@ -152,7 +154,7 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
         now: NOW + 2.seconds
       )
     end
-    attempting.pop
+    expect_postgresql_lock_wait(waiting_backend.pop)
     release << true
     confirm_result, hold_result = [ confirm_thread.value, hold_thread.value ]
 
@@ -160,7 +162,9 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     expect(hold_result).to be_a(Orders::Domain::Errors::RuleViolation)
     persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
     expect(persisted).to have_attributes(status: "confirmed", hold_reason: nil, lock_version: 2)
+    expect(persisted.items).to all(be_confirmed)
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
+    expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
   ensure
     release << true if release && confirm_thread&.alive?
     [ confirm_thread, hold_thread ].compact.each(&:join)
@@ -240,8 +244,11 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       order_repository: dependencies.order_repository,
       quote_gateway: quote_gateway,
       receipt_repository: dependencies.receipt_repository,
+      repricing_acceptance_repository: dependencies.repricing_acceptance_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: dependencies.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
       clock: -> { NOW + 1.second }
     )
   end
@@ -294,16 +301,37 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     end.new
   end
 
-  def signal_before_lock_repository(attempting:)
+  def signal_before_lock_repository(waiting_backend:)
     delegate = OrderingComposition.dependencies.order_repository
     Class.new do
       define_method(:lock) do |order_id|
-        attempting << true
+        waiting_backend << ApplicationRecord.connection.select_value("SELECT pg_backend_pid()").to_i
         delegate.lock(order_id)
       end
       define_method(:save) { |order| delegate.save(order) }
       define_method(:expiration_candidate_ids) { |now:| delegate.expiration_candidate_ids(now: now) }
     end.new
+  end
+
+  def expect_postgresql_lock_wait(backend_pid, timeout: 5.seconds)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    observed = nil
+    loop do
+      observed = ApplicationRecord.connection.select_one(<<~SQL)
+        SELECT state, wait_event_type, wait_event
+          FROM pg_stat_activity
+         WHERE pid = #{Integer(backend_pid)}
+      SQL
+      break if observed && observed.fetch("state") == "active" &&
+        observed.fetch("wait_event_type") == "Lock"
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        raise "backend #{backend_pid} did not enter a PostgreSQL lock wait: #{observed.inspect}"
+      end
+
+      sleep 0.01
+    end
+
+    expect(observed.fetch("wait_event")).to be_present
   end
 
   def pause_after_save_repository(saved:, release:)

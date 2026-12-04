@@ -9,7 +9,7 @@ module Platform
 
         def call
           record_class.connection_pool.with_connection do |connection|
-            raise TransactionIdentityMismatch if connection.transaction_open?
+            raise TransactionOwnershipMismatch if connection.transaction_open?
 
             capability = nil
             transaction_options = isolation ? { isolation: isolation } : {}

@@ -11,7 +11,7 @@ module Platform
         private_class_method :issue
 
         def initialize(connection:, transaction:, issuance_marker:)
-          raise TransactionIdentityMismatch unless issuance_marker.equal?(ISSUANCE_MARKER)
+          raise TransactionCapabilityMismatch unless issuance_marker.equal?(ISSUANCE_MARKER)
 
           @pool = connection.pool
           @connection = connection
@@ -25,12 +25,17 @@ module Platform
         private_class_method :new
 
         def verify!(connection:, transaction:)
-          valid = @active && @thread.equal?(Thread.current) && @fiber.equal?(Fiber.current) &&
-            @pool.equal?(connection.pool) && @connection.equal?(connection) &&
-            @raw_connection.equal?(connection.raw_connection) && @transaction.equal?(transaction) &&
-            @transaction_identity == transaction_identity(transaction) && transaction.open?
-
-          raise TransactionIdentityMismatch unless valid
+          raise StaleTransactionCapability unless @active
+          raise TransactionThreadMismatch unless @thread.equal?(Thread.current)
+          raise TransactionFiberMismatch unless @fiber.equal?(Fiber.current)
+          unless @pool.equal?(connection.pool) && @connection.equal?(connection) &&
+              @raw_connection.equal?(connection.raw_connection)
+            raise TransactionConnectionMismatch
+          end
+          unless @transaction.equal?(transaction) &&
+              @transaction_identity == transaction_identity(transaction) && transaction.open?
+            raise TransactionScopeMismatch
+          end
 
           true
         end

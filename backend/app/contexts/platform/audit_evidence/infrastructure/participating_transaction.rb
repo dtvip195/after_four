@@ -38,7 +38,7 @@ module Platform
         def ensure_isolation!(connection)
           actual = connection.select_value("SHOW transaction_isolation")
           required = isolation.to_s.tr("_", " ")
-          raise TransactionIdentityMismatch unless actual == required
+          raise TransactionIsolationMismatch unless actual == required
         end
       end
     end

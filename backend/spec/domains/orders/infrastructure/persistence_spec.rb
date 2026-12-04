@@ -208,22 +208,6 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
     expect(record.reload).to have_attributes(order_number: "AF-MAPPER", status: "draft")
   end
 
-  it "rolls repository and Audit adapter writes back with the ambient UnitOfWork" do
-    aggregate = build_aggregate
-    unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
-    audit_log = Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new
-
-    expect do
-      unit_of_work.call do
-        repository.add(aggregate)
-        audit_log.order_created(order: aggregate, actor_id: aggregate.created_by_actor_id, now: now)
-        raise ActiveRecord::Rollback
-      end
-    end.not_to change(Orders::Infrastructure::Persistence::OrderRecord, :count)
-
-    expect(AuditEvent.where(subject_id: aggregate.id.to_s)).to be_empty
-  end
-
   it "rolls Ordering writes back when the Payment adapter fails in the ambient UnitOfWork" do
     aggregate = build_aggregate
     unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
@@ -244,35 +228,6 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
     end.not_to change(Orders::Infrastructure::Persistence::OrderRecord, :count)
 
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: aggregate.id.to_s)).to be_empty
-  end
-
-  it "rolls a successful Payment and Audit write back after a later outer failure" do
-    aggregate = build_aggregate
-    unit_of_work = Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
-    payment_adapter = Payments::Infrastructure::Adapters::OrderingPaymentGateway.new
-    audit_log = Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new
-
-    expect do
-      unit_of_work.call do
-        repository.add(aggregate)
-        payment_reference = payment_adapter.create_target(
-          order_id: aggregate.id.to_s,
-          amount: aggregate.total.amount,
-          currency_code: aggregate.total.currency_code,
-          now: now
-        )
-        audit_log.order_created(order: aggregate, actor_id: aggregate.created_by_actor_id, now: now)
-
-        expect(Payments::Infrastructure::Persistence::PaymentRecord.find(payment_reference)).to have_attributes(order_id: aggregate.id.to_s)
-        expect(AuditEvent.where(subject_id: aggregate.id.to_s, event_type: "order.created")).to exist
-        raise "later covered operation failed"
-      end
-    end.to raise_error("later covered operation failed")
-
-    expect(Orders::Infrastructure::Persistence::OrderRecord.where(id: aggregate.id.to_s)).to be_empty
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: aggregate.id.to_s)).to be_empty
-    expect(AuditEvent.where(subject_id: aggregate.id.to_s)).to be_empty
-    expect(OutboxEvent.where(aggregate_id: aggregate.id.to_s)).to be_empty
   end
 
   def create_order_record

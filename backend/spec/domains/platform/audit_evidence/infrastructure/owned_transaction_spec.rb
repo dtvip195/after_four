@@ -21,13 +21,13 @@ RSpec.describe Platform::AuditEvidence::Infrastructure::OwnedTransaction do
     expect(result).to eq(:completed)
     expect do
       yielded_capability.verify!(connection: record_class.connection, transaction: record_class.current_transaction)
-    end.to raise_error(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+    end.to raise_error(Platform::AuditEvidence::Infrastructure::StaleTransactionCapability)
   end
 
   it "rejects a pre-existing ambient transaction" do
     record_class.transaction do
       expect { wrapper.call { raise "must not run" } }
-        .to raise_error(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+        .to raise_error(Platform::AuditEvidence::Infrastructure::TransactionOwnershipMismatch)
     end
   end
 
@@ -35,7 +35,17 @@ RSpec.describe Platform::AuditEvidence::Infrastructure::OwnedTransaction do
     wrapper.call do |capability, connection|
       expect do
         capability.verify!(connection: connection, transaction: ActiveRecord::Transaction::NULL_TRANSACTION)
-      end.to raise_error(Platform::AuditEvidence::Infrastructure::TransactionIdentityMismatch)
+      end.to raise_error(Platform::AuditEvidence::Infrastructure::TransactionScopeMismatch)
+    end
+  end
+
+  it "distinguishes a capability presented on another connection" do
+    wrapper.call do |capability, _connection, transaction|
+      other_connection = double("connection", pool: Object.new, raw_connection: Object.new)
+
+      expect do
+        capability.verify!(connection: other_connection, transaction: transaction)
+      end.to raise_error(Platform::AuditEvidence::Infrastructure::TransactionConnectionMismatch)
     end
   end
 end

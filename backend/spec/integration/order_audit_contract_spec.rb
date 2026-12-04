@@ -177,8 +177,11 @@ RSpec.describe "POS Order Audit contract" do
       order_repository: dependencies.order_repository,
       quote_gateway: quotes,
       receipt_repository: dependencies.receipt_repository,
+      repricing_acceptance_repository: dependencies.repricing_acceptance_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: dependencies.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
       clock: -> { now }
     ).call(
       authorization: authorization(:item_update),

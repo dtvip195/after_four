@@ -118,8 +118,8 @@ class OrderingAuditAdapter
     transaction:, producer_operation:, operation:, order:, authorization:, idempotency_key:,
     before_state:, after_state:, now:
   )
-    before_json = canonical_json(before_state)
-    after_json = canonical_json(after_state)
+    before_json = Orders::Application::OrderEvidence.canonical_json(before_state)
+    after_json = Orders::Application::OrderEvidence.canonical_json(after_state)
     append_use_case(transaction).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
         organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
@@ -171,20 +171,5 @@ class OrderingAuditAdapter
 
   def stable_attempt_key(operation, order_id, client_key)
     "orders/#{operation}/#{order_id}/#{Digest::SHA256.hexdigest(client_key)}"
-  end
-
-  def canonical_json(state)
-    JSON.generate(canonical_value(state))
-  end
-
-  def canonical_value(value)
-    case value
-    when Hash
-      value.keys.sort.to_h { |key| [ key, canonical_value(value.fetch(key)) ] }
-    when Array
-      value.map { |item| canonical_value(item) }
-    else
-      value
-    end
   end
 end
