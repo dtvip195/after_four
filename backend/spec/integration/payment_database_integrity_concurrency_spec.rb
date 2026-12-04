@@ -79,12 +79,8 @@ RSpec.describe "payment database integrity under concurrency", :concurrency do
   def cleanup_order(order)
     return unless order&.persisted?
 
-    Payments::Infrastructure::Persistence::PaymentRecord.transaction do
-      payment_ids = Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).pluck(:id)
-      Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(payment_id: payment_ids).delete_all
-      Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
-      Orders::Infrastructure::Persistence::OrderRecord.where(id: order.id).delete_all
-    end
+    delete_audit_events_as_database_owner(AuditEvent.where(branch_id: order.branch_id))
+    truncate_order_aggregates_as_database_owner
     delete_order_reference_fixture(order.branch_id)
   end
 end

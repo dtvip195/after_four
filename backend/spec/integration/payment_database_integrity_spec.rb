@@ -1,6 +1,92 @@
 require "rails_helper"
 
 RSpec.describe "payment database integrity" do
+  it "allows an empty zero-total Draft without a Payment" do
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
+
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.insert_all!([ order_attributes(
+        branch_id: branch_id,
+        status: "draft",
+        total_amount: 0
+      ) ])
+    end.to change(Orders::Infrastructure::Persistence::OrderRecord, :count).by(1)
+
+    order = Orders::Infrastructure::Persistence::OrderRecord.order(:created_at).last
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id)).to be_empty
+  end
+
+  it "rejects a Confirmed Order that has no exact Payment at deferred constraint time" do
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
+
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+        Orders::Infrastructure::Persistence::OrderRecord.insert_all!([ order_attributes(
+          branch_id: branch_id,
+          status: "confirmed",
+          total_amount: 80_000,
+          confirmation_idempotency_key: "missing-payment-confirm",
+          confirmed_at: Time.utc(2026, 11, 14, 10, 1, 0),
+          payment_expires_at: Time.utc(2026, 11, 14, 10, 6, 0)
+        ) ])
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+  ensure
+    defer_constraints!
+  end
+
+  it "rejects deletion of the required Payment from a Confirmed Order" do
+    order = create_order
+    confirm_order_record(
+      order_id: order.id,
+      actor_id: SecureRandom.uuid,
+      idempotency_key: "database-integrity-confirm-delete-payment",
+      expected_version: order.lock_version,
+      now: Time.utc(2026, 11, 14, 10, 1, 0)
+    )
+
+    expect do
+      Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
+        payment_for(order).delete
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /payment_order_contract/)
+  ensure
+    defer_constraints!
+  end
+
+  it "rejects a POS 2D confirmation with an exact Payment but no sold items" do
+    branch_id = SecureRandom.uuid
+    ensure_order_branch_record(branch_id)
+    attributes = order_attributes(branch_id: branch_id, status: "draft", total_amount: 80_000)
+      .merge(commercial_schema_version: 2)
+    order_id = attributes.fetch(:id)
+    Orders::Infrastructure::Persistence::OrderRecord.insert_all!([ attributes ])
+
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
+        Payments::Infrastructure::Persistence::PaymentRecord.create!(
+          order_id: order_id,
+          target_amount: 80_000,
+          currency_code: "VND"
+        )
+        Orders::Infrastructure::Persistence::OrderRecord.where(id: order_id).update_all(
+          status: "confirmed",
+          confirmation_idempotency_key: "empty-pos2d-confirm",
+          confirmation_request_fingerprint: "e" * 64,
+          confirmed_at: Time.utc(2026, 11, 14, 10, 1, 0),
+          payment_expires_at: Time.utc(2026, 11, 14, 10, 6, 0)
+        )
+        enforce_deferred_constraints!
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /order_item_contract/)
+  ensure
+    defer_constraints!
+  end
+
   it "prevents a Payment target or currency from drifting from its Order" do
     order = create_order(total_amount: 80_000)
     payment = payment_for(order)
@@ -205,6 +291,26 @@ RSpec.describe "payment database integrity" do
       idempotency_key: "database-integrity-#{SecureRandom.uuid}",
       now: Time.utc(2026, 11, 14, 10, 0, 0)
     )
+  end
+
+  def order_attributes(branch_id:, status:, total_amount:, **overrides)
+    now = Time.utc(2026, 11, 14, 10, 0, 0)
+    {
+      id: SecureRandom.uuid,
+      branch_id: branch_id,
+      created_by_actor_id: SecureRandom.uuid,
+      order_number: "AF-#{SecureRandom.hex(6).upcase}",
+      channel: "takeaway",
+      status: status,
+      total_amount: total_amount,
+      currency_code: "VND",
+      commercial_schema_version: 1,
+      creation_idempotency_key: "database-integrity-empty-#{SecureRandom.uuid}",
+      creation_request_fingerprint: Digest::SHA256.hexdigest(SecureRandom.uuid),
+      lock_version: 0,
+      created_at: now,
+      updated_at: now
+    }.merge(overrides)
   end
 
   def settle_order

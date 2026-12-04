@@ -56,18 +56,8 @@ RSpec.describe "concurrent payment confirmation", :concurrency do
     expect(OutboxEvent.where(event_type: "preparation.dispatch_requested").count).to eq(1)
   ensure
     if order&.persisted?
-      Payments::Infrastructure::Persistence::PaymentRecord.transaction do
-        payment_ids = Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).pluck(:id)
-        dispatch_ids = Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).pluck(:id)
-        delete_audit_events_as_database_owner(AuditEvent.where(branch_id: order.branch_id))
-        Payments::Infrastructure::Persistence::PaymentReviewCaseRecord.where(order_id: order.id).delete_all
-        Preparation::Infrastructure::Persistence::DispatchAttemptRecord.where(preparation_dispatch_id: dispatch_ids).delete_all
-        OutboxEvent.where(aggregate_type: "PreparationDispatch", aggregate_id: dispatch_ids).delete_all
-        Preparation::Infrastructure::Persistence::DispatchRecord.where(id: dispatch_ids).delete_all
-        Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(payment_id: payment_ids).delete_all
-        Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
-        Orders::Infrastructure::Persistence::OrderRecord.where(id: order.id).delete_all
-      end
+      delete_audit_events_as_database_owner(AuditEvent.where(branch_id: order.branch_id))
+      truncate_order_aggregates_as_database_owner
       delete_order_reference_fixture(order.branch_id)
     end
   end

@@ -12,10 +12,10 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
 
     expect(results).to all(be_a(Orders::Application::UseCases::CreateDraft::Result))
     expect(results.map { |result| result.order.id }.uniq.one?).to be(true)
-    expect(results.map(&:payment_reference).uniq.one?).to be(true)
+    expect(results.map(&:payment_reference)).to all(be_nil)
     expect(results.map(&:replayed)).to contain_exactly(false, true)
     expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id, creation_idempotency_key: "concurrent-same-payload").count).to eq(1)
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.first.order.id.to_s).count).to eq(1)
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.first.order.id.to_s)).to be_empty
     expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
   ensure
     cleanup_branch(branch_id)
@@ -25,7 +25,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     branch_id = SecureRandom.uuid
     ensure_order_branch_record(branch_id)
     original = creation_attributes(branch_id:, idempotency_key: "concurrent-different-payload")
-    changed = original.merge(channel: "dine_in", total_amount: 135_000)
+    changed = original.merge(channel: "dine_in")
 
     results = race_creations([ original, changed ])
     winner = results.find { |result| result.is_a?(Orders::Application::UseCases::CreateDraft::Result) }
@@ -35,11 +35,9 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     expect(conflict&.code).to eq("idempotency_conflict")
     expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id, creation_idempotency_key: "concurrent-different-payload").count).to eq(1)
     winning_order = Orders::Infrastructure::Persistence::OrderRecord.find(winner.order.id.to_s)
-    winning_payment = Payments::Infrastructure::Persistence::PaymentRecord.find(winner.payment_reference)
-    expect([ [ "takeaway", 125_000 ], [ "dine_in", 135_000 ] ])
-      .to include([ winning_order.channel, winning_order.total_amount ])
-    expect(winning_payment).to have_attributes(target_amount: winning_order.total_amount)
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: winning_order.id).count).to eq(1)
+    expect(%w[takeaway dine_in]).to include(winning_order.channel)
+    expect(winning_order.total_amount).to eq(0)
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: winning_order.id)).to be_empty
     expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
   ensure
     cleanup_branch(branch_id)
@@ -56,23 +54,27 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     expect(results).to all(be_a(Orders::Application::UseCases::CreateDraft::Result))
     expect(results.map(&:replayed)).to contain_exactly(false, false)
     expect(results.map { |result| result.order.id }.uniq.length).to eq(2)
-    expect(results.map(&:payment_reference).uniq.length).to eq(2)
+    expect(results.map(&:payment_reference)).to all(be_nil)
     expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id).count).to eq(2)
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.map { |result| result.order.id }).count).to eq(2)
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.map { |result| result.order.id })).to be_empty
     expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(2)
   ensure
     cleanup_branch(branch_id)
   end
 
   def creation_attributes(branch_id:, idempotency_key:)
+    branch = Organization::Infrastructure::Persistence::BranchRecord.find(branch_id)
+    now = Time.utc(2026, 11, 14, 10, 0, 0)
     {
-      actor_id: SecureRandom.uuid,
-      branch_id: branch_id,
+      authorization: issue_order_command_authorization(
+        operation: :draft_create,
+        actor_id: SecureRandom.uuid,
+        branch: branch,
+        authorized_at: now
+      ),
       channel: "takeaway",
-      total_amount: 125_000,
       currency_code: "VND",
-      idempotency_key: idempotency_key,
-      now: Time.utc(2026, 11, 14, 10, 0, 0)
+      idempotency_key: idempotency_key
     }
   end
 
@@ -90,7 +92,9 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
           connection.execute("SET application_name = #{connection.quote(application_names[index])}")
           start.pop
           begin
-            OrderingComposition.create_draft_use_case.call(**attributes)
+            OrderingComposition.create_draft_use_case(
+              clock: -> { Time.utc(2026, 11, 14, 10, 0, 0) }
+            ).call(**attributes)
           rescue StandardError => error
             error
           ensure
@@ -145,12 +149,8 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
   def cleanup_branch(branch_id)
     return unless branch_id
 
-    order_ids = Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id).pluck(:id)
-    payment_ids = Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order_ids).pluck(:id)
     delete_audit_events_as_database_owner(AuditEvent.where(branch_id: branch_id))
-    Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(payment_id: payment_ids).delete_all
-    Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment_ids).delete_all
-    Orders::Infrastructure::Persistence::OrderRecord.where(id: order_ids).delete_all
+    truncate_order_aggregates_as_database_owner
     branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
     brand = branch&.brand
     organization = brand&.organization

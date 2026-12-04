@@ -29,7 +29,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
       reason: "Review",
       idempotency_key: "hold-1",
-      expected_version: 0,
+      expected_version: order.lock_version,
       now: OrderingApplicationSpecSupport::NOW + 60
     )
 
@@ -51,7 +51,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
         actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
         reason: " ",
         idempotency_key: "hold-blank-reason",
-        expected_version: 0,
+        expected_version: order.lock_version,
         now: OrderingApplicationSpecSupport::NOW + 60
       )
     end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
@@ -73,7 +73,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
         actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
         reason: "Review",
         idempotency_key: "hold-paid",
-        expected_version: 0,
+        expected_version: order.lock_version,
         now: OrderingApplicationSpecSupport::NOW + 60
       )
     end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
@@ -101,6 +101,28 @@ RSpec.describe Orders::Application::UseCases::Hold do
     expect(order.status).to eq("confirmed")
   end
 
+  it "rejects a Draft before attempting a Payment lookup" do
+    order = draft_order
+    repository.seed(order)
+    sequence = []
+    repository.sequence = sequence
+    payments.sequence = sequence
+
+    expect do
+      use_case.call(
+        order_id: order.id.to_s,
+        actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
+        reason: "Review",
+        idempotency_key: "hold-draft",
+        expected_version: 0,
+        now: OrderingApplicationSpecSupport::NOW
+      )
+    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("invalid_state_transition")
+    }
+    expect(sequence).to eq([ :order_lock ])
+  end
+
   it "replays the original hold even when a repeated key carries another reason" do
     order = confirmed_order
     repository.seed(order)
@@ -109,7 +131,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
       reason: "Original reason",
       idempotency_key: "hold-replay",
-      expected_version: 0,
+      expected_version: order.lock_version,
       now: OrderingApplicationSpecSupport::NOW + 60
     )
     replay = use_case.call(
@@ -117,7 +139,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
       reason: "Conflicting reason",
       idempotency_key: "hold-replay",
-      expected_version: 0,
+      expected_version: order.lock_version,
       now: OrderingApplicationSpecSupport::NOW + 120
     )
 
@@ -135,7 +157,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
       reason: "Review",
       idempotency_key: " ",
-      expected_version: 0,
+      expected_version: whitespace.lock_version,
       now: OrderingApplicationSpecSupport::NOW + 60
     )
     expect(result.order.hold_idempotency_key).to eq(" ")
@@ -148,7 +170,7 @@ RSpec.describe Orders::Application::UseCases::Hold do
         actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
         reason: "Review",
         idempotency_key: "",
-        expected_version: 0,
+        expected_version: empty.lock_version,
         now: OrderingApplicationSpecSupport::NOW + 60
       )
     end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|

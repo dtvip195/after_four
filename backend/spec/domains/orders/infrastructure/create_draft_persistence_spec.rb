@@ -3,15 +3,19 @@ require "rails_helper"
 RSpec.describe "CreateDraft PostgreSQL persistence" do
   it "retains the database uniqueness backstop for a Branch creation key" do
     branch_id = SecureRandom.uuid
-    ensure_order_branch_record(branch_id)
-    result = OrderingComposition.create_draft_use_case.call(
+    branch = ensure_order_branch_record(branch_id)
+    now = Time.utc(2026, 11, 14, 10, 0, 0)
+    authorization = issue_order_command_authorization(
+      operation: :draft_create,
       actor_id: SecureRandom.uuid,
-      branch_id: branch_id,
+      branch: branch,
+      authorized_at: now
+    )
+    result = OrderingComposition.create_draft_use_case(clock: -> { now }).call(
+      authorization: authorization,
       channel: "takeaway",
-      total_amount: 125_000,
       currency_code: "VND",
-      idempotency_key: "order-database-uniqueness",
-      now: Time.utc(2026, 11, 14, 10, 0, 0)
+      idempotency_key: "order-database-uniqueness"
     )
     record = Orders::Infrastructure::Persistence::OrderRecord.find(result.order.id.to_s)
     duplicate_attributes = record.attributes.slice(
@@ -34,7 +38,7 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
 
   it "does not swallow an unrelated unique-constraint failure" do
     branch_id = SecureRandom.uuid
-    ensure_order_branch_record(branch_id)
+    branch = ensure_order_branch_record(branch_id)
     key = "order-unrelated-constraint"
     AuditEvent.create!(
       branch_id: branch_id,
@@ -48,14 +52,18 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
 
     expect do
       Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
-        OrderingComposition.create_draft_use_case.call(
+        now = Time.utc(2026, 11, 14, 10, 0, 0)
+        authorization = issue_order_command_authorization(
+          operation: :draft_create,
           actor_id: SecureRandom.uuid,
-          branch_id: branch_id,
+          branch: branch,
+          authorized_at: now
+        )
+        OrderingComposition.create_draft_use_case(clock: -> { now }).call(
+          authorization: authorization,
           channel: "takeaway",
-          total_amount: 125_000,
           currency_code: "VND",
-          idempotency_key: key,
-          now: Time.utc(2026, 11, 14, 10, 0, 0)
+          idempotency_key: key
         )
       end
     end.to raise_error(ActiveRecord::RecordNotUnique)

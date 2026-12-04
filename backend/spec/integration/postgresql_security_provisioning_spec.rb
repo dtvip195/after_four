@@ -246,8 +246,8 @@ RSpec.describe "PostgreSQL security provisioning" do
         %w[
           authentication_sessions catalog_branch_assortments catalog_branch_menus
           catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
-          catalog_price_versions categories employees orders outbox_events payment_attempts
-          payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
+          catalog_price_versions categories employees order_operation_receipts orders outbox_events
+          payment_attempts payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
           product_variants products users
         ].each do |retained_table|
           expect_sqlstate(runtime, "DELETE FROM public.#{retained_table} WHERE false", "42501")

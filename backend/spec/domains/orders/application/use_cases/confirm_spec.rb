@@ -1,192 +1,208 @@
-require "spec_helper"
+require "rails_helper"
 require_relative "../support/application_fakes"
 
 RSpec.describe Orders::Application::UseCases::Confirm do
   include OrderingApplicationSpecSupport
 
+  let(:now) { OrderingApplicationSpecSupport::NOW }
+
   let(:repository) { OrderingApplicationSpecSupport::InMemoryOrderRepository.new }
+  let(:quotes) { OrderingApplicationSpecSupport::CommercialQuoteGatewayFake.new }
+  let(:payments) { OrderingApplicationSpecSupport::PaymentGatewayFake.new }
   let(:audit_log) { OrderingApplicationSpecSupport::AuditLogFake.new }
   let(:unit_of_work) { OrderingApplicationSpecSupport::UnitOfWorkFake.new }
+  let(:authorization) do
+    Orders::Application::Contracts::CommandAuthorization.__send__(
+      :issue,
+      operation: :confirm,
+      actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
+      organization_id: SecureRandom.uuid,
+      branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
+      session_id: SecureRandom.uuid,
+      correlation_id: SecureRandom.uuid,
+      authorized_at: now
+    )
+  end
 
-  it "confirms through the Aggregate inside one transaction" do
-    order = draft_order
+  before { quotes.result = OrderingApplicationSpecSupport.accepted_quote_result(at: now) }
+
+  it "revalidates terms and atomically confirms Order, sold items, Payment, and audit" do
+    order = itemized_draft
     repository.seed(order)
 
     result = build_use_case.call(
+      authorization: authorization,
       order_id: order.id.to_s,
-      actor_id: order.created_by_actor_id,
       idempotency_key: "confirm-1",
-      expected_version: 0
+      expected_version: 1
     )
 
-    expect(result).to have_attributes(replayed: false)
+    expect(result).to have_attributes(replayed: false, payment_reference: "payment-1")
     expect(result.order).to have_attributes(
       status: "confirmed",
-      confirmed_at: OrderingApplicationSpecSupport::NOW,
-      payment_expires_at: OrderingApplicationSpecSupport::NOW + 300
+      confirmed_at: now,
+      payment_expires_at: now + 300
     )
+    expect(result.order.items).to all(be_confirmed)
+    expect(payments.created_targets).to eq([ [ order.id.to_s, 40_000, "VND", now ] ])
     expect(repository.saves).to contain_exactly(order)
     expect(audit_log.events.map(&:first)).to eq([ :confirmed ])
     expect(unit_of_work.calls).to eq(1)
   end
 
-  it "samples confirmation decision time after the Order lock" do
-    order = draft_order
+  it "replays without requoting, recreating Payment, or re-auditing" do
+    order = itemized_draft
     repository.seed(order)
-    sequence = []
-    repository.sequence = sequence
-    lock_reached = Queue.new
-    release_lock = Queue.new
-    repository.before_lock_return = -> { lock_reached << true; release_lock.pop }
-    decision_time = OrderingApplicationSpecSupport::NOW + 30
-    use_case = build_use_case(clock: -> { sequence << :clock; decision_time })
-
-    worker = Thread.new do
-      use_case.call(
-        order_id: order.id.to_s,
-        actor_id: order.created_by_actor_id,
-        idempotency_key: "confirm-after-lock",
-        expected_version: 0
-      )
-    end
-    lock_reached.pop
-    expect(sequence).to eq([ :order_lock ])
-    release_lock << true
-
-    expect(worker.value.order).to have_attributes(
-      confirmed_at: decision_time,
-      payment_expires_at: decision_time + 300
-    )
-    expect(sequence).to eq(%i[order_lock clock])
-  end
-
-  it "replays the original confirmation before evaluating the old expected version" do
-    order = draft_order
-    repository.seed(order)
-    use_case = build_use_case
-    first = use_case.call(
+    input = {
+      authorization: authorization,
       order_id: order.id.to_s,
-      actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
       idempotency_key: "confirm-replay",
-      expected_version: 0
-    )
-    replay = use_case.call(
-      order_id: order.id.to_s,
-      actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      idempotency_key: "confirm-replay",
-      expected_version: 0
-    )
+      expected_version: 1
+    }
 
-    expect(first).to have_attributes(replayed: false)
-    expect(replay).to have_attributes(replayed: true)
+    first = build_use_case.call(**input)
+    replay = build_use_case.call(**input)
+
+    expect(first.replayed).to be(false)
+    expect(replay.replayed).to be(true)
+    expect(quotes.calls.length).to eq(1)
+    expect(payments.created_targets.length).to eq(1)
     expect(audit_log.events.map(&:first)).to eq([ :confirmed ])
   end
 
-  it "rejects stale versions and new confirmation attempts after confirmation" do
-    stale = draft_order
-    repository.seed(stale)
+  it "rejects changed price evidence without mutating the Draft or creating Payment" do
+    order = itemized_draft
+    repository.seed(order)
+    changed = quotes.result.quote.with(evidence_fingerprint: "d" * 64, unit_price_amount: 45_000)
+    quotes.result = Orders::Application::Ports::CommercialQuoteGateway::Result.found(changed)
 
     expect do
       build_use_case.call(
-        order_id: stale.id.to_s,
-        actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
+        authorization: authorization,
+        order_id: order.id.to_s,
+        idempotency_key: "confirm-changed-price",
+        expected_version: 1
+      )
+    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("price_version_conflict")
+    }
+    expect(order.status).to eq("draft")
+    expect(payments.created_targets).to be_empty
+    expect(repository.saves).to be_empty
+  end
+
+  it "rejects stale versions, empty Drafts, and changed replay input" do
+    order = itemized_draft
+    repository.seed(order)
+    use_case = build_use_case
+
+    expect do
+      use_case.call(
+        authorization: authorization,
+        order_id: order.id.to_s,
         idempotency_key: "confirm-stale",
+        expected_version: 0
+      )
+    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("concurrent_modification")
+    }
+
+    input = {
+      authorization: authorization,
+      order_id: order.id.to_s,
+      idempotency_key: "confirm-conflict",
+      expected_version: 1
+    }
+    use_case.call(**input)
+    expect { use_case.call(**input.merge(expected_version: 2)) }
+      .to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+        expect(error.code).to eq("idempotency_conflict")
+      }
+
+    empty = Orders::Domain::Aggregates::Order.draft(
+      id: SecureRandom.uuid,
+      branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
+      created_by_actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
+      order_number: "AF-EMPTY",
+      channel: "takeaway",
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 0, currency_code: "VND"),
+      creation_idempotency_key: "empty",
+      creation_request_fingerprint: "a" * 64,
+      created_at: now
+    )
+    repository.seed(empty)
+    expect do
+      use_case.call(
+        authorization: authorization,
+        order_id: empty.id.to_s,
+        idempotency_key: "confirm-empty",
+        expected_version: 0
+      )
+    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("empty_order")
+    }
+  end
+
+  it "maps a repeatable-read serialization loser to the public concurrency error" do
+    conflicting_unit_of_work = Object.new
+    conflicting_unit_of_work.define_singleton_method(:call) do |&|
+      raise Orders::Application::Ports::UnitOfWork::Conflict, "serialization failure"
+    end
+    use_case = described_class.new(
+      order_repository: repository,
+      quote_gateway: quotes,
+      payment_gateway: payments,
+      audit_log: audit_log,
+      unit_of_work: conflicting_unit_of_work,
+      payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
+      clock: -> { now }
+    )
+
+    expect do
+      use_case.call(
+        authorization: authorization,
+        order_id: OrderingApplicationSpecSupport::ORDER_ID,
+        idempotency_key: "confirm-serialization-loser",
         expected_version: 1
       )
     end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
       expect(error.code).to eq("concurrent_modification")
-      expect(error.details).to eq(current_version: 0)
-    }
-
-    build_use_case.call(
-      order_id: stale.id.to_s,
-      actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      idempotency_key: "confirm-first",
-      expected_version: 0
-    )
-    expect do
-      build_use_case.call(
-        order_id: stale.id.to_s,
-        actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-        idempotency_key: "confirm-second",
-        expected_version: 0
-      )
-    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
-      expect(error.code).to eq("invalid_state_transition")
     }
   end
 
-  it "preserves actor and idempotency input contracts" do
-    order = draft_order
-    repository.seed(order)
-
-    expect do
-      build_use_case.call(
-        order_id: order.id.to_s,
-        actor_id: "invalid",
-        idempotency_key: "confirm-invalid-actor",
-        expected_version: 0
-      )
-    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
-      expect(error.code).to eq("trusted_actor_required")
-    }
-
-    result = build_use_case.call(
-      order_id: order.id.to_s,
-      actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      idempotency_key: " ",
-      expected_version: 0
+  def itemized_draft
+    order = Orders::Domain::Aggregates::Order.draft(
+      id: OrderingApplicationSpecSupport::ORDER_ID,
+      branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
+      created_by_actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
+      order_number: "AF-CONFIRM",
+      channel: "takeaway",
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 0, currency_code: "VND"),
+      creation_idempotency_key: "create-confirm",
+      creation_request_fingerprint: "a" * 64,
+      created_at: now
     )
-    expect(result.order.confirmation_idempotency_key).to eq(" ")
-
-    other = draft_order(id: "1e7d54a0-9a21-4bec-978f-032df0eb8bb9")
-    repository.seed(other)
-    expect do
-      build_use_case.call(
-        order_id: other.id.to_s,
-        actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-        idempotency_key: "",
-        expected_version: 0
-      )
-    end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
-      expect(error.code).to eq("idempotency_key_required")
-    }
-  end
-
-  it "rejects confirmation after Hold or expiration" do
-    held = confirmed_order
-    held.hold(
-      reason: "Review",
-      idempotency_key: "hold-before-confirm",
+    terms = Orders::Application::CommercialQuoteSupport.terms_for(quotes.result.quote, accepted_at: now)
+    order.add_item(
+      id: "2e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+      terms: terms,
+      quantity: 1,
+      note: nil,
       expected_version: 0,
-      now: OrderingApplicationSpecSupport::NOW + 60,
-      payment_unpaid: true
+      now: now
     )
-    expired = confirmed_order(id: "1e7d54a0-9a21-4bec-978f-032df0eb8bb9")
-    expired.expire(now: OrderingApplicationSpecSupport::NOW + 300, payment_unpaid: true)
-    [ held, expired ].each { |order| repository.seed(order) }
-
-    [ held, expired ].each do |order|
-      expect do
-        build_use_case.call(
-          order_id: order.id.to_s,
-          actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-          idempotency_key: "new-confirm-#{order.id}",
-          expected_version: 0
-        )
-      end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
-        expect(error.code).to eq("invalid_state_transition")
-      }
-    end
+    order
   end
 
-  def build_use_case(clock: -> { OrderingApplicationSpecSupport::NOW })
+  def build_use_case
     described_class.new(
       order_repository: repository,
+      quote_gateway: quotes,
+      payment_gateway: payments,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
-      clock: clock
+      clock: -> { now }
     )
   end
 end

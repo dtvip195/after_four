@@ -2,6 +2,9 @@ require_relative "../../../../../app/contexts/orders/domain/errors/rule_violatio
 require_relative "../../../../../app/contexts/orders/domain/value_objects/order_id"
 require_relative "../../../../../app/contexts/orders/domain/value_objects/order_number"
 require_relative "../../../../../app/contexts/orders/domain/value_objects/money"
+require_relative "../../../../../app/contexts/orders/domain/value_objects/order_total"
+require_relative "../../../../../app/contexts/orders/domain/value_objects/accepted_commercial_terms"
+require_relative "../../../../../app/contexts/orders/domain/entities/order_item"
 require_relative "../../../../../app/contexts/orders/domain/value_objects/service_channel"
 require_relative "../../../../../app/contexts/orders/domain/value_objects/payment_window"
 require_relative "../../../../../app/contexts/orders/domain/aggregates/order"
@@ -11,10 +14,18 @@ require_relative "../../../../../app/contexts/orders/application/ports/audit_log
 require_relative "../../../../../app/contexts/orders/application/ports/order_repository"
 require_relative "../../../../../app/contexts/orders/application/ports/payment_gateway"
 require_relative "../../../../../app/contexts/orders/application/ports/unit_of_work"
+require_relative "../../../../../app/contexts/orders/application/contracts/command_authorization"
+require_relative "../../../../../app/contexts/orders/application/ports/commercial_quote_gateway"
+require_relative "../../../../../app/contexts/orders/application/ports/operation_receipt_repository"
 require_relative "../../../../../app/contexts/orders/application/use_cases/create_draft"
 require_relative "../../../../../app/contexts/orders/application/use_cases/confirm"
 require_relative "../../../../../app/contexts/orders/application/use_cases/hold"
 require_relative "../../../../../app/contexts/orders/application/use_cases/expire_pending"
+require_relative "../../../../../app/contexts/orders/application/use_cases/add_item"
+require_relative "../../../../../app/contexts/orders/application/commercial_quote_support"
+require_relative "../../../../../app/contexts/orders/application/use_cases/change_item_quantity"
+require_relative "../../../../../app/contexts/orders/application/use_cases/remove_item"
+require_relative "../../../../../app/contexts/orders/application/use_cases/reprice_draft"
 
 module OrderingApplicationSpecSupport
   NOW = Time.utc(2026, 11, 14, 10, 0, 0)
@@ -27,7 +38,6 @@ module OrderingApplicationSpecSupport
       actor_id: ACTOR_ID,
       branch_id: BRANCH_ID,
       channel: "takeaway",
-      total_amount: 80_000,
       currency_code: "VND",
       idempotency_key: "create-1",
       now: NOW
@@ -41,7 +51,7 @@ module OrderingApplicationSpecSupport
       created_by_actor_id: ACTOR_ID,
       order_number: "AF-TEST",
       channel: "takeaway",
-      total: Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
       creation_idempotency_key: key,
       creation_request_fingerprint: "a" * 64,
       created_at: NOW
@@ -123,6 +133,8 @@ module OrderingApplicationSpecSupport
       "payment-1"
     end
 
+    alias_method :create_or_lock_target, :create_target
+
     def reference_for_order(order_id:)
       "payment-1"
     end
@@ -149,6 +161,28 @@ module OrderingApplicationSpecSupport
       events << [ :confirmed, { order: order, actor_id: actor_id, now: now } ]
     end
 
+    def order_item_added(order:, item:, actor_id:, idempotency_key:, now:)
+      events << [ :item_added, {
+        order: order,
+        item: item,
+        actor_id: actor_id,
+        idempotency_key: idempotency_key,
+        now: now
+      } ]
+    end
+
+    def order_item_quantity_changed(order:, item:, actor_id:, idempotency_key:, now:)
+      events << [ :item_quantity_changed, { order:, item:, actor_id:, idempotency_key:, now: } ]
+    end
+
+    def order_item_removed(order:, item:, actor_id:, idempotency_key:, now:)
+      events << [ :item_removed, { order:, item:, actor_id:, idempotency_key:, now: } ]
+    end
+
+    def order_draft_repriced(order:, changed_item_ids:, actor_id:, idempotency_key:, now:)
+      events << [ :draft_repriced, { order:, changed_item_ids:, actor_id:, idempotency_key:, now: } ]
+    end
+
     def order_held(order:, actor_id:, reason:, now:)
       events << [ :held, { order: order, actor_id: actor_id, reason: reason, now: now } ]
     end
@@ -156,6 +190,64 @@ module OrderingApplicationSpecSupport
     def order_expired(order:, now:)
       events << [ :expired, { order: order, now: now } ]
     end
+  end
+
+  class CommercialQuoteGatewayFake
+    include Orders::Application::Ports::CommercialQuoteGateway
+    attr_accessor :result
+    attr_reader :calls
+
+    def initialize
+      @calls = []
+    end
+
+    def quote(**arguments)
+      calls << arguments
+      result
+    end
+  end
+
+  class OperationReceiptRepositoryFake
+    include Orders::Application::Ports::OperationReceiptRepository
+    attr_reader :receipts
+
+    def initialize
+      @receipts = []
+    end
+
+    def find(order_id:, operation_type:, idempotency_key:)
+      receipts.find do |receipt|
+        receipt.order_id == order_id && receipt.operation_type == operation_type &&
+          receipt.idempotency_key == idempotency_key
+      end
+    end
+
+    def add(receipt)
+      receipts << receipt
+    end
+  end
+
+  def self.accepted_quote_result(at: NOW)
+    Orders::Application::Ports::CommercialQuoteGateway::Result.found(
+      Orders::Application::Ports::CommercialQuoteGateway::Quote.new(
+        branch_id: BRANCH_ID,
+        category_id: "3e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+        category_name: "Coffee",
+        product_id: "4e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+        product_name: "Cold Brew",
+        variant_id: "5e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+        variant_name: "Regular",
+        modifier_snapshot: [],
+        price_version_id: "6e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+        publication_decision_reference: "7e7d54a0-9a21-4bec-978f-032df0eb8bb9",
+        unit_price_amount: 40_000,
+        currency_code: "VND",
+        menu_revision: 1,
+        evaluated_at: at,
+        evidence_fingerprint: "c" * 64,
+        accepted: true
+      )
+    )
   end
 
   class UnitOfWorkFake

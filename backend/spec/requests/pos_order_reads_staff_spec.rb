@@ -113,16 +113,11 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
 
   it "does not disclose an Order from another Branch" do
     other_branch = create(:branch_record, brand: @brand)
-    other_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
-      branch_id: other_branch.id,
-      created_by_actor_id: @approver.id,
+    other_order = create_legacy_confirmed_order(
+      branch: other_branch,
       order_number: "AF-OTHER-BRANCH",
-      channel: "takeaway",
-      status: "confirmed",
       total_amount: 55_000,
-      currency_code: "VND",
-      creation_idempotency_key: "pos-other-branch-#{SecureRandom.uuid}",
-      creation_request_fingerprint: "c" * 64
+      fingerprint: "c" * 64
     )
     cookie = sign_in_staff
 
@@ -137,16 +132,11 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
     @organization_ids << other_organization.id
     other_brand = create(:brand_record, organization: other_organization)
     other_branch = create(:branch_record, brand: other_brand)
-    other_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
-      branch_id: other_branch.id,
-      created_by_actor_id: @approver.id,
+    other_order = create_legacy_confirmed_order(
+      branch: other_branch,
       order_number: "AF-OTHER-ORGANIZATION",
-      channel: "takeaway",
-      status: "confirmed",
       total_amount: 65_000,
-      currency_code: "VND",
-      creation_idempotency_key: "pos-other-organization-#{SecureRandom.uuid}",
-      creation_request_fingerprint: "d" * 64
+      fingerprint: "d" * 64
     )
     cookie = sign_in_staff
 
@@ -157,6 +147,30 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
   end
 
   private
+
+  def create_legacy_confirmed_order(branch:, order_number:, total_amount:, fingerprint:)
+    order = nil
+    Orders::Infrastructure::Persistence::OrderRecord.transaction do
+      order = Orders::Infrastructure::Persistence::OrderRecord.create!(
+        branch_id: branch.id,
+        created_by_actor_id: @approver.id,
+        order_number: order_number,
+        channel: "takeaway",
+        status: "confirmed",
+        commercial_schema_version: 1,
+        total_amount: total_amount,
+        currency_code: "VND",
+        creation_idempotency_key: "#{order_number}-#{SecureRandom.uuid}",
+        creation_request_fingerprint: fingerprint
+      )
+      Payments::Infrastructure::Persistence::PaymentRecord.create!(
+        order_id: order.id,
+        target_amount: total_amount,
+        currency_code: "VND"
+      )
+    end
+    order
+  end
 
   def password
     "correct horse battery staple"
@@ -261,7 +275,7 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
     Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord
       .where(organization_id: @organization_ids).delete_all
     Identity::Infrastructure::Persistence::AuthenticationSessionRecord.where(user_id: user_ids).delete_all
-    Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_ids).delete_all
+    truncate_order_aggregates_as_database_owner
     Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord
       .where(organization_id: @organization_ids).delete_all
     Identity::Infrastructure::Persistence::UserEmployeeLinkRecord
