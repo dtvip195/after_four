@@ -1,7 +1,7 @@
 class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
   def up
     add_column :catalog_price_versions, :created_by_actor_id, :uuid
-    backfill_actor_identity!
+    stabilize_and_reject_unprovable_history!
     change_column_null :catalog_price_versions, :created_by_actor_id, false
     add_foreign_key :catalog_price_versions, :users,
       column: [ :created_by_actor_id, :organization_id ],
@@ -14,7 +14,6 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
       unique: true,
       name: "uq_catalog_price_versions_actor_creation_request"
 
-    rebuild_replay_evidence!
     create_exact_creation_integrity_function!
     protect_actor_identity!
     bind_runtime_insert_to_actor!
@@ -34,81 +33,32 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
 
   private
 
-  def backfill_actor_identity!
+  def stabilize_and_reject_unprovable_history!
     execute <<~SQL
-      UPDATE public.catalog_price_versions AS prices
-      SET created_by_actor_id = evidence.actor_user_id
-      FROM (
-        SELECT events.target_id, min(events.actor_user_id::text)::uuid AS actor_user_id
-        FROM public.organization_audit_events AS events
-        WHERE events.producer_key = 'catalog.commercial_administration'
-          AND events.event_version = 2
-          AND events.target_type = 'catalog.price_version'
-          AND events.outcome = 'succeeded'
-          AND events.metadata->>'operation' = 'price_create'
-        GROUP BY events.target_id
-        HAVING count(DISTINCT events.actor_user_id) = 1
-      ) AS evidence
-      WHERE evidence.target_id = prices.id;
+      LOCK TABLE public.catalog_price_versions IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE public.organization_audit_event_catalog IN SHARE MODE;
+      LOCK TABLE public.organization_audit_events IN SHARE MODE;
+
+      COMMENT ON COLUMN public.catalog_price_versions.created_by_actor_id IS
+        'Immutable creator identity; migration 1050 required zero preexisting Prices';
 
       DO $migration$
+      DECLARE
+        retained_price_id uuid;
       BEGIN
-        IF EXISTS (
-          SELECT 1 FROM public.catalog_price_versions WHERE created_by_actor_id IS NULL
-        ) THEN
+        SELECT prices.id INTO retained_price_id
+        FROM public.catalog_price_versions AS prices
+        ORDER BY prices.id
+        LIMIT 1;
+
+        IF FOUND THEN
           RAISE EXCEPTION
-            'Price actor backfill requires one exact preexisting Catalog creation event per Price';
+            'Price 1050 cannot prove historical actor provenance for retained Price %; Owner-approved reconciliation is required',
+            retained_price_id
+            USING ERRCODE = '23514';
         END IF;
       END;
       $migration$;
-    SQL
-  end
-
-  def rebuild_replay_evidence!
-    execute <<~SQL
-      UPDATE public.catalog_price_versions
-      SET creation_request_fingerprint = encode(
-            sha256(convert_to(
-              concat_ws(chr(31),
-                amount_minor::text,
-                branch_id::text,
-                brand_id::text,
-                created_by_actor_id::text,
-                to_char(effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                COALESCE(
-                  to_char(effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                  '<null>'
-                ),
-                organization_id::text,
-                variant_id::text
-              ),
-              'UTF8'
-            )),
-            'hex'
-          ),
-          creation_result = jsonb_build_object(
-            'id', id,
-            'organization_id', organization_id,
-            'brand_id', brand_id,
-            'branch_id', branch_id,
-            'variant_id', variant_id,
-            'created_by_actor_id', created_by_actor_id,
-            'creation_request_id', creation_request_id,
-            'amount_minor', amount_minor::text,
-            'currency_code', 'VND',
-            'lifecycle_status', 'draft',
-            'effective_from',
-              to_char(effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-            'effective_until', CASE
-              WHEN effective_until IS NULL THEN NULL
-              ELSE to_char(effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
-            END,
-            'submitted_at', NULL,
-            'published_at', NULL,
-            'cancelled_at', NULL,
-            'publication_decision_reference', NULL,
-            'lock_version', 0
-          );
     SQL
   end
 
