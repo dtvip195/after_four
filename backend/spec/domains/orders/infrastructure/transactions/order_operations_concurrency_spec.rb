@@ -1,5 +1,6 @@
 require "rails_helper"
 require_relative "../../application/support/application_fakes"
+require "timeout"
 
 RSpec.describe "POS 2D Order operation concurrency", :concurrency do
   self.use_transactional_tests = false
@@ -29,7 +30,7 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     expect(persisted).to have_attributes(status: "draft", lock_version: 2)
     expect(persisted.items.sole.quantity).to eq(winner.order.items.sole.quantity)
     expect(persisted.total.amount).to eq(persisted.items.sole.line_total_amount)
-    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: order.id).count).to eq(2)
+    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: order.id).count).to eq(3)
     expect(order_audit_events(branch, "orders.order.item_quantity_changed").count).to eq(1)
   ensure
     cleanup(branch)
@@ -77,11 +78,13 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
         currency_code: persisted.total.currency_code
       )
       expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
+      expect(confirmation_receipts(order).count).to eq(1)
     else
       expect(persisted).to have_attributes(status: "draft", lock_version: 2)
       expect(persisted.items.sole).not_to be_confirmed
       expect(payments).to be_empty
       expect(order_audit_events(branch, "orders.order.confirmed")).to be_empty
+      expect(confirmation_receipts(order)).to be_empty
     end
   ensure
     cleanup(branch)
@@ -96,17 +99,22 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     second_repository = signal_before_lock_repository(waiting_backend:)
     first = confirm_use_case_for(repository: first_repository, quote_gateway: quote_gateway)
     second = confirm_use_case_for(repository: second_repository, quote_gateway: quote_gateway)
+    first_input = confirmation_input(branch, order, key: "concurrent-confirm-first")
+    second_input = confirmation_input(branch, order, key: "concurrent-confirm-second")
 
     first_thread = run_in_connection do
-      first.call(**confirmation_input(branch, order, key: "concurrent-confirm-first"))
+      first.call(**first_input)
     end
-    locked.pop
+    pop_with_timeout(locked, "first confirmation lock")
     second_thread = run_in_connection do
-      second.call(**confirmation_input(branch, order, key: "concurrent-confirm-second"))
+      second.call(**second_input)
     end
-    expect_postgresql_lock_wait(waiting_backend.pop)
+    expect_postgresql_lock_wait(pop_with_timeout(waiting_backend, "second confirmation backend"))
     release << true
-    results = [ first_thread.value, second_thread.value ]
+    results = [
+      thread_value_with_timeout(first_thread, "first confirmation"),
+      thread_value_with_timeout(second_thread, "second confirmation")
+    ]
 
     expect(results.grep(Orders::Application::UseCases::Confirm::Result).length).to eq(1)
     expect(results.grep(Orders::Domain::Errors::RuleViolation).length).to eq(1)
@@ -115,11 +123,19 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     expect(persisted.items).to all(be_confirmed)
     expect(persisted.items.sole.terms.price_version_id).not_to be_nil
     expect(persisted.confirmation_idempotency_key).to eq("concurrent-confirm-first")
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
+    expect(persisted.confirmation_request_fingerprint).to match(/\A[0-9a-f]{64}\z/)
+    payment = Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).sole
+    expect(payment).to have_attributes(
+      target_amount: persisted.total.amount,
+      currency_code: persisted.total.currency_code
+    )
     expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
+    expect(confirmation_receipts(order).count).to eq(1)
+    replay = confirm_use_case(quote_gateway).call(**first_input)
+    expect(replay).to have_attributes(replayed: true, payment_reference: payment.id)
   ensure
     release << true if release && first_thread&.alive?
-    [ first_thread, second_thread ].compact.each(&:join)
+    join_threads_with_timeout(first_thread, second_thread)
     cleanup(branch)
   end
 
@@ -139,11 +155,12 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work
     )
+    confirmation = confirmation_input(branch, order, key: "confirm-hold-race-confirm")
 
     confirm_thread = run_in_connection do
-      confirm.call(**confirmation_input(branch, order, key: "confirm-hold-race-confirm"))
+      confirm.call(**confirmation)
     end
-    locked.pop
+    pop_with_timeout(locked, "confirmation lock before Hold")
     hold_thread = run_in_connection do
       hold.call(
         order_id: order.id.to_s,
@@ -154,20 +171,30 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
         now: NOW + 2.seconds
       )
     end
-    expect_postgresql_lock_wait(waiting_backend.pop)
+    expect_postgresql_lock_wait(pop_with_timeout(waiting_backend, "Hold backend"))
     release << true
-    confirm_result, hold_result = [ confirm_thread.value, hold_thread.value ]
+    confirm_result = thread_value_with_timeout(confirm_thread, "confirmation before Hold")
+    hold_result = thread_value_with_timeout(hold_thread, "Hold after confirmation")
 
     expect(confirm_result).to be_a(Orders::Application::UseCases::Confirm::Result)
     expect(hold_result).to be_a(Orders::Domain::Errors::RuleViolation)
     persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
     expect(persisted).to have_attributes(status: "confirmed", hold_reason: nil, lock_version: 2)
     expect(persisted.items).to all(be_confirmed)
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
+    expect(persisted.confirmation_idempotency_key).to eq("confirm-hold-race-confirm")
+    expect(persisted.confirmation_request_fingerprint).to match(/\A[0-9a-f]{64}\z/)
+    payment = Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).sole
+    expect(payment).to have_attributes(
+      target_amount: persisted.total.amount,
+      currency_code: persisted.total.currency_code
+    )
     expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
+    expect(confirmation_receipts(order).count).to eq(1)
+    replay = confirm_use_case(quote_gateway).call(**confirmation)
+    expect(replay).to have_attributes(replayed: true, payment_reference: payment.id)
   ensure
     release << true if release && confirm_thread&.alive?
-    [ confirm_thread, hold_thread ].compact.each(&:join)
+    join_threads_with_timeout(confirm_thread, hold_thread)
     cleanup(branch)
   end
 
@@ -180,15 +207,16 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       quote_gateway: quote_gateway
     )
     expire = OrderingComposition.expire_pending_use_case
+    confirmation = confirmation_input(branch, order, key: "confirm-expire-race-confirm")
 
     confirm_thread = run_in_connection do
-      confirm.call(**confirmation_input(branch, order, key: "confirm-expire-race-confirm"))
+      confirm.call(**confirmation)
     end
-    saved.pop
+    pop_with_timeout(saved, "uncommitted confirmation save")
     expire_thread = run_in_connection { expire.call(now: NOW + 10.minutes) }
-    expire_result = expire_thread.value
+    expire_result = thread_value_with_timeout(expire_thread, "Expire during confirmation")
     release << true
-    confirm_result = confirm_thread.value
+    confirm_result = thread_value_with_timeout(confirm_thread, "confirmation after Expire")
 
     expect(confirm_result).to be_a(Orders::Application::UseCases::Confirm::Result)
     expect(expire_result.expired_order_ids).to be_empty
@@ -199,9 +227,15 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       target_amount: persisted.total.amount,
       currency_code: persisted.total.currency_code
     )
+    expect(persisted.confirmation_idempotency_key).to eq("confirm-expire-race-confirm")
+    expect(persisted.confirmation_request_fingerprint).to match(/\A[0-9a-f]{64}\z/)
+    expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
+    expect(confirmation_receipts(order).count).to eq(1)
+    replay = confirm_use_case(quote_gateway).call(**confirmation)
+    expect(replay).to have_attributes(replayed: true, payment_reference: payment.id)
   ensure
     release << true if release && confirm_thread&.alive?
-    [ confirm_thread, expire_thread ].compact.each(&:join)
+    join_threads_with_timeout(confirm_thread, expire_thread)
     cleanup(branch)
   end
 
@@ -221,6 +255,7 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       order_repository: OrderingComposition.dependencies.order_repository,
       quote_gateway: quote_gateway,
       receipt_repository: OrderingComposition.dependencies.receipt_repository,
+      commercial_transition_boundary: OrderingComposition.dependencies.commercial_transition_boundary,
       audit_log: OrderingComposition.dependencies.audit_log,
       unit_of_work: OrderingComposition.dependencies.unit_of_work,
       id_generator: -> { SecureRandom.uuid },
@@ -259,6 +294,8 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       order_repository: dependencies.order_repository,
       quote_gateway: quote_gateway,
       payment_gateway: dependencies.payment_gateway,
+      receipt_repository: dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
@@ -272,6 +309,8 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       order_repository: repository,
       quote_gateway: quote_gateway,
       payment_gateway: dependencies.payment_gateway,
+      receipt_repository: dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
@@ -290,11 +329,12 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
 
   def pause_after_lock_repository(locked:, release:)
     delegate = OrderingComposition.dependencies.order_repository
+    wait_for_release = -> { pop_with_timeout(release, "paused repository release") }
     Class.new do
       define_method(:lock) do |order_id|
         order = delegate.lock(order_id)
         locked << true
-        release.pop
+        wait_for_release.call
         order
       end
       define_method(:save) { |order| delegate.save(order) }
@@ -336,12 +376,13 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
 
   def pause_after_save_repository(saved:, release:)
     delegate = OrderingComposition.dependencies.order_repository
+    wait_for_release = -> { pop_with_timeout(release, "paused save release") }
     Class.new do
       define_method(:lock) { |order_id| delegate.lock(order_id) }
       define_method(:save) do |order|
         delegate.save(order)
         saved << true
-        release.pop
+        wait_for_release.call
       end
     end.new
   end
@@ -372,18 +413,48 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
           ready << true
-          start.pop
+          pop_with_timeout(start, "race start")
           yield(input)
         rescue StandardError => error
           error
         end
       end
     end
-    inputs.length.times { ready.pop }
+    inputs.length.times { pop_with_timeout(ready, "race readiness") }
     inputs.length.times { start << true }
-    threads.map(&:value)
+    threads.map.with_index do |thread, index|
+      thread_value_with_timeout(thread, "race worker #{index + 1}")
+    end
   ensure
-    threads&.each(&:join)
+    join_threads_with_timeout(*threads) if threads
+  end
+
+  def pop_with_timeout(queue, label, timeout: 5)
+    Timeout.timeout(timeout) { queue.pop }
+  rescue Timeout::Error
+    raise "timed out waiting for #{label}"
+  end
+
+  def thread_value_with_timeout(thread, label, timeout: 5)
+    unless thread.join(timeout)
+      thread.kill
+      raise "timed out waiting for #{label}"
+    end
+
+    thread.value
+  end
+
+  def join_threads_with_timeout(*threads, timeout: 5)
+    timed_out = threads.compact.reject { |thread| thread.join(timeout) }
+    timed_out.each(&:kill)
+    raise "timed out joining #{timed_out.length} concurrency worker(s)" if timed_out.any?
+  end
+
+  def confirmation_receipts(order)
+    Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(
+      order_id: order.id,
+      operation_type: "confirm"
+    )
   end
 
   def cleanup(branch)
@@ -394,7 +465,6 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     truncate_order_aggregates_as_database_owner
     delete_order_reference_fixture(branch.id)
   end
-
 
   def order_audit_events(branch, event_type)
     Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(

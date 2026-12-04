@@ -198,6 +198,7 @@ RSpec.describe "Draft item mutations" do
     result = Orders::Application::UseCases::RemoveItem.new(
       order_repository: repository,
       receipt_repository: receipts,
+      commercial_transition_boundary: OrderingApplicationSpecSupport::CommercialTransitionBoundaryFake.new,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       clock: -> { now + 1 }

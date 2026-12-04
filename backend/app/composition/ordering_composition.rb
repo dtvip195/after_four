@@ -29,6 +29,8 @@ module OrderingComposition
     current = dependencies
     Orders::Application::UseCases::CreateDraft.new(
       order_repository: current.order_repository,
+      receipt_repository: current.receipt_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
       id_generator: -> { SecureRandom.uuid },
@@ -43,6 +45,8 @@ module OrderingComposition
       order_repository: current.order_repository,
       quote_gateway: current.quote_gateway,
       payment_gateway: current.payment_gateway,
+      receipt_repository: current.receipt_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(
@@ -58,6 +62,7 @@ module OrderingComposition
       order_repository: current.order_repository,
       quote_gateway: current.quote_gateway,
       receipt_repository: current.receipt_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
       id_generator: -> { SecureRandom.uuid },
@@ -85,6 +90,7 @@ module OrderingComposition
     Orders::Application::UseCases::RemoveItem.new(
       order_repository: current.order_repository,
       receipt_repository: current.receipt_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
       clock: clock

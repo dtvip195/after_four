@@ -44,6 +44,7 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
         branch_id uuid NOT NULL,
         order_id uuid NOT NULL,
         order_item_id uuid,
+        order_version_at_open integer,
         actor_id uuid NOT NULL,
         session_id uuid NOT NULL,
         correlation_id uuid NOT NULL,
@@ -55,28 +56,50 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
         authorized_at timestamptz NOT NULL,
         opened_at timestamptz NOT NULL,
         authorization_locked boolean NOT NULL DEFAULT false,
+        before_state jsonb,
+        after_state jsonb,
         audit_event_id uuid,
         completed_at timestamptz,
         CONSTRAINT order_commercial_transition_contexts_operation_valid
-          CHECK (operation_type IN ('item_update', 'draft_reprice')),
+          CHECK (operation_type IN (
+            'draft_create', 'item_add', 'item_update', 'item_remove', 'draft_reprice', 'confirm'
+          )),
         CONSTRAINT order_commercial_transition_contexts_capability_valid
-          CHECK (capability = 'pos.orders.update'),
+          CHECK (capability = CASE operation_type
+            WHEN 'draft_create' THEN 'pos.orders.create'
+            WHEN 'confirm' THEN 'pos.orders.confirm'
+            ELSE 'pos.orders.update'
+          END),
         CONSTRAINT order_commercial_transition_contexts_authority_valid
           CHECK (authority_kind IN ('owner', 'branch_manager', 'staff')),
         CONSTRAINT order_commercial_transition_contexts_fingerprint_valid
           CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
         CONSTRAINT order_commercial_transition_contexts_key_valid
           CHECK (length(idempotency_key) BETWEEN 16 AND 200 AND idempotency_key COLLATE "C" ~ '^[!-~]+$'),
+        CONSTRAINT order_commercial_transition_contexts_open_version_valid
+          CHECK ((operation_type = 'draft_create' AND order_version_at_open IS NULL)
+            OR (operation_type <> 'draft_create' AND order_version_at_open >= 0)),
         CONSTRAINT order_commercial_transition_contexts_times_finite
           CHECK (isfinite(authorized_at) AND isfinite(opened_at)
             AND (completed_at IS NULL OR isfinite(completed_at))),
         CONSTRAINT order_commercial_transition_contexts_completion_pair
           CHECK ((audit_event_id IS NULL) = (completed_at IS NULL)),
+        CONSTRAINT order_commercial_transition_contexts_states_valid
+          CHECK ((before_state IS NULL OR jsonb_typeof(before_state) IN ('object', 'array', 'null'))
+            AND (after_state IS NULL OR jsonb_typeof(after_state) IN ('object', 'array', 'null'))),
         CONSTRAINT fk_order_commercial_transition_contexts_order_branch
-          FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT
+          FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id)
+          ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
       );
       CREATE UNIQUE INDEX uq_order_commercial_transition_transaction
         ON public.order_commercial_transition_contexts(backend_pid, transaction_id);
+
+      ALTER TABLE public.order_operation_receipts
+        DROP CONSTRAINT order_operation_receipts_type_valid,
+        ADD CONSTRAINT order_operation_receipts_type_valid
+          CHECK (operation_type IN (
+            'draft_create', 'item_add', 'item_update', 'item_remove', 'draft_reprice', 'confirm'
+          ));
 
       CREATE TABLE public.order_commercial_transition_attempts (
         id uuid PRIMARY KEY,
@@ -233,8 +256,12 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
              AND events.producer_key = 'orders.pos_operations'
              AND events.event_version = 1
              AND events.event_type = CASE p_operation
+               WHEN 'draft_create' THEN 'orders.order.created'
+               WHEN 'item_add' THEN 'orders.order.item_added'
                WHEN 'item_update' THEN 'orders.order.item_quantity_changed'
+               WHEN 'item_remove' THEN 'orders.order.item_removed'
                WHEN 'draft_reprice' THEN 'orders.order.draft_repriced'
+               WHEN 'confirm' THEN 'orders.order.confirmed'
              END
              AND events.idempotency_key =
                'orders/' || p_operation || '/' || p_order_id || '/' ||
@@ -301,9 +328,16 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
       DECLARE
         context_id uuid := gen_random_uuid();
         role_record public.role_assignments%ROWTYPE;
+        opening_order_version integer;
       BEGIN
-        IF p_operation_type NOT IN ('item_update', 'draft_reprice')
-          OR p_capability <> 'pos.orders.update'
+        IF p_operation_type NOT IN (
+          'draft_create', 'item_add', 'item_update', 'item_remove', 'draft_reprice', 'confirm'
+        )
+          OR p_capability <> (CASE p_operation_type
+            WHEN 'draft_create' THEN 'pos.orders.create'
+            WHEN 'confirm' THEN 'pos.orders.confirm'
+            ELSE 'pos.orders.update'
+          END)
           OR p_authority_kind NOT IN ('owner', 'branch_manager', 'staff') THEN
           RAISE EXCEPTION 'Order commercial operation is not approved' USING ERRCODE = '42501';
         END IF;
@@ -397,27 +431,57 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
         END IF;
 
         PERFORM 1
-          FROM public.orders AS orders
-          JOIN public.branches AS branches ON branches.id = orders.branch_id
+          FROM public.branches AS branches
           JOIN public.brands AS brands ON brands.id = branches.brand_id
-         WHERE orders.id = p_order_id
-           AND orders.branch_id = p_branch_id
-           AND orders.status = 'draft'
-           AND orders.commercial_schema_version = 2
-           AND brands.organization_id = p_organization_id
-         FOR UPDATE OF orders;
+         WHERE branches.id = p_branch_id
+           AND brands.organization_id = p_organization_id;
         IF NOT FOUND THEN
-          RAISE EXCEPTION 'Order transition scope is invalid' USING ERRCODE = '42501';
+          RAISE EXCEPTION 'Order transition Branch scope is invalid' USING ERRCODE = '42501';
         END IF;
 
-        IF p_order_item_id IS NOT NULL THEN
-          PERFORM 1
-            FROM public.order_items AS items
-           WHERE items.id = p_order_item_id
-             AND items.order_id = p_order_id
+        IF p_operation_type = 'draft_create' THEN
+          IF p_order_item_id IS NOT NULL OR EXISTS (
+            SELECT 1 FROM public.orders WHERE id = p_order_id
+          ) OR EXISTS (
+            SELECT 1 FROM public.orders
+             WHERE branch_id = p_branch_id
+               AND creation_idempotency_key = p_idempotency_key
+          ) THEN
+            RAISE EXCEPTION 'Draft creation transition scope is invalid' USING ERRCODE = '42501';
+          END IF;
+        ELSE
+          SELECT orders.lock_version INTO opening_order_version
+            FROM public.orders AS orders
+           WHERE orders.id = p_order_id
+             AND orders.branch_id = p_branch_id
+             AND orders.status = 'draft'
+             AND orders.commercial_schema_version = 2
            FOR UPDATE;
           IF NOT FOUND THEN
-            RAISE EXCEPTION 'Order transition item scope is invalid' USING ERRCODE = '42501';
+            RAISE EXCEPTION 'Order transition scope is invalid' USING ERRCODE = '42501';
+          END IF;
+
+          IF p_operation_type IN ('item_update', 'item_remove') THEN
+            IF p_order_item_id IS NULL THEN
+              RAISE EXCEPTION 'Order transition Item identity is required' USING ERRCODE = '42501';
+            END IF;
+            PERFORM 1
+              FROM public.order_items AS items
+             WHERE items.id = p_order_item_id
+               AND items.order_id = p_order_id
+             FOR UPDATE;
+            IF NOT FOUND THEN
+              RAISE EXCEPTION 'Order transition item scope is invalid' USING ERRCODE = '42501';
+            END IF;
+          ELSIF p_operation_type = 'item_add' THEN
+            IF p_order_item_id IS NULL OR EXISTS (
+              SELECT 1 FROM public.order_item_ownerships
+               WHERE order_item_id = p_order_item_id
+            ) THEN
+              RAISE EXCEPTION 'Item-add transition identity is invalid' USING ERRCODE = '42501';
+            END IF;
+          ELSIF p_order_item_id IS NOT NULL THEN
+            RAISE EXCEPTION 'Order-level transition must not name an Item' USING ERRCODE = '42501';
           END IF;
         END IF;
 
@@ -425,12 +489,14 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
           id, backend_pid, transaction_id, operation_type, capability, authority_kind,
           organization_id, branch_id, order_id, order_item_id, actor_id, session_id,
           correlation_id, role_assignment_reference, employee_reference, assurance_reference,
-          idempotency_key, request_fingerprint, authorized_at, opened_at, authorization_locked
+          idempotency_key, request_fingerprint, authorized_at, opened_at, authorization_locked,
+          order_version_at_open
         ) VALUES (
           context_id, pg_backend_pid(), txid_current(), p_operation_type, p_capability, p_authority_kind,
           p_organization_id, p_branch_id, p_order_id, p_order_item_id, p_actor_id, p_session_id,
           p_correlation_id, p_role_assignment_reference, p_employee_reference, p_assurance_reference,
-          p_idempotency_key, p_request_fingerprint, p_authorized_at, statement_timestamp(), true
+          p_idempotency_key, p_request_fingerprint, p_authorized_at, statement_timestamp(), true,
+          opening_order_version
         );
         RETURN context_id;
       EXCEPTION
@@ -723,6 +789,35 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
 
   def create_capture_function!
     execute <<~SQL
+      CREATE FUNCTION public.protect_order_creation_identity()
+      RETURNS trigger
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path = pg_catalog, pg_temp
+      AS $function$
+      DECLARE
+        table_owner name;
+      BEGIN
+        SELECT roles.rolname INTO table_owner
+          FROM pg_class AS tables
+          JOIN pg_roles AS roles ON roles.oid = tables.relowner
+         WHERE tables.oid = TG_RELID;
+        IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+          RETURN NEW;
+        END IF;
+
+        IF ROW(
+          OLD.id, OLD.branch_id, OLD.created_by_actor_id,
+          OLD.creation_idempotency_key, OLD.creation_request_fingerprint
+        ) IS DISTINCT FROM ROW(
+          NEW.id, NEW.branch_id, NEW.created_by_actor_id,
+          NEW.creation_idempotency_key, NEW.creation_request_fingerprint
+        ) THEN
+          RAISE EXCEPTION 'Order creation identity is immutable' USING ERRCODE = '42501';
+        END IF;
+        RETURN NEW;
+      END;
+      $function$;
+
       CREATE FUNCTION public.validate_new_order_item_catalog_terms()
       RETURNS trigger
       LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -732,6 +827,7 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
         table_owner name;
         owning_organization_id uuid;
         owning_branch_id uuid;
+        context_record public.order_commercial_transition_contexts%ROWTYPE;
       BEGIN
         SELECT roles.rolname INTO table_owner
           FROM pg_class AS tables
@@ -756,6 +852,29 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
           RAISE EXCEPTION 'New Order Item requires exact eligible published Catalog evidence'
             USING ERRCODE = '42501';
         END IF;
+
+        SELECT * INTO STRICT context_record
+          FROM public.order_commercial_transition_contexts
+         WHERE backend_pid = pg_backend_pid()
+           AND transaction_id = txid_current()
+           AND operation_type = 'item_add'
+           AND order_id = NEW.order_id
+           AND order_item_id = NEW.id
+           AND branch_id = owning_branch_id
+           AND organization_id = owning_organization_id
+           AND authorization_locked
+           AND completed_at IS NULL;
+        UPDATE public.order_commercial_transition_contexts
+           SET before_state = 'null'::jsonb,
+               after_state = jsonb_build_object(
+                 'item_id', NEW.id, 'variant_id', NEW.variant_id,
+                 'price_version_id', NEW.price_version_id,
+                 'publication_decision_reference', NEW.publication_decision_reference,
+                 'evidence_fingerprint', NEW.quote_evidence_fingerprint,
+                 'quantity', NEW.quantity, 'unit_price_amount', NEW.unit_price_amount,
+                 'line_total_amount', NEW.line_total_amount, 'currency_code', NEW.currency_code
+               )
+         WHERE id = context_record.id;
         RETURN NEW;
       EXCEPTION
         WHEN no_data_found OR too_many_rows THEN
@@ -840,7 +959,7 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
 
         IF NOT public.order_catalog_terms_are_eligible(
           context_record.organization_id, context_record.branch_id, NEW,
-          context_record.operation_type = 'draft_reprice'
+          true
         ) THEN
           RAISE EXCEPTION 'Order transition requires eligible published Catalog evidence'
             USING ERRCODE = '42501';
@@ -894,8 +1013,208 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
       END;
       $function$;
 
+      CREATE FUNCTION public.capture_order_audit_transition()
+      RETURNS trigger
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path = pg_catalog, pg_temp
+      AS $function$
+      DECLARE
+        table_owner name;
+        context_record public.order_commercial_transition_contexts%ROWTYPE;
+        expected_operation varchar;
+        old_state jsonb;
+        new_state jsonb;
+      BEGIN
+        SELECT roles.rolname INTO table_owner
+          FROM pg_class AS tables
+          JOIN pg_roles AS roles ON roles.oid = tables.relowner
+         WHERE tables.oid = TG_RELID;
+        IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+          RETURN NEW;
+        END IF;
+
+        IF TG_OP = 'INSERT' THEN
+          expected_operation := 'draft_create';
+          old_state := 'null'::jsonb;
+          new_state := jsonb_build_object(
+            'status', NEW.status, 'total_amount', NEW.total_amount,
+            'currency_code', NEW.currency_code, 'order_version', NEW.lock_version,
+            'item_count', 0
+          );
+        ELSIF NEW.status = 'confirmed' AND OLD.status = 'draft' THEN
+          expected_operation := 'confirm';
+          old_state := jsonb_build_object(
+            'status', OLD.status, 'total_amount', OLD.total_amount,
+            'currency_code', OLD.currency_code, 'order_version', OLD.lock_version,
+            'item_count', (SELECT count(*) FROM public.order_items WHERE order_id = OLD.id)
+          );
+          new_state := jsonb_build_object(
+            'status', NEW.status, 'total_amount', NEW.total_amount,
+            'currency_code', NEW.currency_code, 'order_version', NEW.lock_version,
+            'item_count', (SELECT count(*) FROM public.order_items WHERE order_id = NEW.id)
+          );
+        ELSE
+          IF EXISTS (
+            SELECT 1
+              FROM public.order_commercial_transition_contexts AS contexts
+             WHERE contexts.backend_pid = pg_backend_pid()
+               AND contexts.transaction_id = txid_current()
+               AND contexts.operation_type = 'draft_create'
+               AND contexts.authorization_locked
+               AND contexts.completed_at IS NULL
+          ) THEN
+            RAISE EXCEPTION 'Draft creation cannot resolve through an existing Order'
+              USING ERRCODE = '42501';
+          END IF;
+          RETURN NEW;
+        END IF;
+
+        SELECT * INTO STRICT context_record
+          FROM public.order_commercial_transition_contexts
+         WHERE backend_pid = pg_backend_pid()
+           AND transaction_id = txid_current()
+           AND operation_type = expected_operation
+           AND order_id = NEW.id
+           AND branch_id = NEW.branch_id
+           AND (TG_OP <> 'INSERT' OR actor_id = NEW.created_by_actor_id)
+           AND authorization_locked
+           AND completed_at IS NULL;
+
+        IF expected_operation = 'draft_create' AND (
+          NEW.creation_idempotency_key <> context_record.idempotency_key
+          OR NEW.creation_request_fingerprint <> context_record.request_fingerprint
+          OR NEW.commercial_schema_version <> 2
+          OR NEW.status <> 'draft'
+          OR NEW.total_amount <> 0
+          OR NEW.lock_version <> 0
+        ) THEN
+          RAISE EXCEPTION 'Draft creation does not match its authorized Audit context'
+            USING ERRCODE = '42501';
+        ELSIF expected_operation = 'confirm' AND (
+          NEW.confirmation_idempotency_key <> context_record.idempotency_key
+          OR NEW.confirmation_request_fingerprint <> context_record.request_fingerprint
+        ) THEN
+          RAISE EXCEPTION 'Order confirmation does not match its authorized Audit context'
+            USING ERRCODE = '42501';
+        END IF;
+
+        UPDATE public.order_commercial_transition_contexts
+           SET before_state = old_state, after_state = new_state
+         WHERE id = context_record.id;
+        RETURN NEW;
+      EXCEPTION
+        WHEN no_data_found OR too_many_rows THEN
+          RAISE EXCEPTION 'One exact Order Audit transition context is required'
+            USING ERRCODE = '42501';
+      END;
+      $function$;
+
+      CREATE FUNCTION public.capture_order_item_removal()
+      RETURNS trigger
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path = pg_catalog, pg_temp
+      AS $function$
+      DECLARE
+        table_owner name;
+        context_record public.order_commercial_transition_contexts%ROWTYPE;
+      BEGIN
+        SELECT roles.rolname INTO table_owner
+          FROM pg_class AS tables
+          JOIN pg_roles AS roles ON roles.oid = tables.relowner
+         WHERE tables.oid = TG_RELID;
+        IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+          RETURN OLD;
+        END IF;
+
+        SELECT * INTO STRICT context_record
+          FROM public.order_commercial_transition_contexts
+         WHERE backend_pid = pg_backend_pid()
+           AND transaction_id = txid_current()
+           AND operation_type = 'item_remove'
+           AND order_id = OLD.order_id
+           AND order_item_id = OLD.id
+           AND authorization_locked
+           AND completed_at IS NULL;
+        UPDATE public.order_commercial_transition_contexts
+           SET before_state = jsonb_build_object(
+                 'item_id', OLD.id, 'variant_id', OLD.variant_id,
+                 'price_version_id', OLD.price_version_id,
+                 'publication_decision_reference', OLD.publication_decision_reference,
+                 'evidence_fingerprint', OLD.quote_evidence_fingerprint,
+                 'quantity', OLD.quantity, 'unit_price_amount', OLD.unit_price_amount,
+                 'line_total_amount', OLD.line_total_amount, 'currency_code', OLD.currency_code
+               ),
+               after_state = 'null'::jsonb
+         WHERE id = context_record.id;
+        RETURN OLD;
+      EXCEPTION
+        WHEN no_data_found OR too_many_rows THEN
+          RAISE EXCEPTION 'One exact Order Item removal context is required'
+            USING ERRCODE = '42501';
+      END;
+      $function$;
+
+      CREATE FUNCTION public.validate_order_operation_receipt_insert()
+      RETURNS trigger
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path = pg_catalog, pg_temp
+      AS $function$
+      DECLARE
+        table_owner name;
+        context_record public.order_commercial_transition_contexts%ROWTYPE;
+        current_order_version integer;
+      BEGIN
+        SELECT roles.rolname INTO table_owner
+          FROM pg_class AS tables
+          JOIN pg_roles AS roles ON roles.oid = tables.relowner
+         WHERE tables.oid = TG_RELID;
+        IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+          RETURN NEW;
+        END IF;
+
+        SELECT * INTO STRICT context_record
+          FROM public.order_commercial_transition_contexts
+         WHERE backend_pid = pg_backend_pid()
+           AND transaction_id = txid_current()
+           AND operation_type = NEW.operation_type
+           AND operation_type IN (
+             'draft_create', 'item_add', 'item_update', 'item_remove', 'draft_reprice', 'confirm'
+           )
+           AND order_id = NEW.order_id
+           AND branch_id = NEW.branch_id
+           AND idempotency_key = NEW.idempotency_key
+           AND request_fingerprint = NEW.request_fingerprint
+           AND actor_id = NEW.actor_id
+           AND ((operation_type IN ('draft_create', 'draft_reprice', 'confirm')
+               AND NEW.result_item_id IS NULL)
+             OR (operation_type IN ('item_add', 'item_update', 'item_remove')
+               AND order_item_id = NEW.result_item_id))
+           AND authorization_locked
+           AND completed_at IS NULL;
+        SELECT lock_version INTO STRICT current_order_version
+          FROM public.orders WHERE id = NEW.order_id;
+        IF NEW.result_order_version <> current_order_version
+          OR (context_record.operation_type = 'draft_create' AND current_order_version <> 0)
+          OR (context_record.operation_type <> 'draft_create'
+            AND current_order_version <> context_record.order_version_at_open + 1) THEN
+          RAISE EXCEPTION 'Order operation receipt has a stale result version'
+            USING ERRCODE = '42501';
+        END IF;
+        NEW.occurred_at := statement_timestamp();
+        RETURN NEW;
+      EXCEPTION
+        WHEN no_data_found OR too_many_rows THEN
+          RAISE EXCEPTION 'Exact current-transaction Order receipt context is required'
+            USING ERRCODE = '42501';
+      END;
+      $function$;
+
+      REVOKE ALL ON FUNCTION public.protect_order_creation_identity() FROM PUBLIC;
       REVOKE ALL ON FUNCTION public.validate_new_order_item_catalog_terms() FROM PUBLIC;
       REVOKE ALL ON FUNCTION public.capture_order_commercial_transition() FROM PUBLIC;
+      REVOKE ALL ON FUNCTION public.capture_order_audit_transition() FROM PUBLIC;
+      REVOKE ALL ON FUNCTION public.capture_order_item_removal() FROM PUBLIC;
+      REVOKE ALL ON FUNCTION public.validate_order_operation_receipt_insert() FROM PUBLIC;
     SQL
   end
 
@@ -968,6 +1287,7 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
         audit_before_digest varchar;
         audit_after_digest varchar;
         audit_event_type varchar;
+        expected_changed_item_ids jsonb;
       BEGIN
         SELECT * INTO STRICT context_record
           FROM public.order_commercial_transition_contexts
@@ -985,26 +1305,30 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
            AND idempotency_key = context_record.idempotency_key
            AND request_fingerprint = context_record.request_fingerprint
            AND actor_id = context_record.actor_id
-           AND (context_record.order_item_id IS NULL
-             OR result_item_id = context_record.order_item_id)
+           AND result_item_id IS NOT DISTINCT FROM CASE
+             WHEN context_record.operation_type IN ('item_add', 'item_update', 'item_remove')
+               THEN context_record.order_item_id
+             ELSE NULL::uuid
+           END
+           AND result_order_version = CASE context_record.operation_type
+             WHEN 'draft_create' THEN 0
+             ELSE context_record.order_version_at_open + 1
+           END
+           AND result_order_version = (
+             SELECT orders.lock_version FROM public.orders AS orders
+              WHERE orders.id = context_record.order_id
+           )
            AND xmin::text::bigint = mod(context_record.transaction_id, 4294967296)
          FOR SHARE;
 
-        IF NOT EXISTS (
-          SELECT 1 FROM public.order_commercial_transition_attempts
-           WHERE context_id = context_record.id
-        ) THEN
-          RAISE EXCEPTION 'Order commercial transition has no database-captured change'
-            USING ERRCODE = '42501';
-        END IF;
-
-        IF context_record.operation_type = 'item_update' THEN
+        CASE context_record.operation_type
+        WHEN 'item_update' THEN
           SELECT attempts.before_state, attempts.after_state
             INTO STRICT expected_before, expected_after
             FROM public.order_commercial_transition_attempts AS attempts
            WHERE attempts.context_id = context_record.id;
           audit_event_type := 'orders.order.item_quantity_changed';
-        ELSE
+        WHEN 'draft_reprice' THEN
           SELECT jsonb_agg(jsonb_build_object(
                    'item_id', attempts.order_item_id,
                    'price_version_id', attempts.before_price_version_id,
@@ -1028,7 +1352,78 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
             INTO expected_before, expected_after
             FROM public.order_commercial_transition_attempts AS attempts
            WHERE attempts.context_id = context_record.id;
+          IF expected_before IS NULL OR expected_after IS NULL THEN
+            RAISE EXCEPTION 'Order repricing has no database-captured change'
+              USING ERRCODE = '42501';
+          END IF;
           audit_event_type := 'orders.order.draft_repriced';
+        WHEN 'draft_create' THEN
+          expected_before := context_record.before_state;
+          expected_after := context_record.after_state;
+          audit_event_type := 'orders.order.created';
+        WHEN 'item_add' THEN
+          expected_before := context_record.before_state;
+          expected_after := context_record.after_state;
+          audit_event_type := 'orders.order.item_added';
+        WHEN 'item_remove' THEN
+          expected_before := context_record.before_state;
+          expected_after := context_record.after_state;
+          audit_event_type := 'orders.order.item_removed';
+        WHEN 'confirm' THEN
+          expected_before := context_record.before_state;
+          expected_after := context_record.after_state;
+          audit_event_type := 'orders.order.confirmed';
+        ELSE
+          RAISE EXCEPTION 'Order commercial transition operation is invalid'
+            USING ERRCODE = '42501';
+        END CASE;
+
+        IF expected_before IS NULL OR expected_after IS NULL THEN
+          RAISE EXCEPTION 'Order commercial transition has no database-captured change'
+            USING ERRCODE = '42501';
+        END IF;
+
+        IF context_record.operation_type = 'draft_reprice' THEN
+          SELECT jsonb_agg(attempts.order_item_id::text
+                   ORDER BY attempts.item_created_at, attempts.order_item_id)
+            INTO expected_changed_item_ids
+            FROM public.order_commercial_transition_attempts AS attempts
+           WHERE attempts.context_id = context_record.id;
+          IF receipt_record.result_metadata <> jsonb_build_object(
+            'changed_item_ids', expected_changed_item_ids
+          ) THEN
+            RAISE EXCEPTION 'Order operation receipt result metadata is invalid'
+              USING ERRCODE = '42501';
+          END IF;
+        ELSIF receipt_record.result_metadata <> '{}'::jsonb THEN
+          RAISE EXCEPTION 'Order operation receipt result metadata is invalid'
+            USING ERRCODE = '42501';
+        END IF;
+
+        IF context_record.operation_type IN ('draft_create', 'confirm') AND NOT EXISTS (
+          SELECT 1
+            FROM public.orders AS orders
+           WHERE orders.id = context_record.order_id
+             AND orders.branch_id = context_record.branch_id
+             AND orders.xmin::text::bigint = mod(context_record.transaction_id, 4294967296)
+             AND (
+               context_record.operation_type <> 'draft_create'
+               OR (
+                 orders.creation_idempotency_key = context_record.idempotency_key
+                 AND orders.creation_request_fingerprint = context_record.request_fingerprint
+               )
+             )
+             AND (
+               context_record.operation_type <> 'confirm'
+               OR (
+                 orders.status = 'confirmed'
+                 AND orders.confirmation_idempotency_key = context_record.idempotency_key
+                 AND orders.confirmation_request_fingerprint = context_record.request_fingerprint
+               )
+             )
+        ) THEN
+          RAISE EXCEPTION 'Order transition result does not belong to the current transaction'
+            USING ERRCODE = '42501';
         END IF;
 
         SELECT receipt.before_state_digest, receipt.after_state_digest
@@ -1043,37 +1438,39 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
             context_record.transaction_id
           ) AS receipt;
 
-        INSERT INTO public.order_repricing_acceptances (
-          id, transition_id, organization_id, branch_id, order_id, order_item_id,
-          operation_type, idempotency_key, acceptance_sequence,
-          before_price_version_id, after_price_version_id,
-          before_evidence_fingerprint, after_evidence_fingerprint,
-          before_unit_price_amount, after_unit_price_amount,
-          before_publication_decision_reference, after_publication_decision_reference,
-          currency_code, quantity, before_quantity, after_quantity, actor_id, accepted_at,
-          correlation_id, operation_receipt_id, session_id, capability, authority_kind,
-          role_assignment_reference, employee_reference, assurance_reference,
-          request_fingerprint, before_state_digest, after_state_digest,
-          audit_event_id, producer_key, event_type, event_version, created_at, updated_at
-        )
-        SELECT attempts.id, attempts.id, context_record.organization_id, attempts.branch_id,
-          attempts.order_id, attempts.order_item_id, context_record.operation_type,
-          context_record.idempotency_key, attempts.acceptance_sequence,
-          attempts.before_price_version_id, attempts.after_price_version_id,
-          attempts.before_evidence_fingerprint, attempts.after_evidence_fingerprint,
-          attempts.before_unit_price_amount, attempts.after_unit_price_amount,
-          attempts.before_publication_decision_reference,
-          attempts.after_publication_decision_reference, attempts.after_currency_code,
-          attempts.after_quantity, attempts.before_quantity, attempts.after_quantity,
-          context_record.actor_id, receipt_record.occurred_at, context_record.correlation_id,
-          receipt_record.id, context_record.session_id, context_record.capability,
-          context_record.authority_kind, context_record.role_assignment_reference,
-          context_record.employee_reference, context_record.assurance_reference,
-          context_record.request_fingerprint, audit_before_digest, audit_after_digest,
-          p_audit_event_id, 'orders.pos_operations', audit_event_type, 1,
-          statement_timestamp(), statement_timestamp()
-        FROM public.order_commercial_transition_attempts AS attempts
-        WHERE attempts.context_id = context_record.id;
+        IF context_record.operation_type IN ('item_update', 'draft_reprice') THEN
+          INSERT INTO public.order_repricing_acceptances (
+            id, transition_id, organization_id, branch_id, order_id, order_item_id,
+            operation_type, idempotency_key, acceptance_sequence,
+            before_price_version_id, after_price_version_id,
+            before_evidence_fingerprint, after_evidence_fingerprint,
+            before_unit_price_amount, after_unit_price_amount,
+            before_publication_decision_reference, after_publication_decision_reference,
+            currency_code, quantity, before_quantity, after_quantity, actor_id, accepted_at,
+            correlation_id, operation_receipt_id, session_id, capability, authority_kind,
+            role_assignment_reference, employee_reference, assurance_reference,
+            request_fingerprint, before_state_digest, after_state_digest,
+            audit_event_id, producer_key, event_type, event_version, created_at, updated_at
+          )
+          SELECT attempts.id, attempts.id, context_record.organization_id, attempts.branch_id,
+            attempts.order_id, attempts.order_item_id, context_record.operation_type,
+            context_record.idempotency_key, attempts.acceptance_sequence,
+            attempts.before_price_version_id, attempts.after_price_version_id,
+            attempts.before_evidence_fingerprint, attempts.after_evidence_fingerprint,
+            attempts.before_unit_price_amount, attempts.after_unit_price_amount,
+            attempts.before_publication_decision_reference,
+            attempts.after_publication_decision_reference, attempts.after_currency_code,
+            attempts.after_quantity, attempts.before_quantity, attempts.after_quantity,
+            context_record.actor_id, statement_timestamp(), context_record.correlation_id,
+            receipt_record.id, context_record.session_id, context_record.capability,
+            context_record.authority_kind, context_record.role_assignment_reference,
+            context_record.employee_reference, context_record.assurance_reference,
+            context_record.request_fingerprint, audit_before_digest, audit_after_digest,
+            p_audit_event_id, 'orders.pos_operations', audit_event_type, 1,
+            statement_timestamp(), statement_timestamp()
+          FROM public.order_commercial_transition_attempts AS attempts
+          WHERE attempts.context_id = context_record.id;
+        END IF;
 
         UPDATE public.order_commercial_transition_contexts
            SET audit_event_id = p_audit_event_id,
@@ -1182,6 +1579,48 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
       END;
       $function$;
 
+      CREATE FUNCTION public.require_order_transition_context_completion()
+      RETURNS trigger
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+      SET search_path = pg_catalog, pg_temp
+      AS $function$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1
+            FROM public.order_commercial_transition_contexts AS contexts
+            JOIN public.orders AS orders
+              ON orders.id = contexts.order_id
+             AND orders.branch_id = contexts.branch_id
+           WHERE contexts.id = NEW.id
+             AND contexts.completed_at IS NOT NULL
+             AND contexts.audit_event_id IS NOT NULL
+             AND orders.lock_version = CASE contexts.operation_type
+               WHEN 'draft_create' THEN 0
+               ELSE contexts.order_version_at_open + 1
+             END
+        ) THEN
+          RAISE EXCEPTION 'Order commercial mutation requires matching receipt, version, and Audit Evidence'
+            USING ERRCODE = '42501';
+        END IF;
+        RETURN NEW;
+      END;
+      $function$;
+
+      CREATE TRIGGER orders_capture_audit_transition_insert
+      BEFORE INSERT ON public.orders
+      FOR EACH ROW EXECUTE FUNCTION public.capture_order_audit_transition();
+
+      CREATE TRIGGER orders_capture_audit_transition_update
+      BEFORE UPDATE ON public.orders
+      FOR EACH ROW EXECUTE FUNCTION public.capture_order_audit_transition();
+
+      CREATE TRIGGER orders_protect_creation_identity
+      BEFORE UPDATE OF
+        id, branch_id, created_by_actor_id,
+        creation_idempotency_key, creation_request_fingerprint
+      ON public.orders
+      FOR EACH ROW EXECUTE FUNCTION public.protect_order_creation_identity();
+
       CREATE TRIGGER order_items_capture_commercial_transition
       BEFORE UPDATE OF
         category_id, category_name_snapshot, product_id, product_name_snapshot,
@@ -1196,6 +1635,19 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
       BEFORE INSERT ON public.order_items
       FOR EACH ROW EXECUTE FUNCTION public.validate_new_order_item_catalog_terms();
 
+      CREATE TRIGGER order_items_capture_removal
+      BEFORE DELETE ON public.order_items
+      FOR EACH ROW EXECUTE FUNCTION public.capture_order_item_removal();
+
+      CREATE TRIGGER order_operation_receipts_validate_insert
+      BEFORE INSERT ON public.order_operation_receipts
+      FOR EACH ROW EXECUTE FUNCTION public.validate_order_operation_receipt_insert();
+
+      CREATE CONSTRAINT TRIGGER order_transition_context_requires_completion
+      AFTER INSERT ON public.order_commercial_transition_contexts
+      DEFERRABLE INITIALLY DEFERRED
+      FOR EACH ROW EXECUTE FUNCTION public.require_order_transition_context_completion();
+
       CREATE CONSTRAINT TRIGGER order_commercial_transition_requires_completion
       AFTER INSERT ON public.order_commercial_transition_attempts
       DEFERRABLE INITIALLY DEFERRED
@@ -1203,6 +1655,7 @@ class EnforcePos2dCommercialTransitionContract < ActiveRecord::Migration[8.1]
 
       REVOKE ALL ON FUNCTION public.validate_order_repricing_acceptance_insert() FROM PUBLIC;
       REVOKE ALL ON FUNCTION public.require_order_commercial_transition_completion() FROM PUBLIC;
+      REVOKE ALL ON FUNCTION public.require_order_transition_context_completion() FROM PUBLIC;
     SQL
   end
 end

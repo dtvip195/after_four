@@ -5,8 +5,12 @@ RSpec.describe Orders::Application::UseCases::CreateDraft do
   include OrderingApplicationSpecSupport
 
   let(:repository) { OrderingApplicationSpecSupport::InMemoryOrderRepository.new }
+  let(:receipts) { OrderingApplicationSpecSupport::OperationReceiptRepositoryFake.new }
   let(:audit_log) { OrderingApplicationSpecSupport::AuditLogFake.new }
   let(:unit_of_work) { OrderingApplicationSpecSupport::UnitOfWorkFake.new }
+  let(:commercial_transition_boundary) do
+    OrderingApplicationSpecSupport::CommercialTransitionBoundaryFake.new
+  end
   let(:authorization) { command_authorization }
 
   it "creates and replays an empty zero-total Draft without a Payment" do
@@ -22,6 +26,12 @@ RSpec.describe Orders::Application::UseCases::CreateDraft do
     expect(first.order.total).to have_attributes(amount: 0, currency_code: "VND")
     expect(replay).to have_attributes(replayed: true, payment_reference: nil)
     expect(repository.additions).to contain_exactly(first.order)
+    expect(receipts.receipts).to contain_exactly(have_attributes(
+      operation_type: "draft_create",
+      order_id: first.order.id.to_s,
+      result_order_version: 0,
+      result_item_id: nil
+    ))
     expect(audit_log.events.map(&:first)).to eq([ :created ])
     expect(generated_tokens).to eq(1)
   end
@@ -99,6 +109,8 @@ RSpec.describe Orders::Application::UseCases::CreateDraft do
   def build_use_case(token_generator: -> { "a1b2c3d4e5f6" })
     described_class.new(
       order_repository: repository,
+      receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       id_generator: -> { SecureRandom.uuid },

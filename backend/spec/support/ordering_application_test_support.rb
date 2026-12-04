@@ -45,6 +45,8 @@ module OrderingApplicationTestSupport
       order_repository: dependencies.order_repository,
       quote_gateway: dependencies.quote_gateway,
       payment_gateway: dependencies.payment_gateway,
+      receipt_repository: dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: dependencies.unit_of_work,
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(

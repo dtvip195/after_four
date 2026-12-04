@@ -42,6 +42,7 @@ RSpec.describe "Order operation persistence" do
       order_repository: Orders::Infrastructure::Persistence::ActiveRecordOrderRepository.new,
       quote_gateway: quotes,
       receipt_repository: Orders::Infrastructure::Persistence::ActiveRecordOperationReceiptRepository.new,
+      commercial_transition_boundary: OrderingCommercialTransitionBoundaryAdapter.new,
       audit_log: OrderingAuditAdapter.new,
       unit_of_work: OrderingTransactionAdapter.new,
       id_generator: -> { SecureRandom.uuid },
@@ -61,7 +62,7 @@ RSpec.describe "Order operation persistence" do
 
     expect(result).to have_attributes(replayed: false)
     expect(Orders::Infrastructure::Persistence::OrderItemRecord.where(order_id: result.order.id.to_s).count).to eq(1)
-    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: result.order.id.to_s).count).to eq(1)
+    expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: result.order.id.to_s).count).to eq(2)
     event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by!(
       target_id: result.order.id.to_s,
       producer_key: "orders.pos_operations",

@@ -476,7 +476,11 @@ module Platform
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if
-            (Provisioner::CATALOG_RUNTIME_FUNCTIONS + Provisioner::ORDER_RUNTIME_FUNCTIONS).include?(name)
+            Provisioner::CATALOG_RUNTIME_FUNCTIONS.include?(name)
+          if Provisioner::ORDER_RUNTIME_FUNCTIONS.include?(name) &&
+              migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }
           end

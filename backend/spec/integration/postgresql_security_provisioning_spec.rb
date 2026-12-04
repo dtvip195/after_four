@@ -244,18 +244,18 @@ RSpec.describe "PostgreSQL security provisioning" do
           "42501"
         )
         runtime_order_id = SecureRandom.uuid
-        runtime.exec(<<~SQL)
-          INSERT INTO public.orders (
-            id, branch_id, created_by_actor_id, order_number, channel, status,
-            total_amount, currency_code, creation_idempotency_key,
-            creation_request_fingerprint, commercial_schema_version, created_at, updated_at
-          ) VALUES (
-            '#{runtime_order_id}'::uuid, '#{catalog_ids.fetch(:branch_id)}'::uuid,
-            '#{runtime_authorization.fetch(:actor_id)}'::uuid, 'AF-RUNTIME-PROOF',
-            'takeaway', 'draft', 0, 'VND', 'runtime-empty-draft-proof',
-            repeat('a', 64), 2, now(), now()
-          )
-        SQL
+        expect_sqlstate(
+          runtime,
+          runtime_order_insert_sql(
+            id: runtime_order_id, branch_id: catalog_ids.fetch(:branch_id),
+            actor_id: runtime_authorization.fetch(:actor_id), number: "AF-RUNTIME-PROOF"
+          ),
+          "42501"
+        )
+        perform_runtime_order_creation(
+          runtime, references: ids, authorization: runtime_authorization,
+          order_id: runtime_order_id, number: "AF-RUNTIME-PROOF"
+        )
         expect_sqlstate(
           runtime,
           "UPDATE public.orders SET total_amount = 1 " \
@@ -302,6 +302,8 @@ RSpec.describe "PostgreSQL security provisioning" do
         database,
         manifest.fetch(:runtime),
         password,
+        references: ids,
+        authorization: runtime_authorization,
         fixture: pos2d_fixture
       )
       exercise_catalog_authorization_locked_revocation_race(
@@ -343,7 +345,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       reader_count = database.execute_as(
         manifest.fetch(:audit_reader), "SELECT count(*) FROM public.organization_audit_events"
       ).getvalue(0, 0)
-      expect(reader_count).to eq("10")
+      expect(reader_count).to eq("20")
       expect_sqlstate_as(
         database, manifest.fetch(:audit_reader),
         "DELETE FROM public.organization_audit_events", "42501"
@@ -1020,6 +1022,8 @@ RSpec.describe "PostgreSQL security provisioning" do
     price_assurance_id = SecureRandom.uuid
     assortment_assurance_id = SecureRandom.uuid
     order_assurance_id = SecureRandom.uuid
+    order_create_assurance_id = SecureRandom.uuid
+    order_confirm_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
     second_actor_id = SecureRandom.uuid
@@ -1114,6 +1118,16 @@ RSpec.describe "PostgreSQL security provisioning" do
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       ),
       (
+        '#{order_create_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.orders.create', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{order_confirm_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.orders.confirm', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
@@ -1133,6 +1147,8 @@ RSpec.describe "PostgreSQL security provisioning" do
       assurance_id:,
       assortment_assurance_id:,
       order_assurance_id:,
+      order_create_assurance_id:,
+      order_confirm_assurance_id:,
       price_assurance_id:,
       session_secret:,
       csrf_token:,
@@ -2453,11 +2469,22 @@ RSpec.describe "PostgreSQL security provisioning" do
       ).first
       expect(legacy).to include("commercial_schema_version" => "1", "total_amount" => "777")
 
-      expect_sqlstate(runtime, runtime_order_insert_sql(
-        id: SecureRandom.uuid, branch_id: references.fetch(:branch_id),
-        actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-LEGACY-REJECT",
-        schema_version: 1
-      ), "23514")
+      rejected_legacy_id = SecureRandom.uuid
+      rejected_legacy_key = "runtime-legacy-reject-#{rejected_legacy_id}"
+      expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "draft_create",
+          branch_id: references.fetch(:branch_id), order_id: rejected_legacy_id, item_id: nil,
+          idempotency_key: rejected_legacy_key, request_fingerprint: "5" * 64,
+          capability: "pos.orders.create",
+          assurance_id: authorization.fetch(:order_create_assurance_id)
+        )
+        runtime.exec(runtime_order_insert_sql(
+          id: rejected_legacy_id, branch_id: references.fetch(:branch_id),
+          actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-LEGACY-REJECT",
+          schema_version: 1, idempotency_key: rejected_legacy_key
+        ))
+      end
       expect_sqlstate(
         runtime,
         "UPDATE public.orders SET commercial_schema_version = 1 " \
@@ -2474,18 +2501,66 @@ RSpec.describe "PostgreSQL security provisioning" do
       source_order_id = SecureRandom.uuid
       target_order_id = SecureRandom.uuid
       removal_order_id = SecureRandom.uuid
-      runtime.exec(runtime_order_insert_sql(
+      expect_sqlstate(runtime, runtime_order_insert_sql(
         id: source_order_id, branch_id: references.fetch(:branch_id),
         actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-SOURCE"
-      ))
-      runtime.exec(runtime_order_insert_sql(
-        id: target_order_id, branch_id: references.fetch(:branch_id),
-        actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-TARGET"
-      ))
-      runtime.exec(runtime_order_insert_sql(
-        id: removal_order_id, branch_id: references.fetch(:branch_id),
-        actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-REMOVAL"
-      ))
+      ), "42501")
+      perform_runtime_order_creation(
+        runtime, references:, authorization:, order_id: source_order_id,
+        number: "AF-RUNTIME-SOURCE"
+      )
+      perform_runtime_order_creation(
+        runtime, references:, authorization:, order_id: target_order_id,
+        number: "AF-RUNTIME-TARGET"
+      )
+      perform_runtime_order_creation(
+        runtime, references:, authorization:, order_id: removal_order_id,
+        number: "AF-RUNTIME-REMOVAL"
+      )
+
+      conflicting_creation_id = SecureRandom.uuid
+      target_creation_key = "af-runtime-target-#{target_order_id}"
+      expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "draft_create",
+          branch_id: references.fetch(:branch_id), order_id: conflicting_creation_id,
+          item_id: nil, idempotency_key: target_creation_key,
+          request_fingerprint: "5" * 64, capability: "pos.orders.create",
+          assurance_id: authorization.fetch(:order_create_assurance_id)
+        )
+        runtime.exec(<<~SQL)
+          #{runtime_order_insert_sql(
+            id: conflicting_creation_id, branch_id: references.fetch(:branch_id),
+            actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-UPSERT",
+            idempotency_key: target_creation_key
+          ).sub(/;\s*\z/, "")}
+          ON CONFLICT (branch_id, creation_idempotency_key)
+          DO UPDATE SET id = EXCLUDED.id, updated_at = now()
+        SQL
+      end
+      expect_sqlstate(
+        runtime,
+        "UPDATE public.orders SET id = '#{SecureRandom.uuid}'::uuid " \
+          "WHERE id = '#{target_order_id}'::uuid",
+        "42501"
+      )
+
+      unaudited_order_id = SecureRandom.uuid
+      unaudited_key = "runtime-unaudited-create-#{unaudited_order_id}"
+      expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "draft_create",
+          branch_id: references.fetch(:branch_id), order_id: unaudited_order_id, item_id: nil,
+          idempotency_key: unaudited_key, request_fingerprint: "5" * 64,
+          capability: "pos.orders.create",
+          assurance_id: authorization.fetch(:order_create_assurance_id)
+        )
+        runtime.exec(runtime_order_insert_sql(
+          id: unaudited_order_id, branch_id: references.fetch(:branch_id),
+          actor_id: authorization.fetch(:actor_id), number: "AF-RUNTIME-UNAUDITED",
+          idempotency_key: unaudited_key
+        ))
+      end
 
       expect_transaction_sqlstate(runtime, "23514") do
         runtime.exec_params(
@@ -2496,7 +2571,8 @@ RSpec.describe "PostgreSQL security provisioning" do
 
       source_item_id = SecureRandom.uuid
       runtime_add_item!(
-        runtime, order_id: source_order_id, item_id: source_item_id,
+        runtime, references:, authorization:,
+        order_id: source_order_id, item_id: source_item_id,
         terms: fixture.fetch(:current_terms), quantity: 1
       )
       expect do
@@ -2510,8 +2586,86 @@ RSpec.describe "PostgreSQL security provisioning" do
         WHERE order_item_id = '#{source_item_id}'::uuid
       SQL
 
+      unaudited_item_id = SecureRandom.uuid
+      expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "item_add",
+          branch_id: references.fetch(:branch_id), order_id: target_order_id,
+          item_id: unaudited_item_id, idempotency_key: "runtime-unaudited-item-add",
+          request_fingerprint: "a" * 64
+        )
+        runtime.exec(runtime_item_insert_sql(
+          id: unaudited_item_id, order_id: target_order_id,
+          terms: fixture.fetch(:current_terms), quote_at: Time.now.utc, quantity: 1
+        ))
+        runtime.exec_params(<<~SQL, [ target_order_id ])
+          UPDATE public.orders
+          SET total_amount = (
+                SELECT sum(line_total_amount) FROM public.order_items WHERE order_id = $1::uuid
+              ),
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE id = $1::uuid
+        SQL
+      end
+      expect(database.query_value(<<~SQL)).to eq("0")
+        SELECT count(*) FROM public.order_item_ownerships
+        WHERE order_item_id = '#{unaudited_item_id}'::uuid
+      SQL
+
+      expect_sqlstate(
+        runtime,
+        <<~SQL,
+          UPDATE public.orders
+          SET status = 'confirmed', confirmed_at = now(),
+              payment_expires_at = now() + interval '5 minutes',
+              confirmation_idempotency_key = 'runtime-direct-confirmation',
+              confirmation_request_fingerprint = repeat('a', 64),
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE id = '#{source_order_id}'::uuid
+        SQL
+        "42501"
+      )
+
+      confirmed_order_id = SecureRandom.uuid
+      confirmed_item_id = SecureRandom.uuid
+      perform_runtime_order_creation(
+        runtime, references:, authorization:, order_id: confirmed_order_id,
+        number: "AF-RUNTIME-CONFIRM"
+      )
+      runtime_add_item!(
+        runtime, references:, authorization:, order_id: confirmed_order_id,
+        item_id: confirmed_item_id, terms: fixture.fetch(:current_terms), quantity: 1
+      )
+      expect_runtime_order_confirmation_rejected(
+        runtime, "42501", references:, authorization:, order_id: confirmed_order_id,
+        idempotency_key: "runtime-confirmation-without-version-proof",
+        advance_order_version: false
+      )
+      perform_runtime_order_confirmation(
+        runtime, references:, authorization:, order_id: confirmed_order_id,
+        idempotency_key: "runtime-confirmation-proof"
+      )
+      confirmed_result = runtime.exec_params(<<~SQL, [ confirmed_order_id ]).first
+        SELECT orders.status, payments.target_amount, payments.currency_code
+        FROM public.orders
+        JOIN public.payments ON payments.order_id = orders.id
+        WHERE orders.id = $1::uuid
+      SQL
+      expect(confirmed_result).to include(
+        "status" => "confirmed", "target_amount" => fixture.fetch(:current_terms).fetch(:unit_price_amount).to_s,
+        "currency_code" => "VND"
+      )
+
       forged_item_id = SecureRandom.uuid
       expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "item_add",
+          branch_id: references.fetch(:branch_id), order_id: target_order_id,
+          item_id: forged_item_id, idempotency_key: "runtime-forged-item-terms",
+          request_fingerprint: "7" * 64
+        )
         runtime.exec(runtime_item_insert_sql(
           id: forged_item_id, order_id: target_order_id,
           terms: fixture.fetch(:current_terms).merge(evidence_fingerprint: "f" * 64),
@@ -2525,6 +2679,12 @@ RSpec.describe "PostgreSQL security provisioning" do
 
       stale_item_id = SecureRandom.uuid
       expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "item_add",
+          branch_id: references.fetch(:branch_id), order_id: target_order_id,
+          item_id: stale_item_id, idempotency_key: "runtime-stale-item-terms",
+          request_fingerprint: "8" * 64
+        )
         runtime.exec(runtime_item_insert_sql(
           id: stale_item_id, order_id: target_order_id,
           terms: fixture.fetch(:historical_terms),
@@ -2555,31 +2715,31 @@ RSpec.describe "PostgreSQL security provisioning" do
         )
       end
 
-      expect_transaction_sqlstate(runtime, "23505") do
-        runtime.exec_params("DELETE FROM public.order_items WHERE id = $1::uuid", [ source_item_id ])
-        runtime.exec_params(
-          "UPDATE public.orders SET total_amount = 0 WHERE id = $1::uuid", [ source_order_id ]
-        )
-        runtime.exec(runtime_item_insert_sql(
-          id: source_item_id, order_id: target_order_id,
-          terms: fixture.fetch(:current_terms), quote_at: Time.now.utc, quantity: 1
-        ))
-      end
+      expect_sqlstate(
+        runtime,
+        "DELETE FROM public.order_items WHERE id = '#{source_item_id}'::uuid",
+        "42501"
+      )
       expect(runtime.exec_params(
         "SELECT order_id::text FROM public.order_items WHERE id = $1::uuid", [ source_item_id ]
       ).first.fetch("order_id")).to eq(source_order_id)
 
       removable_item_id = SecureRandom.uuid
       runtime_add_item!(
-        runtime, order_id: removal_order_id, item_id: removable_item_id,
+        runtime, references:, authorization:,
+        order_id: removal_order_id, item_id: removable_item_id,
         terms: fixture.fetch(:current_terms), quantity: 1
       )
-      runtime.exec("BEGIN")
-      runtime.exec_params("DELETE FROM public.order_items WHERE id = $1::uuid", [ removable_item_id ])
-      runtime.exec_params(
-        "UPDATE public.orders SET total_amount = 0 WHERE id = $1::uuid", [ removal_order_id ]
+      expect_sqlstate(
+        runtime,
+        "DELETE FROM public.order_items WHERE id = '#{removable_item_id}'::uuid",
+        "42501"
       )
-      runtime.exec("ROLLBACK")
+      perform_runtime_item_removal(
+        runtime, references:, authorization:, order_id: removal_order_id,
+        item_id: removable_item_id, idempotency_key: "runtime-removal-rollback",
+        rollback_after_completion: true
+      )
       expect(runtime.exec_params(
         "SELECT count(*) FROM public.order_items WHERE id = $1::uuid", [ removable_item_id ]
       ).getvalue(0, 0)).to eq("1")
@@ -2587,16 +2747,22 @@ RSpec.describe "PostgreSQL security provisioning" do
         SELECT count(*) FROM public.order_item_ownerships
         WHERE order_item_id = '#{removable_item_id}'::uuid AND retired_at IS NOT NULL
       SQL
-      runtime.exec("BEGIN")
-      runtime.exec_params("DELETE FROM public.order_items WHERE id = $1::uuid", [ removable_item_id ])
-      runtime.exec_params(
-        "UPDATE public.orders SET total_amount = 0 WHERE id = $1::uuid", [ removal_order_id ]
+      perform_runtime_item_removal(
+        runtime, references:, authorization:, order_id: removal_order_id,
+        item_id: removable_item_id, idempotency_key: "runtime-removal-commit"
       )
-      runtime.exec("COMMIT")
       expect(database.query_value(<<~SQL)).to eq("1")
         SELECT count(*) FROM public.order_item_ownerships
         WHERE order_item_id = '#{removable_item_id}'::uuid AND retired_at IS NOT NULL
       SQL
+      expect_transaction_sqlstate(runtime, "42501") do
+        open_runtime_order_transition(
+          runtime, references:, authorization:, operation: "item_add",
+          branch_id: references.fetch(:branch_id), order_id: target_order_id,
+          item_id: removable_item_id, idempotency_key: "runtime-reuse-retired-item",
+          request_fingerprint: "9" * 64
+        )
+      end
 
       expect_sqlstate(runtime, "INSERT INTO public.order_repricing_acceptances DEFAULT VALUES", "42501")
       expect_sqlstate(runtime, "SELECT * FROM public.order_commercial_transition_contexts", "42501")
@@ -2623,8 +2789,20 @@ RSpec.describe "PostgreSQL security provisioning" do
       first = perform_runtime_quantity_transition(
         runtime, references:, authorization:, order_id: source_order_id,
         item_id: source_item_id, quantity: 2,
-        idempotency_key: "runtime-quantity-first-proof"
+        idempotency_key: "runtime-quantity-first-proof",
+        receipt_occurred_at: Time.utc(2099, 1, 1)
       )
+      database_times = runtime.exec_params(<<~SQL, [ first.fetch(:receipt_id) ]).first
+        SELECT receipts.occurred_at, acceptances.accepted_at
+        FROM public.order_operation_receipts AS receipts
+        JOIN public.order_repricing_acceptances AS acceptances
+          ON acceptances.operation_receipt_id = receipts.id
+        WHERE receipts.id = $1::uuid
+      SQL
+      receipt_time = Time.parse(database_times.fetch("occurred_at"))
+      acceptance_time = Time.parse(database_times.fetch("accepted_at"))
+      expect(receipt_time).to be < Time.utc(2098, 1, 1)
+      expect(acceptance_time).to be_between(receipt_time, receipt_time + 5).inclusive
       expect_transaction_sqlstate(runtime, "42501") do
         runtime.exec_params(
           "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
@@ -2649,6 +2827,35 @@ RSpec.describe "PostgreSQL security provisioning" do
         item_id: source_item_id, quantity: 3,
         idempotency_key: "runtime-forged-receipt-proof",
         receipt_actor_id: authorization.fetch(:second_owner).fetch(:actor_id)
+      )
+      expect_runtime_quantity_transition_rejected(
+        runtime, "42501", references:, authorization:, order_id: source_order_id,
+        item_id: source_item_id, quantity: 3,
+        idempotency_key: "runtime-forged-receipt-version-proof",
+        receipt_order_version: 999_999
+      )
+      expect_runtime_quantity_transition_rejected(
+        runtime, "42501", references:, authorization:, order_id: source_order_id,
+        item_id: source_item_id, quantity: 3,
+        idempotency_key: "runtime-forged-receipt-metadata-proof",
+        receipt_metadata: { "fabricated" => true }
+      )
+      expect_runtime_quantity_transition_rejected(
+        runtime, "42501", references:, authorization:, order_id: source_order_id,
+        item_id: source_item_id, quantity: 3,
+        idempotency_key: "runtime-missing-version-advance-proof",
+        advance_order_version: false
+      )
+      expect_runtime_quantity_transition_rejected(
+        runtime, "42501", references:, authorization:, order_id: source_order_id,
+        item_id: source_item_id, quantity: 3,
+        idempotency_key: "runtime-post-completion-version-tamper-proof",
+        after_completion: -> {
+          runtime.exec_params(
+            "UPDATE public.orders SET lock_version = lock_version + 1 WHERE id = $1::uuid",
+            [ source_order_id ]
+          )
+        }
       )
 
       rollback_key = "runtime-rollback-retry-proof"
@@ -2685,14 +2892,17 @@ RSpec.describe "PostgreSQL security provisioning" do
     ensure
       runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
     end
-    expect(database.query_value(<<~SQL)).to eq("3")
+    expect(database.query_value(<<~SQL)).to eq("5")
       SELECT count(*) FROM public.organization_audit_events
       WHERE target_id IN ('#{source_order_id}'::uuid, '#{fixture.fetch(:historical_order_id)}'::uuid)
         AND producer_key = 'orders.pos_operations'
     SQL
   end
 
-  def runtime_order_insert_sql(id:, branch_id:, actor_id:, number:, schema_version: 2)
+  def runtime_order_insert_sql(
+    id:, branch_id:, actor_id:, number:, schema_version: 2,
+    idempotency_key: "#{number.downcase}-#{id}", request_fingerprint: "5" * 64
+  )
     <<~SQL
       INSERT INTO public.orders (
         id, branch_id, created_by_actor_id, order_number, channel, status,
@@ -2700,9 +2910,59 @@ RSpec.describe "PostgreSQL security provisioning" do
         creation_request_fingerprint, commercial_schema_version, created_at, updated_at
       ) VALUES (
         '#{id}', '#{branch_id}', '#{actor_id}', '#{number}', 'takeaway', 'draft',
-        0, 'VND', '#{number.downcase}-#{id}', repeat('5', 64), #{schema_version}, now(), now()
+        0, 'VND', '#{idempotency_key}', '#{request_fingerprint}', #{schema_version}, now(), now()
       )
     SQL
+  end
+
+  def perform_runtime_order_creation(
+    runtime, references:, authorization:, order_id:, number:, rollback_before_completion: false
+  )
+    idempotency_key = "#{number.downcase}-#{order_id}"
+    request_fingerprint = "5" * 64
+    event_id = SecureRandom.uuid
+    state = {
+      "status" => "draft", "total_amount" => 0, "currency_code" => "VND",
+      "order_version" => 0, "item_count" => 0
+    }
+
+    runtime.exec("BEGIN")
+    context_id = open_runtime_order_transition(
+      runtime, references:, authorization:, operation: "draft_create",
+      branch_id: references.fetch(:branch_id), order_id:, item_id: nil,
+      idempotency_key:, request_fingerprint:, capability: "pos.orders.create",
+      assurance_id: authorization.fetch(:order_create_assurance_id)
+    )
+    runtime.exec(runtime_order_insert_sql(
+      id: order_id, branch_id: references.fetch(:branch_id),
+      actor_id: authorization.fetch(:actor_id), number:, idempotency_key:, request_fingerprint:
+    ))
+    receipt_id = SecureRandom.uuid
+    insert_runtime_order_receipt(
+      runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
+      operation: "draft_create", idempotency_key:, request_fingerprint:,
+      order_version: 0, item_id: nil, actor_id: authorization.fetch(:actor_id)
+    )
+    append_runtime_order_event(
+      runtime, references:, authorization:, event_id:, operation: "draft_create",
+      event_type: "orders.order.created",
+      registration_id: "c4000000-0000-4000-8000-000000000201",
+      order_id:, idempotency_key:, before_state: nil, after_state: state,
+      capability: "pos.orders.create",
+      assurance_id: authorization.fetch(:order_create_assurance_id)
+    )
+    if rollback_before_completion
+      runtime.exec("ROLLBACK")
+    else
+      runtime.exec_params(
+        "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
+        [ context_id, event_id ]
+      )
+      runtime.exec("COMMIT")
+    end
+    { context_id:, event_id:, receipt_id: }
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
   end
 
   def runtime_item_insert_sql(id:, order_id:, terms:, quote_at:, quantity:)
@@ -2711,16 +2971,187 @@ RSpec.describe "PostgreSQL security provisioning" do
     ).sub(/;\s*\z/, "")
   end
 
-  def runtime_add_item!(runtime, order_id:, item_id:, terms:, quantity:)
+  def runtime_add_item!(
+    runtime, references:, authorization:, order_id:, item_id:, terms:, quantity:,
+    idempotency_key: "runtime-item-add-#{item_id}"
+  )
+    request_fingerprint = Digest::SHA256.hexdigest("#{idempotency_key}/#{item_id}/#{quantity}")
+    receipt_id = SecureRandom.uuid
+    event_id = SecureRandom.uuid
     runtime.exec("BEGIN")
+    context_id = open_runtime_order_transition(
+      runtime, references:, authorization:, operation: "item_add",
+      branch_id: references.fetch(:branch_id), order_id:, item_id:,
+      idempotency_key:, request_fingerprint:
+    )
     runtime.exec(runtime_item_insert_sql(
       id: item_id, order_id:, terms:, quote_at: Time.now.utc, quantity:
     ))
+    item_state = runtime_item_state(runtime.exec_params(
+      "SELECT * FROM public.order_items WHERE id = $1::uuid", [ item_id ]
+    ).first)
+    order_version = runtime.exec_params(<<~SQL, [ order_id ]).first.fetch("lock_version")
+      UPDATE public.orders
+      SET total_amount = (
+            SELECT COALESCE(sum(line_total_amount), 0)
+            FROM public.order_items WHERE order_id = $1::uuid
+          ),
+          lock_version = lock_version + 1,
+          updated_at = now()
+      WHERE id = $1::uuid
+      RETURNING lock_version
+    SQL
+    insert_runtime_order_receipt(
+      runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
+      operation: "item_add", idempotency_key:, request_fingerprint:,
+      order_version:, item_id:, actor_id: authorization.fetch(:actor_id)
+    )
+    append_runtime_order_event(
+      runtime, references:, authorization:, event_id:, operation: "item_add",
+      event_type: "orders.order.item_added",
+      registration_id: "c4000000-0000-4000-8000-000000000202",
+      order_id:, idempotency_key:, before_state: nil, after_state: item_state
+    )
     runtime.exec_params(
-      "UPDATE public.orders SET total_amount = $2 WHERE id = $1::uuid",
-      [ order_id, terms.fetch(:unit_price_amount) * quantity ]
+      "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
+      [ context_id, event_id ]
     )
     runtime.exec("COMMIT")
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
+  end
+
+  def perform_runtime_item_removal(
+    runtime, references:, authorization:, order_id:, item_id:, idempotency_key:,
+    rollback_after_completion: false
+  )
+    before_state = runtime_item_state(runtime.exec_params(
+      "SELECT * FROM public.order_items WHERE id = $1::uuid", [ item_id ]
+    ).first)
+    request_fingerprint = Digest::SHA256.hexdigest("#{idempotency_key}/#{item_id}")
+    receipt_id = SecureRandom.uuid
+    event_id = SecureRandom.uuid
+
+    runtime.exec("BEGIN")
+    context_id = open_runtime_order_transition(
+      runtime, references:, authorization:, operation: "item_remove",
+      branch_id: references.fetch(:branch_id), order_id:, item_id:,
+      idempotency_key:, request_fingerprint:
+    )
+    runtime.exec_params("DELETE FROM public.order_items WHERE id = $1::uuid", [ item_id ])
+    order_version = runtime.exec_params(<<~SQL, [ order_id ]).first.fetch("lock_version")
+      UPDATE public.orders
+      SET total_amount = (
+            SELECT COALESCE(sum(line_total_amount), 0)
+            FROM public.order_items WHERE order_id = $1::uuid
+          ),
+          lock_version = lock_version + 1,
+          updated_at = now()
+      WHERE id = $1::uuid
+      RETURNING lock_version
+    SQL
+    insert_runtime_order_receipt(
+      runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
+      operation: "item_remove", idempotency_key:, request_fingerprint:,
+      order_version:, item_id:, actor_id: authorization.fetch(:actor_id)
+    )
+    append_runtime_order_event(
+      runtime, references:, authorization:, event_id:, operation: "item_remove",
+      event_type: "orders.order.item_removed",
+      registration_id: "c4000000-0000-4000-8000-000000000204",
+      order_id:, idempotency_key:, before_state:, after_state: nil
+    )
+    runtime.exec_params(
+      "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
+      [ context_id, event_id ]
+    )
+    runtime.exec(rollback_after_completion ? "ROLLBACK" : "COMMIT")
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
+  end
+
+  def perform_runtime_order_confirmation(
+    runtime, references:, authorization:, order_id:, idempotency_key:,
+    advance_order_version: true
+  )
+    order_row = runtime.exec_params(
+      "SELECT * FROM public.orders WHERE id = $1::uuid", [ order_id ]
+    ).first
+    item_count = Integer(runtime.exec_params(
+      "SELECT count(*) FROM public.order_items WHERE order_id = $1::uuid", [ order_id ]
+    ).getvalue(0, 0))
+    request_fingerprint = Digest::SHA256.hexdigest("#{idempotency_key}/#{order_id}/#{order_row.fetch('lock_version')}")
+    event_id = SecureRandom.uuid
+    before_state = {
+      "status" => order_row.fetch("status"),
+      "total_amount" => Integer(order_row.fetch("total_amount")),
+      "currency_code" => order_row.fetch("currency_code"),
+      "order_version" => Integer(order_row.fetch("lock_version")),
+      "item_count" => item_count
+    }
+
+    runtime.exec("BEGIN")
+    context_id = open_runtime_order_transition(
+      runtime, references:, authorization:, operation: "confirm",
+      branch_id: references.fetch(:branch_id), order_id:, item_id: nil,
+      idempotency_key:, request_fingerprint:, capability: "pos.orders.confirm",
+      assurance_id: authorization.fetch(:order_confirm_assurance_id)
+    )
+    runtime.exec_params(
+      "UPDATE public.order_items SET confirmed_at = now(), updated_at = now() " \
+        "WHERE order_id = $1::uuid",
+      [ order_id ]
+    )
+    runtime.exec_params(<<~SQL, [ order_id, order_row.fetch("total_amount"), order_row.fetch("currency_code") ])
+      INSERT INTO public.payments (
+        order_id, target_amount, currency_code, created_at, updated_at
+      ) VALUES ($1::uuid, $2::bigint, $3::varchar, now(), now())
+    SQL
+    version_assignment = advance_order_version ? ", lock_version = lock_version + 1" : ""
+    confirmed_row = runtime.exec_params(<<~SQL, [ order_id, idempotency_key, request_fingerprint ]).first
+      UPDATE public.orders
+      SET status = 'confirmed', confirmed_at = now(),
+          payment_expires_at = now() + interval '5 minutes',
+          confirmation_idempotency_key = $2::varchar,
+          confirmation_request_fingerprint = $3::varchar
+          #{version_assignment},
+          updated_at = now()
+      WHERE id = $1::uuid
+      RETURNING *
+    SQL
+    receipt_id = SecureRandom.uuid
+    insert_runtime_order_receipt(
+      runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
+      operation: "confirm", idempotency_key:, request_fingerprint:,
+      order_version: confirmed_row.fetch("lock_version"), item_id: nil,
+      actor_id: authorization.fetch(:actor_id)
+    )
+    after_state = before_state.merge(
+      "status" => "confirmed",
+      "order_version" => Integer(confirmed_row.fetch("lock_version"))
+    )
+    append_runtime_order_event(
+      runtime, references:, authorization:, event_id:, operation: "confirm",
+      event_type: "orders.order.confirmed",
+      registration_id: "c4000000-0000-4000-8000-000000000206",
+      order_id:, idempotency_key:, before_state:, after_state:,
+      capability: "pos.orders.confirm",
+      assurance_id: authorization.fetch(:order_confirm_assurance_id)
+    )
+    runtime.exec_params(
+      "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
+      [ context_id, event_id ]
+    )
+    runtime.exec("COMMIT")
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
+  end
+
+  def expect_runtime_order_confirmation_rejected(runtime, sqlstate, **arguments)
+    perform_runtime_order_confirmation(runtime, **arguments)
+    raise "expected forged Order confirmation denial"
+  rescue PG::Error => error
+    expect(error.result.error_field(PG::Result::PG_DIAG_SQLSTATE)).to eq(sqlstate)
   ensure
     runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
   end
@@ -2751,7 +3182,8 @@ RSpec.describe "PostgreSQL security provisioning" do
 
   def open_runtime_order_transition(
     runtime, references:, authorization:, operation:, branch_id:, order_id:, item_id:,
-    idempotency_key:, request_fingerprint:
+    idempotency_key:, request_fingerprint:, capability: "pos.orders.update",
+    assurance_id: authorization.fetch(:order_assurance_id)
   )
     runtime.exec_params(
       <<~SQL,
@@ -2765,8 +3197,8 @@ RSpec.describe "PostgreSQL security provisioning" do
         operation, authorization.fetch(:session_secret), references.fetch(:organization_id),
         branch_id, order_id, item_id, authorization.fetch(:actor_id),
         authorization.fetch(:session_id), authorization.fetch(:correlation_id),
-        "pos.orders.update", "owner", authorization.fetch(:role_assignment_id), nil,
-        authorization.fetch(:order_assurance_id), Time.now.utc.iso8601(6),
+        capability, "owner", authorization.fetch(:role_assignment_id), nil,
+        assurance_id, Time.now.utc.iso8601(6),
         idempotency_key, request_fingerprint
       ]
     ).first.fetch("context_id")
@@ -2775,7 +3207,9 @@ RSpec.describe "PostgreSQL security provisioning" do
   def perform_runtime_quantity_transition(
     runtime, references:, authorization:, order_id:, item_id:, quantity:, idempotency_key:,
     metadata_before_state: nil, audit_actor: nil, receipt_actor_id: nil,
-    rollback_before_completion: false, after_item_update: nil
+    receipt_order_version: nil, receipt_occurred_at: Time.now.utc, receipt_metadata: {},
+    rollback_before_completion: false, after_item_update: nil, after_completion: nil,
+    advance_order_version: true
   )
     before_row = runtime.exec_params(
       "SELECT * FROM public.order_items WHERE id = $1::uuid", [ item_id ]
@@ -2801,15 +3235,18 @@ RSpec.describe "PostgreSQL security provisioning" do
       [ item_id, quantity, after_state.fetch("line_total_amount") ]
     )
     after_item_update&.call
+    version_assignment = advance_order_version ? ", lock_version = lock_version + 1" : ""
     order_version = runtime.exec_params(
-      "UPDATE public.orders SET total_amount = $2, lock_version = lock_version + 1, " \
+      "UPDATE public.orders SET total_amount = $2#{version_assignment}, " \
         "updated_at = now() WHERE id = $1::uuid RETURNING lock_version",
       [ order_id, after_state.fetch("line_total_amount") ]
     ).first.fetch("lock_version")
     insert_runtime_order_receipt(
       runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
       operation: "item_update", idempotency_key:, request_fingerprint:,
-      order_version:, item_id:, actor_id: receipt_actor_id || authorization.fetch(:actor_id)
+      order_version: receipt_order_version || order_version, item_id:,
+      actor_id: receipt_actor_id || authorization.fetch(:actor_id),
+      occurred_at: receipt_occurred_at, result_metadata: receipt_metadata
     )
     append_runtime_order_event(
       runtime, references:, authorization:, event_id:, operation: "item_update",
@@ -2827,9 +3264,10 @@ RSpec.describe "PostgreSQL security provisioning" do
         "SELECT public.order_complete_commercial_transition($1::uuid, $2::uuid)",
         [ context_id, event_id ]
       )
+      after_completion&.call
       runtime.exec("COMMIT")
     end
-    { context_id:, event_id: }
+    { context_id:, event_id:, receipt_id: }
   end
 
   def expect_runtime_quantity_transition_rejected(runtime, sqlstate, **arguments)
@@ -2898,7 +3336,8 @@ RSpec.describe "PostgreSQL security provisioning" do
     insert_runtime_order_receipt(
       runtime, id: receipt_id, branch_id: references.fetch(:branch_id), order_id:,
       operation: "draft_reprice", idempotency_key:, request_fingerprint:,
-      order_version:, item_id: nil, actor_id: authorization.fetch(:actor_id)
+      order_version:, item_id: nil, actor_id: authorization.fetch(:actor_id),
+      result_metadata: { "changed_item_ids" => [ item_id ] }
     )
     append_runtime_order_event(
       runtime, references:, authorization:, event_id:, operation: "draft_reprice",
@@ -2917,7 +3356,8 @@ RSpec.describe "PostgreSQL security provisioning" do
 
   def insert_runtime_order_receipt(
     runtime, id:, branch_id:, order_id:, operation:, idempotency_key:,
-    request_fingerprint:, order_version:, item_id:, actor_id:
+    request_fingerprint:, order_version:, item_id:, actor_id:,
+    occurred_at: Time.now.utc, result_metadata: {}
   )
     runtime.exec_params(
       <<~SQL,
@@ -2928,12 +3368,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         ) VALUES (
           $1::uuid, $2::uuid, $3::uuid, $4::varchar, $5::varchar,
           $6::varchar, $7::integer, $8::uuid, $9::uuid,
-          now(), '{}'::jsonb, now(), now()
+          $10::timestamptz, $11::jsonb, now(), now()
         )
       SQL
       [
         id, branch_id, order_id, operation, idempotency_key, request_fingerprint,
-        order_version, item_id, actor_id
+        order_version, item_id, actor_id, occurred_at.iso8601(6), JSON.generate(result_metadata)
       ]
     )
   end
@@ -2941,7 +3381,8 @@ RSpec.describe "PostgreSQL security provisioning" do
   def append_runtime_order_event(
     runtime, references:, authorization:, event_id:, operation:, event_type:,
     registration_id:, order_id:, idempotency_key:, before_state:, after_state:,
-    audit_actor: nil
+    audit_actor: nil, capability: "pos.orders.update",
+    assurance_id: authorization.fetch(:order_assurance_id)
   )
     actor = audit_actor || authorization
     before_json = Orders::Application::OrderEvidence.canonical_json(before_state)
@@ -2949,11 +3390,11 @@ RSpec.describe "PostgreSQL security provisioning" do
     metadata = {
       "operation" => operation,
       "branch_reference" => references.fetch(:branch_id),
-      "capability" => "pos.orders.update",
+      "capability" => capability,
       "authority_kind" => "owner",
       "role_assignment_reference" => authorization.fetch(:role_assignment_id),
       "employee_reference" => "none",
-      "assurance_reference" => authorization.fetch(:order_assurance_id),
+      "assurance_reference" => assurance_id,
       "authorization_reference" => authorization.fetch(:correlation_id),
       "before_state" => before_json,
       "before_state_digest" => Digest::SHA256.hexdigest(before_json),
@@ -3006,7 +3447,9 @@ RSpec.describe "PostgreSQL security provisioning" do
     }
   end
 
-  def exercise_concurrent_order_item_transfer_rejection(database, username, password, fixture:)
+  def exercise_concurrent_order_item_transfer_rejection(
+    database, username, password, references:, authorization:, fixture:
+  )
     configuration = database.rails_configuration(username:, password:)
     connections = 2.times.map do
       PG.connect(
@@ -3016,19 +3459,23 @@ RSpec.describe "PostgreSQL security provisioning" do
     end
     deleting, reinserting = connections
     deleting.exec("BEGIN")
+    open_runtime_order_transition(
+      deleting, references:, authorization:, operation: "item_remove",
+      branch_id: references.fetch(:branch_id), order_id: fixture.fetch(:concurrent_order_id),
+      item_id: fixture.fetch(:concurrent_item_id),
+      idempotency_key: "runtime-concurrent-item-remove", request_fingerprint: "c" * 64
+    )
     deleting.exec_params(
       "DELETE FROM public.order_items WHERE id = $1::uuid", [ fixture.fetch(:concurrent_item_id) ]
     )
-    deleting.exec_params(
-      "UPDATE public.orders SET total_amount = 0 WHERE id = $1::uuid",
-      [ fixture.fetch(:concurrent_order_id) ]
-    )
-    expect_transaction_sqlstate(reinserting, "23505") do
-      reinserting.exec(runtime_item_insert_sql(
-        id: fixture.fetch(:concurrent_item_id),
+    expect_transaction_sqlstate(reinserting, "42501") do
+      open_runtime_order_transition(
+        reinserting, references:, authorization:, operation: "item_add",
+        branch_id: references.fetch(:branch_id),
         order_id: fixture.fetch(:concurrent_target_order_id),
-        terms: fixture.fetch(:current_terms), quote_at: Time.now.utc, quantity: 1
-      ))
+        item_id: fixture.fetch(:concurrent_item_id),
+        idempotency_key: "runtime-concurrent-item-reinsert", request_fingerprint: "d" * 64
+      )
     end
     deleting.exec("ROLLBACK")
     expect(database.query_value(<<~SQL)).to eq(fixture.fetch(:concurrent_order_id))

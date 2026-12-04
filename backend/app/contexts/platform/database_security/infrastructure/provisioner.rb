@@ -95,10 +95,12 @@ module Platform
           retire_order_item_identity
         ].freeze
         POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS = %w[
-          capture_order_commercial_transition order_catalog_terms_are_eligible
+          capture_order_audit_transition capture_order_commercial_transition
+          capture_order_item_removal order_catalog_terms_are_eligible
           order_complete_commercial_transition order_commercial_transition_evidence
           order_open_commercial_transition require_order_commercial_transition_completion
-          validate_new_order_item_catalog_terms
+          protect_order_creation_identity require_order_transition_context_completion
+          validate_new_order_item_catalog_terms validate_order_operation_receipt_insert
         ].freeze
         POS2D_APPLICATION_OWNER_FUNCTIONS = (
           POS2D_BASE_APPLICATION_OWNER_FUNCTIONS +
@@ -133,10 +135,12 @@ module Platform
           catalog_runtime_mutation_contexts catalog_runtime_pending_audits
         ].freeze
         ORDER_RUNTIME_FUNCTIONS = %w[
+          assert_payment_successful_total_consistent
           order_open_commercial_transition order_commercial_transition_evidence
           order_complete_commercial_transition
         ].freeze
         ORDER_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.assert_payment_successful_total_consistent(uuid)",
           "public.order_open_commercial_transition(" \
             "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
             "uuid, uuid, uuid, timestamptz, varchar, varchar)",

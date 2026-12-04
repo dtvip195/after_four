@@ -8,6 +8,9 @@ RSpec.describe Orders::Application::UseCases::AddItem do
   let(:receipts) { OrderingApplicationSpecSupport::OperationReceiptRepositoryFake.new }
   let(:audit_log) { OrderingApplicationSpecSupport::AuditLogFake.new }
   let(:unit_of_work) { OrderingApplicationSpecSupport::UnitOfWorkFake.new }
+  let(:commercial_transition_boundary) do
+    OrderingApplicationSpecSupport::CommercialTransitionBoundaryFake.new
+  end
   let(:order) do
     Orders::Domain::Aggregates::Order.draft(
       id: OrderingApplicationSpecSupport::ORDER_ID,
@@ -49,6 +52,7 @@ RSpec.describe Orders::Application::UseCases::AddItem do
       order_repository: repository,
       quote_gateway: quote_gateway,
       receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       id_generator: -> { "2e7d54a0-9a21-4bec-978f-032df0eb8bb9" },
@@ -82,6 +86,7 @@ RSpec.describe Orders::Application::UseCases::AddItem do
       order_repository: repository,
       quote_gateway: quote_gateway,
       receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
       id_generator: -> { SecureRandom.uuid },
@@ -112,6 +117,7 @@ RSpec.describe Orders::Application::UseCases::AddItem do
         order_repository: repository,
         quote_gateway: quote_gateway,
         receipt_repository: receipts,
+        commercial_transition_boundary: commercial_transition_boundary,
         audit_log: audit_log,
         unit_of_work: unit_of_work,
         id_generator: -> { SecureRandom.uuid },

@@ -21,7 +21,8 @@ module Api
           authorization: authorization,
           channel: data.fetch(:channel),
           currency_code: data.fetch(:currency_code, "VND"),
-          idempotency_key: idempotency_key
+          idempotency_key: idempotency_key,
+          session_secret: identity_session_database_secret
         )
         render_result(result, status: result.replayed ? :ok : :created)
       end
@@ -43,7 +44,8 @@ module Api
           quantity: data.fetch(:quantity),
           note: data[:note],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, status: result.replayed ? :ok : :created)
       end
@@ -75,7 +77,8 @@ module Api
           order_id: params[:order_id],
           item_id: params[:id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -104,7 +107,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, meta: { payment_reference: result.payment_reference })
       end

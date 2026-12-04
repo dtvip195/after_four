@@ -13,6 +13,7 @@ module Orders
           order_repository:,
           quote_gateway:,
           receipt_repository:,
+          commercial_transition_boundary:,
           audit_log:,
           unit_of_work:,
           id_generator:,
@@ -21,6 +22,7 @@ module Orders
           @order_repository = order_repository
           @quote_gateway = quote_gateway
           @receipt_repository = receipt_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @id_generator = id_generator
@@ -29,7 +31,7 @@ module Orders
 
         def call(
           authorization:, order_id:, variant_id:, selections:, quantity:, note:,
-          idempotency_key:, expected_version:
+          idempotency_key:, expected_version:, session_secret: nil
         )
           ensure_authorized!(authorization)
           input = normalize(
@@ -79,6 +81,16 @@ module Orders
               expected_version: input.fetch(:expected_version),
               now: now
             )
+            context_id = commercial_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              operation: :item_add,
+              order_id: order.id.to_s,
+              item_id: item.id,
+              idempotency_key: input.fetch(:idempotency_key),
+              request_fingerprint: fingerprint,
+              session_secret: session_secret
+            )
             order_repository.save(order)
             receipt_repository.add(
               Ports::OperationReceiptRepository::Receipt.new(
@@ -94,7 +106,7 @@ module Orders
                 occurred_at: now
               )
             )
-            audit_log.order_item_added(
+            audit_receipt = audit_log.order_item_added(
               transaction: transaction,
               order: order,
               item: item,
@@ -102,6 +114,11 @@ module Orders
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )
+            commercial_transition_boundary.complete(
+              transaction: transaction,
+              context_id: context_id,
+              audit_receipt: audit_receipt
+            ) if context_id
             result = Result.new(order: order, item_id: item.id, replayed: false)
           end
           result
@@ -109,8 +126,8 @@ module Orders
 
         private
 
-        attr_reader :order_repository, :quote_gateway, :receipt_repository, :audit_log,
-          :unit_of_work, :id_generator, :clock
+        attr_reader :order_repository, :quote_gateway, :receipt_repository,
+          :commercial_transition_boundary, :audit_log, :unit_of_work, :id_generator, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :item_add)

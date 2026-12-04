@@ -9,6 +9,7 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
   {
     "Payment target creation" => :payment,
     "Order and sold-snapshot persistence" => :order,
+    "operation receipt persistence" => :receipt,
     "Audit append" => :audit
   }.each do |boundary, injection|
     it "rolls back after #{boundary} fails and permits a safe retry" do
@@ -35,6 +36,7 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
         currency_code: persisted.total.currency_code
       )
       expect(order_audit_events(branch, order).count).to eq(1)
+      expect(confirmation_receipts(order, key).count).to eq(1)
     ensure
       cleanup(branch)
     end
@@ -51,6 +53,9 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
     when :order
       { order_repository: raising_after_call(dependencies.order_repository, :save,
         "injected failure after Order and sold-snapshot persistence") }
+    when :receipt
+      { receipt_repository: raising_after_call(dependencies.receipt_repository, :add,
+        "injected failure after operation receipt persistence") }
     when :audit
       { audit_log: raising_after_call(dependencies.audit_log, :order_confirmed,
         "injected failure after Audit append") }
@@ -69,12 +74,17 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
     end.new
   end
 
-  def confirm_use_case(quote_gateway:, order_repository: nil, payment_gateway: nil, audit_log: nil)
+  def confirm_use_case(
+    quote_gateway:, order_repository: nil, payment_gateway: nil,
+    receipt_repository: nil, audit_log: nil
+  )
     dependencies = OrderingComposition.dependencies
     Orders::Application::UseCases::Confirm.new(
       order_repository: order_repository || dependencies.order_repository,
       quote_gateway: quote_gateway,
       payment_gateway: payment_gateway || dependencies.payment_gateway,
+      receipt_repository: receipt_repository || dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: audit_log || dependencies.audit_log,
       unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
@@ -97,6 +107,7 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
       order_repository: OrderingComposition.dependencies.order_repository,
       quote_gateway: quote_gateway,
       receipt_repository: OrderingComposition.dependencies.receipt_repository,
+      commercial_transition_boundary: OrderingComposition.dependencies.commercial_transition_boundary,
       audit_log: OrderingComposition.dependencies.audit_log,
       unit_of_work: OrderingComposition.dependencies.unit_of_work,
       id_generator: -> { SecureRandom.uuid },
@@ -129,6 +140,7 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
     expect(persisted.items).to all(have_attributes(confirmed_at: nil))
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id)).to be_empty
     expect(order_audit_events(branch, order)).to be_empty
+    expect(confirmation_receipts(order, key)).to be_empty
     expect(persisted.confirmation_idempotency_key).to be_nil
     expect(key).to be_present
   end
@@ -148,6 +160,14 @@ RSpec.describe "POS 2D confirmation transaction failure atomicity" do
       producer_key: "orders.pos_operations",
       event_type: "orders.order.confirmed",
       target_id: order.id.to_s
+    )
+  end
+
+  def confirmation_receipts(order, key)
+    Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(
+      order_id: order.id,
+      operation_type: "confirm",
+      idempotency_key: key
     )
   end
 
