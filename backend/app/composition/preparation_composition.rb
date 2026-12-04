@@ -66,6 +66,26 @@ module PreparationComposition
     Preparation::Infrastructure::Adapters::ActiveRecordSettlementDispatchGateway.new
   end
 
+  def accept_dispatch_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::AcceptDispatch.new(
+      order_snapshot_source: PreparationOrdersSnapshotSource.new,
+      dispatch_repository: Preparation::Infrastructure::Persistence::ActiveRecordDispatchRepository.new,
+      ticket_repository: Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new,
+      outbox: Preparation::Infrastructure::Adapters::ActiveRecordDispatchOutboxConsumer.new,
+      audit_log: PreparationTicketAuditAdapter.new,
+      unit_of_work: PreparationTransactionAdapter.new,
+      id_generator: -> { SecureRandom.uuid },
+      clock: clock
+    )
+  end
+
+  def accept_dispatch(outbox_event_id:, system_invocation_id:, clock: -> { Time.current })
+    accept_dispatch_use_case(clock: clock).call(
+      outbox_event_id: outbox_event_id,
+      system_invocation_id: system_invocation_id
+    )
+  end
+
   def preparation_status_query
     Preparation::Application::Queries::GetPreparationStatus.new(
       order_scope_resolver: PreparationOrdersOrderScopeResolver.new(

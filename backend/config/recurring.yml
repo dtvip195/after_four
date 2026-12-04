@@ -14,6 +14,10 @@ development: &order_lifecycle
     class: ExpirePendingOrdersJob
     queue: default
     schedule: every minute
+  schedule_preparation_dispatch_intake:
+    class: SchedulePreparationDispatchIntakeJob
+    queue: default
+    schedule: every minute
 
 production:
   <<: *order_lifecycle

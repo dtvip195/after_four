@@ -1,0 +1,93 @@
+require "rails_helper"
+require_relative "../support/disposable_migration_database"
+
+RSpec.describe "POS 2E Preparation migrations" do
+  PRE_POS_2E_VERSION = "20261204127000"
+  FOUNDATION_VERSION = "20261205100000"
+  SYSTEM_AUDIT_VERSION = "20261205101000"
+
+  it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PRE_POS_2E_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+
+      database.migrate!(target: FOUNDATION_VERSION)
+
+      expect(database.query_value(
+        "SELECT status FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("pending")
+      expect(database.query_value(
+        "SELECT status FROM outbox_events WHERE id = '#{evidence.fetch(:outbox_event_id)}'"
+      )).to eq("pending")
+      expect(database.query_value("SELECT count(*) FROM preparation_tickets")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM preparation_items")).to eq("0")
+
+      database.migrate!(target: SYSTEM_AUDIT_VERSION)
+
+      expect(database.query_value(<<~SQL)).to eq("system")
+        SELECT actor_type
+          FROM organization_audit_event_catalog
+         WHERE producer_key = 'preparation.dispatch_consumer'
+           AND event_type = 'preparation.ticket.created'
+           AND event_version = 1
+      SQL
+      expect(database.migration_versions).to include(FOUNDATION_VERSION, SYSTEM_AUDIT_VERSION)
+    end
+  end
+
+  private
+
+  def insert_pending_dispatch(database, branch_id:)
+    order_id = SecureRandom.uuid
+    payment_id = SecureRandom.uuid
+    dispatch_id = SecureRandom.uuid
+    outbox_event_id = SecureRandom.uuid
+    actor_id = SecureRandom.uuid
+    requested_at = Time.utc(2026, 12, 5, 10, 0, 0)
+    database.with_sql_connection do |connection|
+      connection.exec("BEGIN")
+      connection.exec_params(<<~SQL, [ order_id, branch_id, actor_id, requested_at ])
+        INSERT INTO orders (
+          id, branch_id, created_by_actor_id, order_number, channel, status,
+          total_amount, currency_code, creation_idempotency_key,
+          confirmation_idempotency_key, confirmed_at, payment_expires_at,
+          creation_request_fingerprint, confirmation_request_fingerprint,
+          commercial_schema_version, lock_version, created_at, updated_at
+        ) VALUES (
+          $1, $2, $3, 'AF-POS2E-MIGRATION', 'takeaway', 'confirmed',
+          80000, 'VND', 'pos2e-migration-create', 'pos2e-migration-confirm',
+          $4::timestamptz, $4::timestamptz + interval '5 minutes', '#{"a" * 64}', '#{"b" * 64}',
+          1, 0, $4, $4
+        )
+      SQL
+      connection.exec_params(<<~SQL, [ payment_id, order_id, requested_at ])
+        INSERT INTO payments (
+          id, order_id, target_amount, currency_code, created_at, updated_at
+        ) VALUES ($1, $2, 80000, 'VND', $3, $3)
+      SQL
+      connection.exec_params(<<~SQL, [ dispatch_id, order_id, payment_id, branch_id, requested_at ])
+        INSERT INTO preparation_dispatches (
+          id, order_id, payment_id, branch_id, status, idempotency_key,
+          requested_at, lock_version, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, 'pending', 'pos2e-migration-dispatch', $5, 0, $5, $5)
+      SQL
+      connection.exec_params(<<~SQL, [ outbox_event_id, dispatch_id, order_id, payment_id, branch_id, requested_at ])
+        INSERT INTO outbox_events (
+          id, event_key, event_type, aggregate_type, aggregate_id, payload,
+          status, delivery_attempts, occurred_at, available_at, created_at, updated_at
+        ) VALUES (
+          $1, 'preparation.dispatch_requested:' || $2::text,
+          'preparation.dispatch_requested', 'PreparationDispatch', $2::uuid,
+          jsonb_build_object('order_id', $3::text, 'payment_id', $4::text, 'branch_id', $5::text),
+          'pending', 0, $6, $6, $6, $6
+        )
+      SQL
+      connection.exec("COMMIT")
+    rescue StandardError
+      connection.exec("ROLLBACK")
+      raise
+    end
+    { dispatch_id:, outbox_event_id: }
+  end
+end

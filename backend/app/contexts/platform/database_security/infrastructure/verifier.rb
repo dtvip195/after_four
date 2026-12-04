@@ -213,7 +213,8 @@ module Platform
                 violations << "#{name} search_path differs"
               end
             elsif schema == "public" &&
-                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION,
+                  Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
                   Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION ].include?(name)
@@ -426,7 +427,8 @@ module Platform
             return nil
           end
           return manifest.fetch(:audit_function_owner) if [
-            Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+            Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION,
+            Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
             Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
             Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
             Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
@@ -453,6 +455,9 @@ module Platform
               manifest.fetch(:runtime) => %w[EXECUTE],
               manifest.fetch(:application_owner) => %w[EXECUTE]
             }
+          end
+          if name == Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
           if name == Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
             return {

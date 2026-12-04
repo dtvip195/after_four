@@ -12,6 +12,7 @@ module Platform
           prevent_audit_event_mutation
         ].freeze
         AUDIT_APPEND_FUNCTION = "audit_evidence_append_organization_event".freeze
+        AUDIT_SYSTEM_APPEND_FUNCTION = "audit_evidence_append_system_organization_event".freeze
         AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
         AUDIT_CATALOG_REGISTRATION_FUNCTION = "audit_evidence_catalog_registration".freeze
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
@@ -76,6 +77,8 @@ module Platform
           identity_revoke_sessions_after_user_security_change
           protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
           workforce_reject_history_truncate workforce_validate_assignment_supersession
+          protect_preparation_item_source_evidence protect_preparation_ticket_source_evidence
+          validate_preparation_item_source_evidence validate_preparation_ticket_organization
         ].freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -115,6 +118,12 @@ module Platform
             uuid, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
           )
         SQL
+        AUDIT_SYSTEM_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_append_system_organization_event(
+            uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
+            varchar, smallint, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
+          )
+        SQL
         BASE_RUNTIME_READ_ONLY_TABLES = %w[
           authentication_sessions branches brands employee_branch_assignments organizations
           role_assignments session_mfa_assurances user_employee_links users
@@ -123,6 +132,7 @@ module Platform
         RUNTIME_MUTABLE_TABLES = %w[
           employees orders outbox_events payment_attempts
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
+          preparation_items preparation_tickets
         ].freeze
         RUNTIME_DELETABLE_TABLES = %w[order_items].freeze
         RUNTIME_APPEND_ONLY_TABLES = %w[order_operation_receipts order_repricing_acceptances].freeze
@@ -285,7 +295,7 @@ module Platform
           missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
           unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
           expected_public_functions = AUDIT_OWNER_FUNCTIONS + IDENTITY_AUTHORITY_FUNCTIONS +
-            [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
+            [ AUDIT_APPEND_FUNCTION, AUDIT_SYSTEM_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
               AUDIT_CATALOG_REGISTRATION_FUNCTION,
               AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS +
             pos2d_application_owner_functions
@@ -512,6 +522,7 @@ module Platform
               public.audit_evidence_metadata_keys_well_formed(text[])
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
+            GRANT EXECUTE ON FUNCTION #{AUDIT_SYSTEM_APPEND_SIGNATURE} TO #{runtime};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE}
               TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
@@ -768,7 +779,7 @@ module Platform
         def function_owner(name)
           return :identity_function_owner if IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return :audit_function_owner if [
-            AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
+            AUDIT_APPEND_FUNCTION, AUDIT_SYSTEM_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
             AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION,
             AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
           ].include?(name)
