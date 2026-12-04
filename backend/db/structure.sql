@@ -4115,6 +4115,39 @@ $$;
 
 
 --
+-- Name: protect_preparation_dispatch_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_preparation_dispatch_attempt_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
+  END IF;
+  IF OLD.status <> 'started'
+     OR NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.preparation_dispatch_id IS DISTINCT FROM OLD.preparation_dispatch_id
+     OR NEW.attempt_number IS DISTINCT FROM OLD.attempt_number
+     OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+     OR NEW.actor_type IS DISTINCT FROM OLD.actor_type
+     OR NEW.actor_id IS DISTINCT FROM OLD.actor_id
+     OR NEW.outbox_event_id IS DISTINCT FROM OLD.outbox_event_id
+     OR NEW.system_invocation_id IS DISTINCT FROM OLD.system_invocation_id
+     OR NEW.started_at IS DISTINCT FROM OLD.started_at
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.status NOT IN ('succeeded', 'failed') THEN
+    RAISE EXCEPTION 'preparation_dispatch_attempt_immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_dispatch_attempt_immutable';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: protect_preparation_execution_receipt(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5468,11 +5501,11 @@ CREATE TABLE public.organization_audit_event_catalog (
     failure_class character varying(40) NOT NULL COLLATE pg_catalog."C",
     owner_decision_reference character varying(200) CONSTRAINT organization_audit_event_cata_owner_decision_reference_not_null NOT NULL COLLATE pg_catalog."C",
     owner_decision_date date NOT NULL,
-    CONSTRAINT organization_audit_event_catalog_actor_allowed CHECK (((actor_type)::text = ANY ((ARRAY['human'::character varying, 'system'::character varying])::text[]))),
+    CONSTRAINT organization_audit_event_catalog_actor_allowed CHECK (((actor_type)::text = ANY (ARRAY[('human'::character varying)::text, ('system'::character varying)::text]))),
     CONSTRAINT organization_audit_event_catalog_allowed_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((allowed_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((failure_class)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
     CONSTRAINT organization_audit_event_catalog_metadata_limit_positive CHECK ((metadata_max_bytes > 0)),
-    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((target_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((correlation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((causation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'required'::character varying])::text[])))),
+    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((target_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((correlation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((causation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('required'::character varying)::text])))),
     CONSTRAINT organization_audit_event_catalog_outcomes_nonempty CHECK (public.audit_evidence_outcomes_well_formed((allowed_outcomes)::text[])),
     CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
     CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
@@ -5636,12 +5669,20 @@ CREATE TABLE public.preparation_dispatch_attempts (
     attempt_number integer NOT NULL,
     status character varying NOT NULL,
     idempotency_key character varying NOT NULL,
-    actor_id uuid NOT NULL,
+    actor_id uuid,
     started_at timestamp(6) with time zone NOT NULL,
     completed_at timestamp(6) with time zone,
     error_code character varying,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    actor_type character varying(16) DEFAULT 'human'::character varying NOT NULL,
+    outbox_event_id uuid,
+    system_invocation_id uuid,
+    failure_classification character varying(32),
+    failure_reference uuid,
+    CONSTRAINT preparation_dispatch_attempts_actor_shape CHECK (((((actor_type)::text = 'human'::text) AND (actor_id IS NOT NULL) AND (system_invocation_id IS NULL) AND (outbox_event_id IS NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL) AND (system_invocation_id IS NOT NULL) AND (outbox_event_id IS NOT NULL)))),
+    CONSTRAINT preparation_dispatch_attempts_actor_type_allowed CHECK (((actor_type)::text = ANY (ARRAY[('human'::character varying)::text, ('system'::character varying)::text]))),
+    CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('evidence_integrity'::character varying)::text, ('permanent'::character varying)::text])) AND (failure_reference IS NOT NULL)))),
     CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
 );
 
@@ -5687,9 +5728,9 @@ CREATE TABLE public.preparation_execution_receipts (
     CONSTRAINT preparation_execution_receipts_fingerprint_format CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT preparation_execution_receipts_idempotency_format CHECK ((((idempotency_key)::text COLLATE "C") ~ '^[!-~]{16,200}$'::text)),
     CONSTRAINT preparation_execution_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
-    CONSTRAINT preparation_execution_receipts_operation_allowed CHECK (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[]))),
+    CONSTRAINT preparation_execution_receipts_operation_allowed CHECK (((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text, ('ticket_complete'::character varying)::text]))),
     CONSTRAINT preparation_execution_receipts_snapshot_object CHECK ((jsonb_typeof(result_snapshot) = 'object'::text)),
-    CONSTRAINT preparation_execution_receipts_target_shape CHECK (((((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)) OR (((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)))),
+    CONSTRAINT preparation_execution_receipts_target_shape CHECK (((((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text])) AND (preparation_item_id IS NOT NULL)) OR (((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)))),
     CONSTRAINT preparation_execution_receipts_version_positive CHECK ((result_ticket_version > 0))
 );
 
@@ -5727,7 +5768,7 @@ CREATE TABLE public.preparation_items (
     CONSTRAINT preparation_items_product_name_present CHECK (((char_length(btrim((product_name_snapshot)::text)) >= 1) AND (char_length(btrim((product_name_snapshot)::text)) <= 200))),
     CONSTRAINT preparation_items_quantity_valid CHECK (((quantity >= 1) AND (quantity <= 99))),
     CONSTRAINT preparation_items_source_quote_fingerprint_format CHECK (((source_quote_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT preparation_items_status_allowed CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[]))),
+    CONSTRAINT preparation_items_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text]))),
     CONSTRAINT preparation_items_variant_name_present CHECK (((char_length(btrim((variant_name_snapshot)::text)) >= 1) AND (char_length(btrim((variant_name_snapshot)::text)) <= 150)))
 );
 
@@ -5756,7 +5797,7 @@ CREATE TABLE public.preparation_tickets (
     CONSTRAINT preparation_tickets_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
     CONSTRAINT preparation_tickets_source_fingerprint_format CHECK (((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[])))
+    CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text])))
 );
 
 
@@ -7217,6 +7258,13 @@ CREATE UNIQUE INDEX index_payments_on_order_id ON public.payments USING btree (o
 
 
 --
+-- Name: index_preparation_dispatch_attempts_on_outbox_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_dispatch_attempts_on_outbox_event ON public.preparation_dispatch_attempts USING btree (outbox_event_id);
+
+
+--
 -- Name: index_preparation_dispatch_attempts_on_preparation_dispatch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -8463,6 +8511,13 @@ CREATE CONSTRAINT TRIGGER payments_successful_total_consistent AFTER INSERT OR U
 
 
 --
+-- Name: preparation_dispatch_attempts preparation_dispatch_attempts_protect_evidence; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_dispatch_attempts_protect_evidence BEFORE DELETE OR UPDATE ON public.preparation_dispatch_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_dispatch_attempt_evidence();
+
+
+--
 -- Name: preparation_execution_receipts preparation_execution_receipts_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -9104,6 +9159,14 @@ ALTER TABLE ONLY public.solid_queue_claimed_executions
 
 ALTER TABLE ONLY public.preparation_execution_receipts
     ADD CONSTRAINT fk_rails_9d4456b232 FOREIGN KEY (preparation_ticket_id) REFERENCES public.preparation_tickets(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_dispatch_attempts fk_rails_ad9ad25256; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_attempts
+    ADD CONSTRAINT fk_rails_ad9ad25256 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
 
 
 --
@@ -9785,6 +9848,7 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205104000'),
 ('20261205103000'),
 ('20261205102000'),
 ('20261205101000'),

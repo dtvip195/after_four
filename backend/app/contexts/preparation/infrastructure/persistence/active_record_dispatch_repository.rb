@@ -18,6 +18,8 @@ module Preparation
           record = DispatchRecord.lock.find(dispatch_id.to_s)
           locked_records[record.id.to_s] = record
           mapper.to_domain(record)
+        rescue ActiveRecord::RecordNotFound
+          raise Application::Ports::DispatchRepository::NotFound
         end
 
         def add(dispatch)

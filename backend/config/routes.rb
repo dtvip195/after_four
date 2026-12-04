@@ -1,6 +1,6 @@
 process_role = ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")
-unless %w[authentication runtime combined].include?(process_role)
-  raise "AFTER_FOUR_PROCESS_ROLE must be authentication, runtime, or combined"
+unless %w[authentication runtime preparation_worker combined].include?(process_role)
+  raise "AFTER_FOUR_PROCESS_ROLE must be authentication, runtime, preparation_worker, or combined"
 end
 
 Rails.application.routes.draw do

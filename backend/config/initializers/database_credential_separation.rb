@@ -1,16 +1,18 @@
 if Rails.env.production?
   database_mode = ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime")
-  unless %w[runtime authentication migration].include?(database_mode)
-    raise "AFTER_FOUR_DATABASE_MODE must be runtime, authentication, or migration"
+  unless %w[runtime authentication preparation_worker migration].include?(database_mode)
+    raise "AFTER_FOUR_DATABASE_MODE must be runtime, authentication, preparation_worker, or migration"
   end
 
   required_keys = {
     "runtime" => %w[RUNTIME_DATABASE_URL],
     "authentication" => %w[IDENTITY_AUTHENTICATION_DATABASE_URL],
+    "preparation_worker" => %w[PREPARATION_WORKER_DATABASE_URL],
     "migration" => %w[MIGRATION_DATABASE_URL]
   }.fetch(database_mode)
   forbidden_keys = %w[
-    RUNTIME_DATABASE_URL IDENTITY_AUTHENTICATION_DATABASE_URL MIGRATION_DATABASE_URL
+    RUNTIME_DATABASE_URL IDENTITY_AUTHENTICATION_DATABASE_URL PREPARATION_WORKER_DATABASE_URL
+    MIGRATION_DATABASE_URL
   ] - required_keys
 
   unless ENV["DATABASE_URL"].to_s.empty?
@@ -36,7 +38,7 @@ if Rails.env.production?
     raise "MIGRATION_OBJECT_OWNER_ROLE must not be exposed to the #{database_mode} process"
   end
 
-  if %w[runtime authentication].include?(database_mode)
+  if %w[runtime authentication preparation_worker].include?(database_mode)
     process_role = ENV["AFTER_FOUR_PROCESS_ROLE"]
     unless process_role == database_mode
       raise "AFTER_FOUR_PROCESS_ROLE must match AFTER_FOUR_DATABASE_MODE=#{database_mode}"

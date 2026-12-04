@@ -2,7 +2,7 @@ module Preparation
   module Application
     module Errors
       class DispatchIntakeFailure < StandardError
-        CLASSIFICATIONS = %i[transient unsupported evidence_integrity].freeze
+        CLASSIFICATIONS = %i[transient unsupported evidence_integrity permanent].freeze
 
         attr_reader :code, :classification, :failure_reference
 

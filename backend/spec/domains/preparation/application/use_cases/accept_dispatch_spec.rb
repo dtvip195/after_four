@@ -31,6 +31,12 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       acknowledge: nil
     )
     audit = instance_double(Preparation::Application::Ports::TicketAuditLog, ticket_created: nil)
+    attempt_repository = instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      start: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    )
     transaction_context = Object.new
     unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
     allow(unit_of_work).to receive(:call).and_yield(transaction_context)
@@ -42,11 +48,13 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       ),
       dispatch_repository: dispatch_repository,
       ticket_repository: ticket_repository,
+      attempt_repository: attempt_repository,
       outbox: outbox,
       audit_log: audit,
       unit_of_work: unit_of_work,
       id_generator: sequence_ids,
-      clock: -> { now }
+      clock: -> { now },
+      failure_reference_source: -> { SecureRandom.uuid }
     ).call(outbox_event_id: event_id, system_invocation_id: invocation_id)
 
     expect(result).not_to be_replayed
@@ -77,6 +85,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       now: now
     )
     expect(outbox).to have_received(:acknowledge).with(event: event, now: now)
+    expect(attempt_repository).to have_received(:succeed).with(attempt_id: intake_attempt.id, now: now)
   end
 
   it "fails closed before mutation for an incompatible Outbox payload" do
@@ -99,6 +108,57 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     end
   end
 
+  it "records unsupported source evidence as a non-retryable terminal attempt" do
+    event = dispatch_event
+    outbox = instance_double(
+      Preparation::Application::Ports::DispatchOutboxConsumer,
+      find: event,
+      lock: event
+    )
+    attempts = instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      start: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    )
+    unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
+    allow(unit_of_work).to receive(:call).and_yield(Object.new)
+    use_case = described_class.new(
+      order_snapshot_source: instance_double(
+        Preparation::Application::Ports::OrderSnapshotSource,
+        fetch: Preparation::Application::Ports::OrderSnapshotSource::Result.unsupported
+      ),
+      dispatch_repository: instance_double(
+        Preparation::Application::Ports::DispatchRepository,
+        lock: pending_dispatch
+      ),
+      ticket_repository: instance_double(
+        Preparation::Application::Ports::PreparationTicketRepository,
+        find_by_dispatch_id: nil
+      ),
+      attempt_repository: attempts,
+      outbox: outbox,
+      audit_log: instance_double(Preparation::Application::Ports::TicketAuditLog),
+      unit_of_work: unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now },
+      failure_reference_source: -> { "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa" }
+    )
+
+    expect do
+      use_case.call(outbox_event_id: event_id, system_invocation_id: invocation_id)
+    end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+      expect(error).to have_attributes(code: "order_snapshot_unsupported", classification: :unsupported)
+    end
+    expect(attempts).to have_received(:fail).with(
+      attempt_id: intake_attempt.id,
+      classification: :unsupported,
+      error_code: "order_snapshot_unsupported",
+      failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa",
+      now: now
+    )
+  end
+
   private
 
   def build_use_case(outbox:, unit_of_work:)
@@ -109,11 +169,35 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
         lock: pending_dispatch
       ),
       ticket_repository: instance_double(Preparation::Application::Ports::PreparationTicketRepository),
+      attempt_repository: instance_double(
+        Preparation::Application::Ports::DispatchAttemptRepository,
+        start: intake_attempt,
+        succeed: intake_attempt,
+        fail: intake_attempt
+      ),
       outbox: outbox,
       audit_log: instance_double(Preparation::Application::Ports::TicketAuditLog),
       unit_of_work: unit_of_work,
       id_generator: -> { SecureRandom.uuid },
-      clock: -> { now }
+      clock: -> { now },
+      failure_reference_source: -> { SecureRandom.uuid }
+    )
+  end
+
+  def intake_attempt
+    Preparation::Application::Ports::DispatchAttemptRepository::Attempt.new(
+      id: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      dispatch_id: dispatch_id,
+      outbox_event_id: event_id,
+      attempt_number: 1,
+      attempt_key: invocation_id,
+      system_invocation_id: invocation_id,
+      status: "started",
+      started_at: now,
+      completed_at: nil,
+      failure_classification: nil,
+      error_code: nil,
+      failure_reference: nil
     )
   end
 

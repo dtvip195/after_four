@@ -83,10 +83,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(verifier(connection, manifest).call).to be_success
       end
       password = SecureRandom.hex(32)
+      worker_password = SecureRandom.hex(32)
       identity_password = SecureRandom.hex(32)
       restore_password = SecureRandom.hex(32)
       database.execute(<<~SQL)
         ALTER ROLE #{quoted(manifest.fetch(:runtime))} PASSWORD '#{password}';
+        ALTER ROLE #{quoted(manifest.fetch(:preparation_worker))} PASSWORD '#{worker_password}';
         ALTER ROLE #{quoted(manifest.fetch(:identity_authentication_executor))} PASSWORD '#{identity_password}';
         ALTER ROLE #{quoted(manifest.fetch(:restore_controller))} PASSWORD '#{restore_password}';
       SQL
@@ -275,6 +277,25 @@ RSpec.describe "PostgreSQL security provisioning" do
         ].each do |retained_table|
           expect_sqlstate(runtime, "DELETE FROM public.#{retained_table} WHERE false", "42501")
         end
+      end
+      with_runtime_login(database, manifest.fetch(:preparation_worker), worker_password) do |worker|
+        expect(worker.exec("SELECT count(*) FROM public.orders").getvalue(0, 0)).to be_a(String)
+        expect(worker.exec("SELECT count(*) FROM public.preparation_dispatches").getvalue(0, 0))
+          .to be_a(String)
+        expect_sqlstate(worker, "UPDATE public.orders SET total_amount = 0 WHERE false", "42501")
+        expect_sqlstate(worker, "UPDATE public.payments SET target_amount = 0 WHERE false", "42501")
+        expect_sqlstate(worker, "INSERT INTO public.payments DEFAULT VALUES", "42501")
+        expect_sqlstate(worker, "DELETE FROM public.preparation_dispatches WHERE false", "42501")
+        expect_sqlstate(worker, "UPDATE public.preparation_tickets SET status = 'queued' WHERE false", "42501")
+        expect_sqlstate(worker, "UPDATE public.preparation_items SET status = 'queued' WHERE false", "42501")
+        expect_sqlstate(worker, "SELECT * FROM public.organization_audit_events", "42501")
+        expect(worker.exec(<<~SQL).getvalue(0, 0)).to eq("true")
+          SELECT has_function_privilege(
+            current_user,
+            'public.audit_evidence_append_system_organization_event(uuid,uuid,uuid,varchar,varchar,varchar,varchar,smallint,timestamptz,varchar,smallint,uuid,uuid,uuid,varchar,uuid,varchar,jsonb)'::regprocedure,
+            'EXECUTE'
+          )::text
+        SQL
       end
       pos2d_fixture = prepare_pos2d_runtime_fixture(
         database,

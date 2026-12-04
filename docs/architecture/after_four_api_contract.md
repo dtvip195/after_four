@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, POS Milestone 2C Catalog, and POS 2D Order Operations are implemented in source. The bounded POS 2E Preparation surface is Owner-authorized and architecture-closed but not implemented by Phase 0. No source milestone is thereby deployed or production-authorized.
+**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, POS Milestone 2C Catalog, and POS 2D Order Operations are implemented in integrated source. The bounded POS 2E Preparation surface is implemented as an unmerged feature-branch candidate. No source milestone is thereby deployed or production-authorized.
 **Date:** 2026-12-05
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
@@ -14,7 +14,7 @@ Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICA
 
 The React application consumes the live Identity Session and integrated POS Milestone 2C Catalog APIs. Ordering, payment, table, and delivery workflows remain outside 2C; no removed demo fixture is an API contract.
 
-**Implementation activation note:** a bounded Identity foundation exposes session authentication with server-derived identity. POS Milestone 2B reads remain unchanged. POS Milestone 2C supplies Branch commercial menu and server-authoritative quote evidence. POS 2D now adds empty Draft creation, Draft-only Order Item mutation, explicit repricing, server totals, immutable sold evidence, and atomic Draft confirmation/Payment-target creation under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md). Published-price creation remains fail-closed pending exact Owner authority; POS 2D can consume only an already eligible Published Price with recorded publication authority. `ODB-CAT-39` remains a confirmed exclusion: no Product lifecycle command or route exists.
+**Implementation activation note:** a bounded Identity foundation exposes session authentication with server-derived identity. POS Milestone 2B reads remain unchanged. POS Milestone 2C supplies Branch commercial menu and server-authoritative quote evidence. POS 2D adds empty Draft creation, Draft-only Order Item mutation, explicit repricing, server totals, immutable sold evidence, and atomic Draft confirmation/Payment-target creation under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md). The unmerged POS 2E candidate adds only the exact Preparation routes below. Published-price creation remains fail-closed pending exact Owner authority; POS 2D can consume only an already eligible Published Price with recorded publication authority. `ODB-CAT-39` remains a confirmed exclusion: no Product lifecycle command or route exists.
 
 ## 2. Global conventions
 
@@ -197,7 +197,7 @@ These boundaries do not block the integrated Draft Price preparation, submitted-
 
 ### 2.11 POS Milestone 2E Preparation contract
 
-POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; Phases 1–4 implement it sequentially under [ADR-0015](adr/0015-pos-2e-preparation-execution.md). Payment/Settlement mutation, Inventory/Recipe consumption, station/worker assignment, cancellation, remake/deviation, handover, Order closure, printing and frontend work are excluded.
+POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; the isolated feature branch implements Phases 1–4 under [ADR-0015](adr/0015-pos-2e-preparation-execution.md). The surface is a PR candidate, not integrated, deployed, operationally accepted or production-authorized. Payment/Settlement mutation, Inventory/Recipe consumption, station/worker assignment, cancellation, remake/deviation, handover, Order closure, printing and frontend work are excluded.
 
 | Method/path | Exact capability | Contract and boundary |
 |---|---|---|

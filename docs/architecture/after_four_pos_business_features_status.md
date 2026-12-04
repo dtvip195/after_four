@@ -8,11 +8,13 @@
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 0 Architecture Complete
+**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 1–4 Source Implemented, Integration Pending
 
 **Current integration:** POS 2B and POS 2C remain integrated; POS 2D and its corrective work are integrated through PR #191 at `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6`
 
-**Current verdict:** `POS_2E_IMPLEMENTATION_AUTHORIZED — PHASE_0_ARCHITECTURE_COMPLETE`
+**Current verdict:** `POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+
+> **2026-12-05 POS 2E source implementation.** The isolated feature branch implements eligible Dispatch intake, immutable Ticket/Item evidence, Branch queue/detail reads, Item/Ticket commands, atomic system/human Audit, PostgreSQL integrity and concurrency, bounded recovery classification/readiness, and a dedicated least-privilege worker database identity. It remains an unmerged PR candidate and grants no deployment, Operational Acceptance, First Branch launch, Production migration/data mutation or Production Authorization. Manual dispatch-retry mutation remains a later proposal and is not activated.
 
 > **2026-12-05 POS 2E rebaseline and Phase 0 closure.** POS 2E now means Preparation & Kitchen Execution; the historical labels “2E Payment Operations” and “2F Preparation Operations” are superseded. Payment/Settlement changes remain outside POS 2E. [ADR-0015](adr/0015-pos-2e-preparation-execution.md) resolves `OPP-ARCH-16`, first-release Item applicability, work capabilities, and the canonical system Audit producer. The [POS 2E design](after_four_pos_2e_preparation_execution_design.md) fixes the Ticket/Item lifecycle, Orders snapshot seam, Dispatch acceptance, database invariants, APIs, migration/security work and Phase 1–4 manifest. Phase 0 changes documentation only.
 
@@ -48,7 +50,7 @@
 | POS-2C implementation provenance | PR #183 integrated the Catalog foundation as `9d730297698626cd9217377dd2da3cdcd8a70977`; remediation PRs #184–#187 are integrated through `e79c839c3f4adce82704b65cb0572f341feafd45` |
 | POS-2D Order Operations | Implemented and integrated through PR #191; `OPP-ARCH-15` resolved; exact Price publication evidence remains an external real-operation dependency |
 | POS-2E starting baseline | Synchronized `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6` on 2026-12-05 |
-| POS-2E architecture | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015; implementation manifest recorded; Phase 1–4 runtime work pending |
+| POS-2E candidate | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015; Phase 1–4 source implemented on `feat/pos-2e-preparation-execution`; integration and deployment pending |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
 | Runtime/production state | POS 2B reads and POS 2C Catalog remain integrated source. POS 2D Order mutation routes are implemented but not deployed, operationally accepted, or production-authorized. Product lifecycle and Price publication remain fail-closed; Payment settlement and Preparation mutation are unchanged. |
@@ -151,7 +153,7 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 
 ## Next milestone action
 
-Execute POS 2E Phases 1–4 sequentially on the isolated authorized feature branch, beginning with Dispatch-to-Ticket intake and its PostgreSQL/Audit/security proofs. Payment/Settlement, frontend, deployment, Operational Acceptance, First Branch launch, and Production Authorization remain separate gates.
+Review the POS 2E feature-branch candidate and integrate it into `development` only if accepted. Worker deployment, readiness monitoring, frontend integration, Operational Acceptance, First Branch launch, Production migration/data mutation, and Production Authorization remain separate gates.
 
 ## Gate and acceptance status
 
@@ -175,7 +177,7 @@ Execute POS 2E Phases 1–4 sequentially on the isolated authorized feature bran
 | POS Milestone 2B trusted read API | `INTEGRATED_IN_DEVELOPMENT — POST_MERGE_VERIFIED — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
 | POS Milestone 2C authoritative Catalog | `INTEGRATED_IN_DEVELOPMENT — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
 | POS Milestone 2D Order Operations | `IMPLEMENTED_AND_INTEGRATED — REAL_PRICE_AUTHORITY_EXTERNAL` |
-| POS Milestone 2E Preparation Execution | `IMPLEMENTATION_AUTHORIZED — PHASE_0_ARCHITECTURE_COMPLETE — PHASES_1_TO_4_PENDING` |
+| POS Milestone 2E Preparation Execution | `SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED — PRODUCTION_ACTIVATION_NOT_AUTHORIZED` |
 | Product lifecycle policy | `OWNER_CONFIRMED_SCOPE_EXCLUSION — ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` |
 | Exact Price publication/cancellation authority | `BLOCKED_OWNER_DECISION — CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` |
 | Production MFA issuance ceremony | `NOT_IMPLEMENTED — TEST_ONLY_EVIDENCE_IS_NON_PRODUCTION` |
@@ -205,7 +207,7 @@ Terminal authorization statuses:
 
 `POS_2D_IMPLEMENTED_AND_INTEGRATED`
 
-`POS_2E_PHASE_0_ARCHITECTURE_COMPLETE`
+`POS_2E_SOURCE_IMPLEMENTED_PR_CANDIDATE_NOT_INTEGRATED`
 
 `PRODUCT_LIFECYCLE_CONFIRMED_SCOPE_EXCLUSION`
 

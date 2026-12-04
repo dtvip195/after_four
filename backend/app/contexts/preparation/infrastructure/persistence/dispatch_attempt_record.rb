@@ -11,7 +11,11 @@ module Preparation
 
         validates :attempt_number, numericality: { only_integer: true, greater_than: 0 }
         validates :status, inclusion: { in: %w[started succeeded failed] }
-        validates :idempotency_key, :actor_id, :started_at, presence: true
+        validates :actor_type, inclusion: { in: %w[human system] }
+        validates :idempotency_key, :started_at, presence: true
+        validates :failure_classification,
+          inclusion: { in: %w[transient unsupported evidence_integrity permanent] },
+          allow_nil: true
       end
     end
   end

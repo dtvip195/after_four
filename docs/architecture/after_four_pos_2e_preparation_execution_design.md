@@ -8,7 +8,9 @@
 
 **Controlling decision:** [ADR-0015](adr/0015-pos-2e-preparation-execution.md)
 
-**Scope:** Phase 0 architecture closure and the exact Phase 1–4 implementation manifest. This document grants no deployment, Production migration, Production data mutation, Operational Acceptance, or First Branch launch authority.
+**Implementation status:** `SOURCE_IMPLEMENTED_PR_CANDIDATE — NOT_MERGED_OR_DEPLOYED`
+
+**Scope:** Phase 0 architecture closure and the implemented Phase 1–4 source manifest. This document grants no deployment, Production migration, Production data mutation, Operational Acceptance, or First Branch launch authority.
 
 ## 1. Milestone boundary
 
@@ -197,6 +199,8 @@ No new runtime dependency is required: Rails Active Job, existing Solid Queue, A
 Each phase requires focused Domain/Application/Infrastructure/request specs plus Packwerk and Zeitwerk for affected packages. Database behavior is proven on disposable PostgreSQL, including two independent connections for duplicate intake and command races. Phase 4 adds full RSpec, RuboCop, Brakeman, Bundler Audit, migration structure dump/load equivalence, runtime-role security verification, documentation links/anchors, and applicable CI on the exact feature HEAD.
 
 No test may use the Owner's persistent development database. No SQLite or mock substitutes for constraints, locks, triggers, transaction atomicity, or concurrency.
+
+The feature-branch candidate implements migrations `1000` through `1040`, the five Preparation HTTP routes, Dispatch/Outbox intake, system and human Audit producers, Branch-scoped reads, Item/Ticket execution, attempt evidence, the bounded readiness query, scheduler/backoff, and the dedicated `preparation_worker` database mode. Recovery classifications and operator procedures are recorded in the [Preparation recovery runbook](../development/after_four_pos_2e_preparation_recovery_runbook.md). Source completion is not integration, deployment, Operational Acceptance, or Production Authorization.
 
 ## 10. Recovery and rollout boundary
 

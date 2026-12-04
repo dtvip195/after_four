@@ -11,27 +11,36 @@ module Preparation
         UUID_FORMAT = Domain::ValueObjects::DispatchId::UUID_FORMAT
 
         def initialize(
-          order_snapshot_source:, dispatch_repository:, ticket_repository:, outbox:, audit_log:,
-          unit_of_work:, id_generator:, clock:
+          order_snapshot_source:, dispatch_repository:, ticket_repository:, attempt_repository:,
+          outbox:, audit_log:, unit_of_work:, id_generator:, clock:, failure_reference_source:
         )
           @order_snapshot_source = order_snapshot_source
           @dispatch_repository = dispatch_repository
           @ticket_repository = ticket_repository
+          @attempt_repository = attempt_repository
           @outbox = outbox
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @id_generator = id_generator
           @clock = clock
+          @failure_reference_source = failure_reference_source
         end
 
-        def call(outbox_event_id:, system_invocation_id:)
+        def call(outbox_event_id:, system_invocation_id:, attempt_key: system_invocation_id)
           event_id = canonical_uuid!(outbox_event_id, "outbox_event_invalid")
           invocation_id = canonical_uuid!(system_invocation_id, "system_invocation_invalid")
+          candidate = outbox.find(outbox_event_id: event_id)
+          validate_event!(candidate)
+          attempt = attempt_repository.start(
+            dispatch_id: candidate.aggregate_id,
+            outbox_event_id: event_id,
+            attempt_key: attempt_key,
+            system_invocation_id: invocation_id,
+            now: clock.call
+          )
           result = nil
 
           unit_of_work.call do |transaction|
-            candidate = outbox.find(outbox_event_id: event_id)
-            validate_event!(candidate)
             dispatch = dispatch_repository.lock(candidate.aggregate_id)
             event = outbox.lock(outbox_event_id: event_id)
             validate_event!(event)
@@ -41,6 +50,7 @@ module Preparation
             if existing
               validate_existing!(existing, dispatch)
               outbox.acknowledge(event: event, now: clock.call) if event.status == "pending"
+              attempt_repository.succeed(attempt_id: attempt.id, now: clock.call)
               result = Result.new(ticket: existing, replayed: true)
               next
             end
@@ -66,15 +76,50 @@ module Preparation
               now: accepted_at
             )
             outbox.acknowledge(event: event, now: accepted_at)
+            attempt_repository.succeed(attempt_id: attempt.id, now: accepted_at)
             result = Result.new(ticket: ticket, replayed: false)
           end
           result
+        rescue Errors::DispatchIntakeFailure => error
+          record_failure(attempt, error)
+          raise
+        rescue Application::Ports::DispatchRepository::NotFound
+          failure = Errors::DispatchIntakeFailure.new(
+            "dispatch_missing",
+            classification: :permanent,
+            failure_reference: failure_reference_source.call
+          )
+          record_failure(attempt, failure)
+          raise failure
+        rescue Application::Ports::DispatchAttemptRepository::IntegrityFailure
+          raise
+        rescue StandardError => error
+          failure = Errors::DispatchIntakeFailure.new(
+            "intake_dependency_unavailable",
+            classification: :transient,
+            failure_reference: failure_reference_source.call
+          )
+          record_failure(attempt, failure)
+          raise failure, cause: error
         end
 
         private
 
         attr_reader :order_snapshot_source, :dispatch_repository, :ticket_repository,
-          :outbox, :audit_log, :unit_of_work, :id_generator, :clock
+          :attempt_repository, :outbox, :audit_log, :unit_of_work, :id_generator, :clock,
+          :failure_reference_source
+
+        def record_failure(attempt, failure)
+          return unless attempt
+
+          attempt_repository.fail(
+            attempt_id: attempt.id,
+            classification: failure.classification,
+            error_code: failure.code,
+            failure_reference: failure.failure_reference || failure_reference_source.call,
+            now: clock.call
+          )
+        end
 
         def validate_event!(event)
           unless event.is_a?(Ports::DispatchOutboxConsumer::Event) &&

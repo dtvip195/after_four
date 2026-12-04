@@ -7,6 +7,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   SYSTEM_AUDIT_VERSION = "20261205101000"
   QUEUE_READ_INDEX_VERSION = "20261205102000"
   EXECUTION_EVIDENCE_VERSION = "20261205103000"
+  RECOVERY_HARDENING_VERSION = "20261205104000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -87,6 +88,35 @@ RSpec.describe "POS 2E Preparation migrations" do
            AND event_version = 1
       SQL
       expect(database.migration_versions).to include(EXECUTION_EVIDENCE_VERSION)
+    end
+  end
+
+  it "preserves compatible pending Dispatch attempts while adding recovery provenance controls" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+      attempt_id = SecureRandom.uuid
+      actor_id = SecureRandom.uuid
+      database.with_sql_connection do |connection|
+        connection.exec_params(<<~SQL, [ attempt_id, evidence.fetch(:dispatch_id), actor_id ])
+          INSERT INTO preparation_dispatch_attempts (
+            id, preparation_dispatch_id, attempt_number, status, idempotency_key,
+            actor_id, started_at, created_at, updated_at
+          ) VALUES ($1, $2, 1, 'started', 'compatible-legacy-recovery-attempt', $3, now(), now(), now())
+        SQL
+      end
+
+      database.migrate!(target: RECOVERY_HARDENING_VERSION)
+
+      expect(database.query_value(<<~SQL)).to eq("human:started")
+        SELECT actor_type || ':' || status
+          FROM preparation_dispatch_attempts
+         WHERE id = '#{attempt_id}'::uuid
+      SQL
+      expect(database.query_value("SELECT count(*) FROM preparation_tickets")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM preparation_items")).to eq("0")
+      expect(database.migration_versions).to include(RECOVERY_HARDENING_VERSION)
     end
   end
 

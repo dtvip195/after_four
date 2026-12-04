@@ -3,6 +3,7 @@ module Preparation
     module Ports
       module DispatchRepository
         class DispatchNotLocked < StandardError; end
+        class NotFound < StandardError; end
 
         def find_by_order_id(_order_id)
           raise NotImplementedError

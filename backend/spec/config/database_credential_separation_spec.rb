@@ -7,7 +7,7 @@ RSpec.describe "production database credential separation" do
     AFTER_FOUR_DATABASE_MODE AFTER_FOUR_DATABASE_ROLE_PREFIX AFTER_FOUR_PROCESS_ROLE
     DATABASE_URL MIGRATION_DATABASE_URL
     IDENTITY_AUTHENTICATION_DATABASE_URL MIGRATION_OBJECT_OWNER_ROLE PROVISIONING_DATABASE_URL
-    RUNTIME_DATABASE_URL
+    PREPARATION_WORKER_DATABASE_URL RUNTIME_DATABASE_URL
   ].freeze
 
   around do |example|
@@ -95,6 +95,17 @@ RSpec.describe "production database credential separation" do
 
     expect(rendered_production_configuration.fetch("url"))
       .to eq(ENV.fetch("IDENTITY_AUTHENTICATION_DATABASE_URL"))
+    expect { load_initializer_as_production }.not_to raise_error
+  end
+
+  it "selects only the bounded Preparation worker URL for an intake worker process" do
+    ENV["AFTER_FOUR_DATABASE_MODE"] = "preparation_worker"
+    ENV["AFTER_FOUR_PROCESS_ROLE"] = "preparation_worker"
+    ENV["PREPARATION_WORKER_DATABASE_URL"] =
+      "postgresql://preparation-worker.example.invalid/app"
+
+    expect(rendered_production_configuration.fetch("url"))
+      .to eq(ENV.fetch("PREPARATION_WORKER_DATABASE_URL"))
     expect { load_initializer_as_production }.not_to raise_error
   end
 

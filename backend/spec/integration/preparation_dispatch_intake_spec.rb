@@ -2,6 +2,8 @@ require "rails_helper"
 require_relative "../domains/orders/application/support/application_fakes"
 
 RSpec.describe "Preparation Dispatch intake" do
+  include ActiveJob::TestHelper
+
   self.use_transactional_tests = false
 
   let(:now) { Time.utc(2026, 12, 5, 13, 0, 0) }
@@ -27,6 +29,11 @@ RSpec.describe "Preparation Dispatch intake" do
     )
     expect(source.fetch(:dispatch).reload).to have_attributes(status: "dispatched", dispatched_at: now + 4)
     expect(source.fetch(:event).reload).to have_attributes(status: "published", published_at: now + 4)
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchAttemptRecord
+        .where(preparation_dispatch_id: source.fetch(:dispatch).id)
+        .pluck(:status)
+    ).to eq(%w[succeeded succeeded])
 
     audit = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by!(
       producer_key: "preparation.dispatch_consumer",
@@ -52,7 +59,12 @@ RSpec.describe "Preparation Dispatch intake" do
     install_audit_failure!
 
     expect { accept(source) }
-      .to raise_error(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
+      .to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+        expect(error).to have_attributes(
+          code: "intake_dependency_unavailable",
+          classification: :transient
+        )
+      end
 
     expect(Preparation::Infrastructure::Persistence::PreparationTicketRecord.count).to eq(0)
     expect(Preparation::Infrastructure::Persistence::PreparationItemRecord.count).to eq(0)
@@ -63,6 +75,11 @@ RSpec.describe "Preparation Dispatch intake" do
         producer_key: "preparation.dispatch_consumer"
       )
     ).to be_empty
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchAttemptRecord
+        .where(preparation_dispatch_id: source.fetch(:dispatch).id)
+        .pick(:status, :failure_classification, :error_code)
+    ).to eq([ "failed", "transient", "intake_dependency_unavailable" ])
 
     remove_audit_failure!
     expect(accept(source)).not_to be_replayed
@@ -96,6 +113,79 @@ RSpec.describe "Preparation Dispatch intake" do
     ).to eq(1)
   ensure
     racers&.each(&:join)
+  end
+
+  it "does not reschedule active evidence unless the existing Outbox identity is explicitly requeued" do
+    source = create_supported_source("scheduler")
+    source.fetch(:event).update_columns(available_at: 3.minutes.ago)
+    clear_enqueued_jobs
+
+    expect { SchedulePreparationDispatchIntakeJob.perform_now }
+      .to have_enqueued_job(ConsumePreparationDispatchOutboxJob).exactly(:once)
+
+    attempt_repository = Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new
+    attempt = attempt_repository.start(
+      dispatch_id: source.fetch(:dispatch).id,
+      outbox_event_id: source.fetch(:event).id,
+      attempt_key: "scheduler-processing-attempt",
+      system_invocation_id: SecureRandom.uuid,
+      now: 2.minutes.ago
+    )
+    clear_enqueued_jobs
+    expect { SchedulePreparationDispatchIntakeJob.perform_now }
+      .not_to have_enqueued_job(ConsumePreparationDispatchOutboxJob)
+
+    attempt_repository.fail(
+      attempt_id: attempt.id,
+      classification: :transient,
+      error_code: "order_snapshot_unavailable",
+      failure_reference: SecureRandom.uuid,
+      now: 1.minute.ago
+    )
+    Preparation::Infrastructure::Adapters::ActiveRecordOutbox.new.requeue_dispatch(
+      dispatch_id: source.fetch(:dispatch).id,
+      now: 1.second.ago
+    )
+    clear_enqueued_jobs
+    expect { SchedulePreparationDispatchIntakeJob.perform_now }
+      .to have_enqueued_job(ConsumePreparationDispatchOutboxJob).exactly(:once)
+  end
+
+  it "rejects mutation and deletion of terminal intake attempt evidence" do
+    source = create_supported_source("attempt-tamper")
+    accept(source)
+    attempt = Preparation::Infrastructure::Persistence::DispatchAttemptRecord.find_by!(
+      preparation_dispatch_id: source.fetch(:dispatch).id
+    )
+
+    expect { attempt.update_columns(error_code: "forged") }
+      .to raise_error(ActiveRecord::StatementInvalid, /preparation_dispatch_attempt_immutable/)
+    expect { attempt.delete }
+      .to raise_error(ActiveRecord::StatementInvalid, /preparation_dispatch_attempt_immutable/)
+  end
+
+  it "observes source-ready pending work and the same accepted Ticket without mutating either" do
+    source = create_supported_source("readiness")
+    query = PreparationComposition.dispatch_readiness_query(clock: -> { now + 10.minutes })
+
+    pending = query.call(limit: 100).items.find do |item|
+      item.dispatch_id == source.fetch(:dispatch).id.to_s
+    end
+    expect(pending).to have_attributes(
+      classification: "pending_outbox",
+      ticket_id: nil,
+      overdue: false
+    )
+
+    accepted = accept(source)
+    completed = query.call(limit: 100).items.find do |item|
+      item.dispatch_id == source.fetch(:dispatch).id.to_s
+    end
+    expect(completed).to have_attributes(
+      classification: "accepted_ticket",
+      ticket_id: accepted.ticket.id,
+      overdue: false
+    )
   end
 
   private
