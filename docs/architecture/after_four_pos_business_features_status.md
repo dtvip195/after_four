@@ -8,7 +8,7 @@
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2D — Order Operations Scope Rebaselined; Implementation Not Authorized
+**Current milestone:** Milestone 2D — Order Operations Implemented; Integration and Production Activation Pending
 
 **Current integration:** POS 2B PR #180 is integrated; POS 2C PRs #183–#187 are integrated through merge `e79c839c3f4adce82704b65cb0572f341feafd45`
 

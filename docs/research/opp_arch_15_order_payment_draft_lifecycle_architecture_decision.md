@@ -1,8 +1,10 @@
 # OPP-ARCH-15 Order–Payment Draft Lifecycle Architecture Decision Package
 
+**Document status:** SUPERSEDED
+
 **Date:** 2026-12-04
 
-**Status:** Investigation complete; Owner decision and separate implementation authorization required
+**Investigation state:** Complete; Owner decision and separate implementation authorization was required at this historical stage
 
 **Scope:** POS 2D Draft Order/Cart lifecycle and the Order–Payment exact-total boundary
 

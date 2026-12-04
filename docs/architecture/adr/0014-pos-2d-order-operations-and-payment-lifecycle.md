@@ -7,7 +7,9 @@ date: 2026-12-04
 
 **Document status:** CANONICAL
 
-**Decision status:** Accepted and implemented
+**Decision status:** Accepted
+
+**Implementation status:** Implemented
 
 **Owner classification:** `OWNER_DELEGATED_POS_2D_TECHNICAL_DECISION`
 

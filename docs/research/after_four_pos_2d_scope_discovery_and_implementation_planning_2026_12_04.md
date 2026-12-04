@@ -1,5 +1,7 @@
 # AFTER FOUR — POS 2D Scope Discovery and Implementation Planning
 
+**Document status:** SUPERSEDED
+
 > **Subsequent delivery (2026-12-04):** POS 2D was later authorized, implemented, and documented by [ADR-0014](../architecture/adr/0014-pos-2d-order-operations-and-payment-lifecycle.md). This discovery report remains historical planning evidence; its “authorization required” and pre-implementation repository statements are not current status.
 
 **Date:** 2026-12-04
