@@ -3082,6 +3082,13 @@ CREATE TABLE public.catalog_price_versions (
 
 
 --
+-- Name: COLUMN catalog_price_versions.created_by_actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.catalog_price_versions.created_by_actor_id IS 'Immutable creator identity; migration 1050 required zero preexisting Prices';
+
+
+--
 -- Name: catalog_runtime_mutation_contexts; Type: TABLE; Schema: public; Owner: -
 --
 
