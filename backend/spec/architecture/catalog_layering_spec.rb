@@ -17,6 +17,6 @@ RSpec.describe "Catalog Layered DDD boundaries" do
   it "keeps Catalog composition out of Audit Evidence persistence records" do
     source = Rails.root.join("app/composition/catalog_commercial_composition.rb").read
     expect(source).not_to include("OrganizationEventRecord")
-    expect(source).to include("Application::FindAppendReceipt")
+    expect(source).to include("Application::FindCatalogAppendReceipt")
   end
 end

@@ -126,6 +126,7 @@ module Platform
           expected = {
             manifest.fetch(:migration_executor) => %w[CONNECT],
             manifest.fetch(:runtime) => %w[CONNECT],
+            manifest.fetch(:identity_authentication_executor) => %w[CONNECT],
             manifest.fetch(:restore_controller) => %w[CONNECT]
           }
           if bootstrap
@@ -151,6 +152,8 @@ module Platform
             manifest.fetch(:audit_function_owner) => %w[CREATE USAGE],
             manifest.fetch(:migration_executor) => %w[USAGE],
             manifest.fetch(:runtime) => %w[USAGE],
+            manifest.fetch(:identity_authentication_executor) => %w[USAGE],
+            manifest.fetch(:identity_function_owner) => %w[USAGE],
             manifest.fetch(:audit_reader) => %w[USAGE]
           }
           restore_expected = {
@@ -202,8 +205,17 @@ module Platform
             expected = function_privileges(schema, name, arguments)
             verify_acl_rows(rows, expected:, owner:, subject: "function #{schema}.#{name}(#{arguments})")
 
-            if schema == "public" &&
-                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
+            if schema == "public" && Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "#{name} is not SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "#{name} search_path differs"
+              end
+            elsif schema == "public" &&
+                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+                  Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
+                  Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
               end
@@ -212,7 +224,10 @@ module Platform
               end
             elsif schema == "public" &&
                 (Provisioner::CATALOG_RUNTIME_FUNCTIONS + %w[
-                  catalog_guard_runtime_mutation catalog_require_runtime_audit
+                  catalog_runtime_authorization_is_current
+                  catalog_guard_runtime_mutation catalog_require_fresh_runtime_authorization
+                  catalog_capture_runtime_mutation_evidence
+                  catalog_require_runtime_audit
                 ]).include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
@@ -353,6 +368,14 @@ module Platform
           elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
           end
+          case name
+          when "users"
+            expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
+          when "authentication_sessions"
+            expected[manifest.fetch(:identity_function_owner)] = %w[INSERT SELECT UPDATE]
+          when "session_mfa_assurances"
+            expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
+          end
           if Provisioner::AUDIT_TABLES.include?(name)
             expected[manifest.fetch(:audit_reader)] = %w[SELECT]
           end
@@ -385,8 +408,12 @@ module Platform
 
             return nil
           end
-          return manifest.fetch(:audit_function_owner) if
-            [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
+          return manifest.fetch(:audit_function_owner) if [
+            Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+            Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
+            Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
+          ].include?(name)
+          return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
           return manifest.fetch(:application_owner) if Provisioner::APPLICATION_OWNER_FUNCTIONS.include?(name)
 
@@ -402,7 +429,15 @@ module Platform
             return {}
           end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if name == Provisioner::AUDIT_APPEND_FUNCTION
+          return { manifest.fetch(:runtime) => %w[EXECUTE] } if
+            name == Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
+          if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
+            return { manifest.fetch(:identity_authentication_executor) => %w[EXECUTE] }
+          end
           if name == Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
+          if name == Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if

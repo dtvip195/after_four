@@ -2,6 +2,11 @@ module Catalog
   module Infrastructure
     module Persistence
       class PostgresqlRuntimeMutationBoundary
+        Evidence = Data.define(
+          :attempt_id, :operation, :target_type, :target_id,
+          :stable_attempt_key, :before_state, :before_state_digest,
+          :after_state, :after_state_digest
+        )
         OPEN_SQL = <<~SQL.freeze
           SELECT public.catalog_open_runtime_mutation(
             $1::varchar, $2::varchar, $3::uuid, $4::uuid, $5::uuid,
@@ -10,6 +15,12 @@ module Catalog
         SQL
         COMPLETE_SQL = <<~SQL.freeze
           SELECT public.catalog_complete_runtime_mutation($1::uuid, $2::uuid)
+        SQL
+        EVIDENCE_SQL = <<~SQL.freeze
+          SELECT * FROM public.catalog_runtime_mutation_evidence($1::uuid)
+        SQL
+        LOCK_SQL = <<~SQL.freeze
+          SELECT public.catalog_lock_runtime_authorization($1::uuid)
         SQL
 
         def open(connection:, authorization:, scope:, operation:, target_id:, session_secret:)
@@ -24,7 +35,7 @@ module Catalog
           row = connection.raw_connection.exec_params(
             OPEN_SQL,
             [
-              operation.to_s,
+              Application::OperationRegistry.fetch(operation).code,
               session_secret,
               authorization.organization_id,
               scope.brand_id,
@@ -37,7 +48,30 @@ module Catalog
               target_id
             ]
           ).first
-          row.fetch("context_id")
+          context_id = row.fetch("context_id")
+          connection.raw_connection.exec_params(LOCK_SQL, [ context_id ])
+          context_id
+        rescue PG::Error, KeyError
+          raise Application::Errors::RuntimeSecurityControlFailure
+        end
+
+        def evidence(connection:, context_id:)
+          return unless context_id
+
+          row = connection.raw_connection.exec_params(EVIDENCE_SQL, [ context_id ]).first
+          return unless row
+
+          Evidence.new(
+            attempt_id: row.fetch("attempt_id"),
+            operation: row.fetch("operation"),
+            target_type: row.fetch("target_type"),
+            target_id: row.fetch("target_id"),
+            stable_attempt_key: row.fetch("stable_attempt_key"),
+            before_state: row.fetch("before_state"),
+            before_state_digest: row.fetch("before_state_digest"),
+            after_state: row.fetch("after_state"),
+            after_state_digest: row.fetch("after_state_digest")
+          )
         rescue PG::Error, KeyError
           raise Application::Errors::RuntimeSecurityControlFailure
         end

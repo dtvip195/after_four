@@ -28,6 +28,18 @@ RSpec.describe "Catalog administration Application" do
     )
   end
 
+  def authorization_resolver(operation)
+    resolved = authorization(operation)
+    Class.new do
+      define_method(:initialize) { |value| @value = value }
+      define_method(:resolve) { |operation:| @value }
+    end.new(resolved)
+  end
+
+  def no_op_mutation_gate
+    ->(**) { }
+  end
+
   it "creates canonical Draft master data and enforces optimistic versions" do
     use_case = Catalog::Application::UseCases::ManageMasterData.new(repository:)
     category_change = use_case.create_category(
@@ -161,7 +173,8 @@ RSpec.describe "Catalog administration Application" do
 
     expect do
       use_case.cancel(
-        authorization: authorization(:price_cancel),
+        authorization_resolver: authorization_resolver(:price_cancel),
+        before_mutation: no_op_mutation_gate,
         scope:,
         id: draft.target_id,
         reason: " ",
@@ -170,14 +183,15 @@ RSpec.describe "Catalog administration Application" do
     end.to raise_error(Catalog::Application::Errors::ValidationFailed)
 
     cancelled = use_case.cancel(
-      authorization: authorization(:price_cancel),
+      authorization_resolver: authorization_resolver(:price_cancel),
+      before_mutation: no_op_mutation_gate,
       scope:,
       id: draft.target_id,
       reason: "Input amount must be corrected",
       expected_version: 0
     )
-    expect(cancelled).to have_attributes(reason: "Input amount must be corrected")
-    expect(cancelled.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
+    expect(cancelled.change).to have_attributes(reason: "Input amount must be corrected")
+    expect(cancelled.change.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
 
     published = create(
       :catalog_price_version_record,
@@ -191,7 +205,8 @@ RSpec.describe "Catalog administration Application" do
     )
     expect do
       use_case.cancel(
-        authorization: authorization(:price_cancel),
+        authorization_resolver: authorization_resolver(:price_cancel),
+        before_mutation: no_op_mutation_gate,
         scope:,
         id: published.id,
         reason: "Withdraw published price",
@@ -201,7 +216,8 @@ RSpec.describe "Catalog administration Application" do
 
     expect do
       use_case.cancel(
-        authorization: authorization(:price_cancel_published),
+        authorization_resolver: authorization_resolver(:price_cancel_published),
+        before_mutation: no_op_mutation_gate,
         scope:,
         id: published.id,
         reason: "Withdraw published price",
@@ -227,13 +243,16 @@ RSpec.describe "Catalog administration Application" do
       clock: -> { now }
     )
     change = authorized_use_case.cancel(
-      authorization: authorization(:price_cancel_published),
+      authorization_resolver: authorization_resolver(:price_cancel_published),
+      before_mutation: no_op_mutation_gate,
       scope:,
       id: published.id,
       reason: "Test-only exact publication authority",
       expected_version: published.lock_version
     )
-    expect(change.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
+    expect(change.change.record).to include(lifecycle_status: "cancelled", cancelled_at: now)
+    expect(change.operation).to eq(:price_cancel_published)
+    expect(change.change.operation).to eq("price_cancel_published")
   end
 
   it "bounds administration collections and reports truncation" do

@@ -142,6 +142,53 @@ RSpec.describe "Catalog Price publication concurrency" do
     ).to eq(1)
   end
 
+  it "returns one immutable audited result through the production transaction composition" do
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: @organization.id,
+      brand_id: @brand.id,
+      branch_id: @branch.id
+    )
+    request_id = "composed-concurrent-price-create-#{SecureRandom.hex(8)}"
+    arguments = {
+      attributes: {
+        variant_id: @variant.id,
+        creation_request_id: request_id,
+        amount_minor: 9_007_199_254_740_993,
+        effective_from: @now + 1.day,
+        effective_until: nil
+      }
+    }
+    ready = Queue.new
+    release = Queue.new
+
+    threads = 2.times.map do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          ready << true
+          release.pop
+          CatalogCommercialComposition.execute(
+            identity_authorization: organization_authorization(:price_create),
+            operation: :price_create,
+            scope:,
+            arguments:
+          )
+        end
+      end
+    end
+    2.times { ready.pop }
+    2.times { release << true }
+    results = threads.map(&:value)
+
+    expect(results.map { |result| result.change.target_id }.uniq.length).to eq(1)
+    expect(results.map { |result| result.audit_receipt.event_id }.uniq.length).to eq(1)
+    expect(
+      Catalog::Infrastructure::Persistence::PriceVersionRecord.where(
+        organization_id: @organization.id,
+        creation_request_id: request_id
+      ).count
+    ).to eq(1)
+  end
+
   private
 
   def cleanup_fixture
@@ -157,6 +204,8 @@ RSpec.describe "Catalog Price publication concurrency" do
       .where(brand_id: @brand.id).delete_all
     Catalog::Infrastructure::Persistence::CategoryRecord
       .where(brand_id: @brand.id).delete_all
+    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
+      .where(organization_id: @organization.id).delete_all
     @branch.delete
     @brand.delete
     @organization.delete
@@ -171,7 +220,22 @@ RSpec.describe "Catalog Price publication concurrency" do
       %w[catalog_price_versions catalog_price_versions_purge_forbidden],
       %w[product_variants product_variants_purge_forbidden],
       %w[products products_purge_forbidden],
-      %w[categories categories_purge_forbidden]
+      %w[categories categories_purge_forbidden],
+      %w[organization_audit_events organization_audit_events_reject_update_delete]
     ]
+  end
+
+  def organization_authorization(_operation)
+    Identity::Application::Contracts::OrganizationAuthorization.__send__(
+      :issue,
+      user_id: SecureRandom.uuid,
+      session_id: SecureRandom.uuid,
+      organization_id: @organization.id,
+      capability: Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_PRICE_MANAGE,
+      role_assignment_id: SecureRandom.uuid,
+      evaluated_at: @now,
+      assurance_reference: Identity::Application::Contracts::SafeFailureReference.new(SecureRandom.uuid),
+      correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(SecureRandom.uuid)
+    )
   end
 end

@@ -28,6 +28,7 @@ module Api
       rescue_from Catalog::Application::Errors::Conflict, with: :render_conflict
       rescue_from Catalog::Application::Errors::PolicyDecisionRequired, with: :render_policy_decision_required
       rescue_from Catalog::Application::Errors::RuntimeSecurityControlFailure, with: :render_internal_error
+      rescue_from Catalog::Application::Errors::AuthorizationDependencyUnavailable, with: :render_service_unavailable
       rescue_from Platform::AuditEvidence::Application::Errors::EventNotApproved,
         Platform::AuditEvidence::Application::Errors::SecurityControlFailure,
         Platform::AuditEvidence::Application::Errors::StorageUnavailable,
@@ -139,18 +140,21 @@ module Api
 
       def cancel_price
         attributes = permitted_attributes([ :reason ], required: true)
-        operation = CatalogCommercialComposition.price_cancellation_operation(
+        result = CatalogCommercialComposition.cancel_price(
           context: current_authorization_context,
           brand_id: params[:brand_id],
           branch_id: params[:branch_id],
-          price_id: params[:id]
+          arguments: {
+            id: params[:id],
+            reason: attributes.fetch(:reason),
+            expected_version: expected_version
+          },
+          session_secret: identity_session_database_secret,
+          correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
+            catalog_correlation_reference
+          )
         )
-        mutate(
-          operation,
-          id: params[:id],
-          reason: attributes.fetch(:reason),
-          expected_version: expected_version
-        )
+        render_mutation_result(result)
       end
 
       def upsert_assortment
@@ -176,6 +180,10 @@ module Api
           arguments:,
           session_secret: identity_session_database_secret
         )
+        render_mutation_result(result, status:)
+      end
+
+      def render_mutation_result(result, status: :ok)
         version = result.change.record[:lock_version]
         response.set_header("ETag", %Q("v#{version}")) if version.is_a?(Integer)
         response.set_header(
@@ -395,6 +403,15 @@ module Api
           message: "Thao tác đang chờ quyết định của Owner.",
           status: :unprocessable_content,
           details: { decision_reference: error.decision_reference }
+        )
+      end
+
+      def render_service_unavailable(_error = nil)
+        render_api_error(
+          code: "service_unavailable",
+          message: "Dịch vụ tạm thời chưa sẵn sàng.",
+          status: :service_unavailable,
+          retryable: true
         )
       end
 

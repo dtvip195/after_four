@@ -13,13 +13,38 @@ module Platform
         ].freeze
         AUDIT_APPEND_FUNCTION = "audit_evidence_append_organization_event".freeze
         AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
+        AUDIT_CATALOG_REGISTRATION_FUNCTION = "audit_evidence_catalog_registration".freeze
+        AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
+        AUDIT_CATALOG_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_catalog_receipt_matches(
+            uuid, uuid, uuid, uuid, uuid, varchar, uuid, varchar, varchar, uuid, uuid,
+            uuid, varchar, varchar, smallint, varchar, varchar, uuid, varchar, varchar,
+            varchar, varchar, bigint
+          )
+        SQL
+        IDENTITY_AUTHORITY_FUNCTIONS = %w[
+          identity_authenticate_session identity_issue_authentication_session
+          identity_record_authentication_attempt identity_revoke_all_authentication_sessions
+          identity_revoke_authentication_session identity_verify_session_csrf
+        ].freeze
+        IDENTITY_AUTHORITY_FUNCTION_SIGNATURES = [
+          "public.identity_record_authentication_attempt(uuid, boolean, timestamptz, integer)",
+          "public.identity_issue_authentication_session(uuid, uuid, varchar, varchar, timestamptz)",
+          "public.identity_authenticate_session(uuid, varchar, timestamptz, interval)",
+          "public.identity_verify_session_csrf(uuid, uuid, varchar, timestamptz, interval)",
+          "public.identity_revoke_authentication_session(uuid, varchar, timestamptz, varchar)",
+          "public.identity_revoke_all_authentication_sessions(uuid, uuid, timestamptz, varchar, uuid)"
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = %w[
           assert_payment_successful_total_consistent catalog_enforce_category_initial_status
           catalog_enforce_category_transition catalog_enforce_variant_initial_status
           catalog_enforce_variant_transition catalog_reject_category_scope_change
           catalog_protect_price_version_history catalog_reject_commercial_purge
           catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
-          catalog_open_runtime_mutation catalog_guard_runtime_mutation
+          catalog_open_runtime_mutation catalog_lock_runtime_authorization
+          catalog_runtime_authorization_is_current catalog_guard_runtime_mutation
+          catalog_require_fresh_runtime_authorization
+          catalog_capture_runtime_mutation_evidence catalog_runtime_mutation_evidence
           catalog_complete_runtime_mutation catalog_require_runtime_audit
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
@@ -37,15 +62,13 @@ module Platform
           )
         SQL
         RUNTIME_READ_ONLY_TABLES = %w[
-          branches brands employee_branch_assignments organizations role_assignments user_employee_links
+          authentication_sessions branches brands employee_branch_assignments organizations
+          role_assignments session_mfa_assurances user_employee_links users
         ].freeze
-        RUNTIME_UPDATE_ONLY_TABLES = %w[
-          session_mfa_assurances
-        ].freeze
+        RUNTIME_UPDATE_ONLY_TABLES = [].freeze
         RUNTIME_MUTABLE_TABLES = %w[
-          authentication_sessions employees orders outbox_events payment_attempts
+          employees orders outbox_events payment_attempts
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
-          users
         ].freeze
         CATALOG_RUNTIME_GUARDED_TABLES = %w[
           catalog_branch_assortments catalog_branch_menus catalog_modifier_applications
@@ -56,7 +79,8 @@ module Platform
           catalog_runtime_mutation_contexts catalog_runtime_pending_audits
         ].freeze
         CATALOG_RUNTIME_FUNCTIONS = %w[
-          catalog_open_runtime_mutation catalog_complete_runtime_mutation
+          catalog_open_runtime_mutation catalog_lock_runtime_authorization
+          catalog_runtime_mutation_evidence catalog_complete_runtime_mutation
         ].freeze
         RUNTIME_PURGEABLE_TABLES = %w[
           solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions
@@ -190,8 +214,10 @@ module Platform
           current_restore_sequences = relation_names("restore_control", kind: "sequence")
           missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
           unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
-          expected_public_functions = AUDIT_OWNER_FUNCTIONS +
-            [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
+          expected_public_functions = AUDIT_OWNER_FUNCTIONS + IDENTITY_AUTHORITY_FUNCTIONS +
+            [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
+              AUDIT_CATALOG_REGISTRATION_FUNCTION,
+              AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
           unclassified_public_functions = current_public_functions - expected_public_functions
@@ -286,6 +312,7 @@ module Platform
               TO #{identifier(manifest.fetch(:migration_executor))};
             GRANT CONNECT ON DATABASE #{database}
               TO #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:identity_authentication_executor))},
                  #{identifier(manifest.fetch(:restore_controller))};
 
             REVOKE ALL ON SCHEMA public FROM #{all_managed_grantees};
@@ -296,6 +323,8 @@ module Platform
             GRANT USAGE ON SCHEMA public
               TO #{identifier(manifest.fetch(:migration_executor))},
                  #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:identity_authentication_executor))},
+                 #{identifier(manifest.fetch(:identity_function_owner))},
                  #{identifier(manifest.fetch(:audit_reader))};
 
             REVOKE ALL ON ALL TABLES IN SCHEMA public FROM #{managed_grantees};
@@ -315,6 +344,7 @@ module Platform
           revoke_function_privileges!(public_functions, managed_grantees)
           revoke_function_privileges!(restore_functions, managed_grantees)
           grant_runtime_privileges!
+          grant_identity_authority_privileges!
           grant_audit_privileges!
           grant_restore_privileges!
         end
@@ -332,6 +362,7 @@ module Platform
             GRANT CONNECT ON DATABASE #{identifier(connection.db)}
               TO #{identifier(manifest.fetch(:migration_executor))},
                  #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:identity_authentication_executor))},
                  #{identifier(manifest.fetch(:restore_controller))};
             GRANT CREATE ON DATABASE #{identifier(connection.db)}
               TO #{identifier(manifest.fetch(:application_owner))},
@@ -344,6 +375,8 @@ module Platform
             GRANT USAGE ON SCHEMA public
               TO #{identifier(manifest.fetch(:migration_executor))},
                  #{identifier(manifest.fetch(:runtime))},
+                 #{identifier(manifest.fetch(:identity_authentication_executor))},
+                 #{identifier(manifest.fetch(:identity_function_owner))},
                  #{identifier(manifest.fetch(:audit_reader))};
           SQL
         end
@@ -392,15 +425,34 @@ module Platform
               public.audit_evidence_metadata_keys_well_formed(text[])
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
-            GRANT EXECUTE ON FUNCTION public.audit_evidence_catalog_receipt_matches(
-              uuid, uuid, uuid, uuid, uuid, varchar, uuid, varchar, varchar, uuid, uuid
-            ) TO #{identifier(manifest.fetch(:application_owner))};
+            GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
+              uuid, varchar, uuid, varchar, varchar
+            ) TO #{runtime};
+            GRANT EXECUTE ON FUNCTION #{AUDIT_CATALOG_RECEIPT_SIGNATURE}
+              TO #{identifier(manifest.fetch(:application_owner))};
+            GRANT EXECUTE ON FUNCTION public.audit_evidence_catalog_registration(varchar)
+              TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION
               public.catalog_open_runtime_mutation(
                 varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
               ),
+              public.catalog_lock_runtime_authorization(uuid),
+              public.catalog_runtime_mutation_evidence(uuid),
               public.catalog_complete_runtime_mutation(uuid, uuid)
               TO #{runtime};
+          SQL
+        end
+
+        def grant_identity_authority_privileges!
+          function_owner = identifier(manifest.fetch(:identity_function_owner))
+          executor = identifier(manifest.fetch(:identity_authentication_executor))
+          connection.exec(<<~SQL)
+            GRANT SELECT, UPDATE ON public.users TO #{function_owner};
+            GRANT SELECT, INSERT, UPDATE ON public.authentication_sessions TO #{function_owner};
+            GRANT SELECT, UPDATE ON public.session_mfa_assurances TO #{function_owner};
+            GRANT EXECUTE ON FUNCTION
+              #{IDENTITY_AUTHORITY_FUNCTION_SIGNATURES.join(",\n              ")}
+              TO #{executor};
           SQL
         end
 
@@ -571,7 +623,11 @@ module Platform
         end
 
         def function_owner(name)
-          return :audit_function_owner if [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
+          return :identity_function_owner if IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
+          return :audit_function_owner if [
+            AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
+            AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION
+          ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           return :application_owner if APPLICATION_OWNER_FUNCTIONS.include?(name)
 

@@ -9,15 +9,20 @@ RSpec.describe "production container entrypoint" do
   it "loads the runtime database and Rails secrets from separate files without printing them" do
     Dir.mktmpdir("after-four-entrypoint") do |directory|
       database_url = "postgresql://runtime:proof@database/after_four"
+      identity_authentication_url = "postgresql://identity-authentication:proof@database/after_four"
       secret_key_base = "proof-secret-key-base"
       database_file = write_secret(directory, "database_url", database_url)
+      identity_authentication_file =
+        write_secret(directory, "identity_authentication_url", identity_authentication_url)
       key_file = write_secret(directory, "secret_key_base", secret_key_base)
       environment = {
         "RAILS_ENV" => "production",
         "AFTER_FOUR_DATABASE_MODE" => "runtime",
+        "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication_file,
         "RUNTIME_DATABASE_URL_FILE" => database_file,
         "SECRET_KEY_BASE_FILE" => key_file,
         "EXPECTED_DATABASE_URL" => database_url,
+        "EXPECTED_IDENTITY_AUTHENTICATION_DATABASE_URL" => identity_authentication_url,
         "EXPECTED_SECRET_KEY_BASE" => secret_key_base
       }
 
@@ -28,6 +33,7 @@ RSpec.describe "production container entrypoint" do
         "sh",
         "-c",
         '[ "$RUNTIME_DATABASE_URL" = "$EXPECTED_DATABASE_URL" ] && ' \
+          '[ "$IDENTITY_AUTHENTICATION_DATABASE_URL" = "$EXPECTED_IDENTITY_AUTHENTICATION_DATABASE_URL" ] && ' \
           '[ "$SECRET_KEY_BASE" = "$EXPECTED_SECRET_KEY_BASE" ]'
       )
 
@@ -73,6 +79,8 @@ RSpec.describe "production container entrypoint" do
   it "rejects ambiguous, empty, and multiline secret inputs" do
     Dir.mktmpdir("after-four-entrypoint") do |directory|
       valid_key = write_secret(directory, "key", "proof-key")
+      identity_authentication =
+        write_secret(directory, "identity-authentication", "postgresql://identity-authentication")
       empty_database = write_secret(directory, "empty", "")
       multiline_database = write_secret(directory, "multiline", "first\nsecond\n")
 
@@ -80,6 +88,7 @@ RSpec.describe "production container entrypoint" do
         {
           "RAILS_ENV" => "production",
           "AFTER_FOUR_DATABASE_MODE" => "runtime",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
           "RUNTIME_DATABASE_URL" => "postgresql://inline",
           "RUNTIME_DATABASE_URL_FILE" => multiline_database,
           "SECRET_KEY_BASE_FILE" => valid_key
@@ -89,6 +98,7 @@ RSpec.describe "production container entrypoint" do
         {
           "RAILS_ENV" => "production",
           "AFTER_FOUR_DATABASE_MODE" => "runtime",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
           "RUNTIME_DATABASE_URL_FILE" => empty_database,
           "SECRET_KEY_BASE_FILE" => valid_key
         }
@@ -97,6 +107,7 @@ RSpec.describe "production container entrypoint" do
         {
           "RAILS_ENV" => "production",
           "AFTER_FOUR_DATABASE_MODE" => "runtime",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_authentication,
           "RUNTIME_DATABASE_URL_FILE" => multiline_database,
           "SECRET_KEY_BASE_FILE" => valid_key
         }

@@ -70,10 +70,12 @@ module Api
         )
         return render_resource_not_found if result.not_found?
         return render_service_unavailable if result.unavailable?
+        return render_menu_snapshot_changed if result.snapshot_changed?
         return render_internal_error unless result.found?
 
         next_cursor = commercial_menu_cursor_codec.encode(
           cursor: result.page.next_cursor,
+          organization_id: current_business_authorization.organization_id,
           branch_id: branch_reference.value
         )
         render_api_success(
@@ -192,7 +194,11 @@ module Api
         cursor = if page[:after].nil?
           nil
         else
-          commercial_menu_cursor_codec.decode(token: page[:after], branch_id:)
+          commercial_menu_cursor_codec.decode(
+            token: page[:after],
+            organization_id: current_business_authorization.organization_id,
+            branch_id:
+          )
         end
         Catalog::Application::Contracts::BranchCommercialMenuPageRequest.new(cursor:, limit:)
       rescue ArgumentError
@@ -274,6 +280,15 @@ module Api
           status: :unprocessable_content
         )
         nil
+      end
+
+      def render_menu_snapshot_changed
+        render_api_error(
+          code: "menu_snapshot_changed",
+          message: "Thực đơn đã thay đổi. Vui lòng tải lại từ trang đầu tiên.",
+          status: :conflict,
+          retryable: true
+        )
       end
     end
   end

@@ -271,7 +271,7 @@ RSpec.describe "Catalog administration API", type: :request do
       response.parsed_body.dig("meta", "audit_event_id")
     )
     expect(event.metadata).to include(
-      "operation" => "price.cancel",
+      "operation" => "price_cancel",
       "reason" => "Incorrect amount requires replacement"
     )
   end

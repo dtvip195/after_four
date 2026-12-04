@@ -2,17 +2,7 @@ module Catalog
   module Application
     module Contracts
       class AdministrationAuthorization
-        OPERATIONS = %i[
-          catalog_read
-          category_create category_update category_transition
-          product_create product_update
-          variant_create variant_update variant_transition
-          modifier_group_create modifier_group_update modifier_group_transition
-          modifier_option_create modifier_option_update modifier_option_transition
-          modifier_application_upsert
-          price_create price_update price_submit price_publish price_cancel price_cancel_published
-          assortment_upsert menu_publish
-        ].freeze
+        OPERATIONS = [ :catalog_read, *Application::OperationRegistry.keys ].freeze
         UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

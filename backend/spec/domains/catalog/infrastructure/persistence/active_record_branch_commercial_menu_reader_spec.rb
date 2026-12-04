@@ -42,6 +42,12 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercia
 
     page = described_class.new.read(scope:, cursor: nil, limit: 2)
     cursor = Catalog::Application::Contracts::BranchCommercialMenuCursor.new(
+      organization_id: page.snapshot.organization_id,
+      branch_id: page.snapshot.branch_id,
+      publication_revision: page.snapshot.publication_revision,
+      publication_status: page.snapshot.publication_status,
+      menu_lock_version: page.snapshot.menu_lock_version,
+      assortment_digest: page.snapshot.assortment_digest,
       position: first.position,
       assortment_id: first.id
     )
@@ -49,6 +55,43 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercia
 
     expect(page.items.map(&:variant_id)).to eq([ first_variant.id, second_variant.id ])
     expect(following.items.map(&:assortment_id)).to eq([ second.id ])
+  end
+
+  it "rejects a continuation when the Branch menu publication snapshot changes" do
+    first_variant = create(:product_variant_record, product:)
+    second_variant = create(:product_variant_record, product:)
+    first = create(
+      :catalog_branch_assortment_record,
+      branch_record: branch,
+      variant_record: first_variant,
+      included: true,
+      position: 1
+    )
+    create(
+      :catalog_branch_assortment_record,
+      branch_record: branch,
+      variant_record: second_variant,
+      included: true,
+      position: 2
+    )
+    menu = Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
+      organization_id: organization.id,
+      brand_id: brand.id,
+      branch_id: branch.id,
+      publication_status: "published",
+      publication_revision: 1,
+      published_at: Time.current
+    )
+    first_page = described_class.new.read(scope:, cursor: nil, limit: 2)
+    cursor = Catalog::Application::Contracts::BranchCommercialMenuCursor.new(
+      **first_page.snapshot.to_h,
+      position: first.position,
+      assortment_id: first.id
+    )
+
+    menu.update!(publication_status: "draft", published_at: nil)
+
+    expect(described_class.new.read(scope:, cursor:, limit: 2)).to be_snapshot_changed
   end
 
   it "cannot read assortment rows from another Organization scope" do

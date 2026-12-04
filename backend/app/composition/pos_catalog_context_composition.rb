@@ -45,18 +45,26 @@ module PosCatalogContextComposition
   end
 
   def candidate_branch_ids(context:, directory:, evaluated_at:)
-    roles = Identity::Infrastructure::Persistence::RoleAssignmentRecord.where(
-      user_id: context.user_id,
-      organization_id: context.organization_id,
-      terminated_at: nil
-    ).where("effective_from <= ?", evaluated_at)
-      .where("effective_until IS NULL OR effective_until > ?", evaluated_at)
+    result = IdentityComposition.effective_role_assignments_query.call(context:, evaluated_at:)
+    raise Catalog::Application::Errors::UnexpectedFailure unless result.found?
 
-    if roles.where(role_code: "owner", brand_id: nil, branch_id: nil).exists?
+    roles = result.assignments
+    if roles.any? do |role|
+      role.role_code.equal?(Identity::Domain::ValueObjects::RoleCode::OWNER) &&
+        role.organization_scoped?
+    end
       return directory.brands.flat_map { |brand| brand.branches.map(&:id) }
     end
 
-    roles.where(role_code: %w[branch_manager staff]).where.not(branch_id: nil).distinct.pluck(:branch_id)
+    roles.filter_map do |role|
+      next unless role.branch_scoped?
+      next unless [
+        Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER,
+        Identity::Domain::ValueObjects::RoleCode::STAFF
+      ].include?(role.role_code)
+
+      role.branch_id
+    end.uniq
   end
   private_class_method :candidate_branch_ids
 end

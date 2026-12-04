@@ -31,13 +31,16 @@ trap cleanup EXIT INT TERM
 database_password="after-four-local-proof-only"
 migration_password="after-four-migration-proof-only"
 runtime_password="after-four-runtime-proof-only"
+identity_authentication_password="after-four-identity-authentication-proof-only"
 database_name="after_four_proof"
 database_user="after_four_proof"
 provisioning_url="postgresql://${database_user}:${database_password}@database:5432/${database_name}?application_name=after_four_provisioning"
 migration_url="postgresql://after_four_migration:${migration_password}@database:5432/${database_name}?application_name=after_four_migration"
 runtime_url="postgresql://after_four_runtime:${runtime_password}@database:5432/${database_name}?application_name=after_four_runtime"
+identity_authentication_url="postgresql://after_four_identity_authentication_executor:${identity_authentication_password}@database:5432/${database_name}?application_name=after_four_identity_authentication_executor"
 
 printf '%s\n' "$database_password" > "$proof_directory/database_bootstrap_password"
+printf '%s\n' "$identity_authentication_url" > "$proof_directory/database_url_identity_authentication"
 printf '%s\n' "$migration_url" > "$proof_directory/database_url_migration"
 printf '%s\n' "$provisioning_url" > "$proof_directory/database_url_provisioning"
 printf '%s\n' "$runtime_url" > "$proof_directory/database_url_runtime"
@@ -45,6 +48,7 @@ printf '%s\n' "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 chmod 0600 "$proof_directory"/*
 
 export AF_DATABASE_BOOTSTRAP_PASSWORD_FILE="$proof_directory/database_bootstrap_password"
+export AF_IDENTITY_AUTHENTICATION_DATABASE_URL_FILE="$proof_directory/database_url_identity_authentication"
 export AF_MIGRATION_DATABASE_URL_FILE="$proof_directory/database_url_migration"
 export AF_PROVISIONING_DATABASE_URL_FILE="$proof_directory/database_url_provisioning"
 export AF_RUNTIME_DATABASE_URL_FILE="$proof_directory/database_url_runtime"
@@ -62,14 +66,14 @@ docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
   --mount "type=bind,source=${proof_directory},target=/proof" \
   after-four-backend:security-proof -euc '
     chown 999:999 /proof/database_bootstrap_password
-    chown 10001:10001 /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
-    chmod 0400 /proof/database_bootstrap_password /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
+    chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
+    chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
   '
 docker run --rm --entrypoint sh --user 10001:10001 --read-only --network none \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --mount "type=bind,source=${proof_directory},target=/proof,readonly" \
   after-four-backend:security-proof -euc '
-    for secret in database_url_migration database_url_provisioning database_url_runtime secret_key_base; do
+    for secret in database_url_identity_authentication database_url_migration database_url_provisioning database_url_runtime secret_key_base; do
       test -f "/proof/${secret}"
       test -r "/proof/${secret}"
     done
@@ -103,6 +107,7 @@ done
 "${compose[@]}" run --rm provisioning script/postgresql_security_provision bootstrap
 printf '%s\n' \
   "ALTER ROLE after_four_migration PASSWORD '${migration_password}';" \
+  "ALTER ROLE after_four_identity_authentication_executor PASSWORD '${identity_authentication_password}';" \
   "ALTER ROLE after_four_runtime PASSWORD '${runtime_password}';" |
   docker exec --interactive -e PGPASSWORD="$database_password" "$database_container" \
     psql --set ON_ERROR_STOP=1 --username "$database_user" --dbname "$database_name" >/dev/null
@@ -194,4 +199,5 @@ echo "published_endpoint=127.0.0.1:${proof_port}"
 echo "database_published_ports=none"
 echo "migration_identity=after_four_migration:set-role:after_four_object_owner"
 echo "runtime_identity=after_four_runtime"
+echo "identity_authentication_executor=after_four_identity_authentication_executor"
 echo "database_role_separation=verified"

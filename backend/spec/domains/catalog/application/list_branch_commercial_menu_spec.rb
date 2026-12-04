@@ -14,13 +14,23 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
   let(:at) { Time.utc(2026, 12, 22, 4) }
   let(:variant_a) { SecureRandom.uuid }
   let(:variant_b) { SecureRandom.uuid }
+  let(:snapshot) do
+    reader_port::Snapshot.new(
+      organization_id: scope.organization_id,
+      branch_id: scope.branch_id,
+      publication_revision: 3,
+      publication_status: "published",
+      menu_lock_version: 7,
+      assortment_digest: Digest::SHA256.hexdigest("menu")
+    )
+  end
 
   it "returns a bounded page of authoritative Variant quotes and a stable cursor" do
     rows = [
       reader_port::Item.new(variant_id: variant_a, position: 1, assortment_id: SecureRandom.uuid),
       reader_port::Item.new(variant_id: variant_b, position: 2, assortment_id: SecureRandom.uuid)
     ]
-    reader = fake_reader(reader_port::Result.found(items: rows))
+    reader = fake_reader(reader_port::Result.found(items: rows, snapshot:))
     query = described_class.new(reader:, quote_query: fake_quote_query)
 
     result = query.call(
@@ -33,7 +43,9 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
     expect(result.page.quotes.map(&:variant_id)).to eq([ variant_a ])
     expect(result.page.next_cursor).to have_attributes(
       position: rows.first.position,
-      assortment_id: rows.first.assortment_id
+      assortment_id: rows.first.assortment_id,
+      publication_revision: 3,
+      publication_status: "published"
     )
   end
 
@@ -46,7 +58,7 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
       )
     end
     query = described_class.new(
-      reader: fake_reader(reader_port::Result.found(items: rows)),
+      reader: fake_reader(reader_port::Result.found(items: rows, snapshot:)),
       quote_query: fake_quote_query
     )
 
@@ -63,7 +75,7 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
 
   it "returns an empty complete page for an empty Branch menu" do
     query = described_class.new(
-      reader: fake_reader(reader_port::Result.found(items: [])),
+      reader: fake_reader(reader_port::Result.found(items: [], snapshot:)),
       quote_query: fake_quote_query
     )
 
@@ -81,7 +93,7 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
   it "fails closed when a quote dependency does not return a found result" do
     row = reader_port::Item.new(variant_id: variant_a, position: 1, assortment_id: SecureRandom.uuid)
     query = described_class.new(
-      reader: fake_reader(reader_port::Result.found(items: [ row ])),
+      reader: fake_reader(reader_port::Result.found(items: [ row ], snapshot:)),
       quote_query: fake_quote_query(result: contracts::CommercialQuoteResult.inconsistent)
     )
 
@@ -92,6 +104,21 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
     )
 
     expect(result).to be_inconsistent
+  end
+
+  it "propagates publication snapshot drift as a restartable result" do
+    query = described_class.new(
+      reader: fake_reader(reader_port::Result.snapshot_changed),
+      quote_query: fake_quote_query
+    )
+
+    result = query.call(
+      scope:,
+      page_request: contracts::BranchCommercialMenuPageRequest.new(cursor: nil, limit: 10),
+      at:
+    )
+
+    expect(result).to be_snapshot_changed
   end
 
   private

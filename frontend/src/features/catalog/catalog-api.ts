@@ -77,16 +77,29 @@ async function collectBranchMenuPages(
 ): Promise<BranchCommercialMenu> {
   const items: CommercialMenuItem[] = []
   const seenCursors = new Set<string>()
+  const seenVariantIds = new Set<string>()
   let after: string | null = null
   for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
     const page = await readPage(branchId, after)
     if (page.branchId !== branchId) {
       throw new Error("Branch menu scope changed during pagination")
     }
-    items.push(...page.items)
+    for (const item of page.items) {
+      if (seenVariantIds.has(item.variant_id)) {
+        throw new Error("Branch menu pagination returned a duplicate variant")
+      }
+      seenVariantIds.add(item.variant_id)
+      items.push(item)
+    }
     const next = page.nextCursor
-    if (!page.hasMore || next === null) {
+    if (!page.hasMore) {
+      if (next !== null) {
+        throw new Error("Branch menu pagination completeness metadata is inconsistent")
+      }
       return { branchId, items }
+    }
+    if (next === null) {
+      throw new Error("Branch menu pagination completeness metadata is inconsistent")
     }
     if (seenCursors.has(next)) throw new Error("Branch menu pagination cursor repeated")
     seenCursors.add(next)

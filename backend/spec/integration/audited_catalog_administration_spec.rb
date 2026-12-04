@@ -77,7 +77,7 @@ RSpec.describe "Audited Catalog administration", type: :integration do
       actor_session_id: identity.session_id
     )
     expect(event.metadata).to include(
-      "operation" => "category.create",
+        "operation" => "category_create",
       "brand_reference" => brand.id,
       "branch_reference" => branch.id
     )

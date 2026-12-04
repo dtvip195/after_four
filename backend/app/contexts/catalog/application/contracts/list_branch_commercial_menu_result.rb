@@ -2,7 +2,7 @@ module Catalog
   module Application
     module Contracts
       class ListBranchCommercialMenuResult
-        STATUSES = %i[found not_found inconsistent unavailable invalid].freeze
+        STATUSES = %i[found not_found inconsistent unavailable invalid snapshot_changed].freeze
 
         attr_reader :status, :page, :failure_reference
 
@@ -12,6 +12,7 @@ module Catalog
           def inconsistent = new(status: :inconsistent)
           def unavailable(reference) = new(status: :unavailable, failure_reference: reference)
           def invalid = new(status: :invalid)
+          def snapshot_changed = new(status: :snapshot_changed)
         end
 
         STATUSES.each { |candidate| define_method("#{candidate}?") { status == candidate } }

@@ -4,7 +4,7 @@ module Platform
       class CatalogRegistrationRegistry
         include Application::Ports::RegistrationRegistry
 
-        REGISTRATIONS = CatalogCommercialRegistrations::REGISTRATIONS.transform_values do |attributes|
+        REGISTRATIONS = CatalogIntegrityRegistrations::REGISTRATIONS.transform_values do |attributes|
           Domain::Registration.new(**attributes)
         end.freeze
 
