@@ -6,6 +6,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   FOUNDATION_VERSION = "20261205100000"
   SYSTEM_AUDIT_VERSION = "20261205101000"
   QUEUE_READ_INDEX_VERSION = "20261205102000"
+  EXECUTION_EVIDENCE_VERSION = "20261205103000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -57,6 +58,35 @@ RSpec.describe "POS 2E Preparation migrations" do
              'index_preparation_tickets_on_branch_status_created_id'
            )
       SQL
+    end
+  end
+
+  it "adds empty execution evidence and approved human events without fabricating history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: QUEUE_READ_INDEX_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+
+      database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
+
+      expect(database.query_value(
+        "SELECT status FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("pending")
+      expect(database.query_value("SELECT count(*) FROM preparation_tickets")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM preparation_execution_receipts")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("3")
+        SELECT count(*)
+          FROM organization_audit_event_catalog
+         WHERE producer_key = 'preparation.pos_operations'
+           AND event_type IN (
+             'preparation.item.started',
+             'preparation.item.completed',
+             'preparation.ticket.completed'
+           )
+           AND actor_type = 'human'
+           AND event_version = 1
+      SQL
+      expect(database.migration_versions).to include(EXECUTION_EVIDENCE_VERSION)
     end
   end
 

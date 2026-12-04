@@ -76,7 +76,77 @@ module Preparation
           validate_lifecycle!
         end
 
+        def start_item(item_id:, actor_id:, expected_version:, now:)
+          ensure_version!(expected_version)
+          ensure_not_completed!
+          item = item_for!(item_id)
+          item.start(actor_id: actor_id, now: now)
+          if status == "queued"
+            @status = "in_progress"
+            @started_at = now
+          end
+          advance_version!(now)
+          self
+        end
+
+        def complete_item(item_id:, actor_id:, expected_version:, now:)
+          ensure_version!(expected_version)
+          ensure_not_completed!
+          item = item_for!(item_id)
+          item.complete(actor_id: actor_id, now: now)
+          advance_version!(now)
+          self
+        end
+
+        def complete(actor_id:, expected_version:, now:)
+          ensure_version!(expected_version)
+          ensure_not_completed!
+          unless status == "in_progress" && items.all? { |item| item.status == "completed" }
+            raise Errors::RuleViolation.new(
+              "preparation_items_incomplete",
+              "Every Preparation Item must be completed first"
+            )
+          end
+
+          @status = "completed"
+          @completed_by_actor_id = uuid(actor_id, "Preparation Ticket completion actor")
+          @completed_at = required_time(now, "Preparation Ticket completion timestamp")
+          advance_version!(now)
+          self
+        end
+
         private
+
+        def ensure_version!(expected_version)
+          return if expected_version.is_a?(Integer) && expected_version == lock_version
+
+          raise Errors::RuleViolation.new(
+            "concurrent_modification",
+            "Preparation Ticket version is stale",
+            details: { current_version: lock_version }
+          )
+        end
+
+        def ensure_not_completed!
+          return unless status == "completed"
+
+          raise Errors::RuleViolation.new(
+            "invalid_state_transition",
+            "Completed Preparation Ticket cannot be changed"
+          )
+        end
+
+        def item_for!(item_id)
+          canonical = uuid(item_id, "Preparation Item identity")
+          items.find { |item| item.id == canonical } || raise(
+            Errors::RuleViolation.new("resource_not_found", "Preparation Item was not found")
+          )
+        end
+
+        def advance_version!(now)
+          @updated_at = required_time(now, "Preparation Ticket update timestamp")
+          @lock_version += 1
+        end
 
         def uuid(value, label)
           canonical = value.to_s.downcase

@@ -28,7 +28,8 @@ module Preparation
         end
 
         def apply(ticket, record)
-          record.assign_attributes(ticket_attributes(ticket))
+          record.assign_attributes(ticket_attributes(ticket).except(:lock_version))
+          record.updated_at_will_change!
           record
         end
 

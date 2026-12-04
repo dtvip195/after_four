@@ -507,6 +507,9 @@ module Platform
               !migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
           end
+          if migration_applied?(Provisioner::POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
+            tables << "preparation_execution_receipts"
+          end
           tables
         end
 

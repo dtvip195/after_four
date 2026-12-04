@@ -12,7 +12,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the fifteen approved Branch-scoped POS routes" do
+  it "exposes only the eighteen approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -43,7 +43,14 @@ RSpec.describe "POS API dependency boundary" do
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",
         "api/v1/preparation_tickets", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets/:id(.:format)",
-        "api/v1/preparation_tickets", "show" ]
+        "api/v1/preparation_tickets", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/starts(.:format)",
+        "api/v1/preparation_execution", "start_item" ],
+      [ "POST",
+        "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/completions(.:format)",
+        "api/v1/preparation_execution", "complete_item" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:id/completions(.:format)",
+        "api/v1/preparation_execution", "complete_ticket" ]
     )
   end
 

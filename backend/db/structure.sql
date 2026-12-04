@@ -4115,6 +4115,21 @@ $$;
 
 
 --
+-- Name: protect_preparation_execution_receipt(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_preparation_execution_receipt() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'preparation_execution_receipt_immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_immutable';
+END;
+$$;
+
+
+--
 -- Name: protect_preparation_item_source_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4479,6 +4494,77 @@ BEGIN
         CONSTRAINT = 'order_repricing_acceptance_transition_mismatch';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: validate_preparation_execution_receipt_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_preparation_execution_receipt_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_ticket public.preparation_tickets%ROWTYPE;
+  v_item public.preparation_items%ROWTYPE;
+  v_snapshot_item jsonb;
+BEGIN
+  SELECT * INTO STRICT v_ticket
+    FROM public.preparation_tickets
+   WHERE id = NEW.preparation_ticket_id;
+
+  IF v_ticket.organization_id IS DISTINCT FROM NEW.organization_id
+     OR v_ticket.branch_id IS DISTINCT FROM NEW.branch_id
+     OR v_ticket.lock_version IS DISTINCT FROM NEW.result_ticket_version
+     OR NEW.result_snapshot->>'id' IS DISTINCT FROM NEW.preparation_ticket_id::text
+     OR NEW.result_snapshot->>'branch_id' IS DISTINCT FROM NEW.branch_id::text
+     OR NEW.result_snapshot->>'order_id' IS DISTINCT FROM v_ticket.order_id::text
+     OR NEW.result_snapshot->>'status' IS DISTINCT FROM v_ticket.status
+     OR NEW.result_snapshot->>'lock_version' IS DISTINCT FROM NEW.result_ticket_version::text
+     OR jsonb_typeof(NEW.result_snapshot->'items') IS DISTINCT FROM 'array'
+     OR jsonb_array_length(NEW.result_snapshot->'items') IS DISTINCT FROM (
+       SELECT count(*)::integer FROM public.preparation_items
+        WHERE preparation_ticket_id = NEW.preparation_ticket_id
+     ) THEN
+    RAISE EXCEPTION 'preparation_execution_receipt_ticket_mismatch'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_ticket_match';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users
+     WHERE id = NEW.actor_id AND organization_id = NEW.organization_id
+  ) THEN
+    RAISE EXCEPTION 'preparation_execution_receipt_actor_scope_mismatch'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_actor_scope';
+  END IF;
+
+  IF NEW.operation_type IN ('item_start', 'item_complete') THEN
+    SELECT * INTO STRICT v_item
+      FROM public.preparation_items
+     WHERE id = NEW.preparation_item_id
+       AND preparation_ticket_id = NEW.preparation_ticket_id;
+    SELECT value INTO STRICT v_snapshot_item
+      FROM jsonb_array_elements(NEW.result_snapshot->'items')
+     WHERE value->>'id' = NEW.preparation_item_id::text;
+    IF v_snapshot_item->>'status' IS DISTINCT FROM v_item.status
+       OR (NEW.operation_type = 'item_start' AND v_item.status <> 'in_progress')
+       OR (NEW.operation_type = 'item_complete' AND v_item.status <> 'completed')
+       OR v_ticket.status <> 'in_progress' THEN
+      RAISE EXCEPTION 'preparation_execution_receipt_item_mismatch'
+        USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_item_match';
+    END IF;
+  ELSIF v_ticket.status <> 'completed' THEN
+    RAISE EXCEPTION 'preparation_execution_receipt_completion_mismatch'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_completion_match';
+  END IF;
+
+  RETURN NEW;
+EXCEPTION
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'preparation_execution_receipt_evidence_missing'
+      USING ERRCODE = '23514', CONSTRAINT = 'preparation_execution_receipt_evidence_match';
 END;
 $$;
 
@@ -5581,6 +5667,34 @@ CREATE TABLE public.preparation_dispatches (
 
 
 --
+-- Name: preparation_execution_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_execution_receipts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    preparation_ticket_id uuid NOT NULL,
+    preparation_item_id uuid,
+    operation_type character varying(32) NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    request_fingerprint character varying(64) NOT NULL,
+    result_ticket_version integer NOT NULL,
+    result_snapshot jsonb NOT NULL,
+    actor_id uuid NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT preparation_execution_receipts_fingerprint_format CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT preparation_execution_receipts_idempotency_format CHECK ((((idempotency_key)::text COLLATE "C") ~ '^[!-~]{16,200}$'::text)),
+    CONSTRAINT preparation_execution_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
+    CONSTRAINT preparation_execution_receipts_operation_allowed CHECK (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[]))),
+    CONSTRAINT preparation_execution_receipts_snapshot_object CHECK ((jsonb_typeof(result_snapshot) = 'object'::text)),
+    CONSTRAINT preparation_execution_receipts_target_shape CHECK (((((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)) OR (((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)))),
+    CONSTRAINT preparation_execution_receipts_version_positive CHECK ((result_ticket_version > 0))
+);
+
+
+--
 -- Name: preparation_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6657,6 +6771,14 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 
 --
+-- Name: preparation_execution_receipts preparation_execution_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT preparation_execution_receipts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: preparation_items preparation_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7127,6 +7249,20 @@ CREATE INDEX index_preparation_dispatches_on_payment_id ON public.preparation_di
 --
 
 CREATE INDEX index_preparation_dispatches_on_status_and_requested_at ON public.preparation_dispatches USING btree (status, requested_at);
+
+
+--
+-- Name: index_preparation_execution_receipts_on_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_execution_receipts_on_item ON public.preparation_execution_receipts USING btree (preparation_item_id);
+
+
+--
+-- Name: index_preparation_execution_receipts_on_semantic_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_preparation_execution_receipts_on_semantic_key ON public.preparation_execution_receipts USING btree (preparation_ticket_id, operation_type, idempotency_key);
 
 
 --
@@ -8327,6 +8463,20 @@ CREATE CONSTRAINT TRIGGER payments_successful_total_consistent AFTER INSERT OR U
 
 
 --
+-- Name: preparation_execution_receipts preparation_execution_receipts_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_execution_receipts_reject_mutation BEFORE DELETE OR UPDATE ON public.preparation_execution_receipts FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_execution_receipt();
+
+
+--
+-- Name: preparation_execution_receipts preparation_execution_receipts_validate_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_execution_receipts_validate_insert BEFORE INSERT ON public.preparation_execution_receipts FOR EACH ROW EXECUTE FUNCTION public.validate_preparation_execution_receipt_insert();
+
+
+--
 -- Name: preparation_items preparation_items_protect_source_evidence; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8789,6 +8939,14 @@ ALTER TABLE ONLY public.preparation_tickets
 
 
 --
+-- Name: preparation_execution_receipts fk_rails_245f0d0ce7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT fk_rails_245f0d0ce7 FOREIGN KEY (preparation_item_id) REFERENCES public.preparation_items(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_attempts fk_rails_27bdb573b1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8877,6 +9035,14 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 
 --
+-- Name: preparation_execution_receipts fk_rails_780c552a11; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT fk_rails_780c552a11 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_review_cases fk_rails_785a2135a3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8909,6 +9075,14 @@ ALTER TABLE ONLY public.solid_queue_ready_executions
 
 
 --
+-- Name: preparation_execution_receipts fk_rails_8b1628a979; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT fk_rails_8b1628a979 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_rails_927fcbaed0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8922,6 +9096,14 @@ ALTER TABLE ONLY public.preparation_tickets
 
 ALTER TABLE ONLY public.solid_queue_claimed_executions
     ADD CONSTRAINT fk_rails_9cfe4d4944 FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: preparation_execution_receipts fk_rails_9d4456b232; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT fk_rails_9d4456b232 FOREIGN KEY (preparation_ticket_id) REFERENCES public.preparation_tickets(id) ON DELETE RESTRICT;
 
 
 --
@@ -9002,6 +9184,14 @@ ALTER TABLE ONLY public.order_items
 
 ALTER TABLE ONLY public.preparation_dispatches
     ADD CONSTRAINT fk_rails_f784b3fb57 FOREIGN KEY (order_id) REFERENCES public.orders(id);
+
+
+--
+-- Name: preparation_execution_receipts fk_rails_fb5fa60e74; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_execution_receipts
+    ADD CONSTRAINT fk_rails_fb5fa60e74 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -9542,6 +9732,52 @@ INSERT INTO public.organization_audit_event_catalog (
   65536, 'security_critical', 'POS_2E_PREPARATION_EXECUTION_2026-12-05', DATE '2026-12-05'
 );
 
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c5000000-0000-4000-8000-000000000202'::uuid, 'preparation.pos_operations', 'preparation.item.started',
+  1, 'human', NULL, NULL, 'required', 'required', 'preparation.item',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2E_PREPARATION_EXECUTION_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c5000000-0000-4000-8000-000000000203'::uuid, 'preparation.pos_operations', 'preparation.item.completed',
+  1, 'human', NULL, NULL, 'required', 'required', 'preparation.item',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2E_PREPARATION_EXECUTION_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c5000000-0000-4000-8000-000000000204'::uuid, 'preparation.pos_operations', 'preparation.ticket.completed',
+  1, 'human', NULL, NULL, 'required', 'required', 'preparation.ticket',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'ticket_reference', 'item_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'idempotency_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2E_PREPARATION_EXECUTION_2026-12-05', DATE '2026-12-05'
+);
+
 --
 -- PostgreSQL database dump complete
 --
@@ -9549,6 +9785,7 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205103000'),
 ('20261205102000'),
 ('20261205101000'),
 ('20261205100000'),

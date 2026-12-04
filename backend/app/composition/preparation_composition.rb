@@ -106,4 +106,34 @@ module PreparationComposition
   def preparation_ticket_query
     Preparation::Application::Queries::GetPreparationTicket.new(reader: preparation_ticket_reader)
   end
+
+  def preparation_execution_dependencies
+    {
+      ticket_repository: Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new,
+      receipt_repository: Preparation::Infrastructure::Persistence::ActiveRecordExecutionReceiptRepository.new,
+      audit_log: PreparationExecutionAuditAdapter.new,
+      unit_of_work: PreparationExecutionTransactionAdapter.new
+    }
+  end
+
+  def start_preparation_item_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::StartPreparationItem.new(
+      **preparation_execution_dependencies,
+      clock: clock
+    )
+  end
+
+  def complete_preparation_item_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::CompletePreparationItem.new(
+      **preparation_execution_dependencies,
+      clock: clock
+    )
+  end
+
+  def complete_preparation_ticket_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::CompletePreparationTicket.new(
+      **preparation_execution_dependencies,
+      clock: clock
+    )
+  end
 end

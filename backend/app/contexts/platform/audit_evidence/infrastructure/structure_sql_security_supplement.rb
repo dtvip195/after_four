@@ -37,6 +37,8 @@ module Platform
           #{PosOrderRegistrations.catalog_insert_sql}
 
           #{PreparationTicketRegistrations::CATALOG_INSERT_SQL}
+
+          #{PreparationTicketRegistrations.human_catalog_insert_sql}
         SQL
 
         module_function

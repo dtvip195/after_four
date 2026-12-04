@@ -78,6 +78,7 @@ module Platform
           protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
           workforce_reject_history_truncate workforce_validate_assignment_supersession
           protect_preparation_item_source_evidence protect_preparation_ticket_source_evidence
+          protect_preparation_execution_receipt validate_preparation_execution_receipt_insert
           validate_preparation_item_source_evidence validate_preparation_ticket_organization
         ].freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
@@ -85,6 +86,7 @@ module Platform
         POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION = "20261204124000".freeze
         POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION = "20261204126000".freeze
         POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION = "20261204127000".freeze
+        POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION = "20261205103000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -747,6 +749,9 @@ module Platform
           if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
               !migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
+          end
+          if migration_applied?(POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
+            tables << "preparation_execution_receipts"
           end
           tables
         end

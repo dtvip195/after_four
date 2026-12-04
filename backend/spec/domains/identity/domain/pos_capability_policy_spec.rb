@@ -6,7 +6,7 @@ require_relative "../../../../app/contexts/identity/domain/policies/pos_capabili
 
 RSpec.describe Identity::Domain::ValueObjects::PosCapability do
   describe ".all" do
-    it "contains exactly the thirteen approved POS capabilities" do
+    it "contains exactly the fourteen approved POS capabilities" do
       expect(described_class.all.map(&:value)).to eq(
         [
           "pos.catalog.menu.read",
@@ -21,7 +21,8 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.preparation.dispatch.read",
           "pos.preparation.dispatch.recover",
           "pos.preparation.dispatch.retry",
-          "pos.preparation.work.read"
+          "pos.preparation.work.read",
+          "pos.preparation.work.execute"
         ]
       )
     end
@@ -100,7 +101,8 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.preparation.dispatch.read" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.dispatch.recover" => described_class::DENY,
       "pos.preparation.dispatch.retry" => described_class::DENY,
-      "pos.preparation.work.read" => described_class::ALLOW_IN_POLICY
+      "pos.preparation.work.read" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.work.execute" => described_class::ALLOW_IN_POLICY
     }
     scenarios = [
       [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :none ],

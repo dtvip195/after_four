@@ -83,6 +83,36 @@ module Preparation
           validate_lifecycle!
         end
 
+        def start(actor_id:, now:)
+          unless status == "queued"
+            raise Errors::RuleViolation.new(
+              "invalid_state_transition",
+              "Preparation Item cannot be started from its current state"
+            )
+          end
+
+          @started_by_actor_id = uuid(actor_id, "Preparation Item start actor")
+          @started_at = required_time(now, "Preparation Item start timestamp")
+          @status = "in_progress"
+          @updated_at = started_at
+          self
+        end
+
+        def complete(actor_id:, now:)
+          unless status == "in_progress"
+            raise Errors::RuleViolation.new(
+              "invalid_state_transition",
+              "Preparation Item cannot be completed from its current state"
+            )
+          end
+
+          @completed_by_actor_id = uuid(actor_id, "Preparation Item completion actor")
+          @completed_at = required_time(now, "Preparation Item completion timestamp")
+          @status = "completed"
+          @updated_at = completed_at
+          self
+        end
+
         private
 
         def uuid(value, label)
