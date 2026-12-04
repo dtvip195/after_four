@@ -19,12 +19,14 @@ module Orders
           @failure_reference_generator = failure_reference_generator
         end
 
-        def find(order_id:)
+        def find(order_id:, lock: false)
           normalized_id = Domain::ValueObjects::OrderId.new(order_id).to_s
-          record = record_class.includes(:order_item_records).find_by(id: normalized_id)
+          lock_snapshot(normalized_id) if lock
+          record = record_class.find_by(id: normalized_id)
           return Result.not_found unless record
 
-          items = record.order_item_records.sort_by { |item| [ item.created_at, item.id ] }.map do |item|
+          item_scope = record.order_item_records.order(:created_at, :id)
+          items = item_scope.map do |item|
             ItemFact.new(
               source_order_item_id: item.id.to_s,
               product_id: item.product_id.to_s,
@@ -66,6 +68,13 @@ module Orders
         private
 
         attr_reader :record_class, :failure_reference_generator
+
+        def lock_snapshot(order_id)
+          record_class.connection.raw_connection.exec_params(
+            "SELECT public.preparation_lock_order_snapshot($1::uuid)",
+            [ order_id ]
+          )
+        end
       end
     end
   end

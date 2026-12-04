@@ -17,11 +17,12 @@ module Orders
           @branch_organization_resolver = branch_organization_resolver
         end
 
-        def call(order_id:)
+        def call(order_id:, lock: false)
           normalized_order_id = canonical_uuid(order_id)
           return Result.inconsistent unless normalized_order_id
+          return Result.inconsistent unless lock == true || lock == false
 
-          map_result(reader.find(order_id: normalized_order_id), normalized_order_id)
+          map_result(reader.find(order_id: normalized_order_id, lock: lock), normalized_order_id)
         rescue StandardError, NotImplementedError
           raise Errors::UnexpectedFailure, Errors::UnexpectedFailure::MESSAGE, [], cause: nil
         end

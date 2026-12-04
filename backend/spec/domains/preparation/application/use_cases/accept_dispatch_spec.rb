@@ -7,7 +7,8 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
   let(:order_id) { "33333333-3333-4333-8333-333333333333" }
   let(:dispatch_id) { "44444444-4444-4444-8444-444444444444" }
   let(:event_id) { "55555555-5555-4555-8555-555555555555" }
-  let(:invocation_id) { "66666666-6666-4666-8666-666666666666" }
+  let(:invocation_id) { event_id }
+  let(:lease_token) { "66666666-6666-4666-8666-666666666666" }
   let(:source_item_id) { "77777777-7777-4777-8777-777777777777" }
 
   it "creates one Ticket Item, accepts Dispatch, audits, and acknowledges atomically" do
@@ -33,18 +34,18 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     audit = instance_double(Preparation::Application::Ports::TicketAuditLog, ticket_created: nil)
     attempt_repository = instance_double(
       Preparation::Application::Ports::DispatchAttemptRepository,
-      start: intake_attempt,
+      active: intake_attempt,
       succeed: intake_attempt,
       fail: intake_attempt
     )
-    transaction_context = Object.new
+    transaction_context = Struct.new(:connection).new(Object.new)
     unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
     allow(unit_of_work).to receive(:call).and_yield(transaction_context)
 
     result = described_class.new(
       order_snapshot_source: instance_double(
         Preparation::Application::Ports::OrderSnapshotSource,
-        fetch: Preparation::Application::Ports::OrderSnapshotSource::Result.found(snapshot)
+        fetch_for_acceptance: Preparation::Application::Ports::OrderSnapshotSource::Result.found(snapshot)
       ),
       dispatch_repository: dispatch_repository,
       ticket_repository: ticket_repository,
@@ -54,8 +55,10 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       unit_of_work: unit_of_work,
       id_generator: sequence_ids,
       clock: -> { now },
-      failure_reference_source: -> { SecureRandom.uuid }
-    ).call(outbox_event_id: event_id, system_invocation_id: invocation_id)
+      failure_reference_source: -> { SecureRandom.uuid },
+      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      transition_boundary: transition_boundary
+    ).call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
 
     expect(result).not_to be_replayed
     expect(result.ticket).to have_attributes(
@@ -78,6 +81,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     expect(dispatch_repository).to have_received(:save).with(dispatch)
     expect(audit).to have_received(:ticket_created).with(
       transaction: transaction_context,
+      transition_context: nil,
       ticket: result.ticket,
       dispatch: dispatch,
       outbox_event: event,
@@ -85,7 +89,11 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       now: now
     )
     expect(outbox).to have_received(:acknowledge).with(event: event, now: now)
-    expect(attempt_repository).to have_received(:succeed).with(attempt_id: intake_attempt.id, now: now)
+    expect(attempt_repository).to have_received(:succeed).with(
+      attempt_id: intake_attempt.id,
+      lease_token: lease_token,
+      now: now
+    )
   end
 
   it "fails closed before mutation for an incompatible Outbox payload" do
@@ -96,12 +104,13 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       lock: invalid_event
     )
     unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
-    allow(unit_of_work).to receive(:call).and_yield(Object.new)
+    allow(unit_of_work).to receive(:call).and_yield(Struct.new(:connection).new(Object.new))
 
     expect do
       build_use_case(outbox:, unit_of_work:).call(
         outbox_event_id: event_id,
-        system_invocation_id: invocation_id
+        attempt_id: intake_attempt.id,
+        lease_token: lease_token
       )
     end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
       expect(error).to have_attributes(code: "outbox_payload_inconsistent", classification: :evidence_integrity)
@@ -117,16 +126,16 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     )
     attempts = instance_double(
       Preparation::Application::Ports::DispatchAttemptRepository,
-      start: intake_attempt,
+      active: intake_attempt,
       succeed: intake_attempt,
       fail: intake_attempt
     )
     unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
-    allow(unit_of_work).to receive(:call).and_yield(Object.new)
+    allow(unit_of_work).to receive(:call).and_yield(Struct.new(:connection).new(Object.new))
     use_case = described_class.new(
       order_snapshot_source: instance_double(
         Preparation::Application::Ports::OrderSnapshotSource,
-        fetch: Preparation::Application::Ports::OrderSnapshotSource::Result.unsupported
+        fetch_for_acceptance: Preparation::Application::Ports::OrderSnapshotSource::Result.unsupported
       ),
       dispatch_repository: instance_double(
         Preparation::Application::Ports::DispatchRepository,
@@ -142,21 +151,95 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       unit_of_work: unit_of_work,
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now },
-      failure_reference_source: -> { "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa" }
+      failure_reference_source: -> { "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa" },
+      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      transition_boundary: transition_boundary
     )
 
     expect do
-      use_case.call(outbox_event_id: event_id, system_invocation_id: invocation_id)
+      use_case.call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
     end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
       expect(error).to have_attributes(code: "order_snapshot_unsupported", classification: :unsupported)
     end
     expect(attempts).to have_received(:fail).with(
       attempt_id: intake_attempt.id,
+      lease_token: lease_token,
       classification: :unsupported,
       error_code: "order_snapshot_unsupported",
       failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa",
+      retry_at: nil,
       now: now
     )
+  end
+
+  it "replays only an exact existing Ticket snapshot without appending another Audit event" do
+    snapshot = order_snapshot
+    ticket = persisted_ticket(snapshot: snapshot)
+    audit = instance_double(Preparation::Application::Ports::TicketAuditLog, ticket_created: nil)
+    attempts = instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      active: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    )
+    event = dispatch_event.with(status: "published")
+    outbox = instance_double(
+      Preparation::Application::Ports::DispatchOutboxConsumer,
+      find: event,
+      lock: event,
+      acknowledge: nil
+    )
+
+    result = replay_use_case(
+      ticket: ticket,
+      snapshot: snapshot,
+      audit: audit,
+      attempts: attempts,
+      outbox: outbox
+    ).call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
+
+    expect(result).to be_replayed
+    expect(result.ticket).to eq(ticket)
+    expect(audit).not_to have_received(:ticket_created)
+    expect(outbox).not_to have_received(:acknowledge)
+    expect(attempts).to have_received(:succeed).with(
+      attempt_id: intake_attempt.id,
+      lease_token: lease_token,
+      now: now
+    )
+  end
+
+  it "rejects replay when the retained source fingerprint conflicts" do
+    snapshot = order_snapshot
+    ticket = persisted_ticket(snapshot: snapshot, source_snapshot_fingerprint: "c" * 64)
+
+    expect do
+      replay_use_case(ticket: ticket, snapshot: snapshot).call(
+        outbox_event_id: event_id,
+        attempt_id: intake_attempt.id,
+        lease_token: lease_token
+      )
+    end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+      expect(error).to have_attributes(
+        code: "existing_ticket_inconsistent",
+        classification: :evidence_integrity
+      )
+    end
+  end
+
+  it "rejects replay when the retained Item set conflicts despite the same fingerprint" do
+    snapshot = order_snapshot
+    ticket = persisted_ticket(snapshot: snapshot, quantity: snapshot.items.first.quantity + 1)
+
+    expect do
+      replay_use_case(ticket: ticket, snapshot: snapshot).call(
+        outbox_event_id: event_id,
+        attempt_id: intake_attempt.id,
+        lease_token: lease_token
+      )
+    end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+      expect(error.code).to eq("existing_ticket_inconsistent")
+    end
   end
 
   private
@@ -171,7 +254,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       ticket_repository: instance_double(Preparation::Application::Ports::PreparationTicketRepository),
       attempt_repository: instance_double(
         Preparation::Application::Ports::DispatchAttemptRepository,
-        start: intake_attempt,
+        active: intake_attempt,
         succeed: intake_attempt,
         fail: intake_attempt
       ),
@@ -180,7 +263,55 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       unit_of_work: unit_of_work,
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now },
-      failure_reference_source: -> { SecureRandom.uuid }
+      failure_reference_source: -> { SecureRandom.uuid },
+      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      transition_boundary: transition_boundary
+    )
+  end
+
+  def replay_use_case(
+    ticket:, snapshot:, audit: instance_double(Preparation::Application::Ports::TicketAuditLog),
+    attempts: instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      active: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    ),
+    outbox: nil
+  )
+    event = dispatch_event.with(status: "published")
+    dispatch = pending_dispatch
+    dispatch.accept!(now: now - 1.second)
+    transaction_context = Struct.new(:connection).new(Object.new)
+    unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
+    allow(unit_of_work).to receive(:call).and_yield(transaction_context)
+    described_class.new(
+      order_snapshot_source: instance_double(
+        Preparation::Application::Ports::OrderSnapshotSource,
+        fetch_for_acceptance: Preparation::Application::Ports::OrderSnapshotSource::Result.found(snapshot)
+      ),
+      dispatch_repository: instance_double(
+        Preparation::Application::Ports::DispatchRepository,
+        lock: dispatch
+      ),
+      ticket_repository: instance_double(
+        Preparation::Application::Ports::PreparationTicketRepository,
+        find_by_dispatch_id: ticket
+      ),
+      attempt_repository: attempts,
+      outbox: outbox || instance_double(
+        Preparation::Application::Ports::DispatchOutboxConsumer,
+        find: event,
+        lock: event,
+        acknowledge: nil
+      ),
+      audit_log: audit,
+      unit_of_work: unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now },
+      failure_reference_source: -> { "aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa" },
+      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      transition_boundary: transition_boundary
     )
   end
 
@@ -197,7 +328,20 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       completed_at: nil,
       failure_classification: nil,
       error_code: nil,
-      failure_reference: nil
+      failure_reference: nil,
+      lease_token: lease_token,
+      lease_owner: "test-worker",
+      lease_expires_at: now + 2.minutes,
+      heartbeat_at: now
+    )
+  end
+
+  def transition_boundary
+    instance_double(
+      Preparation::Application::Ports::TransitionBoundary,
+      open_intake: nil,
+      bind_intake_snapshot: nil,
+      complete_intake: nil
     )
   end
 
@@ -250,6 +394,39 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       order_number: "AF-PREP-001",
       source_snapshot_fingerprint: "d" * 64,
       items: [ item ].freeze
+    )
+  end
+
+  def persisted_ticket(snapshot:, source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint,
+    quantity: snapshot.items.first.quantity)
+    source = snapshot.items.first
+    Preparation::Domain::Aggregates::PreparationTicket.queued(
+      id: "88888888-8888-4888-8888-888888888888",
+      dispatch_id: dispatch_id,
+      order_id: snapshot.order_id,
+      organization_id: snapshot.organization_id,
+      branch_id: snapshot.branch_id,
+      order_number: snapshot.order_number,
+      source_snapshot_fingerprint: source_snapshot_fingerprint,
+      accepted_at: now - 1.minute,
+      items: [
+        {
+          id: "99999999-9999-4999-8999-999999999999",
+          source_order_item_id: source.source_order_item_id,
+          product_id: source.product_id,
+          product_name: source.product_name,
+          variant_id: source.variant_id,
+          variant_name: source.variant_name,
+          modifier_snapshot: source.modifier_snapshot,
+          source_confirmed_at: source.source_confirmed_at,
+          source_price_version_id: source.source_price_version_id,
+          source_publication_decision_reference: source.source_publication_decision_reference,
+          source_quote_evidence_fingerprint: source.source_quote_evidence_fingerprint,
+          quantity: quantity,
+          note: source.note,
+          created_at: now - 1.minute
+        }
+      ]
     )
   end
 

@@ -38,6 +38,7 @@ module Preparation
         end
 
         def fetch(order_id:) = raise NotImplementedError
+        def fetch_for_acceptance(order_id:) = raise NotImplementedError
       end
     end
   end
