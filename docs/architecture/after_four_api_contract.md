@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, and the POS Milestone 2C Catalog candidate in §2.10 are implemented in source. The 2C candidate and its independent-review remediation remain pending review/integration and are not deployed or production-authorized.
-**Date:** 2026-12-03
+**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, and the POS Milestone 2C Catalog boundary in §2.10 are integrated in `development`. POS 2D Order mutation shapes remain planned and unimplemented. No integrated source milestone is thereby deployed or production-authorized.
+**Date:** 2026-12-04
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Contract stance and provenance
@@ -12,9 +12,9 @@ The interface is a versioned REST/JSON seam over one logical modular monolith. N
 
 Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICAL_PROPOSAL`, `OPEN_DECISION`, and `LEGAL_VALIDATION`. Unlabeled HTTP mechanics are `TECHNICAL_PROPOSAL`.
 
-The React application now consumes the live Identity Session and POS Milestone 2C Catalog candidate APIs. Ordering, payment, table, and delivery workflows remain outside this milestone; no removed demo fixture is an API contract.
+The React application consumes the live Identity Session and integrated POS Milestone 2C Catalog APIs. Ordering, payment, table, and delivery workflows remain outside 2C; no removed demo fixture is an API contract.
 
-**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. The exact five-route POS Milestone 2B surface in §2.9 remains implemented unchanged. The separately authorized POS Milestone 2C candidate adds the exact Catalog administration, Branch commercial menu, and server-authoritative quote surface in §2.10. It does not add Order Items, sold-price snapshots, Order/Payment/Preparation mutations, deployment, Operational Acceptance, or Production Authorization. Published-price actions remain fail-closed pending the exact Owner authority decision. `ODB-CAT-39` is an exclusion: no Product lifecycle command or HTTP route exists. See the [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md) and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
+**Implementation activation note:** the Order/Payment command and persistence seam is implemented internally, but its planned mutation routes are not activated. A bounded Identity foundation exposes `POST`, `GET`, and `DELETE /api/v1/auth/session` with server-derived session identity and deny-by-default own-session authorization. The exact five-route POS Milestone 2B surface in §2.9 remains implemented unchanged. Integrated POS Milestone 2C adds the exact Catalog administration, Branch commercial menu, and server-authoritative quote surface in §2.10. It does not add Order Items, server Order totals, accepted/sold-price snapshots, or Order/Payment/Preparation mutations. Those Ordering-owned gaps are assigned to rebaselined POS 2D but remain unimplemented and unauthorized. Published-price actions remain fail-closed pending the exact Owner authority decision. `ODB-CAT-39` is a confirmed exclusion: no Product lifecycle command or HTTP route exists. See the [POS master roadmap §4.2](after_four_pos_master_execution_readiness_report.md#42-authoritative-pos-2d-definition), [Phase 1 implementation record](after_four_order_payment_implementation_phase1.md), and [Identity implementation boundary](after_four_identity_authorization.md#7-implemented-security-trust-foundation-slice-2026-11-26).
 
 ## 2. Global conventions
 
@@ -158,7 +158,7 @@ This bounded surface performs no Order, Payment or Dispatch mutation; creates no
 
 ### 2.10 POS Milestone 2C authoritative Catalog candidate
 
-This exact candidate surface is implemented on `feat/pos-2c-authoritative-catalog`, based on `development` `d093b99ebc3096db6852fc369d016aaa45332dd7`, and submitted as [PR #183](https://github.com/dtvip195/after_four/pull/183). It is reviewable source, not an integrated or deployed capability. Every route requires the live cookie Session. Administration resolves an Identity-issued Organization authorization for the exact capability; Branch commercial reads resolve the existing `pos.catalog.menu.read` authorization and server-derived Branch/Brand ancestry. Unsafe requests require same-origin and CSRF evidence. Client-supplied actor, role, Organization, Brand, Branch, capability, price, and assurance claims never grant authority.
+This exact surface was introduced by [PR #183](https://github.com/dtvip195/after_four/pull/183) and integrated with remediation PRs #184–#187, ending at PR #187 merge `e79c839c3f4adce82704b65cb0572f341feafd45`. It is integrated source, not a deployed or production-authorized capability. Every route requires the live cookie Session. Administration resolves an Identity-issued Organization authorization for the exact capability; Branch commercial reads resolve the existing `pos.catalog.menu.read` authorization and server-derived Branch/Brand ancestry. Unsafe requests require same-origin and CSRF evidence. Client-supplied actor, role, Organization, Brand, Branch, capability, price, and assurance claims never grant authority.
 
 | Method/path | Capability | Contract and boundary |
 |---|---|---|
@@ -188,12 +188,12 @@ Mutations return optimistic-lock conflicts rather than last-write-wins. Draft Pr
 
 The remediation candidate accesses Audit Evidence through its Application receipt-lookup contract; Catalog composition does not query Audit Evidence Active Record models. Successful Catalog mutations and their Organization Audit events remain one transaction. The ordinary provisioned runtime database principal uses the operation-specific Catalog boundary documented in the [P3 Runtime Database Security Design](after_four_p3_runtime_database_security_design.md#25-pos-2c-remediation-candidate-evidence-2026-12-03); it cannot use direct DML to publish a Price, cancel a Published Price, alter Product lifecycle, or commit a guarded Catalog mutation without the matching Audit receipt.
 
-The unresolved Owner Decision Register for this candidate is:
+The recorded Catalog policy boundaries are:
 
-1. `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` — exact Product Activate/Deactivate/Archive/Restore matrix and authority. The current scope excludes the command entirely: no Product lifecycle command/use case/HTTP route exists. A future command requires separate Owner authorization.
+1. `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` — `OWNER_CONFIRMED` scope exclusion for the initial Catalog/POS boundary. No Product lifecycle command/use case/HTTP route exists. Future Product Activate/Deactivate/Archive/Restore transitions and authority require separate Owner authorization; their absence is not an undecided POS 2D prerequisite.
 2. `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` — exact publisher/canceller authority, separation-of-duties/approval reference, and exact launch prices. Until decided, Price publication and published-price cancellation fail closed; no exact launch price is published.
 
-These decision gates do not block Draft Price preparation, submitted-state preparation, master-data administration, modifiers, Branch assortment, server-side sellability evaluation, or the reviewable UI/API implementation. Production MFA ceremony, deployment configuration, data migration/backfill, Operational Acceptance, and Production Authorization remain separate prerequisites.
+These boundaries do not block the integrated Draft Price preparation, submitted-state preparation, master-data administration, modifiers, Branch assortment, or server-side sellability/quote evaluation. They do block Product lifecycle expansion and real-price operation without verified publication authority/evidence. Production MFA ceremony, deployment configuration, data migration/backfill, Operational Acceptance, and Production Authorization remain separate prerequisites.
 
 ## 3. Shared representations
 
@@ -251,6 +251,8 @@ No route in this table authorizes Soft Delete or Purge. Catalog Core MVP prohibi
 ### 6.1 Order commands
 
 The normal POS flow keeps the Order in Draft while staff add, update, and remove items, then confirms it immediately before initiating payment. Once confirmed, sold snapshots are frozen; returning a confirmed unpaid Order to Draft or accepting an amendment is not silently allowed and depends on the unresolved cancellation/correction policy. Confirmed Orders may become Held through an attributed exception or Expired at the configured payment deadline. Neither state is automatically dispatchable or reactivated by a later successful payment; the payment is recorded and routed to an exception review.
+
+These command shapes belong to **POS 2D — Order Operations** after the 2026-12-04 roadmap rebaseline; they are not implemented routes. Draft Order is the Cart model unless a later approved architecture identifies a distinct pre-Order lifecycle. `OPP-ARCH-15` is a hard prerequisite to choosing the creation payload and transaction: current Draft creation requires a positive total, creates a matching Payment target immediately, and PostgreSQL enforces exact Order/Payment amount and currency. The contract therefore does not yet choose between first-item atomic Draft creation with a Payment-owned Draft retargeting contract and deferred Payment-target creation. No client price/total, dummy amount, weakened database invariant, or inferred fallback is permitted.
 
 | Method/path | Request / response | Authorization / controls | Main errors |
 |---|---|---|---|
@@ -491,5 +493,5 @@ The existing `/pos` interaction areas map to Menu queries, Draft Order commands,
 
 ## 16. Review gate
 
-The authentication-session subset and exact POS Milestone 2B read surface in §2.9 are integrated. The exact POS Milestone 2C Catalog candidate in §2.10 is implemented on its feature branch and remains pending review/integration. Every other future implementation requires explicit milestone authorization, accepted security/authorization prerequisites, resolution of the selected vertical slice's blockers, and contract/request tests. Source implementation grants no deployment, Operational Acceptance, Production Authorization, production MFA ceremony, Product lifecycle policy, or exact Price publication authority.
+The authentication-session subset, exact POS Milestone 2B read surface in §2.9, and exact POS Milestone 2C Catalog surface in §2.10 are integrated in `development`. POS 2D Order commands in §6.1 remain planned and unimplemented; implementation requires explicit bounded authorization, resolution of `OPP-ARCH-15`, an approved Audit producer/transaction contract, accepted security prerequisites and contract/request evidence. Source integration grants no deployment, Operational Acceptance, Production Authorization, production MFA ceremony, future Product lifecycle policy, or exact Price publication authority.
 
