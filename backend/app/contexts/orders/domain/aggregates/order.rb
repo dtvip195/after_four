@@ -8,8 +8,11 @@ module Orders
 
         attr_reader :id, :branch_id, :created_by_actor_id, :order_number, :channel, :status,
           :total, :creation_idempotency_key, :creation_request_fingerprint,
-          :confirmation_idempotency_key, :confirmed_at, :payment_expires_at, :expired_at,
-          :held_at, :hold_reason, :hold_idempotency_key, :lock_version, :created_at, :updated_at
+          :confirmation_idempotency_key, :confirmation_request_fingerprint, :confirmed_at,
+          :payment_expires_at, :expired_at,
+          :held_at, :hold_reason, :hold_idempotency_key, :commercial_schema_version,
+          :lock_version, :created_at, :updated_at
+        attr_reader :items
 
         def self.draft(
           id:,
@@ -32,6 +35,7 @@ module Orders
             total: total,
             creation_idempotency_key: creation_idempotency_key,
             creation_request_fingerprint: creation_request_fingerprint,
+            commercial_schema_version: 2,
             lock_version: 0,
             created_at: created_at,
             updated_at: created_at
@@ -51,7 +55,10 @@ module Orders
           lock_version:,
           created_at:,
           updated_at:,
+          items: [],
+          commercial_schema_version: 1,
           confirmation_idempotency_key: nil,
+          confirmation_request_fingerprint: nil,
           confirmed_at: nil,
           payment_expires_at: nil,
           expired_at: nil,
@@ -65,7 +72,7 @@ module Orders
           @order_number = ValueObjects::OrderNumber.new(order_number).to_s
           @channel = channel.is_a?(ValueObjects::ServiceChannel) ? channel : ValueObjects::ServiceChannel.new(channel)
           raise ArgumentError, "Order status is invalid" unless STATUSES.include?(status)
-          raise ArgumentError, "Order total must be Money" unless total.is_a?(ValueObjects::Money)
+          raise ArgumentError, "Order total must be OrderTotal" unless total.is_a?(ValueObjects::OrderTotal)
 
           @status = status
           @total = total
@@ -75,6 +82,14 @@ module Orders
           end
           @creation_request_fingerprint = creation_request_fingerprint.to_s
           @confirmation_idempotency_key = confirmation_idempotency_key
+          if confirmation_request_fingerprint && !confirmation_request_fingerprint.to_s.match?(FINGERPRINT_FORMAT)
+            raise ArgumentError, "Confirmation request fingerprint must be a lowercase SHA-256 digest"
+          end
+          @confirmation_request_fingerprint = confirmation_request_fingerprint
+          @commercial_schema_version = Integer(commercial_schema_version)
+          unless [ 1, 2 ].include?(@commercial_schema_version)
+            raise ArgumentError, "Commercial schema version is invalid"
+          end
           @confirmed_at = confirmed_at
           @payment_expires_at = payment_expires_at
           @expired_at = expired_at
@@ -86,25 +101,97 @@ module Orders
 
           @created_at = required_value(created_at, "Order creation timestamp")
           @updated_at = required_value(updated_at, "Order update timestamp")
+          unless items.is_a?(Array) && items.all? { |item| item.is_a?(Entities::OrderItem) }
+            raise ArgumentError, "Order items must be OrderItem entities"
+          end
+          @items = items.dup.freeze
 
           validate_lifecycle_evidence!
+          validate_total!
         end
 
-        def confirm(idempotency_key:, expected_version:, now:, payment_window:)
-          return :replayed if confirmation_idempotency_key == idempotency_key
+        def add_item(id:, terms:, quantity:, note:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          item = Entities::OrderItem.new(
+            id: id,
+            terms: terms,
+            quantity: quantity,
+            note: note,
+            created_at: now,
+            updated_at: now
+          )
+          @items = (items + [ item ]).freeze
+          record_draft_mutation!(now)
+          item
+        end
 
-          ensure_version!(expected_version, include_current_version: true)
+        def change_item_quantity(item_id:, quantity:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          item = find_item(item_id)
+          item.change_quantity(quantity: quantity, now: now)
+          record_draft_mutation!(now)
+          item
+        end
+
+        def reprice_item(item_id:, terms:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          item = find_item(item_id)
+          item.reprice(terms: terms, now: now)
+          record_draft_mutation!(now)
+          item
+        end
+
+        def remove_item(item_id:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          item = find_item(item_id)
+          @items = items.reject { |candidate| candidate.equal?(item) }.freeze
+          record_draft_mutation!(now)
+          item
+        end
+
+        def reprice_items(replacements:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          unless replacements.is_a?(Hash) && replacements.keys.sort == items.map(&:id).sort
+            raise Errors::RuleViolation.new("invalid_request", "Reprice must cover every Order Item")
+          end
+
+          items.each { |item| item.reprice(terms: replacements.fetch(item.id), now: now) }
+          record_draft_mutation!(now)
+          items
+        end
+
+        def confirm(idempotency_key:, expected_version:, now:, payment_window:, request_fingerprint: nil)
+          if confirmation_idempotency_key == idempotency_key
+            if confirmation_request_fingerprint && confirmation_request_fingerprint != request_fingerprint
+              raise Errors::RuleViolation.new(
+                "idempotency_conflict",
+                "Confirmation key was already used with different input"
+              )
+            end
+            return :replayed
+          end
+
           unless status == "draft"
             raise Errors::RuleViolation.new(
               "invalid_state_transition",
               "Only a draft Order can be confirmed"
             )
           end
+          ensure_version!(expected_version, include_current_version: true)
+          if items.empty? && !total.positive?
+            raise Errors::RuleViolation.new("empty_order", "An Order must contain an item before confirmation")
+          end
+          if request_fingerprint && !request_fingerprint.to_s.match?(FINGERPRINT_FORMAT)
+            raise Errors::RuleViolation.new("invalid_request", "Confirmation fingerprint is invalid")
+          end
 
           @status = "confirmed"
           @confirmation_idempotency_key = idempotency_key
+          @confirmation_request_fingerprint = request_fingerprint
           @confirmed_at = now
           @payment_expires_at = payment_window.deadline_from(now)
+          items.each { |item| item.confirm!(now: now) }
+          @lock_version += 1
           @updated_at = now
           :applied
         end
@@ -127,8 +214,13 @@ module Orders
           @held_at = now
           @hold_reason = reason
           @hold_idempotency_key = idempotency_key
+          @lock_version += 1
           @updated_at = now
           :applied
+        end
+
+        def hold_payment_check_required?(idempotency_key:)
+          status == "confirmed" && hold_idempotency_key != idempotency_key
         end
 
         def expire(now:, payment_unpaid:)
@@ -138,6 +230,7 @@ module Orders
 
           @status = "expired"
           @expired_at = now
+          @lock_version += 1
           @updated_at = now
           :applied
         end
@@ -151,6 +244,41 @@ module Orders
         end
 
         private
+
+        def ensure_editable!(expected_version)
+          unless status == "draft"
+            raise Errors::RuleViolation.new("order_not_editable", "Only a Draft Order can be edited")
+          end
+          ensure_version!(expected_version, include_current_version: true)
+        end
+
+        def find_item(item_id)
+          canonical = item_id.to_s.downcase
+          items.find { |item| item.id == canonical } ||
+            raise(Errors::RuleViolation.new("order_item_not_found", "Order Item was not found"))
+        end
+
+        def record_draft_mutation!(now)
+          total_amount = items.sum(&:line_total_amount)
+          if total_amount > Entities::OrderItem::MAX_AMOUNT
+            raise Errors::RuleViolation.new("amount_out_of_range", "Order total exceeds bigint")
+          end
+          currencies = items.map { |item| item.terms.currency_code }.uniq
+          if currencies.length > 1 || (currencies.one? && currencies.first != total.currency_code)
+            raise Errors::RuleViolation.new("currency_mismatch", "Order Item currency does not match Order")
+          end
+
+          @total = ValueObjects::OrderTotal.new(amount: total_amount, currency_code: total.currency_code)
+          @lock_version += 1
+          @updated_at = now
+        end
+
+        def validate_total!
+          return if items.empty?
+
+          expected = items.sum(&:line_total_amount)
+          raise ArgumentError, "Order total does not equal its items" unless expected == total.amount
+        end
 
         def canonical_uuid(value, label)
           canonical = value.to_s.downcase

@@ -3,6 +3,7 @@ module Orders
     module Ports
       module OrderRepository
         class DuplicateCreationKey < StandardError; end
+        class NotFound < StandardError; end
         class OrderNotLocked < StandardError; end
 
         def find_by_creation_key(branch_id:, idempotency_key:)

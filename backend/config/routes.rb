@@ -55,6 +55,12 @@ Rails.application.routes.draw do
           get "menu", to: "catalog#menu"
           post "catalog-quotes", to: "catalog#quote"
           resources :orders, only: %i[index show]
+          post "orders", to: "order_operations#create"
+          post "orders/:order_id/items", to: "order_operations#add_item"
+          patch "orders/:order_id/items/:id", to: "order_operations#change_item_quantity"
+          post "orders/:order_id/items/:id/removals", to: "order_operations#remove_item"
+          post "orders/:order_id/pricing", to: "order_operations#reprice"
+          post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
         end

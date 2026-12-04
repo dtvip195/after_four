@@ -74,7 +74,7 @@ module Orders
             nonempty?(fact.order_number) && Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
             Domain::Aggregates::Order::STATUSES.include?(fact.status) &&
             (request.status.nil? || fact.status == request.status) &&
-            fact.total_amount.is_a?(Integer) && fact.total_amount.positive? &&
+            valid_total?(fact) &&
             fact.currency_code.is_a?(String) && fact.currency_code.match?(/\A[A-Z]{3}\z/) &&
             fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             fact.created_at.respond_to?(:iso8601) && fact.updated_at.respond_to?(:iso8601) &&
@@ -94,6 +94,11 @@ module Orders
             right_time = right.updated_at.to_time.utc
             left_time > right_time || (left_time == right_time && left.id < right.id)
           end
+        end
+
+        def valid_total?(fact)
+          fact.total_amount.is_a?(Integer) &&
+            (fact.status == "draft" ? fact.total_amount >= 0 : fact.total_amount.positive?)
         end
 
         def uuid?(value) = value.is_a?(String) && Contracts::BranchReference::UUID_PATTERN.match?(value)

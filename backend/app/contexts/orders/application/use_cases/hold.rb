@@ -20,13 +20,17 @@ module Orders
           outcome = nil
           unit_of_work.call do
             order = order_repository.lock(order_id)
-            payment = payment_gateway.lock_snapshot(order_id: order.id.to_s)
+            payment_unpaid = if order.hold_payment_check_required?(idempotency_key: idempotency_key)
+              payment_gateway.lock_snapshot(order_id: order.id.to_s).unpaid?
+            else
+              false
+            end
             outcome = order.hold(
               reason: reason,
               idempotency_key: idempotency_key,
               expected_version: expected_version,
               now: now,
-              payment_unpaid: payment.unpaid?
+              payment_unpaid: payment_unpaid
             )
             if outcome == :applied
               order_repository.save(order)

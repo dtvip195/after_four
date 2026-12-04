@@ -334,6 +334,7 @@ module Platform
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
             Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
+            Provisioner::RUNTIME_DELETABLE_TABLES + Provisioner::RUNTIME_APPEND_ONLY_TABLES +
             Provisioner::CATALOG_RUNTIME_GUARDED_TABLES + Provisioner::APPLICATION_PRIVATE_TABLES +
             Provisioner::RUNTIME_PURGEABLE_TABLES +
             Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
@@ -363,6 +364,10 @@ module Platform
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
           elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
+          elsif Provisioner::RUNTIME_DELETABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
+          elsif Provisioner::RUNTIME_APPEND_ONLY_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
           elsif Provisioner::CATALOG_RUNTIME_GUARDED_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
           elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
@@ -415,7 +420,9 @@ module Platform
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
-          return manifest.fetch(:application_owner) if Provisioner::APPLICATION_OWNER_FUNCTIONS.include?(name)
+          return manifest.fetch(:application_owner) if
+            (Provisioner::APPLICATION_OWNER_FUNCTIONS +
+              Provisioner::POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
 
           nil
         end

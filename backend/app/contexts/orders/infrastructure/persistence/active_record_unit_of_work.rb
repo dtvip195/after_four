@@ -4,9 +4,23 @@ module Orders
       class ActiveRecordUnitOfWork
         include Application::Ports::UnitOfWork
 
-        def call(&block)
-          ApplicationRecord.transaction(&block)
+        def initialize(isolation: nil)
+          @isolation = isolation
         end
+
+        def call(&block)
+          if isolation && !ApplicationRecord.connection.transaction_open?
+            ApplicationRecord.transaction(isolation: isolation, &block)
+          else
+            ApplicationRecord.transaction(&block)
+          end
+        rescue ActiveRecord::SerializationFailure, ActiveRecord::Deadlocked => error
+          raise Application::Ports::UnitOfWork::Conflict, error.message
+        end
+
+        private
+
+        attr_reader :isolation
       end
     end
   end
