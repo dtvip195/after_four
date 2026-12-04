@@ -62,13 +62,13 @@ The found contract contains:
 - one immutable entry for each source Order Item: source ID, Product/Variant names and identities, modifier snapshot, quantity, optional note, confirmation time, accepted Price Version/publication references and commercial fingerprint needed for traceability; and
 - a deterministic snapshot fingerprint over the accepted fields.
 
-Preparation composition resolves the Branch through the existing Organization Application ancestry query and adds the authoritative Organization ID. Organization/Branch mismatch, a non-Confirmed lifecycle, schema version without supported immutable Items, no Items, a mutable/unconfirmed Item, or a fingerprint mismatch fails closed. Preparation does not access Orders or Organization Active Record classes and never reads current Catalog data.
+Preparation composition resolves the Branch through the existing Organization Application ancestry query and adds the authoritative Organization ID. Organization/Branch mismatch, a non-Confirmed lifecycle, schema version without supported immutable Items, no Items, a mutable/unconfirmed Item, or a fingerprint mismatch fails closed. Acceptance asks the Orders Application seam for a locked snapshot; Orders Infrastructure invokes the restricted `preparation_lock_order_snapshot` database function and then reads the complete confirmed Item set. Preparation does not access Orders or Organization Active Record classes and never reads current Catalog data.
 
 ### 3.2 Dispatch/Outbox acceptance
 
-The external seam is one `AcceptDispatch` Application command invoked with the persisted Outbox event ID and Dispatch ID. The implementation owns claim verification, snapshot acquisition, aggregate creation, canonical Audit append, Dispatch transition, attempt evidence, and Outbox acknowledgement.
+The external seam is one `AcceptDispatch` Application command invoked with a claimed Outbox event ID, attempt ID, and lease token. Dispatch identity is derived from the persisted event/attempt rather than trusted caller input. The implementation owns claim verification, snapshot acquisition, aggregate creation, canonical Audit append, Dispatch transition, attempt evidence, and Outbox acknowledgement.
 
-The existing Outbox event key `preparation.dispatch_requested:{dispatch_id}` and event type `preparation.dispatch_requested` remain stable. A successful replay locates the existing Ticket and verifies the stored source fingerprint and identities. Any incompatible duplicate is an integrity failure, not a new Ticket.
+The existing Outbox event key `preparation.dispatch_requested:{dispatch_id}` and event type `preparation.dispatch_requested` remain stable. The Outbox event UUID is also the system invocation UUID. A successful replay locates the existing Ticket and verifies Dispatch, Order, Organization, Branch, order number, snapshot fingerprint, the complete source Item identity set, and every retained Item fact. Any missing/additional/changed Item or incompatible duplicate is an integrity failure, not a new Ticket and never a repair.
 
 Failure classes are:
 
@@ -92,13 +92,14 @@ No failed attempt partially creates Ticket/Items or acknowledges the Outbox even
 | event | `preparation.ticket.created` |
 | event schema version | `1` |
 | actor type | `system` |
-| invocation | Outbox event UUID; bound to Dispatch UUID and stable event key |
+| invocation | Outbox event UUID; identical across delivery attempts |
 | target | `preparation.ticket` / Ticket UUID |
-| stable attempt | `preparation/ticket_create/{dispatch_id}` |
+| stable attempt | `preparation/ticket_created/{dispatch_id}` |
 | required scope | Organization and Branch from authoritative ancestry/snapshot |
-| causation | Dispatch UUID |
+| correlation | Dispatch UUID |
+| causation | Outbox event UUID |
 
-The Audit catalog registration allows this event only. The system append contract requires producer identity/version and invocation identity, forbids human actor/Session fields, and participates in the accepting transaction. It does not weaken human registrations or expose a generic runtime writer.
+The Audit catalog registration allows this event only. The worker cannot execute the generic system append function. Its Preparation-specific wrapper requires the active private intake context, validates exact producer/version/invocation/correlation/causation/target/metadata, requires a newly inserted current-transaction event, and binds that event to transition completion. It forbids human actor/Session fields and does not weaken human registrations or expose a generic runtime writer.
 
 ### 4.2 Human producer
 
@@ -133,7 +134,7 @@ Queue default limit is 25 and maximum is 100. Ordering is `created_at ASC, id AS
 
 The existing `GET /api/v1/branches/{branch_id}/orders/{order_id}/preparation` remains compatible and may add the resulting Ticket reference/status without changing its authorization or exposing execution internals.
 
-Commands return ETag `"v{version}"` and `Idempotent-Replayed`. Stable errors include `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict`, and retryable `service_unavailable`. Raw exceptions are never returned.
+Commands and aggregate reads return the quoted strong ETag `"v{version}"`, where `version` is the persisted Ticket lock version. Mutation requests accept only that exact quoted form in `If-Match`; malformed or stale values fail as `409 concurrent_modification`. Successful non-replayed commands advance the version once, while replay returns the retained result/version and appends no Audit event. Responses also expose `Idempotent-Replayed`. Stable errors include `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict`, and retryable `service_unavailable`. Raw exceptions are never returned.
 
 ## 6. Persistence and transaction invariants
 
@@ -141,21 +142,23 @@ Additive relations:
 
 1. `preparation_tickets`: unique Dispatch, scope/source identities, immutable accepted snapshot fingerprint/reference, status, version, lifecycle actors/times.
 2. `preparation_items`: Ticket/source Item identities, immutable display/instruction snapshot, quantity, status, lifecycle actors/times.
-3. `preparation_operation_receipts`: append-only human command replay/concurrency/Audit binding.
+3. `preparation_execution_receipts`: append-only human command replay/concurrency/Audit binding;
+4. `preparation_dispatch_quarantines`: immutable terminal poison/exhaustion evidence; and
+5. private `preparation_transition_contexts` and `preparation_delivery_contexts`: transaction-bound enforcement state with no runtime table grant.
 
-The existing `preparation_dispatch_attempts` relation records consumer/retry attempt number, stable identity, timestamps, status and safe failure classification; no second attempt table is introduced. Outbox processing state remains on `outbox_events`; no second queue or source of truth is introduced.
+The existing `preparation_dispatch_attempts` relation records consumer/retry attempt number, Outbox invocation, unguessable lease token, worker identity, expiry/heartbeat, timestamps, status and safe failure classification; no second attempt table is introduced. Attempt number is bounded to eight by Application policy and the claim function. Outbox processing state remains on `outbox_events`; no second queue or business source of truth is introduced.
 
 PostgreSQL enforces unique Dispatch/Ticket, unique Ticket/source Item, Organization/Branch/source consistency, allowed state/timestamp combinations, positive quantity, immutable snapshots and terminal evidence, valid receipt/Audit binding, and append-only attempt/receipt evidence. Application validations mirror but do not replace these constraints.
 
-Acceptance locks the Outbox event then Dispatch, and locks/reads the source Order snapshot through its contract before creating the aggregate. Human commands lock the Ticket first and then the addressed Items in stable UUID order. The Ticket row is the aggregate serialization boundary: different Item commands may wait, but they cannot produce a stale Ticket version or complete a Ticket against an incomplete Item set.
+Acceptance locks the Outbox event, Dispatch, source Order, and source Order Items in that order before creating or replay-validating the aggregate. The source function uses `FOR SHARE` and stable Item identity order, preventing a mixed snapshot without granting the worker direct Order mutation. Human commands lock the Ticket first and then the addressed Items in stable UUID order. The Ticket row is the aggregate serialization boundary: different Item commands may wait, but they cannot produce a stale Ticket version or complete a Ticket against an incomplete Item set.
 
 ## 7. Migration and runtime security
 
-The migration is additive and performs a populated-data preflight only; it never backfills Tickets or Items. Existing Dispatches remain pending. Broad consumption is disabled until the source-readiness query classifies existing pending Dispatches. Unsupported legacy rows are visible recovery work, not migration failure and not fabricated history.
+Migrations `20261205104000` through `20261205106000` harden retained attempts, add leases/quarantine, and add transition enforcement. They use a five-second lock timeout, five-minute statement timeout, deterministic lock order, and populated-data preflights. They never backfill Tickets/Items or invent actors, classifications, references, leases, or Audit history. Unsupported failed attempt history is rejected before DDL; legitimate terminal legacy system attempts remain unleased compatibility evidence, while legacy started system attempts must be reconciled before lease constraints can be installed.
 
-The migration takes reviewed short catalog locks to create empty relations, constraints, indexes, functions/triggers, registrations, and grants. It does not rewrite Orders, Order Items, Payments, Dispatches, Outbox events, or Audit events. Roll-forward is the supported recovery; destructive rollback is not required.
+Timeout or preflight failure rolls back the migration transaction without a partial schema. The migration takes reviewed locks to create relations, constraints, indexes, functions/triggers, and grants. It does not rewrite Orders, Order Items, Payments, Dispatches, Outbox events, or Audit events. Roll-forward or checkpoint restore is the supported recovery; destructive rollback of retained evidence is not supported.
 
-The runtime principal receives only the exact read/write/sequence/function privileges used by HTTP composition. The worker principal receives only Dispatch/Outbox claim, Ticket/Item creation, attempt evidence, Orders snapshot read contract, Organization ancestry read contract, and the registered system append function. Private transition/evidence relations are not directly mutable by ordinary runtime sessions. Provisioner, verifier, structure supplement, schema equivalence, and negative privilege tests change together.
+The runtime principal receives only the exact table/function privileges used by HTTP composition; guarded triggers require a live Identity/Workforce-backed private execution context and exact receipt/Audit completion. The worker principal receives table access required by intake but all protected mutations must pass the claim, snapshot-lock, transition, delivery, and Preparation-specific Audit functions. It cannot execute the generic system append function. Private contexts are owned by the application owner, have no runtime/worker table privileges, are backend/transaction-bound, and have deferred completion triggers. Provisioner, verifier, `structure.sql`, schema equivalence, and actual-role positive/negative tests change together.
 
 ## 8. Phase implementation manifest
 
@@ -188,8 +191,8 @@ The runtime principal receives only the exact read/write/sequence/function privi
 
 ### Phase 4 — recovery/readiness
 
-- bounded retry/backoff and attempt classification using the existing Outbox and Dispatch identities;
-- source-readiness/preflight query, stuck-work visibility and safe manual retry integration;
+- Application-owned eight-attempt retry budget, bounded backoff, two-minute fenced leases, stale reclamation, heartbeat and immutable quarantine using existing Outbox/Dispatch identities;
+- complete keyset-paginated source readiness with stable observation time and explicit ready, active, stale, retryable, quarantined, unsupported, permanent, integrity, inspection-failure and accepted classifications;
 - privilege and tamper hardening, regression review, operational recovery documentation and full scoped verification.
 
 No new runtime dependency is required: Rails Active Job, existing Solid Queue, Active Record, PostgreSQL, existing cursor cryptography, and current Audit/Identity modules satisfy the technical requirements. This is the completed gem-first decision for POS 2E.
@@ -200,10 +203,10 @@ Each phase requires focused Domain/Application/Infrastructure/request specs plus
 
 No test may use the Owner's persistent development database. No SQLite or mock substitutes for constraints, locks, triggers, transaction atomicity, or concurrency.
 
-The feature-branch candidate implements migrations `1000` through `1040`, the five Preparation HTTP routes, Dispatch/Outbox intake, system and human Audit producers, Branch-scoped reads, Item/Ticket execution, attempt evidence, the bounded readiness query, scheduler/backoff, and the dedicated `preparation_worker` database mode. Recovery classifications and operator procedures are recorded in the [Preparation recovery runbook](../development/after_four_pos_2e_preparation_recovery_runbook.md). Source completion is not integration, deployment, Operational Acceptance, or Production Authorization.
+The corrective feature-branch candidate implements migrations `1000` through `1060`, the five Preparation HTTP routes, Dispatch/Outbox intake, system and human Audit producers, Branch-scoped reads, Item/Ticket execution, fenced attempt evidence, complete paginated readiness, Application-owned scheduler/recovery policy, quarantine, transaction-bound database enforcement, and the dedicated `preparation_worker` database mode. Recovery classifications and operator procedures are recorded in the [Preparation recovery runbook](../development/after_four_pos_2e_preparation_recovery_runbook.md). Source completion is not merge, deployment, Operational Acceptance, or Production Authorization.
 
 ## 10. Recovery and rollout boundary
 
-Operators distinguish pending Dispatch, pending Outbox, processing attempt, accepted Ticket, retryable failure, unsupported source, integrity failure, and overdue work using the existing identities. Retry never recharges a Payment or re-runs settlement. Evidence-backed remediation may restore supported source evidence only through a separately authorized correction path; POS 2E never guesses it.
+Operators page until `complete: true` while preserving the first page's `observed_at`. They distinguish pending, actively leased, stale, accepted, retryable, quarantined, unsupported, integrity, permanent, inspection-failure, and overdue work using existing identities. Page category counts are inspected-page counts, not fleet totals. Retry never recharges a Payment or re-runs settlement. Evidence-backed remediation may restore supported source evidence only through a separately authorized correction path; POS 2E never guesses it.
 
 Future deployment requires a verified backup/restore checkpoint, migration lock/timeout plan, source-readiness report, worker supervision and backlog alerts, privilege verification, and a separate deployment/Production authorization. This campaign performs none of those Production actions.

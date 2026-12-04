@@ -197,7 +197,7 @@ These boundaries do not block the integrated Draft Price preparation, submitted-
 
 ### 2.11 POS Milestone 2E Preparation contract
 
-POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; the isolated feature branch implements Phases 1–4 under [ADR-0015](adr/0015-pos-2e-preparation-execution.md). The surface is a PR candidate, not integrated, deployed, operationally accepted or production-authorized. Payment/Settlement mutation, Inventory/Recipe consumption, station/worker assignment, cancellation, remake/deviation, handover, Order closure, printing and frontend work are excluded.
+POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; the corrective feature branch implements Phases 1–4 plus the independent-review hardening under [ADR-0015](adr/0015-pos-2e-preparation-execution.md). The surface remains a PR candidate, not merged, deployed, operationally accepted or production-authorized. Payment/Settlement mutation, Inventory/Recipe consumption, station/worker assignment, cancellation, remake/deviation, handover, Order closure, printing and frontend work are excluded.
 
 | Method/path | Exact capability | Contract and boundary |
 |---|---|---|
@@ -209,7 +209,9 @@ POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; the
 
 Every unsafe route requires live Session authentication, same origin, CSRF, exact Branch authorization, server-derived provenance, canonical Audit Evidence, replay receipts and optimistic concurrency. Owner, assigned Branch Manager and assigned Staff use the existing Role Assignment/User–Employee Link/Employee Branch Assignment calculation; no Kitchen role exists. Scope/resource absence is concealed consistently. Responses expose no Payment credential, Audit payload, commercial cost/margin or persistence record.
 
-Stable errors are `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict` and retryable `service_unavailable`. Commands return ETag `"v{version}"` and `Idempotent-Replayed`. The existing Order preparation read remains compatible and may add the accepted Ticket reference/status.
+The Ticket ETag is the quoted strong token `"v{version}"`, derived only from the persisted non-negative Ticket lock version. Preparation commands accept exactly that form in `If-Match`; bare integers, unquoted tokens, weak validators, wildcard validators, multiple validators, and malformed/negative versions fail with `409 concurrent_modification`. A successful new command advances the version once. Exact idempotent replay returns the retained result and version with `Idempotent-Replayed: true` and creates no second Audit event; same-key/different-input reuse returns `409 idempotency_conflict`.
+
+Stable errors are `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict` and retryable `service_unavailable`. The existing Order preparation read remains compatible and may add the accepted Ticket reference/status. Client input never supplies the system producer or invocation identity: intake derives the producer from registration and uses the persisted Outbox Event UUID as invocation/causation with the Dispatch UUID as correlation.
 
 ## 3. Shared representations
 

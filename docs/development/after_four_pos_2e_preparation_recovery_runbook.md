@@ -11,42 +11,50 @@
 
 The persisted `PreparationDispatch` and its `preparation.dispatch_requested` Outbox Event remain the business and delivery identities. `preparation_dispatch_attempts` is outcome evidence only. It never replaces either identity and never authorizes another Payment, settlement, Order transition or fabricated Preparation Item.
 
-The first successful intake transaction atomically creates the Ticket and Items, marks the Dispatch `dispatched`, acknowledges the Outbox Event, marks the current attempt `succeeded`, and appends `preparation.ticket.created` through the registered system producer. A lost response is replayed against the same Dispatch/Ticket uniqueness boundary.
+The first successful intake transaction atomically creates the Ticket and Items, marks the Dispatch `dispatched`, acknowledges the Outbox Event, marks the current attempt `succeeded`, and appends `preparation.ticket.created` through the registered system producer. The Outbox Event UUID is the trusted system invocation ID for every attempt. A lost response is replayed only after the same fingerprint and complete persisted Item evidence are verified against the locked Orders Application snapshot.
 
 ## 2. Observable classifications
 
-`PreparationComposition.dispatch_readiness_query.call(limit: 100)` is the bounded, read-only source-readiness query. It returns these classifications:
+`PreparationComposition.dispatch_readiness_query.call(limit: 100)` is one bounded page of the read-only source-readiness scan. Its `observed_at` freezes the scan horizon; pass `next_cursor` back as `after:` until `complete` is true. The cursor also preserves the last `(sort_at, source_kind, source_id)` key, so new later work does not shift an in-progress scan.
 
 | Classification | Meaning | Automatic action |
 |---|---|---|
 | `pending_outbox` | Pending Dispatch and Outbox Event; immutable Order snapshot is supported | Initial worker scheduling is allowed |
-| `processing` | A system intake attempt is currently started | Do not enqueue a duplicate |
-| `stuck_processing` | A started attempt is older than 15 minutes | Investigate worker/job state; do not edit evidence |
+| `actively_leased` | A started attempt has an unexpired fenced lease | Do not enqueue or reclaim |
+| `stale_lease` | A started attempt's lease has expired | The claim function may retain it as `worker_lease_expired` and issue a new fenced attempt |
 | `accepted_ticket` | The unique Ticket exists | None; this is successful terminal intake |
-| `retryable_failure` | A safe `transient` failure was retained | Active Job owns bounded retry; reconcile after exhaustion |
-| `unsupported_source` | Legacy/incomplete source cannot produce the authorized immutable Item snapshot | Hold; evidence-backed remediation or separate correction authority is required |
-| `evidence_integrity_failure` | Scope, payload, source or retained evidence conflicts | Stop automatic retry and investigate |
-| `permanent_failure` | Required source identity is missing or terminally invalid | Stop automatic retry and investigate |
+| `retryable_failure` | A safe `transient` failure was retained | Application policy permits retry while budget remains and `available_at` is due |
+| `quarantined` | Retry budget was exhausted or poison/non-retryable work was retained | Never enqueue automatically; retain immutable diagnostic evidence |
+| `terminal_unsupported` | Legacy/incomplete source cannot produce the authorized immutable Item snapshot | Hold; evidence-backed remediation or separate correction authority is required |
+| `terminal_evidence_integrity` | Scope, payload, source or retained evidence conflicts | Stop automatic retry and investigate |
+| `terminal_permanent` | Required source identity is missing or terminally invalid | Stop automatic retry and investigate |
+| `inspection_failure` | This record could not be classified because its source inspection raised unexpectedly | Investigate this record; continue paging because unrelated work remains visible |
 
 `overdue: true` marks pending/processing work whose relevant timestamp is at least 15 minutes old. Accepted Tickets are never reported overdue.
 
-For a controlled non-Production observation, use the application runtime and a read-only command equivalent to:
+`inspected_count` and `inspected_category_counts` describe only the returned page; they are not fleet totals. A scan is complete only after every page has been consumed. For a controlled non-Production observation, use the application runtime and a read-only command equivalent to:
 
 ```ruby
-result = PreparationComposition.dispatch_readiness_query.call(limit: 100)
-result.items.each { |item| puts item.to_h }
+query = PreparationComposition.dispatch_readiness_query
+page = query.call(limit: 100)
+loop do
+  page.items.each { |item| puts item.to_h }
+  break if page.complete
+  page = query.call(limit: 100, after: page.next_cursor)
+end
 ```
 
 Do not run this campaign's commands against Production. Do not infer Production row counts from local results.
 
 ## 3. Automatic retry and duplicate suppression
 
-- `ConsumePreparationDispatchOutboxJob` retries only `transient` intake failures.
-- Active Job uses repository-standard polynomial backoff and at most eight executions.
-- Each execution has a stable attempt key derived from the system invocation and execution number.
+- `ScheduleDispatchIntake` and `DispatchRecoveryPolicy` in the Preparation Application layer own eligibility, lease/reclaim, retry budget, bounded backoff and quarantine decisions. Active Job only schedules returned work and executes one claimed attempt.
+- At most eight attempts are claimed. Backoff is bounded to `5, 15, 45, 120, 300, 600, 1200, 1800` seconds by attempt number.
+- Every system attempt has an unguessable lease token, worker identity, heartbeat, and two-minute expiry. The consumer heartbeats before intake; the database claim path serializes on the Outbox row and never reclaims an unexpired lease.
+- Each attempt has a stable attempt key derived from the Outbox invocation and attempt number. The Outbox UUID remains the invocation across retries.
 - `unsupported`, `evidence_integrity` and `permanent` failures are not automatically retried.
-- The scheduler enqueues an untouched Outbox identity once. It does not enqueue while retained attempt evidence is active or terminal.
-- An explicit requeue is recognized only when the same Outbox Event's `available_at` is later than the latest attempt timestamp.
+- Exhausted or non-retryable work is inserted once into `preparation_dispatch_quarantines`; subsequent schedulers skip it.
+- Duplicate schedulers may inspect the same due row, but the claim function locks and fences it so only one live attempt is returned.
 - No retry creates another Dispatch, charges Payment, re-runs settlement, closes an Order, or guesses missing Order Items.
 
 ## 4. Manual recovery controls
@@ -57,8 +65,8 @@ Therefore:
 
 1. Never update Dispatch, Outbox, Ticket, Item, attempt, receipt or Audit rows manually.
 2. Reconcile the Dispatch ID, Outbox Event ID, latest attempt, failure reference, Order snapshot result and any existing Ticket first.
-3. For a transient failure, allow the existing bounded job retry to finish before intervention.
-4. For unsupported/integrity/permanent evidence, keep the work held. Do not fabricate Items or rewrite historical Order evidence.
+3. For a transient failure, allow the existing eight-attempt Application policy to finish before intervention.
+4. For quarantined/unsupported/integrity/permanent evidence, keep the work held. Do not fabricate Items, clear quarantine, or rewrite historical Order evidence.
 5. Any future operator-triggered requeue must use the existing Dispatch/Outbox identity, server-derived Branch Manager/Owner authorization, exact recovery capability, idempotency and attributable Audit evidence. That activation requires its separately approved API/security decision.
 6. After an approved requeue, verify that `available_at` is newer than the latest attempt, then observe exactly one new scheduled attempt and either the same accepted Ticket or a new safe terminal classification.
 
@@ -70,27 +78,30 @@ Production topology has a dedicated `preparation_worker` database mode using onl
 
 - Solid Queue lifecycle access;
 - read-only Organization ancestry and immutable Order/Order Item evidence;
-- read/update access to the existing Dispatch and Outbox delivery records;
-- insert/read access to Tickets and Items;
-- insert/read/terminal-update access to Dispatch attempts; and
-- execute on the single registered system Audit append function.
+- read/update access to existing Dispatch and Outbox rows, with triggers rejecting mutations outside a live intake or retry-scheduling context;
+- insert/read access to Tickets and Items, with inserts rejected outside the exact intake context;
+- read access to attempts and quarantine while claim/heartbeat/success/failure/quarantine occur only through restricted functions;
+- execute on the restricted Orders snapshot-lock and Preparation transition functions; and
+- execute on `preparation_append_intake_audit`, not the generic system Audit append function.
 
-It has no Payment mutation, Order mutation, existing Ticket/Item execution update, Dispatch delete, Audit-table read/write, role membership or object ownership. The runtime verifier checks the exact ACL set. Deployment must run the intake scheduler/consumer only in the `preparation_worker` process and must not expose runtime, migration, Identity or provisioning credentials to it.
+The system append wrapper requires the current backend/transaction's private intake context and exact producer, invocation, correlation, causation, target and snapshot metadata; transition completion requires that newly inserted Audit event. The worker has no Payment mutation, Order mutation, existing Ticket/Item execution update, Dispatch delete, Audit-table read/write, private-context table grant, generic system append grant, role membership or object ownership. The runtime verifier checks the exact ACL set. Deployment must run the intake scheduler/consumer only in the `preparation_worker` process and must not expose runtime, migration, Identity or provisioning credentials to it.
 
 ## 6. Migration, backup and restore
 
-Migration `20261205104000` is additive but changes and validates the retained attempt table, adds a foreign key/index, and installs its evidence-protection trigger. Rehearse it on a populated disposable copy. Use a drained maintenance window with bounded lock and statement timeouts because `ALTER TABLE` validation can take an `ACCESS EXCLUSIVE` lock. The migration does not backfill Tickets, Items, attempts or Audit events.
+Migrations `20261205104000`, `20261205105000`, and `20261205106000` harden retained attempts, add delivery leases/quarantine, and install transaction-bound transition enforcement. Each uses `lock_timeout = 5s`, `statement_timeout = 5min`, and deterministic table-lock order. Rehearse them on a populated disposable copy and use a drained maintenance window: relation validation and trigger installation may require strong locks. The migrations do not backfill Tickets/Items or fabricate attempts, actors, classifications, references, leases, or Audit events.
+
+The preflight rejects failed legacy attempt rows whose terminal classification/reference evidence cannot support the new constraints, and rejects historical system attempts still in `started`. Legitimate terminal legacy system attempts may remain unleased; new system attempts must carry complete lease evidence. A preflight or lock timeout aborts the migration transaction and leaves no partial schema. Preserve the exact failing rows and correct them only through a separately authorized evidence process before retrying.
 
 Before any future rollout:
 
 1. capture and verify a restorable checkpoint;
-2. run the bounded readiness query against the authorized environment;
+2. page the readiness query to `complete: true` against the authorized environment and preserve the observation timestamp and classifications;
 3. preserve unsupported/integrity classifications without repair-by-guessing;
 4. apply migrations with the migration principal only;
 5. provision and verify exact runtime and worker ACLs;
-6. load-check `structure.sql`, including all four Preparation Audit registrations;
-7. verify Solid Queue retry/scheduler health and alert ownership; and
-8. prove restore, then re-run readiness and uniqueness checks.
+6. load-check `structure.sql`, including all four Preparation Audit registrations, lease/quarantine constraints, private contexts, guarded functions/triggers, and revoked `PUBLIC` privileges;
+7. verify Solid Queue scheduler health, lease-expiry/backlog/quarantine alerts and ownership; and
+8. prove restore, re-run exact role verification, then re-run complete readiness and uniqueness checks.
 
 Recovery is roll-forward or checkpoint restore. Destructive rollback of retained attempt, receipt or Audit evidence is not supported.
 

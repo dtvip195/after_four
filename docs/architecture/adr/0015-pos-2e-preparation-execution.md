@@ -9,7 +9,7 @@ date: 2026-12-05
 
 **Decision status:** Accepted
 
-**Implementation status:** Architecture closed; implementation authorized and pending
+**Implementation status:** Architecture closed; corrective source implementation complete and pending independent review/merge
 
 **Owner classification:** `OWNER_DELEGATED_POS_2E_TECHNICAL_DECISION`
 
@@ -35,7 +35,9 @@ The Ticket lifecycle is `queued` → `in_progress` → `completed`. The Item lif
 
 Preparation consumes a narrow Orders Application snapshot interface and an Organization Application ancestry interface; it does not query Orders or Organization Infrastructure. The accepted snapshot contains only immutable operational evidence required for the Ticket and Items. Preparation never rereads mutable Catalog data for an accepted Ticket.
 
-The existing `preparation.dispatch_requested` Outbox identity is the delivery identity. A bounded Solid Queue/Active Job consumer claims a pending event and, in one local PostgreSQL transaction, verifies Dispatch and snapshot scope, creates or locates the unique Ticket and Items, appends canonical system Audit Evidence, transitions the Dispatch to `dispatched`, records the attempt outcome, and acknowledges the Outbox event. An Outbox event is not acknowledged before that transaction succeeds. Database uniqueness is the final duplicate-delivery defense.
+The existing `preparation.dispatch_requested` Outbox UUID is both the delivery identity and the trusted system invocation identity. The Application recovery policy claims the event through a fenced two-minute database lease, while Active Job remains a thin scheduler/executor. In one local PostgreSQL transaction the consumer locks Outbox, Dispatch, and the source Order snapshot in that order; verifies the complete immutable snapshot; creates or validates the unique Ticket and Items; appends canonical system Audit Evidence; transitions the Dispatch to `dispatched`; records the attempt outcome; and acknowledges the Outbox event. An Outbox event is not acknowledged before that transaction succeeds. Database uniqueness, a transaction-bound private context, guarded DML, exact receipt/Audit validation, and replay verification are the final duplicate and partial-transition defenses.
+
+Abandoned leases may be reclaimed only after expiry and are fenced by an unguessable lease token. Retryable failures use an eight-attempt bounded Application policy and bounded backoff. Exhausted or non-retryable poison work is retained once in an immutable quarantine relation and remains visible to readiness; it is never endlessly enqueued or silently discarded. No public or human manual-retry authority is introduced.
 
 ### Authorization
 
@@ -45,7 +47,7 @@ The only new POS capabilities are `pos.preparation.work.read` and `pos.preparati
 
 Human execution events use the canonical Audit Evidence Application interface and the sealed Identity authorization context. The approved events are `preparation.item.started`, `preparation.item.completed`, and `preparation.ticket.completed`.
 
-Automatic Ticket acceptance uses a narrowly scoped canonical system producer: producer `preparation.dispatch_consumer`, producer version `1`, event `preparation.ticket.created`, schema version `1`. Its stable invocation is the existing Dispatch/Outbox identity; it has no human actor or Session and cannot emit another event family. The same PostgreSQL transaction binds Ticket, Items, Dispatch, Outbox acknowledgement, and Audit Evidence. New POS 2E behavior never writes the legacy `audit_events` relation directly.
+Automatic Ticket acceptance uses a narrowly scoped canonical system producer: producer `preparation.dispatch_consumer`, producer version `1`, event `preparation.ticket.created`, schema version `1`. Its stable invocation is the Outbox event UUID; correlation remains the Dispatch UUID and causation remains the same Outbox event UUID. It has no human actor or Session and cannot emit another event family. The worker can execute only a Preparation-specific append function that requires the active private intake context, validates exact producer/invocation/target/metadata, and binds a newly inserted Audit event to that transaction. The same PostgreSQL transaction binds Ticket, Items, Dispatch, Outbox acknowledgement, attempt success, and Audit Evidence. New POS 2E behavior never writes the legacy `audit_events` relation directly.
 
 ## Database invariants
 
@@ -56,6 +58,9 @@ Automatic Ticket acceptance uses a narrowly scoped canonical system producer: pr
 - lifecycle timestamps and actor evidence match their states;
 - accepted display/instruction snapshots, source identities, and completed execution evidence are immutable;
 - human command receipts bind aggregate, operation, idempotency key, request fingerprint, resulting version, actor authorization, and Audit event;
+- replay requires the same Dispatch, Order, Branch, fingerprint, complete source Item identity set, and every retained source fact;
+- private intake/execution contexts are backend- and transaction-bound, hidden from runtime roles, and must complete before commit;
+- active attempt leases are fenced, expired leases are retained as failed evidence, and quarantine records are immutable;
 - runtime roles receive only the exact table/function privileges required by their process; and
 - concurrent workers serialize only at the Dispatch/Ticket aggregate rows required by the operation.
 
