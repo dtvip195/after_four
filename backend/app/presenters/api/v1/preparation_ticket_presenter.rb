@@ -17,7 +17,7 @@ module Api
         end
 
         def etag(ticket)
-          %Q("preparation-ticket:#{ticket.id}:v#{ticket.lock_version}")
+          %Q("v#{ticket.lock_version}")
         end
 
         private

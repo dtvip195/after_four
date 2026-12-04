@@ -35,7 +35,8 @@ module Api
           authorization: authorization,
           ticket_id: ticket_reference.value,
           idempotency_key: idempotency_key,
-          expected_version: expected_version(ticket_reference.value)
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -55,7 +56,8 @@ module Api
           ticket_id: ticket_reference.value,
           item_id: item_reference.value,
           idempotency_key: idempotency_key,
-          expected_version: expected_version(ticket_reference.value)
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -111,9 +113,9 @@ module Api
         raise invalid_request
       end
 
-      def expected_version(ticket_id)
+      def expected_version
         raw = request.headers["If-Match"]
-        match = raw&.match(/\A"preparation-ticket:#{Regexp.escape(ticket_id)}:v(0|[1-9]\d*)"\z/)
+        match = raw&.match(/\A"v(0|[1-9]\d*)"\z/)
         return match[1].to_i if match
 
         raise invalid_request

@@ -13,6 +13,7 @@ RSpec.describe "Preparation execution commands" do
       receipt_repository: receipt_repository,
       audit_log: audit_log,
       unit_of_work: unit_of_work,
+      transition_boundary: TransitionBoundaryFake.new,
       clock: -> { now }
     }
   end
@@ -257,6 +258,11 @@ RSpec.describe "Preparation execution commands" do
         Object.new
       end
     end
+  end
+
+  class TransitionBoundaryFake
+    def open_execution(**) = nil
+    def complete_execution(**) = nil
   end
 
   class UnitOfWorkFake
