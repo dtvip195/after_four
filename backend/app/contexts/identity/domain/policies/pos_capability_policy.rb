@@ -29,7 +29,8 @@ module Identity
           ValueObjects::PosCapability::ORDERS_HOLD,
           ValueObjects::PosCapability::PAYMENTS_READ,
           ValueObjects::PosCapability::PAYMENTS_CASH_CONFIRM,
-          ValueObjects::PosCapability::PREPARATION_DISPATCH_READ
+          ValueObjects::PosCapability::PREPARATION_DISPATCH_READ,
+          ValueObjects::PosCapability::PREPARATION_WORK_READ
         ].freeze
 
         def evaluate(

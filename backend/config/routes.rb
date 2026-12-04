@@ -63,6 +63,7 @@ Rails.application.routes.draw do
           post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
+          resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
         end
 
       end

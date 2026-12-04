@@ -5,6 +5,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   PRE_POS_2E_VERSION = "20261204127000"
   FOUNDATION_VERSION = "20261205100000"
   SYSTEM_AUDIT_VERSION = "20261205101000"
+  QUEUE_READ_INDEX_VERSION = "20261205102000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -33,6 +34,29 @@ RSpec.describe "POS 2E Preparation migrations" do
            AND event_version = 1
       SQL
       expect(database.migration_versions).to include(FOUNDATION_VERSION, SYSTEM_AUDIT_VERSION)
+    end
+  end
+
+  it "adds the created-at queue index concurrently without rewriting populated evidence" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: SYSTEM_AUDIT_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+
+      database.migrate!(target: QUEUE_READ_INDEX_VERSION)
+
+      expect(database.query_value(
+        "SELECT status FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("pending")
+      expect(database.query_value(<<~SQL)).to eq("2")
+        SELECT count(*)
+          FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND indexname IN (
+             'index_preparation_tickets_on_branch_created_id',
+             'index_preparation_tickets_on_branch_status_created_id'
+           )
+      SQL
     end
   end
 

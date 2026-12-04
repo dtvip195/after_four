@@ -113,9 +113,7 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
   end
 
   it "allows Staff only with effective link and exact-Branch Workforce evidence" do
-    allow(self).to receive(:role_result).and_return(
-      role_result_for(Identity::Domain::ValueObjects::RoleCode::STAFF)
-    )
+    role_reader.result = role_result_for(Identity::Domain::ValueObjects::RoleCode::STAFF)
 
     result = use_case.call(context: context, request: request)
 
@@ -145,6 +143,28 @@ RSpec.describe Identity::Application::UseCases::AuthorizeBusinessOperation do
 
     expect(denied).to be_denied
     expect(denied.reason).to eq(:assurance_insufficient)
+  end
+
+  it "allows assigned Branch Manager and Staff authority for Preparation work reads only in exact Branch scope" do
+    allow(self).to receive(:capability).and_return(
+      Identity::Domain::ValueObjects::PosCapability::PREPARATION_WORK_READ
+    )
+    allow(self).to receive(:role_result).and_return(
+      role_result_for(Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER)
+    )
+
+    manager_result = use_case.call(context: context, request: request)
+
+    expect(manager_result).to be_allowed
+    expect(manager_result.authorization.authority_kind).to eq(:branch_manager)
+    expect(manager_result.authorization.branch_id).to eq(branch_id)
+
+    role_reader.result = role_result_for(Identity::Domain::ValueObjects::RoleCode::STAFF)
+    staff_result = use_case.call(context: context, request: request)
+
+    expect(staff_result).to be_allowed
+    expect(staff_result.authorization.authority_kind).to eq(:staff)
+    expect(staff_result.authorization.branch_id).to eq(branch_id)
   end
 
   it "denies Branch Manager MFA evidence bound to a different action" do

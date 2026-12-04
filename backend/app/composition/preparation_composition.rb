@@ -94,4 +94,16 @@ module PreparationComposition
       reader: Preparation::Infrastructure::Persistence::ActiveRecordPreparationStatusReader.new
     )
   end
+
+  def preparation_ticket_reader
+    Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketReadModel.new
+  end
+
+  def preparation_tickets_query
+    Preparation::Application::Queries::ListPreparationTickets.new(reader: preparation_ticket_reader)
+  end
+
+  def preparation_ticket_query
+    Preparation::Application::Queries::GetPreparationTicket.new(reader: preparation_ticket_reader)
+  end
 end

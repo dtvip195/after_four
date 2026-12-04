@@ -7151,10 +7151,24 @@ CREATE INDEX index_preparation_items_on_ticket_queue ON public.preparation_items
 
 
 --
+-- Name: index_preparation_tickets_on_branch_created_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_tickets_on_branch_created_id ON public.preparation_tickets USING btree (branch_id, created_at, id);
+
+
+--
 -- Name: index_preparation_tickets_on_branch_queue; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_preparation_tickets_on_branch_queue ON public.preparation_tickets USING btree (branch_id, status, accepted_at, id);
+
+
+--
+-- Name: index_preparation_tickets_on_branch_status_created_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_tickets_on_branch_status_created_id ON public.preparation_tickets USING btree (branch_id, status, created_at, id);
 
 
 --
@@ -9535,6 +9549,7 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205102000'),
 ('20261205101000'),
 ('20261205100000'),
 ('20261204127000'),
