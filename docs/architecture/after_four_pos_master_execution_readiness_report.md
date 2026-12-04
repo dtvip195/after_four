@@ -8,7 +8,7 @@
 
 **Verdict:** `POS_2D_IMPLEMENTED — INTEGRATION_AND_PRODUCTION_GATED`
 
-**Current milestone:** Milestone 2D — Order Operations scope rebaselined; implementation not authorized
+**Current milestone:** Milestone 2D — Order Operations implemented in source; integration and production gated
 
 **Scope:** Repository evidence, dependency analysis, design readiness, and approval identification only
 
@@ -134,6 +134,8 @@ The initial 2D scope excludes Payment/settlement operations, Preparation/kitchen
 `OPP-ARCH-15` is resolved by ADR-0014. New Drafts may be empty and have no Payment; confirmation creates the exact target atomically. Deferred PostgreSQL constraints preserve exact amount/currency and require Payment for Confirmed/Held/Expired states. The populated migration refuses incompatible history and does not fabricate evidence.
 
 `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` is a confirmed exclusion from the initial Catalog/POS scope, not an undecided POS 2D prerequisite. Orders may consume only already active, sellable Catalog evidence and may not change Catalog lifecycle. `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` remains unresolved: real-price operation fails closed without a verified Published Price and authority evidence; frontend, default, guessed, inferred, fabricated, internal-cost or margin values are never selling-price authority.
+
+The POS 2D database boundary additionally prevents the ordinary runtime role from creating new schema-version `1` Orders, changing an Order's commercial schema version, reusing an Order Item UUID under another Order, or changing quantity/commercial terms without the exact same-transaction receipt, canonical Audit event, database-captured before/after transition, and immutable acceptance. The six human commands have one Audit writer (`OrderingAuditAdapter` / `orders.pos_operations`); the legacy writer retains only Hold and Expire pending a separately authorized system-producer contract. These source controls do not authorize production role activation, migration execution, launch, or exact Price publication.
 
 ## 5. Owner decisions already available
 

@@ -12,7 +12,7 @@
 
 **Evidence date:** 2026-11-15
 
-**Later candidate evidence:** POS 2C independent-review remediation adds the unmerged, non-production candidate described in §2.5. This does not retroactively change the 2026-11-15 design classification or authorize production role activation.
+**Later candidate evidence:** POS 2C independent-review remediation adds the unmerged, non-production candidate described in §§2.5–2.6; POS 2D adds the source-candidate controls in §2.7. These do not retroactively change the 2026-11-15 design classification or authorize production role activation.
 
 ## 1. Purpose and authorization boundary
 
@@ -202,6 +202,18 @@ Three migrations are authored but remain unapplied to production: the Identity f
 Deployment order is application-compatible migration, role reconciliation, separate credential injection, runtime restart, and post-start verification. The operational verifier must confirm owners, memberships, ACLs/default ACLs, function `SECURITY DEFINER` flags, fixed search paths, runtime direct-DML denials, executor isolation, and a synthetic non-production session issue/authenticate/CSRF/revoke cycle before traffic is admitted. No step in this source candidate performs that rollout.
 
 The exact Audit/freshness migration is intentionally irreversible in place because reverting it would silently weaken a security invariant. Rollback is fail-closed: stop runtime traffic, preserve evidence, restore the prior application and database from the approved checkpoint through the migration principal, rerun the verifier, and investigate before reopening. Never regrant broad Identity DML or bypass deferred Audit verification as a rollback shortcut. Audit attempt rows are transaction-private working evidence and leave no committed residue after success or rollback.
+
+### 2.7 POS 2D runtime commercial-integrity candidate (2026-12-04)
+
+The POS 2D source candidate extends the same least-privilege pattern to Ordering without making PostgreSQL an alternative human-authorization authority. Runtime can execute only the reviewed Order transition functions and cannot read or write the private transition-context, transition-attempt, or permanent item-ownership relations. `PUBLIC EXECUTE` is revoked. Every privileged function is schema-qualified, has a fixed `pg_catalog, pg_temp` search path, and is owned by the reviewed non-login application or Audit function owner; runtime owns no protected object and has no owner membership.
+
+Ordinary runtime sessions may insert only commercial schema-version `2` Orders and cannot change the version. A private append-only ownership registry permanently binds every Order Item UUID to its first Order and Branch, including after legitimate Draft removal. The database rejects direct reparenting, delete/reinsert reuse, and concurrent reuse while preserving transactional rollback and normal removal.
+
+Quantity and repricing changes require a database-generated transition context bound to the current backend and transaction. Opening revalidates the live Identity Session, actor, Organization, exact active Role Assignment, operation capability, required MFA, Workforce evidence where applicable, Branch, Draft Order, and item scope. Row triggers capture the real before/after commercial state and sequence. Catalog eligibility is rechecked against the one current effective Published Price, publication reference, active assortment/menu/product/variant/modifier evidence, and canonical fingerprint; stale, future, missing, inapplicable, or forged evidence fails closed.
+
+Completion accepts only the exact same-transaction operation receipt and `orders.pos_operations` version-1 Organization Audit event with matching actor/session/correlation/authorization provenance, stable request identity, before/after states, and canonical digests. It inserts the immutable acceptance itself. A deferred constraint trigger repeats the completed-context and Audit-receipt verification before commit, so direct DML, partial completion, event substitution, replay, and rollback/retry cannot leave an accepted commercial mutation without evidence. Direct runtime insertion into the acceptance relation is denied.
+
+The migrations acquire ordered `ACCESS EXCLUSIVE` locks and are intentionally irreversible because discarding permanent ownership or captured acceptance history would weaken committed evidence. They require a drained maintenance window, bounded lock/statement timeouts, a verified restore checkpoint, disposable populated-database rehearsal, and a post-migration exact-ACL check. Recovery is checkpoint restore through the migration principal, never a broad runtime grant or enforcement bypass. This source candidate still grants no production deployment or role activation; `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` remains unresolved and real-price use remains fail-closed.
 
 ## 3. Owner-decision traceability
 
