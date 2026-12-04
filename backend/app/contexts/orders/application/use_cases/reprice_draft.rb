@@ -9,12 +9,17 @@ module Orders
 
         Result = Data.define(:order, :replayed, :changed_item_ids)
 
-        def initialize(order_repository:, quote_gateway:, receipt_repository:, audit_log:, unit_of_work:, clock:)
+        def initialize(
+          order_repository:, quote_gateway:, receipt_repository:, repricing_acceptance_repository:,
+          audit_log:, unit_of_work:, id_generator:, clock:
+        )
           @order_repository = order_repository
           @quote_gateway = quote_gateway
           @receipt_repository = receipt_repository
+          @repricing_acceptance_repository = repricing_acceptance_repository
           @audit_log = audit_log
           @unit_of_work = unit_of_work
+          @id_generator = id_generator
           @clock = clock
         end
 
@@ -22,7 +27,7 @@ module Orders
           ensure_authorized!(authorization)
           input = normalize(authorization, order_id, idempotency_key, expected_version)
           result = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(input.fetch(:order_id))
             ensure_scope!(authorization, order)
             request_fingerprint = Digest::SHA256.hexdigest(JSON.generate({
@@ -47,6 +52,7 @@ module Orders
             end
 
             now = clock.call
+            before_terms = order.items.to_h { |item| [ item.id, item.terms ] }
             replacements = order.items.to_h do |item|
               quote = CommercialQuoteSupport.accepted_quote!(
                 quote_gateway.quote(
@@ -60,7 +66,18 @@ module Orders
               [ item.id, CommercialQuoteSupport.terms_for(quote, accepted_at: now) ]
             end
             changed_ids = replacements.filter_map do |item_id, terms|
-              item_id if order.items.find { |item| item.id == item_id }.terms.evidence_fingerprint != terms.evidence_fingerprint
+              item_id if before_terms.fetch(item_id).evidence_fingerprint != terms.evidence_fingerprint
+            end
+            acceptances = changed_ids.map do |item_id|
+              acceptance_for(
+                order: order,
+                item_id: item_id,
+                before_terms: before_terms.fetch(item_id),
+                after_terms: replacements.fetch(item_id),
+                authorization: authorization,
+                input: input,
+                now: now
+              )
             end
             order.reprice_items(
               replacements: replacements,
@@ -71,10 +88,12 @@ module Orders
             receipt_repository.add(
               receipt_for(order, authorization, input, request_fingerprint, changed_ids, now)
             )
+            repricing_acceptance_repository.append_all(acceptances)
             audit_log.order_draft_repriced(
+              transaction: transaction,
               order: order,
-              changed_item_ids: changed_ids,
-              actor_id: authorization.actor_id,
+              acceptances: acceptances,
+              authorization: authorization,
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )
@@ -85,8 +104,8 @@ module Orders
 
         private
 
-        attr_reader :order_repository, :quote_gateway, :receipt_repository, :audit_log,
-          :unit_of_work, :clock
+        attr_reader :order_repository, :quote_gateway, :receipt_repository,
+          :repricing_acceptance_repository, :audit_log, :unit_of_work, :id_generator, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :draft_reprice)
@@ -126,6 +145,32 @@ module Orders
             result_metadata: { "changed_item_ids" => changed_ids },
             actor_id: authorization.actor_id,
             occurred_at: now
+          )
+        end
+
+        def acceptance_for(order:, item_id:, before_terms:, after_terms:, authorization:, input:, now:)
+          item = order.items.find { |candidate| candidate.id == item_id }
+          Ports::RepricingAcceptanceRepository::Acceptance.new(
+            id: id_generator.call,
+            branch_id: order.branch_id,
+            order_id: order.id.to_s,
+            order_item_id: item_id,
+            operation_type: "draft_reprice",
+            idempotency_key: input.fetch(:idempotency_key),
+            acceptance_sequence: repricing_acceptance_repository.next_sequence_for(order_item_id: item_id),
+            before_price_version_id: before_terms.price_version_id,
+            after_price_version_id: after_terms.price_version_id,
+            before_evidence_fingerprint: before_terms.evidence_fingerprint,
+            after_evidence_fingerprint: after_terms.evidence_fingerprint,
+            before_unit_price_amount: before_terms.unit_price_amount,
+            after_unit_price_amount: after_terms.unit_price_amount,
+            before_publication_decision_reference: before_terms.publication_decision_reference,
+            after_publication_decision_reference: after_terms.publication_decision_reference,
+            currency_code: after_terms.currency_code,
+            quantity: item.quantity,
+            actor_id: authorization.actor_id,
+            accepted_at: now,
+            correlation_id: authorization.correlation_id
           )
         end
       end

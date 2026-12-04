@@ -29,7 +29,7 @@ module Orders
           version = Integer(expected_version)
           result = nil
 
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(normalized_order_id)
             ensure_scope!(authorization, order)
             request_fingerprint = fingerprint(
@@ -57,6 +57,7 @@ module Orders
 
             now = clock.call
             revalidate_items!(authorization, order, now)
+            before_state = OrderEvidence.order_state(order)
             outcome = order.confirm(
               idempotency_key: key,
               expected_version: version,
@@ -71,7 +72,13 @@ module Orders
               now: now
             )
             order_repository.save(order)
-            audit_log.order_confirmed(order: order, actor_id: authorization.actor_id, now: now)
+            audit_log.order_confirmed(
+              transaction: transaction,
+              order: order,
+              authorization: authorization,
+              before_state: before_state,
+              now: now
+            )
             result = Result.new(
               order: order,
               payment_reference: payment_reference,
@@ -88,6 +95,11 @@ module Orders
           raise Domain::Errors::RuleViolation.new(
             "concurrent_modification",
             "Order changed while confirmation was being evaluated"
+          )
+        rescue Ports::UnitOfWork::IncompatibleIsolation
+          raise Domain::Errors::RuleViolation.new(
+            "incompatible_transaction_isolation",
+            "Order confirmation requires repeatable-read isolation"
           )
         rescue ArgumentError, TypeError
           raise Domain::Errors::RuleViolation.new("invalid_request", "Order confirmation request is invalid")

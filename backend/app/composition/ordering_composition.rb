@@ -4,6 +4,7 @@ module OrderingComposition
     :payment_gateway,
     :quote_gateway,
     :receipt_repository,
+    :repricing_acceptance_repository,
     :audit_log,
     :unit_of_work
   )
@@ -16,8 +17,9 @@ module OrderingComposition
       payment_gateway: Payments::Infrastructure::Adapters::OrderingPaymentGateway.new,
       quote_gateway: OrderingCatalogQuoteAdapter.new,
       receipt_repository: Orders::Infrastructure::Persistence::ActiveRecordOperationReceiptRepository.new,
-      audit_log: Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new,
-      unit_of_work: Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
+      repricing_acceptance_repository: Orders::Infrastructure::Persistence::ActiveRecordRepricingAcceptanceRepository.new,
+      audit_log: OrderingAuditAdapter.new,
+      unit_of_work: OrderingTransactionAdapter.new
     )
   end
 
@@ -40,9 +42,7 @@ module OrderingComposition
       quote_gateway: current.quote_gateway,
       payment_gateway: current.payment_gateway,
       audit_log: current.audit_log,
-      unit_of_work: Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new(
-        isolation: :repeatable_read
-      ),
+      unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(
         Rails.configuration.x.orders.payment_window_seconds
       ),
@@ -92,8 +92,10 @@ module OrderingComposition
       order_repository: current.order_repository,
       quote_gateway: current.quote_gateway,
       receipt_repository: current.receipt_repository,
+      repricing_acceptance_repository: current.repricing_acceptance_repository,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
       clock: clock
     )
   end

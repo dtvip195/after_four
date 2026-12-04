@@ -2,13 +2,11 @@ module Orders
   module Infrastructure
     module Adapters
       class ActiveRecordAuditLog
-        include Application::Ports::AuditLog
-
-        def order_created(order:, actor_id:, now:)
+        def order_created(order:, now:, transaction: nil, authorization: nil, actor_id: nil)
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization&.actor_id || actor_id,
             event_type: "order.created",
             idempotency_key: "order.created:#{order.creation_idempotency_key}",
             metadata: { channel: order.channel.to_s },
@@ -16,11 +14,11 @@ module Orders
           )
         end
 
-        def order_confirmed(order:, actor_id:, now:)
+        def order_confirmed(transaction:, order:, authorization:, before_state:, now:)
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization.actor_id,
             event_type: "order.confirmed",
             idempotency_key: "order.confirmed:#{order.confirmation_idempotency_key}",
             metadata: { payment_expires_at: order.payment_expires_at.iso8601 },
@@ -28,11 +26,11 @@ module Orders
           )
         end
 
-        def order_item_added(order:, item:, actor_id:, idempotency_key:, now:)
+        def order_item_added(transaction:, order:, item:, authorization:, idempotency_key:, now:)
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization.actor_id,
             event_type: "order.item_added",
             idempotency_key: "order.item_added:#{idempotency_key}",
             metadata: {
@@ -49,11 +47,13 @@ module Orders
           )
         end
 
-        def order_item_quantity_changed(order:, item:, actor_id:, idempotency_key:, now:)
+        def order_item_quantity_changed(
+          transaction:, order:, item:, authorization:, idempotency_key:, before_state:, now:
+        )
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization.actor_id,
             event_type: "order.item_quantity_changed",
             idempotency_key: "order.item_quantity_changed:#{idempotency_key}",
             metadata: item_metadata(order, item),
@@ -61,11 +61,11 @@ module Orders
           )
         end
 
-        def order_item_removed(order:, item:, actor_id:, idempotency_key:, now:)
+        def order_item_removed(transaction:, order:, item:, authorization:, idempotency_key:, now:)
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization.actor_id,
             event_type: "order.item_removed",
             idempotency_key: "order.item_removed:#{idempotency_key}",
             metadata: item_metadata(order, item),
@@ -73,15 +73,15 @@ module Orders
           )
         end
 
-        def order_draft_repriced(order:, changed_item_ids:, actor_id:, idempotency_key:, now:)
+        def order_draft_repriced(transaction:, order:, acceptances:, authorization:, idempotency_key:, now:)
           append(
             order: order,
             actor_type: "user",
-            actor_id: actor_id,
+            actor_id: authorization.actor_id,
             event_type: "order.draft_repriced",
             idempotency_key: "order.draft_repriced:#{idempotency_key}",
             metadata: {
-              changed_item_ids: changed_item_ids,
+              changed_item_ids: acceptances.map(&:order_item_id),
               total_amount: order.total.amount,
               currency_code: order.total.currency_code,
               order_version: order.lock_version

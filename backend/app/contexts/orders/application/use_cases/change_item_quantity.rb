@@ -22,7 +22,7 @@ module Orders
           ensure_authorized!(authorization)
           input = normalize(authorization, order_id, item_id, quantity, idempotency_key, expected_version)
           result = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(input.fetch(:order_id))
             ensure_scope!(authorization, order)
             request_fingerprint = fingerprint(input)
@@ -41,6 +41,7 @@ module Orders
             unless item
               raise Domain::Errors::RuleViolation.new("order_item_not_found", "Order Item was not found")
             end
+            before_state = OrderEvidence.item_state(item)
             now = clock.call
             quote = CommercialQuoteSupport.accepted_quote!(
               quote_gateway.quote(
@@ -67,10 +68,12 @@ module Orders
             order_repository.save(order)
             add_receipt(order, item.id, authorization, input, request_fingerprint, now)
             audit_log.order_item_quantity_changed(
+              transaction: transaction,
               order: order,
               item: item,
-              actor_id: authorization.actor_id,
+              authorization: authorization,
               idempotency_key: input.fetch(:idempotency_key),
+              before_state: before_state,
               now: now
             )
             result = Result.new(order: order, item_id: item.id, replayed: false)
@@ -100,7 +103,7 @@ module Orders
             actor_id: authorization.actor_id,
             order_id: uuid(order_id),
             item_id: uuid(item_id),
-            quantity: Integer(quantity),
+            quantity: require_json_integer!(quantity, label: "Quantity"),
             idempotency_key: require_idempotency_key!(idempotency_key),
             expected_version: Integer(expected_version)
           }

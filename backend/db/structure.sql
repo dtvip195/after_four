@@ -2052,6 +2052,11 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
 
+  IF schema_version = 2 AND item_count = 0 AND order_total <> 0 THEN
+    RAISE EXCEPTION 'order_item_contract requires an empty POS 2D Order to have a zero total'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
   IF order_status = 'draft' AND confirmed_count > 0 THEN
     RAISE EXCEPTION 'order_item_contract forbids sold evidence on a Draft Order'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
@@ -2729,6 +2734,24 @@ $$;
 
 
 --
+-- Name: protect_order_item_ownership(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_order_item_ownership() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF NEW.order_id IS DISTINCT FROM OLD.order_id THEN
+    RAISE EXCEPTION 'order_item_order_immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_order_immutable';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: protect_order_operation_receipt(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2739,6 +2762,21 @@ CREATE FUNCTION public.protect_order_operation_receipt() RETURNS trigger
 BEGIN
   RAISE EXCEPTION 'order_operation_receipt_immutable'
     USING ERRCODE = '23514', CONSTRAINT = 'order_operation_receipt_immutable';
+END;
+$$;
+
+
+--
+-- Name: protect_order_repricing_acceptance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_order_repricing_acceptance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'order_repricing_acceptance_immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'order_repricing_acceptance_immutable';
 END;
 $$;
 
@@ -2767,6 +2805,35 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: validate_order_repricing_acceptance_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_order_repricing_acceptance_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  PERFORM 1
+    FROM public.order_items AS items
+   WHERE items.id = NEW.order_item_id
+     AND items.order_id = NEW.order_id
+     AND items.price_version_id = NEW.after_price_version_id
+     AND items.quote_evidence_fingerprint = NEW.after_evidence_fingerprint
+     AND items.unit_price_amount = NEW.after_unit_price_amount
+     AND items.publication_decision_reference = NEW.after_publication_decision_reference
+     AND items.currency_code = NEW.currency_code
+     AND items.quantity = NEW.quantity;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_repricing_acceptance_current_item_mismatch'
+      USING ERRCODE = '23514',
+            CONSTRAINT = 'order_repricing_acceptance_current_item_mismatch';
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -3424,6 +3491,42 @@ CREATE TABLE public.order_operation_receipts (
     CONSTRAINT order_operation_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
     CONSTRAINT order_operation_receipts_type_valid CHECK (((operation_type)::text = ANY (ARRAY[('item_add'::character varying)::text, ('item_update'::character varying)::text, ('item_remove'::character varying)::text, ('draft_reprice'::character varying)::text]))),
     CONSTRAINT order_operation_receipts_version_nonnegative CHECK ((result_order_version >= 0))
+);
+
+
+--
+-- Name: order_repricing_acceptances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_repricing_acceptances (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    order_item_id uuid NOT NULL,
+    operation_type character varying(40) NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    acceptance_sequence integer NOT NULL,
+    before_price_version_id uuid NOT NULL,
+    after_price_version_id uuid NOT NULL,
+    before_evidence_fingerprint character varying(64) CONSTRAINT order_repricing_acceptances_before_evidence_fingerprin_not_null NOT NULL,
+    after_evidence_fingerprint character varying(64) NOT NULL,
+    before_unit_price_amount bigint NOT NULL,
+    after_unit_price_amount bigint NOT NULL,
+    before_publication_decision_reference uuid CONSTRAINT order_repricing_acceptances_before_publication_decisio_not_null NOT NULL,
+    after_publication_decision_reference uuid CONSTRAINT order_repricing_acceptances_after_publication_decision_not_null NOT NULL,
+    currency_code character varying(3) NOT NULL,
+    quantity integer NOT NULL,
+    actor_id uuid NOT NULL,
+    accepted_at timestamp(6) with time zone NOT NULL,
+    correlation_id uuid NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT order_repricing_acceptances_accepted_at_finite CHECK (isfinite(accepted_at)),
+    CONSTRAINT order_repricing_acceptances_amounts_positive CHECK (((before_unit_price_amount > 0) AND (after_unit_price_amount > 0))),
+    CONSTRAINT order_repricing_acceptances_context_valid CHECK ((((currency_code)::text = 'VND'::text) AND ((quantity >= 1) AND (quantity <= 99)))),
+    CONSTRAINT order_repricing_acceptances_fingerprints_valid CHECK ((((before_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND ((before_evidence_fingerprint)::text <> (after_evidence_fingerprint)::text))),
+    CONSTRAINT order_repricing_acceptances_operation_valid CHECK (((operation_type)::text = 'draft_reprice'::text)),
+    CONSTRAINT order_repricing_acceptances_sequence_positive CHECK ((acceptance_sequence > 0))
 );
 
 
@@ -4563,6 +4666,14 @@ ALTER TABLE ONLY public.order_operation_receipts
 
 
 --
+-- Name: order_repricing_acceptances order_repricing_acceptances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_repricing_acceptances
+    ADD CONSTRAINT order_repricing_acceptances_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: orders orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5600,6 +5711,20 @@ COMMENT ON INDEX public.uq_employees_id_organization IS 'POS-2A-B2:2026112812100
 
 
 --
+-- Name: uq_order_repricing_acceptances_item_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_repricing_acceptances_item_sequence ON public.order_repricing_acceptances USING btree (order_item_id, acceptance_sequence);
+
+
+--
+-- Name: uq_order_repricing_acceptances_operation_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_repricing_acceptances_operation_item ON public.order_repricing_acceptances USING btree (order_id, idempotency_key, order_item_id);
+
+
+--
 -- Name: uq_product_variants_brand_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6027,10 +6152,31 @@ CREATE TRIGGER order_items_protect_sold_evidence BEFORE DELETE OR UPDATE ON publ
 
 
 --
+-- Name: order_items order_items_reject_reparenting; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_items_reject_reparenting BEFORE UPDATE OF order_id ON public.order_items FOR EACH ROW EXECUTE FUNCTION public.protect_order_item_ownership();
+
+
+--
 -- Name: order_operation_receipts order_operation_receipts_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER order_operation_receipts_reject_mutation BEFORE DELETE OR UPDATE ON public.order_operation_receipts FOR EACH ROW EXECUTE FUNCTION public.protect_order_operation_receipt();
+
+
+--
+-- Name: order_repricing_acceptances order_repricing_acceptances_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_repricing_acceptances_reject_mutation BEFORE DELETE OR UPDATE ON public.order_repricing_acceptances FOR EACH ROW EXECUTE FUNCTION public.protect_order_repricing_acceptance();
+
+
+--
+-- Name: order_repricing_acceptances order_repricing_acceptances_validate_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_repricing_acceptances_validate_insert BEFORE INSERT ON public.order_repricing_acceptances FOR EACH ROW EXECUTE FUNCTION public.validate_order_repricing_acceptance_insert();
 
 
 --
@@ -6414,6 +6560,22 @@ ALTER TABLE ONLY public.employees
 
 ALTER TABLE ONLY public.order_operation_receipts
     ADD CONSTRAINT fk_order_operation_receipts_order_branch FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_repricing_acceptances fk_order_repricing_acceptances_order_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_repricing_acceptances
+    ADD CONSTRAINT fk_order_repricing_acceptances_order_branch FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_repricing_acceptances fk_order_repricing_acceptances_receipt; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_repricing_acceptances
+    ADD CONSTRAINT fk_order_repricing_acceptances_receipt FOREIGN KEY (order_id, operation_type, idempotency_key) REFERENCES public.order_operation_receipts(order_id, operation_type, idempotency_key) ON DELETE RESTRICT;
 
 
 --
@@ -7061,6 +7223,97 @@ INSERT INTO public.organization_audit_event_catalog (
   8192, 'security_critical', 'POS_2C_SECURITY_BOUNDARY_REMEDIATION_2026-12-03', DATE '2026-12-03'
 );
 
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000201'::uuid, 'orders.pos_operations', 'orders.order.created', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000202'::uuid, 'orders.pos_operations', 'orders.order.item_added', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000203'::uuid, 'orders.pos_operations', 'orders.order.item_quantity_changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000204'::uuid, 'orders.pos_operations', 'orders.order.item_removed', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000205'::uuid, 'orders.pos_operations', 'orders.order.draft_repriced', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000206'::uuid, 'orders.pos_operations', 'orders.order.confirmed', 1,
+  'human', NULL, NULL, 'required', 'required', 'orders.order',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2D_POST_MERGE_CORRECTIVE_2026-12-04', DATE '2026-12-04'
+);
+
 --
 -- PostgreSQL database dump complete
 --
@@ -7068,6 +7321,9 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204125000'),
+('20261204124000'),
+('20261204123000'),
 ('20261204122000'),
 ('20261204121000'),
 ('20261204120000'),

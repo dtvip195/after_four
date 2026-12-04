@@ -21,7 +21,7 @@ module Orders
           ensure_authorized!(authorization)
           input = normalize(authorization, order_id, item_id, idempotency_key, expected_version)
           result = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_repository.lock(input.fetch(:order_id))
             ensure_scope!(authorization, order)
             request_fingerprint = Digest::SHA256.hexdigest(JSON.generate({
@@ -50,9 +50,10 @@ module Orders
             order_repository.save(order)
             receipt_repository.add(receipt_for(order, item, authorization, input, request_fingerprint, now))
             audit_log.order_item_removed(
+              transaction: transaction,
               order: order,
               item: item,
-              actor_id: authorization.actor_id,
+              authorization: authorization,
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )

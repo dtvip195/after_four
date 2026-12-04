@@ -38,9 +38,14 @@ module Orders
           order_number = Domain::ValueObjects::OrderNumber.generate(token: order_number_token_generator.call)
           request_fingerprint = fingerprint(input)
           order = build_order(authorization, input, order_number, request_fingerprint, now)
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order_repository.add(order)
-            audit_log.order_created(order: order, actor_id: authorization.actor_id, now: now)
+            audit_log.order_created(
+              transaction: transaction,
+              order: order,
+              authorization: authorization,
+              now: now
+            )
           end
           Result.new(order: order, payment_reference: nil, replayed: false)
         rescue Ports::OrderRepository::DuplicateCreationKey

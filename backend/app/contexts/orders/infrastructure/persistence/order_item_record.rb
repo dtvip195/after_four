@@ -21,6 +21,7 @@ module Orders
         validates :quote_evidence_fingerprint, format: { with: /\A[0-9a-f]{64}\z/ }
         validates :note, length: { in: 1..500 }, allow_nil: true
         validate :line_total_is_exact
+        validate :order_identity_is_immutable, on: :update
 
         private
 
@@ -29,6 +30,12 @@ module Orders
           return if line_total_amount == unit_price_amount * quantity
 
           errors.add(:line_total_amount, "must equal unit price times quantity")
+        end
+
+        def order_identity_is_immutable
+          return unless will_save_change_to_order_id?
+
+          errors.add(:order_id, "is immutable")
         end
       end
     end

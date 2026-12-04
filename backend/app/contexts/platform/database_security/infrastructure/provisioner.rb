@@ -70,10 +70,21 @@ module Platform
           workforce_reject_history_truncate workforce_validate_assignment_supersession
         ].freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
-        POS2D_APPLICATION_OWNER_FUNCTIONS = %w[
+        POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
+        POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION = "20261204124000".freeze
+        POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
         ].freeze
+        POS2D_OWNERSHIP_APPLICATION_OWNER_FUNCTIONS = %w[protect_order_item_ownership].freeze
+        POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_order_repricing_acceptance validate_order_repricing_acceptance_insert
+        ].freeze
+        POS2D_APPLICATION_OWNER_FUNCTIONS = (
+          POS2D_BASE_APPLICATION_OWNER_FUNCTIONS +
+          POS2D_OWNERSHIP_APPLICATION_OWNER_FUNCTIONS +
+          POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS
+        ).freeze
         AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_append_organization_event(
             uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
@@ -90,7 +101,7 @@ module Platform
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
         ].freeze
         RUNTIME_DELETABLE_TABLES = %w[order_items].freeze
-        RUNTIME_APPEND_ONLY_TABLES = %w[order_operation_receipts].freeze
+        RUNTIME_APPEND_ONLY_TABLES = %w[order_operation_receipts order_repricing_acceptances].freeze
         CATALOG_RUNTIME_GUARDED_TABLES = %w[
           catalog_branch_assortments catalog_branch_menus catalog_modifier_applications
           catalog_modifier_groups catalog_modifier_options catalog_price_versions categories
@@ -236,12 +247,11 @@ module Platform
           current_restore_sequences = relation_names("restore_control", kind: "sequence")
           missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
           unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
-          pos2d_installed = migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
           expected_public_functions = AUDIT_OWNER_FUNCTIONS + IDENTITY_AUTHORITY_FUNCTIONS +
             [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
               AUDIT_CATALOG_REGISTRATION_FUNCTION,
               AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS +
-            (pos2d_installed ? POS2D_APPLICATION_OWNER_FUNCTIONS : [])
+            pos2d_application_owner_functions
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
           unclassified_public_functions = current_public_functions - expected_public_functions
@@ -252,7 +262,7 @@ module Platform
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
             RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES +
-            (pos2d_installed ? RUNTIME_DELETABLE_TABLES + RUNTIME_APPEND_ONLY_TABLES : []) +
+            runtime_deletable_tables + runtime_append_only_tables +
             CATALOG_RUNTIME_GUARDED_TABLES +
             APPLICATION_PRIVATE_TABLES + RUNTIME_PURGEABLE_TABLES +
             MIGRATION_METADATA_TABLES
@@ -674,7 +684,11 @@ module Platform
         def runtime_append_only_tables
           return [] unless migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
 
-          RUNTIME_APPEND_ONLY_TABLES
+          tables = [ "order_operation_receipts" ]
+          if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION)
+            tables << "order_repricing_acceptances"
+          end
+          tables
         end
 
         def runtime_purgeable_tables
@@ -691,6 +705,20 @@ module Platform
           return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
 
           raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
+        end
+
+        def pos2d_application_owner_functions
+          functions = []
+          if migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+            functions.concat(POS2D_BASE_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION)
+            functions.concat(POS2D_OWNERSHIP_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION)
+            functions.concat(POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS)
+          end
+          functions
         end
 
         def migration_applied?(version)

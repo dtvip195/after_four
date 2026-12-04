@@ -16,7 +16,7 @@ module Api
         authorization = order_authorization(:draft_create)
         return unless authorization
 
-        data = permitted_data(%i[channel currency_code], required: true)
+        data = permitted_data(%i[channel currency_code], required: true, required_keys: [ :channel ])
         result = OrderingComposition.create_draft_use_case.call(
           authorization: authorization,
           channel: data.fetch(:channel),
@@ -30,7 +30,11 @@ module Api
         authorization = order_authorization(:item_add)
         return unless authorization
 
-        data = permitted_data(%i[variant_id selections quantity note], required: true)
+        data = permitted_data(
+          %i[variant_id selections quantity note],
+          required: true,
+          required_keys: %i[variant_id quantity]
+        )
         result = OrderingComposition.add_item_use_case.call(
           authorization: authorization,
           order_id: params[:order_id],
@@ -48,7 +52,7 @@ module Api
         authorization = order_authorization(:item_update)
         return unless authorization
 
-        data = permitted_data([ :quantity ], required: true)
+        data = permitted_data([ :quantity ], required: true, required_keys: [ :quantity ])
         result = OrderingComposition.change_item_quantity_use_case.call(
           authorization: authorization,
           order_id: params[:order_id],
@@ -133,11 +137,12 @@ module Api
         )
       end
 
-      def permitted_data(keys, required:)
+      def permitted_data(keys, required:, required_keys: [])
         value = params[:data]
         raise invalid_request if required && !value.is_a?(ActionController::Parameters)
         return {} unless value.is_a?(ActionController::Parameters)
         raise invalid_request unless (value.keys.map(&:to_sym) - keys).empty?
+        raise invalid_request unless required_keys.all? { |key| value.key?(key) }
 
         value.to_unsafe_h.symbolize_keys
       end

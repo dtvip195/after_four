@@ -33,6 +33,15 @@ module Orders
           "Idempotency key is required"
         )
       end
+
+      def require_json_integer!(value, label: "Value")
+        return value if value.instance_of?(Integer)
+
+        raise Domain::Errors::RuleViolation.new(
+          "invalid_request",
+          "#{label} must be a JSON integer"
+        )
+      end
     end
   end
 end

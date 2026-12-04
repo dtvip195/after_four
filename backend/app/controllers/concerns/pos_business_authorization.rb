@@ -9,7 +9,6 @@ module PosBusinessAuthorization
 
   included do
     attr_reader :current_business_authorization
-    rescue_from StandardError, with: :render_pos_unexpected_error
   end
 
   private
@@ -74,10 +73,6 @@ module PosBusinessAuthorization
       message: "Đã xảy ra lỗi hệ thống.",
       status: :internal_server_error
     )
-  end
-
-  def render_pos_unexpected_error(_error)
-    render_internal_error
   end
 
   def pos_correlation_reference
