@@ -107,7 +107,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:ok)
-    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v0"))
+    expect(response.headers.fetch("ETag")).to eq(%Q("v0"))
     attributes = response.parsed_body.dig("data", "attributes")
     expect(attributes).to include(
       "branch_id" => branch.id,
@@ -233,12 +233,12 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-item-start-request-001",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
 
     expect(response).to have_http_status(:ok), response.body
-    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v1"))
+    expect(response.headers.fetch("ETag")).to eq(%Q("v1"))
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("false")
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("in_progress")
     expect(response.parsed_body.dig("data", "attributes", "items", 0, "status")).to eq("in_progress")
@@ -248,19 +248,19 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-item-start-request-001",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:ok)
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
-    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v1"))
+    expect(response.headers.fetch("ETag")).to eq(%Q("v1"))
 
     post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/completions",
       params: {},
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-item-complete-request-001",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v1")
+        etag: %Q("v1")
       ),
       as: :json
     expect(response).to have_http_status(:ok), response.body
@@ -272,7 +272,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-incomplete-ticket-request",
-        etag: %Q("preparation-ticket:#{second_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:conflict)
@@ -283,11 +283,11 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-ticket-complete-request-001",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v2")
+        etag: %Q("v2")
       ),
       as: :json
     expect(response).to have_http_status(:ok), response.body
-    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v3"))
+    expect(response.headers.fetch("ETag")).to eq(%Q("v3"))
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("completed")
 
     expect(first_ticket.reload).to have_attributes(status: "completed", lock_version: 3)
@@ -324,7 +324,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-wrong-capability",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:forbidden)
@@ -338,7 +338,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-client-provenance",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:unprocessable_content)
@@ -349,7 +349,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-valid-start-key",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:ok), response.body
@@ -359,7 +359,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-valid-start-key",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v1")
+        etag: %Q("v1")
       ),
       as: :json
     expect(response).to have_http_status(:conflict)
@@ -370,7 +370,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-stale-version-key",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:conflict)
@@ -384,7 +384,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-wrong-scope-key",
-        etag: %Q("preparation-ticket:#{second_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
     expect(response).to have_http_status(:not_found)
@@ -402,7 +402,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       headers: mutation_headers(
         cookie,
         idempotency_key: "preparation-audit-rollback-key",
-        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+        etag: %Q("v0")
       ),
       as: :json
 

@@ -35,7 +35,7 @@ module Orders
           end
         end
 
-        def find(order_id:) = raise NotImplementedError
+        def find(order_id:, lock:) = raise NotImplementedError
       end
     end
   end

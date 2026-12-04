@@ -6,15 +6,15 @@
 
 **Roadmap rebaseline:** 2026-12-05
 
-**Verdict:** `POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+**Verdict:** `POS_2E_CORRECTIVE_SOURCE_IMPLEMENTED — REVIEW_PENDING_NOT_INTEGRATED`
 
-**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 1–4 source implemented on the isolated feature branch
+**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; corrective source implemented on an isolated feature branch, independent review pending
 
 **Scope:** Canonical milestone roadmap, POS 2E architecture and implemented Phase 1–4 feature-branch candidate
 
 **Runtime changes authorized by this report:** Source implementation only; no merge, deployment, Production migration/data mutation, Operational Acceptance or Production Authorization
 
-> **2026-12-05 POS 2E implementation update.** The isolated feature branch implements Dispatch-to-Ticket acceptance, immutable source snapshots, Branch reads, Item/Ticket execution, atomic Audit, PostgreSQL integrity/concurrency, recovery attempt evidence, bounded readiness inspection and a dedicated least-privilege worker database identity. The candidate has not been merged or deployed; manual recovery mutation remains a later proposal rather than an inferred public API.
+> **2026-12-05 POS 2E corrective implementation update.** The corrective branch retains the authorized aggregate/API boundary and adds transaction-bound PostgreSQL transition enforcement, restricted system Audit append, exact source replay, Outbox→Dispatch→Order lock order, fenced leases/heartbeat, an eight-attempt Application policy, immutable quarantine, safe populated migrations and stable keyset readiness beyond 100 records. The candidate is implemented and locally verified but has not been independently accepted, merged, deployed or operationally qualified; manual recovery mutation remains a later Owner decision rather than an inferred public API.
 
 > **2026-12-05 POS 2E rebaseline.** The Owner redefined POS 2E as Preparation & Kitchen Execution and authorized its sequential implementation. Historical references to “2E Payment Operations” and “2F Preparation Operations” are superseded. Payment/Settlement mutation remains outside POS 2E. ADR-0015 and the POS 2E design close the Ticket/Item, applicability, authorization, Audit producer, transaction, migration, API and recovery decisions.
 
@@ -110,7 +110,7 @@ Organization-Level Audit Foundation/producer approval
 | 2B Read Application/API | 2A trusted operation/Branch authorization for exposed endpoints; ADR-0009 | Context query designs can be prepared while 2A is reviewed | Read capability identifiers/scopes; pagination/filter contracts; Catalog availability/pricing truth |
 | 2C Catalog Commercial Foundation | 2A; Catalog/Pricing ownership; approved bounded commercial policies | Completed and integrated source supplies Catalog administration, Branch menu/sellability and server-authoritative Commercial Quote evaluation | `ODB-CAT-39` remains a confirmed Product-lifecycle scope exclusion; exact Price publication/cancellation authority remains unresolved; no Order Item, server Order total or sold snapshot belongs to 2C |
 | 2D Order Operations | 2A trusted authorization; 2B Order reads; 2C verified Commercial Quote facts | Implemented and integrated through PR #191 under ADR-0014 | Exact Price publication evidence still gates real-price operation; cancellation/closure, frontend, deployment and Production Authorization remain later work |
-| 2E Preparation & Kitchen Execution | 2A trusted authorization; integrated 2D immutable Order Items; existing payment-gated Dispatch/Outbox; canonical Audit Evidence | Phase 1–4 source implemented as an unmerged PR candidate | Review must verify snapshot support, system Audit provenance, migration/runtime privileges, PostgreSQL concurrency, recovery and source readiness. Payment mutation, cancellation, handover and frontend are excluded. |
+| 2E Preparation & Kitchen Execution | 2A trusted authorization; integrated 2D immutable Order Items; existing payment-gated Dispatch/Outbox; canonical Audit Evidence | Phase 1–4 plus corrective hardening implemented as an unmerged candidate | Independent review and exact-head CI must verify transaction-bound runtime-role enforcement, locked snapshot/replay evidence, system Audit provenance, populated migration/structure equivalence, concurrency, lease/quarantine recovery and complete readiness. Payment mutation, cancellation, handover and frontend are excluded. |
 | 2G Frontend | Incremental: 2A auth, 2B reads, 2C/2D order and completed 2E preparation interfaces | Presentational refactoring that does not claim business behavior | No fake success; server-state/dependency choice needs approval if it adds a runtime package |
 | 2H Cash | 2A; approved Cash domain ownership/design; Operating Day facts | Documentation/design only | Capability assignments/separation of duties and post-close corrections remain deferred; schema and Audit integration gated |
 | 2I Branch/Table | 2A; Organization scope; Catalog availability for menu effects | Minimal table discovery can run separately | Table/session/transfer/merge rules; Branch override activation beyond Commercial V1; domain ownership and schema |
@@ -272,7 +272,7 @@ No source file is authorized by this plan. A final approval manifest must name e
 2. **2B read-only vertical slice:** authenticated/authorized active first-Branch menu shell plus Order/Payment/Dispatch reads that already have reliable facts. Do not expose demo prices as authority.
 3. **2C Catalog commercial foundation — completed and integrated source:** preserve the implemented Catalog administration, immutable effective Price versions, Branch menu/sellability and verified Commercial Quote boundary. Do not reopen 2C to add Ordering-owned behavior.
 4. **2D Order Operations — implemented, integration gated:** Order Items, Draft-as-Cart mutation, server totals, quote acceptance/repricing, confirmed sold evidence and confirmation-time Payment creation are implemented. Existing Hold/Expire behavior is preserved; cancellation/closure remain deferred.
-5. **2E Preparation & Kitchen Execution — source implemented, integration pending:** the feature-branch candidate accepts existing eligible Dispatches into one Ticket/Item aggregate, exposes Branch reads, executes Item/Ticket commands, and hardens recovery. Payment/Settlement changes remain outside this milestone.
+5. **2E Preparation & Kitchen Execution — corrective source implemented, independent review/integration pending:** the candidate accepts existing eligible Dispatches into one Ticket/Item aggregate, exposes Branch reads, executes Item/Ticket commands, enforces transitions/Audit at PostgreSQL, and retains abandoned/exhausted work through fenced recovery and quarantine. Payment/Settlement changes remain outside this milestone.
 6. **Future Payment Operations — milestone identifier unassigned:** any settlement API expansion, review resolution, refund, reversal, bank, or split-tender work requires a separate roadmap/authorization decision.
 7. **2G frontend integration by completed vertical slice:** session UI, read menu, authoritative cart/order, and completed backend Preparation interfaces. Remove demo fixtures from production paths only as replacements become real.
 8. **2H Cash design/implementation:** after capability/separation-of-duty decisions and Audit integration authorization.
@@ -316,7 +316,7 @@ No application, database, Packwerk, security, or frontend command was executed f
 | Caller-supplied Order total | Critical for POS checkout | Rejected by the implemented POS 2D HTTP/Application boundary. Totals derive only from verified POS 2C evidence under ADR-0014. |
 | Tax/rounding unresolved | Blocking for authoritative commercial implementation unless explicitly scoped/resolved | Obtain qualified input/Owner decision. |
 | Existing bank-transfer code exceeds initial approved commercial slice | High | Do not expose it in the first operational slice. |
-| Ticket aggregate/system Audit producer | Resolved and implemented for the POS 2E candidate | ADR-0015 fixes the aggregate, applicability, capabilities and registered system producer; feature-branch tests must remain green through integration. |
+| Ticket aggregate/system Audit producer | Resolved and correctively hardened for the POS 2E candidate | ADR-0015 fixes the aggregate, applicability, capabilities and registered producer; the worker-specific append requires an exact active intake context. Independent review and exact-head CI remain required before integration. |
 | Cash/report authorization deferred | Blocking for 2H/2J | Do not infer from role names. |
 | Untracked Owner/parallel files | High process risk | Never clean/reset/stash; re-check before every milestone. |
 | Development branch currently checked out | High for implementation | Create an Owner-approved feature branch before authorized source work; target `development`, never `main`. |

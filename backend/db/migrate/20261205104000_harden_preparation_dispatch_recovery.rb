@@ -1,5 +1,14 @@
 class HardenPreparationDispatchRecovery < ActiveRecord::Migration[8.1]
+  LOCK_TIMEOUT = "5s"
+  STATEMENT_TIMEOUT = "5min"
+
   def up
+    execute "SET LOCAL lock_timeout = '#{LOCK_TIMEOUT}'"
+    execute "SET LOCAL statement_timeout = '#{STATEMENT_TIMEOUT}'"
+    execute "LOCK TABLE public.outbox_events IN SHARE ROW EXCLUSIVE MODE"
+    execute "LOCK TABLE public.preparation_dispatch_attempts IN ACCESS EXCLUSIVE MODE"
+    preflight_legacy_attempts!
+
     change_column_null :preparation_dispatch_attempts, :actor_id, true
     add_column :preparation_dispatch_attempts, :actor_type, :string,
       null: false,
@@ -77,5 +86,25 @@ class HardenPreparationDispatchRecovery < ActiveRecord::Migration[8.1]
   def down
     raise ActiveRecord::IrreversibleMigration,
       "Preparation recovery evidence and its provenance must be retained"
+  end
+
+  private
+
+  def preflight_legacy_attempts!
+    unsupported = select_value(<<~SQL).to_i
+      SELECT count(*)
+        FROM public.preparation_dispatch_attempts
+       WHERE actor_id IS NULL
+          OR started_at IS NULL
+          OR status NOT IN ('started', 'succeeded', 'failed')
+          OR (status = 'started' AND (completed_at IS NOT NULL OR error_code IS NOT NULL))
+          OR (status = 'succeeded' AND (completed_at IS NULL OR error_code IS NOT NULL))
+          OR status = 'failed'
+    SQL
+    return if unsupported.zero?
+
+    raise ActiveRecord::MigrationError,
+      "Preparation recovery preflight found #{unsupported} unsupported historical attempt(s); " \
+      "preserve and classify them before retrying migration 20261205104000"
   end
 end

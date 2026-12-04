@@ -3,7 +3,8 @@ module Preparation
     module Ports
       module TicketAuditLog
         def ticket_created(
-          transaction:, ticket:, dispatch:, outbox_event:, system_invocation_id:, now:
+          transaction:, transition_context:, ticket:, dispatch:, outbox_event:,
+          system_invocation_id:, now:
         )
           raise NotImplementedError
         end

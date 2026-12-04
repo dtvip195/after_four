@@ -15,7 +15,7 @@ RSpec.describe "Preparation Dispatch intake" do
     source = create_supported_source("success")
 
     first = accept(source)
-    replay = accept(source, invocation_id: SecureRandom.uuid)
+    replay = accept_replay(source)
 
     expect(first).not_to be_replayed
     expect(replay).to be_replayed
@@ -45,7 +45,7 @@ RSpec.describe "Preparation Dispatch intake" do
       actor_user_id: nil,
       system_producer_key: "preparation.dispatch_consumer",
       system_producer_version: 1,
-      system_invocation_id: source.fetch(:invocation_id)
+      system_invocation_id: source.fetch(:event).id
     )
     expect(audit.metadata).to include(
       "dispatch_reference" => source.fetch(:dispatch).id.to_s,
@@ -82,19 +82,24 @@ RSpec.describe "Preparation Dispatch intake" do
     ).to eq([ "failed", "transient", "intake_dependency_unavailable" ])
 
     remove_audit_failure!
-    expect(accept(source)).not_to be_replayed
+    expect(accept(source, at: now + 10)).not_to be_replayed
   ensure
     remove_audit_failure!
   end
 
   it "serializes two independent consumers without duplicate Ticket or Item evidence" do
     source = create_supported_source("concurrent")
+    work = claim(source)
     start = Queue.new
     racers = 2.times.map do
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
           start.pop
-          accept(source)
+          begin
+            accept_work(work, at: now + 4)
+          rescue StandardError => error
+            error
+          end
         end
       end
     end
@@ -102,8 +107,10 @@ RSpec.describe "Preparation Dispatch intake" do
 
     results = racers.map(&:value)
 
-    expect(results.map(&:replayed)).to contain_exactly(false, true)
-    expect(results.map { |result| result.ticket.id }.uniq.length).to eq(1)
+    successes = results.grep(Preparation::Application::UseCases::AcceptDispatch::Result)
+    failures = results.grep(StandardError)
+    expect(successes.map(&:replayed)).to eq([ false ])
+    expect(failures.length).to eq(1)
     expect(Preparation::Infrastructure::Persistence::PreparationTicketRecord.count).to eq(1)
     expect(Preparation::Infrastructure::Persistence::PreparationItemRecord.count).to eq(1)
     expect(
@@ -124,23 +131,27 @@ RSpec.describe "Preparation Dispatch intake" do
       .to have_enqueued_job(ConsumePreparationDispatchOutboxJob).exactly(:once)
 
     attempt_repository = Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new
-    attempt = attempt_repository.start(
-      dispatch_id: source.fetch(:dispatch).id,
-      outbox_event_id: source.fetch(:event).id,
-      attempt_key: "scheduler-processing-attempt",
-      system_invocation_id: SecureRandom.uuid,
-      now: 2.minutes.ago
-    )
+    attempt = attempt_repository.list_due(limit: 1, now: Time.current).first&.latest_attempt ||
+      Preparation::Infrastructure::Persistence::DispatchAttemptRecord
+        .where(outbox_event_id: source.fetch(:event).id)
+        .order(attempt_number: :desc)
+        .then { |record| attempt_repository.active(
+          attempt_id: record.pick(:id),
+          lease_token: record.pick(:lease_token),
+          now: Time.current
+        ) }
     clear_enqueued_jobs
     expect { SchedulePreparationDispatchIntakeJob.perform_now }
       .not_to have_enqueued_job(ConsumePreparationDispatchOutboxJob)
 
     attempt_repository.fail(
       attempt_id: attempt.id,
+      lease_token: attempt.lease_token,
       classification: :transient,
       error_code: "order_snapshot_unavailable",
       failure_reference: SecureRandom.uuid,
-      now: 1.minute.ago
+      retry_at: Time.current + 5.seconds,
+      now: Time.current
     )
     Preparation::Infrastructure::Adapters::ActiveRecordOutbox.new.requeue_dispatch(
       dispatch_id: source.fetch(:dispatch).id,
@@ -149,6 +160,67 @@ RSpec.describe "Preparation Dispatch intake" do
     clear_enqueued_jobs
     expect { SchedulePreparationDispatchIntakeJob.perform_now }
       .to have_enqueued_job(ConsumePreparationDispatchOutboxJob).exactly(:once)
+  end
+
+  it "protects an active worker and reclaims only an expired fenced lease" do
+    source = create_supported_source("lease-recovery")
+    first = claim(source, at: now + 4)
+    scheduler = ->(at) do
+      PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at }).call(limit: 100)
+    end
+
+    expect(scheduler.call(now + 1.minute)).to be_empty
+
+    second = scheduler.call(now + 3.minutes).find do |work|
+      work.outbox_event_id == source.fetch(:event).id.to_s
+    end
+    expect(second).not_to be_nil
+    expect(second.attempt_id).not_to eq(first.attempt_id)
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchAttemptRecord.find(first.attempt_id)
+    ).to have_attributes(
+      status: "failed",
+      failure_classification: "transient",
+      error_code: "worker_lease_expired"
+    )
+  end
+
+  it "quarantines exhausted delivery work once and keeps it visible to readiness" do
+    source = create_supported_source("retry-exhaustion")
+    repository = Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new
+    at = now + 4
+
+    Preparation::Application::DispatchRecoveryPolicy::MAXIMUM_ATTEMPTS.times do
+      work = claim(source, at: at)
+      repository.fail(
+        attempt_id: work.attempt_id,
+        lease_token: work.lease_token,
+        classification: :transient,
+        error_code: "order_snapshot_unavailable",
+        failure_reference: SecureRandom.uuid,
+        retry_at: at + 1.second,
+        now: at
+      )
+      at += 2.seconds
+    end
+
+    expect(
+      PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at }).call(limit: 100)
+    ).to be_empty
+    quarantine = Preparation::Infrastructure::Persistence::DispatchQuarantineRecord.find_by!(
+      outbox_event_id: source.fetch(:event).id
+    )
+    expect(quarantine).to have_attributes(reason_code: "retry_budget_exhausted")
+    expect(
+      PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at + 1.minute })
+        .call(limit: 100)
+    ).to be_empty
+    readiness = PreparationComposition.dispatch_readiness_query(clock: -> { at + 1.minute })
+      .call(limit: 100).items.find { |item| item.outbox_event_id == source.fetch(:event).id.to_s }
+    expect(readiness).to have_attributes(
+      classification: "quarantined",
+      quarantine_reason: "retry_budget_exhausted"
+    )
   end
 
   it "rejects mutation and deletion of terminal intake attempt evidence" do
@@ -190,11 +262,56 @@ RSpec.describe "Preparation Dispatch intake" do
 
   private
 
-  def accept(source, invocation_id: source.fetch(:invocation_id))
+  def accept(source, at: now + 4)
+    accept_work(claim(source, at: at), at: at)
+  end
+
+  def claim(source, at: now + 4)
+    work = PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at })
+      .call(limit: 100)
+      .find { |candidate| candidate.outbox_event_id == source.fetch(:event).id.to_s }
+    raise "Preparation Dispatch was not claimable" unless work
+
+    work
+  end
+
+  def accept_work(work, at:)
     PreparationComposition.accept_dispatch(
-      outbox_event_id: source.fetch(:event).id.to_s,
-      system_invocation_id: invocation_id,
-      clock: -> { now + 4 }
+      outbox_event_id: work.outbox_event_id,
+      attempt_id: work.attempt_id,
+      lease_token: work.lease_token,
+      clock: -> { at }
+    )
+  end
+
+  def accept_replay(source, at: now + 5)
+    event = source.fetch(:event)
+    attempt_number = Preparation::Infrastructure::Persistence::DispatchAttemptRecord
+      .where(outbox_event_id: event.id).maximum(:attempt_number).to_i + 1
+    attempt = Preparation::Infrastructure::Persistence::DispatchAttemptRecord.create!(
+      preparation_dispatch_id: source.fetch(:dispatch).id,
+      outbox_event_id: event.id,
+      attempt_number: attempt_number,
+      status: "started",
+      idempotency_key: "delivery/#{event.id}/#{attempt_number}",
+      actor_type: "system",
+      actor_id: nil,
+      system_invocation_id: event.id,
+      lease_token: SecureRandom.uuid,
+      lease_owner: "preparation.dispatch_consumer",
+      lease_expires_at: at + 2.minutes,
+      heartbeat_at: at,
+      started_at: at,
+      created_at: at,
+      updated_at: at
+    )
+    accept_work(
+      Preparation::Application::UseCases::ScheduleDispatchIntake::WorkItem.new(
+        outbox_event_id: event.id.to_s,
+        attempt_id: attempt.id.to_s,
+        lease_token: attempt.lease_token.to_s
+      ),
+      at: at
     )
   end
 
@@ -275,7 +392,7 @@ RSpec.describe "Preparation Dispatch intake" do
       order: confirmed.order,
       dispatch: dispatch,
       event: event,
-      invocation_id: SecureRandom.uuid
+      invocation_id: event.id
     }
   end
 

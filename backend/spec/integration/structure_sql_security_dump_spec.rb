@@ -27,7 +27,7 @@ RSpec.describe "SQL structure security supplement" do
       expect(structure).to include("'workforce.employee.created'")
       expect(structure.scan("'b4000000-0000-4000-8000-000000000101'::uuid").length).to eq(1)
       expect(structure).to include("'mutation_attempt_id'", "catalog.category.changed', 2")
-      expect(structure.scan(/'c5000000-0000-4000-8000-00000000020[1-4]'::uuid/).length).to eq(4)
+      expect(structure.scan(/^  'c5000000-0000-4000-8000-00000000020[1-4]'::uuid/).length).to eq(4)
       expect(structure).to include(
         "'preparation.ticket.created'",
         "'preparation.item.started'",

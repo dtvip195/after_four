@@ -162,6 +162,7 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       receipt_repository: Preparation::Infrastructure::Persistence::ActiveRecordExecutionReceiptRepository.new,
       audit_log: NoopExecutionAudit.new,
       unit_of_work: PreparationExecutionTransactionAdapter.new,
+      transition_boundary: NoopTransitionBoundary.new,
       clock: -> { now }
     ).call(
       authorization: authorization_for(operation, source),
@@ -329,5 +330,10 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
     %i[item_started item_completed ticket_completed].each do |operation|
       define_method(operation) { |**| Object.new }
     end
+  end
+
+  class NoopTransitionBoundary
+    def open_execution(**) = nil
+    def complete_execution(**) = nil
   end
 end

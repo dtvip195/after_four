@@ -12,7 +12,8 @@ module Preparation
 
         def initialize(
           order_snapshot_source:, dispatch_repository:, ticket_repository:, attempt_repository:,
-          outbox:, audit_log:, unit_of_work:, id_generator:, clock:, failure_reference_source:
+          outbox:, audit_log:, unit_of_work:, id_generator:, clock:, failure_reference_source:,
+          recovery_policy:, transition_boundary:
         )
           @order_snapshot_source = order_snapshot_source
           @dispatch_repository = dispatch_repository
@@ -24,33 +25,66 @@ module Preparation
           @id_generator = id_generator
           @clock = clock
           @failure_reference_source = failure_reference_source
+          @recovery_policy = recovery_policy
+          @transition_boundary = transition_boundary
         end
 
-        def call(outbox_event_id:, system_invocation_id:, attempt_key: system_invocation_id)
+        def call(outbox_event_id:, attempt_id:, lease_token:)
           event_id = canonical_uuid!(outbox_event_id, "outbox_event_invalid")
-          invocation_id = canonical_uuid!(system_invocation_id, "system_invocation_invalid")
-          candidate = outbox.find(outbox_event_id: event_id)
-          validate_event!(candidate)
-          attempt = attempt_repository.start(
-            dispatch_id: candidate.aggregate_id,
-            outbox_event_id: event_id,
-            attempt_key: attempt_key,
-            system_invocation_id: invocation_id,
+          normalized_attempt_id = canonical_uuid!(attempt_id, "attempt_invalid")
+          normalized_lease_token = canonical_uuid!(lease_token, "lease_token_invalid")
+          attempt = attempt_repository.active(
+            attempt_id: normalized_attempt_id,
+            lease_token: normalized_lease_token,
             now: clock.call
           )
+          unless attempt.outbox_event_id == event_id &&
+              attempt.system_invocation_id == event_id
+            fail_intake!("attempt_identity_inconsistent", :evidence_integrity)
+          end
+          invocation_id = attempt.system_invocation_id
+          candidate = outbox.find(outbox_event_id: event_id)
+          validate_event!(candidate)
+          unless attempt.dispatch_id == candidate.aggregate_id
+            fail_intake!("attempt_identity_inconsistent", :evidence_integrity)
+          end
           result = nil
 
           unit_of_work.call do |transaction|
-            dispatch = dispatch_repository.lock(candidate.aggregate_id)
+            transition_context = transition_boundary.open_intake(
+              connection: transaction.connection,
+              attempt: attempt,
+              lease_token: normalized_lease_token,
+              outbox_event_id: event_id
+            )
             event = outbox.lock(outbox_event_id: event_id)
             validate_event!(event)
+            dispatch = dispatch_repository.lock(candidate.aggregate_id)
             validate_payload!(event, dispatch)
+            snapshot = supported_snapshot!(
+              order_snapshot_source.fetch_for_acceptance(order_id: dispatch.order_id)
+            )
+            validate_snapshot!(snapshot, dispatch)
+            transition_boundary.bind_intake_snapshot(
+              connection: transaction.connection,
+              context_id: transition_context,
+              source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint
+            )
 
             existing = ticket_repository.find_by_dispatch_id(dispatch.id.to_s)
             if existing
-              validate_existing!(existing, dispatch)
+              validate_existing!(existing, dispatch, snapshot)
               outbox.acknowledge(event: event, now: clock.call) if event.status == "pending"
-              attempt_repository.succeed(attempt_id: attempt.id, now: clock.call)
+              attempt_repository.succeed(
+                attempt_id: attempt.id,
+                lease_token: normalized_lease_token,
+                now: clock.call
+              )
+              transition_boundary.complete_intake(
+                connection: transaction.connection,
+                context_id: transition_context,
+                audit_receipt: nil
+              )
               result = Result.new(ticket: existing, replayed: true)
               next
             end
@@ -59,16 +93,15 @@ module Preparation
               fail_intake!("dispatch_not_pending", :evidence_integrity)
             end
 
-            snapshot = supported_snapshot!(order_snapshot_source.fetch(order_id: dispatch.order_id))
-            validate_snapshot!(snapshot, dispatch)
             accepted_at = clock.call
             ticket = build_ticket(snapshot, dispatch, accepted_at)
 
             ticket_repository.add(ticket)
             dispatch.accept!(now: accepted_at)
             dispatch_repository.save(dispatch)
-            audit_log.ticket_created(
+            audit_receipt = audit_log.ticket_created(
               transaction: transaction,
+              transition_context: transition_context,
               ticket: ticket,
               dispatch: dispatch,
               outbox_event: event,
@@ -76,12 +109,21 @@ module Preparation
               now: accepted_at
             )
             outbox.acknowledge(event: event, now: accepted_at)
-            attempt_repository.succeed(attempt_id: attempt.id, now: accepted_at)
+            attempt_repository.succeed(
+              attempt_id: attempt.id,
+              lease_token: normalized_lease_token,
+              now: accepted_at
+            )
+            transition_boundary.complete_intake(
+              connection: transaction.connection,
+              context_id: transition_context,
+              audit_receipt: audit_receipt
+            )
             result = Result.new(ticket: ticket, replayed: false)
           end
           result
         rescue Errors::DispatchIntakeFailure => error
-          record_failure(attempt, error)
+          record_failure(attempt, normalized_lease_token, error)
           raise
         rescue Application::Ports::DispatchRepository::NotFound
           failure = Errors::DispatchIntakeFailure.new(
@@ -89,17 +131,25 @@ module Preparation
             classification: :permanent,
             failure_reference: failure_reference_source.call
           )
-          record_failure(attempt, failure)
+          record_failure(attempt, normalized_lease_token, failure)
           raise failure
         rescue Application::Ports::DispatchAttemptRepository::IntegrityFailure
           raise
+        rescue Application::Ports::TransitionBoundary::RuntimeSecurityControlFailure => error
+          failure = Errors::DispatchIntakeFailure.new(
+            "transaction_integrity_failure",
+            classification: :evidence_integrity,
+            failure_reference: failure_reference_source.call
+          )
+          record_failure(attempt, normalized_lease_token, failure)
+          raise failure, cause: error
         rescue StandardError => error
           failure = Errors::DispatchIntakeFailure.new(
             "intake_dependency_unavailable",
             classification: :transient,
             failure_reference: failure_reference_source.call
           )
-          record_failure(attempt, failure)
+          record_failure(attempt, normalized_lease_token, failure)
           raise failure, cause: error
         end
 
@@ -107,17 +157,23 @@ module Preparation
 
         attr_reader :order_snapshot_source, :dispatch_repository, :ticket_repository,
           :attempt_repository, :outbox, :audit_log, :unit_of_work, :id_generator, :clock,
-          :failure_reference_source
+          :failure_reference_source, :recovery_policy, :transition_boundary
 
-        def record_failure(attempt, failure)
+        def record_failure(attempt, lease_token, failure)
           return unless attempt
 
+          failed_at = clock.call
+          retry_at = if failure.classification == :transient
+            recovery_policy.retry_at(attempt_number: attempt.attempt_number, now: failed_at)
+          end
           attempt_repository.fail(
             attempt_id: attempt.id,
+            lease_token: lease_token,
             classification: failure.classification,
             error_code: failure.code,
             failure_reference: failure.failure_reference || failure_reference_source.call,
-            now: clock.call
+            retry_at: retry_at,
+            now: failed_at
           )
         end
 
@@ -165,10 +221,36 @@ module Preparation
           end
         end
 
-        def validate_existing!(ticket, dispatch)
+        def validate_existing!(ticket, dispatch, snapshot)
           unless ticket.dispatch_id == dispatch.id.to_s && ticket.order_id == dispatch.order_id &&
-              ticket.branch_id == dispatch.branch_id && dispatch.status == "dispatched"
+              ticket.organization_id == snapshot.organization_id &&
+              ticket.branch_id == dispatch.branch_id && dispatch.status == "dispatched" &&
+              ticket.order_number == snapshot.order_number &&
+              ticket.source_snapshot_fingerprint == snapshot.source_snapshot_fingerprint &&
+              exact_items?(ticket.items, snapshot.items)
             fail_intake!("existing_ticket_inconsistent", :evidence_integrity)
+          end
+        end
+
+        def exact_items?(ticket_items, snapshot_items)
+          return false unless ticket_items.length == snapshot_items.length
+
+          persisted = ticket_items.to_h { |item| [ item.source_order_item_id, item ] }
+          return false unless persisted.length == snapshot_items.length
+
+          snapshot_items.all? do |source|
+            item = persisted[source.source_order_item_id]
+            item && item.product_id == source.product_id &&
+              item.product_name == source.product_name &&
+              item.variant_id == source.variant_id &&
+              item.variant_name == source.variant_name &&
+              item.modifier_snapshot == source.modifier_snapshot &&
+              item.source_confirmed_at == source.source_confirmed_at &&
+              item.source_price_version_id == source.source_price_version_id &&
+              item.source_publication_decision_reference ==
+                source.source_publication_decision_reference &&
+              item.source_quote_evidence_fingerprint == source.source_quote_evidence_fingerprint &&
+              item.quantity == source.quantity && item.note == source.note
           end
         end
 

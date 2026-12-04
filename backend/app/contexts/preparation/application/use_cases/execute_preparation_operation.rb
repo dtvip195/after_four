@@ -21,7 +21,8 @@ module Preparation
         }.freeze
 
         def initialize(
-          operation:, ticket_repository:, receipt_repository:, audit_log:, unit_of_work:, clock:
+          operation:, ticket_repository:, receipt_repository:, audit_log:, unit_of_work:, clock:,
+          transition_boundary:
         )
           raise ArgumentError, "Preparation operation is invalid" unless OPERATION_TYPES.key?(operation)
 
@@ -31,10 +32,12 @@ module Preparation
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @clock = clock
+          @transition_boundary = transition_boundary
         end
 
         def call(
-          authorization:, ticket_id:, idempotency_key:, expected_version:, item_id: nil
+          authorization:, ticket_id:, idempotency_key:, expected_version:, item_id: nil,
+          session_secret: nil
         )
           ensure_authorized!(authorization)
           input = normalize(
@@ -62,13 +65,24 @@ module Preparation
 
             before_state = PreparationExecutionEvidence.state(ticket)
             occurred_at = clock.call
+            transition_context = transition_boundary.open_execution(
+              connection: transaction.connection,
+              authorization: authorization,
+              operation: operation,
+              ticket_id: ticket.id,
+              item_id: input.fetch(:item_id),
+              idempotency_key: input.fetch(:idempotency_key),
+              request_fingerprint: request_fingerprint,
+              before_state: before_state,
+              session_secret: session_secret
+            )
             apply(ticket, authorization, input, occurred_at)
             ticket_repository.save(ticket)
             snapshot = PreparationExecutionEvidence.snapshot(ticket)
             receipt_repository.add(
               build_receipt(ticket, snapshot, authorization, input, request_fingerprint, occurred_at)
             )
-            audit_log.public_send(
+            audit_receipt = audit_log.public_send(
               AUDIT_OPERATIONS.fetch(operation),
               transaction: transaction,
               ticket: ticket,
@@ -79,6 +93,11 @@ module Preparation
               after_state: PreparationExecutionEvidence.state(ticket),
               now: occurred_at
             )
+            transition_boundary.complete_execution(
+              connection: transaction.connection,
+              context_id: transition_context,
+              audit_receipt: audit_receipt
+            )
             result = Result.new(ticket: snapshot, replayed: false)
           end
           result
@@ -87,7 +106,8 @@ module Preparation
             "concurrent_modification",
             "Preparation Ticket was modified concurrently"
           )
-        rescue Ports::UnitOfWork::IntegrityFailure
+        rescue Ports::UnitOfWork::IntegrityFailure,
+          Ports::TransitionBoundary::RuntimeSecurityControlFailure
           raise Domain::Errors::RuleViolation.new(
             "service_unavailable",
             "Preparation execution is temporarily unavailable"
@@ -97,7 +117,7 @@ module Preparation
         private
 
         attr_reader :operation, :ticket_repository, :receipt_repository, :audit_log,
-          :unit_of_work, :clock
+          :unit_of_work, :clock, :transition_boundary
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: operation)

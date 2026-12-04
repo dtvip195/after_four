@@ -16,7 +16,7 @@ class PreparationTicketAuditAdapter
   end
 
   def ticket_created(
-    transaction:, ticket:, dispatch:, outbox_event:, system_invocation_id:, now:
+    transaction:, transition_context:, ticket:, dispatch:, outbox_event:, system_invocation_id:, now:
   )
     before_json = JSON.generate(nil)
     after_json = JSON.generate(
@@ -36,7 +36,7 @@ class PreparationTicketAuditAdapter
         end
       }
     )
-    append_use_case(transaction).call(
+    append_use_case(transaction, transition_context).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
         organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
           ticket.organization_id
@@ -76,10 +76,16 @@ class PreparationTicketAuditAdapter
 
   attr_reader :registration_registry, :identifier_source
 
-  def append_use_case(transaction)
+  def append_use_case(transaction, transition_context)
+    appender_class = if transition_context
+      PreparationIntakeAuditAppender
+    else
+      Platform::AuditEvidence::Infrastructure::PostgresqlAppender
+    end
     Platform::AuditEvidence::Application::Append.new(
       registration_registry: registration_registry,
-      appender: Platform::AuditEvidence::Infrastructure::PostgresqlAppender.new(
+      appender: appender_class.new(
+        **({ transition_context: transition_context } if transition_context),
         connection: transaction.connection,
         transaction: transaction.transaction,
         capability: transaction.capability

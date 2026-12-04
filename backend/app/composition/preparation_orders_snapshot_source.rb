@@ -13,7 +13,18 @@ class PreparationOrdersSnapshotSource
   end
 
   def fetch(order_id:)
-    result = query.call(order_id: order_id)
+    map_result(query.call(order_id: order_id, lock: false))
+  end
+
+  def fetch_for_acceptance(order_id:)
+    map_result(query.call(order_id: order_id, lock: true))
+  end
+
+  private
+
+  attr_reader :query
+
+  def map_result(result)
     return Port::Result.found(map_snapshot(result.snapshot)) if result.found?
     return Port::Result.not_found if result.not_found?
     return Port::Result.unsupported if result.unsupported?
@@ -22,10 +33,6 @@ class PreparationOrdersSnapshotSource
 
     Port::Result.inconsistent
   end
-
-  private
-
-  attr_reader :query
 
   def map_snapshot(snapshot)
     Port::Snapshot.new(

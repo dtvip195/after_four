@@ -219,7 +219,8 @@ module Platform
                   Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
-                  Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION ].include?(name)
+                  Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
+                  *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
               end
@@ -230,7 +231,8 @@ module Platform
                 (Provisioner::POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS + %w[
                   claim_order_item_identity retire_order_item_identity
                   validate_order_repricing_acceptance_insert
-                ]).include?(name)
+                ] + Provisioner::POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
+                  Provisioner::POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS).include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
               end
@@ -348,7 +350,8 @@ module Platform
           end
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = runtime_read_only_tables +
-            Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
+            runtime_update_only_tables + runtime_mutable_tables +
+            preparation_runtime_insert_tables +
             runtime_deletable_tables + runtime_append_only_tables +
             Provisioner::CATALOG_RUNTIME_GUARDED_TABLES + application_private_tables +
             Provisioner::RUNTIME_PURGEABLE_TABLES +
@@ -375,8 +378,10 @@ module Platform
             expected[manifest.fetch(:audit_function_owner)] = %w[INSERT SELECT]
           elsif runtime_read_only_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT]
-          elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
+          elsif runtime_update_only_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
+          elsif preparation_runtime_insert_tables.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
           elsif runtime_mutable_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
           elsif runtime_deletable_tables.include?(name)
@@ -402,8 +407,8 @@ module Platform
           if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
             worker_privileges = if Provisioner::PREPARATION_WORKER_READ_TABLES.include?(name)
               %w[SELECT]
-            elsif Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.key?(name)
-              Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.fetch(name)
+            elsif preparation_worker_table_privileges.key?(name)
+              preparation_worker_table_privileges.fetch(name)
             elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
               %w[DELETE INSERT SELECT UPDATE]
             end
@@ -447,7 +452,8 @@ module Platform
             Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
             Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
             Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
-            Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+            Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
+            *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
@@ -473,11 +479,9 @@ module Platform
             }
           end
           if name == Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION
-            expected = { manifest.fetch(:runtime) => %w[EXECUTE] }
-            if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
-              expected[manifest.fetch(:preparation_worker)] = %w[EXECUTE]
-            end
-            return expected
+            return {} unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
           if name == Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
             return {
@@ -500,11 +504,28 @@ module Platform
           if name == Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
+          if Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS.include?(name)
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if
             Provisioner::CATALOG_RUNTIME_FUNCTIONS.include?(name)
           if Provisioner::ORDER_RUNTIME_FUNCTIONS.include?(name) &&
               migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
+          if Provisioner::PREPARATION_RUNTIME_FUNCTION_SIGNATURES.any? { |signature|
+              signature.start_with?("public.#{name}(")
+            }
+            return {} unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
+          if Provisioner::PREPARATION_WORKER_FUNCTION_SIGNATURES.any? { |signature|
+              signature.start_with?("public.#{name}(")
+            }
+            return {} unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+            return { manifest.fetch(:preparation_worker) => %w[EXECUTE] }
           end
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }
@@ -524,7 +545,32 @@ module Platform
           if migration_applied?(Provisioner::POS2E_FOUNDATION_MIGRATION_VERSION)
             tables.concat(%w[preparation_items preparation_tickets])
           end
+          if migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables -= %w[
+              outbox_events preparation_dispatch_attempts preparation_dispatches
+              preparation_items preparation_tickets
+            ]
+          end
           tables
+        end
+
+        def runtime_update_only_tables
+          return [] unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+          Provisioner::PREPARATION_RUNTIME_UPDATE_TABLES
+        end
+
+        def preparation_runtime_insert_tables
+          return [] unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+          Provisioner::PREPARATION_RUNTIME_INSERT_TABLES
+        end
+
+        def preparation_worker_table_privileges
+          Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.reject do |table, _privileges|
+            table == "preparation_dispatch_quarantines" &&
+              !migration_applied?(Provisioner::POS2E_DELIVERY_LEASE_MIGRATION_VERSION)
+          end
         end
 
         def runtime_append_only_tables
@@ -546,6 +592,9 @@ module Platform
           if migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
           end
+          if migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(Provisioner::PREPARATION_RUNTIME_READ_TABLES)
+          end
           tables
         end
 
@@ -558,6 +607,9 @@ module Platform
             tables.concat(%w[
               order_commercial_transition_attempts order_commercial_transition_contexts
             ])
+          end
+          if migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(%w[preparation_delivery_contexts preparation_transition_contexts])
           end
           tables
         end

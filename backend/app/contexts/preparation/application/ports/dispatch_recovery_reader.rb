@@ -2,7 +2,9 @@ module Preparation
   module Application
     module Ports
       module DispatchRecoveryReader
-        def list(limit:)
+        Page = Data.define(:candidates, :next_cursor)
+
+        def list(limit:, cursor:, observed_at:)
           raise NotImplementedError
         end
       end

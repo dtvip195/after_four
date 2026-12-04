@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-05
 
-**Current process revision:** `POS-2E-PREPARATION-EXECUTION-2026-12-05-R1`
+**Current process revision:** `POS-2E-CORRECTIVE-HARDENING-2026-12-05-R2`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
@@ -13,6 +13,8 @@
 **Current integration:** POS 2B and POS 2C remain integrated; POS 2D and its corrective work are integrated through PR #191 at `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6`
 
 **Current verdict:** `POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+
+> **2026-12-05 POS 2E corrective hardening.** The corrective candidate closes the independent review's database-bypass, abandoned-attempt, lock/snapshot, poison-event, replay, ETag/Audit/invocation, Application-policy, migration-preflight and readiness-pagination findings in source. Protected transitions now require transaction-bound private contexts and exact Audit/receipt completion under actual runtime roles. Intake uses fenced leases, an eight-attempt budget, bounded backoff and immutable quarantine. Readiness is keyset-paginated to a stable observation horizon rather than limited to the oldest 100 rows. Migrations `1040`–`1060` fail closed with bounded lock/statement timeouts and no fabricated history. This state is implemented and locally testable but is not independent approval, merge, deployment, operational qualification, First Branch readiness or Production Authorization.
 
 > **2026-12-05 POS 2E source implementation.** The isolated feature branch implements eligible Dispatch intake, immutable Ticket/Item evidence, Branch queue/detail reads, Item/Ticket commands, atomic system/human Audit, PostgreSQL integrity and concurrency, bounded recovery classification/readiness, and a dedicated least-privilege worker database identity. It remains an unmerged PR candidate and grants no deployment, Operational Acceptance, First Branch launch, Production migration/data mutation or Production Authorization. Manual dispatch-retry mutation remains a later proposal and is not activated.
 

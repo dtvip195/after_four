@@ -8,6 +8,8 @@ RSpec.describe "POS 2E Preparation migrations" do
   QUEUE_READ_INDEX_VERSION = "20261205102000"
   EXECUTION_EVIDENCE_VERSION = "20261205103000"
   RECOVERY_HARDENING_VERSION = "20261205104000"
+  DELIVERY_LEASE_VERSION = "20261205105000"
+  PREPARATION_TRANSITION_CONTRACT_VERSION = "20261205106000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -117,6 +119,134 @@ RSpec.describe "POS 2E Preparation migrations" do
       expect(database.query_value("SELECT count(*) FROM preparation_tickets")).to eq("0")
       expect(database.query_value("SELECT count(*) FROM preparation_items")).to eq("0")
       expect(database.migration_versions).to include(RECOVERY_HARDENING_VERSION)
+    end
+  end
+
+  it "applies the lease and transition contracts to an empty database" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+
+      expect(database.migration_versions).to include(
+        DELIVERY_LEASE_VERSION,
+        PREPARATION_TRANSITION_CONTRACT_VERSION
+      )
+      expect(database.query_value("SELECT count(*) FROM preparation_dispatch_quarantines")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM preparation_transition_contexts")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("2")
+        SELECT count(*) FROM pg_proc
+         WHERE oid IN (
+           'public.preparation_claim_dispatch_delivery(uuid,uuid,uuid,character varying,timestamp with time zone,integer,timestamp with time zone)'::regprocedure,
+           'public.preparation_open_intake_transition(uuid,uuid,uuid,uuid)'::regprocedure
+         )
+      SQL
+    end
+  end
+
+  it "rejects unclassified failed historical attempts atomically in migration 1040" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+      database.with_sql_connection do |connection|
+        connection.exec_params(<<~SQL, [ SecureRandom.uuid, evidence.fetch(:dispatch_id), SecureRandom.uuid ])
+          INSERT INTO preparation_dispatch_attempts (
+            id, preparation_dispatch_id, attempt_number, status, idempotency_key,
+            actor_id, started_at, completed_at, error_code, created_at, updated_at
+          ) VALUES ($1, $2, 1, 'failed', 'unclassified-legacy-failure', $3,
+                    now() - interval '1 minute', now(), 'legacy_failure', now(), now())
+        SQL
+      end
+
+      result = database.migrate!(target: RECOVERY_HARDENING_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect(result.stderr + result.stdout).to include("unsupported historical attempt")
+      expect(database.migration_versions).not_to include(RECOVERY_HARDENING_VERSION)
+      expect(database.query_value(<<~SQL)).to eq("0")
+        SELECT count(*) FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'preparation_dispatch_attempts'
+           AND column_name = 'failure_classification'
+      SQL
+    end
+  end
+
+  it "rejects pre-lease system attempts instead of inventing lease evidence" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: RECOVERY_HARDENING_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+      database.with_sql_connection do |connection|
+        connection.exec_params(
+          <<~SQL,
+            INSERT INTO preparation_dispatch_attempts (
+              id, preparation_dispatch_id, attempt_number, status, idempotency_key,
+              actor_type, actor_id, outbox_event_id, system_invocation_id,
+              started_at, created_at, updated_at
+            ) VALUES ($1, $2, 1, 'started', 'pre-lease-system-attempt',
+                      'system', NULL, $3, $3, now(), now(), now())
+          SQL
+          [ SecureRandom.uuid, evidence.fetch(:dispatch_id), evidence.fetch(:outbox_event_id) ]
+        )
+      end
+
+      result = database.migrate!(target: DELIVERY_LEASE_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect(result.stderr + result.stdout).to include("started historical system attempt")
+      expect(database.migration_versions).not_to include(DELIVERY_LEASE_VERSION)
+      expect(database.query_value("SELECT to_regclass('public.preparation_dispatch_quarantines')")).to be_nil
+    end
+  end
+
+  it "preserves terminal pre-lease system evidence without inventing a historical lease" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: RECOVERY_HARDENING_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+      attempt_id = SecureRandom.uuid
+      database.with_sql_connection do |connection|
+        connection.exec_params(
+          <<~SQL,
+            INSERT INTO preparation_dispatch_attempts (
+              id, preparation_dispatch_id, attempt_number, status, idempotency_key,
+              actor_type, actor_id, outbox_event_id, system_invocation_id,
+              started_at, completed_at, created_at, updated_at
+            ) VALUES ($1, $2, 1, 'succeeded', 'terminal-pre-lease-system-attempt',
+                      'system', NULL, $3, $3, now() - interval '1 minute', now(), now(), now())
+          SQL
+          [ attempt_id, evidence.fetch(:dispatch_id), evidence.fetch(:outbox_event_id) ]
+        )
+      end
+
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+
+      expect(database.query_value(<<~SQL)).to eq("succeeded:unleased")
+        SELECT status || ':' || CASE WHEN lease_token IS NULL THEN 'unleased' ELSE 'leased' END
+          FROM preparation_dispatch_attempts WHERE id = '#{attempt_id}'::uuid
+      SQL
+    end
+  end
+
+  it "times out safely without partially applying migration 1040" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
+
+      database.with_sql_connection do |blocker|
+        blocker.exec("BEGIN")
+        blocker.exec("LOCK TABLE public.preparation_dispatch_attempts IN ACCESS EXCLUSIVE MODE")
+        result = database.migrate!(target: RECOVERY_HARDENING_VERSION, allow_failure: true)
+
+        expect(result).not_to be_success
+        expect(result.stderr + result.stdout).to match(/lock timeout|canceling statement due to lock timeout/i)
+        expect(database.migration_versions).not_to include(RECOVERY_HARDENING_VERSION)
+        expect(database.query_value(<<~SQL)).to eq("0")
+          SELECT count(*) FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'preparation_dispatch_attempts'
+             AND column_name = 'actor_type'
+        SQL
+      ensure
+        blocker.exec("ROLLBACK") if blocker.transaction_status != PG::PQTRANS_IDLE
+      end
     end
   end
 

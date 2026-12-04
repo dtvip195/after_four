@@ -147,6 +147,7 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
       app/contexts/preparation/infrastructure/adapters/active_record_dispatch_outbox_consumer.rb
       app/contexts/preparation/infrastructure/adapters/active_record_dispatch_recovery_reader.rb
       app/contexts/preparation/infrastructure/adapters/active_record_outbox.rb
+      app/contexts/preparation/infrastructure/persistence/active_record_dispatch_attempt_repository.rb
     ]
   }.freeze
 
@@ -209,10 +210,10 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
     expect(actual).to eq(LEGACY_CROSS_CONTEXT_FILES)
   end
 
-  it "keeps direct Audit and Outbox access in explicit Infrastructure adapters" do
+  it "keeps direct Audit and Outbox access in explicit Infrastructure boundaries" do
     actual = {
       audit: all_context_files_matching(/\bAuditEvent\b/),
-      outbox: all_context_files_matching(/\bOutboxEvent\b/)
+      outbox: all_context_files_matching(/\b(?:OutboxEvent|public\.outbox_events)\b/)
     }
 
     expect(actual).to eq(TECHNICAL_FACILITY_ADAPTER_FILES)
