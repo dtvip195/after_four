@@ -109,8 +109,10 @@ Unknown internal errors use `internal_error` with a generic message and request 
 | HTTP | Code | Retryable | Safe message | Meaning |
 |---:|---|:---:|---|---|
 | 409 | `price_version_conflict` | No | Giá đã thay đổi. Vui lòng kiểm tra lại đơn. | Authoritative Price differs from the Draft quote; return safe revised-quote/version information and require review before confirmation (`ODB-CAT-09`). Exact acceptance protocol remains technical design. |
+| 409 | `payment_target_conflict` | No | Không thể tạo mục tiêu thanh toán phù hợp cho đơn. | A legacy Payment exists but is not exact, unused, unpaid, idle, and attempt-free. No automatic repair. |
 | 409 | `recipe_version_conflict` | No | Công thức hiệu lực đã thay đổi. | Preparation/config publication conflict. |
 | 422 | `product_unavailable` | No | Sản phẩm hiện không khả dụng tại chi nhánh. | Variant/Branch availability. |
+| 422 | `invalid_quantity` | No | Số lượng sản phẩm không hợp lệ. | POS 2D quantity must be an integer from 1 through 99. |
 | 422 | `modifier_selection_invalid` | No | Lựa chọn tùy chọn sản phẩm chưa hợp lệ. | Min/max/allowed modifier field errors. |
 | 422 | `promotion_not_eligible` | No | Đơn hàng không đủ điều kiện áp dụng ưu đãi. | Safe failed rule code, not internal expression. |
 | 409 | `promotion_policy_unresolved` | No | Chính sách kết hợp ưu đãi chưa được xác nhận. | Blocks ambiguous stacking. |

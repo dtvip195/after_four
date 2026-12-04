@@ -129,6 +129,14 @@ _Avoid_: Customer lookup, Profile restore
 **Order**:  
 The commercial record of requested products for one service interaction. It does not represent Payment, Preparation, printing, or delivery state.
 
+**Draft Order**:
+The mutable Cart representation owned by Ordering. A new POS 2D Draft may be empty, has a server-derived nonnegative total, and has no Payment until confirmation.
+_Avoid_: separate Cart, payable Order
+
+**Accepted Commercial Terms**:
+Orders-owned evidence that a Catalog quote was accepted for one Draft item: scoped product/variant/modifier identities and names, Published Price-version and authority reference, VND unit amount, menu revision, times, and semantic fingerprint. It is revalidated at confirmation and becomes immutable sold evidence.
+_Avoid_: client price, signed quote token
+
 **Order Item**:  
 A sold product configuration and quantity whose confirmed description and commercial terms remain historical.  
 _Avoid_: current menu item

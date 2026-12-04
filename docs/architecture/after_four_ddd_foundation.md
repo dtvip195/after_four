@@ -138,17 +138,17 @@ The arrows express allowed information/dependency direction, not unrestricted mo
 ### 3.1 Ordering
 
 - **Responsibility:** commercial intent, service channel, Order Items, sold snapshots, authoritative total, and Order lifecycle.
-- **Authoritative state:** Order and future Order Item records.
+- **Authoritative state:** Order, Order Item accepted/sold evidence, and append-only Order operation receipts.
 - **Aggregate root:** Order.
 - **Important entities/value objects:** Order Item; Money; Service Channel; Sold Item Snapshot; Payment Window.
 - **Invariants:** only Draft Orders are commercially editable; confirmation freezes sold terms; client totals are never authority; Held/Expired Orders cannot automatically dispatch; stage-specific cancellation preserves history.
 - **Commands:** create Draft, add/change/remove Draft items, price/reprice, confirm, hold, expire, request/execute authorized cancellation.
-- **Transaction boundary:** confirmation commits frozen sold snapshots, authoritative total, deadline, and audit.
-- **Idempotency:** Branch-scoped Draft creation identity/fingerprint; confirmation/cancellation command identity; optimistic version for mutable Draft state.
+- **Transaction boundary:** confirmation commits frozen sold snapshots, authoritative total, exact Payment target, deadline, and audit in one repeatable-read transaction.
+- **Idempotency:** Branch-scoped Draft creation identity/fingerprint; Order/operation-scoped item and repricing receipts; confirmation identity/fingerprint; optimistic version for every mutable Draft transition.
 - **Allowed dependencies:** Catalog/Pricing for current terms; Table/Service by stable reference; Identity/Authorization for trusted actor/scope; Payment/Preparation through narrow coordination interfaces.
 - **Forbidden dependencies:** frontend subtotal as authority; Payment/Preparation state copied into Order status; direct mutation of confirmed sold snapshots.
 - **Failure owner:** Ordering owns commercial retry/conflict outcome; it does not reinterpret provider or Kitchen failure.
-- **Current state:** Phase 1 has Order create/confirm/hold/expire. Order Items and server pricing are absent.
+- **Current state:** POS 2D implements empty Draft creation, Draft-only item mutation, server Catalog evidence, explicit repricing, exact totals, immutable confirmed sold evidence, and confirmation-time Payment creation. Hold/Expire remain compatible. Cancellation/closure remain outside POS 2D.
 
 ### 3.2 Catalog/Pricing
 
@@ -273,9 +273,9 @@ Do not replace this local atomic boundary with an uncoordinated asynchronous eve
 
 Under `OPP-ARCH-08`, Preparation owns Dispatch and its integration contract. `OPP-ARCH-10` permitted compatibility facades during incremental extraction; the Ordering, Payment, and Preparation facades were subsequently removed after their callers and tests moved to their Application Use Cases. Context-local Money and identifier Value Objects introduce no shared kernel (`OPP-ARCH-11`), and the remediation requires no schema change (`OPP-ARCH-12`). These are approved technical architecture boundaries; the completed migrations were separately authorized and grant no broader implementation authority.
 
-The completed Ordering Phase 1 extraction uses an Ordering consumer-owned Payment interface for target creation/reference and a locked funding-status snapshot. A Payment-owned Infrastructure adapter implements it, and the top-level application composition root wires the contexts; Ordering Domain, Application and Infrastructure do not reference Payment Infrastructure. Payment Phase 2 implements the `OPP-ARCH-07` coordinating use case as `Payments::Application::UseCases::ConfirmSettlement`. `PaymentComposition` supplies the narrow Ordering-owned `OrderSettlementGateway`, Payment repository/audit/review contracts, and Preparation-owned settlement-Dispatch contract inside one ambient transaction. Preparation Phase 3 implements that contract with `RecordSettlementDispatch`, while `RequestDispatch` and `RetryDispatch` preserve the recovery and requeue workflows through Preparation-owned repositories, Outbox/Audit ports and the ambient unit of work. Ordering and Payment adapters answer their own eligibility rules after lock acquisition; Preparation Application does not reproduce those rules. Namespaced `DispatchRecord` and `DispatchAttemptRecord` retain the existing tables, while the latter remains reserved scaffolding with no writer. No cross-context Active Record association is used. This bounded implementation preserves current Payment-target creation and therefore does not decide `OPP-ARCH-15`; it introduces no Ticket/Ticket Item model and therefore does not decide `OPP-ARCH-16`.
+The completed Ordering extraction uses consumer-owned Payment and Catalog interfaces implemented by composition/Payment-owned adapters; Orders layers do not reference another context's Infrastructure. POS 2D resolves `OPP-ARCH-15` through [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md): Payment is absent for a new Draft and is created exactly at confirmation. Payment Phase 2 still implements settlement as `Payments::Application::UseCases::ConfirmSettlement`. `PaymentComposition` supplies Ordering settlement and Preparation dispatch contracts inside one ambient transaction. Preparation Phase 3 retains `RecordSettlementDispatch`, `RequestDispatch`, and `RetryDispatch`. No cross-context Active Record association is used, and no Ticket/Ticket Item boundary is decided.
 
-The following decisions remain unresolved and must not be inferred from this seam: exact Integration Event version encoding (`OPP-ARCH-13`), Payment Review Case aggregate placement (`OPP-ARCH-14`), long-term Payment-target creation timing (`OPP-ARCH-15`), and the future Preparation Ticket/Ticket Item aggregate boundary (`OPP-ARCH-16`). Initial remediation also excludes Order Items, sold-price snapshots, Price-version binding, authoritative server quote/repricing, and new Pricing/Commercial capability.
+The following decisions remain unresolved and must not be inferred from this seam: exact Integration Event version encoding (`OPP-ARCH-13`), Payment Review Case aggregate placement (`OPP-ARCH-14`), and the future Preparation Ticket/Ticket Item aggregate boundary (`OPP-ARCH-16`). `OPP-ARCH-15` is resolved by ADR-0014. Exact Price publication authority remains external; Orders can consume only eligible Published Price evidence and cannot publish it.
 
 ### 4.2 Payment–Cash
 

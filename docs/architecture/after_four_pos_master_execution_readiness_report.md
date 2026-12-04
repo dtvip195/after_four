@@ -4,15 +4,19 @@
 
 **Prepared:** 2026-11-27
 
-**Verdict:** `DOCUMENTATION_READY — IMPLEMENTATION_GATED`
+**Roadmap rebaseline:** 2026-12-04
 
-**Current milestone:** Milestone 2A — Gate A approved; Gate B not authorized
+**Verdict:** `POS_2D_IMPLEMENTED — INTEGRATION_AND_PRODUCTION_GATED`
+
+**Current milestone:** Milestone 2D — Order Operations scope rebaselined; implementation not authorized
 
 **Scope:** Repository evidence, dependency analysis, design readiness, and approval identification only
 
 **Runtime changes authorized by this report:** None
 
-## 1. Repository baseline
+> **2026-12-04 POS 2D delivery update.** POS 2B remains the trusted read-only milestone and POS 2C remains the Catalog commercial foundation. POS 2D now implements the Ordering-owned gap under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md), including resolution of `OPP-ARCH-15`. It does not reopen 2B/2C or grant exact Price publication, deployment, Operational Acceptance, or Production Authorization.
+
+## 1. Historical repository baseline
 
 | Item | Observed value |
 |---|---|
@@ -31,7 +35,7 @@ The current DDD implementation baseline is governed by the [Owner Decision Basel
 
 The worktree is not clean because Owner/parallel-workstream documents are untracked. They must not be reset, cleaned, stashed, overwritten, committed, or silently incorporated into a feature branch. A later implementation milestone must re-check branch, HEAD, status, and parallel changes before editing.
 
-## 2. Current DDD capability status
+## 2. Historical DDD capability status at the prepared baseline
 
 | Context/package | Current executable capability | Exposure status | Readiness consequence |
 |---|---|---|---|
@@ -49,7 +53,7 @@ The worktree is not clean because Owner/parallel-workstream documents are untrac
 
 The audit's most important constraint remains: the missing POS surface is not permission to replace the existing DDD implementation. Presentation must call composition roots, which call context-owned Application interfaces; Infrastructure remains behind those seams. This is required by [ADR-0011](adr/0011-project-wide-layered-ddd.md) and the implemented OPP design in [ADR-0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md).
 
-## 3. Parallel Organization-Level Audit workstream conflict assessment
+## 3. Historical Organization-Level Audit workstream conflict assessment
 
 ### 3.1 Current state
 
@@ -75,7 +79,7 @@ The proposed Audit Evidence module is intentionally independent. Its empty first
 ```text
 2A POS Authorization Foundation
  ├──> 2B Read Application/API
- ├──> 2C Order Commercial Foundation
+ ├──> 2C Catalog Commercial Foundation
  │      └──> 2D POS Order Operations
  │              ├──> 2E Payment Operations
  │              │      └──> 2F Preparation Operations
@@ -103,15 +107,33 @@ Organization-Level Audit Foundation/producer approval
 |---|---|---|---|
 | 2A Authorization | Confirmed Identity/Workforce/Organization ownership; existing session trust; I1 Organization seam | Detailed 2B query inventory and 2C policy preparation | Exact capability/role matrix, step-up implementation, physical linkage/assignment design, security model approval, schema authorization, Audit producer dependency |
 | 2B Read Application/API | 2A trusted operation/Branch authorization for exposed endpoints; ADR-0009 | Context query designs can be prepared while 2A is reviewed | Read capability identifiers/scopes; pagination/filter contracts; Catalog availability/pricing truth |
-| 2C Commercial Foundation | 2A; Catalog/Pricing ownership; approved commercial policies | Preparation Ticket design discovery | Tax treatment and monetary precision/rounding remain deferred; Modifier pricing and exact quote protocol remain unresolved; schema/ADR amendment approval required |
-| 2D Order Operations | 2C authoritative items/pricing; 2A | Read-only Order queries may precede mutations | Resume policy; complete cancellation consequences; closure depends on Preparation/handover and open exceptions |
-| 2E Payment Operations | 2A; 2B Payment reads; trustworthy Order total from 2C/2D for production checkout | Exact-balance cash exposure design | Initial slice excludes manual bank; review resolution, refunds, reversals, partial/split tender remain gated |
+| 2C Catalog Commercial Foundation | 2A; Catalog/Pricing ownership; approved bounded commercial policies | Completed and integrated source supplies Catalog administration, Branch menu/sellability and server-authoritative Commercial Quote evaluation | `ODB-CAT-39` remains a confirmed Product-lifecycle scope exclusion; exact Price publication/cancellation authority remains unresolved; no Order Item, server Order total or sold snapshot belongs to 2C |
+| 2D Order Operations | 2A trusted authorization; 2B Order reads; 2C verified Commercial Quote facts | Implemented in source under ADR-0014; PR integration/CI pending | Exact Price publication evidence still gates real-price operation; cancellation/closure, frontend, deployment and Production Authorization remain later work |
+| 2E Payment Operations | 2A; 2B Payment reads; trustworthy confirmed Order total from 2D for production checkout | Exact-balance cash exposure design | Initial slice excludes manual bank; review resolution, refunds, reversals, partial/split tender remain gated |
 | 2F Preparation Operations | 2A; existing Dispatch; 2B queue reads; 2E settlement facts | Outbox publication design may be reviewed separately | `OPP-ARCH-13` event version; `OPP-ARCH-16` Ticket/Ticket Item boundary; cancellation/execution policies; audit producer approval |
 | 2G Frontend | Incremental: 2A auth, 2B reads, 2C/2D order, 2E payment, 2F preparation | Presentational refactoring that does not claim business behavior | No fake success; server-state/dependency choice needs approval if it adds a runtime package |
 | 2H Cash | 2A; approved Cash domain ownership/design; Operating Day facts | Documentation/design only | Capability assignments/separation of duties and post-close corrections remain deferred; schema and Audit integration gated |
 | 2I Branch/Table | 2A; Organization scope; Catalog availability for menu effects | Minimal table discovery can run separately | Table/session/transfer/merge rules; Branch override activation beyond Commercial V1; domain ownership and schema |
 | 2J Reporting | 2A read authorization; reliable facts from in-scope operational milestones | Initial projection design limited to approved source lineage | Report-read capability/scope and retention/legal hold remain deferred; gross/net/refund/cash definitions depend on implemented facts |
 | 2K Production Readiness | Every feature claimed in the release, executed evidence, Audit compatibility, deployment decisions | Review preparation throughout delivery | Production configuration, deployment, FOA, security/legal blockers, unresolved operations |
+
+### 4.2 Authoritative POS 2D definition
+
+**POS 2D = Order Operations.** Ordering owns and now implements the following bounded milestone scope:
+
+- the Draft Order lifecycle used as the persisted Cart model once creation is architecturally valid; no separate Cart aggregate is introduced without a separately documented need;
+- Orders-owned Order Item identity, positive quantity and Draft-only add/update/remove behavior;
+- server-derived line and Order totals that never trust a frontend price or calculation;
+- an Orders Application-owned integration contract consuming verified POS 2C Commercial Quote facts without Catalog Infrastructure access;
+- accepted Draft quote/reprice evidence and immutable confirmed sold-price, Product/Variant, modifier, quantity, currency and source Price Version snapshots;
+- Branch/Organization isolation, exact Identity capability authorization, optimistic concurrency, idempotency and atomic Audit evidence; and
+- bounded Draft-to-Confirmed behavior while preserving the existing Confirmed-to-Held and Confirmed-to-Expired behavior.
+
+The initial 2D scope excludes Payment/settlement operations, Preparation/kitchen workflows, Sales/reporting/accounting, inventory/stock deduction, Product lifecycle commands, POS 2B/2C reimplementation, cancellation/closure implementation, deployment and Production activation. Frontend cart integration remains milestone 2G; Sales/Reporting remains milestone 2J.
+
+`OPP-ARCH-15` is resolved by ADR-0014. New Drafts may be empty and have no Payment; confirmation creates the exact target atomically. Deferred PostgreSQL constraints preserve exact amount/currency and require Payment for Confirmed/Held/Expired states. The populated migration refuses incompatible history and does not fabricate evidence.
+
+`ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` is a confirmed exclusion from the initial Catalog/POS scope, not an undecided POS 2D prerequisite. Orders may consume only already active, sellable Catalog evidence and may not change Catalog lifecycle. `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` remains unresolved: real-price operation fails closed without a verified Published Price and authority evidence; frontend, default, guessed, inferred, fabricated, internal-cost or margin values are never selling-price authority.
 
 ## 5. Owner decisions already available
 
@@ -159,7 +181,7 @@ The Owner recorded all eleven Gate A decisions in [`POS-2A-GATE-A-OWNER-DECISION
 
 - Tax treatment and display, monetary precision and rounding (`CORE-OD-03/04`).
 - Modifier pricing/applicability details, Price publication authority, quote lifetime, and exact repricing protocol.
-- `OPP-ARCH-13` integration-event version encoding, `OPP-ARCH-14` Payment Review Case aggregate status, `OPP-ARCH-15` Payment-target creation timing, and `OPP-ARCH-16` Ticket/Ticket Item boundary.
+- `OPP-ARCH-13` integration-event version encoding, `OPP-ARCH-14` Payment Review Case aggregate status, and `OPP-ARCH-16` Ticket/Ticket Item boundary remain unresolved. `OPP-ARCH-15` is resolved by ADR-0014.
 - Resume behavior; complete cancellation consequence matrix; completed-Order exceptions; closure guard implementation.
 - Manual bank confirmation exposure prerequisites; refund execution; review-case resolution; reversals; partial/split tender.
 - Cash capability assignment/delegation/separation of duties and post-close corrections (`CORE-OD-12/13`).
@@ -246,8 +268,8 @@ No source file is authorized by this plan. A final approval manifest must name e
 
 1. **Approve and implement a bounded 2A core:** server-resolved Owner path, optional User–Employee link, effective Role Assignment, effective Employee Branch Assignment eligibility, operation-specific capability catalog, trusted authorization result, and tests. Prefer a slice with no mutation endpoints and no new Audit producer.
 2. **2B read-only vertical slice:** authenticated/authorized active first-Branch menu shell plus Order/Payment/Dispatch reads that already have reliable facts. Do not expose demo prices as authority.
-3. **2C commercial design and approval:** close tax/rounding prerequisites or explicitly scope them out under qualified approval; implement Variant-based items, immutable Price Versions, authoritative quote/reprice, server totals, and sold snapshots.
-4. **2D production Order slice:** create/mutate/confirm Draft with server pricing, concurrency and idempotency; reuse existing confirm/hold/expire paths. Defer cancellation/closure pieces whose consequences remain unresolved.
+3. **2C Catalog commercial foundation — completed and integrated source:** preserve the implemented Catalog administration, immutable effective Price versions, Branch menu/sellability and verified Commercial Quote boundary. Do not reopen 2C to add Ordering-owned behavior.
+4. **2D Order Operations — implemented, integration gated:** Order Items, Draft-as-Cart mutation, server totals, quote acceptance/repricing, confirmed sold evidence and confirmation-time Payment creation are implemented. Existing Hold/Expire behavior is preserved; cancellation/closure remain deferred.
 5. **2E exact-balance cash slice:** expose existing cash settlement only, then add Payment reads/review visibility. Keep bank exposure, refunds, split tender, and review resolution gated.
 6. **2F Dispatch visibility and delivery:** publish/consume existing intent only under approved event contract; design/approve Ticket aggregate before kitchen execution.
 7. **2G frontend integration by completed vertical slice:** session UI, read menu, authoritative cart/order, cash settlement, Dispatch visibility. Remove demo fixtures from production paths only as replacements become real.
@@ -289,7 +311,7 @@ No application, database, Packwerk, security, or frontend command was executed f
 | Exact POS capability/step-up matrix unresolved | Blocking | Owner/security decision required before policy code. |
 | User–Employee, Role Assignment, Employee Branch Assignment physical design absent | Blocking | Dedicated reviewed schema/contract design and migration approval required. |
 | Parallel Audit workstream uncommitted and not implementation-ready | Blocking for new producers | Preserve documents; leave explicit seam; coordinate later producer approval. |
-| Caller-supplied Order total | Critical for POS checkout | Do not expose production Draft creation until 2C server pricing/items exist. |
+| Caller-supplied Order total | Critical for POS checkout | Rejected by the implemented POS 2D HTTP/Application boundary. Totals derive only from verified POS 2C evidence under ADR-0014. |
 | Tax/rounding unresolved | Blocking for authoritative commercial implementation unless explicitly scoped/resolved | Obtain qualified input/Owner decision. |
 | Existing bank-transfer code exceeds initial approved commercial slice | High | Do not expose it in the first operational slice. |
 | Ticket aggregate/event version unresolved | Blocking for kitchen execution | Separate 2F design/ADR decision. |
