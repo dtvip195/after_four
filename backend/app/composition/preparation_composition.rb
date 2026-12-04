@@ -77,18 +77,38 @@ module PreparationComposition
       unit_of_work: PreparationTransactionAdapter.new,
       id_generator: -> { SecureRandom.uuid },
       clock: clock,
-      failure_reference_source: -> { SecureRandom.uuid }
+      failure_reference_source: -> { SecureRandom.uuid },
+      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      transition_boundary: Preparation::Infrastructure::Persistence::PostgresqlTransitionBoundary.new
     )
   end
 
-  def accept_dispatch(
-    outbox_event_id:, system_invocation_id:, attempt_key: nil,
-    clock: -> { Time.current }
-  )
+  def accept_dispatch(outbox_event_id:, attempt_id:, lease_token:, clock: -> { Time.current })
     accept_dispatch_use_case(clock: clock).call(
       outbox_event_id: outbox_event_id,
-      system_invocation_id: system_invocation_id,
-      attempt_key: attempt_key || "#{system_invocation_id}/#{SecureRandom.uuid}"
+      attempt_id: attempt_id,
+      lease_token: lease_token
+    )
+  end
+
+  def schedule_dispatch_intake_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::ScheduleDispatchIntake.new(
+      attempt_repository: Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new,
+      policy: Preparation::Application::DispatchRecoveryPolicy.new,
+      token_source: -> { SecureRandom.uuid },
+      worker_identity: "preparation.dispatch_consumer",
+      failure_reference_source: -> { SecureRandom.uuid },
+      clock: clock
+    )
+  end
+
+  def heartbeat_dispatch_attempt(attempt_id:, lease_token:, clock: -> { Time.current })
+    now = clock.call
+    Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new.heartbeat(
+      attempt_id: attempt_id,
+      lease_token: lease_token,
+      lease_expires_at: Preparation::Application::DispatchRecoveryPolicy.new.lease_expires_at(now: now),
+      now: now
     )
   end
 
@@ -126,7 +146,8 @@ module PreparationComposition
       ticket_repository: Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new,
       receipt_repository: Preparation::Infrastructure::Persistence::ActiveRecordExecutionReceiptRepository.new,
       audit_log: PreparationExecutionAuditAdapter.new,
-      unit_of_work: PreparationExecutionTransactionAdapter.new
+      unit_of_work: PreparationExecutionTransactionAdapter.new,
+      transition_boundary: Preparation::Infrastructure::Persistence::PostgresqlTransitionBoundary.new
     }
   end
 

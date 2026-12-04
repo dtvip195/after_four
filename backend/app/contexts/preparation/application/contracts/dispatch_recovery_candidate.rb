@@ -2,6 +2,9 @@ module Preparation
   module Application
     module Contracts
       DispatchRecoveryCandidate = Data.define(
+        :cursor_sort_at,
+        :cursor_source_kind,
+        :cursor_source_id,
         :dispatch_id,
         :order_id,
         :branch_id,
@@ -17,7 +20,12 @@ module Preparation
         :attempt_completed_at,
         :failure_classification,
         :error_code,
-        :failure_reference
+        :failure_reference,
+        :lease_owner,
+        :lease_expires_at,
+        :heartbeat_at,
+        :quarantine_reason,
+        :quarantined_at
       )
     end
   end
