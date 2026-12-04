@@ -1,7 +1,8 @@
 class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
   def up
     add_column :catalog_price_versions, :created_by_actor_id, :uuid
-    backfill_actor_identity!
+    stage_creation_evidence!
+    rewrite_creation_evidence!
     change_column_null :catalog_price_versions, :created_by_actor_id, false
     add_foreign_key :catalog_price_versions, :users,
       column: [ :created_by_actor_id, :organization_id ],
@@ -14,9 +15,9 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
       unique: true,
       name: "uq_catalog_price_versions_actor_creation_request"
 
-    rebuild_replay_evidence!
     create_exact_creation_integrity_function!
     protect_actor_identity!
+    restore_history_trigger!
     bind_runtime_insert_to_actor!
     create_actor_bound_receipt_lookup!
     create_actor_bound_completion!
@@ -34,81 +35,311 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
 
   private
 
-  def backfill_actor_identity!
+  def stage_creation_evidence!
     execute <<~SQL
+      LOCK TABLE public.catalog_price_versions IN ACCESS EXCLUSIVE MODE;
+
+      CREATE TEMPORARY TABLE catalog_price_creation_backfill_1050 (
+        price_id uuid PRIMARY KEY,
+        actor_id uuid NOT NULL,
+        creation_request_fingerprint varchar(64) NOT NULL,
+        creation_result jsonb NOT NULL
+      ) ON COMMIT DROP;
+
+      DO $migration$
+      DECLARE
+        price_record public.catalog_price_versions%ROWTYPE;
+        creation_event public.organization_audit_events%ROWTYPE;
+        candidate_count integer;
+        before_envelope jsonb;
+        after_envelope jsonb;
+        original_state jsonb;
+        original_result jsonb;
+        original_result_keys text[];
+        original_state_keys text[];
+        expected_result_keys constant text[] := ARRAY[
+          'amount_minor', 'branch_id', 'brand_id', 'cancelled_at', 'creation_request_id',
+          'currency_code', 'effective_from', 'effective_until', 'id', 'lifecycle_status',
+          'lock_version', 'organization_id', 'publication_decision_reference', 'published_at',
+          'submitted_at', 'variant_id'
+        ];
+        expected_state_keys constant text[] := ARRAY[
+          'amount_minor', 'branch_id', 'brand_id', 'cancelled_at',
+          'creation_request_fingerprint', 'creation_request_id', 'creation_result',
+          'currency_code', 'effective_from', 'effective_until', 'id', 'lifecycle_status',
+          'lock_version', 'organization_id', 'publication_decision_reference', 'published_at',
+          'submitted_at', 'variant_id'
+        ];
+        original_fingerprint varchar;
+        actor_fingerprint varchar;
+        actor_result jsonb;
+      BEGIN
+        FOR price_record IN
+          SELECT * FROM public.catalog_price_versions ORDER BY id
+        LOOP
+          SELECT count(*) INTO candidate_count
+          FROM public.organization_audit_events AS events
+          JOIN public.organization_audit_event_catalog AS registrations
+            ON registrations.registration_id = events.registration_id
+           AND registrations.producer_key = events.producer_key
+           AND registrations.event_type = events.event_type
+           AND registrations.event_version = events.event_version
+          WHERE events.organization_id = price_record.organization_id
+            AND events.registration_id = 'b4000000-0000-4000-8000-000000000107'::uuid
+            AND events.producer_key = 'catalog.commercial_administration'
+            AND events.event_type = 'catalog.price_version.changed'
+            AND events.event_version = 2
+            AND events.target_type = 'catalog.price_version'
+            AND events.target_id = price_record.id
+            AND events.outcome = 'succeeded'
+            AND events.metadata->>'operation' = 'price_create'
+            AND registrations.target_type = 'catalog.price_version'
+            AND 'succeeded' = ANY(registrations.allowed_outcomes);
+
+          IF candidate_count = 0 THEN
+            RAISE EXCEPTION 'Price 1050 backfill missing exact creation event for Price %',
+              price_record.id USING ERRCODE = '23514';
+          ELSIF candidate_count > 1 THEN
+            RAISE EXCEPTION 'Price 1050 backfill has ambiguous creation events for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          SELECT events.* INTO STRICT creation_event
+          FROM public.organization_audit_events AS events
+          WHERE events.organization_id = price_record.organization_id
+            AND events.registration_id = 'b4000000-0000-4000-8000-000000000107'::uuid
+            AND events.producer_key = 'catalog.commercial_administration'
+            AND events.event_type = 'catalog.price_version.changed'
+            AND events.event_version = 2
+            AND events.target_type = 'catalog.price_version'
+            AND events.target_id = price_record.id
+            AND events.outcome = 'succeeded'
+            AND events.metadata->>'operation' = 'price_create';
+
+          IF creation_event.actor_type IS DISTINCT FROM 'human'
+            OR creation_event.actor_user_id IS NULL
+            OR creation_event.actor_session_id IS NULL
+            OR creation_event.correlation_id IS NULL
+            OR creation_event.causation_id IS NOT NULL
+            OR creation_event.idempotency_key IS DISTINCT FROM
+              'catalog.price.create/' || price_record.id || '/' || price_record.creation_request_id
+            OR creation_event.metadata->>'brand_reference' IS DISTINCT FROM price_record.brand_id::text
+            OR creation_event.metadata->>'branch_reference' IS DISTINCT FROM price_record.branch_id::text
+            OR creation_event.metadata->>'capability' IS DISTINCT FROM 'catalog.price.manage'
+            OR creation_event.metadata->>'mutation_attempt_id' IS DISTINCT FROM creation_event.id::text
+            OR creation_event.metadata->>'before_state_digest' IS DISTINCT FROM encode(
+              sha256(convert_to(creation_event.metadata->>'before_state', 'UTF8')), 'hex'
+            )
+            OR creation_event.metadata->>'after_state_digest' IS DISTINCT FROM encode(
+              sha256(convert_to(creation_event.metadata->>'after_state', 'UTF8')), 'hex'
+            )
+            OR NOT EXISTS (
+              SELECT 1 FROM public.users AS users
+              WHERE users.id = creation_event.actor_user_id
+                AND users.organization_id = price_record.organization_id
+            ) THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid creation association for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          BEGIN
+            before_envelope := (creation_event.metadata->>'before_state')::jsonb;
+            after_envelope := (creation_event.metadata->>'after_state')::jsonb;
+          EXCEPTION
+            WHEN invalid_text_representation THEN
+              RAISE EXCEPTION 'Price 1050 backfill has invalid creation envelope for Price %',
+                price_record.id USING ERRCODE = '23514';
+          END;
+
+          IF jsonb_typeof(before_envelope) IS DISTINCT FROM 'array'
+            OR jsonb_typeof(after_envelope) IS DISTINCT FROM 'array' THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid creation envelope for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          IF jsonb_array_length(before_envelope) <> 1
+            OR before_envelope->0->>'table_name' IS DISTINCT FROM 'catalog_price_versions'
+            OR before_envelope->0->>'target_type' IS DISTINCT FROM 'catalog.price_version'
+            OR before_envelope->0->>'target_id' IS DISTINCT FROM price_record.id::text
+            OR before_envelope->0->'state' IS DISTINCT FROM 'null'::jsonb
+            OR jsonb_array_length(after_envelope) <> 1
+            OR after_envelope->0->>'table_name' IS DISTINCT FROM 'catalog_price_versions'
+            OR after_envelope->0->>'target_type' IS DISTINCT FROM 'catalog.price_version'
+            OR after_envelope->0->>'target_id' IS DISTINCT FROM price_record.id::text
+            OR jsonb_typeof(after_envelope->0->'state') IS DISTINCT FROM 'object' THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid creation envelope for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          original_state := after_envelope->0->'state';
+          original_result := price_record.creation_result;
+          IF jsonb_typeof(original_result) IS DISTINCT FROM 'object' THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid original creation result for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          SELECT array_agg(key ORDER BY key) INTO original_result_keys
+          FROM jsonb_object_keys(original_result) AS keys(key);
+          SELECT array_agg(key ORDER BY key) INTO original_state_keys
+          FROM jsonb_object_keys(original_state) AS keys(key);
+
+          IF original_result_keys IS DISTINCT FROM expected_result_keys
+            OR original_state_keys IS DISTINCT FROM expected_state_keys
+            OR original_state->'creation_result' IS DISTINCT FROM original_result
+            OR original_state->>'creation_request_fingerprint' IS DISTINCT FROM
+              price_record.creation_request_fingerprint
+            OR jsonb_typeof(original_result->'id') IS DISTINCT FROM 'string'
+            OR original_result->>'id' IS DISTINCT FROM price_record.id::text
+            OR jsonb_typeof(original_result->'organization_id') IS DISTINCT FROM 'string'
+            OR original_result->>'organization_id' IS DISTINCT FROM price_record.organization_id::text
+            OR jsonb_typeof(original_result->'brand_id') IS DISTINCT FROM 'string'
+            OR original_result->>'brand_id' IS DISTINCT FROM price_record.brand_id::text
+            OR jsonb_typeof(original_result->'branch_id') IS DISTINCT FROM 'string'
+            OR original_result->>'branch_id' IS DISTINCT FROM price_record.branch_id::text
+            OR jsonb_typeof(original_result->'variant_id') IS DISTINCT FROM 'string'
+            OR original_result->>'variant_id' IS DISTINCT FROM price_record.variant_id::text
+            OR jsonb_typeof(original_result->'creation_request_id') IS DISTINCT FROM 'string'
+            OR original_result->>'creation_request_id' IS DISTINCT FROM price_record.creation_request_id
+            OR jsonb_typeof(original_result->'amount_minor') IS DISTINCT FROM 'string'
+            OR original_result->>'amount_minor' !~ '^[1-9][0-9]*$'
+            OR jsonb_typeof(original_result->'currency_code') IS DISTINCT FROM 'string'
+            OR original_result->>'currency_code' IS DISTINCT FROM 'VND'
+            OR jsonb_typeof(original_result->'lifecycle_status') IS DISTINCT FROM 'string'
+            OR original_result->>'lifecycle_status' IS DISTINCT FROM 'draft'
+            OR jsonb_typeof(original_result->'lock_version') IS DISTINCT FROM 'number'
+            OR original_result->'lock_version' IS DISTINCT FROM '0'::jsonb
+            OR jsonb_typeof(original_result->'effective_from') IS DISTINCT FROM 'string'
+            OR original_result->>'effective_from' !~
+              '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$'
+            OR (original_result->'effective_until' IS DISTINCT FROM 'null'::jsonb AND (
+              jsonb_typeof(original_result->'effective_until') IS DISTINCT FROM 'string'
+              OR original_result->>'effective_until' !~
+                '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$'
+            ))
+            OR original_result->'submitted_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_result->'published_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_result->'cancelled_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_result->'publication_decision_reference' IS DISTINCT FROM 'null'::jsonb
+            OR original_state->>'id' IS DISTINCT FROM original_result->>'id'
+            OR original_state->>'organization_id' IS DISTINCT FROM original_result->>'organization_id'
+            OR original_state->>'brand_id' IS DISTINCT FROM original_result->>'brand_id'
+            OR original_state->>'branch_id' IS DISTINCT FROM original_result->>'branch_id'
+            OR original_state->>'variant_id' IS DISTINCT FROM original_result->>'variant_id'
+            OR original_state->>'creation_request_id' IS DISTINCT FROM
+              original_result->>'creation_request_id'
+            OR jsonb_typeof(original_state->'amount_minor') IS DISTINCT FROM 'number'
+            OR original_state->>'amount_minor' IS DISTINCT FROM original_result->>'amount_minor'
+            OR original_state->>'currency_code' IS DISTINCT FROM 'VND'
+            OR original_state->>'lifecycle_status' IS DISTINCT FROM 'draft'
+            OR original_state->'lock_version' IS DISTINCT FROM '0'::jsonb
+            OR jsonb_typeof(original_state->'effective_from') IS DISTINCT FROM 'string'
+            OR (original_result->'effective_until' IS NOT DISTINCT FROM 'null'::jsonb
+              AND original_state->'effective_until' IS DISTINCT FROM 'null'::jsonb)
+            OR (original_result->'effective_until' IS DISTINCT FROM 'null'::jsonb
+              AND jsonb_typeof(original_state->'effective_until') IS DISTINCT FROM 'string')
+            OR original_state->'submitted_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_state->'published_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_state->'cancelled_at' IS DISTINCT FROM 'null'::jsonb
+            OR original_state->'publication_decision_reference' IS DISTINCT FROM 'null'::jsonb THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid original creation result for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          BEGIN
+            IF to_char(
+              (original_result->>'effective_from')::timestamptz AT TIME ZONE 'UTC',
+              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+            ) IS DISTINCT FROM original_result->>'effective_from'
+              OR (original_state->>'effective_from')::timestamptz IS DISTINCT FROM
+                (original_result->>'effective_from')::timestamptz
+              OR (original_result->'effective_until' IS DISTINCT FROM 'null'::jsonb AND to_char(
+                (original_result->>'effective_until')::timestamptz AT TIME ZONE 'UTC',
+                'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+              ) IS DISTINCT FROM original_result->>'effective_until')
+              OR (original_result->'effective_until' IS DISTINCT FROM 'null'::jsonb
+                AND (original_state->>'effective_until')::timestamptz IS DISTINCT FROM
+                  (original_result->>'effective_until')::timestamptz) THEN
+              RAISE EXCEPTION 'Price 1050 backfill has noncanonical creation time for Price %',
+                price_record.id USING ERRCODE = '23514';
+            END IF;
+          EXCEPTION
+            WHEN invalid_datetime_format OR datetime_field_overflow THEN
+              RAISE EXCEPTION 'Price 1050 backfill has invalid creation time for Price %',
+                price_record.id USING ERRCODE = '23514';
+          END;
+
+          original_fingerprint := encode(sha256(convert_to(concat_ws(chr(31),
+            original_result->>'amount_minor', original_result->>'branch_id',
+            original_result->>'brand_id', original_result->>'effective_from',
+            COALESCE(original_result->>'effective_until', '<null>'),
+            original_result->>'organization_id', original_result->>'variant_id'
+          ), 'UTF8')), 'hex');
+          IF price_record.creation_request_fingerprint IS DISTINCT FROM original_fingerprint THEN
+            RAISE EXCEPTION 'Price 1050 backfill has invalid original fingerprint for Price %',
+              price_record.id USING ERRCODE = '23514';
+          END IF;
+
+          actor_result := original_result || jsonb_build_object(
+            'created_by_actor_id', creation_event.actor_user_id
+          );
+          actor_fingerprint := encode(sha256(convert_to(concat_ws(chr(31),
+            original_result->>'amount_minor', original_result->>'branch_id',
+            original_result->>'brand_id', creation_event.actor_user_id::text,
+            original_result->>'effective_from',
+            COALESCE(original_result->>'effective_until', '<null>'),
+            original_result->>'organization_id', original_result->>'variant_id'
+          ), 'UTF8')), 'hex');
+
+          INSERT INTO pg_temp.catalog_price_creation_backfill_1050 (
+            price_id, actor_id, creation_request_fingerprint, creation_result
+          ) VALUES (
+            price_record.id, creation_event.actor_user_id, actor_fingerprint, actor_result
+          );
+        END LOOP;
+      END;
+      $migration$;
+    SQL
+  end
+
+  def rewrite_creation_evidence!
+    execute <<~SQL
+      DROP TRIGGER catalog_price_versions_history_protected
+        ON public.catalog_price_versions;
+
       UPDATE public.catalog_price_versions AS prices
-      SET created_by_actor_id = evidence.actor_user_id
-      FROM (
-        SELECT events.target_id, min(events.actor_user_id::text)::uuid AS actor_user_id
-        FROM public.organization_audit_events AS events
-        WHERE events.producer_key = 'catalog.commercial_administration'
-          AND events.event_version = 2
-          AND events.target_type = 'catalog.price_version'
-          AND events.outcome = 'succeeded'
-          AND events.metadata->>'operation' = 'price_create'
-        GROUP BY events.target_id
-        HAVING count(DISTINCT events.actor_user_id) = 1
-      ) AS evidence
-      WHERE evidence.target_id = prices.id;
+      SET created_by_actor_id = evidence.actor_id,
+          creation_request_fingerprint = evidence.creation_request_fingerprint,
+          creation_result = evidence.creation_result
+      FROM pg_temp.catalog_price_creation_backfill_1050 AS evidence
+      WHERE evidence.price_id = prices.id;
 
       DO $migration$
       BEGIN
-        IF EXISTS (
-          SELECT 1 FROM public.catalog_price_versions WHERE created_by_actor_id IS NULL
-        ) THEN
-          RAISE EXCEPTION
-            'Price actor backfill requires one exact preexisting Catalog creation event per Price';
+        IF (SELECT count(*) FROM public.catalog_price_versions) IS DISTINCT FROM
+          (SELECT count(*) FROM pg_temp.catalog_price_creation_backfill_1050)
+          OR EXISTS (
+            SELECT 1
+            FROM public.catalog_price_versions AS prices
+            JOIN pg_temp.catalog_price_creation_backfill_1050 AS evidence
+              ON evidence.price_id = prices.id
+            WHERE prices.created_by_actor_id IS DISTINCT FROM evidence.actor_id
+              OR prices.creation_request_fingerprint IS DISTINCT FROM
+                evidence.creation_request_fingerprint
+              OR prices.creation_result IS DISTINCT FROM evidence.creation_result
+          ) THEN
+          RAISE EXCEPTION 'Price 1050 backfill did not transform every retained Price exactly'
+            USING ERRCODE = '23514';
         END IF;
       END;
       $migration$;
     SQL
   end
 
-  def rebuild_replay_evidence!
+  def restore_history_trigger!
     execute <<~SQL
-      UPDATE public.catalog_price_versions
-      SET creation_request_fingerprint = encode(
-            sha256(convert_to(
-              concat_ws(chr(31),
-                amount_minor::text,
-                branch_id::text,
-                brand_id::text,
-                created_by_actor_id::text,
-                to_char(effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                COALESCE(
-                  to_char(effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                  '<null>'
-                ),
-                organization_id::text,
-                variant_id::text
-              ),
-              'UTF8'
-            )),
-            'hex'
-          ),
-          creation_result = jsonb_build_object(
-            'id', id,
-            'organization_id', organization_id,
-            'brand_id', brand_id,
-            'branch_id', branch_id,
-            'variant_id', variant_id,
-            'created_by_actor_id', created_by_actor_id,
-            'creation_request_id', creation_request_id,
-            'amount_minor', amount_minor::text,
-            'currency_code', 'VND',
-            'lifecycle_status', 'draft',
-            'effective_from',
-              to_char(effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-            'effective_until', CASE
-              WHEN effective_until IS NULL THEN NULL
-              ELSE to_char(effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
-            END,
-            'submitted_at', NULL,
-            'published_at', NULL,
-            'cancelled_at', NULL,
-            'publication_decision_reference', NULL,
-            'lock_version', 0
-          );
+      CREATE TRIGGER catalog_price_versions_history_protected
+      BEFORE UPDATE ON public.catalog_price_versions
+      FOR EACH ROW EXECUTE FUNCTION public.catalog_protect_price_version_history();
     SQL
   end
 
