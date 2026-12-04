@@ -122,6 +122,25 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      RAILS_ENV: test
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -131,6 +150,23 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1
+        with:
+          ruby-version: 3.4.13
+          bundler: 2.6.9
+          bundler-cache: true
+          working-directory: backend
+      - name: Install PostgreSQL 18 client
+        working-directory: .
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y postgresql-client-18
+      - name: Prepare real API browser database
+        working-directory: backend
+        run: bin/rails db:prepare
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

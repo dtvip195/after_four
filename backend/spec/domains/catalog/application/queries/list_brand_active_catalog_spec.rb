@@ -65,11 +65,14 @@ RSpec.describe Catalog::Application::Queries::ListBrandActiveCatalog do
     expect(product.variants.fetch(0)).to be_frozen
   end
 
-  it "does not claim Branch assortment or sellability" do
+  it "does not add Branch or commercial inputs or fields to the POS 2B contract" do
     expect(described_class.instance_method(:call).parameters).to eq(
       [ [ :keyreq, :brand_reference ], [ :keyreq, :page_request ] ]
     )
-    expect(Catalog::Application::Contracts.constants.grep(/Menu|Sellable/)).to be_empty
+    expect(
+      Catalog::Application::Contracts::BrandActiveCatalogProduct.members &
+        %i[branch_id sellable price]
+    ).to be_empty
   end
 
   it "returns an empty found page without disclosing another Brand" do

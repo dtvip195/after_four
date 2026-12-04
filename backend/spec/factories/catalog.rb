@@ -30,4 +30,59 @@ FactoryBot.define do
     is_default { false }
     customer_visible { false }
   end
+
+  factory :catalog_price_version_record,
+    class: "Catalog::Infrastructure::Persistence::PriceVersionRecord" do
+    transient do
+      branch_record { association(:branch_record) }
+      variant_record do
+        association(
+          :product_variant_record,
+          product: association(
+            :product_record,
+            category: association(:category_record, brand_record: branch_record.brand)
+          )
+        )
+      end
+    end
+
+    organization_id { branch_record.brand.organization_id }
+    brand_id { branch_record.brand_id }
+    branch_id { branch_record.id }
+    variant_id { variant_record.id }
+    creation_request_id { SecureRandom.uuid }
+    amount_minor { 33_000 }
+    currency_code { "VND" }
+    lifecycle_status { "draft" }
+    effective_from { Time.current }
+    effective_until { nil }
+    submitted_at { nil }
+    published_at { nil }
+    cancelled_at { nil }
+    publication_decision_reference { nil }
+  end
+
+  factory :catalog_branch_assortment_record,
+    class: "Catalog::Infrastructure::Persistence::BranchAssortmentRecord" do
+    transient do
+      branch_record { association(:branch_record) }
+      variant_record do
+        association(
+          :product_variant_record,
+          product: association(
+            :product_record,
+            category: association(:category_record, brand_record: branch_record.brand)
+          )
+        )
+      end
+    end
+
+    organization_id { branch_record.brand.organization_id }
+    brand_id { branch_record.brand_id }
+    branch_id { branch_record.id }
+    variant_id { variant_record.id }
+    included { false }
+    available { false }
+    position { 0 }
+  end
 end

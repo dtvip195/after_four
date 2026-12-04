@@ -16,6 +16,7 @@ module Platform
           assert_payment_successful_total_consistent catalog_enforce_category_initial_status
           catalog_enforce_category_transition catalog_enforce_variant_initial_status
           catalog_enforce_variant_transition catalog_reject_category_scope_change
+          catalog_protect_price_version_history catalog_reject_commercial_purge
           catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
@@ -33,15 +34,17 @@ module Platform
           )
         SQL
         RUNTIME_READ_ONLY_TABLES = %w[
-          branches brands categories employee_branch_assignments organizations product_variants products
-          role_assignments user_employee_links
+          branches brands employee_branch_assignments organizations role_assignments user_employee_links
         ].freeze
         RUNTIME_UPDATE_ONLY_TABLES = %w[
           session_mfa_assurances
         ].freeze
         RUNTIME_MUTABLE_TABLES = %w[
-          authentication_sessions employees orders outbox_events payment_attempts payment_review_cases
-          payments preparation_dispatch_attempts preparation_dispatches users
+          authentication_sessions catalog_branch_assortments catalog_branch_menus
+          catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
+          catalog_price_versions categories employees orders outbox_events payment_attempts
+          payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
+          product_variants products users
         ].freeze
         RUNTIME_PURGEABLE_TABLES = %w[
           solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions

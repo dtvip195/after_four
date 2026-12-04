@@ -1,0 +1,44 @@
+module Catalog
+  module Infrastructure
+    module Persistence
+      class PriceVersionRecord < ApplicationRecord
+        self.table_name = "catalog_price_versions"
+
+        LIFECYCLE_STATUSES = %w[draft submitted published cancelled].freeze
+
+        validates :organization_id, :brand_id, :branch_id, :variant_id, :creation_request_id, presence: true
+        validates :amount_minor, numericality: { only_integer: true, greater_than: 0 }
+        validates :currency_code, inclusion: { in: [ "VND" ] }
+        validates :lifecycle_status, inclusion: { in: LIFECYCLE_STATUSES }
+        validates :effective_from, presence: true
+        validate :effective_interval_is_valid
+
+        def to_domain
+          Domain::Entities::PriceVersion.new(
+            id: id,
+            organization_id: organization_id,
+            brand_id: brand_id,
+            branch_id: branch_id,
+            variant_id: variant_id,
+            creation_request_id: creation_request_id,
+            amount_minor: amount_minor,
+            currency_code: currency_code,
+            lifecycle_status: lifecycle_status,
+            effective_from: effective_from,
+            effective_until: effective_until,
+            published_at: published_at,
+            lock_version: lock_version
+          )
+        end
+
+        private
+
+        def effective_interval_is_valid
+          return if effective_until.nil? || effective_from.nil? || effective_until > effective_from
+
+          errors.add(:effective_until, "must be after effective_from")
+        end
+      end
+    end
+  end
+end

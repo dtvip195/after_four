@@ -4,14 +4,17 @@ import { BrowserRouter } from "react-router"
 
 import App from "./App.tsx"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { AuthProvider } from "@/features/auth/auth-provider"
 import "@/styles/globals.css"
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <TooltipProvider>
-        <App />
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <App />
+        </TooltipProvider>
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 )

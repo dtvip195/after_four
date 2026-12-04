@@ -28,6 +28,8 @@ class DisposableMigrationDatabase
     20261201110000
     20261202120000
     20261202121000
+    20261203100000
+    20261203101000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -72,6 +74,13 @@ class DisposableMigrationDatabase
       product_variants_scope_immutable products_purge_forbidden products_scope_immutable
     ]
   }.transform_values { |values| values.sort.freeze }.freeze
+
+  EXPECTED_CATALOG_OBJECTS_WITH_2C = EXPECTED_CATALOG_OBJECTS.merge(
+    indexes: EXPECTED_CATALOG_OBJECTS.fetch(:indexes) +
+      %w[uq_product_variants_id_brand uq_product_variants_id_product_brand],
+    functions: EXPECTED_CATALOG_OBJECTS.fetch(:functions) +
+      %w[catalog_protect_price_version_history catalog_reject_commercial_purge]
+  ).transform_values { |values| values.sort.freeze }.freeze
 
   EXPECTED_REFERENCE_OBJECTS = {
     tables: %w[branches brands organizations],

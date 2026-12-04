@@ -36,6 +36,15 @@ module Identity
         AUDIT_ORGANIZATION_READ = new("audit.organization.read")
         AUDIT_ORGANIZATION_EXPORT = new("audit.organization.export")
         AUDIT_ORGANIZATION_INTEGRITY = new("audit.organization.integrity")
+        CATALOG_READ = new("catalog.read")
+        CATALOG_CATEGORY_MANAGE = new("catalog.category.manage")
+        CATALOG_PRODUCT_MANAGE = new("catalog.product.manage")
+        CATALOG_VARIANT_MANAGE = new("catalog.variant.manage")
+        CATALOG_MODIFIER_MANAGE = new("catalog.modifier.manage")
+        CATALOG_PRICE_MANAGE = new("catalog.price.manage")
+        CATALOG_PRICE_PUBLISH = new("catalog.price.publish")
+        CATALOG_BRANCH_ASSORTMENT_MANAGE = new("catalog.branch_assortment.manage")
+        CATALOG_BRANCH_MENU_PUBLISH = new("catalog.branch_menu.publish")
 
         ALL = [
           WORKFORCE_EMPLOYEE_CREATE,
@@ -44,7 +53,16 @@ module Identity
           WORKFORCE_ASSIGNMENT_SUPERSEDE,
           AUDIT_ORGANIZATION_READ,
           AUDIT_ORGANIZATION_EXPORT,
-          AUDIT_ORGANIZATION_INTEGRITY
+          AUDIT_ORGANIZATION_INTEGRITY,
+          CATALOG_READ,
+          CATALOG_CATEGORY_MANAGE,
+          CATALOG_PRODUCT_MANAGE,
+          CATALOG_VARIANT_MANAGE,
+          CATALOG_MODIFIER_MANAGE,
+          CATALOG_PRICE_MANAGE,
+          CATALOG_PRICE_PUBLISH,
+          CATALOG_BRANCH_ASSORTMENT_MANAGE,
+          CATALOG_BRANCH_MENU_PUBLISH
         ].freeze
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze
 

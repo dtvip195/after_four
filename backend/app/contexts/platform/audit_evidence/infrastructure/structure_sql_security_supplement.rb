@@ -1,4 +1,5 @@
 require_relative "workforce_employee_created_registration"
+require_relative "catalog_commercial_registrations"
 
 module Platform
   module AuditEvidence
@@ -25,6 +26,8 @@ module Platform
           REVOKE ALL ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC;
 
           #{WorkforceEmployeeCreatedRegistration::CATALOG_INSERT_SQL}
+
+          #{CatalogCommercialRegistrations.catalog_insert_sql}
         SQL
 
         module_function

@@ -64,7 +64,7 @@ module IdentityComposition
   def organization_authorization_use_case(
     role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
     session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
-    clock: -> { Time.current }
+    clock: -> { Time.now.utc }
   )
     Identity::Application::UseCases::AuthorizeOrganizationOperation.new(
       role_assignment_reader: role_assignment_reader,

@@ -1,7 +1,6 @@
-import { Bell, ChevronDown, UserRound } from "lucide-react"
+import { ChevronDown, LogOut, UserRound } from "lucide-react"
+import { useNavigate } from "react-router"
 
-import type { FloorId } from "@/app/components/floor-options"
-import { FloorSelector } from "@/app/components/floor-selector"
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,20 +11,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useAuth } from "@/features/auth/auth-context"
 
 type AppHeaderProps = {
   pageTitle: string
-  selectedFloor: FloorId
-  showFloorSelector?: boolean
-  onFloorChange: (floor: FloorId) => void
 }
 
-function AppHeader({
-  pageTitle,
-  selectedFloor,
-  showFloorSelector = true,
-  onFloorChange,
-}: AppHeaderProps) {
+function AppHeader({ pageTitle }: AppHeaderProps) {
+  const { session, signOut } = useAuth()
+  const navigate = useNavigate()
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm">
       <div className="flex min-h-16 items-center gap-3 px-4 sm:px-5 lg:px-8">
@@ -37,25 +31,6 @@ function AppHeader({
           </p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">{pageTitle}</p>
         </div>
-
-        {showFloorSelector && (
-          <FloorSelector
-            value={selectedFloor}
-            onValueChange={onFloorChange}
-            className="hidden md:flex"
-          />
-        )}
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="min-h-target min-w-target"
-          aria-label="Thông báo — chưa khả dụng"
-          disabled
-        >
-          <Bell aria-hidden="true" />
-        </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -72,20 +47,25 @@ function AppHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Chức năng người dùng</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              <span className="block">Phiên đã xác thực</span>
+              <span className="mt-1 block truncate font-mono text-xs font-normal text-muted-foreground">
+                {session?.organizationId}
+              </span>
+            </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled className="min-h-target">
-              Xác thực sẽ được triển khai sau
+            <DropdownMenuItem
+              className="min-h-target"
+              onSelect={() => {
+                void signOut().finally(() => navigate("/sign-in", { replace: true }))
+              }}
+            >
+              <LogOut aria-hidden="true" />
+              Đăng xuất
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
-      {showFloorSelector && (
-        <div className="border-t px-4 py-2 md:hidden">
-          <FloorSelector value={selectedFloor} onValueChange={onFloorChange} />
-        </div>
-      )}
     </header>
   )
 }

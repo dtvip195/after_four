@@ -1,0 +1,688 @@
+module Catalog
+  module Infrastructure
+    module Persistence
+      class ActiveRecordCatalogAdministration
+        Change = Application::Contracts::CatalogChange
+        Scope = Application::Contracts::CatalogScope
+        Errors = Application::Errors
+
+        TYPE_RECORDS = {
+          category: CategoryRecord,
+          variant: ProductVariantRecord,
+          modifier_group: ModifierGroupRecord,
+          modifier_option: ModifierOptionRecord
+        }.freeze
+        COLLECTION_LIMITS = {
+          categories: 100,
+          products: 250,
+          variants: 500,
+          modifier_groups: 100,
+          modifier_options_per_group: 250,
+          modifier_applications: 1_000,
+          price_versions: 500,
+          branch_assortment: 1_000
+        }.freeze
+
+        def snapshot(scope:)
+          validate_scope!(scope)
+          truncated = []
+          {
+            categories: serialized_collection(
+              CategoryRecord.where(brand_id: scope.brand_id).order(:position, :id),
+              :categories,
+              truncated
+            ),
+            products: serialized_collection(
+              ProductRecord.where(brand_id: scope.brand_id).order(:name, :id),
+              :products,
+              truncated
+            ),
+            variants: serialized_collection(
+              ProductVariantRecord.where(brand_id: scope.brand_id).order(:product_id, :position, :id),
+              :variants,
+              truncated
+            ),
+            modifier_groups: modifier_groups(scope, truncated),
+            modifier_applications: serialized_collection(
+              ModifierApplicationRecord.where(brand_id: scope.brand_id).order(:position, :id),
+              :modifier_applications,
+              truncated
+            ),
+            price_versions: price_versions(scope, truncated),
+            branch_assortment: branch_assortment(scope, truncated),
+            branch_menu: branch_menu(scope),
+            collection_bounds: {
+              limits: COLLECTION_LIMITS,
+              truncated: truncated.uniq.freeze
+            }.freeze
+          }.freeze
+        end
+
+        def create_category(scope:, attributes:)
+          validate_scope!(scope)
+          record = CategoryRecord.create!(
+            brand_id: scope.brand_id,
+            code: canonical_code(attributes.fetch(:code)),
+            name: normalized_name(attributes.fetch(:name)),
+            position: integer(attributes.fetch(:position, 0)),
+            lifecycle_status: "draft"
+          )
+          created_change(record, "catalog.category", "category.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_category(scope:, id:, attributes:, expected_version:)
+          permitted = {}
+          permitted[:name] = normalized_name(attributes[:name]) if attributes.key?(:name)
+          permitted[:position] = integer(attributes[:position]) if attributes.key?(:position)
+          update_record(
+            record: scoped_record(CategoryRecord, scope:, id:),
+            expected_version:,
+            permitted:,
+            target_type: "catalog.category",
+            operation: "category.update"
+          )
+        end
+
+        def create_product(scope:, attributes:)
+          validate_scope!(scope)
+          category = scoped_record(CategoryRecord, scope:, id: attributes.fetch(:category_id))
+          record = ProductRecord.create!(
+            brand_id: scope.brand_id,
+            category_id: category.id,
+            code: canonical_code(attributes.fetch(:code)),
+            name: normalized_name(attributes.fetch(:name)),
+            description: normalized_optional_text(attributes[:description]),
+            lifecycle_status: "draft"
+          )
+          created_change(record, "catalog.product", "product.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_product(scope:, id:, attributes:, expected_version:)
+          permitted = {}
+          permitted[:name] = normalized_name(attributes[:name]) if attributes.key?(:name)
+          permitted[:description] = normalized_optional_text(attributes[:description]) if attributes.key?(:description)
+          update_record(
+            record: scoped_record(ProductRecord, scope:, id:),
+            expected_version:,
+            permitted:,
+            target_type: "catalog.product",
+            operation: "product.update"
+          )
+        end
+
+        def create_variant(scope:, attributes:)
+          validate_scope!(scope)
+          product = scoped_record(ProductRecord, scope:, id: attributes.fetch(:product_id))
+          record = ProductVariantRecord.create!(
+            brand_id: scope.brand_id,
+            product_id: product.id,
+            code: canonical_code(attributes.fetch(:code)),
+            name: normalized_name(attributes.fetch(:name)),
+            position: integer(attributes.fetch(:position, 0)),
+            lifecycle_status: "draft",
+            is_default: false,
+            customer_visible: boolean(attributes.fetch(:customer_visible, false))
+          )
+          created_change(record, "catalog.variant", "variant.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_variant(scope:, id:, attributes:, expected_version:)
+          permitted = {}
+          permitted[:name] = normalized_name(attributes[:name]) if attributes.key?(:name)
+          permitted[:position] = integer(attributes[:position]) if attributes.key?(:position)
+          permitted[:customer_visible] = boolean(attributes[:customer_visible]) if attributes.key?(:customer_visible)
+          update_record(
+            record: scoped_record(ProductVariantRecord, scope:, id:),
+            expected_version:,
+            permitted:,
+            target_type: "catalog.variant",
+            operation: "variant.update"
+          )
+        end
+
+        def lifecycle_status(type:, scope:, id:)
+          scoped_record(TYPE_RECORDS.fetch(type), scope:, id:).lifecycle_status
+        rescue KeyError
+          raise Errors::ValidationFailed, { type: [ "is unsupported" ] }
+        end
+
+        def transition(type:, scope:, id:, target:, action:, reason:, expected_version:)
+          record = scoped_record(TYPE_RECORDS.fetch(type), scope:, id:)
+          before = serialize(record)
+          enforce_version!(record, expected_version)
+          record.update!(lifecycle_status: target)
+          Change.new(
+            target_type: "catalog.#{type}",
+            target_id: record.id,
+            operation: "#{type}.#{action}",
+            before_state: before,
+            after_state: serialize(record),
+            reason:,
+            record: serialize(record)
+          )
+        rescue ActiveRecord::StaleObjectError
+          raise Errors::StaleRecord
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::StatementInvalid => error
+          raise Errors::Conflict, cause: error
+        end
+
+        def create_modifier_group(scope:, attributes:)
+          validate_scope!(scope)
+          record = ModifierGroupRecord.create!(
+            brand_id: scope.brand_id,
+            code: canonical_code(attributes.fetch(:code)),
+            name: normalized_name(attributes.fetch(:name)),
+            minimum_selections: integer(attributes.fetch(:minimum_selections)),
+            maximum_selections: integer(attributes.fetch(:maximum_selections)),
+            position: integer(attributes.fetch(:position, 0)),
+            lifecycle_status: "draft"
+          )
+          created_change(record, "catalog.modifier_group", "modifier_group.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_modifier_group(scope:, id:, attributes:, expected_version:)
+          permitted = {}
+          permitted[:name] = normalized_name(attributes[:name]) if attributes.key?(:name)
+          %i[minimum_selections maximum_selections position].each do |key|
+            permitted[key] = integer(attributes[key]) if attributes.key?(key)
+          end
+          update_record(
+            record: scoped_record(ModifierGroupRecord, scope:, id:), expected_version:, permitted:,
+            target_type: "catalog.modifier_group", operation: "modifier_group.update"
+          )
+        end
+
+        def create_modifier_option(scope:, attributes:)
+          validate_scope!(scope)
+          group = scoped_record(ModifierGroupRecord, scope:, id: attributes.fetch(:modifier_group_id))
+          record = ModifierOptionRecord.create!(
+            brand_id: scope.brand_id,
+            modifier_group_id: group.id,
+            code: canonical_code(attributes.fetch(:code)),
+            name: normalized_name(attributes.fetch(:name)),
+            position: integer(attributes.fetch(:position, 0)),
+            lifecycle_status: "draft"
+          )
+          created_change(record, "catalog.modifier_option", "modifier_option.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_modifier_option(scope:, id:, attributes:, expected_version:)
+          permitted = {}
+          permitted[:name] = normalized_name(attributes[:name]) if attributes.key?(:name)
+          permitted[:position] = integer(attributes[:position]) if attributes.key?(:position)
+          update_record(
+            record: scoped_record(ModifierOptionRecord, scope:, id:), expected_version:, permitted:,
+            target_type: "catalog.modifier_option", operation: "modifier_option.update"
+          )
+        end
+
+        def upsert_modifier_application(scope:, attributes:)
+          validate_scope!(scope)
+          group = scoped_record(ModifierGroupRecord, scope:, id: attributes.fetch(:modifier_group_id))
+          product = scoped_record(ProductRecord, scope:, id: attributes.fetch(:product_id))
+          variant_id = attributes[:variant_id]
+          scoped_record(ProductVariantRecord, scope:, id: variant_id) if variant_id
+          record = ModifierApplicationRecord.find_or_initialize_by(
+            brand_id: scope.brand_id,
+            modifier_group_id: group.id,
+            product_id: product.id,
+            variant_id:
+          )
+          before = record.persisted? ? serialize(record) : nil
+          record.assign_attributes(
+            enabled: boolean(attributes.fetch(:enabled)),
+            position: integer(attributes.fetch(:position, 0))
+          )
+          record.save!
+          changed(record, "catalog.modifier_application", "modifier_application.upsert", before:)
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        end
+
+        def create_price(scope:, attributes:)
+          validate_branch_scope!(scope)
+          variant = scoped_record(ProductVariantRecord, scope:, id: attributes.fetch(:variant_id))
+          request_id = canonical_uuid(attributes.fetch(:creation_request_id))
+          existing = PriceVersionRecord.find_by(
+            organization_id: scope.organization_id,
+            creation_request_id: request_id
+          )
+          return replay_price(existing, scope:, variant:, attributes:) if existing
+
+          record = PriceVersionRecord.create!(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            variant_id: variant.id,
+            creation_request_id: request_id,
+            amount_minor: integer(attributes.fetch(:amount_minor)),
+            currency_code: "VND",
+            lifecycle_status: "draft",
+            effective_from: time(attributes.fetch(:effective_from)),
+            effective_until: optional_time(attributes[:effective_until])
+          )
+          created_change(record, "catalog.price_version", "price.create")
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
+        def update_price(scope:, id:, attributes:, expected_version:)
+          record = scoped_price(scope:, id:)
+          unless record.lifecycle_status == "draft"
+            raise Errors::ValidationFailed, { lifecycle_status: [ "must be draft" ] }
+          end
+          permitted = {}
+          permitted[:amount_minor] = integer(attributes[:amount_minor]) if attributes.key?(:amount_minor)
+          permitted[:effective_from] = time(attributes[:effective_from]) if attributes.key?(:effective_from)
+          permitted[:effective_until] = optional_time(attributes[:effective_until]) if attributes.key?(:effective_until)
+          update_record(
+            record:, expected_version:, permitted:,
+            target_type: "catalog.price_version", operation: "price.update"
+          )
+        end
+
+        def submit_price(scope:, id:, expected_version:, at:)
+          transition_price(
+            scope:, id:, expected_version:, expected_status: "draft",
+            attributes: { lifecycle_status: "submitted", submitted_at: at },
+            operation: "price.submit"
+          )
+        end
+
+        def publish_price(scope:, id:, expected_version:, at:, publication_decision_reference:)
+          transition_price(
+            scope:, id:, expected_version:, expected_status: "submitted",
+            attributes: {
+              lifecycle_status: "published",
+              published_at: at,
+              publication_decision_reference: canonical_uuid(publication_decision_reference)
+            },
+            operation: "price.publish"
+          )
+        rescue ActiveRecord::StatementInvalid => error
+          raise Errors::Conflict, cause: error
+        end
+
+        def price_status(scope:, id:)
+          scoped_price(scope:, id:).lifecycle_status
+        end
+
+        def cancel_price(scope:, id:, expected_version:, reason:, at:)
+          record = scoped_price(scope:, id:)
+          unless %w[draft submitted published].include?(record.lifecycle_status)
+            raise Errors::ValidationFailed, { lifecycle_status: [ "cannot be cancelled" ] }
+          end
+          update_record(
+            record:,
+            expected_version:,
+            permitted: { lifecycle_status: "cancelled", cancelled_at: at },
+            target_type: "catalog.price_version",
+            operation: "price.cancel",
+            reason:
+          )
+        rescue ActiveRecord::StatementInvalid => error
+          raise Errors::Conflict, cause: error
+        end
+
+        def upsert_assortment(scope:, attributes:)
+          validate_branch_scope!(scope)
+          variant = scoped_record(ProductVariantRecord, scope:, id: attributes.fetch(:variant_id))
+          record = BranchAssortmentRecord.find_or_initialize_by(
+            branch_id: scope.branch_id,
+            variant_id: variant.id
+          )
+          before = record.persisted? ? serialize(record) : nil
+          record.assign_attributes(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            included: boolean(attributes.fetch(:included)),
+            available: boolean(attributes.fetch(:available)),
+            position: integer(attributes.fetch(:position, 0))
+          )
+          enforce_version!(record, attributes[:expected_version]) if record.persisted?
+          record.save!
+          mark_menu_draft(scope)
+          changed(record, "catalog.branch_assortment", "assortment.upsert", before:)
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        end
+
+        def publish_menu(scope:, expected_version:, at:)
+          validate_branch_scope!(scope)
+          assortment = BranchAssortmentRecord.where(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            included: true,
+            available: true
+          ).lock.order(:id).to_a
+          if assortment.empty? || assortment.any? { |item| !variant_commercially_complete?(item.variant_id, scope, at) }
+            raise Errors::ValidationFailed, { menu: [ "contains incomplete or unsellable Variants" ] }
+          end
+
+          record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)
+          before = record.persisted? ? serialize(record) : nil
+          enforce_version!(record, expected_version) if record.persisted?
+          record.assign_attributes(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            publication_status: "published",
+            published_at: at,
+            publication_revision: record.publication_revision.to_i + 1
+          )
+          record.save!
+          changed(record, "catalog.branch_menu", "menu.publish", before:)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        end
+
+        private
+
+        def modifier_groups(scope, truncated)
+          bounded_records(
+            ModifierGroupRecord.where(brand_id: scope.brand_id).order(:position, :id),
+            :modifier_groups,
+            truncated
+          ).map do |record|
+            serialize(record).merge(
+              options: serialized_collection(
+                record.modifier_options.order(:position, :id),
+                :modifier_options_per_group,
+                truncated
+              )
+            )
+          end
+        end
+
+        def price_versions(scope, truncated)
+          return [] unless scope.branch_id
+
+          serialized_collection(
+            PriceVersionRecord.where(
+              organization_id: scope.organization_id,
+              brand_id: scope.brand_id,
+              branch_id: scope.branch_id
+            ).order(effective_from: :desc, id: :desc),
+            :price_versions,
+            truncated
+          )
+        end
+
+        def branch_assortment(scope, truncated)
+          return [] unless scope.branch_id
+
+          serialized_collection(
+            BranchAssortmentRecord.where(
+              organization_id: scope.organization_id,
+              brand_id: scope.brand_id,
+              branch_id: scope.branch_id
+            ).order(:position, :id),
+            :branch_assortment,
+            truncated
+          )
+        end
+
+        def branch_menu(scope)
+          return unless scope.branch_id
+
+          record = BranchMenuRecord.find_by(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id
+          )
+          serialize(record) if record
+        end
+
+        def update_record(record:, expected_version:, permitted:, target_type:, operation:, reason: nil)
+          before = serialize(record)
+          enforce_version!(record, expected_version)
+          record.update!(permitted)
+          changed(record, target_type, operation, before:, reason:)
+        rescue ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::StaleObjectError
+          raise Errors::StaleRecord
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        end
+
+        def transition_price(scope:, id:, expected_version:, expected_status:, attributes:, operation:)
+          record = scoped_price(scope:, id:)
+          unless record.lifecycle_status == expected_status
+            raise Errors::ValidationFailed, { lifecycle_status: [ "must be #{expected_status}" ] }
+          end
+          update_record(
+            record:, expected_version:, permitted: attributes,
+            target_type: "catalog.price_version", operation:
+          )
+        end
+
+        def replay_price(existing, scope:, variant:, attributes:)
+          fingerprint = {
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            variant_id: variant.id,
+            amount_minor: integer(attributes.fetch(:amount_minor)),
+            effective_from: time(attributes.fetch(:effective_from)),
+            effective_until: optional_time(attributes[:effective_until])
+          }
+          actual = existing.attributes.symbolize_keys.slice(*fingerprint.keys)
+          raise Errors::Conflict unless actual == fingerprint
+
+          changed(existing, "catalog.price_version", "price.create", before: serialize(existing))
+        end
+
+        def variant_commercially_complete?(variant_id, scope, at)
+          variant = ProductVariantRecord.joins(product: :category).find_by(
+            id: variant_id,
+            brand_id: scope.brand_id,
+            lifecycle_status: "active",
+            products: { lifecycle_status: "active", brand_id: scope.brand_id },
+            categories: { lifecycle_status: "active", brand_id: scope.brand_id }
+          )
+          return false unless variant
+          return false unless PriceVersionRecord.where(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            variant_id:,
+            lifecycle_status: "published"
+          ).where("effective_from <= ?", at)
+            .where("effective_until IS NULL OR effective_until > ?", at).exists?
+
+          applicable_groups_valid?(variant)
+        end
+
+        def applicable_groups_valid?(variant)
+          applications = ModifierApplicationRecord.where(
+            brand_id: variant.brand_id,
+            product_id: variant.product_id,
+            enabled: true
+          ).where("variant_id IS NULL OR variant_id = ?", variant.id)
+          applications.all? do |application|
+            group = ModifierGroupRecord.find_by(
+              id: application.modifier_group_id,
+              brand_id: variant.brand_id,
+              lifecycle_status: "active"
+            )
+            next false unless group
+
+            active_options = group.modifier_options.where(lifecycle_status: "active").count
+            group.minimum_selections <= active_options && group.maximum_selections <= active_options
+          end
+        end
+
+        def mark_menu_draft(scope)
+          record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)
+          record.assign_attributes(
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            publication_status: "draft",
+            published_at: nil
+          )
+          record.save!
+        end
+
+        def scoped_price(scope:, id:)
+          validate_branch_scope!(scope)
+          PriceVersionRecord.find_by!(
+            id:,
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id
+          )
+        rescue ActiveRecord::RecordNotFound
+          raise Errors::ResourceNotFound
+        end
+
+        def scoped_record(record_class, scope:, id:)
+          validate_scope!(scope)
+          record_class.find_by!(id:, brand_id: scope.brand_id)
+        rescue ActiveRecord::RecordNotFound
+          raise Errors::ResourceNotFound
+        end
+
+        def validate_scope!(scope)
+          unless scope.is_a?(Scope) && canonical_uuid(scope.organization_id) && canonical_uuid(scope.brand_id)
+            raise Errors::ResourceNotFound
+          end
+        end
+
+        def validate_branch_scope!(scope)
+          validate_scope!(scope)
+          canonical_uuid(scope.branch_id)
+        rescue ArgumentError
+          raise Errors::ResourceNotFound
+        end
+
+        def created_change(record, target_type, operation)
+          changed(record, target_type, operation, before: nil)
+        end
+
+        def changed(record, target_type, operation, before:, reason: nil)
+          state = serialize(record)
+          Change.new(
+            target_type:,
+            target_id: record.id,
+            operation:,
+            before_state: before,
+            after_state: state,
+            reason:,
+            record: state
+          )
+        end
+
+        def serialize(record)
+          record.attributes.except("created_at", "updated_at").transform_keys(&:to_sym).freeze
+        end
+
+        def serialized_collection(relation, key, truncated)
+          bounded_records(relation, key, truncated).map { |record| serialize(record) }
+        end
+
+        def bounded_records(relation, key, truncated)
+          limit = COLLECTION_LIMITS.fetch(key)
+          records = relation.limit(limit + 1).to_a
+          truncated << key if records.length > limit
+          records.first(limit)
+        end
+
+        def enforce_version!(record, expected_version)
+          unless expected_version.instance_of?(Integer) && record.lock_version == expected_version
+            raise Errors::StaleRecord
+          end
+        end
+
+        def canonical_code(value) = Domain::ValueObjects::CatalogCode.new(value).to_s
+
+        def canonical_uuid(value)
+          unless value.is_a?(String) && value.match?(Application::Contracts::AdministrationAuthorization::UUID_PATTERN)
+            raise ArgumentError, "must be a canonical UUID"
+          end
+          value
+        end
+
+        def normalized_name(value)
+          unless value.is_a?(String) && value.strip.present?
+            raise ArgumentError, "name must be nonblank"
+          end
+          value.strip
+        end
+
+        def normalized_optional_text(value)
+          return if value.nil?
+          raise ArgumentError, "description must be a String" unless value.is_a?(String)
+
+          value.strip.presence
+        end
+
+        def integer(value)
+          raise ArgumentError, "must be an integer" unless value.instance_of?(Integer)
+          value
+        end
+
+        def boolean(value)
+          return value if true.equal?(value) || false.equal?(value)
+
+          raise ArgumentError, "must be a boolean"
+        end
+
+        def time(value)
+          raise ArgumentError, "must be a Time" unless value.instance_of?(Time)
+          value
+        end
+
+        def optional_time(value) = value.nil? ? nil : time(value)
+
+        def raise_validation(error)
+          raise Errors::ValidationFailed, { base: [ error.message ] }
+        end
+
+        def raise_record_validation(error)
+          raise Errors::ValidationFailed, error.record.errors.to_hash
+        end
+      end
+    end
+  end
+end

@@ -370,6 +370,55 @@ $$;
 
 
 --
+-- Name: catalog_protect_price_version_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_protect_price_version_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF NEW.organization_id IS DISTINCT FROM OLD.organization_id
+    OR NEW.brand_id IS DISTINCT FROM OLD.brand_id
+    OR NEW.branch_id IS DISTINCT FROM OLD.branch_id
+    OR NEW.variant_id IS DISTINCT FROM OLD.variant_id
+    OR NEW.creation_request_id IS DISTINCT FROM OLD.creation_request_id THEN
+    RAISE EXCEPTION 'Price scope is immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_scope_immutable';
+  END IF;
+
+  IF OLD.lifecycle_status IN ('published', 'cancelled') AND (
+    NEW.amount_minor IS DISTINCT FROM OLD.amount_minor
+    OR NEW.currency_code IS DISTINCT FROM OLD.currency_code
+    OR NEW.effective_from IS DISTINCT FROM OLD.effective_from
+    OR NEW.effective_until IS DISTINCT FROM OLD.effective_until
+    OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+    OR NEW.published_at IS DISTINCT FROM OLD.published_at
+    OR NEW.publication_decision_reference IS DISTINCT FROM OLD.publication_decision_reference
+  ) THEN
+    RAISE EXCEPTION 'Published Price history is immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_history_immutable';
+  END IF;
+
+  IF OLD.lifecycle_status = 'published' AND NEW.lifecycle_status NOT IN ('published', 'cancelled') THEN
+    RAISE EXCEPTION 'Published Price can only remain published or be cancelled'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_transition_allowed';
+  ELSIF OLD.lifecycle_status = 'cancelled' AND NEW.lifecycle_status <> 'cancelled' THEN
+    RAISE EXCEPTION 'Cancelled Price is terminal'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_transition_allowed';
+  ELSIF OLD.lifecycle_status = 'draft' AND NEW.lifecycle_status NOT IN ('draft', 'submitted', 'cancelled') THEN
+    RAISE EXCEPTION 'Draft Price transition is invalid'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_transition_allowed';
+  ELSIF OLD.lifecycle_status = 'submitted' AND NEW.lifecycle_status NOT IN ('submitted', 'draft', 'published', 'cancelled') THEN
+    RAISE EXCEPTION 'Submitted Price transition is invalid'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_transition_allowed';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: catalog_reject_category_scope_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -383,6 +432,21 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'categories_scope_immutable';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: catalog_reject_commercial_purge(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_reject_commercial_purge() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Catalog commercial history cannot be deleted'
+    USING ERRCODE = '23514', CONSTRAINT = TG_TABLE_NAME || '_purge_forbidden';
 END;
 $$;
 
@@ -1209,6 +1273,148 @@ CREATE TABLE public.brands (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT brands_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
+);
+
+
+--
+-- Name: catalog_branch_assortments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_branch_assortments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    variant_id uuid NOT NULL,
+    included boolean DEFAULT false NOT NULL,
+    available boolean DEFAULT false NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_branch_assortments_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT catalog_branch_assortments_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: catalog_branch_menus; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_branch_menus (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    publication_status character varying(16) DEFAULT 'draft'::character varying NOT NULL,
+    published_at timestamp(6) with time zone,
+    publication_revision integer DEFAULT 0 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_branch_menus_publication_evidence_valid CHECK (((((publication_status)::text = 'draft'::text) AND (published_at IS NULL)) OR (((publication_status)::text = 'published'::text) AND (published_at IS NOT NULL)))),
+    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text]))),
+    CONSTRAINT catalog_branch_menus_versions_nonnegative CHECK (((publication_revision >= 0) AND (lock_version >= 0)))
+);
+
+
+--
+-- Name: catalog_modifier_applications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_modifier_applications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    modifier_group_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    variant_id uuid,
+    enabled boolean DEFAULT false NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_modifier_applications_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT catalog_modifier_applications_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: catalog_modifier_groups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_modifier_groups (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    code character varying(64) NOT NULL,
+    name character varying(150) NOT NULL,
+    minimum_selections integer DEFAULT 0 NOT NULL,
+    maximum_selections integer NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    lifecycle_status character varying(16) DEFAULT 'draft'::character varying NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_modifier_groups_cardinality_valid CHECK (((minimum_selections >= 0) AND (maximum_selections > 0) AND (maximum_selections >= minimum_selections))),
+    CONSTRAINT catalog_modifier_groups_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
+    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_groups_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT catalog_modifier_groups_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
+    CONSTRAINT catalog_modifier_groups_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: catalog_modifier_options; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_modifier_options (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    modifier_group_id uuid NOT NULL,
+    code character varying(64) NOT NULL,
+    name character varying(150) NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    lifecycle_status character varying(16) DEFAULT 'draft'::character varying NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_modifier_options_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
+    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_options_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT catalog_modifier_options_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
+    CONSTRAINT catalog_modifier_options_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: catalog_price_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_price_versions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    variant_id uuid NOT NULL,
+    creation_request_id uuid NOT NULL,
+    amount_minor bigint NOT NULL,
+    currency_code character varying(3) DEFAULT 'VND'::character varying NOT NULL,
+    lifecycle_status character varying(16) DEFAULT 'draft'::character varying NOT NULL,
+    effective_from timestamp(6) with time zone NOT NULL,
+    effective_until timestamp(6) with time zone,
+    submitted_at timestamp(6) with time zone,
+    published_at timestamp(6) with time zone,
+    cancelled_at timestamp(6) with time zone,
+    publication_decision_reference uuid,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT catalog_price_versions_amount_positive CHECK ((amount_minor > 0)),
+    CONSTRAINT catalog_price_versions_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
+    CONSTRAINT catalog_price_versions_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('published'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT catalog_price_versions_lock_version_nonnegative CHECK ((lock_version >= 0)),
+    CONSTRAINT catalog_price_versions_state_evidence_valid CHECK (((((lifecycle_status)::text = 'draft'::text) AND (submitted_at IS NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'submitted'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'published'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NOT NULL) AND (cancelled_at IS NULL) AND (publication_decision_reference IS NOT NULL)) OR (((lifecycle_status)::text = 'cancelled'::text) AND (cancelled_at IS NOT NULL))))
 );
 
 
@@ -2299,6 +2505,62 @@ ALTER TABLE ONLY public.brands
 
 
 --
+-- Name: catalog_branch_assortments catalog_branch_assortments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_assortments
+    ADD CONSTRAINT catalog_branch_assortments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: catalog_branch_menus catalog_branch_menus_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_menus
+    ADD CONSTRAINT catalog_branch_menus_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: catalog_modifier_applications catalog_modifier_applications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_applications
+    ADD CONSTRAINT catalog_modifier_applications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: catalog_modifier_groups catalog_modifier_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_groups
+    ADD CONSTRAINT catalog_modifier_groups_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: catalog_modifier_options catalog_modifier_options_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_options
+    ADD CONSTRAINT catalog_modifier_options_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: catalog_price_versions catalog_price_versions_no_published_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT catalog_price_versions_no_published_overlap EXCLUDE USING gist (branch_id WITH =, variant_id WITH =, tstzrange(effective_from, effective_until, '[)'::text) WITH &&) WHERE (((lifecycle_status)::text = 'published'::text)) DEFERRABLE;
+
+
+--
+-- Name: catalog_price_versions catalog_price_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT catalog_price_versions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: categories categories_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2624,6 +2886,27 @@ ALTER TABLE ONLY public.user_employee_links
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_catalog_branch_assortments_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_catalog_branch_assortments_effective ON public.catalog_branch_assortments USING btree (branch_id, included, available, "position", id);
+
+
+--
+-- Name: idx_catalog_modifier_options_group_status_position; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_catalog_modifier_options_group_status_position ON public.catalog_modifier_options USING btree (modifier_group_id, lifecycle_status, "position", id);
+
+
+--
+-- Name: idx_catalog_price_versions_resolution; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_catalog_price_versions_resolution ON public.catalog_price_versions USING btree (variant_id, branch_id, effective_from, id);
 
 
 --
@@ -3215,6 +3498,55 @@ COMMENT ON INDEX public.uq_brands_id_organization IS 'POS-2A-B2:20261128121000:M
 
 
 --
+-- Name: uq_catalog_branch_assortments_branch_variant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_branch_assortments_branch_variant ON public.catalog_branch_assortments USING btree (branch_id, variant_id);
+
+
+--
+-- Name: uq_catalog_branch_menus_branch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_branch_menus_branch ON public.catalog_branch_menus USING btree (branch_id);
+
+
+--
+-- Name: uq_catalog_modifier_applications_scope; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_modifier_applications_scope ON public.catalog_modifier_applications USING btree (modifier_group_id, product_id, variant_id) NULLS NOT DISTINCT;
+
+
+--
+-- Name: uq_catalog_modifier_groups_brand_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_modifier_groups_brand_code ON public.catalog_modifier_groups USING btree (brand_id, code);
+
+
+--
+-- Name: uq_catalog_modifier_groups_id_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_modifier_groups_id_brand ON public.catalog_modifier_groups USING btree (id, brand_id);
+
+
+--
+-- Name: uq_catalog_modifier_options_brand_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_modifier_options_brand_code ON public.catalog_modifier_options USING btree (brand_id, code);
+
+
+--
+-- Name: uq_catalog_price_versions_creation_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_price_versions_creation_request ON public.catalog_price_versions USING btree (organization_id, creation_request_id);
+
+
+--
 -- Name: uq_categories_brand_code; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3278,6 +3610,20 @@ CREATE UNIQUE INDEX uq_product_variants_brand_code ON public.product_variants US
 
 
 --
+-- Name: uq_product_variants_id_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_product_variants_id_brand ON public.product_variants USING btree (id, brand_id);
+
+
+--
+-- Name: uq_product_variants_id_product_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_product_variants_id_product_brand ON public.product_variants USING btree (id, product_id, brand_id);
+
+
+--
 -- Name: uq_product_variants_one_default; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3334,10 +3680,59 @@ CREATE TRIGGER audit_events_reject_truncate BEFORE TRUNCATE ON public.audit_even
 
 
 --
+-- Name: catalog_branch_assortments catalog_branch_assortments_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_branch_assortments_purge_forbidden BEFORE DELETE ON public.catalog_branch_assortments FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_branch_menus catalog_branch_menus_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_branch_menus_purge_forbidden BEFORE DELETE ON public.catalog_branch_menus FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
 -- Name: categories catalog_categories_product_final_state; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE CONSTRAINT TRIGGER catalog_categories_product_final_state AFTER INSERT OR UPDATE ON public.categories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.catalog_validate_active_product_category();
+
+
+--
+-- Name: catalog_modifier_applications catalog_modifier_applications_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_modifier_applications_purge_forbidden BEFORE DELETE ON public.catalog_modifier_applications FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_modifier_groups catalog_modifier_groups_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_modifier_groups_purge_forbidden BEFORE DELETE ON public.catalog_modifier_groups FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_modifier_options catalog_modifier_options_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_modifier_options_purge_forbidden BEFORE DELETE ON public.catalog_modifier_options FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_price_versions catalog_price_versions_history_protected; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_price_versions_history_protected BEFORE UPDATE ON public.catalog_price_versions FOR EACH ROW EXECUTE FUNCTION public.catalog_protect_price_version_history();
+
+
+--
+-- Name: catalog_price_versions catalog_price_versions_purge_forbidden; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_price_versions_purge_forbidden BEFORE DELETE ON public.catalog_price_versions FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
 
 
 --
@@ -3592,6 +3987,110 @@ ALTER TABLE ONLY public.branches
 
 ALTER TABLE ONLY public.brands
     ADD CONSTRAINT fk_brands_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_assortments fk_catalog_branch_assortments_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_assortments
+    ADD CONSTRAINT fk_catalog_branch_assortments_branch_brand FOREIGN KEY (branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_assortments fk_catalog_branch_assortments_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_assortments
+    ADD CONSTRAINT fk_catalog_branch_assortments_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_assortments fk_catalog_branch_assortments_variant_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_assortments
+    ADD CONSTRAINT fk_catalog_branch_assortments_variant_brand FOREIGN KEY (variant_id, brand_id) REFERENCES public.product_variants(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_menus fk_catalog_branch_menus_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_menus
+    ADD CONSTRAINT fk_catalog_branch_menus_branch_brand FOREIGN KEY (branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_menus fk_catalog_branch_menus_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_menus
+    ADD CONSTRAINT fk_catalog_branch_menus_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_modifier_applications fk_catalog_modifier_applications_group_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_applications
+    ADD CONSTRAINT fk_catalog_modifier_applications_group_brand FOREIGN KEY (modifier_group_id, brand_id) REFERENCES public.catalog_modifier_groups(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_modifier_applications fk_catalog_modifier_applications_product_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_applications
+    ADD CONSTRAINT fk_catalog_modifier_applications_product_brand FOREIGN KEY (product_id, brand_id) REFERENCES public.products(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_modifier_applications fk_catalog_modifier_applications_variant_product_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_applications
+    ADD CONSTRAINT fk_catalog_modifier_applications_variant_product_brand FOREIGN KEY (variant_id, product_id, brand_id) REFERENCES public.product_variants(id, product_id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_modifier_groups fk_catalog_modifier_groups_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_groups
+    ADD CONSTRAINT fk_catalog_modifier_groups_brand FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_modifier_options fk_catalog_modifier_options_group_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_modifier_options
+    ADD CONSTRAINT fk_catalog_modifier_options_group_brand FOREIGN KEY (modifier_group_id, brand_id) REFERENCES public.catalog_modifier_groups(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_price_versions fk_catalog_price_versions_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_catalog_price_versions_branch_brand FOREIGN KEY (branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_price_versions fk_catalog_price_versions_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_catalog_price_versions_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_price_versions fk_catalog_price_versions_variant_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_catalog_price_versions_variant_brand FOREIGN KEY (variant_id, brand_id) REFERENCES public.product_variants(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -4031,6 +4530,142 @@ INSERT INTO public.organization_audit_event_catalog (
     DATE '2026-12-01'
 );
 
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000101'::uuid, 'catalog.commercial_administration', 'catalog.category.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.category',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000102'::uuid, 'catalog.commercial_administration', 'catalog.product.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.product',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000103'::uuid, 'catalog.commercial_administration', 'catalog.variant.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.variant',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000104'::uuid, 'catalog.commercial_administration', 'catalog.modifier_group.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.modifier_group',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000105'::uuid, 'catalog.commercial_administration', 'catalog.modifier_option.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.modifier_option',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000106'::uuid, 'catalog.commercial_administration', 'catalog.modifier_application.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.modifier_application',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000107'::uuid, 'catalog.commercial_administration', 'catalog.price_version.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.price_version',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000108'::uuid, 'catalog.commercial_administration', 'catalog.branch_assortment.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.branch_assortment',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'a4000000-0000-4000-8000-000000000109'::uuid, 'catalog.commercial_administration', 'catalog.branch_menu.changed', 1,
+  'human', NULL, NULL, 'required', 'required', 'catalog.branch_menu',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  ARRAY['operation', 'brand_reference', 'branch_reference', 'capability', 'assurance_reference', 'role_assignment_reference', 'before_state', 'after_state', 'reason']::varchar[],
+  8192, 'security_critical', 'POS_2C_FULL_AUTONOMOUS_IMPLEMENTATION_2026-12-03', DATE '2026-12-03'
+);
+
 --
 -- PostgreSQL database dump complete
 --
@@ -4038,6 +4673,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261203101000'),
+('20261203100000'),
 ('20261202121000'),
 ('20261202120000'),
 ('20261201110000'),
