@@ -67,6 +67,8 @@ RSpec.describe "PostgreSQL security provisioning" do
       database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
       install_restore_generation(database)
       ids = install_audit_fixture(database)
+      catalog_ids = install_catalog_security_fixture(database, references: ids)
+      runtime_authorization = install_catalog_runtime_authorization_fixture(database, references: ids)
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
 
@@ -87,11 +89,57 @@ RSpec.describe "PostgreSQL security provisioning" do
         appended = runtime.exec(append_sql(ids)).first
         expect(appended.fetch("disposition")).to eq("inserted_in_current_transaction")
         expect_sqlstate(runtime, "UPDATE public.organization_audit_events SET outcome = 'changed'", "42501")
-        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("0")
+        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("1")
         expect_sqlstate(runtime, "INSERT INTO public.role_assignments DEFAULT VALUES", "42501")
         expect_sqlstate(runtime, "INSERT INTO public.session_mfa_assurances DEFAULT VALUES", "42501")
         expect_sqlstate(runtime, "SET ROLE #{quoted(manifest.fetch(:application_owner))}", "42501")
         expect_sqlstate(runtime, "SET session_replication_role = replica", "42501")
+        expect(runtime.exec("SELECT count(*) FROM public.products").getvalue(0, 0)).to eq("1")
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.products SET lifecycle_status = 'active' " \
+            "WHERE id = '#{catalog_ids.fetch(:product_id)}'::uuid",
+          "42501"
+        )
+        exercise_authorized_runtime_category_create(
+          runtime,
+          references: ids,
+          authorization: runtime_authorization
+        )
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.categories SET name = 'Unaudited category change' " \
+            "WHERE id = '#{catalog_ids.fetch(:category_id)}'::uuid",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          <<~SQL,
+            INSERT INTO public.catalog_price_versions (
+              id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+              amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
+              published_at, publication_decision_reference, lock_version, created_at, updated_at
+            ) VALUES (
+              '#{SecureRandom.uuid}', '#{ids.fetch(:organization_id)}', '#{catalog_ids.fetch(:brand_id)}',
+              '#{catalog_ids.fetch(:branch_id)}', '#{catalog_ids.fetch(:variant_id)}', '#{SecureRandom.uuid}',
+              23000, 'VND', 'published', now(), now(), now(), '#{SecureRandom.uuid}', 0, now(), now()
+            )
+          SQL
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.catalog_price_versions SET lifecycle_status = 'published', " \
+            "published_at = now(), publication_decision_reference = '#{SecureRandom.uuid}'::uuid " \
+            "WHERE id = '#{catalog_ids.fetch(:submitted_price_id)}'::uuid",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.catalog_price_versions SET lifecycle_status = 'cancelled', cancelled_at = now() " \
+            "WHERE id = '#{catalog_ids.fetch(:published_price_id)}'::uuid",
+          "42501"
+        )
         %w[
           authentication_sessions catalog_branch_assortments catalog_branch_menus
           catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
@@ -106,7 +154,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       reader_count = database.execute_as(
         manifest.fetch(:audit_reader), "SELECT count(*) FROM public.organization_audit_events"
       ).getvalue(0, 0)
-      expect(reader_count).to eq("1")
+      expect(reader_count).to eq("2")
       expect_sqlstate_as(
         database, manifest.fetch(:audit_reader),
         "DELETE FROM public.organization_audit_events", "42501"
@@ -342,7 +390,8 @@ RSpec.describe "PostgreSQL security provisioning" do
   end
 
   def install_audit_fixture(database)
-    organization_id = database.insert_reference_fixture.fetch(:organization_id)
+    references = database.insert_reference_fixture
+    organization_id = references.fetch(:organization_id)
     registration_id = SecureRandom.uuid
     database.execute(<<~SQL)
       INSERT INTO public.organization_audit_event_catalog (
@@ -356,10 +405,185 @@ RSpec.describe "PostgreSQL security provisioning" do
         1024, 'atomic_fail_closed', 'delegated-security-program', DATE '2026-12-01'
       )
     SQL
-    {
+    references.merge(
       organization_id:, registration_id:, actor_id: SecureRandom.uuid,
       event_id: SecureRandom.uuid
+    )
+  end
+
+  def install_catalog_security_fixture(database, references:)
+    organization_id = references.fetch(:organization_id)
+    category_id = SecureRandom.uuid
+    product_id = SecureRandom.uuid
+    variant_id = SecureRandom.uuid
+    submitted_price_id = SecureRandom.uuid
+    published_price_id = SecureRandom.uuid
+    publication_reference = SecureRandom.uuid
+    database.execute(<<~SQL)
+      INSERT INTO public.categories (
+        id, brand_id, code, name, position, lifecycle_status, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{category_id}', '#{references.fetch(:brand_id)}', 'SECURITY', 'Security', 0,
+        'draft', 0, now(), now()
+      );
+      INSERT INTO public.products (
+        id, brand_id, category_id, code, name, lifecycle_status, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{product_id}', '#{references.fetch(:brand_id)}', '#{category_id}', 'SECURITY_PRODUCT',
+        'Security Product', 'draft', 0, now(), now()
+      );
+      UPDATE public.categories
+      SET lifecycle_status = 'active', updated_at = now()
+      WHERE id = '#{category_id}';
+      INSERT INTO public.product_variants (
+        id, brand_id, product_id, code, name, position, lifecycle_status, is_default,
+        customer_visible, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{variant_id}', '#{references.fetch(:brand_id)}', '#{product_id}', 'SECURITY_VARIANT',
+        'Security Variant', 0, 'draft', false, false, 0, now(), now()
+      );
+      INSERT INTO public.catalog_price_versions (
+        id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+        amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
+        creation_request_fingerprint, creation_result, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{submitted_price_id}', '#{organization_id}', '#{references.fetch(:brand_id)}',
+        '#{references.fetch(:branch_id)}', '#{variant_id}', '#{SecureRandom.uuid}', 23000,
+        'VND', 'submitted', now(), now(), '#{"a" * 64}', '{}'::jsonb, 0, now(), now()
+      );
+      INSERT INTO public.catalog_price_versions (
+        id, organization_id, brand_id, branch_id, variant_id, creation_request_id,
+        amount_minor, currency_code, lifecycle_status, effective_from, submitted_at,
+        published_at, publication_decision_reference, creation_request_fingerprint,
+        creation_result, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{published_price_id}', '#{organization_id}', '#{references.fetch(:brand_id)}',
+        '#{references.fetch(:branch_id)}', '#{variant_id}', '#{SecureRandom.uuid}', 24000,
+        'VND', 'published', now() + interval '1 day', now(), now(), '#{publication_reference}',
+        '#{"b" * 64}', '{}'::jsonb, 0, now(), now()
+      );
+    SQL
+    references.merge(
+      category_id:,
+      product_id:,
+      variant_id:,
+      submitted_price_id:,
+      published_price_id:
+    )
+  end
+
+  def install_catalog_runtime_authorization_fixture(database, references:)
+    actor_id = SecureRandom.uuid
+    approver_id = SecureRandom.uuid
+    session_id = SecureRandom.uuid
+    role_assignment_id = SecureRandom.uuid
+    assurance_id = SecureRandom.uuid
+    session_secret = SecureRandom.urlsafe_base64(32, padding: false)
+    now = Time.now.utc
+    database.execute(<<~SQL)
+      INSERT INTO public.users (
+        id, organization_id, username, status, encrypted_password, failed_attempts,
+        lock_version, created_at, updated_at
+      ) VALUES
+        ('#{approver_id}', '#{references.fetch(:organization_id)}', 'security-approver', 'active',
+          'not-used', 0, 0, now(), now()),
+        ('#{actor_id}', '#{references.fetch(:organization_id)}', 'security-owner', 'active',
+          'not-used', 0, 0, now(), now());
+      INSERT INTO public.authentication_sessions (
+        id, user_id, secret_verifier_digest, csrf_verifier_digest, authenticated_at,
+        last_seen_at, idle_expires_at, absolute_expires_at, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{session_id}', '#{actor_id}', '#{Digest::SHA256.hexdigest(session_secret)}',
+        '#{Digest::SHA256.hexdigest('csrf')}', now(), now(), now() + interval '30 minutes',
+        now() + interval '12 hours', 0, now(), now()
+      );
+      INSERT INTO public.role_assignments (
+        id, user_id, organization_id, role_code, effective_from, owner_approval_reference,
+        approved_by_user_id, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{role_assignment_id}', '#{actor_id}', '#{references.fetch(:organization_id)}',
+        'owner', now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+      );
+      INSERT INTO public.session_mfa_assurances (
+        id, session_id, user_id, organization_id, action_code, factor_class,
+        verified_at, expires_at, created_at, updated_at
+      ) VALUES (
+        '#{assurance_id}', '#{session_id}', '#{actor_id}', '#{references.fetch(:organization_id)}',
+        'catalog.category.manage', 'test', now() - interval '1 minute', now() + interval '10 minutes',
+        now(), now()
+      );
+    SQL
+    {
+      actor_id:,
+      session_id:,
+      role_assignment_id:,
+      assurance_id:,
+      session_secret:,
+      correlation_id: SecureRandom.uuid
     }
+  end
+
+  def exercise_authorized_runtime_category_create(runtime, references:, authorization:)
+    category_id = SecureRandom.uuid
+    event_id = SecureRandom.uuid
+    runtime.exec("BEGIN")
+    context = runtime.exec_params(
+      <<~SQL,
+        SELECT public.catalog_open_runtime_mutation(
+          'category_create', $1::varchar, $2::uuid, $3::uuid, NULL::uuid,
+          $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid, NULL::uuid
+        ) AS context_id
+      SQL
+      [
+        authorization.fetch(:session_secret), references.fetch(:organization_id),
+        references.fetch(:brand_id), authorization.fetch(:actor_id),
+        authorization.fetch(:session_id), authorization.fetch(:correlation_id),
+        authorization.fetch(:assurance_id), authorization.fetch(:role_assignment_id)
+      ]
+    ).first.fetch("context_id")
+    runtime.exec(<<~SQL)
+      INSERT INTO public.categories (
+        id, brand_id, code, name, position, lifecycle_status, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{category_id}', '#{references.fetch(:brand_id)}', 'AUTHORIZED_RUNTIME',
+        'Authorized Runtime', 0, 'draft', 0, now(), now()
+      )
+    SQL
+    metadata = PG::Connection.escape_string(JSON.generate(
+      "operation" => "category_create",
+      "brand_reference" => references.fetch(:brand_id),
+      "branch_reference" => "none",
+      "capability" => "catalog.category.manage",
+      "assurance_reference" => authorization.fetch(:assurance_id),
+      "role_assignment_reference" => authorization.fetch(:role_assignment_id),
+      "before_state" => "null",
+      "after_state" => "authorized-runtime-evidence",
+      "reason" => "none"
+    ))
+    runtime.exec(<<~SQL)
+      SELECT * FROM public.audit_evidence_append_organization_event(
+        '#{event_id}'::uuid, '#{references.fetch(:organization_id)}'::uuid,
+        'a4000000-0000-4000-8000-000000000101'::uuid, 'security_critical'::varchar,
+        'catalog.commercial_administration'::varchar,
+        'catalog.category.create/#{category_id}/0'::varchar,
+        'catalog.category.changed'::varchar, 1::smallint, now(),
+        '#{authorization.fetch(:actor_id)}'::uuid, '#{authorization.fetch(:session_id)}'::uuid,
+        '#{authorization.fetch(:correlation_id)}'::uuid, NULL::uuid,
+        'catalog.category'::varchar, '#{category_id}'::uuid, 'succeeded'::varchar,
+        '#{metadata}'::jsonb
+      )
+    SQL
+    runtime.exec_params(
+      "SELECT public.catalog_complete_runtime_mutation($1::uuid, $2::uuid)",
+      [ context, event_id ]
+    )
+    runtime.exec("COMMIT")
+    expect(runtime.exec_params(
+      "SELECT name FROM public.categories WHERE id = $1::uuid",
+      [ category_id ]
+    ).first.fetch("name")).to eq("Authorized Runtime")
+  ensure
+    runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
   end
 
   def append_sql(ids)

@@ -14,12 +14,12 @@ Rails.application.routes.draw do
 
       get "brands/:brand_id/catalog-administration", to: "catalog_administration#index"
       get "catalog-contexts", to: "catalog_contexts#index"
+      get "pos/catalog-contexts", to: "pos_catalog_contexts#index"
       post "brands/:brand_id/catalog/categories", to: "catalog_administration#create_category"
       patch "brands/:brand_id/catalog/categories/:id", to: "catalog_administration#update_category"
       post "brands/:brand_id/catalog/categories/:id/transitions", to: "catalog_administration#transition_category"
       post "brands/:brand_id/catalog/products", to: "catalog_administration#create_product"
       patch "brands/:brand_id/catalog/products/:id", to: "catalog_administration#update_product"
-      post "brands/:brand_id/catalog/products/:id/transitions", to: "catalog_administration#transition_product"
       post "brands/:brand_id/catalog/variants", to: "catalog_administration#create_variant"
       patch "brands/:brand_id/catalog/variants/:id", to: "catalog_administration#update_variant"
       post "brands/:brand_id/catalog/variants/:id/transitions", to: "catalog_administration#transition_variant"

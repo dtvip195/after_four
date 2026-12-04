@@ -32,20 +32,55 @@ RSpec.describe "Catalog Price publication concurrency" do
     release = Queue.new
     results = Queue.new
 
-    threads = prices.map do |price|
+    policy = Class.new do
+      include Catalog::Application::Ports::PricePublicationPolicy
+
+      def evaluate(**)
+        Catalog::Application::Ports::PricePublicationPolicy::Result.new(
+          allowed: true,
+          decision_reference: SecureRandom.uuid,
+          reason: "test-only concurrent publication proof"
+        )
+      end
+    end.new
+    use_case = Catalog::Application::UseCases::ManagePrices.new(
+      repository: Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new,
+      publication_policy: policy,
+      clock: -> { @now }
+    )
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: @organization.id,
+      brand_id: @brand.id,
+      branch_id: @branch.id
+    )
+    authorizations = prices.map do
+      Catalog::Application::Contracts::AdministrationAuthorization.__send__(
+        :issue,
+        operation: :price_publish,
+        organization_id: @organization.id,
+        actor_id: SecureRandom.uuid,
+        session_id: SecureRandom.uuid,
+        correlation_id: SecureRandom.uuid,
+        assurance_reference: SecureRandom.uuid,
+        role_assignment_reference: SecureRandom.uuid,
+        authorized_at: @now
+      )
+    end
+
+    threads = prices.zip(authorizations).map do |price, authorization|
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
-          record = Catalog::Infrastructure::Persistence::PriceVersionRecord.find(price.id)
           ready << true
           release.pop
           begin
-            record.update!(
-              lifecycle_status: "published",
-              published_at: @now,
-              publication_decision_reference: SecureRandom.uuid
+            use_case.publish(
+              authorization:,
+              scope:,
+              id: price.id,
+              expected_version: price.lock_version
             )
             results << :published
-          rescue ActiveRecord::StatementInvalid => error
+          rescue Catalog::Application::Errors::Conflict => error
             results << error
           end
         end
@@ -57,11 +92,52 @@ RSpec.describe "Catalog Price publication concurrency" do
     outcomes = 2.times.map { results.pop }
 
     expect(outcomes.count(:published)).to eq(1)
-    failure = outcomes.find { |outcome| outcome.is_a?(ActiveRecord::StatementInvalid) }
-    expect(failure&.message).to include("catalog_price_versions_no_published_overlap")
+    expect(outcomes.count { |outcome| outcome.is_a?(Catalog::Application::Errors::Conflict) }).to eq(1)
     expect(
       Catalog::Infrastructure::Persistence::PriceVersionRecord.where(
         id: prices.map(&:id), lifecycle_status: "published"
+      ).count
+    ).to eq(1)
+  end
+
+  it "returns one immutable creation result for concurrent duplicate requests" do
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: @organization.id,
+      brand_id: @brand.id,
+      branch_id: @branch.id
+    )
+    repository = Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new
+    request_id = "concurrent-price-create-#{SecureRandom.hex(8)}"
+    attributes = {
+      variant_id: @variant.id,
+      creation_request_id: request_id,
+      amount_minor: 9_007_199_254_740_993,
+      effective_from: @now + 1.day,
+      effective_until: nil
+    }
+    ready = Queue.new
+    release = Queue.new
+
+    threads = 2.times.map do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          ready << true
+          release.pop
+          repository.create_price(scope:, attributes:)
+        end
+      end
+    end
+    2.times { ready.pop }
+    2.times { release << true }
+    changes = threads.map(&:value)
+
+    expect(changes.map(&:target_id).uniq.length).to eq(1)
+    expect(changes.map { |change| change.record.fetch(:amount_minor) }.uniq)
+      .to eq([ "9007199254740993" ])
+    expect(
+      Catalog::Infrastructure::Persistence::PriceVersionRecord.where(
+        organization_id: @organization.id,
+        creation_request_id: request_id
       ).count
     ).to eq(1)
   end

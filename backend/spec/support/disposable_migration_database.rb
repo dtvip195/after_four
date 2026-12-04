@@ -30,6 +30,10 @@ class DisposableMigrationDatabase
     20261202121000
     20261203100000
     20261203101000
+    20261203102000
+    20261203103000
+    20261203104000
+    20261203105000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -79,7 +83,16 @@ class DisposableMigrationDatabase
     indexes: EXPECTED_CATALOG_OBJECTS.fetch(:indexes) +
       %w[uq_product_variants_id_brand uq_product_variants_id_product_brand],
     functions: EXPECTED_CATALOG_OBJECTS.fetch(:functions) +
-      %w[catalog_protect_price_version_history catalog_reject_commercial_purge]
+      %w[
+        catalog_complete_runtime_mutation catalog_guard_runtime_mutation
+        catalog_open_runtime_mutation catalog_protect_price_version_history
+        catalog_reject_commercial_purge catalog_require_runtime_audit
+      ],
+    triggers: EXPECTED_CATALOG_OBJECTS.fetch(:triggers) +
+      %w[
+        catalog_runtime_mutation_guard catalog_runtime_mutation_guard
+        catalog_runtime_mutation_guard
+      ]
   ).transform_values { |values| values.sort.freeze }.freeze
 
   EXPECTED_REFERENCE_OBJECTS = {

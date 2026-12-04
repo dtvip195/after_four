@@ -56,6 +56,41 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
     expect(response.parsed_body.dig("data", "id")).to eq(@order.id)
   end
 
+  it "resolves only the Staff member's trusted POS Branch context" do
+    other_branch = create(:branch_record, brand: @brand)
+    cookie = sign_in_staff
+
+    get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    branches = response.parsed_body.dig("data", "attributes", "brands", 0, "branches")
+    expect(branches.map { |branch| branch.fetch("id") }).to eq([ @branch.id ])
+    expect(response.body).not_to include(other_branch.id)
+
+    get "/api/v1/branches/#{other_branch.id}/menu", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "fails closed when no effective Employee Branch Assignment exists", :without_assignment do
+    cookie = sign_in_staff
+
+    get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
+  it "rejects subsequent POS context reads after Session revocation" do
+    cookie = sign_in_staff
+    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: @staff.id)
+    session.update!(revoked_at: @now, revocation_reason: "request-test")
+
+    get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
   it "conceals the resource when the Role Assignment is missing", :without_role do
     expect_forbidden_resource_to_be_concealed
   end

@@ -8,7 +8,7 @@ module Api
 
       MUTATION_ACTIONS = %i[
         create_category update_category transition_category
-        create_product update_product transition_product
+        create_product update_product
         create_variant update_variant transition_variant
         create_modifier_group update_modifier_group transition_modifier_group
         create_modifier_option update_modifier_option transition_modifier_option
@@ -27,6 +27,7 @@ module Api
       rescue_from Catalog::Application::Errors::StaleRecord, with: :render_stale_record
       rescue_from Catalog::Application::Errors::Conflict, with: :render_conflict
       rescue_from Catalog::Application::Errors::PolicyDecisionRequired, with: :render_policy_decision_required
+      rescue_from Catalog::Application::Errors::RuntimeSecurityControlFailure, with: :render_internal_error
       rescue_from Platform::AuditEvidence::Application::Errors::EventNotApproved,
         Platform::AuditEvidence::Application::Errors::SecurityControlFailure,
         Platform::AuditEvidence::Application::Errors::StorageUnavailable,
@@ -49,7 +50,6 @@ module Api
               brand_id: scope.brand_id,
               branch_id: scope.branch_id,
               policy_gates: {
-                product_lifecycle: "owner_decision_required",
                 price_publication: "owner_decision_required",
                 price_publication_decision: "CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY"
               }
@@ -76,10 +76,6 @@ module Api
 
       def update_product
         mutate(:product_update, id: params[:id], attributes: product_attributes, expected_version: expected_version)
-      end
-
-      def transition_product
-        mutate(:product_transition, id: params[:id], **transition_attributes, expected_version: expected_version)
       end
 
       def create_variant
@@ -143,8 +139,14 @@ module Api
 
       def cancel_price
         attributes = permitted_attributes([ :reason ], required: true)
+        operation = CatalogCommercialComposition.price_cancellation_operation(
+          context: current_authorization_context,
+          brand_id: params[:brand_id],
+          branch_id: params[:branch_id],
+          price_id: params[:id]
+        )
         mutate(
-          :price_cancel,
+          operation,
           id: params[:id],
           reason: attributes.fetch(:reason),
           expected_version: expected_version
@@ -171,17 +173,34 @@ module Api
           identity_authorization: current_catalog_identity_authorization,
           operation:,
           scope: catalog_scope,
-          arguments:
+          arguments:,
+          session_secret: identity_session_database_secret
+        )
+        version = result.change.record[:lock_version]
+        response.set_header("ETag", %Q("v#{version}")) if version.is_a?(Integer)
+        response.set_header(
+          "Idempotent-Replayed",
+          (result.audit_receipt.disposition == :matched_existing_in_current_snapshot).to_s
         )
         render_api_success(
           data: {
             type: result.change.target_type,
             id: result.change.target_id,
+            version:,
             attributes: result.change.record
           },
           meta: { audit_event_id: result.audit_receipt.event_id },
           status:
         )
+      end
+
+      def identity_session_database_secret
+        session_id, secret, extra = cookies[identity_session_cookie_name].to_s.split(".", 3)
+        unless extra.nil? && session_id == current_authorization_context.session_id && !secret.to_s.empty?
+          raise Catalog::Application::Errors::UnauthorizedAdministration
+        end
+
+        secret
       end
 
       def catalog_scope
@@ -241,7 +260,7 @@ module Api
           %i[variant_id amount_minor effective_from effective_until],
           required:
         ).tap do |value|
-          value[:amount_minor] = strict_integer(value[:amount_minor]) if value.key?(:amount_minor)
+          value[:amount_minor] = strict_amount_minor(value[:amount_minor]) if value.key?(:amount_minor)
           value[:effective_from] = strict_time(value[:effective_from]) if value.key?(:effective_from)
           value[:effective_until] = strict_time(value[:effective_until]) if value[:effective_until].present?
         end
@@ -282,7 +301,7 @@ module Api
         raw = request.headers["If-Match"]
         return if raw.blank?
 
-        match = raw.match(/\A"?(\d+)"?\z/)
+        match = raw.match(/\A"v(0|[1-9]\d*)"\z/)
         return match[1].to_i if match
 
         raise Catalog::Application::Errors::ValidationFailed, { if_match: [ "is invalid" ] }
@@ -290,9 +309,9 @@ module Api
 
       def idempotency_key
         value = request.headers["Idempotency-Key"]
-        unless value.is_a?(String) && value.match?(Catalog::Application::Contracts::AdministrationAuthorization::UUID_PATTERN)
+        unless value.is_a?(String) && value.length.between?(16, 200) && value.match?(/\A[\x21-\x7E]+\z/)
           raise Catalog::Application::Errors::ValidationFailed,
-            { idempotency_key: [ "must be a canonical UUID" ] }
+            { idempotency_key: [ "must be an opaque 16–200 character key" ] }
         end
         value
       end
@@ -302,6 +321,17 @@ module Api
         return parsed if parsed && parsed.to_s == value.to_s
 
         raise Catalog::Application::Errors::ValidationFailed, { value: [ "must be an integer" ] }
+      end
+
+      def strict_amount_minor(value)
+        maximum = "9223372036854775807"
+        unless value.instance_of?(String) && value.match?(/\A[1-9]\d*\z/) &&
+            (value.length < maximum.length || (value.length == maximum.length && value <= maximum))
+          raise Catalog::Application::Errors::ValidationFailed,
+            { amount_minor: [ "must be a canonical positive decimal string within bigint range" ] }
+        end
+
+        value.to_i
       end
 
       def strict_boolean(value)

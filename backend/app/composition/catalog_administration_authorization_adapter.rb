@@ -7,7 +7,6 @@ class CatalogAdministrationAuthorizationAdapter
     category_transition: Capability::CATALOG_CATEGORY_MANAGE,
     product_create: Capability::CATALOG_PRODUCT_MANAGE,
     product_update: Capability::CATALOG_PRODUCT_MANAGE,
-    product_transition: Capability::CATALOG_PRODUCT_MANAGE,
     variant_create: Capability::CATALOG_VARIANT_MANAGE,
     variant_update: Capability::CATALOG_VARIANT_MANAGE,
     variant_transition: Capability::CATALOG_VARIANT_MANAGE,
@@ -23,6 +22,7 @@ class CatalogAdministrationAuthorizationAdapter
     price_submit: Capability::CATALOG_PRICE_MANAGE,
     price_publish: Capability::CATALOG_PRICE_PUBLISH,
     price_cancel: Capability::CATALOG_PRICE_MANAGE,
+    price_cancel_published: Capability::CATALOG_PRICE_PUBLISH,
     assortment_upsert: Capability::CATALOG_BRANCH_ASSORTMENT_MANAGE,
     menu_publish: Capability::CATALOG_BRANCH_MENU_PUBLISH
   }.freeze

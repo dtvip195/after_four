@@ -202,12 +202,23 @@ module Platform
             expected = function_privileges(schema, name, arguments)
             verify_acl_rows(rows, expected:, owner:, subject: "function #{schema}.#{name}(#{arguments})")
 
-            if schema == "public" && name == Provisioner::AUDIT_APPEND_FUNCTION
+            if schema == "public" &&
+                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
               end
               unless fixed_search_path?(rows.first)
                 violations << "audit append function search_path differs"
+              end
+            elsif schema == "public" &&
+                (Provisioner::CATALOG_RUNTIME_FUNCTIONS + %w[
+                  catalog_guard_runtime_mutation catalog_require_runtime_audit
+                ]).include?(name)
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "#{name} is not SECURITY DEFINER"
+              end
+              unless fixed_search_path?(rows.first)
+                violations << "#{name} search_path differs"
               end
             elsif schema == "restore_control" && Provisioner::RESTORE_FUNCTIONS.include?(name)
               expected_definer = Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
@@ -308,6 +319,7 @@ module Platform
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_TABLES.include?(name)
           application_relations = Provisioner::RUNTIME_READ_ONLY_TABLES +
             Provisioner::RUNTIME_UPDATE_ONLY_TABLES + Provisioner::RUNTIME_MUTABLE_TABLES +
+            Provisioner::CATALOG_RUNTIME_GUARDED_TABLES + Provisioner::APPLICATION_PRIVATE_TABLES +
             Provisioner::RUNTIME_PURGEABLE_TABLES +
             Provisioner::MIGRATION_METADATA_TABLES + Provisioner::RUNTIME_SEQUENCES
           return manifest.fetch(:application_owner) if application_relations.include?(name)
@@ -335,6 +347,8 @@ module Platform
           elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
           elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
+            expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
+          elsif Provisioner::CATALOG_RUNTIME_GUARDED_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
           elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
@@ -371,7 +385,8 @@ module Platform
 
             return nil
           end
-          return manifest.fetch(:audit_function_owner) if name == Provisioner::AUDIT_APPEND_FUNCTION
+          return manifest.fetch(:audit_function_owner) if
+            [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
           return manifest.fetch(:application_owner) if Provisioner::APPLICATION_OWNER_FUNCTIONS.include?(name)
 
@@ -387,6 +402,11 @@ module Platform
             return {}
           end
           return { manifest.fetch(:runtime) => %w[EXECUTE] } if name == Provisioner::AUDIT_APPEND_FUNCTION
+          if name == Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
+          return { manifest.fetch(:runtime) => %w[EXECUTE] } if
+            Provisioner::CATALOG_RUNTIME_FUNCTIONS.include?(name)
           if %w[audit_evidence_outcomes_well_formed audit_evidence_metadata_keys_well_formed].include?(name)
             return { manifest.fetch(:audit_function_owner) => %w[EXECUTE] }
           end

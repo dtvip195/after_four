@@ -37,6 +37,47 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
     )
   end
 
+  it "returns exactly a full page without inventing a continuation cursor" do
+    rows = 50.times.map do |index|
+      reader_port::Item.new(
+        variant_id: SecureRandom.uuid,
+        position: index,
+        assortment_id: SecureRandom.uuid
+      )
+    end
+    query = described_class.new(
+      reader: fake_reader(reader_port::Result.found(items: rows)),
+      quote_query: fake_quote_query
+    )
+
+    result = query.call(
+      scope:,
+      page_request: contracts::BranchCommercialMenuPageRequest.new(cursor: nil, limit: 50),
+      at:
+    )
+
+    expect(result).to be_found
+    expect(result.page.quotes.length).to eq(50)
+    expect(result.page.next_cursor).to be_nil
+  end
+
+  it "returns an empty complete page for an empty Branch menu" do
+    query = described_class.new(
+      reader: fake_reader(reader_port::Result.found(items: [])),
+      quote_query: fake_quote_query
+    )
+
+    result = query.call(
+      scope:,
+      page_request: contracts::BranchCommercialMenuPageRequest.new(cursor: nil, limit: 50),
+      at:
+    )
+
+    expect(result).to be_found
+    expect(result.page.quotes).to be_empty
+    expect(result.page.next_cursor).to be_nil
+  end
+
   it "fails closed when a quote dependency does not return a found result" do
     row = reader_port::Item.new(variant_id: variant_a, position: 1, assortment_id: SecureRandom.uuid)
     query = described_class.new(

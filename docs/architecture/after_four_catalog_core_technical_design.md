@@ -64,7 +64,7 @@ The React candidate replaces the Catalog/POS fixture path with live Identity Ses
 
 | Decision/gate | Current behavior | What remains required |
 |---|---|---|
-| `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` | Product lifecycle command fails closed with `policy_decision_required`. | Owner-confirmed transition matrix, authority, reasons/approval, then a separate policy implementation and tests. |
+| `ODB-CAT-39_PRODUCT_LIFECYCLE_POLICY` | Product lifecycle command/use case/HTTP route is excluded; persisted Product state remains read-only to this scope and the runtime principal cannot mutate it directly. | A separate Owner authorization, transition matrix, authority, reasons/approval, then a separate policy implementation and tests. |
 | `CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY` | Publication and cancellation of a Published Price fail closed. No exact launch Price is seeded or published. | Owner-confirmed publisher/canceller roles, segregation/approval reference, exact launch Price evidence, then policy implementation and tests. |
 | Production MFA ceremony | Administration fails closed without Identity assurance; test issuance is non-production only. | Reviewed enrollment, issuance, recovery, rotation/revocation and operations. |
 | Production activation | Source candidate only. | Review/integration, deployment configuration, data preparation, Operational Acceptance, First Branch launch authority, monitoring/recovery, and Production Authorization. |

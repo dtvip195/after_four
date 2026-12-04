@@ -29,7 +29,7 @@ module Api
 
         {
           price_version_id: price.price_version_id,
-          amount_minor: price.amount,
+          amount_minor: price.amount.to_s,
           currency_code: price.currency_code,
           effective_from: price.effective_from.iso8601(6),
           resolved_at: price.resolved_at.iso8601(6)

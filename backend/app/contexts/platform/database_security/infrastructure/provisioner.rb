@@ -12,12 +12,15 @@ module Platform
           prevent_audit_event_mutation
         ].freeze
         AUDIT_APPEND_FUNCTION = "audit_evidence_append_organization_event".freeze
+        AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
         APPLICATION_OWNER_FUNCTIONS = %w[
           assert_payment_successful_total_consistent catalog_enforce_category_initial_status
           catalog_enforce_category_transition catalog_enforce_variant_initial_status
           catalog_enforce_variant_transition catalog_reject_category_scope_change
           catalog_protect_price_version_history catalog_reject_commercial_purge
           catalog_reject_product_scope_change catalog_reject_purge catalog_reject_variant_scope_change
+          catalog_open_runtime_mutation catalog_guard_runtime_mutation
+          catalog_complete_runtime_mutation catalog_require_runtime_audit
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
           enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
@@ -40,11 +43,20 @@ module Platform
           session_mfa_assurances
         ].freeze
         RUNTIME_MUTABLE_TABLES = %w[
-          authentication_sessions catalog_branch_assortments catalog_branch_menus
-          catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
-          catalog_price_versions categories employees orders outbox_events payment_attempts
+          authentication_sessions employees orders outbox_events payment_attempts
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
-          product_variants products users
+          users
+        ].freeze
+        CATALOG_RUNTIME_GUARDED_TABLES = %w[
+          catalog_branch_assortments catalog_branch_menus catalog_modifier_applications
+          catalog_modifier_groups catalog_modifier_options catalog_price_versions categories
+          product_variants products
+        ].freeze
+        APPLICATION_PRIVATE_TABLES = %w[
+          catalog_runtime_mutation_contexts catalog_runtime_pending_audits
+        ].freeze
+        CATALOG_RUNTIME_FUNCTIONS = %w[
+          catalog_open_runtime_mutation catalog_complete_runtime_mutation
         ].freeze
         RUNTIME_PURGEABLE_TABLES = %w[
           solid_queue_batch_executions solid_queue_batches solid_queue_blocked_executions
@@ -178,7 +190,8 @@ module Platform
           current_restore_sequences = relation_names("restore_control", kind: "sequence")
           missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
           unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
-          expected_public_functions = AUDIT_OWNER_FUNCTIONS + [ AUDIT_APPEND_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
+          expected_public_functions = AUDIT_OWNER_FUNCTIONS +
+            [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
           unclassified_public_functions = current_public_functions - expected_public_functions
@@ -188,7 +201,8 @@ module Platform
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
-            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES + RUNTIME_PURGEABLE_TABLES +
+            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES + CATALOG_RUNTIME_GUARDED_TABLES +
+            APPLICATION_PRIVATE_TABLES + RUNTIME_PURGEABLE_TABLES +
             MIGRATION_METADATA_TABLES
           current_public_tables = relation_names("public", kind: "table")
           missing_public_tables = expected_public_tables - current_public_tables
@@ -336,7 +350,7 @@ module Platform
 
         def grant_runtime_privileges!
           runtime = identifier(manifest.fetch(:runtime))
-          readable = (runtime_mutable_tables + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
+          readable = (runtime_mutable_tables + CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
             RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
           if RUNTIME_UPDATE_ONLY_TABLES.any?
@@ -347,6 +361,11 @@ module Platform
           if runtime_mutable_tables.any?
             connection.exec(<<~SQL)
               GRANT INSERT, UPDATE ON #{relation_list("public", runtime_mutable_tables)} TO #{runtime}
+            SQL
+          end
+          if CATALOG_RUNTIME_GUARDED_TABLES.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT, UPDATE ON #{relation_list("public", CATALOG_RUNTIME_GUARDED_TABLES)} TO #{runtime}
             SQL
           end
           if runtime_purgeable_tables.any?
@@ -373,6 +392,15 @@ module Platform
               public.audit_evidence_metadata_keys_well_formed(text[])
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
+            GRANT EXECUTE ON FUNCTION public.audit_evidence_catalog_receipt_matches(
+              uuid, uuid, uuid, uuid, uuid, varchar, uuid, varchar, varchar, uuid, uuid
+            ) TO #{identifier(manifest.fetch(:application_owner))};
+            GRANT EXECUTE ON FUNCTION
+              public.catalog_open_runtime_mutation(
+                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
+              ),
+              public.catalog_complete_runtime_mutation(uuid, uuid)
+              TO #{runtime};
           SQL
         end
 
@@ -543,7 +571,7 @@ module Platform
         end
 
         def function_owner(name)
-          return :audit_function_owner if name == AUDIT_APPEND_FUNCTION
+          return :audit_function_owner if [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           return :application_owner if APPLICATION_OWNER_FUNCTIONS.include?(name)
 

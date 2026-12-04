@@ -18,6 +18,20 @@ module CatalogContextDirectoryComposition
     raise Catalog::Application::Errors::ResourceNotFound
   end
 
+  def read_for_trusted_context(context:)
+    unless Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)
+      raise Catalog::Application::Errors::UnauthorizedAdministration
+    end
+
+    query.call(
+      organization_reference: Organization::Application::Contracts::OrganizationReference.new(
+        context.organization_id
+      )
+    )
+  rescue ArgumentError
+    raise Catalog::Application::Errors::ResourceNotFound
+  end
+
   def query
     Organization::Application::Queries::ReadOperationalContextDirectory.new(
       reader: Organization::Infrastructure::Persistence::ActiveRecordOperationalContextDirectoryReader.new

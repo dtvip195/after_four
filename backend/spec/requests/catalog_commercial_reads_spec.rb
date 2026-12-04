@@ -61,7 +61,7 @@ RSpec.describe "Catalog commercial read API", type: :request do
       "rejection_reasons" => []
     )
     expect(item.fetch("price")).to include(
-      "amount_minor" => 33_000,
+      "amount_minor" => "33000",
       "currency_code" => "VND"
     )
     expect(item.dig("price", "price_version_id")).to be_present

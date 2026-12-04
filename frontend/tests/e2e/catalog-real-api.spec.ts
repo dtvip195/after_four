@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test"
 
-import { seedCatalogFixture, signIn, unlockCatalogContext } from "./catalog-test-support"
+import {
+  revokeCatalogSessions,
+  seedCatalogFixture,
+  signIn,
+  signInAs,
+  unlockCatalogContext,
+} from "./catalog-test-support"
 
 test("Owner manages Catalog and POS consumes the real safely-unavailable menu", async ({ page }) => {
   const fixture = seedCatalogFixture()
@@ -29,7 +35,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   await expect(page.getByText("Đã áp dụng chuyển trạng thái activate.")).toBeVisible()
 
   const products = page.getByRole("region", { name: "Products" })
-  await products.getByLabel("Category").click()
+  await products.getByRole("combobox", { name: "Category", exact: true }).click()
   await page.getByRole("option", { name: categoryName, exact: true }).click()
   await products.getByLabel("Code").first().fill(productCode)
   await products.getByLabel("Tên").first().fill(productName)
@@ -37,7 +43,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   await expect(products.getByText(productCode)).toBeVisible()
 
   const variants = page.getByRole("region", { name: "Variants" })
-  await variants.getByLabel("Product").click()
+  await variants.getByRole("combobox", { name: "Product", exact: true }).click()
   await page.getByRole("option", { name: productName, exact: true }).click()
   await variants.getByLabel("Code").first().fill(variantCode)
   await variants.getByLabel("Tên").first().fill(variantName)
@@ -73,7 +79,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   await expect(page.getByText("Đã cập nhật phạm vi Modifier.")).toBeVisible()
 
   await page.getByRole("tab", { name: "Pricing & Branch" }).click()
-  await page.getByLabel("Variant").click()
+  await page.getByRole("combobox", { name: "Variant", exact: true }).click()
   await page.getByRole("option", { name: new RegExp(`${variantName}.*${variantCode}`) }).click()
   await page.getByLabel("Số tiền VND").fill("33000")
   await page.getByLabel("Hiệu lực từ (UTC)").fill("2030-01-01T08:00")
@@ -110,4 +116,43 @@ test("Catalog and POS layouts stay within mobile and desktop viewports", async (
     }))
     expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1)
   }
+})
+
+test("Branch Staff resolves trusted POS context, reads every menu page, and loses access after revocation", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signInAs(page, fixture, fixture.staff_username)
+
+  await page.getByRole("link", { name: "POS", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "POS Catalog" })).toBeVisible()
+  await expect(page.getByLabel("Branch")).toContainText("Playwright Branch")
+  await expect(page.getByLabel("Branch")).not.toContainText("Playwright Other Branch")
+
+  await page.getByLabel("Tìm trong Catalog").fill("Paginated Product 001")
+  await expect(page.getByText("9.007.199.254.740.993 ₫", { exact: true })).toBeVisible()
+  await page.getByLabel("Tìm trong Catalog").fill(fixture.last_product_name)
+  await expect(page.getByText(fixture.last_product_name, { exact: true })).toBeVisible()
+
+  const otherBranchStatus = await page.evaluate(async (branchId) => {
+    const response = await fetch(`/api/v1/branches/${branchId}/menu?page[limit]=50`)
+    return response.status
+  }, fixture.other_branch_id)
+  expect(otherBranchStatus).toBe(404)
+
+  revokeCatalogSessions(fixture.staff_username)
+  const revokedStatus = await page.evaluate(async (branchId) => {
+    const response = await fetch(`/api/v1/branches/${branchId}/menu?page[limit]=50`)
+    return response.status
+  }, fixture.branch_id)
+  expect(revokedStatus).toBe(401)
+  await page.reload()
+  await expect(page).toHaveURL(/\/sign-in$/)
+})
+
+test("unassigned Staff receives no inferred POS Branch", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signInAs(page, fixture, fixture.unassigned_username)
+
+  await page.getByRole("link", { name: "POS", exact: true }).click()
+  await expect(page.getByText("Không tìm thấy Branch POS được ủy quyền.")).toBeVisible()
+  await expect(page.getByLabel("Branch")).toHaveCount(0)
 })

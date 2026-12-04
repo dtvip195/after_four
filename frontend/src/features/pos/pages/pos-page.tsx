@@ -10,14 +10,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CatalogContextPanel } from "@/features/catalog/components/catalog-context-panel"
 import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
-import { useCatalogContexts } from "@/features/catalog/hooks/use-catalog-contexts"
+import { usePosCatalogContexts } from "@/features/catalog/hooks/use-pos-catalog-contexts"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { ApiError } from "@/lib/api-client"
 
 import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalog/types/catalog"
 
 function PosPage() {
-  const contexts = useCatalogContexts()
+  const contexts = usePosCatalogContexts()
   const [brandId, setBrandId] = useState("")
   const [branchId, setBranchId] = useState("")
   const [menu, setMenu] = useState<BranchCommercialMenu | null>(null)
