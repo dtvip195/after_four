@@ -39,7 +39,8 @@ module Catalog
               amount: record.amount_minor,
               currency_code: record.currency_code,
               effective_from: record.effective_from,
-              resolved_at: at
+              resolved_at: at,
+              publication_decision_reference: record.publication_decision_reference
             )
           )
         rescue ActiveRecord::ConnectionTimeoutError,

@@ -1,28 +1,30 @@
 require "rails_helper"
 
 RSpec.describe "Ordering Application composition" do
-  it "persists a Draft and its exact-balance Payment through the canonical use case" do
+  it "persists an empty Draft without a premature Payment through the canonical use case" do
     branch_id = SecureRandom.uuid
-    ensure_order_branch_record(branch_id)
-    result = OrderingComposition.create_draft_use_case.call(
+    branch = ensure_order_branch_record(branch_id)
+    now = Time.utc(2026, 11, 14, 10, 0, 0)
+    authorization = issue_order_command_authorization(
+      operation: :draft_create,
       actor_id: SecureRandom.uuid,
-      branch_id: branch_id,
+      branch: branch,
+      authorized_at: now
+    )
+    result = OrderingComposition.create_draft_use_case(clock: -> { now }).call(
+      authorization: authorization,
       channel: "takeaway",
-      total_amount: 125_000,
       currency_code: "VND",
-      idempotency_key: "application-composition-create",
-      now: Time.utc(2026, 11, 14, 10, 0, 0)
+      idempotency_key: "application-composition-create"
     )
 
     expect(Orders::Infrastructure::Persistence::OrderRecord.find(result.order.id.to_s)).to have_attributes(
       status: "draft",
+      total_amount: 0,
       order_number: a_string_matching(/\AAF-[0-9A-F]{12}\z/)
     )
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.find(result.payment_reference)).to have_attributes(
-      funding_status: "unpaid",
-      target_amount: 125_000,
-      currency_code: "VND"
-    )
+    expect(result.payment_reference).to be_nil
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: result.order.id.to_s)).to be_empty
   end
 
   it "uses the validated configured payment window exactly" do
@@ -40,14 +42,15 @@ RSpec.describe "Ordering Application composition" do
     )
     Rails.configuration.x.orders.payment_window_seconds = 900
 
-    result = OrderingComposition.confirm_use_case(clock: -> { now }).call(
+    result = confirm_order_record(
       order_id: order.id,
       actor_id: actor_id,
       idempotency_key: "application-composition-confirm",
-      expected_version: order.lock_version
+      expected_version: order.lock_version,
+      now: now
     )
 
-    expect(result.order.payment_expires_at).to eq(now + 15.minutes)
+    expect(result.payment_expires_at).to eq(now + 15.minutes)
   ensure
     Rails.configuration.x.orders.payment_window_seconds = previous_window
   end

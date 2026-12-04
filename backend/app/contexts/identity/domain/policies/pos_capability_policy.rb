@@ -24,6 +24,7 @@ module Identity
           ValueObjects::PosCapability::CATALOG_MENU_READ,
           ValueObjects::PosCapability::ORDERS_READ,
           ValueObjects::PosCapability::ORDERS_CREATE,
+          ValueObjects::PosCapability::ORDERS_UPDATE,
           ValueObjects::PosCapability::ORDERS_CONFIRM,
           ValueObjects::PosCapability::ORDERS_HOLD,
           ValueObjects::PosCapability::PAYMENTS_READ,

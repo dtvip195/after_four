@@ -53,7 +53,8 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
       order_repository: repository
     )
 
-    expect { gateway.lock(SecureRandom.uuid) }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { gateway.lock(SecureRandom.uuid) }
+      .to raise_error(Orders::Application::Ports::OrderRepository::NotFound)
   end
 
   it "keeps settlement gateway writes inside the caller's transaction" do
@@ -303,7 +304,7 @@ RSpec.describe "Ordering persistence and Payment contract adapters" do
       order_number: "AF-INFRA",
       channel: "takeaway",
       status: "draft",
-      total: Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
       creation_idempotency_key: "infra-create-#{SecureRandom.hex(4)}",
       creation_request_fingerprint: "b" * 64,
       lock_version: 0,

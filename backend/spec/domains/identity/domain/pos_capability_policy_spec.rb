@@ -6,12 +6,13 @@ require_relative "../../../../app/contexts/identity/domain/policies/pos_capabili
 
 RSpec.describe Identity::Domain::ValueObjects::PosCapability do
   describe ".all" do
-    it "contains exactly the eleven approved POS capabilities" do
+    it "contains exactly the twelve approved POS capabilities" do
       expect(described_class.all.map(&:value)).to eq(
         [
           "pos.catalog.menu.read",
           "pos.orders.read",
           "pos.orders.create",
+          "pos.orders.update",
           "pos.orders.confirm",
           "pos.orders.hold",
           "pos.payments.read",
@@ -89,6 +90,7 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.catalog.menu.read" => described_class::ALLOW_IN_POLICY,
       "pos.orders.read" => described_class::ALLOW_IN_POLICY,
       "pos.orders.create" => described_class::ALLOW_IN_POLICY,
+      "pos.orders.update" => described_class::ALLOW_IN_POLICY,
       "pos.orders.confirm" => described_class::ALLOW_IN_POLICY,
       "pos.orders.hold" => described_class::ALLOW_IN_POLICY,
       "pos.payments.read" => described_class::ALLOW_IN_POLICY,

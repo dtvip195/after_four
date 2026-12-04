@@ -1995,6 +1995,89 @@ $$;
 
 
 --
+-- Name: enforce_order_item_contract(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_order_item_contract() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  contract_order_id uuid;
+  order_status varchar;
+  order_total bigint;
+  order_currency varchar;
+  schema_version smallint;
+  item_count integer;
+  unconfirmed_count integer;
+  confirmed_count integer;
+  item_total numeric;
+  currency_count integer;
+  item_currency varchar;
+BEGIN
+  IF TG_TABLE_NAME = 'orders' THEN
+    contract_order_id := NEW.id;
+  ELSIF TG_OP = 'DELETE' THEN
+    contract_order_id := OLD.order_id;
+  ELSE
+    contract_order_id := NEW.order_id;
+  END IF;
+
+  SELECT status, total_amount, currency_code, commercial_schema_version
+    INTO order_status, order_total, order_currency, schema_version
+    FROM public.orders
+   WHERE id = contract_order_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_item_contract requires an existing Order'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  SELECT COUNT(*),
+         COUNT(*) FILTER (WHERE confirmed_at IS NULL),
+         COUNT(*) FILTER (WHERE confirmed_at IS NOT NULL),
+         COALESCE(SUM(line_total_amount::numeric), 0),
+         COUNT(DISTINCT currency_code),
+         MIN(currency_code)
+    INTO item_count, unconfirmed_count, confirmed_count, item_total,
+         currency_count, item_currency
+    FROM public.order_items
+   WHERE order_id = contract_order_id;
+
+  IF item_count > 0
+     AND (item_total <> order_total::numeric
+       OR currency_count <> 1
+       OR item_currency IS DISTINCT FROM order_currency) THEN
+    RAISE EXCEPTION 'order_item_contract requires exact server-derived Order total and currency'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  IF order_status = 'draft' AND confirmed_count > 0 THEN
+    RAISE EXCEPTION 'order_item_contract forbids sold evidence on a Draft Order'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  IF order_status <> 'draft' AND unconfirmed_count > 0 THEN
+    RAISE EXCEPTION 'order_item_contract requires sold evidence after Draft'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  IF schema_version = 2
+     AND order_status IN ('confirmed', 'held', 'expired')
+     AND item_count = 0 THEN
+    RAISE EXCEPTION 'order_item_contract requires a nonempty POS 2D Order'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: enforce_order_payment_contract(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2005,18 +2088,23 @@ CREATE FUNCTION public.enforce_order_payment_contract() RETURNS trigger
 DECLARE
   order_total bigint;
   order_currency varchar;
+  order_status varchar;
   payment_target bigint;
   payment_currency varchar;
+  payment_count integer;
   contract_order_id uuid;
 BEGIN
   IF TG_TABLE_NAME = 'orders' THEN
-    IF (NEW.total_amount IS DISTINCT FROM OLD.total_amount
-        OR NEW.currency_code IS DISTINCT FROM OLD.currency_code)
+    IF TG_OP = 'UPDATE'
+       AND (NEW.total_amount IS DISTINCT FROM OLD.total_amount
+         OR NEW.currency_code IS DISTINCT FROM OLD.currency_code)
        AND (OLD.status <> 'draft' OR NEW.status <> 'draft') THEN
       RAISE EXCEPTION 'payment_order_contract freezes Order amount and currency after Draft'
         USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
     END IF;
     contract_order_id := NEW.id;
+  ELSIF TG_OP = 'DELETE' THEN
+    contract_order_id := OLD.order_id;
   ELSIF TG_OP = 'UPDATE' AND NEW.order_id IS DISTINCT FROM OLD.order_id THEN
     RAISE EXCEPTION 'payment_order_contract forbids changing Payment commercial identity'
       USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
@@ -2024,24 +2112,35 @@ BEGIN
     contract_order_id := NEW.order_id;
   END IF;
 
-  SELECT orders.total_amount, orders.currency_code
-    INTO order_total, order_currency
+  SELECT orders.total_amount, orders.currency_code, orders.status
+    INTO order_total, order_currency, order_status
     FROM public.orders
-   WHERE orders.id = contract_order_id;
+   WHERE orders.id = contract_order_id
+   FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'payment_order_contract requires an existing Order'
       USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
   END IF;
 
-  SELECT payments.target_amount, payments.currency_code
-    INTO payment_target, payment_currency
+  SELECT COUNT(*), MIN(payments.target_amount), MIN(payments.currency_code)
+    INTO payment_count, payment_target, payment_currency
     FROM public.payments
    WHERE payments.order_id = contract_order_id;
-  IF FOUND
+
+  IF order_status IN ('confirmed', 'held', 'expired') AND payment_count <> 1 THEN
+    RAISE EXCEPTION 'payment_order_contract requires exactly one Payment after Draft'
+      USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+  END IF;
+
+  IF payment_count = 1
      AND (payment_target IS DISTINCT FROM order_total
        OR payment_currency IS DISTINCT FROM order_currency) THEN
     RAISE EXCEPTION 'payment_order_contract requires exact Order amount and currency'
       USING ERRCODE = '23514', CONSTRAINT = 'payment_order_contract';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
   END IF;
   RETURN NEW;
 END;
@@ -2604,6 +2703,42 @@ CREATE FUNCTION public.prevent_audit_event_mutation() RETURNS trigger
 BEGIN
   RAISE EXCEPTION 'Audit events are append-only: % is forbidden', TG_OP
     USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
+-- Name: protect_confirmed_order_item_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_confirmed_order_item_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF OLD.confirmed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'order_item_sold_evidence_immutable'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_sold_evidence_immutable';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: protect_order_operation_receipt(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_order_operation_receipt() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'order_operation_receipt_immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'order_operation_receipt_immutable';
 END;
 $$;
 
@@ -3228,6 +3363,71 @@ CREATE TABLE public.employees (
 
 
 --
+-- Name: order_items; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_items (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    order_id uuid NOT NULL,
+    category_id uuid NOT NULL,
+    category_name_snapshot character varying(200) NOT NULL,
+    product_id uuid NOT NULL,
+    product_name_snapshot character varying(200) NOT NULL,
+    variant_id uuid NOT NULL,
+    variant_name_snapshot character varying(150) NOT NULL,
+    modifier_snapshot jsonb DEFAULT '[]'::jsonb NOT NULL,
+    price_version_id uuid NOT NULL,
+    publication_decision_reference uuid NOT NULL,
+    unit_price_amount bigint NOT NULL,
+    quantity integer NOT NULL,
+    line_total_amount bigint NOT NULL,
+    currency_code character varying(3) NOT NULL,
+    menu_revision integer NOT NULL,
+    quote_evaluated_at timestamp with time zone NOT NULL,
+    quote_accepted_at timestamp with time zone NOT NULL,
+    quote_evidence_fingerprint character varying(64) NOT NULL,
+    note text,
+    confirmed_at timestamp with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT order_items_amounts_exact CHECK (((unit_price_amount > 0) AND (line_total_amount > 0) AND ((line_total_amount)::numeric = ((unit_price_amount)::numeric * (quantity)::numeric)))),
+    CONSTRAINT order_items_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
+    CONSTRAINT order_items_evidence_timestamps_finite CHECK ((isfinite(quote_evaluated_at) AND isfinite(quote_accepted_at) AND ((confirmed_at IS NULL) OR isfinite(confirmed_at)))),
+    CONSTRAINT order_items_menu_revision_nonnegative CHECK ((menu_revision >= 0)),
+    CONSTRAINT order_items_modifier_snapshot_array CHECK ((jsonb_typeof(modifier_snapshot) = 'array'::text)),
+    CONSTRAINT order_items_note_length CHECK (((note IS NULL) OR ((char_length(note) >= 1) AND (char_length(note) <= 500)))),
+    CONSTRAINT order_items_quantity_valid CHECK (((quantity >= 1) AND (quantity <= 99))),
+    CONSTRAINT order_items_quote_fingerprint_format CHECK (((quote_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: order_operation_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_operation_receipts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    operation_type character varying(40) NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    request_fingerprint character varying(64) NOT NULL,
+    result_order_version integer NOT NULL,
+    result_item_id uuid,
+    actor_id uuid NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    result_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT order_operation_receipts_fingerprint_format CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT order_operation_receipts_metadata_object CHECK ((jsonb_typeof(result_metadata) = 'object'::text)),
+    CONSTRAINT order_operation_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
+    CONSTRAINT order_operation_receipts_type_valid CHECK (((operation_type)::text = ANY (ARRAY[('item_add'::character varying)::text, ('item_update'::character varying)::text, ('item_remove'::character varying)::text, ('draft_reprice'::character varying)::text]))),
+    CONSTRAINT order_operation_receipts_version_nonnegative CHECK ((result_order_version >= 0))
+);
+
+
+--
 -- Name: orders; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3252,11 +3452,15 @@ CREATE TABLE public.orders (
     updated_at timestamp(6) with time zone NOT NULL,
     hold_idempotency_key character varying,
     creation_request_fingerprint character varying(64) NOT NULL,
+    commercial_schema_version smallint DEFAULT 2 NOT NULL,
+    confirmation_request_fingerprint character varying(64),
     CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text]))),
+    CONSTRAINT orders_commercial_schema_version_valid CHECK ((commercial_schema_version = ANY (ARRAY[1, 2]))),
+    CONSTRAINT orders_confirmation_request_fingerprint_format CHECK (((confirmation_request_fingerprint IS NULL) OR ((confirmation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT orders_creation_request_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
     CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
-    CONSTRAINT orders_total_positive CHECK ((total_amount > 0))
+    CONSTRAINT orders_total_valid_for_lifecycle CHECK (((((status)::text = 'draft'::text) AND (total_amount >= 0)) OR (((status)::text <> 'draft'::text) AND (total_amount > 0))))
 );
 
 
@@ -4343,6 +4547,22 @@ ALTER TABLE ONLY public.employees
 
 
 --
+-- Name: order_items order_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT order_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_operation_receipts order_operation_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operation_receipts
+    ADD CONSTRAINT order_operation_receipts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: orders orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4726,6 +4946,20 @@ CREATE UNIQUE INDEX index_dispatch_attempts_on_dispatch_and_number ON public.pre
 --
 
 CREATE INDEX index_employees_on_organization_id ON public.employees USING btree (organization_id);
+
+
+--
+-- Name: index_order_items_on_order_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_items_on_order_sequence ON public.order_items USING btree (order_id, created_at, id);
+
+
+--
+-- Name: index_order_operation_receipts_on_semantic_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_order_operation_receipts_on_semantic_key ON public.order_operation_receipts USING btree (order_id, operation_type, idempotency_key);
 
 
 --
@@ -5779,10 +6013,38 @@ CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR
 
 
 --
+-- Name: order_items order_items_enforce_order_contract; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER order_items_enforce_order_contract AFTER INSERT OR DELETE OR UPDATE ON public.order_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_item_contract();
+
+
+--
+-- Name: order_items order_items_protect_sold_evidence; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_items_protect_sold_evidence BEFORE DELETE OR UPDATE ON public.order_items FOR EACH ROW EXECUTE FUNCTION public.protect_confirmed_order_item_evidence();
+
+
+--
+-- Name: order_operation_receipts order_operation_receipts_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_operation_receipts_reject_mutation BEFORE DELETE OR UPDATE ON public.order_operation_receipts FOR EACH ROW EXECUTE FUNCTION public.protect_order_operation_receipt();
+
+
+--
+-- Name: orders orders_enforce_item_contract; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER orders_enforce_item_contract AFTER INSERT OR UPDATE ON public.orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_item_contract();
+
+
+--
 -- Name: orders orders_protect_payment_contract; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER orders_protect_payment_contract AFTER UPDATE ON public.orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
+CREATE CONSTRAINT TRIGGER orders_protect_payment_contract AFTER INSERT OR UPDATE ON public.orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
 
 
 --
@@ -5838,7 +6100,7 @@ CREATE TRIGGER payment_attempts_terminal_evidence_immutable BEFORE UPDATE ON pub
 -- Name: payments payments_enforce_order_contract; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER payments_enforce_order_contract AFTER INSERT OR UPDATE ON public.payments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
+CREATE CONSTRAINT TRIGGER payments_enforce_order_contract AFTER INSERT OR DELETE OR UPDATE ON public.payments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_payment_contract();
 
 
 --
@@ -6147,6 +6409,14 @@ ALTER TABLE ONLY public.employees
 
 
 --
+-- Name: order_operation_receipts fk_order_operation_receipts_order_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operation_receipts
+    ADD CONSTRAINT fk_order_operation_receipts_order_branch FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: orders fk_orders_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6344,6 +6614,14 @@ ALTER TABLE ONLY public.role_assignments
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT fk_rails_d7b9ff90af FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_items fk_rails_e3cb28f071; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_items
+    ADD CONSTRAINT fk_rails_e3cb28f071 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
 
 
 --
@@ -6790,6 +7068,9 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204122000'),
+('20261204121000'),
+('20261204120000'),
 ('20261204106000'),
 ('20261204105000'),
 ('20261204104000'),

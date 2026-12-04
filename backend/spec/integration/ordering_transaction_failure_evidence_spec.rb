@@ -15,12 +15,10 @@ RSpec.describe "Phase 1 Audit Event failure atomicity" do
     expect(AuditEvent.where(branch_id: branch_id)).to be_empty
 
     remove_audit_failure!
-    result = OrderingComposition.create_draft_use_case.call(**attributes)
-    order = Orders::Infrastructure::Persistence::OrderRecord.find(result.order.id.to_s)
+    order = create_order_draft_record(**attributes)
 
-    expect(result.replayed).to be(false)
     expect(order).to be_persisted
-    expect(Payments::Infrastructure::Persistence::PaymentRecord.find(result.payment_reference)).to be_persisted
+    expect(payment_for(order)).to be_persisted
     expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
   ensure
     remove_audit_failure!

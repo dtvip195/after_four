@@ -193,7 +193,23 @@ The following are append-only after their business outcome is recorded:
 
 ## 8. Payment and preparation integrity
 
-### 8.1 Payment arithmetic
+### 8.1 POS 2D Order commercial integrity
+
+Under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md), a schema-version `2` Draft may be empty with total zero and no Payment. Draft items are Orders-owned subordinate entities. Each line uses one eligible server-resolved Published Price in VND; `line_total_amount = unit_price_amount × quantity`, quantity is 1–99, and `Order.total_amount = SUM(line_total_amount)`. No floating point, rounding, tax, discount, service charge, fee, complimentary line, price-changing Modifier, or operator price override enters this bounded formula.
+
+PostgreSQL deferred constraints enforce the final transaction graph in both directions:
+
+- any Payment that exists has the exact Order amount/currency;
+- Confirmed, Held, and Expired Orders have exactly one Payment;
+- Draft total is nonnegative and every non-Draft total is positive;
+- item sum/currency equals Order total/currency;
+- a Draft has no confirmed sold item, every item after Draft is confirmed, and a schema-version `2` Confirmed/Held/Expired Order is nonempty;
+- confirmed sold evidence and operation receipts reject update/delete; and
+- Payment `order_id` is immutable and required Payment deletion fails.
+
+Confirmation locks Order first, samples decision time after the lock, uses `REPEATABLE READ` to revalidate all accepted commercial evidence at one database snapshot, rejects any semantic change, freezes every item, creates or verifies the exact unused Payment target, persists the confirmation fingerprint, and appends required Audit evidence in one transaction. Legacy schema-version `1` rows are not backfilled with fabricated items or price provenance.
+
+### 8.2 Payment arithmetic
 
 - **Payment Attempt** is the canonical attempt record. Phase 1 implements model `PaymentAttempt` and table `payment_attempts`; the older `Payment Transaction`/`payment_transactions` wording survives only in explicitly historical proposal documents and does not name another implemented record.
 - Money uses integer stored units plus one currency per Order/Payment.
@@ -208,7 +224,7 @@ The following are append-only after their business outcome is recorded:
 - `OWNER_CONFIRMED` Money actually received above target must be evidenced and its excess refunded; excess is not revenue. This requirement does not permit `successful_amount > target_amount` in the implemented aggregate. A future design must preserve received/excess amount, method, reason, actor/approver, time, and linked Payment/Order without weakening Phase 1 exact-target constraints.
 - Historical manual-bank evidence (Owner QR, speaker alert, and cashier comparison) remains non-authoritative and outside the initial exact-cash slice. If manual bank is reconsidered later, mismatch/excess must remain fail-closed and cannot dispatch or create Refund authority by implication.
 
-### 8.2 Owner-confirmed dispatch boundary
+### 8.3 Owner-confirmed dispatch boundary
 
 `OWNER_CONFIRMED` Preparation dispatch is forbidden until full successful Payment is persisted.
 
@@ -327,7 +343,7 @@ Idempotency keys are opaque, stable per user intent, and scoped to the command/a
 
 Domain-specific UQ keys remain the final guard even when a generic `idempotency_records` row exists.
 
-For `Orders::Application::UseCases::CreateDraft`, the scope is `(branch_id, creation_idempotency_key)`. Fingerprint version `after_four.order.create.v1` hashes the normalized trusted actor UUID, channel, integer total amount, and uppercase currency with SHA-256. Branch is represented by the key scope; command time and generated identifiers are excluded. Same fingerprint returns the original Order, Payment reference, and replay marker without duplicate audit evidence. A different fingerprint raises `idempotency_conflict`. Concurrent uniqueness losers recover only from the named Branch/key index violation, then compare against the committed winner; unrelated database errors are not swallowed.
+For POS 2D `CreateDraft`, the scope is `(branch_id, creation_idempotency_key)`. Fingerprint version `after_four.order.create.v2` hashes normalized trusted actor, channel, and uppercase currency; total is always server-established zero and no Payment reference exists. Branch is represented by key scope; time and generated identifiers are excluded. Item/repricing receipts scope keys by Order and operation and retain a versioned semantic fingerprint/result identity. Confirmation stores its key/fingerprint and committed Payment reference. Exact replay returns the original result without quote, deadline, Payment, or Audit duplication; different input is `idempotency_conflict`.
 
 ### 11.2 External provider and printer boundaries
 
@@ -345,7 +361,8 @@ Never keep a database transaction open while waiting for a payment provider, pri
 
 | Use case | Lock order / concurrency guard |
 |---|---|
-| Confirm/update Order | Order aggregate/version, then its mutable items; expected `lock_version` |
+| Create/update Draft Order | Order aggregate/version, then its mutable items in stable identity order; expected `lock_version`; no Payment lock |
+| Confirm Order | Order; one `REPEATABLE READ` commercial snapshot; then create Payment or lock the exact legacy Payment; deferred item/Payment constraints at commit |
 | Apply Phase 1 payment result | Order, then Payment; Payment Attempt uniqueness; then Review Case or Dispatch/Outbox insert inside the same transaction |
 | Retry Preparation Dispatch | Preparation Dispatch, then its Outbox Event; semantic Audit idempotency evidence in the same transaction |
 | Refund | Original Payment Attempt, Payment, then Refund uniqueness |

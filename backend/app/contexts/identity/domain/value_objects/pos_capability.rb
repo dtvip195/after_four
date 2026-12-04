@@ -34,6 +34,7 @@ module Identity
         CATALOG_MENU_READ = new("pos.catalog.menu.read")
         ORDERS_READ = new("pos.orders.read")
         ORDERS_CREATE = new("pos.orders.create")
+        ORDERS_UPDATE = new("pos.orders.update")
         ORDERS_CONFIRM = new("pos.orders.confirm")
         ORDERS_HOLD = new("pos.orders.hold")
         PAYMENTS_READ = new("pos.payments.read")
@@ -47,6 +48,7 @@ module Identity
           CATALOG_MENU_READ,
           ORDERS_READ,
           ORDERS_CREATE,
+          ORDERS_UPDATE,
           ORDERS_CONFIRM,
           ORDERS_HOLD,
           PAYMENTS_READ,

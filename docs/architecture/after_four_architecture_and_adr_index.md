@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR architecture maintainers
 
-**Last reconciled:** 2026-12-03
+**Last reconciled:** 2026-12-04
 
 **Scope:** Accepted architecture routing; does not authorize unrelated migration or feature work
 
@@ -41,6 +41,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0011](adr/0011-project-wide-layered-ddd.md) | Project-wide Layered DDD |
 | [0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md) | Ordering, Payment and Preparation boundaries |
 | [0013](adr/0013-integrated-security-program-architecture.md) | Integrated security program architecture and authorization |
+| [0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md) | POS 2D Order operations and lifecycle-dependent Payment targets |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

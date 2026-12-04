@@ -50,10 +50,15 @@ module Orders
             Domain::Aggregates::Order::STATUSES.include?(fact.status) &&
             Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
             fact.order_number.is_a?(String) && !fact.order_number.strip.empty? &&
-            fact.total_amount.is_a?(Integer) && fact.total_amount.positive? &&
+            valid_total?(fact) &&
             fact.currency_code.is_a?(String) && fact.currency_code.match?(/\A[A-Z]{3}\z/) &&
             fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             fact.created_at.respond_to?(:iso8601) && fact.updated_at.respond_to?(:iso8601)
+        end
+
+        def valid_total?(fact)
+          fact.total_amount.is_a?(Integer) &&
+            (fact.status == "draft" ? fact.total_amount >= 0 : fact.total_amount.positive?)
         end
       end
     end

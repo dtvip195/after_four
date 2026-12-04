@@ -20,7 +20,11 @@ module Orders
         end
 
         def add(order)
-          mapper.build_record(order).save!
+          OrderRecord.transaction do
+            record = mapper.build_record(order)
+            record.save!
+            mapper.sync_items(order, record)
+          end
         rescue ActiveRecord::RecordNotUnique => error
           raise unless constraint_name(error) == CREATION_KEY_CONSTRAINT
 
@@ -31,6 +35,8 @@ module Orders
           record = OrderRecord.lock.find(order_id)
           locked_records[order_id.to_s] = record
           mapper.to_domain(record)
+        rescue ActiveRecord::RecordNotFound
+          raise Application::Ports::OrderRepository::NotFound
         end
 
         def save(order)
@@ -38,7 +44,10 @@ module Orders
             raise Application::Ports::OrderRepository::OrderNotLocked,
               "Order must be locked through this repository before it can be saved"
           end
-          mapper.apply(order, record).save!
+          OrderRecord.transaction do
+            mapper.apply(order, record).save!
+            mapper.sync_items(order, record)
+          end
         end
 
         def expiration_candidate_ids(now:)

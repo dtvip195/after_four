@@ -69,6 +69,11 @@ module Platform
           protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
           workforce_reject_history_truncate workforce_validate_assignment_supersession
         ].freeze
+        POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
+        POS2D_APPLICATION_OWNER_FUNCTIONS = %w[
+          enforce_order_item_contract protect_confirmed_order_item_evidence
+          protect_order_operation_receipt
+        ].freeze
         AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_append_organization_event(
             uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
@@ -84,6 +89,8 @@ module Platform
           employees orders outbox_events payment_attempts
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
         ].freeze
+        RUNTIME_DELETABLE_TABLES = %w[order_items].freeze
+        RUNTIME_APPEND_ONLY_TABLES = %w[order_operation_receipts].freeze
         CATALOG_RUNTIME_GUARDED_TABLES = %w[
           catalog_branch_assortments catalog_branch_menus catalog_modifier_applications
           catalog_modifier_groups catalog_modifier_options catalog_price_versions categories
@@ -229,10 +236,12 @@ module Platform
           current_restore_sequences = relation_names("restore_control", kind: "sequence")
           missing_restore_sequences = RESTORE_SEQUENCES - current_restore_sequences
           unclassified_restore_sequences = current_restore_sequences - RESTORE_SEQUENCES
+          pos2d_installed = migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
           expected_public_functions = AUDIT_OWNER_FUNCTIONS + IDENTITY_AUTHORITY_FUNCTIONS +
             [ AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
               AUDIT_CATALOG_REGISTRATION_FUNCTION,
-              AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS
+              AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS +
+            (pos2d_installed ? POS2D_APPLICATION_OWNER_FUNCTIONS : [])
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
           unclassified_public_functions = current_public_functions - expected_public_functions
@@ -242,7 +251,9 @@ module Platform
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
           expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
-            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES + CATALOG_RUNTIME_GUARDED_TABLES +
+            RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES +
+            (pos2d_installed ? RUNTIME_DELETABLE_TABLES + RUNTIME_APPEND_ONLY_TABLES : []) +
+            CATALOG_RUNTIME_GUARDED_TABLES +
             APPLICATION_PRIVATE_TABLES + RUNTIME_PURGEABLE_TABLES +
             MIGRATION_METADATA_TABLES
           current_public_tables = relation_names("public", kind: "table")
@@ -398,7 +409,8 @@ module Platform
 
         def grant_runtime_privileges!
           runtime = identifier(manifest.fetch(:runtime))
-          readable = (runtime_mutable_tables + CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
+          readable = (runtime_mutable_tables + runtime_deletable_tables + runtime_append_only_tables +
+            CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
             RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
           if RUNTIME_UPDATE_ONLY_TABLES.any?
@@ -409,6 +421,16 @@ module Platform
           if runtime_mutable_tables.any?
             connection.exec(<<~SQL)
               GRANT INSERT, UPDATE ON #{relation_list("public", runtime_mutable_tables)} TO #{runtime}
+            SQL
+          end
+          if runtime_deletable_tables.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT, UPDATE, DELETE ON #{relation_list("public", runtime_deletable_tables)} TO #{runtime}
+            SQL
+          end
+          if runtime_append_only_tables.any?
+            connection.exec(<<~SQL)
+              GRANT INSERT ON #{relation_list("public", runtime_append_only_tables)} TO #{runtime}
             SQL
           end
           if CATALOG_RUNTIME_GUARDED_TABLES.any?
@@ -643,6 +665,18 @@ module Platform
           RUNTIME_MUTABLE_TABLES
         end
 
+        def runtime_deletable_tables
+          return [] unless migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+
+          RUNTIME_DELETABLE_TABLES
+        end
+
+        def runtime_append_only_tables
+          return [] unless migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+
+          RUNTIME_APPEND_ONLY_TABLES
+        end
+
         def runtime_purgeable_tables
           RUNTIME_PURGEABLE_TABLES
         end
@@ -654,9 +688,16 @@ module Platform
             AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
-          return :application_owner if APPLICATION_OWNER_FUNCTIONS.include?(name)
+          return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
 
           raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
+        end
+
+        def migration_applied?(version)
+          connection.exec_params(
+            "SELECT EXISTS (SELECT 1 FROM public.schema_migrations WHERE version = $1)",
+            [ version ]
+          ).getvalue(0, 0) == "t"
         end
 
         def public_relations

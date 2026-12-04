@@ -11,7 +11,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the seven approved Branch-scoped POS routes" do
+  it "exposes only the thirteen approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -25,6 +25,17 @@ RSpec.describe "POS API dependency boundary" do
       [ "POST", "/api/v1/branches/:branch_id/catalog-quotes(.:format)", "api/v1/catalog", "quote" ],
       [ "GET", "/api/v1/branches/:branch_id/orders(.:format)", "api/v1/orders", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:id(.:format)", "api/v1/orders", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders(.:format)", "api/v1/order_operations", "create" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/items(.:format)",
+        "api/v1/order_operations", "add_item" ],
+      [ "PATCH", "/api/v1/branches/:branch_id/orders/:order_id/items/:id(.:format)",
+        "api/v1/order_operations", "change_item_quantity" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/items/:id/removals(.:format)",
+        "api/v1/order_operations", "remove_item" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/pricing(.:format)",
+        "api/v1/order_operations", "reprice" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/confirmations(.:format)",
+        "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
         "api/v1/preparation_dispatches", "show" ]

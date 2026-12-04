@@ -1,22 +1,30 @@
 # frozen_string_literal: true
 
 class PosMilestone2BCurrentStatusValidator
-  MERGE_SHA = "8a3b75efbca9ff5d17b5b50d4e9b5482e664373e"
+  POS_2B_MERGE_SHA = "8a3b75efbca9ff5d17b5b50d4e9b5482e664373e"
+  POS_2C_MERGE_SHA = "e79c839c3f4adce82704b65cb0572f341feafd45"
+  DEVELOPMENT_BASE_SHA = "522a145be1c357bea2ff683b6e509c4f8a59520d"
 
   EXPECTED_DECLARATIONS = {
     pos_status: {
       "Current milestone" =>
-        "Milestone 2B — Trusted Branch-Scoped Read-Only API Integrated into `development`; " \
-          "Production Activation Not Granted",
-      "Current integration" => "PR #180 merged as `#{MERGE_SHA}` into `development`",
+        "Milestone 2D — Order Operations Implemented; Integration and Production Activation Pending",
+      "Current integration" =>
+        "POS 2B PR #180 is integrated; POS 2C PRs #183–#187 are integrated through merge " \
+          "`#{POS_2C_MERGE_SHA}`",
       "Current verdict" =>
-        "`POS_2B_READ_API_INTEGRATED_AND_POST_MERGE_VERIFIED — " \
-          "MUTATIONS_AND_PRODUCTION_ACTIVATION_NOT_AUTHORIZED`"
+        "`POS_2D_ORDER_OPERATIONS_IMPLEMENTED — INTEGRATION_AND_PRODUCTION_ACTIVATION_PENDING`"
     },
     project_register: {
       "Snapshot" =>
-        "2026-12-03 post-merge verification on synchronized `development` at `#{MERGE_SHA}` after PR #180",
-      "POS Milestone 2B integration" => "PR #180 merged as `#{MERGE_SHA}` into `development`"
+        "2026-12-04 on synchronized `development` at `#{DEVELOPMENT_BASE_SHA}`",
+      "POS Milestone 2B integration" =>
+        "PR #180 merged as `#{POS_2B_MERGE_SHA}` into `development`",
+      "POS Milestone 2C integration" =>
+        "PR #183 merged the Catalog foundation as `9d730297698626cd9217377dd2da3cdcd8a70977`; " \
+          "PRs #184 through #187 integrated its security, integrity, audit, DDD and populated-migration " \
+          "remediations, ending with PR #187 merge `#{POS_2C_MERGE_SHA}`",
+      "POS Milestone 2D roadmap state" => "`ORDER_OPERATIONS_IMPLEMENTED — PR_PENDING_INTEGRATION`"
     }
   }.freeze
 

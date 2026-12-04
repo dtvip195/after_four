@@ -3,6 +3,7 @@ require_relative "../../../../app/contexts/orders/domain/errors/rule_violation"
 require_relative "../../../../app/contexts/orders/domain/value_objects/order_id"
 require_relative "../../../../app/contexts/orders/domain/value_objects/order_number"
 require_relative "../../../../app/contexts/orders/domain/value_objects/money"
+require_relative "../../../../app/contexts/orders/domain/value_objects/order_total"
 require_relative "../../../../app/contexts/orders/domain/value_objects/service_channel"
 require_relative "../../../../app/contexts/orders/domain/value_objects/payment_window"
 require_relative "../../../../app/contexts/orders/domain/aggregates/order"
@@ -66,7 +67,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       order.hold(
         reason: "Original reason",
         idempotency_key: "hold-1",
-        expected_version: 0,
+        expected_version: order.lock_version,
         now: now + 60,
         payment_unpaid: true
       )
@@ -90,7 +91,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       order.hold(
         reason: "Review",
         idempotency_key: "hold-1",
-        expected_version: 0,
+        expected_version: order.lock_version,
         now: now + 60,
         payment_unpaid: false
       )
@@ -106,7 +107,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       order.hold(
         reason: " ",
         idempotency_key: "hold-1",
-        expected_version: 0,
+        expected_version: order.lock_version,
         now: now + 60,
         payment_unpaid: true
       )
@@ -134,7 +135,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
     order.hold(
       reason: "Review",
       idempotency_key: "hold-1",
-      expected_version: 0,
+      expected_version: order.lock_version,
       now: now + 60,
       payment_unpaid: true
     )
@@ -150,7 +151,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
         created_by_actor_id: "e75b9410-c367-490b-bb05-fd0bd86a54ba",
         order_number: Orders::Domain::ValueObjects::OrderNumber.generate(token: "a1b2c3d4e5f6"),
         channel: "takeaway",
-        total: Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VND"),
+        total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
         creation_idempotency_key: "create-1",
         creation_request_fingerprint: "a" * 64,
         created_at: now
@@ -181,14 +182,14 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       end
     end
 
-    it "rejects invalid channel and Money through Domain value objects" do
+    it "rejects invalid channel and invalid Order totals through Domain value objects" do
       expect { build_order(channel: "delivery") }.to raise_error(ArgumentError, "Service Channel is invalid")
       expect do
-        Orders::Domain::ValueObjects::Money.new(amount: 0, currency_code: "VND")
-      end.to raise_error(ArgumentError, "Money amount must be positive")
+        Orders::Domain::ValueObjects::OrderTotal.new(amount: -1, currency_code: "VND")
+      end.to raise_error(ArgumentError, "Order total amount must be nonnegative")
       expect do
-        Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VN")
-      end.to raise_error(ArgumentError, "Money currency must be a three-letter code")
+        Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VN")
+      end.to raise_error(ArgumentError, "Order total currency must be a three-letter code")
     end
   end
 
@@ -248,7 +249,7 @@ RSpec.describe Orders::Domain::Aggregates::Order do
       order_number: "AF-TEST",
       channel: "takeaway",
       status: "draft",
-      total: Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
       creation_idempotency_key: "create-1",
       creation_request_fingerprint: "a" * 64,
       lock_version: 0,

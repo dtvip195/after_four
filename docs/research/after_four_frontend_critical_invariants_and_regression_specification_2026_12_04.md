@@ -1,6 +1,6 @@
 # AFTER FOUR — Frontend Critical Invariants and Regression Specification
 
-**Document status:** PROPOSED SPECIFICATION
+**Document status:** PROPOSED
 
 **Specification date:** 2026-12-04 (Asia/Tokyo)
 

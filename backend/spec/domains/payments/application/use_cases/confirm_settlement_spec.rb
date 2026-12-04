@@ -140,7 +140,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
       order_number: "AF-1234567890AB",
       channel: "takeaway",
       status: "confirmed",
-      total: Orders::Domain::ValueObjects::Money.new(amount: 80_000, currency_code: "VND"),
+      total: Orders::Domain::ValueObjects::OrderTotal.new(amount: 80_000, currency_code: "VND"),
       creation_idempotency_key: "create-application-payment",
       creation_request_fingerprint: "a" * 64,
       confirmation_idempotency_key: "confirm-application-payment",

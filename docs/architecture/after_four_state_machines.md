@@ -157,9 +157,9 @@ stateDiagram-v2
 
 | From → To | Command | Guards | Side effects / audit | Idempotency |
 |---|---|---|---|---|
-| — → Draft | Create Order | Active Branch; authorized channel/table/customer | OrderCreated | Required; Branch/create scope |
-| Draft → Draft | Add/update/remove item; pricing; customer/promotion | Expected version; persisted available Variant; server pricing; Modifier cardinality/policy | New quote/totals/version; snapshots not final; if authoritative Price changed, mark revised quote as requiring review (`ODB-CAT-09`) | Required for creates/removals/applications; version for patch |
-| Draft → Confirmed | Confirm | Nonempty; price/availability revalidated; valid modifiers; any revised authoritative quote reviewed | Atomically freeze sold Price and other approved snapshots; OrderConfirmed (`ODB-CAT-10`) | Required; one confirmation intent |
+| — → Draft | Create Order | Sealed `pos.orders.create`; exact Branch; channel; VND | Empty zero-total Draft, no Payment, OrderCreated | Required; Branch/create scope; v2 fingerprint |
+| Draft → Draft | Add/change quantity/remove item; explicit pricing | Sealed `pos.orders.update`; expected Order version; available Variant; accepted server terms; Modifier cardinality | Exact integer line/Order totals; append-only command receipt/audit; changed Price requires explicit pricing acceptance (`ODB-CAT-09`) | Required key/fingerprint plus `If-Match` |
+| Draft → Confirmed | Confirm | Sealed `pos.orders.confirm`; expected version; nonempty; repeatable-read revalidation unchanged | Atomically freeze sold evidence, create exact Payment, set deadline, and append OrderConfirmed (`ODB-CAT-10`) | Required key/fingerprint; exact replay returns Payment reference |
 | Confirmed → Held | Hold | Authorized trusted actor; reason; unpaid | Hold timestamp/reason/audit; block automatic dispatch | Required |
 | Confirmed → Expired | Expire pending payment | Payment remains unpaid at or after configured deadline | Expiration timestamp/system audit; block automatic dispatch | Deterministic boundary; repeated scans no-op |
 | Draft → Cancelled | Cancel draft | Authorized; no successful Payment | Reason/audit | Required |
@@ -173,7 +173,7 @@ Completed Orders do not use either ordinary cancellation transition. They requir
 
 ## 5. Order Item state machine
 
-States: `draft`, `confirmed`, `partially_cancelled`, `cancelled`.
+Implemented POS 2D states are `draft` and `confirmed`. `partially_cancelled` and `cancelled` remain future cancellation scope and are not activated by POS 2D.
 
 | Transition | Guard / effect |
 |---|---|

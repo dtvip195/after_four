@@ -16,13 +16,13 @@ RSpec.describe "Ordering Application port contracts" do
 
   it "detects a same-name fake operation with an incompatible interface" do
     incompatible = Class.new(OrderingApplicationSpecSupport::PaymentGatewayFake) do
-      def create_target(order_id:)
+      def create_or_lock_target(order_id:)
         order_id
       end
     end
 
     expect(contract_violations(Orders::Application::Ports::PaymentGateway, incompatible))
-      .to include(/create_target interface/)
+      .to include(/create_or_lock_target interface/)
   end
 
   def contract_violations(port, adapter)
