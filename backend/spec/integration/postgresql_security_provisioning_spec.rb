@@ -243,10 +243,33 @@ RSpec.describe "PostgreSQL security provisioning" do
             "WHERE id = '#{catalog_ids.fetch(:published_price_id)}'::uuid",
           "42501"
         )
+        runtime_order_id = SecureRandom.uuid
+        runtime.exec(<<~SQL)
+          INSERT INTO public.orders (
+            id, branch_id, created_by_actor_id, order_number, channel, status,
+            total_amount, currency_code, creation_idempotency_key,
+            creation_request_fingerprint, commercial_schema_version, created_at, updated_at
+          ) VALUES (
+            '#{runtime_order_id}'::uuid, '#{catalog_ids.fetch(:branch_id)}'::uuid,
+            '#{runtime_authorization.fetch(:actor_id)}'::uuid, 'AF-RUNTIME-PROOF',
+            'takeaway', 'draft', 0, 'VND', 'runtime-empty-draft-proof',
+            repeat('a', 64), 2, now(), now()
+          )
+        SQL
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.orders SET total_amount = 1 " \
+            "WHERE id = '#{runtime_order_id}'::uuid",
+          "23514"
+        )
+        expect(runtime.exec(
+          "SELECT total_amount FROM public.orders WHERE id = '#{runtime_order_id}'::uuid"
+        ).getvalue(0, 0)).to eq("0")
         %w[
           authentication_sessions catalog_branch_assortments catalog_branch_menus
           catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
-          catalog_price_versions categories employees order_operation_receipts orders outbox_events
+          catalog_price_versions categories employees order_operation_receipts
+          order_repricing_acceptances orders outbox_events
           payment_attempts payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
           product_variants products users
         ].each do |retained_table|

@@ -16,7 +16,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     expect(results.map(&:replayed)).to contain_exactly(false, true)
     expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id, creation_idempotency_key: "concurrent-same-payload").count).to eq(1)
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.first.order.id.to_s)).to be_empty
-    expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
+    expect(order_audit_events(branch_id).count).to eq(1)
   ensure
     cleanup_branch(branch_id)
   end
@@ -38,7 +38,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     expect(%w[takeaway dine_in]).to include(winning_order.channel)
     expect(winning_order.total_amount).to eq(0)
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: winning_order.id)).to be_empty
-    expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
+    expect(order_audit_events(branch_id).count).to eq(1)
   ensure
     cleanup_branch(branch_id)
   end
@@ -57,7 +57,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     expect(results.map(&:payment_reference)).to all(be_nil)
     expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id).count).to eq(2)
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: results.map { |result| result.order.id })).to be_empty
-    expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(2)
+    expect(order_audit_events(branch_id).count).to eq(2)
   ensure
     cleanup_branch(branch_id)
   end
@@ -154,8 +154,19 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
     brand = branch&.brand
     organization = brand&.organization
+    delete_order_organization_audit_events(organization.id) if organization
     branch&.delete
     brand&.delete
     organization&.delete
+  end
+
+
+  def order_audit_events(branch_id)
+    branch = Organization::Infrastructure::Persistence::BranchRecord.find(branch_id)
+    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+      organization_id: branch.brand.organization_id,
+      producer_key: "orders.pos_operations",
+      event_type: "orders.order.created"
+    )
   end
 end

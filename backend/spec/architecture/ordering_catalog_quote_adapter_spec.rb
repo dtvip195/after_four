@@ -64,6 +64,11 @@ RSpec.describe OrderingCatalogQuoteAdapter do
       branch_id: branch_id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
+      capability: "pos.orders.update",
+      authority_kind: :owner,
+      role_assignment_reference: SecureRandom.uuid,
+      employee_reference: nil,
+      assurance_reference: SecureRandom.uuid,
       authorized_at: now
     )
 

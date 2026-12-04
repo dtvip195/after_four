@@ -30,7 +30,7 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     expect(persisted.items.sole.quantity).to eq(winner.order.items.sole.quantity)
     expect(persisted.total.amount).to eq(persisted.items.sole.line_total_amount)
     expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: order.id).count).to eq(2)
-    expect(AuditEvent.where(branch_id: branch.id, event_type: "order.item_quantity_changed").count).to eq(1)
+    expect(order_audit_events(branch, "orders.order.item_quantity_changed").count).to eq(1)
   ensure
     cleanup(branch)
   end
@@ -76,14 +76,128 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
         target_amount: persisted.total.amount,
         currency_code: persisted.total.currency_code
       )
-      expect(AuditEvent.where(branch_id: branch.id, event_type: "order.confirmed").count).to eq(1)
+      expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
     else
       expect(persisted).to have_attributes(status: "draft", lock_version: 2)
       expect(persisted.items.sole).not_to be_confirmed
       expect(payments).to be_empty
-      expect(AuditEvent.where(branch_id: branch.id, event_type: "order.confirmed")).to be_empty
+      expect(order_audit_events(branch, "orders.order.confirmed")).to be_empty
     end
   ensure
+    cleanup(branch)
+  end
+
+  it "serializes two confirmations so exactly one terminal transition and Payment are committed" do
+    branch, order, _item_id, quote_gateway = create_itemized_draft
+    locked = Queue.new
+    release = Queue.new
+    attempting = Queue.new
+    first_repository = pause_after_lock_repository(locked:, release:)
+    second_repository = signal_before_lock_repository(attempting:)
+    first = confirm_use_case_for(repository: first_repository, quote_gateway: quote_gateway)
+    second = confirm_use_case_for(repository: second_repository, quote_gateway: quote_gateway)
+
+    first_thread = run_in_connection do
+      first.call(**confirmation_input(branch, order, key: "concurrent-confirm-first"))
+    end
+    locked.pop
+    second_thread = run_in_connection do
+      second.call(**confirmation_input(branch, order, key: "concurrent-confirm-second"))
+    end
+    attempting.pop
+    release << true
+    results = [ first_thread.value, second_thread.value ]
+
+    expect(results.grep(Orders::Application::UseCases::Confirm::Result).length).to eq(1)
+    expect(results.grep(Orders::Domain::Errors::RuleViolation).length).to eq(1)
+    persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
+    expect(persisted).to have_attributes(status: "confirmed", lock_version: 2)
+    expect(persisted.items).to all(be_confirmed)
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
+    expect(order_audit_events(branch, "orders.order.confirmed").count).to eq(1)
+  ensure
+    release << true if release && first_thread&.alive?
+    [ first_thread, second_thread ].compact.each(&:join)
+    cleanup(branch)
+  end
+
+  it "serializes confirmation ahead of Hold without producing a mixed terminal state" do
+    branch, order, _item_id, quote_gateway = create_itemized_draft
+    locked = Queue.new
+    release = Queue.new
+    attempting = Queue.new
+    confirm = confirm_use_case_for(
+      repository: pause_after_lock_repository(locked:, release:),
+      quote_gateway: quote_gateway
+    )
+    current = OrderingComposition.dependencies
+    hold = Orders::Application::UseCases::Hold.new(
+      order_repository: signal_before_lock_repository(attempting:),
+      payment_gateway: current.payment_gateway,
+      audit_log: current.audit_log,
+      unit_of_work: current.unit_of_work
+    )
+
+    confirm_thread = run_in_connection do
+      confirm.call(**confirmation_input(branch, order, key: "confirm-hold-race-confirm"))
+    end
+    locked.pop
+    hold_thread = run_in_connection do
+      hold.call(
+        order_id: order.id.to_s,
+        actor_id: SecureRandom.uuid,
+        reason: "manual review",
+        idempotency_key: "confirm-hold-race-hold",
+        expected_version: order.lock_version,
+        now: NOW + 2.seconds
+      )
+    end
+    attempting.pop
+    release << true
+    confirm_result, hold_result = [ confirm_thread.value, hold_thread.value ]
+
+    expect(confirm_result).to be_a(Orders::Application::UseCases::Confirm::Result)
+    expect(hold_result).to be_a(Orders::Domain::Errors::RuleViolation)
+    persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
+    expect(persisted).to have_attributes(status: "confirmed", hold_reason: nil, lock_version: 2)
+    expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id).count).to eq(1)
+  ensure
+    release << true if release && confirm_thread&.alive?
+    [ confirm_thread, hold_thread ].compact.each(&:join)
+    cleanup(branch)
+  end
+
+  it "keeps an uncommitted confirmation invisible to Expire and preserves the Order-Payment invariant" do
+    branch, order, _item_id, quote_gateway = create_itemized_draft
+    saved = Queue.new
+    release = Queue.new
+    confirm = confirm_use_case_for(
+      repository: pause_after_save_repository(saved:, release:),
+      quote_gateway: quote_gateway
+    )
+    expire = OrderingComposition.expire_pending_use_case
+
+    confirm_thread = run_in_connection do
+      confirm.call(**confirmation_input(branch, order, key: "confirm-expire-race-confirm"))
+    end
+    saved.pop
+    expire_thread = run_in_connection { expire.call(now: NOW + 10.minutes) }
+    expire_result = expire_thread.value
+    release << true
+    confirm_result = confirm_thread.value
+
+    expect(confirm_result).to be_a(Orders::Application::UseCases::Confirm::Result)
+    expect(expire_result.expired_order_ids).to be_empty
+    persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
+    payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by!(order_id: order.id)
+    expect(persisted).to have_attributes(status: "confirmed", lock_version: 2)
+    expect(payment).to have_attributes(
+      target_amount: persisted.total.amount,
+      currency_code: persisted.total.currency_code
+    )
+  ensure
+    release << true if release && confirm_thread&.alive?
+    [ confirm_thread, expire_thread ].compact.each(&:join)
     cleanup(branch)
   end
 
@@ -139,10 +253,79 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       quote_gateway: quote_gateway,
       payment_gateway: dependencies.payment_gateway,
       audit_log: dependencies.audit_log,
-      unit_of_work: Orders::Infrastructure::Persistence::ActiveRecordUnitOfWork.new(isolation: :repeatable_read),
+      unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
       payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
       clock: -> { NOW + 1.second }
     )
+  end
+
+  def confirm_use_case_for(repository:, quote_gateway:)
+    dependencies = OrderingComposition.dependencies
+    Orders::Application::UseCases::Confirm.new(
+      order_repository: repository,
+      quote_gateway: quote_gateway,
+      payment_gateway: dependencies.payment_gateway,
+      audit_log: dependencies.audit_log,
+      unit_of_work: OrderingTransactionAdapter.new(isolation: :repeatable_read),
+      payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
+      clock: -> { NOW + 1.second }
+    )
+  end
+
+  def confirmation_input(branch, order, key:)
+    {
+      authorization: authorization(branch, :confirm),
+      order_id: order.id.to_s,
+      idempotency_key: key,
+      expected_version: order.lock_version
+    }
+  end
+
+  def pause_after_lock_repository(locked:, release:)
+    delegate = OrderingComposition.dependencies.order_repository
+    Class.new do
+      define_method(:lock) do |order_id|
+        order = delegate.lock(order_id)
+        locked << true
+        release.pop
+        order
+      end
+      define_method(:save) { |order| delegate.save(order) }
+    end.new
+  end
+
+  def signal_before_lock_repository(attempting:)
+    delegate = OrderingComposition.dependencies.order_repository
+    Class.new do
+      define_method(:lock) do |order_id|
+        attempting << true
+        delegate.lock(order_id)
+      end
+      define_method(:save) { |order| delegate.save(order) }
+      define_method(:expiration_candidate_ids) { |now:| delegate.expiration_candidate_ids(now: now) }
+    end.new
+  end
+
+  def pause_after_save_repository(saved:, release:)
+    delegate = OrderingComposition.dependencies.order_repository
+    Class.new do
+      define_method(:lock) { |order_id| delegate.lock(order_id) }
+      define_method(:save) do |order|
+        delegate.save(order)
+        saved << true
+        release.pop
+      end
+    end.new
+  end
+
+  def run_in_connection(&block)
+    Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        block.call
+      rescue StandardError => error
+        error
+      end
+    end
   end
 
   def authorization(branch, operation)
@@ -178,8 +361,18 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
   def cleanup(branch)
     return unless branch
 
+    delete_order_organization_audit_events(branch.brand.organization_id)
     delete_audit_events_as_database_owner(AuditEvent.where(branch_id: branch.id))
     truncate_order_aggregates_as_database_owner
     delete_order_reference_fixture(branch.id)
+  end
+
+
+  def order_audit_events(branch, event_type)
+    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+      organization_id: branch.brand.organization_id,
+      producer_key: "orders.pos_operations",
+      event_type: event_type
+    )
   end
 end

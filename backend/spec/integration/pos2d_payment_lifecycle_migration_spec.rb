@@ -6,6 +6,8 @@ RSpec.describe "POS 2D Order-Payment lifecycle migration" do
   LIFECYCLE_VERSION = "20261204120000"
   COMMERCIAL_EVIDENCE_VERSION = "20261204121000"
   COMMERCIAL_HARDENING_VERSION = "20261204122000"
+  EMPTY_DRAFT_HARDENING_VERSION = "20261204123000"
+  REPRICING_EVIDENCE_VERSION = "20261204124000"
 
   it "preserves a populated legacy Draft without fabricating a Payment" do
     DisposableMigrationDatabase.open do |database|
@@ -86,6 +88,38 @@ RSpec.describe "POS 2D Order-Payment lifecycle migration" do
       expect(database.query_value(<<~SQL)).to eq("{}")
         SELECT result_metadata::text FROM order_operation_receipts WHERE id = '#{receipt_id}'
       SQL
+    end
+  end
+
+  it "fails closed when populated POS 2D history contains a positive empty Draft" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: COMMERCIAL_HARDENING_VERSION)
+      ids = database.insert_reference_fixture
+      order_id = insert_order(database, branch_id: ids.fetch(:branch_id), status: "draft")
+
+      result = database.migrate!(target: EMPTY_DRAFT_HARDENING_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect("#{result.stdout}\n#{result.stderr}").to include(
+        "POS 2D integrity preflight found an empty Order with a nonzero total"
+      )
+      expect(database.migration_versions).not_to include(EMPTY_DRAFT_HARDENING_VERSION)
+      expect(database.query_value("SELECT total_amount FROM orders WHERE id = '#{order_id}'")).to eq("80000")
+      expect(database.query_value("SELECT count(*) FROM order_items WHERE order_id = '#{order_id}'")).to eq("0")
+    end
+  end
+
+  it "adds an empty append-only repricing ledger without fabricating historical acceptance" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: COMMERCIAL_HARDENING_VERSION)
+      ids = database.insert_reference_fixture
+      order_id = insert_order(database, branch_id: ids.fetch(:branch_id), status: "draft")
+      database.execute("UPDATE orders SET total_amount = 0 WHERE id = '#{order_id}'")
+
+      database.migrate!(target: REPRICING_EVIDENCE_VERSION)
+
+      expect(database.query_value("SELECT count(*) FROM order_repricing_acceptances")).to eq("0")
+      expect(database.query_value("SELECT total_amount FROM orders WHERE id = '#{order_id}'")).to eq("0")
     end
   end
 

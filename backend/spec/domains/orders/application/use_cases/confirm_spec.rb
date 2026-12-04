@@ -20,6 +20,11 @@ RSpec.describe Orders::Application::UseCases::Confirm do
       branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
+      capability: "pos.orders.confirm",
+      authority_kind: :owner,
+      role_assignment_reference: SecureRandom.uuid,
+      employee_reference: nil,
+      assurance_reference: SecureRandom.uuid,
       authorized_at: now
     )
   end

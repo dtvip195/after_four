@@ -36,7 +36,7 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
     end.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
-  it "does not swallow an unrelated unique-constraint failure" do
+  it "does not collide with a legacy Branch-scoped Audit key" do
     branch_id = SecureRandom.uuid
     branch = ensure_order_branch_record(branch_id)
     key = "order-unrelated-constraint"
@@ -50,25 +50,28 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
       occurred_at: Time.utc(2026, 11, 14, 9, 0, 0)
     )
 
-    expect do
-      Orders::Infrastructure::Persistence::OrderRecord.transaction(requires_new: true) do
-        now = Time.utc(2026, 11, 14, 10, 0, 0)
-        authorization = issue_order_command_authorization(
-          operation: :draft_create,
-          actor_id: SecureRandom.uuid,
-          branch: branch,
-          authorized_at: now
-        )
-        OrderingComposition.create_draft_use_case(clock: -> { now }).call(
-          authorization: authorization,
-          channel: "takeaway",
-          currency_code: "VND",
-          idempotency_key: key
-        )
-      end
-    end.to raise_error(ActiveRecord::RecordNotUnique)
+    now = Time.utc(2026, 11, 14, 10, 0, 0)
+    authorization = issue_order_command_authorization(
+      operation: :draft_create,
+      actor_id: SecureRandom.uuid,
+      branch: branch,
+      authorized_at: now
+    )
+    result = OrderingComposition.create_draft_use_case(clock: -> { now }).call(
+      authorization: authorization,
+      channel: "takeaway",
+      currency_code: "VND",
+      idempotency_key: key
+    )
 
-    expect(Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_id)).to be_empty
+    expect(result.order).to have_attributes(branch_id: branch_id, status: "draft")
     expect(AuditEvent.where(branch_id: branch_id).count).to eq(1)
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: branch.brand.organization_id,
+        event_type: "orders.order.created",
+        target_id: result.order.id.to_s
+      ).count
+    ).to eq(1)
   end
 end

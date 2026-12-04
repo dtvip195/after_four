@@ -25,6 +25,10 @@ module OrderingApplicationTestSupport
 
   def confirm_order_record(now:, **attributes)
     order = order_record(attributes.fetch(:order_id))
+    if order.commercial_schema_version == 1 && order.order_item_records.empty?
+      return confirm_legacy_fixture_order(order:, now:, **attributes)
+    end
+
     branch = Organization::Infrastructure::Persistence::BranchRecord.find(order.branch_id)
     authorization = issue_order_command_authorization(
       operation: :confirm,
@@ -32,7 +36,22 @@ module OrderingApplicationTestSupport
       branch: branch,
       authorized_at: now
     )
-    result = OrderingComposition.confirm_use_case(clock: -> { now }).call(
+    dependencies = OrderingComposition.dependencies
+    # This helper builds downstream test fixtures inside RSpec's ambient
+    # READ COMMITTED transaction. Production confirmation deliberately rejects
+    # that composition; the canonical isolation behavior has dedicated
+    # nontransactional integration coverage.
+    result = Orders::Application::UseCases::Confirm.new(
+      order_repository: dependencies.order_repository,
+      quote_gateway: dependencies.quote_gateway,
+      payment_gateway: dependencies.payment_gateway,
+      audit_log: dependencies.audit_log,
+      unit_of_work: dependencies.unit_of_work,
+      payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(
+        Rails.configuration.x.orders.payment_window_seconds
+      ),
+      clock: -> { now }
+    ).call(
       authorization: authorization,
       order_id: order.id,
       idempotency_key: attributes.fetch(:idempotency_key),
@@ -73,6 +92,15 @@ module OrderingApplicationTestSupport
     organization.delete unless organization.brands.exists?
   end
 
+  def delete_order_organization_audit_events(organization_id)
+    delete_organization_audit_events_as_database_owner(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: organization_id,
+        producer_key: "orders.pos_operations"
+      )
+    )
+  end
+
   def truncate_order_aggregates_as_database_owner
     ActiveRecord::Base.connection.execute(
       "TRUNCATE TABLE public.outbox_events, public.orders CASCADE"
@@ -88,6 +116,11 @@ module OrderingApplicationTestSupport
       branch_id: branch.id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
+      capability: Orders::Application::Contracts::CommandAuthorization::OPERATION_CAPABILITIES.fetch(operation),
+      authority_kind: :owner,
+      role_assignment_reference: SecureRandom.uuid,
+      employee_reference: nil,
+      assurance_reference: SecureRandom.uuid,
       authorized_at: authorized_at
     )
   end
@@ -137,5 +170,34 @@ module OrderingApplicationTestSupport
       )
     end
     order
+  end
+
+  def confirm_legacy_fixture_order(order:, now:, **attributes)
+    key = attributes.fetch(:idempotency_key)
+    actor_id = attributes.fetch(:actor_id)
+    Orders::Infrastructure::Persistence::OrderRecord.transaction do
+      order.update!(
+        status: "confirmed",
+        confirmation_idempotency_key: key,
+        confirmation_request_fingerprint: Digest::SHA256.hexdigest(
+          [ "legacy-test-fixture-confirm", order.id, key ].join("\n")
+        ),
+        confirmed_at: now,
+        payment_expires_at: now + Rails.configuration.x.orders.payment_window_seconds
+      )
+      AuditEvent.create!(
+        branch_id: order.branch_id,
+        actor_type: "user",
+        actor_id: actor_id,
+        event_type: "order.confirmed",
+        subject_type: "Order",
+        subject_id: order.id,
+        idempotency_key: "order.confirmed:#{key}",
+        metadata: { total_amount: order.total_amount, currency_code: order.currency_code },
+        occurred_at: now,
+        created_at: now
+      )
+    end
+    order.reload
   end
 end

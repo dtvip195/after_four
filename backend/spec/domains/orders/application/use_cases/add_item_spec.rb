@@ -30,6 +30,11 @@ RSpec.describe Orders::Application::UseCases::AddItem do
       branch_id: OrderingApplicationSpecSupport::BRANCH_ID,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
+      capability: "pos.orders.update",
+      authority_kind: :owner,
+      role_assignment_reference: SecureRandom.uuid,
+      employee_reference: nil,
+      assurance_reference: SecureRandom.uuid,
       authorized_at: now
     )
   end
@@ -98,5 +103,35 @@ RSpec.describe Orders::Application::UseCases::AddItem do
       .to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
         expect(error.code).to eq("idempotency_conflict")
       }
+  end
+
+
+  [ 1.9, 1.0, "2", true, nil ].each do |invalid_quantity|
+    it "rejects non-JSON-integer quantity #{invalid_quantity.inspect}" do
+      use_case = described_class.new(
+        order_repository: repository,
+        quote_gateway: quote_gateway,
+        receipt_repository: receipts,
+        audit_log: audit_log,
+        unit_of_work: unit_of_work,
+        id_generator: -> { SecureRandom.uuid },
+        clock: -> { now + 1 }
+      )
+
+      expect do
+        use_case.call(
+          authorization: authorization,
+          order_id: order.id.to_s,
+          variant_id: quote_gateway.result.quote.variant_id,
+          selections: {},
+          quantity: invalid_quantity,
+          note: nil,
+          idempotency_key: "invalid-quantity-#{invalid_quantity.inspect}",
+          expected_version: 0
+        )
+      end.to raise_error(Orders::Domain::Errors::RuleViolation) { |error|
+        expect(error.code).to eq("invalid_request")
+      }
+    end
   end
 end
