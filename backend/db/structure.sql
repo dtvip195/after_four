@@ -25,6 +25,20 @@ COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiS
 
 
 --
+-- Name: pgcrypto; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION pgcrypto; Type: COMMENT; Schema: -; Owner: -
+--
+
+COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
+
+
+--
 -- Name: assert_payment_successful_total_consistent(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -244,7 +258,7 @@ CREATE FUNCTION public.audit_evidence_catalog_receipt_matches(p_event_id uuid, p
         p_before_state_digest
       AND encode(sha256(convert_to(events.metadata->>'after_state', 'UTF8')), 'hex') =
         p_after_state_digest
-      AND events.xmin::text::bigint = mod(p_transaction_id, 4294967296)
+
   );
 $$;
 
@@ -271,10 +285,10 @@ $$;
 
 
 --
--- Name: audit_evidence_find_catalog_append_receipt(uuid, character varying, uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
+-- Name: audit_evidence_find_catalog_append_receipt(uuid, uuid, character varying, uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization_id uuid, p_target_type character varying, p_target_id uuid, p_operation character varying, p_stable_attempt_key character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
+CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization_id uuid, p_actor_id uuid, p_target_type character varying, p_target_id uuid, p_operation character varying, p_stable_attempt_key character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -290,6 +304,7 @@ CREATE FUNCTION public.audit_evidence_find_catalog_append_receipt(p_organization
   JOIN public.organization_audit_event_catalog AS registrations
     ON registrations.registration_id = events.registration_id
   WHERE events.organization_id = p_organization_id
+    AND events.actor_user_id = p_actor_id
     AND events.producer_key = 'catalog.commercial_administration'
     AND events.target_type = p_target_type
     AND events.target_id = p_target_id
@@ -369,6 +384,91 @@ $$;
 
 
 --
+-- Name: catalog_append_runtime_audit(uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_append_runtime_audit(p_context_id uuid, p_reason character varying) RETURNS TABLE(event_id uuid, recorded_at timestamp with time zone, disposition character varying, registration_id uuid, producer_key character varying, event_type character varying, event_version smallint, stable_attempt_key character varying)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
+  pending_record public.catalog_runtime_pending_audits%ROWTYPE;
+BEGIN
+  IF p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'Catalog Audit reason is invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO STRICT context_record
+  FROM public.catalog_runtime_mutation_contexts
+  WHERE id = p_context_id
+    AND backend_pid = pg_backend_pid()
+    AND transaction_id = txid_current();
+  SELECT pending.* INTO STRICT pending_record
+  FROM public.catalog_runtime_pending_audits AS pending
+  WHERE pending.context_id = context_record.id
+    AND pending.transaction_id = context_record.transaction_id
+    AND pending.row_count > 0
+    AND pending.registration_id IS NOT NULL
+    AND pending.stable_attempt_key IS NOT NULL
+    AND pending.before_state_digest IS NOT NULL
+    AND pending.after_state_digest IS NOT NULL
+    AND NOT pending.audited
+    AND pending.event_id IS NULL;
+  IF NOT public.catalog_runtime_authorization_is_current(context_record.id) THEN
+    RAISE EXCEPTION 'Catalog runtime authorization is stale' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    appended.event_id,
+    appended.recorded_at,
+    appended.disposition,
+    pending_record.registration_id,
+    pending_record.producer_key,
+    pending_record.event_type,
+    pending_record.event_version,
+    pending_record.stable_attempt_key
+  FROM public.audit_evidence_append_organization_event(
+    context_record.id,
+    context_record.organization_id,
+    pending_record.registration_id,
+    'security_critical'::varchar,
+    pending_record.producer_key,
+    pending_record.stable_attempt_key,
+    pending_record.event_type,
+    pending_record.event_version,
+    context_record.opened_at,
+    context_record.actor_id,
+    context_record.session_id,
+    context_record.correlation_id,
+    NULL::uuid,
+    pending_record.target_type,
+    pending_record.target_id,
+    pending_record.outcome,
+    jsonb_build_object(
+      'operation', pending_record.operation,
+      'brand_reference', context_record.brand_id::text,
+      'branch_reference', COALESCE(context_record.branch_id::text, 'none'),
+      'capability', context_record.capability,
+      'assurance_reference', context_record.assurance_reference::text,
+      'role_assignment_reference', context_record.role_assignment_reference::text,
+      'mutation_attempt_id', context_record.id::text,
+      'before_state', pending_record.before_state::text,
+      'before_state_digest', pending_record.before_state_digest,
+      'after_state', pending_record.after_state::text,
+      'after_state_digest', pending_record.after_state_digest,
+      'reason', p_reason
+    )
+  ) AS appended;
+EXCEPTION
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'Catalog Audit append requires one exact pending mutation'
+      USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: catalog_capture_runtime_mutation_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -381,8 +481,14 @@ DECLARE
   context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
   pending_record public.catalog_runtime_pending_audits%ROWTYPE;
   registration_record record;
+  row_target_type varchar;
+  row_target_id uuid := (to_jsonb(NEW)->>'id')::uuid;
   old_state jsonb;
   new_state jsonb;
+  row_entry jsonb;
+  complete_rows jsonb;
+  before_envelope jsonb;
+  after_envelope jsonb;
   stable_key varchar;
 BEGIN
   SELECT roles.rolname INTO table_owner
@@ -396,26 +502,96 @@ BEGIN
   SELECT * INTO STRICT context_record
   FROM public.catalog_runtime_mutation_contexts
   WHERE backend_pid = pg_backend_pid() AND transaction_id = txid_current();
-  SELECT * INTO pending_record
+  SELECT * INTO STRICT pending_record
   FROM public.catalog_runtime_pending_audits
   WHERE context_id = context_record.id;
-  IF NOT FOUND THEN
-    RETURN NEW;
+
+  row_target_type := CASE TG_TABLE_NAME
+    WHEN 'categories' THEN 'catalog.category'
+    WHEN 'products' THEN 'catalog.product'
+    WHEN 'product_variants' THEN 'catalog.variant'
+    WHEN 'catalog_modifier_groups' THEN 'catalog.modifier_group'
+    WHEN 'catalog_modifier_options' THEN 'catalog.modifier_option'
+    WHEN 'catalog_modifier_applications' THEN 'catalog.modifier_application'
+    WHEN 'catalog_price_versions' THEN 'catalog.price_version'
+    WHEN 'catalog_branch_assortments' THEN 'catalog.branch_assortment'
+    WHEN 'catalog_branch_menus' THEN 'catalog.branch_menu'
+    ELSE NULL
+  END;
+  IF row_target_type IS NULL THEN
+    RAISE EXCEPTION 'Catalog mutation evidence table is unsupported' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(pending_record.row_evidence) AS entries(entry)
+    WHERE entries.entry->>'table_name' = TG_TABLE_NAME
+      AND entries.entry->>'target_id' = row_target_id::text
+  ) THEN
+    RAISE EXCEPTION 'Duplicate Catalog row mutation evidence is forbidden' USING ERRCODE = '42501';
+  END IF;
+
+  IF context_record.operation = 'assortment_upsert' THEN
+    IF pending_record.row_count >= 2
+      OR TG_TABLE_NAME NOT IN ('catalog_branch_assortments', 'catalog_branch_menus')
+      OR (TG_TABLE_NAME = 'catalog_branch_assortments' AND row_target_id <> pending_record.target_id)
+      OR (TG_TABLE_NAME = 'catalog_branch_menus' AND (to_jsonb(NEW)->>'branch_id')::uuid
+        IS DISTINCT FROM context_record.branch_id) THEN
+      RAISE EXCEPTION 'Invalid Assortment mutation row set' USING ERRCODE = '42501';
+    END IF;
+  ELSIF pending_record.row_count <> 0
+    OR row_target_type <> pending_record.target_type
+    OR row_target_id <> pending_record.target_id THEN
+    RAISE EXCEPTION 'Catalog operation may mutate only its exact target row' USING ERRCODE = '42501';
   END IF;
 
   old_state := CASE WHEN TG_OP = 'INSERT' THEN 'null'::jsonb ELSE
-    to_jsonb(OLD) - ARRAY['created_at', 'updated_at', 'creation_request_fingerprint', 'creation_result']::text[]
+    to_jsonb(OLD) - ARRAY['created_at', 'updated_at']::text[]
   END;
-  new_state := to_jsonb(NEW) -
-    ARRAY['created_at', 'updated_at', 'creation_request_fingerprint', 'creation_result']::text[];
-  stable_key := CASE context_record.operation
-    WHEN 'price_create' THEN
-      'catalog.price.create/' || (to_jsonb(NEW)->>'id') || '/' ||
-        (to_jsonb(NEW)->>'creation_request_id')
-    ELSE
-      'catalog.' || context_record.operation || '/' || (to_jsonb(NEW)->>'id') || '/' ||
-        COALESCE(to_jsonb(NEW)->>'lock_version', '0')
-  END;
+  new_state := to_jsonb(NEW) - ARRAY['created_at', 'updated_at']::text[];
+  row_entry := jsonb_build_object(
+    'table_name', TG_TABLE_NAME,
+    'target_type', row_target_type,
+    'target_id', row_target_id,
+    'before_state', old_state,
+    'after_state', new_state
+  );
+  complete_rows := pending_record.row_evidence || jsonb_build_array(row_entry);
+
+  SELECT jsonb_agg(
+    jsonb_build_object(
+      'table_name', entry->>'table_name',
+      'target_type', entry->>'target_type',
+      'target_id', entry->>'target_id',
+      'state', entry->'before_state'
+    ) ORDER BY entry->>'table_name', entry->>'target_id'
+  ) INTO before_envelope
+  FROM jsonb_array_elements(complete_rows) AS rows(entry);
+  SELECT jsonb_agg(
+    jsonb_build_object(
+      'table_name', entry->>'table_name',
+      'target_type', entry->>'target_type',
+      'target_id', entry->>'target_id',
+      'state', entry->'after_state'
+    ) ORDER BY entry->>'table_name', entry->>'target_id'
+  ) INTO after_envelope
+  FROM jsonb_array_elements(complete_rows) AS rows(entry);
+
+  IF context_record.operation = 'price_create' THEN
+    stable_key := 'catalog.price.create/' || pending_record.target_id || '/' ||
+      (to_jsonb(NEW)->>'creation_request_id');
+  ELSIF NOT EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(complete_rows) AS evidence(entry)
+    WHERE evidence.entry->'before_state' IS DISTINCT FROM evidence.entry->'after_state'
+  ) THEN
+    stable_key := 'catalog.' || context_record.operation || '/' || pending_record.target_id ||
+      '/noop/' || context_record.id;
+  ELSE
+    SELECT 'catalog.' || context_record.operation || '/' || pending_record.target_id || '/' ||
+      COALESCE(evidence.entry->'after_state'->>'lock_version', '0')
+    INTO stable_key
+    FROM jsonb_array_elements(complete_rows) AS evidence(entry)
+    WHERE evidence.entry->>'target_id' = pending_record.target_id::text;
+  END IF;
 
   SELECT * INTO STRICT registration_record
   FROM public.audit_evidence_catalog_registration(pending_record.target_type);
@@ -428,19 +604,20 @@ BEGIN
       event_version = registration_record.event_version,
       outcome = 'succeeded',
       stable_attempt_key = stable_key,
-      before_state = old_state,
-      before_state_digest = encode(sha256(convert_to(old_state::text, 'UTF8')), 'hex'),
-      after_state = new_state,
-      after_state_digest = encode(sha256(convert_to(new_state::text, 'UTF8')), 'hex')
-  WHERE id = pending_record.id
-    AND transaction_id IS NULL;
+      row_evidence = complete_rows,
+      row_count = jsonb_array_length(complete_rows),
+      before_state = before_envelope,
+      before_state_digest = encode(sha256(convert_to(before_envelope::text, 'UTF8')), 'hex'),
+      after_state = after_envelope,
+      after_state_digest = encode(sha256(convert_to(after_envelope::text, 'UTF8')), 'hex')
+  WHERE id = pending_record.id AND NOT audited AND event_id IS NULL;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Catalog mutation evidence was already captured' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Catalog mutation evidence cannot be extended' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 EXCEPTION
   WHEN no_data_found OR too_many_rows THEN
-    RAISE EXCEPTION 'Exact Catalog mutation evidence cannot be established'
+    RAISE EXCEPTION 'Every Catalog row mutation requires one exact evidence envelope'
       USING ERRCODE = '42501';
 END;
 $$;
@@ -457,6 +634,8 @@ CREATE FUNCTION public.catalog_complete_runtime_mutation(p_context_id uuid, p_ev
 DECLARE
   context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
   pending_record public.catalog_runtime_pending_audits%ROWTYPE;
+  assortment_rows integer;
+  menu_rows integer;
 BEGIN
   SELECT * INTO STRICT context_record
   FROM public.catalog_runtime_mutation_contexts
@@ -471,11 +650,56 @@ BEGIN
   FROM public.catalog_runtime_pending_audits
   WHERE context_id = p_context_id;
   IF NOT FOUND THEN
-    DELETE FROM public.catalog_runtime_mutation_contexts WHERE id = p_context_id;
-    RETURN;
+    IF context_record.operation = 'price_create' AND EXISTS (
+      SELECT 1
+      FROM public.catalog_price_versions AS prices
+      JOIN LATERAL public.audit_evidence_find_catalog_append_receipt(
+        context_record.organization_id,
+        context_record.actor_id,
+        'catalog.price_version',
+        prices.id,
+        'price_create',
+        'catalog.price.create/' || prices.id || '/' || prices.creation_request_id
+      ) AS receipts ON receipts.event_id = p_event_id
+      WHERE prices.organization_id = context_record.organization_id
+        AND prices.brand_id = context_record.brand_id
+        AND prices.branch_id = context_record.branch_id
+        AND prices.created_by_actor_id = context_record.actor_id
+        AND prices.creation_request_id = context_record.replay_key
+    ) THEN
+      DELETE FROM public.catalog_runtime_mutation_contexts WHERE id = p_context_id;
+      RETURN;
+    END IF;
+    RAISE EXCEPTION 'Catalog completion requires mutation evidence or an exact actor-bound replay'
+      USING ERRCODE = '42501';
   END IF;
-  IF pending_record.audited OR pending_record.event_id IS NOT NULL THEN
-    RAISE EXCEPTION 'Catalog mutation evidence was already completed' USING ERRCODE = '42501';
+  IF pending_record.audited OR pending_record.event_id IS DISTINCT FROM p_event_id THEN
+    RAISE EXCEPTION 'Catalog mutation evidence is not bound to this Audit event'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT
+    count(*) FILTER (WHERE entry->>'table_name' = 'catalog_branch_assortments'),
+    count(*) FILTER (WHERE entry->>'table_name' = 'catalog_branch_menus')
+  INTO assortment_rows, menu_rows
+  FROM jsonb_array_elements(pending_record.row_evidence) AS rows(entry);
+  IF context_record.operation = 'assortment_upsert' THEN
+    IF assortment_rows <> 1 OR menu_rows NOT IN (0, 1)
+      OR pending_record.row_count <> assortment_rows + menu_rows
+      OR (menu_rows = 0 AND NOT EXISTS (
+        SELECT 1
+        FROM public.catalog_branch_menus AS menus
+        WHERE menus.organization_id = context_record.organization_id
+          AND menus.brand_id = context_record.brand_id
+          AND menus.branch_id = context_record.branch_id
+          AND menus.publication_status = 'draft'
+      )) THEN
+      RAISE EXCEPTION 'Assortment audit envelope is incomplete or contains unexpected rows'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF pending_record.row_count <> 1 THEN
+    RAISE EXCEPTION 'Catalog audit envelope must contain one exact row'
+      USING ERRCODE = '42501';
   END IF;
 
   IF NOT public.audit_evidence_catalog_receipt_matches(
@@ -508,8 +732,8 @@ BEGIN
   END IF;
 
   UPDATE public.catalog_runtime_pending_audits
-  SET audited = true, event_id = p_event_id
-  WHERE id = pending_record.id AND NOT audited AND event_id IS NULL;
+  SET audited = true
+  WHERE id = pending_record.id AND NOT audited AND event_id = p_event_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Catalog mutation evidence completion is one-time'
       USING ERRCODE = '42501';
@@ -663,7 +887,11 @@ BEGIN
     RAISE EXCEPTION 'Catalog runtime mutation scope mismatch' USING ERRCODE = '42501';
   END IF;
   IF context_record.target_id IS NOT NULL
-    AND context_record.target_id IS DISTINCT FROM (new_row->>'id')::uuid THEN
+    AND context_record.target_id IS DISTINCT FROM (new_row->>'id')::uuid
+    AND NOT (
+      context_record.operation = 'assortment_upsert'
+      AND TG_TABLE_NAME = 'catalog_branch_menus'
+    ) THEN
     RAISE EXCEPTION 'Catalog runtime mutation target mismatch' USING ERRCODE = '42501';
   END IF;
 
@@ -768,7 +996,9 @@ BEGIN
         OR new_row->>'lifecycle_status' <> 'draft'
         OR new_row->>'submitted_at' IS NOT NULL
         OR new_row->>'published_at' IS NOT NULL
-        OR new_row->>'publication_decision_reference' IS NOT NULL THEN
+        OR new_row->>'publication_decision_reference' IS NOT NULL
+  OR new_row->>'creation_request_id' IS DISTINCT FROM context_record.replay_key
+  OR new_row->>'created_by_actor_id' IS DISTINCT FROM context_record.actor_id::text THEN
         RAISE EXCEPTION 'Invalid Price create boundary' USING ERRCODE = '42501';
       END IF;
       target_type := 'catalog.price_version';
@@ -825,6 +1055,14 @@ BEGIN
       RAISE EXCEPTION 'Catalog runtime operation is not approved' USING ERRCODE = '42501';
   END CASE;
 
+  IF primary_mutation AND EXISTS (
+    SELECT 1 FROM public.catalog_runtime_pending_audits
+    WHERE context_id = context_record.id
+  ) THEN
+    RAISE EXCEPTION 'Duplicate Catalog primary row mutation is forbidden'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF primary_mutation THEN
     INSERT INTO public.catalog_runtime_pending_audits (
       id, context_id, operation, target_type, target_id, audited
@@ -861,16 +1099,25 @@ BEGIN
     AND NOT authorization_locked;
 
   PERFORM 1
+  FROM public.users AS users
+  WHERE users.id = context_record.actor_id
+    AND users.organization_id = context_record.organization_id
+    AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Live locked User authority is required' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1
   FROM public.authentication_sessions AS sessions
-  JOIN public.users AS users ON users.id = sessions.user_id
   WHERE sessions.id = context_record.session_id
     AND sessions.user_id = context_record.actor_id
     AND sessions.revoked_at IS NULL
     AND statement_timestamp() < sessions.idle_expires_at
     AND statement_timestamp() < sessions.absolute_expires_at
-    AND users.organization_id = context_record.organization_id
-    AND users.status = 'active'
-  FOR SHARE OF sessions, users;
+  FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Live locked Session authority is required' USING ERRCODE = '42501';
   END IF;
@@ -920,13 +1167,13 @@ $$;
 
 
 --
--- Name: catalog_open_runtime_mutation(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: catalog_open_runtime_mutation(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.catalog_open_runtime_mutation(p_operation character varying, p_session_secret character varying, p_organization_id uuid, p_brand_id uuid, p_branch_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_assurance_reference uuid, p_role_assignment_reference uuid, p_target_id uuid) RETURNS uuid
+CREATE FUNCTION public.catalog_open_runtime_mutation(p_operation character varying, p_session_secret character varying, p_organization_id uuid, p_brand_id uuid, p_branch_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_assurance_reference uuid, p_role_assignment_reference uuid, p_target_id uuid, p_replay_key character varying) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
+    AS $_$
 DECLARE
   context_id uuid := pg_catalog.gen_random_uuid();
   required_capability varchar;
@@ -960,6 +1207,15 @@ BEGIN
     RAISE EXCEPTION 'Catalog runtime operation is not approved'
       USING ERRCODE = '42501';
   END IF;
+  IF (p_operation = 'price_create') IS DISTINCT FROM (p_replay_key IS NOT NULL)
+    OR (p_operation = 'price_create' AND (
+      p_target_id IS NOT NULL
+      OR length(p_replay_key) NOT BETWEEN 16 AND 200
+      OR p_replay_key COLLATE "C" !~ '^[!-~]+$'
+    )) THEN
+    RAISE EXCEPTION 'Price creation requires one exact replay key'
+      USING ERRCODE = '42501';
+  END IF;
 
   IF p_operation = 'price_cancel' THEN
     SELECT lifecycle_status INTO current_price_status
@@ -989,6 +1245,8 @@ BEGIN
       AND statement_timestamp() < sessions.absolute_expires_at
       AND users.organization_id = p_organization_id
       AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
   ) THEN
     RAISE EXCEPTION 'Verified live Session is required for Catalog mutation'
       USING ERRCODE = '42501';
@@ -1043,16 +1301,16 @@ BEGIN
     id, backend_pid, transaction_id, operation, capability,
     organization_id, brand_id, branch_id, actor_id, session_id,
     correlation_id, assurance_reference, role_assignment_reference,
-    target_id, opened_at
+    target_id, replay_key, opened_at
   ) VALUES (
     context_id, pg_backend_pid(), txid_current(), p_operation, required_capability,
     p_organization_id, p_brand_id, p_branch_id, p_actor_id, p_session_id,
     p_correlation_id, p_assurance_reference, p_role_assignment_reference,
-    p_target_id, statement_timestamp()
+    p_target_id, p_replay_key, statement_timestamp()
   );
   RETURN context_id;
 END;
-$$;
+$_$;
 
 
 --
@@ -1068,8 +1326,11 @@ BEGIN
     OR NEW.brand_id IS DISTINCT FROM OLD.brand_id
     OR NEW.branch_id IS DISTINCT FROM OLD.branch_id
     OR NEW.variant_id IS DISTINCT FROM OLD.variant_id
-    OR NEW.creation_request_id IS DISTINCT FROM OLD.creation_request_id THEN
-    RAISE EXCEPTION 'Price scope is immutable'
+    OR NEW.created_by_actor_id IS DISTINCT FROM OLD.created_by_actor_id
+    OR NEW.creation_request_id IS DISTINCT FROM OLD.creation_request_id
+    OR NEW.creation_request_fingerprint IS DISTINCT FROM OLD.creation_request_fingerprint
+    OR NEW.creation_result IS DISTINCT FROM OLD.creation_result THEN
+    RAISE EXCEPTION 'Price creation scope, actor, and replay evidence are immutable'
       USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_scope_immutable';
   END IF;
 
@@ -1328,6 +1589,8 @@ CREATE FUNCTION public.catalog_runtime_authorization_is_current(p_context_id uui
       AND statement_timestamp() < sessions.idle_expires_at
       AND statement_timestamp() < sessions.absolute_expires_at
       AND users.status = 'active'
+      AND (users.locked_at IS NULL
+        OR users.locked_at <= statement_timestamp() - interval '15 minutes')
       AND roles.role_code = 'owner'
       AND roles.brand_id IS NULL
       AND roles.branch_id IS NULL
@@ -1558,6 +1821,180 @@ $$;
 
 
 --
+-- Name: catalog_validate_price_creation_integrity(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_validate_price_creation_integrity() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  expected_fingerprint varchar;
+  actual_keys text[];
+  expected_keys constant text[] := ARRAY[
+    'amount_minor', 'branch_id', 'brand_id', 'cancelled_at', 'created_by_actor_id',
+    'creation_request_id', 'currency_code', 'effective_from', 'effective_until', 'id',
+    'lifecycle_status', 'lock_version', 'organization_id',
+    'publication_decision_reference', 'published_at', 'submitted_at', 'variant_id'
+  ];
+  canonical_effective_from varchar;
+  canonical_effective_until varchar;
+BEGIN
+  canonical_effective_from := to_char(
+    NEW.effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+  );
+  canonical_effective_until := CASE WHEN NEW.effective_until IS NULL THEN NULL ELSE
+    to_char(NEW.effective_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+  END;
+  expected_fingerprint := encode(
+    sha256(convert_to(
+      concat_ws(chr(31),
+        NEW.amount_minor::text,
+        NEW.branch_id::text,
+        NEW.brand_id::text,
+        NEW.created_by_actor_id::text,
+        canonical_effective_from,
+        COALESCE(canonical_effective_until, '<null>'),
+        NEW.organization_id::text,
+        NEW.variant_id::text
+      ),
+      'UTF8'
+    )),
+    'hex'
+  );
+  SELECT array_agg(key ORDER BY key) INTO actual_keys
+  FROM jsonb_object_keys(NEW.creation_result) AS keys(key);
+
+  IF NEW.creation_request_fingerprint IS DISTINCT FROM expected_fingerprint
+    OR actual_keys IS DISTINCT FROM expected_keys
+    OR jsonb_typeof(NEW.creation_result->'id') <> 'string'
+    OR NEW.creation_result->>'id' IS DISTINCT FROM NEW.id::text
+    OR jsonb_typeof(NEW.creation_result->'organization_id') <> 'string'
+    OR NEW.creation_result->>'organization_id' IS DISTINCT FROM NEW.organization_id::text
+    OR jsonb_typeof(NEW.creation_result->'brand_id') <> 'string'
+    OR NEW.creation_result->>'brand_id' IS DISTINCT FROM NEW.brand_id::text
+    OR jsonb_typeof(NEW.creation_result->'branch_id') <> 'string'
+    OR NEW.creation_result->>'branch_id' IS DISTINCT FROM NEW.branch_id::text
+    OR jsonb_typeof(NEW.creation_result->'variant_id') <> 'string'
+    OR NEW.creation_result->>'variant_id' IS DISTINCT FROM NEW.variant_id::text
+    OR jsonb_typeof(NEW.creation_result->'created_by_actor_id') <> 'string'
+    OR NEW.creation_result->>'created_by_actor_id' IS DISTINCT FROM NEW.created_by_actor_id::text
+    OR jsonb_typeof(NEW.creation_result->'creation_request_id') <> 'string'
+    OR NEW.creation_result->>'creation_request_id' IS DISTINCT FROM NEW.creation_request_id
+    OR jsonb_typeof(NEW.creation_result->'amount_minor') <> 'string'
+    OR NEW.creation_result->>'amount_minor' IS DISTINCT FROM NEW.amount_minor::text
+    OR jsonb_typeof(NEW.creation_result->'currency_code') <> 'string'
+    OR NEW.creation_result->>'currency_code' IS DISTINCT FROM 'VND'
+    OR jsonb_typeof(NEW.creation_result->'lifecycle_status') <> 'string'
+    OR NEW.creation_result->>'lifecycle_status' IS DISTINCT FROM 'draft'
+    OR jsonb_typeof(NEW.creation_result->'lock_version') <> 'number'
+    OR NEW.creation_result->'lock_version' IS DISTINCT FROM '0'::jsonb
+    OR jsonb_typeof(NEW.creation_result->'effective_from') <> 'string'
+    OR NEW.creation_result->>'effective_from' IS DISTINCT FROM canonical_effective_from
+    OR (NEW.effective_until IS NULL AND
+      NEW.creation_result->'effective_until' IS DISTINCT FROM 'null'::jsonb)
+    OR (NEW.effective_until IS NOT NULL AND (
+      jsonb_typeof(NEW.creation_result->'effective_until') <> 'string'
+      OR NEW.creation_result->>'effective_until' IS DISTINCT FROM canonical_effective_until
+    ))
+    OR NEW.creation_result->'submitted_at' IS DISTINCT FROM 'null'::jsonb
+    OR NEW.creation_result->'published_at' IS DISTINCT FROM 'null'::jsonb
+    OR NEW.creation_result->'cancelled_at' IS DISTINCT FROM 'null'::jsonb
+    OR NEW.creation_result->'publication_decision_reference' IS DISTINCT FROM 'null'::jsonb THEN
+    RAISE EXCEPTION 'Price creation replay evidence is inconsistent'
+      USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_creation_integrity';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: catalog_validate_runtime_audit_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.catalog_validate_runtime_audit_insert() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  table_owner varchar;
+  context_record public.catalog_runtime_mutation_contexts%ROWTYPE;
+  pending_record public.catalog_runtime_pending_audits%ROWTYPE;
+BEGIN
+  IF NEW.producer_key <> 'catalog.commercial_administration' OR NEW.event_version <> 2 THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT roles.rolname INTO table_owner
+  FROM pg_class AS tables
+  JOIN pg_roles AS roles ON roles.oid = tables.relowner
+  WHERE tables.oid = TG_RELID;
+  IF session_user = table_owner OR pg_has_role(session_user, table_owner, 'MEMBER') THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO STRICT context_record
+  FROM public.catalog_runtime_mutation_contexts
+  WHERE id = NEW.id
+    AND backend_pid = pg_backend_pid()
+    AND transaction_id = txid_current();
+  SELECT * INTO STRICT pending_record
+  FROM public.catalog_runtime_pending_audits
+  WHERE context_id = context_record.id
+    AND transaction_id = context_record.transaction_id
+    AND row_count > 0
+    AND NOT audited
+    AND event_id IS NULL;
+
+  IF NOT public.catalog_runtime_authorization_is_current(context_record.id)
+    OR NEW.organization_id IS DISTINCT FROM context_record.organization_id
+    OR NEW.actor_user_id IS DISTINCT FROM context_record.actor_id
+    OR NEW.actor_session_id IS DISTINCT FROM context_record.session_id
+    OR NEW.correlation_id IS DISTINCT FROM context_record.correlation_id
+    OR NEW.causation_id IS NOT NULL
+    OR NEW.target_type IS DISTINCT FROM pending_record.target_type
+    OR NEW.target_id IS DISTINCT FROM pending_record.target_id
+    OR NEW.registration_id IS DISTINCT FROM pending_record.registration_id
+    OR NEW.producer_key IS DISTINCT FROM pending_record.producer_key
+    OR NEW.event_type IS DISTINCT FROM pending_record.event_type
+    OR NEW.event_version IS DISTINCT FROM pending_record.event_version
+    OR NEW.idempotency_key IS DISTINCT FROM pending_record.stable_attempt_key
+    OR NEW.outcome IS DISTINCT FROM pending_record.outcome
+    OR NEW.metadata->>'operation' IS DISTINCT FROM pending_record.operation
+    OR NEW.metadata->>'brand_reference' IS DISTINCT FROM context_record.brand_id::text
+    OR NEW.metadata->>'branch_reference' IS DISTINCT FROM
+      COALESCE(context_record.branch_id::text, 'none')
+    OR NEW.metadata->>'capability' IS DISTINCT FROM context_record.capability
+    OR NEW.metadata->>'assurance_reference' IS DISTINCT FROM
+      context_record.assurance_reference::text
+    OR NEW.metadata->>'role_assignment_reference' IS DISTINCT FROM
+      context_record.role_assignment_reference::text
+    OR NEW.metadata->>'mutation_attempt_id' IS DISTINCT FROM context_record.id::text
+    OR NEW.metadata->>'before_state' IS DISTINCT FROM pending_record.before_state::text
+    OR NEW.metadata->>'before_state_digest' IS DISTINCT FROM pending_record.before_state_digest
+    OR NEW.metadata->>'after_state' IS DISTINCT FROM pending_record.after_state::text
+    OR NEW.metadata->>'after_state_digest' IS DISTINCT FROM pending_record.after_state_digest THEN
+    RAISE EXCEPTION 'Catalog Audit event must match exact current-transaction mutation evidence'
+      USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.catalog_runtime_pending_audits
+  SET event_id = NEW.id
+  WHERE id = pending_record.id AND event_id IS NULL AND NOT audited;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Catalog Audit evidence can be bound to one event only'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+EXCEPTION
+  WHEN no_data_found OR too_many_rows THEN
+    RAISE EXCEPTION 'Catalog Audit event requires one exact current-transaction mutation context'
+      USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: enforce_order_payment_contract(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1649,114 +2086,184 @@ $$;
 
 
 --
--- Name: identity_authenticate_session(uuid, character varying, timestamp with time zone, interval); Type: FUNCTION; Schema: public; Owner: -
+-- Name: identity_authenticate_credentials(uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.identity_authenticate_session(p_session_id uuid, p_secret_verifier_digest character varying, p_authenticated_at timestamp with time zone, p_unlock_interval interval) RETURNS TABLE(user_id uuid, organization_id uuid, session_id uuid, idle_expires_at timestamp with time zone, absolute_expires_at timestamp with time zone)
+CREATE FUNCTION public.identity_authenticate_credentials(p_organization_id uuid, p_username character varying, p_password character varying) RETURNS TABLE(user_id uuid, organization_id uuid, session_id uuid, session_secret character varying, csrf_token character varying, idle_expires_at timestamp with time zone, absolute_expires_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
 DECLARE
-  v_session public.authentication_sessions%ROWTYPE;
   v_user public.users%ROWTYPE;
+  v_user_found boolean := false;
+  v_password_digest varchar := '$2a$12$dq85BXQldA2vG8XYS2G.s.e2Dd6Fxu/uAQPZnCVOihRDkt4IV3cNm';
+  v_password_valid boolean := false;
+  v_now timestamptz := clock_timestamp();
+  v_session_id uuid;
+  v_session_secret varchar;
+  v_csrf_token varchar;
   v_idle_expires_at timestamptz;
-BEGIN
-  IF p_session_id IS NULL OR p_authenticated_at IS NULL OR NOT isfinite(p_authenticated_at)
-    OR p_unlock_interval IS NULL OR p_unlock_interval < interval '1 second'
-    OR p_secret_verifier_digest COLLATE "C" !~ '^[0-9a-f]{64}$' THEN
-    RAISE EXCEPTION 'Invalid Session authentication request' USING ERRCODE = '22023';
-  END IF;
-
-  SELECT sessions.* INTO STRICT v_session
-  FROM public.authentication_sessions AS sessions
-  WHERE sessions.id = p_session_id
-  FOR UPDATE;
-  SELECT users.* INTO STRICT v_user
-  FROM public.users AS users
-  WHERE users.id = v_session.user_id
-  FOR SHARE;
-
-  IF v_session.secret_verifier_digest <> p_secret_verifier_digest
-    OR v_session.revoked_at IS NOT NULL
-    OR p_authenticated_at >= v_session.idle_expires_at
-    OR p_authenticated_at >= v_session.absolute_expires_at
-    OR v_user.status <> 'active'
-    OR (v_user.locked_at IS NOT NULL AND v_user.locked_at > p_authenticated_at - p_unlock_interval) THEN
-    RETURN;
-  END IF;
-
-  v_idle_expires_at := LEAST(
-    p_authenticated_at + interval '30 minutes',
-    v_session.absolute_expires_at
-  );
-  UPDATE public.authentication_sessions
-  SET last_seen_at = p_authenticated_at,
-      idle_expires_at = v_idle_expires_at,
-      lock_version = lock_version + 1,
-      updated_at = GREATEST(p_authenticated_at, updated_at + interval '1 microsecond')
-  WHERE id = v_session.id;
-
-  RETURN QUERY SELECT
-    v_user.id, v_user.organization_id, v_session.id,
-    v_idle_expires_at, v_session.absolute_expires_at;
-EXCEPTION
-  WHEN no_data_found THEN
-    RETURN;
-END;
-$_$;
-
-
---
--- Name: identity_issue_authentication_session(uuid, uuid, character varying, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.identity_issue_authentication_session(p_user_id uuid, p_session_id uuid, p_secret_verifier_digest character varying, p_csrf_verifier_digest character varying, p_authenticated_at timestamp with time zone) RETURNS TABLE(user_id uuid, organization_id uuid, session_id uuid, idle_expires_at timestamp with time zone, absolute_expires_at timestamp with time zone)
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $_$
-DECLARE
-  v_user public.users%ROWTYPE;
   v_absolute_expires_at timestamptz;
-  v_idle_expires_at timestamptz;
 BEGIN
-  IF p_user_id IS NULL OR p_session_id IS NULL OR p_authenticated_at IS NULL
-    OR NOT isfinite(p_authenticated_at)
-    OR p_secret_verifier_digest COLLATE "C" !~ '^[0-9a-f]{64}$'
-    OR p_csrf_verifier_digest COLLATE "C" !~ '^[0-9a-f]{64}$' THEN
-    RAISE EXCEPTION 'Invalid Session issue request' USING ERRCODE = '22023';
+  IF p_organization_id IS NOT NULL
+    AND p_username IS NOT NULL
+    AND length(btrim(p_username)) BETWEEN 1 AND 100 THEN
+    SELECT users.* INTO v_user
+    FROM public.users AS users
+    WHERE users.organization_id = p_organization_id
+      AND lower(users.username) = lower(btrim(p_username))
+    FOR UPDATE;
+    IF FOUND THEN
+      v_user_found := true;
+      v_password_digest := v_user.encrypted_password;
+    END IF;
   END IF;
 
-  SELECT users.* INTO STRICT v_user
-  FROM public.users AS users
-  WHERE users.id = p_user_id
-  FOR SHARE;
-  IF v_user.status <> 'active' OR v_user.locked_at IS NOT NULL THEN
-    RAISE EXCEPTION 'Active unlocked User is required' USING ERRCODE = '42501';
+  IF p_password IS NOT NULL AND length(p_password) BETWEEN 1 AND 128
+    AND v_password_digest COLLATE "C" ~ '^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$' THEN
+    v_password_valid := public.crypt(p_password, v_password_digest) = v_password_digest;
+  ELSE
+    PERFORM public.crypt(COALESCE(p_password, ''),
+      '$2a$12$dq85BXQldA2vG8XYS2G.s.e2Dd6Fxu/uAQPZnCVOihRDkt4IV3cNm');
   END IF;
 
-  v_absolute_expires_at := p_authenticated_at + interval '12 hours';
-  v_idle_expires_at := LEAST(
-    p_authenticated_at + interval '30 minutes',
-    v_absolute_expires_at
-  );
+  IF NOT v_user_found OR v_user.status <> 'active' THEN
+    RETURN;
+  END IF;
+  IF v_user.locked_at IS NOT NULL
+    AND v_user.locked_at > v_now - interval '15 minutes' THEN
+    RETURN;
+  END IF;
+
+  IF NOT v_password_valid THEN
+    UPDATE public.users
+    SET failed_attempts = CASE
+          WHEN locked_at IS NOT NULL AND locked_at <= v_now - interval '15 minutes' THEN 1
+          ELSE failed_attempts + 1
+        END,
+        locked_at = CASE
+          WHEN locked_at IS NOT NULL AND locked_at <= v_now - interval '15 minutes' THEN NULL
+          WHEN failed_attempts + 1 >= 5 THEN COALESCE(locked_at, v_now)
+          ELSE locked_at
+        END,
+        lock_version = lock_version + 1,
+        updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
+    WHERE id = v_user.id;
+    RETURN;
+  END IF;
+
+  IF v_user.failed_attempts <> 0 OR v_user.locked_at IS NOT NULL THEN
+    UPDATE public.users
+    SET failed_attempts = 0,
+        locked_at = NULL,
+        lock_version = lock_version + 1,
+        updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
+    WHERE id = v_user.id;
+  END IF;
+
+  v_session_id := public.gen_random_uuid();
+  v_session_secret := rtrim(translate(
+    replace(encode(public.gen_random_bytes(32), 'base64'), chr(10), ''), '+/', '-_'
+  ), '=');
+  v_csrf_token := rtrim(translate(
+    replace(encode(public.gen_random_bytes(32), 'base64'), chr(10), ''), '+/', '-_'
+  ), '=');
+  v_absolute_expires_at := v_now + interval '12 hours';
+  v_idle_expires_at := v_now + interval '30 minutes';
+
   INSERT INTO public.authentication_sessions (
     id, user_id, secret_verifier_digest, csrf_verifier_digest,
     authenticated_at, last_seen_at, idle_expires_at, absolute_expires_at,
     lock_version, created_at, updated_at
   ) VALUES (
-    p_session_id, p_user_id, p_secret_verifier_digest, p_csrf_verifier_digest,
-    p_authenticated_at, p_authenticated_at, v_idle_expires_at, v_absolute_expires_at,
-    0, p_authenticated_at, p_authenticated_at
+    v_session_id,
+    v_user.id,
+    encode(public.digest(convert_to(v_session_secret, 'UTF8'), 'sha256'), 'hex'),
+    encode(public.digest(convert_to(v_csrf_token, 'UTF8'), 'sha256'), 'hex'),
+    v_now, v_now, v_idle_expires_at, v_absolute_expires_at, 0, v_now, v_now
   );
 
   RETURN QUERY SELECT
-    v_user.id, v_user.organization_id, p_session_id,
-    v_idle_expires_at, v_absolute_expires_at;
-EXCEPTION
-  WHEN no_data_found THEN
-    RAISE EXCEPTION 'Active unlocked User is required' USING ERRCODE = '42501';
+    v_user.id,
+    v_user.organization_id,
+    v_session_id,
+    v_session_secret,
+    v_csrf_token,
+    v_idle_expires_at,
+    v_absolute_expires_at;
 END;
 $_$;
+
+
+--
+-- Name: identity_authenticate_session(uuid, character varying); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_authenticate_session(p_session_id uuid, p_session_secret character varying) RETURNS TABLE(user_id uuid, organization_id uuid, session_id uuid, idle_expires_at timestamp with time zone, absolute_expires_at timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_session_user_id uuid;
+  v_session public.authentication_sessions%ROWTYPE;
+  v_user public.users%ROWTYPE;
+  v_now timestamptz := clock_timestamp();
+  v_secret_digest varchar;
+  v_idle_expires_at timestamptz;
+BEGIN
+  IF p_session_id IS NULL OR p_session_secret IS NULL OR length(p_session_secret) NOT BETWEEN 32 AND 128 THEN
+    RETURN;
+  END IF;
+  v_secret_digest := encode(
+    public.digest(convert_to(p_session_secret, 'UTF8'), 'sha256'), 'hex'
+  );
+
+  SELECT sessions.user_id INTO v_session_user_id
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT users.* INTO v_user
+  FROM public.users AS users
+  WHERE users.id = v_session_user_id
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  SELECT sessions.* INTO v_session
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id AND sessions.user_id = v_user.id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF v_session.secret_verifier_digest <> v_secret_digest
+    OR v_session.revoked_at IS NOT NULL
+    OR v_now >= v_session.idle_expires_at
+    OR v_now >= v_session.absolute_expires_at
+    OR v_user.status <> 'active'
+    OR (v_user.locked_at IS NOT NULL AND v_user.locked_at > v_now - interval '15 minutes') THEN
+    RETURN;
+  END IF;
+
+  v_idle_expires_at := LEAST(v_now + interval '30 minutes', v_session.absolute_expires_at);
+  UPDATE public.authentication_sessions
+  SET last_seen_at = v_now,
+      idle_expires_at = v_idle_expires_at,
+      lock_version = lock_version + 1,
+      updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
+  WHERE id = v_session.id;
+
+  RETURN QUERY SELECT
+    v_user.id,
+    v_user.organization_id,
+    v_session.id,
+    v_idle_expires_at,
+    v_session.absolute_expires_at;
+END;
+$$;
 
 
 --
@@ -1867,48 +2374,6 @@ $$;
 
 
 --
--- Name: identity_record_authentication_attempt(uuid, boolean, timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.identity_record_authentication_attempt(p_user_id uuid, p_succeeded boolean, p_attempted_at timestamp with time zone, p_maximum_attempts integer) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-BEGIN
-  IF p_user_id IS NULL OR p_succeeded IS NULL OR p_attempted_at IS NULL
-    OR NOT isfinite(p_attempted_at)
-    OR p_maximum_attempts IS NULL OR p_maximum_attempts < 1 OR p_maximum_attempts > 100 THEN
-    RAISE EXCEPTION 'Invalid authentication-attempt authority request' USING ERRCODE = '22023';
-  END IF;
-
-  IF p_succeeded THEN
-    UPDATE public.users
-    SET failed_attempts = 0,
-        locked_at = NULL,
-        lock_version = lock_version + 1,
-        updated_at = GREATEST(p_attempted_at, updated_at + interval '1 microsecond')
-    WHERE id = p_user_id AND status = 'active';
-  ELSE
-    UPDATE public.users
-    SET failed_attempts = failed_attempts + 1,
-        locked_at = CASE
-          WHEN failed_attempts + 1 >= p_maximum_attempts
-            THEN COALESCE(locked_at, p_attempted_at)
-          ELSE locked_at
-        END,
-        lock_version = lock_version + 1,
-        updated_at = GREATEST(p_attempted_at, updated_at + interval '1 microsecond')
-    WHERE id = p_user_id AND status = 'active';
-  END IF;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Authentication User is unavailable' USING ERRCODE = '42501';
-  END IF;
-END;
-$$;
-
-
---
 -- Name: identity_reject_history_truncate(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1923,43 +2388,67 @@ $$;
 
 
 --
--- Name: identity_revoke_all_authentication_sessions(uuid, uuid, timestamp with time zone, character varying, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: identity_revoke_all_authentication_sessions(uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.identity_revoke_all_authentication_sessions(p_user_id uuid, p_organization_id uuid, p_revoked_at timestamp with time zone, p_reason character varying, p_invalidation_reference uuid) RETURNS integer
+CREATE FUNCTION public.identity_revoke_all_authentication_sessions(p_session_id uuid, p_session_secret character varying, p_reason character varying) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
+  v_user_id uuid;
+  v_user public.users%ROWTYPE;
+  v_session public.authentication_sessions%ROWTYPE;
+  v_now timestamptz := clock_timestamp();
   v_revoked integer;
+  v_invalidation_reference uuid := public.gen_random_uuid();
 BEGIN
-  IF p_user_id IS NULL OR p_organization_id IS NULL OR p_revoked_at IS NULL
-    OR NOT isfinite(p_revoked_at) OR p_invalidation_reference IS NULL
+  IF p_session_id IS NULL OR p_session_secret IS NULL
+    OR length(p_session_secret) NOT BETWEEN 32 AND 128
     OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 100 THEN
-    RAISE EXCEPTION 'Invalid all-Session revocation request' USING ERRCODE = '22023';
+    RETURN 0;
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.users
-    WHERE id = p_user_id AND organization_id = p_organization_id
-    FOR SHARE
-  ) THEN
+  SELECT sessions.user_id INTO v_user_id
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id;
+  IF NOT FOUND THEN
+    RETURN 0;
+  END IF;
+  SELECT users.* INTO v_user
+  FROM public.users AS users
+  WHERE users.id = v_user_id
+  FOR SHARE;
+  IF NOT FOUND OR v_user.status <> 'active' THEN
+    RETURN 0;
+  END IF;
+  SELECT sessions.* INTO v_session
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id AND sessions.user_id = v_user.id
+  FOR UPDATE;
+  IF NOT FOUND
+    OR v_session.revoked_at IS NOT NULL
+    OR v_now >= v_session.idle_expires_at
+    OR v_now >= v_session.absolute_expires_at
+    OR v_session.secret_verifier_digest <> encode(
+      public.digest(convert_to(p_session_secret, 'UTF8'), 'sha256'), 'hex'
+    ) THEN
     RETURN 0;
   END IF;
 
   UPDATE public.authentication_sessions
-  SET revoked_at = p_revoked_at,
+  SET revoked_at = v_now,
       revocation_reason = p_reason,
       lock_version = lock_version + 1,
-      updated_at = GREATEST(p_revoked_at, updated_at + interval '1 microsecond')
-  WHERE user_id = p_user_id AND revoked_at IS NULL;
+      updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
+  WHERE user_id = v_user.id AND revoked_at IS NULL;
   GET DIAGNOSTICS v_revoked = ROW_COUNT;
 
   UPDATE public.session_mfa_assurances
-  SET invalidated_at = p_revoked_at,
-      invalidation_reference = p_invalidation_reference,
-      updated_at = GREATEST(p_revoked_at, updated_at + interval '1 microsecond')
-  WHERE user_id = p_user_id
-    AND organization_id = p_organization_id
+  SET invalidated_at = v_now,
+      invalidation_reference = v_invalidation_reference,
+      updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
+  WHERE user_id = v_user.id
+    AND organization_id = v_user.organization_id
     AND invalidated_at IS NULL;
 
   RETURN v_revoked;
@@ -1968,43 +2457,46 @@ $$;
 
 
 --
--- Name: identity_revoke_authentication_session(uuid, character varying, timestamp with time zone, character varying); Type: FUNCTION; Schema: public; Owner: -
+-- Name: identity_revoke_authentication_session(uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.identity_revoke_authentication_session(p_session_id uuid, p_secret_verifier_digest character varying, p_revoked_at timestamp with time zone, p_reason character varying) RETURNS boolean
+CREATE FUNCTION public.identity_revoke_authentication_session(p_session_id uuid, p_session_secret character varying, p_reason character varying) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $_$
+    AS $$
 DECLARE
+  v_now timestamptz := clock_timestamp();
   v_updated integer;
+  v_secret_digest varchar;
 BEGIN
-  IF p_session_id IS NULL OR p_revoked_at IS NULL OR NOT isfinite(p_revoked_at)
-    OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 100
-    OR p_secret_verifier_digest COLLATE "C" !~ '^[0-9a-f]{64}$' THEN
-    RAISE EXCEPTION 'Invalid Session revocation request' USING ERRCODE = '22023';
+  IF p_session_id IS NULL OR p_session_secret IS NULL
+    OR length(p_session_secret) NOT BETWEEN 32 AND 128
+    OR p_reason IS NULL OR length(p_reason) NOT BETWEEN 1 AND 100 THEN
+    RETURN false;
   END IF;
-
+  v_secret_digest := encode(
+    public.digest(convert_to(p_session_secret, 'UTF8'), 'sha256'), 'hex'
+  );
   UPDATE public.authentication_sessions
-  SET revoked_at = p_revoked_at,
+  SET revoked_at = v_now,
       revocation_reason = p_reason,
       lock_version = lock_version + 1,
-      updated_at = GREATEST(p_revoked_at, updated_at + interval '1 microsecond')
+      updated_at = GREATEST(v_now, updated_at + interval '1 microsecond')
   WHERE id = p_session_id
-    AND secret_verifier_digest = p_secret_verifier_digest
+    AND secret_verifier_digest = v_secret_digest
     AND revoked_at IS NULL;
   GET DIAGNOSTICS v_updated = ROW_COUNT;
   IF v_updated = 1 THEN
     RETURN true;
   END IF;
-
   RETURN EXISTS (
     SELECT 1 FROM public.authentication_sessions
     WHERE id = p_session_id
-      AND secret_verifier_digest = p_secret_verifier_digest
+      AND secret_verifier_digest = v_secret_digest
       AND revoked_at IS NOT NULL
   );
 END;
-$_$;
+$$;
 
 
 --
@@ -2047,20 +2539,57 @@ $$;
 
 
 --
--- Name: identity_verify_session_csrf(uuid, uuid, character varying, timestamp with time zone, interval); Type: FUNCTION; Schema: public; Owner: -
+-- Name: identity_verify_session_csrf(uuid, uuid, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.identity_verify_session_csrf(p_session_id uuid, p_user_id uuid, p_csrf_verifier_digest character varying, p_verified_at timestamp with time zone, p_unlock_interval interval) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+CREATE FUNCTION public.identity_verify_session_csrf(p_session_id uuid, p_user_id uuid, p_session_secret character varying, p_csrf_token character varying) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.authentication_sessions AS sessions
-    WHERE sessions.id = p_session_id
-      AND sessions.user_id = p_user_id
-      AND sessions.csrf_verifier_digest = p_csrf_verifier_digest
-  );
+DECLARE
+  v_session_user_id uuid;
+  v_session public.authentication_sessions%ROWTYPE;
+  v_user public.users%ROWTYPE;
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  IF p_session_id IS NULL OR p_user_id IS NULL
+    OR p_session_secret IS NULL OR length(p_session_secret) NOT BETWEEN 32 AND 128
+    OR p_csrf_token IS NULL OR length(p_csrf_token) NOT BETWEEN 32 AND 128 THEN
+    RETURN false;
+  END IF;
+  SELECT sessions.user_id INTO v_session_user_id
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id;
+  IF v_session_user_id IS DISTINCT FROM p_user_id THEN
+    RETURN false;
+  END IF;
+  SELECT users.* INTO v_user
+  FROM public.users AS users
+  WHERE users.id = v_session_user_id
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  SELECT sessions.* INTO v_session
+  FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id AND sessions.user_id = v_user.id
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  RETURN v_session.secret_verifier_digest = encode(
+      public.digest(convert_to(p_session_secret, 'UTF8'), 'sha256'), 'hex'
+    )
+    AND v_session.csrf_verifier_digest = encode(
+      public.digest(convert_to(p_csrf_token, 'UTF8'), 'sha256'), 'hex'
+    )
+    AND v_session.revoked_at IS NULL
+    AND v_now < v_session.idle_expires_at
+    AND v_now < v_session.absolute_expires_at
+    AND v_user.status = 'active'
+    AND (v_user.locked_at IS NULL OR v_user.locked_at <= v_now - interval '15 minutes');
+END;
 $$;
 
 
@@ -2539,6 +3068,7 @@ CREATE TABLE public.catalog_price_versions (
     updated_at timestamp(6) with time zone NOT NULL,
     creation_request_fingerprint character varying(64) NOT NULL,
     creation_result jsonb NOT NULL,
+    created_by_actor_id uuid NOT NULL,
     CONSTRAINT catalog_price_versions_amount_positive CHECK ((amount_minor > 0)),
     CONSTRAINT catalog_price_versions_creation_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT catalog_price_versions_creation_request_opaque CHECK (((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
@@ -2572,7 +3102,9 @@ CREATE TABLE public.catalog_runtime_mutation_contexts (
     target_id uuid,
     opened_at timestamp(6) with time zone NOT NULL,
     authorization_locked boolean DEFAULT false NOT NULL,
-    authorization_checked_at timestamp(6) with time zone
+    authorization_checked_at timestamp(6) with time zone,
+    replay_key character varying(200),
+    CONSTRAINT catalog_runtime_mutation_contexts_replay_key_exact CHECK (((((operation)::text = 'price_create'::text) AND (target_id IS NULL) AND (replay_key IS NOT NULL) AND ((length((replay_key)::text) >= 16) AND (length((replay_key)::text) <= 200)) AND (((replay_key)::text COLLATE "C") ~ '^[!-~]+$'::text)) OR (((operation)::text <> 'price_create'::text) AND (replay_key IS NULL))))
 );
 
 
@@ -2598,7 +3130,10 @@ CREATE TABLE public.catalog_runtime_pending_audits (
     before_state jsonb,
     before_state_digest character varying(64),
     after_state jsonb,
-    after_state_digest character varying(64)
+    after_state_digest character varying(64),
+    row_evidence jsonb DEFAULT '[]'::jsonb NOT NULL,
+    row_count integer DEFAULT 0 NOT NULL,
+    CONSTRAINT catalog_runtime_pending_audits_row_envelope_valid CHECK (((jsonb_typeof(row_evidence) = 'array'::text) AND (row_count = jsonb_array_length(row_evidence))))
 );
 
 
@@ -4740,10 +5275,10 @@ CREATE UNIQUE INDEX uq_catalog_modifier_options_brand_code ON public.catalog_mod
 
 
 --
--- Name: uq_catalog_price_versions_creation_request; Type: INDEX; Schema: public; Owner: -
+-- Name: uq_catalog_price_versions_actor_creation_request; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_catalog_price_versions_creation_request ON public.catalog_price_versions USING btree (organization_id, creation_request_id);
+CREATE UNIQUE INDEX uq_catalog_price_versions_actor_creation_request ON public.catalog_price_versions USING btree (organization_id, created_by_actor_id, creation_request_id);
 
 
 --
@@ -4940,6 +5475,13 @@ CREATE TRIGGER catalog_modifier_groups_purge_forbidden BEFORE DELETE ON public.c
 --
 
 CREATE TRIGGER catalog_modifier_options_purge_forbidden BEFORE DELETE ON public.catalog_modifier_options FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_price_versions catalog_price_versions_creation_integrity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_price_versions_creation_integrity BEFORE INSERT ON public.catalog_price_versions FOR EACH ROW EXECUTE FUNCTION public.catalog_validate_price_creation_integrity();
 
 
 --
@@ -5251,6 +5793,13 @@ CREATE TRIGGER organization_audit_catalog_reject_update_delete BEFORE DELETE OR 
 
 
 --
+-- Name: organization_audit_events organization_audit_events_catalog_runtime_exact; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER organization_audit_events_catalog_runtime_exact BEFORE INSERT ON public.organization_audit_events FOR EACH ROW EXECUTE FUNCTION public.catalog_validate_runtime_audit_insert();
+
+
+--
 -- Name: organization_audit_events organization_audit_events_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5484,6 +6033,14 @@ ALTER TABLE ONLY public.catalog_modifier_groups
 
 ALTER TABLE ONLY public.catalog_modifier_options
     ADD CONSTRAINT fk_catalog_modifier_options_group_brand FOREIGN KEY (modifier_group_id, brand_id) REFERENCES public.catalog_modifier_groups(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_price_versions fk_catalog_price_versions_actor_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_catalog_price_versions_actor_organization FOREIGN KEY (created_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
 
 
 --
@@ -6226,6 +6783,13 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204106000'),
+('20261204105000'),
+('20261204104000'),
+('20261204103000'),
+('20261204102000'),
+('20261204101000'),
+('20261204100000'),
 ('20261203111000'),
 ('20261203110100'),
 ('20261203110000'),

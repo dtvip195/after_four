@@ -15,31 +15,34 @@ This is local engineering evidence. It is not a deployed staging or Production e
 ## 2. Implemented topology
 
 ```text
-loopback-only managed-edge stand-in
-             |
-             v
-      backend (UID 10001)
-         |           |
-    internal edge  internal data
-                         |
-              +----------+----------+
-              |          |          |
-          migration    worker    PostgreSQL
-          one-shot   UID 10001   no host port
+loopback-only edge (the only published port)
+                 |
+       +---------+---------+
+       |                   |
+POST /auth/session      all other routes
+       |                   |
+authentication          runtime web
+executor credential     runtime credential
+       |                   |
+       +---------+---------+------ runtime worker
+                 |
+        internal data network
+                 |
+             PostgreSQL
 ```
 
 The proof topology is [`backend/compose.production-proof.yml`](../../backend/compose.production-proof.yml). It has two purpose-specific Docker networks:
 
-- `edge` permits host ingress only through the backend's explicit `127.0.0.1` publication and acts as a local managed-edge handoff stand-in;
-- the internal `data` network connects backend, worker, migration, and PostgreSQL and has no external routing.
+- `edge` publishes only nginx port 8080 on host loopback, routes credential submission to the authentication process, and routes all other requests to runtime web;
+- the internal `data` network connects runtime web, authentication, worker, migration, provisioning, and PostgreSQL and has no external routing.
 
-PostgreSQL has no published host port. The backend host port is explicitly bound to `127.0.0.1`; it is not a public-origin design. A real managed edge must keep the Rails origin private and supply separately verified TLS, Host, trusted-proxy, direct-origin-denial, monitoring, and availability evidence.
+PostgreSQL, runtime web, and authentication have no published host port. Only the edge is bound to `127.0.0.1`; it is not a public-origin design. A real managed edge must keep both Rails origins private and supply separately verified TLS, Host, trusted-proxy, direct-origin-denial, monitoring, and availability evidence.
 
 ## 3. Container controls
 
 [`backend/Dockerfile.production`](../../backend/Dockerfile.production) uses separate build and runtime stages. The runtime contains the production bundle and selected Rails source only; repository specs, research documents, and Gate tooling are not copied. The application runs as numeric UID/GID `10001:10001` and includes a database-backed readiness healthcheck.
 
-Backend, worker, and migration containers use:
+Backend, authentication, worker, and migration containers use:
 
 - a read-only root filesystem;
 - `cap_drop: ALL`;
@@ -53,8 +56,9 @@ The PostgreSQL proof container also uses a read-only root, drops all capabilitie
 
 [`backend/bin/container-entrypoint`](../../backend/bin/container-entrypoint) accepts `DATABASE_URL_FILE` and `SECRET_KEY_BASE_FILE`, rejects ambiguous direct-plus-file configuration, rejects missing/empty/multiline secret files, and exports values only inside the process before `exec`. Secret values are never committed by this workstream.
 
-Provisioning, migration, and runtime services mount three different Compose secret
-objects and expose only the URL for their process class. The entrypoint rejects the
+Provisioning, migration, runtime, and authentication services mount different Compose secret
+objects and expose only the URL for their process class. Runtime web and workers receive only
+the runtime URL; only the authentication web process receives the Identity executor URL. The entrypoint rejects the
 generic `DATABASE_URL`, cross-class credentials, caller-controlled `PGOPTIONS`, and
 ambiguous direct/file inputs. The provisioning process receives no Rails secret key.
 
@@ -63,16 +67,19 @@ login. It bootstraps the exact role graph through the short-lived provisioning l
 uses an external local-proof step to assign disposable LOGIN passwords, runs Rails
 schema loading as `after_four_migration` with libpq and Rails both fixed to
 `after_four_object_owner`, installs Restore Control as `after_four_restore_owner`,
-applies and verifies the final privilege manifest, and then starts web/worker only as
-`after_four_runtime`. Full privilege cutover removes the temporary database `CREATE`
+applies and verifies the final privilege manifest, then starts runtime web/worker as
+`after_four_runtime` and authentication as `after_four_identity_authentication_executor`.
+Full privilege cutover removes the temporary database `CREATE`
 grant used by the non-login owners during bootstrap.
 
-The proof demonstrates distinct PostgreSQL provisioning, migration, owner, and
-runtime identities plus exact post-migration drift verification. It does not establish
+The proof demonstrates distinct PostgreSQL provisioning, migration, owner, runtime, and
+authentication identities, exact secret-mount isolation, and post-migration drift verification. It does not establish
 Production credential custody, IAM, TLS, rotation, revocation, or pool-reconnection
 behavior.
 
-The PostgreSQL bootstrap password is a fourth, separately mounted proof secret. It is not passed to backend, worker, or migration containers.
+The runtime and authentication route sets are also separated. Authentication exposes only credential submission; current-session reads, logout, Catalog, POS, and all other application routes remain on runtime web. This limits executor-compromise impact without granting the authentication process Catalog or Audit authority.
+
+The PostgreSQL bootstrap password is a separately mounted proof secret. It is not passed to backend, authentication, worker, or migration containers.
 
 ## 5. Development Compose correction
 
@@ -102,8 +109,9 @@ The executable proof creates only disposable local secret files, a task-scoped i
 networks, containers, roles, and volume. It validates the rendered Compose model,
 builds the production image, bootstraps roles, proves the migration-login/owner-role
 handoff, loads the schema, installs Restore Control under its owner, applies the final
-ACLs, verifies drift, starts web and worker processes under the runtime login, verifies
-readiness through `127.0.0.1:55443`, inspects runtime container controls and networks,
+ACLs, verifies drift, starts runtime web/worker and isolated authentication processes,
+verifies both database identities and readiness through the edge on `127.0.0.1:55443`,
+inspects controls, networks, unpublished origins, and exact secret mounts,
 reports the exact local image ID, and removes its containers, networks, volume, and
 temporary secret files on exit.
 
@@ -141,3 +149,7 @@ The following remain external or later-workstream prerequisites:
 - staging/Production topology execution, negative direct-origin tests, disaster recovery, and Operational Acceptance.
 
 None of these conditions may be inferred from a successful local proof.
+
+The maintenance-window and full-checkpoint recovery procedure for these incompatible
+authentication and Catalog security migrations is
+[POS 2C Security Cutover and Recovery](../development/after_four_pos_2c_security_cutover_and_recovery.md).

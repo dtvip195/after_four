@@ -7,6 +7,8 @@ RSpec.describe "Catalog Price publication concurrency" do
     @organization = create(:organization_record)
     @brand = create(:brand_record, organization: @organization)
     @branch = create(:branch_record, brand: @brand)
+    @actor = create(:identity_user_record, organization_id: @organization.id)
+    @other_actor = create(:identity_user_record, organization_id: @organization.id)
     @category = create(:category_record, brand_record: @brand)
     @product = create(:product_record, category: @category)
     @variant = create(:product_variant_record, product: @product)
@@ -23,6 +25,7 @@ RSpec.describe "Catalog Price publication concurrency" do
         :catalog_price_version_record,
         branch_record: @branch,
         variant_record: @variant,
+        actor_record: @actor,
         lifecycle_status: "submitted",
         effective_from: @now + 1.day,
         submitted_at: @now
@@ -123,7 +126,7 @@ RSpec.describe "Catalog Price publication concurrency" do
         ActiveRecord::Base.connection_pool.with_connection do
           ready << true
           release.pop
-          repository.create_price(scope:, attributes:)
+          repository.create_price(scope:, actor_id: @actor.id, attributes:)
         end
       end
     end
@@ -140,6 +143,73 @@ RSpec.describe "Catalog Price publication concurrency" do
         creation_request_id: request_id
       ).count
     ).to eq(1)
+  end
+
+  it "scopes Price idempotency and conflict decisions to the initiating actor" do
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: @organization.id,
+      brand_id: @brand.id,
+      branch_id: @branch.id
+    )
+    repository = Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new
+    request_id = "actor-bound-price-create-#{SecureRandom.hex(8)}"
+    attributes = {
+      variant_id: @variant.id,
+      creation_request_id: request_id,
+      amount_minor: 33_000,
+      effective_from: @now + 1.day,
+      effective_until: nil
+    }
+
+    owner_a = repository.create_price(scope:, actor_id: @actor.id, attributes:)
+    owner_a_replay = repository.create_price(scope:, actor_id: @actor.id, attributes:)
+    expect(owner_a_replay.target_id).to eq(owner_a.target_id)
+    expect do
+      repository.create_price(
+        scope:,
+        actor_id: @actor.id,
+        attributes: attributes.merge(amount_minor: 34_000)
+      )
+    end.to raise_error(Catalog::Application::Errors::Conflict)
+
+    owner_b = repository.create_price(scope:, actor_id: @other_actor.id, attributes:)
+    expect(owner_b.target_id).not_to eq(owner_a.target_id)
+    expect(owner_b.record.fetch(:created_by_actor_id)).to eq(@other_actor.id)
+  end
+
+  it "does not coalesce concurrent cross-actor Price requests" do
+    scope = Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: @organization.id,
+      brand_id: @brand.id,
+      branch_id: @branch.id
+    )
+    request_id = "cross-actor-price-create-#{SecureRandom.hex(8)}"
+    attributes = {
+      variant_id: @variant.id,
+      creation_request_id: request_id,
+      amount_minor: 35_000,
+      effective_from: @now + 1.day,
+      effective_until: nil
+    }
+    ready = Queue.new
+    release = Queue.new
+    actor_ids = [ @actor.id, @other_actor.id ]
+    threads = actor_ids.map do |actor_id|
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          repository = Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new
+          ready << true
+          release.pop
+          repository.create_price(scope:, actor_id:, attributes:)
+        end
+      end
+    end
+    2.times { ready.pop }
+    2.times { release << true }
+    changes = threads.map(&:value)
+
+    expect(changes.map(&:target_id).uniq.length).to eq(2)
+    expect(changes.map { |change| change.record.fetch(:created_by_actor_id) }).to match_array(actor_ids)
   end
 
   it "returns one immutable audited result through the production transaction composition" do
@@ -208,6 +278,8 @@ RSpec.describe "Catalog Price publication concurrency" do
       .where(organization_id: @organization.id).delete_all
     @branch.delete
     @brand.delete
+    @other_actor.delete
+    @actor.delete
     @organization.delete
   ensure
     protected_triggers.reverse_each do |table, trigger|
@@ -228,7 +300,7 @@ RSpec.describe "Catalog Price publication concurrency" do
   def organization_authorization(_operation)
     Identity::Application::Contracts::OrganizationAuthorization.__send__(
       :issue,
-      user_id: SecureRandom.uuid,
+      user_id: @actor.id,
       session_id: SecureRandom.uuid,
       organization_id: @organization.id,
       capability: Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_PRICE_MANAGE,

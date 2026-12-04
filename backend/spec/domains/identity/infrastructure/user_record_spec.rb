@@ -36,13 +36,10 @@ RSpec.describe Identity::Infrastructure::Persistence::UserRecord do
       password: decomposed_password,
       password_confirmation: decomposed_password
     )
-    identity = Identity::Application::Contracts::AuthenticatedIdentity.new(
-      user_id: user.id,
-      organization_id: user.organization_id
-    )
-    issued = Identity::Infrastructure::Adapters::ActiveRecordSessionStore.new.issue(
-      identity: identity,
-      now: Time.current
+    issued = Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
+      organization_id: user.organization_id,
+      username: user.username,
+      password: decomposed_password
     )
 
     expect(user.valid_password?(decomposed_password.unicode_normalize(:nfc))).to be(true)

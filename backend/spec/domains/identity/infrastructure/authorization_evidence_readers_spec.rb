@@ -85,13 +85,10 @@ RSpec.describe "Identity authorization evidence persistence" do
   end
 
   it "binds MFA assurance to the exact Session, action, Organization scope, and validity window" do
-    identity = Identity::Application::Contracts::AuthenticatedIdentity.new(
-      user_id: user.id,
-      organization_id: organization.id
-    )
-    issued = Identity::Infrastructure::Adapters::ActiveRecordSessionStore.new.issue(
-      identity: identity,
-      now: evaluated_at
+    issued = Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
+      organization_id: organization.id,
+      username: user.username,
+      password: "correct horse battery staple"
     )
     assurance = Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
       session_id: issued.actor.session_id,

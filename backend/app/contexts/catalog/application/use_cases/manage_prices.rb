@@ -14,16 +14,18 @@ module Catalog
 
         def create(authorization:, scope:, attributes:)
           require_authorization!(authorization, :price_create)
-          repository.create_price(scope:, attributes:)
+          repository.create_price(scope:, actor_id: authorization.actor_id, attributes:)
         end
 
         def update(authorization:, scope:, id:, attributes:, expected_version:)
           require_authorization!(authorization, :price_update)
+          require_lifecycle!(repository.price_status(scope:, id:), :update)
           repository.update_price(scope:, id:, attributes:, expected_version:)
         end
 
         def submit(authorization:, scope:, id:, expected_version:)
           require_authorization!(authorization, :price_submit)
+          require_lifecycle!(repository.price_status(scope:, id:), :submit)
           repository.submit_price(scope:, id:, expected_version:, at: clock.call)
         end
 
@@ -39,6 +41,7 @@ module Catalog
               decision.decision_reference.is_a?(String)
             raise Errors::PolicyDecisionRequired, PUBLICATION_DECISION
           end
+          require_lifecycle!(repository.price_status(scope:, id:), :publish)
 
           repository.publish_price(
             scope:,
@@ -56,6 +59,7 @@ module Catalog
           require_authorization!(authorization, required_operation)
           normalized_reason = Domain::ValueObjects::ChangeReason.new(reason).to_s
           require_publication_authority!(authorization:, scope:, id:) if status == "published"
+          require_lifecycle!(status, :cancel)
           before_mutation.call(operation: required_operation, authorization:)
           change = repository.cancel_price(
             scope:,
@@ -77,6 +81,14 @@ module Catalog
         private
 
         attr_reader :repository, :publication_policy, :clock
+
+        def require_lifecycle!(status, action)
+          decision = Domain::Services::PriceLifecyclePolicy.evaluate(status:, action:)
+          return if decision.allowed?
+
+          raise Errors::ValidationFailed,
+            { lifecycle_status: [ "does not permit #{action}" ] }
+        end
 
         def require_publication_authority!(authorization:, scope:, id:)
           decision = publication_policy.evaluate(

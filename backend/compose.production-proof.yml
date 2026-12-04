@@ -27,6 +27,31 @@ x-application-service: &application-service
     - secret_key_base
 
 services:
+  edge:
+    image: nginxinc/nginx-unprivileged:1.27.4-alpine3.21-slim
+    user: "101:101"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+      - /var/cache/nginx:rw,noexec,nosuid,size=16m,uid=101,gid=101,mode=0750
+      - /var/run:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0750
+    volumes:
+      - ./config/production-proof-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - edge
+    ports:
+      - "127.0.0.1:${AF_PROOF_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+      authentication:
+        condition: service_healthy
+    restart: unless-stopped
+
   migration:
     <<: *application-service
     command: [ "bin/rails", "db:prepare" ]
@@ -52,17 +77,32 @@ services:
     environment:
       <<: *application-environment
       AFTER_FOUR_DATABASE_MODE: runtime
-      IDENTITY_AUTHENTICATION_DATABASE_URL_FILE: /run/secrets/database_url_identity_authentication
+      AFTER_FOUR_PROCESS_ROLE: runtime
       RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
     secrets:
       - secret_key_base
-      - database_url_identity_authentication
       - database_url_runtime
     networks:
       - edge
       - data
-    ports:
-      - "127.0.0.1:${AF_PROOF_PORT:-3000}:3000"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  authentication:
+    <<: *application-service
+    environment:
+      <<: *application-environment
+      AFTER_FOUR_DATABASE_MODE: authentication
+      AFTER_FOUR_PROCESS_ROLE: authentication
+      IDENTITY_AUTHENTICATION_DATABASE_URL_FILE: /run/secrets/database_url_identity_authentication
+    secrets:
+      - secret_key_base
+      - database_url_identity_authentication
+    networks:
+      - edge
+      - data
     depends_on:
       database:
         condition: service_healthy
@@ -74,11 +114,10 @@ services:
     environment:
       <<: *application-environment
       AFTER_FOUR_DATABASE_MODE: runtime
-      IDENTITY_AUTHENTICATION_DATABASE_URL_FILE: /run/secrets/database_url_identity_authentication
+      AFTER_FOUR_PROCESS_ROLE: runtime
       RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
     secrets:
       - secret_key_base
-      - database_url_identity_authentication
       - database_url_runtime
     networks:
       - data

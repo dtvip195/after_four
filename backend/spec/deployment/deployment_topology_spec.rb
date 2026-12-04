@@ -24,13 +24,19 @@ RSpec.describe "deployment security topology" do
     services = proof_compose.fetch("services")
     database = services.fetch("database")
     backend = services.fetch("backend")
+    authentication = services.fetch("authentication")
+    edge = services.fetch("edge")
 
     expect(database).not_to have_key("ports")
     expect(database.fetch("networks")).to eq([ "data" ])
     expect(services.fetch("worker").fetch("networks")).to eq([ "data" ])
     expect(services.fetch("migration").fetch("networks")).to eq([ "data" ])
     expect(backend.fetch("networks")).to contain_exactly("edge", "data")
-    expect(backend.fetch("ports")).to eq([ "127.0.0.1:${AF_PROOF_PORT:-3000}:3000" ])
+    expect(authentication.fetch("networks")).to contain_exactly("edge", "data")
+    expect(backend).not_to have_key("ports")
+    expect(authentication).not_to have_key("ports")
+    expect(edge.fetch("networks")).to eq([ "edge" ])
+    expect(edge.fetch("ports")).to eq([ "127.0.0.1:${AF_PROOF_PORT:-3000}:8080" ])
     expect(proof_compose.dig("networks", "data", "internal")).to be(true)
     expect(proof_compose.dig("networks", "edge", "internal")).to be(false)
   end
@@ -39,6 +45,7 @@ RSpec.describe "deployment security topology" do
     services = proof_compose.fetch("services")
     migration = services.fetch("migration")
     backend = services.fetch("backend")
+    authentication = services.fetch("authentication")
     worker = services.fetch("worker")
     provisioning = services.fetch("provisioning")
 
@@ -46,25 +53,29 @@ RSpec.describe "deployment security topology" do
       .to eq("/run/secrets/database_url_migration")
     expect(backend.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_runtime")
-    expect(backend.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
-      .to eq("/run/secrets/database_url_identity_authentication")
+    expect(backend.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE")).to be_nil
     expect(worker.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_runtime")
-    expect(worker.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
+    expect(worker.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE")).to be_nil
+    expect(authentication.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_identity_authentication")
+    expect(authentication.dig("environment", "RUNTIME_DATABASE_URL_FILE")).to be_nil
     expect(provisioning.dig("environment", "PROVISIONING_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_provisioning")
     expect(migration.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("migration")
     expect(migration.dig("environment", "AFTER_FOUR_MIGRATION_EXPECTED_DATABASE"))
       .to eq("${AF_PROOF_DATABASE:-after_four_proof}")
     expect(backend.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("runtime")
+    expect(authentication.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("authentication")
+    expect(backend.dig("environment", "AFTER_FOUR_PROCESS_ROLE")).to eq("runtime")
+    expect(authentication.dig("environment", "AFTER_FOUR_PROCESS_ROLE")).to eq("authentication")
     expect(provisioning.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("provisioning")
     expect(provisioning.dig("environment", "SECRET_KEY_BASE_FILE")).to eq("")
     expect(migration.fetch("secrets")).to include("database_url_migration")
-    expect(backend.fetch("secrets"))
-      .to include("database_url_runtime", "database_url_identity_authentication")
-    expect(worker.fetch("secrets"))
-      .to include("database_url_runtime", "database_url_identity_authentication")
+    expect(backend.fetch("secrets")).to contain_exactly("secret_key_base", "database_url_runtime")
+    expect(worker.fetch("secrets")).to contain_exactly("secret_key_base", "database_url_runtime")
+    expect(authentication.fetch("secrets"))
+      .to contain_exactly("secret_key_base", "database_url_identity_authentication")
     expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
     expect(services.fetch("database").fetch("secrets")).to eq([ "database_bootstrap_password" ])
     expect(proof_compose.fetch("secrets")).to eq(
@@ -90,6 +101,17 @@ RSpec.describe "deployment security topology" do
         }
       }
     )
+  end
+
+  it "routes credential submission only to the isolated authentication process" do
+    nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
+    routes = File.read(backend_root.join("config/routes.rb"))
+
+    expect(nginx).to include("POST:/api/v1/auth/session", "authentication:3000")
+    expect(nginx).to include("backend:3000")
+    expect(routes).to include('ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")')
+    expect(routes).to include('post "session", to: "sessions#create"')
+    expect(routes).to include('resource :session, only: %i[show destroy]')
   end
 
   it "stages file-backed proof secrets for the exact non-root service identities" do
@@ -124,7 +146,7 @@ RSpec.describe "deployment security topology" do
   it "drops application privileges and makes application roots read-only" do
     services = proof_compose.fetch("services")
 
-    %w[backend worker migration provisioning].each do |name|
+    %w[backend authentication worker migration provisioning].each do |name|
       service = services.fetch(name)
       expect(service.fetch("user")).to eq("10001:10001"), name
       expect(service.fetch("read_only")).to be(true), name
@@ -133,6 +155,12 @@ RSpec.describe "deployment security topology" do
       expect(service.fetch("tmpfs")).to include(a_string_starting_with("/app/tmp:")), name
       expect(service.fetch("tmpfs")).to include(a_string_starting_with("/app/log:")), name
     end
+
+
+    edge = services.fetch("edge")
+    expect(edge.fetch("read_only")).to be(true)
+    expect(edge.fetch("cap_drop")).to eq([ "ALL" ])
+    expect(edge.fetch("security_opt")).to include("no-new-privileges:true")
 
     database = services.fetch("database")
     expect(database.fetch("read_only")).to be(true)

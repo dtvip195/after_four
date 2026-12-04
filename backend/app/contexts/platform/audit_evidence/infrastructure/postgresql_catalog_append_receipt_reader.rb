@@ -6,7 +6,7 @@ module Platform
 
         SQL = <<~SQL.freeze
           SELECT * FROM public.audit_evidence_find_catalog_append_receipt(
-            $1::uuid, $2::varchar, $3::uuid, $4::varchar, $5::varchar
+            $1::uuid, $2::uuid, $3::varchar, $4::uuid, $5::varchar, $6::varchar
           )
         SQL
 
@@ -18,7 +18,7 @@ module Platform
           row = connection.raw_connection.exec_params(
             SQL,
             [
-              lookup.organization_id, lookup.target_type, lookup.target_id,
+              lookup.organization_id, lookup.actor_id, lookup.target_type, lookup.target_id,
               lookup.operation, lookup.stable_attempt_key
             ]
           ).first

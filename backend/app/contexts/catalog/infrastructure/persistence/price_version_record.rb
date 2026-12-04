@@ -6,7 +6,8 @@ module Catalog
 
         LIFECYCLE_STATUSES = %w[draft submitted published cancelled].freeze
 
-        validates :organization_id, :brand_id, :branch_id, :variant_id, :creation_request_id, presence: true
+        validates :organization_id, :brand_id, :branch_id, :variant_id, :created_by_actor_id,
+          :creation_request_id, presence: true
         validates :creation_request_id, length: { in: 16..200 }, format: { with: /\A[\x21-\x7E]+\z/ }
         validates :creation_request_fingerprint, format: { with: /\A[0-9a-f]{64}\z/ }
         validates :creation_result, presence: true

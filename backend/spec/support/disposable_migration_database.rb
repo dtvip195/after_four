@@ -37,6 +37,13 @@ class DisposableMigrationDatabase
     20261203110000
     20261203110100
     20261203111000
+    20261204100000
+    20261204101000
+    20261204102000
+    20261204103000
+    20261204104000
+    20261204105000
+    20261204106000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -90,9 +97,10 @@ class DisposableMigrationDatabase
         catalog_complete_runtime_mutation catalog_guard_runtime_mutation
         catalog_capture_runtime_mutation_evidence catalog_lock_runtime_authorization
         catalog_open_runtime_mutation catalog_protect_price_version_history
+        catalog_append_runtime_audit catalog_validate_runtime_audit_insert
         catalog_reject_commercial_purge catalog_require_fresh_runtime_authorization
         catalog_require_runtime_audit catalog_runtime_authorization_is_current
-        catalog_runtime_mutation_evidence
+        catalog_runtime_mutation_evidence catalog_validate_price_creation_integrity
       ],
     triggers: EXPECTED_CATALOG_OBJECTS.fetch(:triggers) +
       %w[

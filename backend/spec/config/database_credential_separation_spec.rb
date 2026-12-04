@@ -4,7 +4,8 @@ require "yaml"
 
 RSpec.describe "production database credential separation" do
   ENVIRONMENT_KEYS = %w[
-    AFTER_FOUR_DATABASE_MODE AFTER_FOUR_DATABASE_ROLE_PREFIX DATABASE_URL MIGRATION_DATABASE_URL
+    AFTER_FOUR_DATABASE_MODE AFTER_FOUR_DATABASE_ROLE_PREFIX AFTER_FOUR_PROCESS_ROLE
+    DATABASE_URL MIGRATION_DATABASE_URL
     IDENTITY_AUTHENTICATION_DATABASE_URL MIGRATION_OBJECT_OWNER_ROLE PROVISIONING_DATABASE_URL
     RUNTIME_DATABASE_URL
   ].freeze
@@ -69,20 +70,44 @@ RSpec.describe "production database credential separation" do
     )
   end
 
-  it "requires the separate Identity authentication executor URL at runtime" do
-    ENV["RUNTIME_DATABASE_URL"] = "postgresql://runtime.example.invalid/app"
-
-    expect { load_initializer_as_production }.to raise_error(
-      RuntimeError, "IDENTITY_AUTHENTICATION_DATABASE_URL is required"
-    )
-  end
-
-  it "accepts isolated runtime and Identity authentication executor URLs" do
+  it "rejects the Identity authentication executor URL in a runtime process" do
     ENV["RUNTIME_DATABASE_URL"] = "postgresql://runtime.example.invalid/app"
     ENV["IDENTITY_AUTHENTICATION_DATABASE_URL"] =
       "postgresql://identity-authentication.example.invalid/app"
 
+    expect { load_initializer_as_production }.to raise_error(
+      RuntimeError, "IDENTITY_AUTHENTICATION_DATABASE_URL must not be exposed to the runtime process"
+    )
+  end
+
+  it "accepts a runtime process with only the runtime URL" do
+    ENV["RUNTIME_DATABASE_URL"] = "postgresql://runtime.example.invalid/app"
+    ENV["AFTER_FOUR_PROCESS_ROLE"] = "runtime"
+
     expect { load_initializer_as_production }.not_to raise_error
+  end
+
+  it "selects only the Identity executor URL for an authentication process" do
+    ENV["AFTER_FOUR_DATABASE_MODE"] = "authentication"
+    ENV["AFTER_FOUR_PROCESS_ROLE"] = "authentication"
+    ENV["IDENTITY_AUTHENTICATION_DATABASE_URL"] =
+      "postgresql://identity-authentication.example.invalid/app"
+
+    expect(rendered_production_configuration.fetch("url"))
+      .to eq(ENV.fetch("IDENTITY_AUTHENTICATION_DATABASE_URL"))
+    expect { load_initializer_as_production }.not_to raise_error
+  end
+
+  it "rejects a route process role that does not match its database authority" do
+    ENV["AFTER_FOUR_DATABASE_MODE"] = "authentication"
+    ENV["AFTER_FOUR_PROCESS_ROLE"] = "runtime"
+    ENV["IDENTITY_AUTHENTICATION_DATABASE_URL"] =
+      "postgresql://identity-authentication.example.invalid/app"
+
+    expect { load_initializer_as_production }.to raise_error(
+      RuntimeError,
+      "AFTER_FOUR_PROCESS_ROLE must match AFTER_FOUR_DATABASE_MODE=authentication"
+    )
   end
 
   it "accepts an isolated migration URL with the expected non-login owner" do

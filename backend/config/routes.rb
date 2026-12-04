@@ -1,3 +1,8 @@
+process_role = ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")
+unless %w[authentication runtime combined].include?(process_role)
+  raise "AFTER_FOUR_PROCESS_ROLE must be authentication, runtime, or combined"
+end
+
 Rails.application.routes.draw do
   devise_for :users,
     class_name: "Identity::Infrastructure::Persistence::UserRecord",
@@ -8,43 +13,52 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
-      namespace :auth do
-        resource :session, only: %i[create show destroy]
+      if %w[authentication combined].include?(process_role)
+        namespace :auth do
+          post "session", to: "sessions#create"
+        end
       end
 
-      get "brands/:brand_id/catalog-administration", to: "catalog_administration#index"
-      get "catalog-contexts", to: "catalog_contexts#index"
-      get "pos/catalog-contexts", to: "pos_catalog_contexts#index"
-      post "brands/:brand_id/catalog/categories", to: "catalog_administration#create_category"
-      patch "brands/:brand_id/catalog/categories/:id", to: "catalog_administration#update_category"
-      post "brands/:brand_id/catalog/categories/:id/transitions", to: "catalog_administration#transition_category"
-      post "brands/:brand_id/catalog/products", to: "catalog_administration#create_product"
-      patch "brands/:brand_id/catalog/products/:id", to: "catalog_administration#update_product"
-      post "brands/:brand_id/catalog/variants", to: "catalog_administration#create_variant"
-      patch "brands/:brand_id/catalog/variants/:id", to: "catalog_administration#update_variant"
-      post "brands/:brand_id/catalog/variants/:id/transitions", to: "catalog_administration#transition_variant"
-      post "brands/:brand_id/catalog/modifier-groups", to: "catalog_administration#create_modifier_group"
-      patch "brands/:brand_id/catalog/modifier-groups/:id", to: "catalog_administration#update_modifier_group"
-      post "brands/:brand_id/catalog/modifier-groups/:id/transitions", to: "catalog_administration#transition_modifier_group"
-      post "brands/:brand_id/catalog/modifier-options", to: "catalog_administration#create_modifier_option"
-      patch "brands/:brand_id/catalog/modifier-options/:id", to: "catalog_administration#update_modifier_option"
-      post "brands/:brand_id/catalog/modifier-options/:id/transitions", to: "catalog_administration#transition_modifier_option"
-      put "brands/:brand_id/catalog/modifier-applications", to: "catalog_administration#upsert_modifier_application"
-      post "brands/:brand_id/branches/:branch_id/catalog/price-versions", to: "catalog_administration#create_price"
-      patch "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id", to: "catalog_administration#update_price"
-      post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/submissions", to: "catalog_administration#submit_price"
-      post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/publications", to: "catalog_administration#publish_price"
-      post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/cancellations", to: "catalog_administration#cancel_price"
-      put "brands/:brand_id/branches/:branch_id/catalog/assortment", to: "catalog_administration#upsert_assortment"
-      post "brands/:brand_id/branches/:branch_id/catalog/menu-publications", to: "catalog_administration#publish_menu"
+      if %w[runtime combined].include?(process_role)
+        namespace :auth do
+          resource :session, only: %i[show destroy]
+        end
 
-      scope "/branches/:branch_id" do
-        get "catalog", to: "catalog#index"
-        get "menu", to: "catalog#menu"
-        post "catalog-quotes", to: "catalog#quote"
-        resources :orders, only: %i[index show]
-        get "orders/:order_id/payment", to: "payments#show"
-        get "orders/:order_id/preparation", to: "preparation_dispatches#show"
+        get "brands/:brand_id/catalog-administration", to: "catalog_administration#index"
+        get "catalog-contexts", to: "catalog_contexts#index"
+        get "pos/catalog-contexts", to: "pos_catalog_contexts#index"
+        post "brands/:brand_id/catalog/categories", to: "catalog_administration#create_category"
+        patch "brands/:brand_id/catalog/categories/:id", to: "catalog_administration#update_category"
+        post "brands/:brand_id/catalog/categories/:id/transitions", to: "catalog_administration#transition_category"
+        post "brands/:brand_id/catalog/products", to: "catalog_administration#create_product"
+        patch "brands/:brand_id/catalog/products/:id", to: "catalog_administration#update_product"
+        post "brands/:brand_id/catalog/variants", to: "catalog_administration#create_variant"
+        patch "brands/:brand_id/catalog/variants/:id", to: "catalog_administration#update_variant"
+        post "brands/:brand_id/catalog/variants/:id/transitions", to: "catalog_administration#transition_variant"
+        post "brands/:brand_id/catalog/modifier-groups", to: "catalog_administration#create_modifier_group"
+        patch "brands/:brand_id/catalog/modifier-groups/:id", to: "catalog_administration#update_modifier_group"
+        post "brands/:brand_id/catalog/modifier-groups/:id/transitions", to: "catalog_administration#transition_modifier_group"
+        post "brands/:brand_id/catalog/modifier-options", to: "catalog_administration#create_modifier_option"
+        patch "brands/:brand_id/catalog/modifier-options/:id", to: "catalog_administration#update_modifier_option"
+        post "brands/:brand_id/catalog/modifier-options/:id/transitions", to: "catalog_administration#transition_modifier_option"
+        put "brands/:brand_id/catalog/modifier-applications", to: "catalog_administration#upsert_modifier_application"
+        post "brands/:brand_id/branches/:branch_id/catalog/price-versions", to: "catalog_administration#create_price"
+        patch "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id", to: "catalog_administration#update_price"
+        post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/submissions", to: "catalog_administration#submit_price"
+        post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/publications", to: "catalog_administration#publish_price"
+        post "brands/:brand_id/branches/:branch_id/catalog/price-versions/:id/cancellations", to: "catalog_administration#cancel_price"
+        put "brands/:brand_id/branches/:branch_id/catalog/assortment", to: "catalog_administration#upsert_assortment"
+        post "brands/:brand_id/branches/:branch_id/catalog/menu-publications", to: "catalog_administration#publish_menu"
+
+        scope "/branches/:branch_id" do
+          get "catalog", to: "catalog#index"
+          get "menu", to: "catalog#menu"
+          post "catalog-quotes", to: "catalog#quote"
+          resources :orders, only: %i[index show]
+          get "orders/:order_id/payment", to: "payments#show"
+          get "orders/:order_id/preparation", to: "preparation_dispatches#show"
+        end
+
       end
 
       match "*unmatched", to: "errors#not_found", via: :all

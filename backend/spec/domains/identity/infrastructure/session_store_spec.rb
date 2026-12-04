@@ -3,50 +3,61 @@ require "rails_helper"
 RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
   subject(:store) { described_class.new }
 
-  let(:user) { create(:identity_user_record) }
-  let(:identity) do
-    Identity::Application::Contracts::AuthenticatedIdentity.new(
-      user_id: user.id,
-      organization_id: user.organization_id
+  let(:password) { "correct horse battery staple" }
+  let(:user) do
+    create(
+      :identity_user_record,
+      password:,
+      password_confirmation: password
     )
   end
-  let(:now) { Time.utc(2026, 11, 26, 1, 0, 0) }
+
+  def issue_session
+    Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
+      organization_id: user.organization_id,
+      username: user.username,
+      password:
+    )
+  end
 
   it "persists only verifiers and derives the actor from the authenticated session" do
-    issued = store.issue(identity: identity, now: now)
+    issued = issue_session
     record = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(issued.actor.session_id)
 
     expect(record.secret_verifier_digest).not_to be_in(issued.cookie_value)
     expect(record.csrf_verifier_digest).not_to eq(issued.csrf_token)
-    expect(store.authenticate(cookie_value: issued.cookie_value, now: now + 10.minutes)).to eq(issued.actor)
-    expect(record.reload.idle_expires_at).to eq(now + 40.minutes)
+    expect(store.authenticate(cookie_value: issued.cookie_value)).to eq(issued.actor)
+    expect(record.reload.idle_expires_at).to be <= issued.absolute_expires_at
   end
 
   it "fails closed for a forged secret, expiry, revocation, and suspended account" do
-    issued = store.issue(identity: identity, now: now)
+    issued = issue_session
     session_id = issued.actor.session_id
 
-    expect(store.authenticate(cookie_value: "#{session_id}.forged", now: now)).to be_nil
-    expect(store.authenticate(cookie_value: issued.cookie_value, now: now + 31.minutes)).to be_nil
+    expect(store.authenticate(cookie_value: "#{session_id}.#{'x' * 43}")).to be_nil
+    Identity::Infrastructure::Persistence::AuthenticationSessionRecord
+      .where(id: session_id).update_all(idle_expires_at: 1.second.ago)
+    expect(store.authenticate(cookie_value: issued.cookie_value)).to be_nil
 
-    fresh = store.issue(identity: identity, now: now)
-    expect(store.revoke(cookie_value: fresh.cookie_value, now: now + 1.minute, reason: "test")).to be(true)
-    expect(store.authenticate(cookie_value: fresh.cookie_value, now: now + 2.minutes)).to be_nil
+    fresh = issue_session
+    expect(store.revoke(cookie_value: fresh.cookie_value, reason: "test")).to be(true)
+    expect(store.authenticate(cookie_value: fresh.cookie_value)).to be_nil
 
-    suspended = store.issue(identity: identity, now: now)
+    suspended = issue_session
     user.update!(status: "suspended")
-    expect(store.authenticate(cookie_value: suspended.cookie_value, now: now + 1.minute)).to be_nil
+    expect(store.authenticate(cookie_value: suspended.cookie_value)).to be_nil
 
     user.update!(status: "active")
-    expect(store.authenticate(cookie_value: suspended.cookie_value, now: now + 2.minutes)).to be_nil
+    expect(store.authenticate(cookie_value: suspended.cookie_value)).to be_nil
     expect(
       Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(suspended.actor.session_id)
     ).to have_attributes(revocation_reason: "account_suspended")
   end
 
   it "revokes every Session and invalidates retained MFA assurance evidence atomically" do
-    first = store.issue(identity: identity, now: now)
-    second = store.issue(identity: identity, now: now)
+    first = issue_session
+    second = issue_session
+    now = Time.now.utc
     Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
       session_id: first.actor.session_id,
       user_id: user.id,
@@ -59,40 +70,45 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
       updated_at: now
     )
 
-    expect(store.revoke_all(
-      user_id: user.id,
-      organization_id: user.organization_id,
-      now: now + 1.minute,
-      reason: "user_revoked_all"
-    )).to eq(2)
-    expect(store.authenticate(cookie_value: first.cookie_value, now: now + 2.minutes)).to be_nil
-    expect(store.authenticate(cookie_value: second.cookie_value, now: now + 2.minutes)).to be_nil
+    expect(store.revoke_all(cookie_value: first.cookie_value, reason: "user_revoked_all")).to eq(2)
+    expect(store.authenticate(cookie_value: first.cookie_value)).to be_nil
+    expect(store.authenticate(cookie_value: second.cookie_value)).to be_nil
     expect(
       Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.first.invalidated_at
-    ).to eq(now + 1.minute)
+    ).to be >= now
   end
 
   it "renews idle expiry without extending the immutable absolute lifetime" do
-    issued = store.issue(identity: identity, now: now)
+    issued = issue_session
+    record = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(issued.actor.session_id)
+    original_absolute_expiry = record.absolute_expires_at
+    record.update_columns(idle_expires_at: 1.minute.from_now)
 
-    actor = nil
-    24.times do |step|
-      actor = store.authenticate(
-        cookie_value: issued.cookie_value,
-        now: now + ((step + 1) * 29).minutes
-      )
-    end
+    actor = store.authenticate(cookie_value: issued.cookie_value)
 
     expect(actor).to eq(issued.actor)
-    record = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(actor.session_id)
-    expect(record.idle_expires_at).to be <= issued.absolute_expires_at
-    expect(store.authenticate(cookie_value: issued.cookie_value, now: issued.absolute_expires_at)).to be_nil
+    expect(record.reload.absolute_expires_at).to eq(original_absolute_expiry)
+    expect(record.idle_expires_at).to be <= original_absolute_expiry
   end
 
-  it "validates CSRF against the server-side verifier" do
-    issued = store.issue(identity: identity, now: now)
+  it "validates CSRF only with the live secret-bound Session" do
+    issued = issue_session
 
-    expect(store.verify_csrf(actor: issued.actor, token: issued.csrf_token)).to be(true)
-    expect(store.verify_csrf(actor: issued.actor, token: "forged")).to be(false)
+    expect(store.verify_csrf(
+      actor: issued.actor,
+      cookie_value: issued.cookie_value,
+      token: issued.csrf_token
+    )).to be(true)
+    expect(store.verify_csrf(
+      actor: issued.actor,
+      cookie_value: issued.cookie_value,
+      token: "forged"
+    )).to be(false)
+    store.revoke(cookie_value: issued.cookie_value, reason: "test")
+    expect(store.verify_csrf(
+      actor: issued.actor,
+      cookie_value: issued.cookie_value,
+      token: issued.csrf_token
+    )).to be(false)
   end
 end

@@ -20,10 +20,12 @@ const projectDirectory = path.resolve(backendDirectory, "..")
 
 function railsRunner(script: string, ...arguments_: string[]) {
   if (!process.env.CI) {
+    const composeProject = process.env.E2E_DOCKER_COMPOSE_PROJECT
     return execFileSync(
       "docker",
       [
         "compose",
+        ...(composeProject ? ["-p", composeProject] : []),
         "-f",
         "backend/compose.yml",
         "exec",
@@ -74,6 +76,10 @@ function revokeCatalogSessions(username: string) {
   railsRunner("script/catalog_e2e_revoke_sessions.rb", username)
 }
 
+function expireCatalogSessions(username: string) {
+  railsRunner("script/catalog_e2e_expire_sessions.rb", username)
+}
+
 async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
   grantCatalogAssurances(fixture.username)
   const retry = page.getByRole("button", { name: "Thử lại" })
@@ -83,6 +89,7 @@ async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
 }
 
 export {
+  expireCatalogSessions,
   grantCatalogAssurances,
   revokeCatalogSessions,
   seedCatalogFixture,

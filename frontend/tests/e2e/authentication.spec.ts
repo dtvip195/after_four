@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test"
 
-import { seedCatalogFixture, unlockCatalogContext } from "./catalog-test-support"
+import {
+  expireCatalogSessions,
+  revokeCatalogSessions,
+  seedCatalogFixture,
+  signIn,
+  unlockCatalogContext,
+} from "./catalog-test-support"
 
 test("real Identity sign-in fails closed until action-bound MFA exists", async ({ page }) => {
   const fixture = seedCatalogFixture()
@@ -25,8 +31,44 @@ test("real Identity sign-in fails closed until action-bound MFA exists", async (
   await expect(page).toHaveURL(/\/sign-in$/)
 })
 
-test("an expired or absent session redirects protected routes to sign-in", async ({ page }) => {
-  await page.goto("/pos")
+test("a real authenticated session is rejected on its next protected request after revocation", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await unlockCatalogContext(page, fixture)
+  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+
+  revokeCatalogSessions(fixture.username)
+  const status = await page.evaluate(async ({ brandId, branchId }) => {
+    const response = await fetch(
+      `/api/v1/brands/${brandId}/catalog-administration?branch_id=${branchId}`
+    )
+    return response.status
+  }, { brandId: fixture.brand_id, branchId: fixture.branch_id })
+  expect(status).toBe(401)
+
+  await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toHaveCount(0)
+})
+
+test("a real authenticated session is rejected on its next protected request after expiry", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await unlockCatalogContext(page, fixture)
+  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+
+  expireCatalogSessions(fixture.username)
+  const status = await page.evaluate(async ({ brandId, branchId }) => {
+    const response = await fetch(
+      `/api/v1/brands/${brandId}/catalog-administration?branch_id=${branchId}`
+    )
+    return response.status
+  }, { brandId: fixture.brand_id, branchId: fixture.branch_id })
+  expect(status).toBe(401)
+
+  await page.reload()
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toHaveCount(0)
 })

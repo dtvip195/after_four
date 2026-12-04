@@ -44,12 +44,16 @@ FactoryBot.define do
           )
         )
       end
+      actor_record do
+        association(:identity_user_record, organization_id: branch_record.brand.organization_id)
+      end
     end
 
     organization_id { branch_record.brand.organization_id }
     brand_id { branch_record.brand_id }
     branch_id { branch_record.id }
     variant_id { variant_record.id }
+    created_by_actor_id { actor_record.id }
     creation_request_id { SecureRandom.uuid }
     creation_request_fingerprint { "a" * 64 }
     creation_result { { "id" => id } }
@@ -62,6 +66,42 @@ FactoryBot.define do
     published_at { nil }
     cancelled_at { nil }
     publication_decision_reference { nil }
+
+    before(:create) do |record|
+      record.id ||= SecureRandom.uuid
+      canonical_values = [
+        record.amount_minor,
+        record.branch_id,
+        record.brand_id,
+        record.created_by_actor_id,
+        record.effective_from.utc.iso8601(6),
+        record.effective_until&.utc&.iso8601(6),
+        record.organization_id,
+        record.variant_id
+      ]
+      record.creation_request_fingerprint = Digest::SHA256.hexdigest(
+        canonical_values.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F")
+      )
+      record.creation_result = {
+        "id" => record.id,
+        "organization_id" => record.organization_id,
+        "brand_id" => record.brand_id,
+        "branch_id" => record.branch_id,
+        "variant_id" => record.variant_id,
+        "created_by_actor_id" => record.created_by_actor_id,
+        "creation_request_id" => record.creation_request_id,
+        "amount_minor" => record.amount_minor.to_s,
+        "currency_code" => "VND",
+        "lifecycle_status" => "draft",
+        "effective_from" => record.effective_from.utc.iso8601(6),
+        "effective_until" => record.effective_until&.utc&.iso8601(6),
+        "submitted_at" => nil,
+        "published_at" => nil,
+        "cancelled_at" => nil,
+        "publication_decision_reference" => nil,
+        "lock_version" => 0
+      }
+    end
   end
 
   factory :catalog_branch_assortment_record,

@@ -122,10 +122,12 @@ migration_identity="$("${compose[@]}" run --rm migration bin/rails runner \
 "${compose[@]}" run --rm migration script/restore_control_schema_install
 "${compose[@]}" run --rm provisioning script/postgresql_security_provision apply
 "${compose[@]}" run --rm provisioning script/postgresql_security_provision check >/dev/null
-"${compose[@]}" up --detach backend worker
+"${compose[@]}" up --detach backend authentication worker edge
 
 backend_container="$("${compose[@]}" ps --quiet backend)"
+authentication_container="$("${compose[@]}" ps --quiet authentication)"
 worker_container="$("${compose[@]}" ps --quiet worker)"
+edge_container="$("${compose[@]}" ps --quiet edge)"
 for _attempt in $(seq 1 60); do
   backend_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$backend_container")"
   [[ "$backend_health" == "healthy" ]] && break
@@ -141,6 +143,21 @@ done
   exit 1
 }
 
+for _attempt in $(seq 1 60); do
+  authentication_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$authentication_container")"
+  [[ "$authentication_health" == "healthy" ]] && break
+  [[ "$authentication_health" == "unhealthy" ]] && {
+    "${compose[@]}" logs authentication >&2
+    exit 1
+  }
+  sleep 2
+done
+[[ "${authentication_health:-missing}" == "healthy" ]] || {
+  "${compose[@]}" logs authentication >&2
+  echo "authentication did not become healthy" >&2
+  exit 1
+}
+
 curl --fail --silent --show-error "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
 
 runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
@@ -151,20 +168,33 @@ runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_co
   exit 1
 }
 
+identity_authentication_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
+  psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
+  --command "SELECT DISTINCT usename FROM pg_stat_activity WHERE application_name = 'after_four_identity_authentication_executor' ORDER BY usename")"
+[[ "$identity_authentication_identity" == "after_four_identity_authentication_executor" ]] || {
+  echo "authentication database identity mismatch: $identity_authentication_identity" >&2
+  exit 1
+}
+
 docker inspect "$backend_container" > "$proof_directory/backend-inspect.json"
+docker inspect "$authentication_container" > "$proof_directory/authentication-inspect.json"
 docker inspect "$worker_container" > "$proof_directory/worker-inspect.json"
+docker inspect "$edge_container" > "$proof_directory/edge-inspect.json"
 docker inspect "$database_container" > "$proof_directory/database-inspect.json"
 
 ruby -rjson - "$proof_directory" "$project_name" "$proof_port" <<'RUBY'
 directory, project_name, proof_port = ARGV
 load_inspect = ->(name) { JSON.parse(File.read(File.join(directory, "#{name}-inspect.json"))).fetch(0) }
 backend = load_inspect.call("backend")
+authentication = load_inspect.call("authentication")
 worker = load_inspect.call("worker")
+edge = load_inspect.call("edge")
 database = load_inspect.call("database")
 
 raise "backend user mismatch" unless backend.dig("Config", "User") == "10001:10001"
+raise "authentication user mismatch" unless authentication.dig("Config", "User") == "10001:10001"
 raise "worker user mismatch" unless worker.dig("Config", "User") == "10001:10001"
-[ backend, worker ].each do |container|
+[ backend, authentication, worker ].each do |container|
   raise "application root is writable" unless container.dig("HostConfig", "ReadonlyRootfs")
   raise "application is privileged" if container.dig("HostConfig", "Privileged")
   raise "ALL capabilities are not dropped" unless Array(container.dig("HostConfig", "CapDrop")).include?("ALL")
@@ -172,20 +202,49 @@ raise "worker user mismatch" unless worker.dig("Config", "User") == "10001:10001
   raise "no-new-privileges missing" unless security.any? { |entry| entry.include?("no-new-privileges") }
 end
 
+raise "edge user mismatch" unless edge.dig("Config", "User") == "101:101"
+raise "edge root is writable" unless edge.dig("HostConfig", "ReadonlyRootfs")
+raise "edge is privileged" if edge.dig("HostConfig", "Privileged")
+raise "edge capabilities are not dropped" unless Array(edge.dig("HostConfig", "CapDrop")).include?("ALL")
+raise "edge no-new-privileges missing" unless
+  Array(edge.dig("HostConfig", "SecurityOpt")).any? { |entry| entry.include?("no-new-privileges") }
+
 database_ports = database.dig("NetworkSettings", "Ports") || {}
 raise "database publishes a host port" if database_ports.values.compact.any?
 raise "database root is writable" unless database.dig("HostConfig", "ReadonlyRootfs")
 raise "database is privileged" if database.dig("HostConfig", "Privileged")
 
-backend_binding = backend.dig("NetworkSettings", "Ports", "3000/tcp")
-raise "backend port missing" unless backend_binding.is_a?(Array) && backend_binding.one?
-raise "backend is not loopback-bound" unless backend_binding.fetch(0).fetch("HostIp") == "127.0.0.1"
-raise "backend port mismatch" unless backend_binding.fetch(0).fetch("HostPort") == proof_port
+raise "backend publishes a host port" if (backend.dig("NetworkSettings", "Ports") || {}).values.compact.any?
+raise "authentication publishes a host port" if
+  (authentication.dig("NetworkSettings", "Ports") || {}).values.compact.any?
+edge_binding = edge.dig("NetworkSettings", "Ports", "8080/tcp")
+raise "edge port missing" unless edge_binding.is_a?(Array) && edge_binding.one?
+raise "edge is not loopback-bound" unless edge_binding.fetch(0).fetch("HostIp") == "127.0.0.1"
+raise "edge port mismatch" unless edge_binding.fetch(0).fetch("HostPort") == proof_port
 
 expected_backend_networks = [ "#{project_name}_data", "#{project_name}_edge" ]
 raise "backend network mismatch" unless backend.dig("NetworkSettings", "Networks").keys.sort == expected_backend_networks.sort
+raise "authentication network mismatch" unless
+  authentication.dig("NetworkSettings", "Networks").keys.sort == expected_backend_networks.sort
 raise "worker network mismatch" unless worker.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
+raise "edge network mismatch" unless edge.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_edge" ]
 raise "database network mismatch" unless database.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
+
+secret_targets = ->(container) {
+  Array(container.fetch("Mounts")).map do |mount|
+    destination = mount["Destination"]
+    destination if destination&.start_with?("/run/secrets/")
+  end.compact.sort
+}
+raise "backend secret mounts differ" unless secret_targets.call(backend) == %w[
+  /run/secrets/database_url_runtime /run/secrets/secret_key_base
+]
+raise "authentication secret mounts differ" unless secret_targets.call(authentication) == %w[
+  /run/secrets/database_url_identity_authentication /run/secrets/secret_key_base
+]
+raise "worker secret mounts differ" unless secret_targets.call(worker) == %w[
+  /run/secrets/database_url_runtime /run/secrets/secret_key_base
+]
 
 readiness = JSON.parse(File.read(File.join(directory, "readiness.json")))
 raise "readiness response mismatch" unless readiness.fetch("status") == "ready"
@@ -199,5 +258,6 @@ echo "published_endpoint=127.0.0.1:${proof_port}"
 echo "database_published_ports=none"
 echo "migration_identity=after_four_migration:set-role:after_four_object_owner"
 echo "runtime_identity=after_four_runtime"
-echo "identity_authentication_executor=after_four_identity_authentication_executor"
+echo "authentication_identity=after_four_identity_authentication_executor"
+echo "credential_mount_isolation=verified"
 echo "database_role_separation=verified"

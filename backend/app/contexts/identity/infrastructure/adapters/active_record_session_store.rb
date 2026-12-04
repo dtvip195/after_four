@@ -1,61 +1,20 @@
-require "digest"
-
 module Identity
   module Infrastructure
     module Adapters
       class ActiveRecordSessionStore
         include Application::Ports::SessionStore
 
-        IDLE_LIFETIME = 30.minutes
-        ABSOLUTE_LIFETIME = 12.hours
-
         def initialize(authority: PostgresqlAuthenticationAuthority.new)
           @authority = authority
         end
 
-        def issue(identity:, now:)
-          session_id = SecureRandom.uuid
-          secret = SecureRandom.urlsafe_base64(32, padding: false)
-          csrf_token = SecureRandom.urlsafe_base64(32, padding: false)
-          row = authority.issue(
-            user_id: identity.user_id,
-            session_id:,
-            secret_digest: digest(secret),
-            csrf_digest: digest(csrf_token),
-            authenticated_at: now
-          )
-          unless row && row.fetch("user_id") == identity.user_id &&
-              row.fetch("organization_id") == identity.organization_id &&
-              row.fetch("session_id") == session_id
-            raise PostgresqlAuthenticationAuthority::Unavailable,
-              "Identity authentication authority returned inconsistent Session evidence"
-          end
-          idle_expires_at = time(row.fetch("idle_expires_at"))
-          absolute_expires_at = time(row.fetch("absolute_expires_at"))
-
-          actor = Application::Contracts::AuthenticatedActor.new(
-            user_id: identity.user_id,
-            organization_id: identity.organization_id,
-            session_id: session_id
-          )
-          Application::Contracts::IssuedSession.new(
-            actor: actor,
-            cookie_value: "#{session_id}.#{secret}",
-            csrf_token: csrf_token,
-            idle_expires_at: idle_expires_at,
-            absolute_expires_at: absolute_expires_at
-          )
-        end
-
-        def authenticate(cookie_value:, now:)
+        def authenticate(cookie_value:)
           session_id, secret = split_cookie(cookie_value)
           return nil unless session_id && secret
 
           row = authority.authenticate(
             session_id:,
-            secret_digest: digest(secret),
-            authenticated_at: now,
-            unlock_interval: Devise.unlock_in.to_i
+            session_secret: secret
           )
           return nil unless row
 
@@ -66,40 +25,41 @@ module Identity
           )
         end
 
-        def verify_csrf(actor:, token:)
+        def verify_csrf(actor:, cookie_value:, token:)
           trusted_actor = actor.is_a?(Application::Contracts::AuthenticatedActor) ||
             Application::Contracts::TrustedAuthorizationContext.trusted?(actor)
           return false unless trusted_actor
           return false if token.to_s.empty?
+          session_id, secret = split_cookie(cookie_value)
+          return false unless session_id == actor.session_id && secret
 
           authority.verify_csrf(
             session_id: actor.session_id,
             user_id: actor.user_id,
-            csrf_digest: digest(token),
-            verified_at: Time.now.utc,
-            unlock_interval: Devise.unlock_in.to_i
+            session_secret: secret,
+            csrf_token: token
           )
         end
 
-        def revoke(cookie_value:, now:, reason:)
+        def revoke(cookie_value:, reason:)
           session_id, secret = split_cookie(cookie_value)
           return false unless session_id && secret
 
           authority.revoke(
             session_id:,
-            secret_digest: digest(secret),
-            revoked_at: now,
+            session_secret: secret,
             reason:
           )
         end
 
-        def revoke_all(user_id:, organization_id:, now:, reason:)
+        def revoke_all(cookie_value:, reason:)
+          session_id, secret = split_cookie(cookie_value)
+          return 0 unless session_id && secret
+
           authority.revoke_all(
-            user_id:,
-            organization_id:,
-            revoked_at: now,
-            reason:,
-            invalidation_reference: SecureRandom.uuid
+            session_id:,
+            session_secret: secret,
+            reason:
           )
         end
 
@@ -111,14 +71,6 @@ module Identity
           return [ nil, nil ] unless session_id.to_s.match?(Application::Contracts::IdentityOrganizationReference::UUID_PATTERN)
 
           [ session_id, secret ]
-        end
-
-        def digest(value)
-          Digest::SHA256.hexdigest(value)
-        end
-
-        def time(value)
-          value.is_a?(Time) ? value.utc : Time.iso8601(value).utc
         end
 
         attr_reader :authority
