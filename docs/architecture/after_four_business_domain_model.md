@@ -80,7 +80,9 @@ _Avoid:_ Order transaction, checkout state.
 
 **Preparation**: The work required to make paid Order Items. Its lifecycle is separate from Order and Payment.
 
-**Preparation Ticket**: The uniquely identified preparation instruction produced after full successful payment.
+**Preparation Ticket**: The aggregate root created exactly once from an eligible Preparation Dispatch and completed explicitly only after every contained Preparation Item is complete.
+
+**Preparation Item**: The item-level execution entity created once for each supported immutable source Order Item. Quantity is retained as evidence and is not a separate unit of progress.
 
 **Preparation Dispatch**: The durable, retryable handoff that creates or delivers a Preparation Ticket exactly once after payment succeeds.
 
@@ -397,14 +399,11 @@ The current MVP payment-window default is five minutes and is environment-config
 | State | Meaning | Notes |
 |---|---|---|
 | Dispatch Pending | Full Payment is persisted; ticket creation/handoff is not yet confirmed. | Retryable with the same dispatch identity. |
-| Queued | A unique Preparation Ticket exists at a station. | Duplicate dispatch must return/locate the same ticket. |
-| In Progress | Preparation has started. | Stock consumption follows the approved event policy. |
-| Partially Ready | Some ticket items are ready. | Item-level status is authoritative. |
-| Ready | All required items are ready for pickup/delivery. | Does not imply printed or delivered. |
-| Completed | Prepared work has been handed to the next service stage. | Does not change Payment. |
-| Cancelled | Remaining preparation was explicitly cancelled with reason/authority. | Paid value requires refund/compensation handling. |
+| Queued | One unique Preparation Ticket and its Items were accepted from the Dispatch. | Duplicate delivery locates the same Ticket; no station is implied. |
+| In Progress | At least one Preparation Item has been started. | First Item start causes this transition. |
+| Completed | An authorized worker explicitly completed the Ticket after every Item was complete. | Does not imply handover, Order closure, Inventory movement, printing, or Payment change. |
 
-Preparation Items independently track queued, in-progress, ready, completed, cancelled, and remake quantities. `WORKSHOP_AGREED` Remakes and cancellations after dispatch are new attributed actions; they do not rewrite the original ticket item. `WORKSHOP_AGREED` Preparation station routing is extensible and may initially use one station.
+For POS 2E, Preparation Items track only queued, in-progress, and completed. Item completion does not complete the Ticket automatically. Ready/partially-ready, cancellation, remake, quantity-level progress, station routing and worker assignment are later scopes. Earlier workshop proposals for those states do not expand POS 2E.
 
 `OWNER_CONFIRMED — DESIRED_PROCESS` for the not-yet-operated First Branch: after every required Item is complete, Staff verify whole-Ticket readiness and the Order enters pending handover under its stable Order/Ticket identity. Staff establish the intended-customer or authorized-recipient relationship before release; the recipient then confirms receipt. The handover record preserves the Order/Ticket reference, responsible actor, recipient/linkage basis, time and available supporting evidence, and handover completes only when approved evidence criteria are satisfied. This selects no evidence class, attester authority, Identity mechanism or positive sufficiency threshold; acknowledgement alone is not custody transfer, and Model A remains fail-closed for unresolved or conflicting evidence.
 

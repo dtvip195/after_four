@@ -63,6 +63,30 @@ RSpec.describe "production container entrypoint" do
     end
   end
 
+  it "loads only the Preparation intake worker credential" do
+    Dir.mktmpdir("after-four-entrypoint") do |directory|
+      worker_url = "postgresql://preparation-worker:proof@database/after_four"
+      worker_file = write_secret(directory, "preparation-worker", worker_url)
+      key_file = write_secret(directory, "key", "proof-key")
+
+      result = run_entrypoint(
+        {
+          "RAILS_ENV" => "production",
+          "AFTER_FOUR_DATABASE_MODE" => "preparation_worker",
+          "PREPARATION_WORKER_DATABASE_URL_FILE" => worker_file,
+          "SECRET_KEY_BASE_FILE" => key_file,
+          "EXPECTED_URL" => worker_url
+        },
+        command: '[ "$PREPARATION_WORKER_DATABASE_URL" = "$EXPECTED_URL" ] && ' \
+          '[ -z "${RUNTIME_DATABASE_URL:-}${IDENTITY_AUTHENTICATION_DATABASE_URL:-}" ]'
+      )
+
+      expect(result.last).to be_success
+      expect(result.first).to be_empty
+      expect(result[1]).to be_empty
+    end
+  end
+
   it "loads only the selected migration or provisioning credential class" do
     Dir.mktmpdir("after-four-entrypoint") do |directory|
       migration_file = write_secret(directory, "migration", "postgresql://migration")

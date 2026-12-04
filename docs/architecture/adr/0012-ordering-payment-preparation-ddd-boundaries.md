@@ -36,7 +36,7 @@ The Owner approved the following technical architecture decisions:
 
 - **Ordering** owns Order settlement eligibility, commercial intent, authoritative Order total as currently represented, Order lifecycle transitions, hold/expiration eligibility, and future Order Item/sold-snapshot behavior when separately authorized.
 - **Payment** owns Payment, Payment Attempt, settlement and funding invariants, replay handling, immutable terminal attempt evidence, and late-success financial truth.
-- **Preparation** owns Preparation Dispatch eligibility within the approved settlement inputs, Dispatch identity, unique/idempotent dispatch-intent behavior, and its integration contract. Future Preparation Ticket and Ticket Item boundaries remain unresolved.
+- **Preparation** owns Preparation Dispatch eligibility within the approved settlement inputs, Dispatch identity, unique/idempotent dispatch-intent behavior, and its integration contract. [ADR-0015](0015-pos-2e-preparation-execution.md) now resolves the Preparation Ticket/Item aggregate and execution boundary.
 
 `Payments::Application::UseCases::ConfirmSettlement` is the approved orchestration shape, not the owner of Ordering or Preparation business rules. It coordinates context-owned behavior through narrow contracts. It must not reproduce another context's decisions inside Payment Application.
 
@@ -78,7 +78,7 @@ The regression constraints above remain verified Phase 1 behavior. ADR-0001 and 
 | `OPP-ARCH-13` | Exact Integration Event version encoding. |
 | `OPP-ARCH-14` | Whether Payment Review Case is an entity within Payment or an independent Aggregate Root. |
 | `OPP-ARCH-15` | Resolved on 2026-12-04 by [ADR-0014](0014-pos-2d-order-operations-and-payment-lifecycle.md): new Drafts have no Payment and confirmation creates the exact target atomically. |
-| `OPP-ARCH-16` | Future Preparation Ticket and Ticket Item aggregate boundary. |
+| `OPP-ARCH-16` | Resolved on 2026-12-05 by [ADR-0015](0015-pos-2e-preparation-execution.md): one Preparation Ticket aggregate root contains one Preparation Item entity for every supported immutable source Order Item. |
 
 Initial remediation may proceed only where these unresolved decisions are not prerequisites. Current behavior is preserved rather than using remediation to resolve them implicitly.
 
@@ -93,7 +93,7 @@ Initial remediation may proceed only where these unresolved decisions are not pr
 
 The target architecture is explicit enough to prepare a bounded remediation manifest, but this ADR does not authorize that remediation. A future authorization must name the exact source/test scope and preserve the verified behavior constraints. Any future schema change, new business capability, event-version encoding, Payment Review Case aggregate decision, Payment-target timing change, or Ticket aggregate design requires its applicable decision and authorization.
 
-**Implementation note (2026-11-26; reconciled 2026-12-04):** separately authorized Ordering Phase 1, Payment Phase 2, and Preparation Phase 3 work implement these boundaries for the backend command foundation. Payment confirmation enters through `PaymentComposition` and `Payments::Application::UseCases::ConfirmSettlement`; pure Domain objects own Payment and Preparation Dispatch rules; namespaced Infrastructure records retain the physical schema; and obsolete command facades plus redundant top-level Active Record models have been removed. Preparation settlement Dispatch creation, recovery request, and Outbox retry enter through Preparation Application use cases and context-owned ports. No Ticket/Ticket Item production workflow exists. `OPP-ARCH-15` was subsequently resolved by ADR-0014; `OPP-ARCH-13`, `OPP-ARCH-14`, and `OPP-ARCH-16` remain unresolved. This note grants no Gate, deployment, or Production Authorization.
+**Implementation note (2026-11-26; reconciled 2026-12-05):** separately authorized Ordering Phase 1, Payment Phase 2, and Preparation Phase 3 work implement these boundaries for the backend command foundation. Payment confirmation enters through `PaymentComposition` and `Payments::Application::UseCases::ConfirmSettlement`; pure Domain objects own Payment and Preparation Dispatch rules; namespaced Infrastructure records retain the physical schema; and obsolete command facades plus redundant top-level Active Record models have been removed. Preparation settlement Dispatch creation, recovery request, and Outbox retry enter through Preparation Application use cases and context-owned ports. No Ticket/Item production workflow existed at the POS 2E starting baseline. `OPP-ARCH-15` was resolved by ADR-0014 and `OPP-ARCH-16` by ADR-0015; `OPP-ARCH-13` and `OPP-ARCH-14` remain unresolved. This note grants no deployment or Production Authorization.
 
 ## Authorization boundary
 

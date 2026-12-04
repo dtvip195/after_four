@@ -144,6 +144,8 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
       app/contexts/preparation/infrastructure/adapters/active_record_audit_log.rb
     ],
     outbox: %w[
+      app/contexts/preparation/infrastructure/adapters/active_record_dispatch_outbox_consumer.rb
+      app/contexts/preparation/infrastructure/adapters/active_record_dispatch_recovery_reader.rb
       app/contexts/preparation/infrastructure/adapters/active_record_outbox.rb
     ]
   }.freeze
@@ -443,6 +445,9 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
     expect(
       Preparation::Infrastructure::Adapters::ActiveRecordOutbox.ancestors
     ).to include(Preparation::Application::Ports::Outbox)
+    expect(
+      Preparation::Infrastructure::Adapters::ActiveRecordDispatchOutboxConsumer.ancestors
+    ).to include(Preparation::Application::Ports::DispatchOutboxConsumer)
     expect(
       Preparation::Infrastructure::Adapters::ActiveRecordAuditLog.ancestors
     ).to include(Preparation::Application::Ports::AuditLog)

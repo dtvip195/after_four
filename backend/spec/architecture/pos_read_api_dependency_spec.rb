@@ -7,11 +7,12 @@ RSpec.describe "POS API dependency boundary" do
       "catalog_controller.rb" => "CATALOG_MENU_READ",
       "orders_controller.rb" => "ORDERS_READ",
       "payments_controller.rb" => "PAYMENTS_READ",
-      "preparation_dispatches_controller.rb" => "PREPARATION_DISPATCH_READ"
+      "preparation_dispatches_controller.rb" => "PREPARATION_DISPATCH_READ",
+      "preparation_tickets_controller.rb" => "PREPARATION_WORK_READ"
     }
   end
 
-  it "exposes only the thirteen approved Branch-scoped POS routes" do
+  it "exposes only the eighteen approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -38,7 +39,18 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
-        "api/v1/preparation_dispatches", "show" ]
+        "api/v1/preparation_dispatches", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",
+        "api/v1/preparation_tickets", "index" ],
+      [ "GET", "/api/v1/branches/:branch_id/preparation-tickets/:id(.:format)",
+        "api/v1/preparation_tickets", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/starts(.:format)",
+        "api/v1/preparation_execution", "start_item" ],
+      [ "POST",
+        "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/completions(.:format)",
+        "api/v1/preparation_execution", "complete_item" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:id/completions(.:format)",
+        "api/v1/preparation_execution", "complete_ticket" ]
     )
   end
 
@@ -61,7 +73,9 @@ RSpec.describe "POS API dependency boundary" do
       "ListOrders" => "ordering_composition.rb",
       "GetOrder" => "ordering_composition.rb",
       "GetPaymentStatus" => "payment_composition.rb",
-      "GetPreparationStatus" => "preparation_composition.rb"
+      "GetPreparationStatus" => "preparation_composition.rb",
+      "ListPreparationTickets" => "preparation_composition.rb",
+      "GetPreparationTicket" => "preparation_composition.rb"
     }
     composition_files = Dir[backend_root.join("app/composition/*.rb")].sort
 
@@ -98,7 +112,11 @@ RSpec.describe "POS API dependency boundary" do
         "OrderingComposition.orders_read_query"
       ],
       "payments_controller.rb" => [ "PaymentComposition.payment_status_query" ],
-      "preparation_dispatches_controller.rb" => [ "PreparationComposition.preparation_status_query" ]
+      "preparation_dispatches_controller.rb" => [ "PreparationComposition.preparation_status_query" ],
+      "preparation_tickets_controller.rb" => [
+        "PreparationComposition.preparation_ticket_query",
+        "PreparationComposition.preparation_tickets_query"
+      ]
     }
 
     allowed.each do |filename, expected_calls|
@@ -156,6 +174,9 @@ RSpec.describe "POS API dependency boundary" do
       app/contexts/orders/infrastructure/persistence/active_record_order_read_model.rb
       app/contexts/catalog/application/contracts/brand_active_catalog_page_request.rb
       app/contexts/catalog/infrastructure/persistence/active_record_brand_active_catalog_reader.rb
+      app/controllers/api/v1/preparation_tickets_controller.rb
+      app/contexts/preparation/application/contracts/preparation_ticket_page_request.rb
+      app/contexts/preparation/infrastructure/persistence/active_record_preparation_ticket_read_model.rb
     ].map { |path| File.read(backend_root.join(path)) }.join("\n")
 
     expect(sources).not_to match(/\.offset\(|def offset|page_number/)

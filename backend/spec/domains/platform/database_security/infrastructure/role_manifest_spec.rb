@@ -9,6 +9,7 @@ RSpec.describe Platform::DatabaseSecurity::Infrastructure::RoleManifest do
     expect(manifest.login_roles.keys).to contain_exactly(
       :migration_executor,
       :runtime,
+      :preparation_worker,
       :identity_authentication_executor,
       :restore_controller
     )

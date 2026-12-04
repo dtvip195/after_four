@@ -71,6 +71,22 @@ module Preparation
           )
         end
 
+        def accept!(now:)
+          unless status == "pending"
+            raise Errors::RuleViolation.new(
+              "dispatch_already_completed",
+              "Preparation Dispatch is already complete"
+            )
+          end
+          raise ArgumentError, "Dispatch acceptance timestamp is required" unless now.is_a?(Time)
+
+          @status = "dispatched"
+          @dispatched_at = now
+          @lock_version += 1
+          @updated_at = now
+          self
+        end
+
         private
 
         def canonical_uuid(value, label)

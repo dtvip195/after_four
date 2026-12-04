@@ -66,12 +66,88 @@ module PreparationComposition
     Preparation::Infrastructure::Adapters::ActiveRecordSettlementDispatchGateway.new
   end
 
+  def accept_dispatch_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::AcceptDispatch.new(
+      order_snapshot_source: PreparationOrdersSnapshotSource.new,
+      dispatch_repository: Preparation::Infrastructure::Persistence::ActiveRecordDispatchRepository.new,
+      ticket_repository: Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new,
+      attempt_repository: Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new,
+      outbox: Preparation::Infrastructure::Adapters::ActiveRecordDispatchOutboxConsumer.new,
+      audit_log: PreparationTicketAuditAdapter.new,
+      unit_of_work: PreparationTransactionAdapter.new,
+      id_generator: -> { SecureRandom.uuid },
+      clock: clock,
+      failure_reference_source: -> { SecureRandom.uuid }
+    )
+  end
+
+  def accept_dispatch(
+    outbox_event_id:, system_invocation_id:, attempt_key: nil,
+    clock: -> { Time.current }
+  )
+    accept_dispatch_use_case(clock: clock).call(
+      outbox_event_id: outbox_event_id,
+      system_invocation_id: system_invocation_id,
+      attempt_key: attempt_key || "#{system_invocation_id}/#{SecureRandom.uuid}"
+    )
+  end
+
   def preparation_status_query
     Preparation::Application::Queries::GetPreparationStatus.new(
       order_scope_resolver: PreparationOrdersOrderScopeResolver.new(
         order_query: OrderingComposition.order_read_query
       ),
       reader: Preparation::Infrastructure::Persistence::ActiveRecordPreparationStatusReader.new
+    )
+  end
+
+  def preparation_ticket_reader
+    Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketReadModel.new
+  end
+
+  def preparation_tickets_query
+    Preparation::Application::Queries::ListPreparationTickets.new(reader: preparation_ticket_reader)
+  end
+
+  def preparation_ticket_query
+    Preparation::Application::Queries::GetPreparationTicket.new(reader: preparation_ticket_reader)
+  end
+
+  def dispatch_readiness_query(clock: -> { Time.current })
+    Preparation::Application::Queries::InspectDispatchReadiness.new(
+      reader: Preparation::Infrastructure::Adapters::ActiveRecordDispatchRecoveryReader.new,
+      order_snapshot_source: PreparationOrdersSnapshotSource.new,
+      clock: clock
+    )
+  end
+
+  def preparation_execution_dependencies
+    {
+      ticket_repository: Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new,
+      receipt_repository: Preparation::Infrastructure::Persistence::ActiveRecordExecutionReceiptRepository.new,
+      audit_log: PreparationExecutionAuditAdapter.new,
+      unit_of_work: PreparationExecutionTransactionAdapter.new
+    }
+  end
+
+  def start_preparation_item_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::StartPreparationItem.new(
+      **preparation_execution_dependencies,
+      clock: clock
+    )
+  end
+
+  def complete_preparation_item_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::CompletePreparationItem.new(
+      **preparation_execution_dependencies,
+      clock: clock
+    )
+  end
+
+  def complete_preparation_ticket_use_case(clock: -> { Time.current })
+    Preparation::Application::UseCases::CompletePreparationTicket.new(
+      **preparation_execution_dependencies,
+      clock: clock
     )
   end
 end

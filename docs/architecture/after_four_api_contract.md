@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, POS Milestone 2C Catalog, and the bounded POS 2D Order Operations surface are implemented in source. No source milestone is thereby deployed or production-authorized.
-**Date:** 2026-12-04
+**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, POS Milestone 2C Catalog, and POS 2D Order Operations are implemented in integrated source. The bounded POS 2E Preparation surface is implemented as an unmerged feature-branch candidate. No source milestone is thereby deployed or production-authorized.
+**Date:** 2026-12-05
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Contract stance and provenance
@@ -14,7 +14,7 @@ Labels retain canonical meaning: `OWNER_CONFIRMED`, `WORKSHOP_AGREED`, `TECHNICA
 
 The React application consumes the live Identity Session and integrated POS Milestone 2C Catalog APIs. Ordering, payment, table, and delivery workflows remain outside 2C; no removed demo fixture is an API contract.
 
-**Implementation activation note:** a bounded Identity foundation exposes session authentication with server-derived identity. POS Milestone 2B reads remain unchanged. POS Milestone 2C supplies Branch commercial menu and server-authoritative quote evidence. POS 2D now adds empty Draft creation, Draft-only Order Item mutation, explicit repricing, server totals, immutable sold evidence, and atomic Draft confirmation/Payment-target creation under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md). Published-price creation remains fail-closed pending exact Owner authority; POS 2D can consume only an already eligible Published Price with recorded publication authority. `ODB-CAT-39` remains a confirmed exclusion: no Product lifecycle command or route exists.
+**Implementation activation note:** a bounded Identity foundation exposes session authentication with server-derived identity. POS Milestone 2B reads remain unchanged. POS Milestone 2C supplies Branch commercial menu and server-authoritative quote evidence. POS 2D adds empty Draft creation, Draft-only Order Item mutation, explicit repricing, server totals, immutable sold evidence, and atomic Draft confirmation/Payment-target creation under [ADR-0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md). The unmerged POS 2E candidate adds only the exact Preparation routes below. Published-price creation remains fail-closed pending exact Owner authority; POS 2D can consume only an already eligible Published Price with recorded publication authority. `ODB-CAT-39` remains a confirmed exclusion: no Product lifecycle command or route exists.
 
 ## 2. Global conventions
 
@@ -195,6 +195,22 @@ The recorded Catalog policy boundaries are:
 
 These boundaries do not block the integrated Draft Price preparation, submitted-state preparation, master-data administration, modifiers, Branch assortment, or server-side sellability/quote evaluation. They do block Product lifecycle expansion and real-price operation without verified publication authority/evidence. Production MFA ceremony, deployment configuration, data migration/backfill, Operational Acceptance, and Production Authorization remain separate prerequisites.
 
+### 2.11 POS Milestone 2E Preparation contract
+
+POS 2E means Preparation & Kitchen Execution. Phase 0 records this contract; the isolated feature branch implements Phases 1–4 under [ADR-0015](adr/0015-pos-2e-preparation-execution.md). The surface is a PR candidate, not integrated, deployed, operationally accepted or production-authorized. Payment/Settlement mutation, Inventory/Recipe consumption, station/worker assignment, cancellation, remake/deviation, handover, Order closure, printing and frontend work are excluded.
+
+| Method/path | Exact capability | Contract and boundary |
+|---|---|---|
+| `GET /api/v1/branches/{branch_id}/preparation-tickets` | `pos.preparation.work.read` | Branch-scoped queue. Optional supported lifecycle status filter; oldest-first `(created_at ASC, id ASC)` keyset cursor bound to Branch/filter; default 25, maximum 100. |
+| `GET /api/v1/branches/{branch_id}/preparation-tickets/{id}` | `pos.preparation.work.read` | Ticket identity/status/version, operational Order reference, immutable Item display/instruction snapshots and lifecycle evidence. |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/starts` | `pos.preparation.work.execute` | Empty data; whole-Item start; `Idempotency-Key`; quoted Ticket `If-Match`; starts the queued Ticket on the first Item start. |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/completions` | `pos.preparation.work.execute` | Empty data; whole-Item completion; `Idempotency-Key`; quoted Ticket `If-Match`; never auto-completes Ticket. |
+| `POST /api/v1/branches/{branch_id}/preparation-tickets/{id}/completions` | `pos.preparation.work.execute` | Empty data; explicit Ticket completion only when every Item is complete; `Idempotency-Key`; quoted Ticket `If-Match`. |
+
+Every unsafe route requires live Session authentication, same origin, CSRF, exact Branch authorization, server-derived provenance, canonical Audit Evidence, replay receipts and optimistic concurrency. Owner, assigned Branch Manager and assigned Staff use the existing Role Assignment/User–Employee Link/Employee Branch Assignment calculation; no Kitchen role exists. Scope/resource absence is concealed consistently. Responses expose no Payment credential, Audit payload, commercial cost/margin or persistence record.
+
+Stable errors are `resource_not_found`, `forbidden`, `invalid_request`, `invalid_state_transition`, `preparation_items_incomplete`, `concurrent_modification`, `idempotency_conflict` and retryable `service_unavailable`. Commands return ETag `"v{version}"` and `Idempotent-Replayed`. The existing Order preparation read remains compatible and may add the accepted Ticket reference/status.
+
 ## 3. Shared representations
 
 ### 3.1 Order summary
@@ -295,31 +311,27 @@ For the MVP manual bank-transfer path, the displayed QR belongs to the Owner. Th
 
 The Owner's 2026-11-25 First Branch plan identifies future receipts by cash and by bank transfer to a separate business-dedicated account, but establishes no bank, account holder, account details, QR provider, settlement source or reconciliation evidence. It neither changes the historical manual-bank description above nor authorizes that path in the bounded initial build. Under `CORE-OD-07`, the initial contract scope remains exact-balance cash only. Any later manual-bank contract must keep method, evidence observation, authoritative settlement, Cash Session treatment and reconciliation separate; employee input alone cannot establish success.
 
-### 6.3 Preparation status and cancellation
+### 6.3 Preparation status and later cancellation
 
 | Method/path | Contract | Authorization / controls | Main errors |
 |---|---|---|---|
-| `GET /orders/{id}/preparation` | Dispatch state, tickets/items, status, retry visibility | Branch-scoped read | `preparation_not_dispatched` |
+| `GET /branches/{branch_id}/orders/{id}/preparation` | Existing Dispatch status; POS 2E may add accepted Ticket reference/status | `pos.preparation.dispatch.read`; exact Branch scope | `resource_not_found` |
 | `POST /orders/{id}/preparation-dispatch-retries` | Retry pending paid dispatch; returns Dispatch/ticket | Branch Manager/authorized operator; `Idempotency-Key`; audit | `payment_not_fully_settled`, `dispatch_already_completed` |
 | `POST /orders/{id}/cancellations` | Final cancellation only after required approval | Authorized role; `Idempotency-Key`, `If-Match`; audited | `approval_required`, `invalid_state_transition` |
 
-Post-payment or post-dispatch cancellation does not delete Payment/Preparation. Before preparation starts, Staff may cancel a paid Order with a reason and audit record. Once preparation has started, Owner approval is required. The decision and state read must be protected by an atomic preparation-state fence. Completed-Order exception outcomes and the exact Refund, Preparation deviation, loyalty, and stock orchestration remain `UNRESOLVED`.
+Only the GET route is currently implemented in this subsection. The retry/cancellation rows remain later logical proposals and are not POS 2E worker commands. Post-payment or post-dispatch cancellation does not delete Payment/Preparation; its atomic fence, Refund, deviation, loyalty and stock orchestration remain outside POS 2E.
 
 ## 7. Preparation contracts
 
 | Method/path | Contract | Authorization / controls | Main errors |
 |---|---|---|---|
-| `GET /branches/{branch_id}/preparation-tickets` | Cursor queue; filters station/status; stable queued-time sort | Staff with preparation capability/Branch Manager/Owner in Branch | `branch_scope_violation` |
-| `GET /preparation-tickets/{id}` | Ticket/items and immutable Order snapshots | Branch-scoped preparation read | `resource_not_found` |
-| `POST /preparation-items/{id}/starts` | Start requested quantity; returns item/ticket | Staff with preparation capability; `Idempotency-Key`, `If-Match`; audit | `invalid_state_transition`, `quantity_exceeds_available` |
-| `POST /preparation-items/{id}/ready-confirmations` | Mark quantity ready | Staff with preparation capability; idempotent/versioned | same |
-| `POST /preparation-items/{id}/completions` | Complete handoff quantity | Staff with preparation/service capability; idempotent/versioned | same |
-| `POST /preparation-tickets/{id}/completions` | Complete only if item guards pass | Staff with preparation capability; `Idempotency-Key`, `If-Match` | `preparation_items_incomplete` |
-| `POST /preparation-items/{id}/remakes` | quantity, reason; creates deviation and new work | Authorized role; idempotent/audited | `approval_required`, `remake_policy_unresolved` |
-| `POST /preparation-items/{id}/cancellations` | quantity, reason; never edits original quantities silently | Authorized policy; idempotent/audited | `approval_required`, `cancellation_policy_unresolved` |
-| `POST /preparation-dispatches/{id}/retries` | Same logical operation as Order retry route; one canonical implementation | Authorized operator; idempotent | `dispatch_already_completed` |
+| `GET /branches/{branch_id}/preparation-tickets` | Bounded status-filtered queue; stable oldest-first keyset cursor | `pos.preparation.work.read`; Owner/assigned Branch Manager/assigned Staff | `invalid_filter`, `invalid_cursor`, `resource_not_found` |
+| `GET /branches/{branch_id}/preparation-tickets/{id}` | Ticket/Items and immutable Order snapshots | `pos.preparation.work.read`; exact Branch scope | `resource_not_found` |
+| `POST /branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/starts` | Start one whole Item; returns Ticket aggregate | `pos.preparation.work.execute`; `Idempotency-Key`, `If-Match`; canonical Audit | `invalid_state_transition`, `concurrent_modification` |
+| `POST /branches/{branch_id}/preparation-tickets/{ticket_id}/items/{id}/completions` | Complete one whole started Item; never auto-completes Ticket | same | `invalid_state_transition`, `idempotency_conflict` |
+| `POST /branches/{branch_id}/preparation-tickets/{id}/completions` | Explicit completion only when every Item is complete | same | `preparation_items_incomplete`, `concurrent_modification` |
 
-Only paid Orders can have a Dispatch. Retrying creates/locates the same logical ticket; it cannot create duplicate work. Printer routes are separate.
+Only an existing eligible payment-gated Dispatch can create a Ticket. Exactly one supported source Order Item creates exactly one Item; quantity-level progress is absent. Retrying creates/locates the same Ticket and cannot duplicate work. Ready, partial, station, assignment, remake, cancellation, handover and printer routes are outside POS 2E.
 
 ## 8. Inventory and procurement contracts
 

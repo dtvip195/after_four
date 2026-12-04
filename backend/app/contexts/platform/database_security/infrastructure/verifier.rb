@@ -126,6 +126,7 @@ module Platform
           expected = {
             manifest.fetch(:migration_executor) => %w[CONNECT],
             manifest.fetch(:runtime) => %w[CONNECT],
+            manifest.fetch(:preparation_worker) => %w[CONNECT],
             manifest.fetch(:identity_authentication_executor) => %w[CONNECT],
             manifest.fetch(:restore_controller) => %w[CONNECT]
           }
@@ -152,6 +153,7 @@ module Platform
             manifest.fetch(:audit_function_owner) => %w[CREATE USAGE],
             manifest.fetch(:migration_executor) => %w[USAGE],
             manifest.fetch(:runtime) => %w[USAGE],
+            manifest.fetch(:preparation_worker) => %w[USAGE],
             manifest.fetch(:identity_authentication_executor) => %w[USAGE],
             manifest.fetch(:identity_function_owner) => %w[USAGE],
             manifest.fetch(:audit_reader) => %w[USAGE]
@@ -213,7 +215,8 @@ module Platform
                 violations << "#{name} search_path differs"
               end
             elsif schema == "public" &&
-                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+                [ Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION,
+                  Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
                   Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION ].include?(name)
@@ -374,7 +377,7 @@ module Platform
             expected[manifest.fetch(:runtime)] = %w[SELECT]
           elsif Provisioner::RUNTIME_UPDATE_ONLY_TABLES.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT UPDATE]
-          elsif Provisioner::RUNTIME_MUTABLE_TABLES.include?(name)
+          elsif runtime_mutable_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT UPDATE]
           elsif runtime_deletable_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[DELETE INSERT SELECT UPDATE]
@@ -396,11 +399,25 @@ module Platform
           if Provisioner::AUDIT_TABLES.include?(name)
             expected[manifest.fetch(:audit_reader)] = %w[SELECT]
           end
+          if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
+            worker_privileges = if Provisioner::PREPARATION_WORKER_READ_TABLES.include?(name)
+              %w[SELECT]
+            elsif Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.key?(name)
+              Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.fetch(name)
+            elsif Provisioner::RUNTIME_PURGEABLE_TABLES.include?(name)
+              %w[DELETE INSERT SELECT UPDATE]
+            end
+            expected[manifest.fetch(:preparation_worker)] = worker_privileges if worker_privileges
+          end
           expected
         end
 
         def public_sequence_privileges
-          { manifest.fetch(:runtime) => %w[SELECT USAGE] }
+          expected = { manifest.fetch(:runtime) => %w[SELECT USAGE] }
+          if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
+            expected[manifest.fetch(:preparation_worker)] = %w[SELECT USAGE]
+          end
+          expected
         end
 
         def restore_relation_privileges(name, kind)
@@ -426,7 +443,8 @@ module Platform
             return nil
           end
           return manifest.fetch(:audit_function_owner) if [
-            Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
+            Provisioner::AUDIT_APPEND_FUNCTION, Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION,
+            Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION,
             Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
             Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
             Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
@@ -453,6 +471,13 @@ module Platform
               manifest.fetch(:runtime) => %w[EXECUTE],
               manifest.fetch(:application_owner) => %w[EXECUTE]
             }
+          end
+          if name == Provisioner::AUDIT_SYSTEM_APPEND_FUNCTION
+            expected = { manifest.fetch(:runtime) => %w[EXECUTE] }
+            if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
+              expected[manifest.fetch(:preparation_worker)] = %w[EXECUTE]
+            end
+            return expected
           end
           if name == Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION
             return {
@@ -494,6 +519,14 @@ module Platform
           Provisioner::RUNTIME_DELETABLE_TABLES
         end
 
+        def runtime_mutable_tables
+          tables = Provisioner::BASE_RUNTIME_MUTABLE_TABLES.dup
+          if migration_applied?(Provisioner::POS2E_FOUNDATION_MIGRATION_VERSION)
+            tables.concat(%w[preparation_items preparation_tickets])
+          end
+          tables
+        end
+
         def runtime_append_only_tables
           return [] unless migration_applied?(Provisioner::POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
 
@@ -501,6 +534,9 @@ module Platform
           if migration_applied?(Provisioner::POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
               !migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
+          end
+          if migration_applied?(Provisioner::POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
+            tables << "preparation_execution_receipts"
           end
           tables
         end

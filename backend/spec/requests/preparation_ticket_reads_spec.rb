@@ -1,0 +1,577 @@
+require "rails_helper"
+
+RSpec.describe "POS Preparation Ticket read API", type: :request do
+  let(:organization) { create(:organization_record) }
+  let(:brand) { create(:brand_record, organization: organization) }
+  let(:branch) { create(:branch_record, brand: brand) }
+  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:password) { "correct horse battery staple" }
+  let(:owner) do
+    create(
+      :identity_user_record,
+      organization_id: organization.id,
+      username: "preparation-read-owner",
+      password: password,
+      password_confirmation: password
+    )
+  end
+  let(:now) { Time.now.utc.change(usec: 0) }
+  let!(:role_assignment) do
+    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
+      user_id: owner.id,
+      organization_id: organization.id,
+      role_code: "owner",
+      effective_from: now - 1.hour,
+      owner_approval_reference: SecureRandom.uuid,
+      approved_by_user_id: approver.id
+    )
+  end
+  let!(:first_ticket) do
+    create_preparation_ticket(
+      id: "11111111-1111-4111-8111-111111111111",
+      order_number: "AF-PREP-READ-1",
+      created_at: now - 10.minutes
+    )
+  end
+  let!(:second_ticket) do
+    create_preparation_ticket(
+      id: "22222222-2222-4222-8222-222222222222",
+      order_number: "AF-PREP-READ-2",
+      created_at: now - 10.minutes
+    )
+  end
+  let!(:third_ticket) do
+    create_preparation_ticket(
+      id: "33333333-3333-4333-8333-333333333333",
+      order_number: "AF-PREP-READ-3",
+      created_at: now - 5.minutes
+    )
+  end
+
+  it "requires an authenticated Session and the exact Preparation work read capability" do
+    get "/api/v1/branches/#{branch.id}/preparation-tickets"
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.dispatch.read")
+    get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:forbidden)
+
+    grant_owner_mfa("pos.preparation.work.read")
+    get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "lists only Branch Tickets oldest-first with stable encrypted keyset pagination" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.read")
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets",
+      params: { page: { limit: 2 }, filter: { status: "QUEUED" } },
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
+      .to eq([ first_ticket.id, second_ticket.id ])
+    expect(response.parsed_body.dig("data", 0, "attributes")).to include(
+      "branch_id" => branch.id,
+      "status" => "queued",
+      "item_count" => 1,
+      "completed_item_count" => 0,
+      "version" => 0
+    )
+    cursor = response.parsed_body.dig("meta", "page", "next_cursor")
+    expect(cursor).to be_a(String)
+    expect(cursor).not_to include(branch.id, second_ticket.id)
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets",
+      params: { page: { limit: 2, after: cursor }, filter: { status: "queued" } },
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
+      .to eq([ third_ticket.id ])
+    expect(response.parsed_body.dig("meta", "page")).to eq(
+      "limit" => 2,
+      "next_cursor" => nil,
+      "has_more" => false
+    )
+  end
+
+  it "returns immutable instructions, lifecycle state, and a version ETag from an allowlisted DTO" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.read")
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v0"))
+    attributes = response.parsed_body.dig("data", "attributes")
+    expect(attributes).to include(
+      "branch_id" => branch.id,
+      "order_id" => first_ticket.order_id,
+      "order_number" => "AF-PREP-READ-1",
+      "status" => "queued",
+      "version" => 0
+    )
+    expect(attributes.fetch("items")).to contain_exactly(
+      include(
+        "product_name" => "Cold Brew",
+        "variant_name" => "Regular",
+        "modifiers" => [ { "name" => "No ice" } ],
+        "quantity" => 2,
+        "note" => "Mang đi",
+        "status" => "queued"
+      )
+    )
+    expect(response.body).not_to include(
+      "source_snapshot_fingerprint",
+      "source_order_item_id",
+      "source_price_version_id",
+      "source_publication_decision_reference",
+      "source_quote_evidence_fingerprint",
+      "completed_by_actor_id",
+      "lock_version"
+    )
+  end
+
+  it "rejects tampered and cross-scope cursor replay without disclosing queue state" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.read")
+    get "/api/v1/branches/#{branch.id}/preparation-tickets",
+      params: { page: { limit: 1 }, filter: { status: "queued" } },
+      headers: { "Cookie" => cookie }
+    cursor = response.parsed_body.dig("meta", "page", "next_cursor")
+
+    tampered = cursor.sub(/\A./) { |character| character == "A" ? "B" : "A" }
+    get "/api/v1/branches/#{branch.id}/preparation-tickets",
+      params: { page: { limit: 1, after: tampered }, filter: { status: "queued" } },
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
+
+    other_branch = create(:branch_record, brand: brand)
+    get "/api/v1/branches/#{other_branch.id}/preparation-tickets",
+      params: { page: { limit: 1, after: cursor }, filter: { status: "queued" } },
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets",
+      params: { page: { limit: 1, after: cursor }, filter: { status: "completed" } },
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
+  end
+
+  it "conceals cross-Branch and cross-Organization Tickets and rejects unsupported filters" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.read")
+    other_branch = create(:branch_record, brand: brand)
+
+    get "/api/v1/branches/#{other_branch.id}/preparation-tickets/#{first_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+
+    other_organization = create(:organization_record)
+    other_brand = create(:brand_record, organization: other_organization)
+    foreign_branch = create(:branch_record, brand: other_brand)
+    get "/api/v1/branches/#{foreign_branch.id}/preparation-tickets/#{first_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+
+    [
+      { offset: 0 },
+      { page: 1 },
+      { page: { limit: 101 } },
+      { filter: { status: "unknown" } },
+      { filter: { other: "queued" } }
+    ].each do |invalid_params|
+      get "/api/v1/branches/#{branch.id}/preparation-tickets",
+        params: invalid_params,
+        headers: { "Cookie" => cookie }
+      expect(response).to have_http_status(:bad_request)
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_filter")
+    end
+  end
+
+  it "maps explicit unavailable results and does not hide programming defects" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.read")
+    failure = Preparation::Application::Contracts::SafeFailureReference.new(SecureRandom.uuid)
+    unavailable = application_query_returning(
+      Preparation::Application::Contracts::GetPreparationTicketResult.unavailable(failure)
+    )
+    allow(PreparationComposition).to receive(:preparation_ticket_query).and_return(unavailable)
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.dig("error", "code")).to eq("service_unavailable")
+    expect(response.parsed_body.dig("error", "retryable")).to be(true)
+
+    allow(PreparationComposition).to receive(:preparation_ticket_query).and_return(nil)
+    expect do
+      get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
+        headers: { "Cookie" => cookie }
+    end.to raise_error(NoMethodError)
+  end
+
+  it "starts and completes an Item, then explicitly completes its Ticket with canonical human Audit" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.execute")
+    item = first_ticket.preparation_item_records.first
+    payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by!(order_id: first_ticket.order_id)
+    payment_updated_at = payment.updated_at
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/starts",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-item-start-request-001",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v1"))
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("false")
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("in_progress")
+    expect(response.parsed_body.dig("data", "attributes", "items", 0, "status")).to eq("in_progress")
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/starts",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-item-start-request-001",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok)
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v1"))
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/completions",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-item-complete-request-001",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v1")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("in_progress")
+    expect(response.parsed_body.dig("data", "attributes", "items", 0, "status")).to eq("completed")
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{second_ticket.id}/completions",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-incomplete-ticket-request",
+        etag: %Q("preparation-ticket:#{second_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("preparation_items_incomplete")
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/completions",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-ticket-complete-request-001",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v2")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("ETag")).to eq(%Q("preparation-ticket:#{first_ticket.id}:v3"))
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("completed")
+
+    expect(first_ticket.reload).to have_attributes(status: "completed", lock_version: 3)
+    expect(item.reload).to have_attributes(status: "completed")
+    expect(Preparation::Infrastructure::Persistence::PreparationExecutionReceiptRecord
+      .where(preparation_ticket_id: first_ticket.id).count).to eq(3)
+    events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
+      .where(producer_key: "preparation.pos_operations", organization_id: organization.id)
+      .order(:occurred_at)
+    expect(events.pluck(:event_type)).to contain_exactly(
+      "preparation.item.started",
+      "preparation.item.completed",
+      "preparation.ticket.completed"
+    )
+    expect(events).to all(have_attributes(
+      actor_user_id: owner.id,
+      actor_session_id: be_present,
+      correlation_id: be_present,
+      outcome: "succeeded"
+    ))
+    expect(events.map { |event| event.metadata.fetch("capability") }.uniq)
+      .to eq([ "pos.preparation.work.execute" ])
+    expect(payment.reload.updated_at).to eq(payment_updated_at)
+  end
+
+  it "rejects missing mutation proofs, client provenance, stale versions, conflicts, and wrong scope" do
+    cookie = sign_in_owner
+    item = first_ticket.preparation_item_records.first
+    grant_owner_mfa("pos.preparation.work.read")
+    path = "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/starts"
+
+    post path,
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-wrong-capability",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:forbidden)
+
+    grant_owner_mfa("pos.preparation.work.execute")
+    post path, params: {}, headers: { "Cookie" => cookie }, as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+
+    post path,
+      params: { data: { actor_id: approver.id, capability: "pos.preparation.work.execute" } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-client-provenance",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+
+    post path,
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-valid-start-key",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+
+    post path,
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-valid-start-key",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v1")
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
+
+    post path,
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-stale-version-key",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("concurrent_modification")
+
+    other_branch = create(:branch_record, brand: brand)
+    wrong_scope_path = "/api/v1/branches/#{other_branch.id}/preparation-tickets/" \
+      "#{second_ticket.id}/items/#{second_ticket.preparation_item_records.first.id}/starts"
+    post wrong_scope_path,
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-wrong-scope-key",
+        etag: %Q("preparation-ticket:#{second_ticket.id}:v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
+  it "rolls business state and receipts back when canonical Audit append fails" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.work.execute")
+    item = first_ticket.preparation_item_records.first
+    install_preparation_audit_failure!
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/starts",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-audit-rollback-key",
+        etag: %Q("preparation-ticket:#{first_ticket.id}:v0")
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.dig("error", "code")).to eq("service_unavailable")
+    expect(first_ticket.reload).to have_attributes(status: "queued", lock_version: 0)
+    expect(item.reload.status).to eq("queued")
+    expect(Preparation::Infrastructure::Persistence::PreparationExecutionReceiptRecord
+      .where(preparation_ticket_id: first_ticket.id)).to be_empty
+  ensure
+    remove_preparation_audit_failure!
+  end
+
+  private
+
+  def sign_in_owner
+    post "/api/v1/auth/session",
+      params: {
+        organization_id: organization.id,
+        username: owner.username,
+        password: password
+      },
+      headers: { "Origin" => "http://localhost:5173" }
+    expect(response).to have_http_status(:created)
+
+    @csrf_token = response.parsed_body.dig("session", "csrf_token")
+
+    response.headers.fetch("Set-Cookie").split(";", 2).first
+  end
+
+  def mutation_headers(cookie, idempotency_key:, etag:)
+    {
+      "Cookie" => cookie,
+      "Origin" => "http://localhost:5173",
+      "X-CSRF-Token" => @csrf_token,
+      "Idempotency-Key" => idempotency_key,
+      "If-Match" => etag
+    }
+  end
+
+  def install_preparation_audit_failure!
+    ActiveRecord::Base.connection.execute <<~SQL
+      CREATE FUNCTION fail_preparation_human_audit() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.producer_key = 'preparation.pos_operations' THEN
+          RAISE EXCEPTION 'injected preparation human audit failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER fail_preparation_human_audit
+      BEFORE INSERT ON public.organization_audit_events
+      FOR EACH ROW EXECUTE FUNCTION fail_preparation_human_audit();
+    SQL
+  end
+
+  def remove_preparation_audit_failure!
+    ActiveRecord::Base.connection.execute(
+      "DROP TRIGGER IF EXISTS fail_preparation_human_audit ON public.organization_audit_events"
+    )
+    ActiveRecord::Base.connection.execute("DROP FUNCTION IF EXISTS fail_preparation_human_audit()")
+  end
+
+  def grant_owner_mfa(action_code)
+    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
+    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
+      session_id: session.id,
+      user_id: owner.id,
+      organization_id: organization.id,
+      branch_id: nil,
+      action_code: action_code,
+      factor_class: "test",
+      verified_at: now - 1.minute,
+      expires_at: now + 5.minutes
+    )
+  end
+
+  def create_preparation_ticket(id:, order_number:, created_at:)
+    order = create_order_draft_record(
+      actor_id: owner.id,
+      branch_id: branch.id,
+      channel: "takeaway",
+      total_amount: 80_000,
+      currency_code: "VND",
+      idempotency_key: "#{order_number}-draft",
+      now: created_at - 3.seconds
+    )
+    order.update!(order_number: order_number)
+    order = confirm_order_record(
+      order_id: order.id,
+      actor_id: owner.id,
+      idempotency_key: "#{order_number}-confirm",
+      expected_version: order.lock_version,
+      now: created_at - 2.seconds
+    )
+    source_item = create_source_item(order: order, confirmed_at: created_at - 2.seconds)
+    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.create!(
+      order_id: order.id,
+      payment_id: payment_for(order).id,
+      branch_id: branch.id,
+      status: "pending",
+      idempotency_key: "#{order_number}-dispatch",
+      requested_at: created_at - 1.second,
+      created_at: created_at - 1.second,
+      updated_at: created_at - 1.second
+    )
+    ticket = Preparation::Domain::Aggregates::PreparationTicket.queued(
+      id: id,
+      dispatch_id: dispatch.id,
+      order_id: order.id,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      order_number: order_number,
+      source_snapshot_fingerprint: "c" * 64,
+      items: [
+        {
+          id: SecureRandom.uuid,
+          source_order_item_id: source_item.id,
+          product_id: source_item.product_id,
+          product_name: source_item.product_name_snapshot,
+          variant_id: source_item.variant_id,
+          variant_name: source_item.variant_name_snapshot,
+          modifier_snapshot: source_item.modifier_snapshot,
+          source_confirmed_at: source_item.confirmed_at,
+          source_price_version_id: source_item.price_version_id,
+          source_publication_decision_reference: source_item.publication_decision_reference,
+          source_quote_evidence_fingerprint: source_item.quote_evidence_fingerprint,
+          quantity: source_item.quantity,
+          note: source_item.note,
+          created_at: created_at
+        }
+      ],
+      accepted_at: created_at
+    )
+    Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new.add(ticket)
+    Preparation::Infrastructure::Persistence::PreparationTicketRecord.find(ticket.id)
+  end
+
+  def create_source_item(order:, confirmed_at:)
+    Orders::Infrastructure::Persistence::OrderItemRecord.create!(
+      order_id: order.id,
+      category_id: SecureRandom.uuid,
+      category_name_snapshot: "Coffee",
+      product_id: SecureRandom.uuid,
+      product_name_snapshot: "Cold Brew",
+      variant_id: SecureRandom.uuid,
+      variant_name_snapshot: "Regular",
+      modifier_snapshot: [ { "name" => "No ice" } ],
+      price_version_id: SecureRandom.uuid,
+      publication_decision_reference: SecureRandom.uuid,
+      unit_price_amount: 40_000,
+      quantity: 2,
+      line_total_amount: 80_000,
+      currency_code: "VND",
+      menu_revision: 1,
+      quote_evaluated_at: confirmed_at - 1.second,
+      quote_accepted_at: confirmed_at - 1.second,
+      quote_evidence_fingerprint: "b" * 64,
+      note: "Mang đi",
+      confirmed_at: confirmed_at,
+      created_at: confirmed_at,
+      updated_at: confirmed_at
+    )
+  end
+
+  def application_query_returning(result)
+    Class.new do
+      define_method(:initialize) { |value| @result = value }
+      define_method(:call) { |**| @result }
+    end.new(result)
+  end
+end

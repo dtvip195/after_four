@@ -43,6 +43,8 @@ module Identity
         PREPARATION_DISPATCH_READ = new("pos.preparation.dispatch.read")
         PREPARATION_DISPATCH_RECOVER = new("pos.preparation.dispatch.recover")
         PREPARATION_DISPATCH_RETRY = new("pos.preparation.dispatch.retry")
+        PREPARATION_WORK_READ = new("pos.preparation.work.read")
+        PREPARATION_WORK_EXECUTE = new("pos.preparation.work.execute")
 
         ALL = [
           CATALOG_MENU_READ,
@@ -56,7 +58,9 @@ module Identity
           PAYMENTS_REVIEW_READ,
           PREPARATION_DISPATCH_READ,
           PREPARATION_DISPATCH_RECOVER,
-          PREPARATION_DISPATCH_RETRY
+          PREPARATION_DISPATCH_RETRY,
+          PREPARATION_WORK_READ,
+          PREPARATION_WORK_EXECUTE
         ].freeze
 
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze

@@ -1,6 +1,6 @@
 process_role = ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")
-unless %w[authentication runtime combined].include?(process_role)
-  raise "AFTER_FOUR_PROCESS_ROLE must be authentication, runtime, or combined"
+unless %w[authentication runtime preparation_worker combined].include?(process_role)
+  raise "AFTER_FOUR_PROCESS_ROLE must be authentication, runtime, preparation_worker, or combined"
 end
 
 Rails.application.routes.draw do
@@ -63,6 +63,13 @@ Rails.application.routes.draw do
           post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
+          resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
+          post "preparation-tickets/:ticket_id/items/:id/starts",
+            to: "preparation_execution#start_item"
+          post "preparation-tickets/:ticket_id/items/:id/completions",
+            to: "preparation_execution#complete_item"
+          post "preparation-tickets/:id/completions",
+            to: "preparation_execution#complete_ticket"
         end
 
       end

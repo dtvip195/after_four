@@ -6,8 +6,10 @@ module Platform
           attr_reader :organization_reference, :actor_evidence, :producer_operation, :event_draft
 
           def initialize(organization_reference:, actor_evidence:, producer_operation:, event_draft:)
-            unless organization_reference.is_a?(Domain::OrganizationReference) &&
-                actor_evidence.is_a?(Domain::HumanActorEvidence) && producer_operation.is_a?(Symbol) &&
+            valid_actor = actor_evidence.is_a?(Domain::HumanActorEvidence) ||
+              actor_evidence.is_a?(Domain::SystemActorEvidence)
+            unless organization_reference.is_a?(Domain::OrganizationReference) && valid_actor &&
+                producer_operation.is_a?(Symbol) &&
                 event_draft.is_a?(Domain::EventDraft)
               raise ArgumentError, "append request requires Audit-owned values"
             end

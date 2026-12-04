@@ -19,7 +19,7 @@ test:
 
 production:
   <<: *default
-  url: <%= ENV[{ "migration" => "MIGRATION_DATABASE_URL", "authentication" => "IDENTITY_AUTHENTICATION_DATABASE_URL" }.fetch(ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime"), "RUNTIME_DATABASE_URL")] %>
+  url: <%= ENV[{ "migration" => "MIGRATION_DATABASE_URL", "authentication" => "IDENTITY_AUTHENTICATION_DATABASE_URL", "preparation_worker" => "PREPARATION_WORKER_DATABASE_URL" }.fetch(ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime"), "RUNTIME_DATABASE_URL")] %>
   variables:
     timezone: UTC
 <% if ENV.fetch("AFTER_FOUR_DATABASE_MODE", "runtime") == "migration" %>

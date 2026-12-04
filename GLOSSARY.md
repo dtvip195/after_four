@@ -156,7 +156,10 @@ _Avoid_: Payment Transaction, transaction (legacy ambiguous labels in historical
 The durable, retryable handoff that requests Preparation for an eligible fully paid Order exactly once. It is distinct from delivery retry state and the resulting Preparation Tickets.
 
 **Preparation Ticket**:  
-A uniquely identified instruction for Preparation work created from an eligible Preparation Dispatch.
+A uniquely identified unit of Preparation work created from one eligible Preparation Dispatch and completed only after all of its Preparation Items are complete.
+
+**Preparation Item**:
+The item-level Preparation work for one immutable source Order Item within a Preparation Ticket. Its quantity is descriptive evidence; it is not divided into quantity-level progress.
 
 **Cash Session**:  
 An accountable operating period for one physical cash drawer, with opening/closing counts and immutable movement history. It is distinct from an Employee Shift and from the daily float.  

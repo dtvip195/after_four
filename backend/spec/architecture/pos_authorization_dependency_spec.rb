@@ -75,6 +75,7 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
       app/controllers/api/v1/orders_controller.rb
       app/controllers/api/v1/payments_controller.rb
       app/controllers/api/v1/preparation_dispatches_controller.rb
+      app/controllers/api/v1/preparation_tickets_controller.rb
     ].map { |path| backend_root.join(path).to_s }
 
     expect(consumers.sort).to eq(expected.sort)

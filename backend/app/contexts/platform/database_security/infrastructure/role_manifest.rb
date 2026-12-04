@@ -9,6 +9,7 @@ module Platform
           identity_authentication_executor: "identity_authentication_executor",
           migration_executor: "migration",
           runtime: "runtime",
+          preparation_worker: "preparation_worker",
           audit_owner: "audit_owner",
           audit_function_owner: "audit_function_owner",
           audit_reader: "audit_reader",
@@ -42,7 +43,8 @@ module Platform
 
         def login_roles
           roles.slice(
-            :migration_executor, :runtime, :identity_authentication_executor, :restore_controller
+            :migration_executor, :runtime, :preparation_worker,
+            :identity_authentication_executor, :restore_controller
           )
         end
 
