@@ -4,7 +4,7 @@
 
 **Operational state:** review candidate; production execution is not authorized
 
-**Applies to:** PR #186 remediation candidate descended from verified PR head `547aaecedd868cd47375d7a52f26b56436df59e4` and base `d093b99ebc3096db6852fc369d016aaa45332dd7`
+**Applies to:** the merged PR #186 lineage and the migration `1050` populated-database correction candidate based on `development` `43aea56891c8b6e6871dc9ca52b6824abb7796a3`
 
 **Cutover model:** maintenance window only; no rolling or mixed-version deployment
 
@@ -22,7 +22,7 @@ The PR #186 migration sequence is:
 6. `20261204105000_bind_catalog_price_creation_to_actor.rb`
 7. `20261204106000_close_catalog_lockout_and_audit_fabrication.rb`
 
-These migrations are deliberately irreversible. The first removes caller-asserted authentication functions and replaces their authority contract. The remaining migrations change retained audit evidence, security-definer functions, trigger behavior, Price replay ownership, and active-lock enforcement. Migration `1050` backfills each retained Price from one exact historical Catalog v2 `price_create` event and aborts if any actor cannot be resolved uniquely; it then installs the actor-scoped unique identity and composite User/Organization foreign key. Migration `1060` installs active-lock checks and the transaction-bound Catalog Audit append guard. An automatic `down` would either restore a known identity-minting API or discard evidence needed to distinguish legitimate mutations and replays. Recovery therefore restores the whole pre-cutover checkpoint; it never runs a reverse migration.
+These migrations are deliberately irreversible. The first removes caller-asserted authentication functions and replaces their authority contract. The remaining migrations change retained audit evidence, security-definer functions, trigger behavior, Price replay ownership, and active-lock enforcement. Migration `1050` requires one exact historical Catalog v2 `price_create` event for each retained Price. It verifies the event registration, producer, event type/version, Organization and Price target, success outcome, stable request key, human actor, evidence digests, and single-row creation envelope. The envelope must contain the same immutable pre-`1050` creation result and fingerprint held by the Price. The migration derives only the actor from that event; it preserves the historical result's original amount, currency, effective dates, identity, request, lifecycle outcome, and other canonical fields. Missing, ambiguous, inconsistent, or noncanonical evidence aborts the migration without guessing. Migration `1060` installs active-lock checks and the transaction-bound Catalog Audit append guard. An automatic `down` would either restore a known identity-minting API or discard evidence needed to distinguish legitimate mutations and replays. Recovery therefore restores the whole pre-cutover checkpoint; it never runs a reverse migration.
 
 ## 2. Deployment prerequisites and owners
 
@@ -43,12 +43,12 @@ Provider backup commands, production database size, secret-manager commands, mon
 
 Before maintenance mode:
 
-1. Verify the candidate with `bundle exec rails zeitwerk:check`, the full backend suite, the disposable PostgreSQL security suite, `script/postgresql_security_provision check` against a production-like isolated database, and `script/verify_deployment_topology` locally.
+1. Verify the candidate with `bundle exec rails zeitwerk:check`, the full backend suite, the disposable PostgreSQL migration and security suites, `script/postgresql_security_provision check` against a production-like isolated database, and `script/verify_deployment_topology` locally. The migration suite must start at the exact pre-`1050` boundary with retained Prices and active history protection, then migrate through `1060`.
 2. Verify the target database name, session user, role prefix, PostgreSQL version, extension inventory, and that the current provisioning check is clean.
 3. Capture secret-free `script/postgresql_security_inventory` output and retain it with the release evidence.
 4. Verify both old and new application artifacts are available and immutable.
 5. Verify the new topology has four separate process classes: edge, runtime web, authentication web, and runtime worker. Only authentication receives `IDENTITY_AUTHENTICATION_DATABASE_URL`; only runtime web/worker receive `RUNTIME_DATABASE_URL`.
-6. Perform a restore rehearsal from the same backup class into an isolated target and run the pre-cutover release's schema, authentication, Catalog, Audit, ownership, and ACL checks there.
+6. Perform a restore rehearsal from the same backup class into an isolated target and run the pre-cutover release's schema, authentication, Catalog, Audit, ownership, and ACL checks there. On a representative populated restore, migrate through `1050` and `1060` and reconcile every retained Price to its exact historical creation event, actor, original result, and original fingerprint before approving the production window.
 
 After entering maintenance mode:
 
@@ -107,6 +107,7 @@ The Security verifier and database recovery operator must jointly reject cutover
 - CSRF succeeds for an expired, revoked, locked, suspended, or deactivated Session/User;
 - provisioning or inventory reports drift;
 - Catalog DML can commit without exact current-transaction Audit evidence;
+- any retained Price lacks one unambiguous historical creation actor, exact Catalog v2 creation event, canonical immutable creation result, matching original fingerprint, or matching single-row Audit envelope;
 - Price creation accepts inconsistent fingerprint/result evidence, a noncanonical result JSON type/timestamp, or an actor not bound to the trusted Organization authorization;
 - another actor can retrieve or conflict with the first actor's same-key Price replay or receipt;
 - a Catalog v2 success event can be appended without exact current-transaction mutation evidence;
@@ -119,6 +120,7 @@ Every Rails migration is transactional where PostgreSQL permits it, but the seve
 
 - **Before the first migration:** keep the old application stopped until the cause is resolved, or restart the unchanged release. No database restore is needed if the checkpoint comparison proves no mutation occurred.
 - **During migrations:** do not start old or new application code. Capture the exact applied version and error. The go/no-go authority chooses either a reviewed forward repair or full checkpoint restore. Never run `db:rollback` for these migrations.
+- **During migration `1050`:** all retained-Price evidence is validated into a transaction-local temporary table while an `ACCESS EXCLUSIVE` Price-table lock is held. Only after all rows validate does the same transaction drop the existing history trigger, perform the staged transformation, and recreate final history protection. The temporary table is dropped at commit; it is not granted to runtime roles and no migration function is installed. A failure rolls back the added column, staged row changes, trigger DDL, constraints, indexes, and migration version together. Do not bypass a failed evidence gate or manually disable the trigger.
 - **After migrations but before provisioning:** keep all application processes stopped. Either correct provisioning and re-run its transaction, or restore the checkpoint.
 - **After provisioning but before credential cutover:** keep all application processes stopped. A failed `apply` rolls its transaction back; a failed post-apply verification requires correction plus a clean `check`, or checkpoint restore.
 - **After credential cutover but before traffic:** stop the candidate processes, revoke/disable the new secret versions through the approved secret/database control plane, then correct forward or restore.
@@ -149,3 +151,9 @@ If the runtime credential is exposed, fence runtime web/workers and terminate th
 ## 9. Completion record
 
 Recovery or cutover is complete only when the release operator records the exact artifact and secret versions, the database operator records the checkpoint/restore identity, Security signs the role/ACL/function/credential-isolation evidence, the application verifier signs the smoke results, and the go/no-go authority explicitly authorizes traffic. This runbook is source evidence only and does not itself grant production authorization.
+
+## 10. Disposable migration proof and production limits
+
+The focused migration proof creates disposable databases at the exact pre-`1050` migration boundary and exercises valid populated upgrades, a Price edited after creation, multiple actors and Prices, ambiguous actor evidence, missing evidence, a noncanonical original result, and post-`1060` behavior through the provisioned runtime role. It proves PostgreSQL transactional rollback for the exercised failure paths, restoration of the history trigger, actor-bound replay, cross-actor receipt isolation, and absence of a persistent migration capability in that isolated environment.
+
+That evidence is not production migration readiness. It does not establish the shape or quality of production historical data, production database size and lock duration, provider backup correctness, role/global-object recovery, RPO/RTO, credential custody, monitoring, or operator execution. A successful disposable populated migration does not replace the representative populated-restore check, provider backup/restore rehearsal, named recovery ownership, maintenance-window controls, or explicit Production Authorization required above.
