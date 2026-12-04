@@ -53,6 +53,21 @@ RSpec.describe "Draft item mutations" do
 
     expect(result.order.total.amount).to eq(120_000)
     expect(audit_log.events.map(&:first)).to eq([ :item_quantity_changed ])
+    expect(repricing_acceptances.acceptances.sole).to have_attributes(
+      operation_type: "item_update",
+      acceptance_sequence: 1,
+      before_quantity: 1,
+      after_quantity: 3,
+      quantity: 3,
+      operation_receipt_id: receipts.receipts.sole.id,
+      capability: "pos.orders.update",
+      producer_key: "orders.pos_operations",
+      event_type: "orders.order.item_quantity_changed",
+      event_version: 1
+    )
+    expect(repricing_acceptances.acceptances.sole.audit_event_id).to be_present
+    expect(repricing_acceptances.acceptances.sole.before_state_digest).to match(/\A[0-9a-f]{64}\z/)
+    expect(repricing_acceptances.acceptances.sole.after_state_digest).to match(/\A[0-9a-f]{64}\z/)
   end
 
   [ 1.9, 1.0, "2", true, nil, 0, -1, 100 ].each do |invalid_quantity|
@@ -206,8 +221,11 @@ RSpec.describe "Draft item mutations" do
       order_repository: repository,
       quote_gateway: quotes,
       receipt_repository: receipts,
+      repricing_acceptance_repository: repricing_acceptances,
+      commercial_transition_boundary: OrderingApplicationSpecSupport::CommercialTransitionBoundaryFake.new,
       audit_log: audit_log,
-      unit_of_work: unit_of_work
+      unit_of_work: unit_of_work,
+      id_generator: -> { SecureRandom.uuid }
     }
   end
 

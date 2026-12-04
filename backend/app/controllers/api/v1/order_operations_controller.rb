@@ -59,7 +59,8 @@ module Api
           item_id: params[:id],
           quantity: data.fetch(:quantity),
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result)
       end
@@ -88,7 +89,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           idempotency_key: idempotency_key,
-          expected_version: expected_version
+          expected_version: expected_version,
+          session_secret: identity_session_database_secret
         )
         render_result(result, meta: { changed_item_ids: result.changed_item_ids })
       end

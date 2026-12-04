@@ -72,7 +72,7 @@ RSpec.describe "Order repricing acceptance evidence" do
       end
     end.to raise_error(
       ActiveRecord::StatementInvalid,
-      /order_repricing_acceptance_current_item_mismatch/
+      /order_repricing_acceptances_/
     )
 
     failing_repository = Class.new do
@@ -251,6 +251,7 @@ RSpec.describe "Order repricing acceptance evidence" do
       quote_gateway: quotes,
       receipt_repository: dependencies.receipt_repository,
       repricing_acceptance_repository: repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: dependencies.unit_of_work,
       id_generator: -> { SecureRandom.uuid },

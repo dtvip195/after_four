@@ -15,12 +15,20 @@ module Platform
         AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
         AUDIT_CATALOG_REGISTRATION_FUNCTION = "audit_evidence_catalog_registration".freeze
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
+        AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION =
+          "audit_evidence_order_transition_receipt_matches".freeze
         CATALOG_AUDIT_APPEND_FUNCTION = "catalog_append_runtime_audit".freeze
         AUDIT_CATALOG_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_catalog_receipt_matches(
             uuid, uuid, uuid, uuid, uuid, varchar, uuid, varchar, varchar, uuid, uuid,
             uuid, varchar, varchar, smallint, varchar, varchar, uuid, varchar, varchar,
             varchar, varchar, bigint
+          )
+        SQL
+        AUDIT_ORDER_TRANSITION_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_order_transition_receipt_matches(
+            uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, varchar,
+            uuid, uuid, uuid, varchar, jsonb, jsonb, bigint
           )
         SQL
         IDENTITY_CREDENTIAL_FUNCTIONS = %w[
@@ -72,6 +80,8 @@ module Platform
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
         POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION = "20261204124000".freeze
+        POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION = "20261204126000".freeze
+        POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION = "20261204127000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -80,10 +90,22 @@ module Platform
         POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_order_repricing_acceptance validate_order_repricing_acceptance_insert
         ].freeze
+        POS2D_PERMANENT_IDENTITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          claim_order_item_identity protect_order_commercial_schema_version
+          retire_order_item_identity
+        ].freeze
+        POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS = %w[
+          capture_order_commercial_transition order_catalog_terms_are_eligible
+          order_complete_commercial_transition order_commercial_transition_evidence
+          order_open_commercial_transition require_order_commercial_transition_completion
+          validate_new_order_item_catalog_terms
+        ].freeze
         POS2D_APPLICATION_OWNER_FUNCTIONS = (
           POS2D_BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2D_OWNERSHIP_APPLICATION_OWNER_FUNCTIONS +
-          POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS
+          POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS +
+          POS2D_PERMANENT_IDENTITY_APPLICATION_OWNER_FUNCTIONS +
+          POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
           public.audit_evidence_append_organization_event(
@@ -91,7 +113,7 @@ module Platform
             uuid, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
           )
         SQL
-        RUNTIME_READ_ONLY_TABLES = %w[
+        BASE_RUNTIME_READ_ONLY_TABLES = %w[
           authentication_sessions branches brands employee_branch_assignments organizations
           role_assignments session_mfa_assurances user_employee_links users
         ].freeze
@@ -107,8 +129,19 @@ module Platform
           catalog_modifier_groups catalog_modifier_options catalog_price_versions categories
           product_variants products
         ].freeze
-        APPLICATION_PRIVATE_TABLES = %w[
+        BASE_APPLICATION_PRIVATE_TABLES = %w[
           catalog_runtime_mutation_contexts catalog_runtime_pending_audits
+        ].freeze
+        ORDER_RUNTIME_FUNCTIONS = %w[
+          order_open_commercial_transition order_commercial_transition_evidence
+          order_complete_commercial_transition
+        ].freeze
+        ORDER_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.order_open_commercial_transition(" \
+            "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
+            "uuid, uuid, uuid, timestamptz, varchar, varchar)",
+          "public.order_commercial_transition_evidence(uuid)",
+          "public.order_complete_commercial_transition(uuid, uuid)"
         ].freeze
         CATALOG_RUNTIME_FUNCTIONS = %w[
           catalog_open_runtime_mutation catalog_lock_runtime_authorization
@@ -252,6 +285,9 @@ module Platform
               AUDIT_CATALOG_REGISTRATION_FUNCTION,
               AUDIT_CATALOG_REPLAY_FUNCTION ] + APPLICATION_OWNER_FUNCTIONS +
             pos2d_application_owner_functions
+          if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            expected_public_functions << AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+          end
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
           unclassified_public_functions = current_public_functions - expected_public_functions
@@ -260,11 +296,11 @@ module Platform
           unclassified_restore_functions = current_restore_functions - RESTORE_FUNCTIONS
           unclassified_public_relation_kinds = unsupported_relation_names("public")
           unclassified_restore_relation_kinds = unsupported_relation_names("restore_control")
-          expected_public_tables = AUDIT_TABLES + RUNTIME_READ_ONLY_TABLES +
+          expected_public_tables = AUDIT_TABLES + runtime_read_only_tables +
             RUNTIME_UPDATE_ONLY_TABLES + RUNTIME_MUTABLE_TABLES +
             runtime_deletable_tables + runtime_append_only_tables +
             CATALOG_RUNTIME_GUARDED_TABLES +
-            APPLICATION_PRIVATE_TABLES + RUNTIME_PURGEABLE_TABLES +
+            application_private_tables + RUNTIME_PURGEABLE_TABLES +
             MIGRATION_METADATA_TABLES
           current_public_tables = relation_names("public", kind: "table")
           missing_public_tables = expected_public_tables - current_public_tables
@@ -420,7 +456,7 @@ module Platform
         def grant_runtime_privileges!
           runtime = identifier(manifest.fetch(:runtime))
           readable = (runtime_mutable_tables + runtime_deletable_tables + runtime_append_only_tables +
-            CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + RUNTIME_READ_ONLY_TABLES +
+            CATALOG_RUNTIME_GUARDED_TABLES + runtime_purgeable_tables + runtime_read_only_tables +
             RUNTIME_UPDATE_ONLY_TABLES).uniq - AUDIT_TABLES
           connection.exec("GRANT SELECT ON #{relation_list('public', readable)} TO #{runtime}") if readable.any?
           if RUNTIME_UPDATE_ONLY_TABLES.any?
@@ -489,6 +525,14 @@ module Platform
               public.catalog_runtime_mutation_evidence(uuid),
               public.catalog_complete_runtime_mutation(uuid, uuid),
               public.catalog_append_runtime_audit(uuid, varchar)
+              TO #{runtime};
+          SQL
+          return unless migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+
+          connection.exec(<<~SQL)
+            GRANT EXECUTE ON FUNCTION #{AUDIT_ORDER_TRANSITION_RECEIPT_SIGNATURE}
+              TO #{identifier(manifest.fetch(:application_owner))};
+            GRANT EXECUTE ON FUNCTION #{ORDER_RUNTIME_FUNCTION_SIGNATURES.join(",\n              ")}
               TO #{runtime};
           SQL
         end
@@ -685,8 +729,30 @@ module Platform
           return [] unless migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
 
           tables = [ "order_operation_receipts" ]
-          if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION)
+          if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
+              !migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables << "order_repricing_acceptances"
+          end
+          tables
+        end
+
+        def runtime_read_only_tables
+          tables = BASE_RUNTIME_READ_ONLY_TABLES.dup
+          if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables << "order_repricing_acceptances"
+          end
+          tables
+        end
+
+        def application_private_tables
+          tables = BASE_APPLICATION_PRIVATE_TABLES.dup
+          if migration_applied?(POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION)
+            tables << "order_item_ownerships"
+          end
+          if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            tables.concat(%w[
+              order_commercial_transition_attempts order_commercial_transition_contexts
+            ])
           end
           tables
         end
@@ -699,7 +765,8 @@ module Platform
           return :identity_function_owner if IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return :audit_function_owner if [
             AUDIT_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
-            AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION
+            AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION,
+            AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
@@ -717,6 +784,12 @@ module Platform
           end
           if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION)
             functions.concat(POS2D_REPRICING_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION)
+            functions.concat(POS2D_PERMANENT_IDENTITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+            functions.concat(POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end

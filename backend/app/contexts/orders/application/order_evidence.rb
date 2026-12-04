@@ -1,6 +1,9 @@
 module Orders
   module Application
     module OrderEvidence
+      require "digest"
+      require "json"
+
       module_function
 
       def order_state(order)
@@ -54,6 +57,26 @@ module Orders
         end
         [ before.freeze, after.freeze ]
       end
+
+      def canonical_json(state)
+        JSON.generate(canonical_value(state))
+      end
+
+      def digest(state)
+        Digest::SHA256.hexdigest(canonical_json(state))
+      end
+
+      def canonical_value(value)
+        case value
+        when Hash
+          value.keys.sort.to_h { |key| [ key, canonical_value(value.fetch(key)) ] }
+        when Array
+          value.map { |item| canonical_value(item) }
+        else
+          value
+        end
+      end
+      private_class_method :canonical_value
     end
   end
 end

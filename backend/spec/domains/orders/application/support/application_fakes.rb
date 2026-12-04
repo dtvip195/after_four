@@ -18,6 +18,7 @@ require_relative "../../../../../app/contexts/orders/application/contracts/comma
 require_relative "../../../../../app/contexts/orders/application/ports/commercial_quote_gateway"
 require_relative "../../../../../app/contexts/orders/application/ports/operation_receipt_repository"
 require_relative "../../../../../app/contexts/orders/application/ports/repricing_acceptance_repository"
+require_relative "../../../../../app/contexts/orders/application/ports/commercial_transition_boundary"
 require_relative "../../../../../app/contexts/orders/application/use_cases/create_draft"
 require_relative "../../../../../app/contexts/orders/application/use_cases/confirm"
 require_relative "../../../../../app/contexts/orders/application/use_cases/hold"
@@ -158,6 +159,7 @@ module OrderingApplicationSpecSupport
 
   class AuditLogFake
     include Orders::Application::Ports::AuditLog
+    Receipt = Data.define(:event_id)
     attr_reader :events
 
     def initialize
@@ -166,10 +168,12 @@ module OrderingApplicationSpecSupport
 
     def order_created(transaction:, order:, authorization:, now:)
       events << [ :created, { transaction:, order:, authorization:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_confirmed(transaction:, order:, authorization:, before_state:, now:)
       events << [ :confirmed, { transaction:, order:, authorization:, before_state:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_item_added(transaction:, order:, item:, authorization:, idempotency_key:, now:)
@@ -181,6 +185,7 @@ module OrderingApplicationSpecSupport
         idempotency_key: idempotency_key,
         now: now
       } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_item_quantity_changed(
@@ -189,14 +194,17 @@ module OrderingApplicationSpecSupport
       events << [ :item_quantity_changed, {
         transaction:, order:, item:, authorization:, idempotency_key:, before_state:, now:
       } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_item_removed(transaction:, order:, item:, authorization:, idempotency_key:, now:)
       events << [ :item_removed, { transaction:, order:, item:, authorization:, idempotency_key:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_draft_repriced(transaction:, order:, acceptances:, authorization:, idempotency_key:, now:)
       events << [ :draft_repriced, { transaction:, order:, acceptances:, authorization:, idempotency_key:, now: } ]
+      Receipt.new(event_id: SecureRandom.uuid)
     end
 
     def order_held(order:, actor_id:, reason:, now:)
@@ -239,7 +247,9 @@ module OrderingApplicationSpecSupport
     end
 
     def add(receipt)
-      receipts << receipt
+      stored = receipt.with(id: receipt.id || SecureRandom.uuid)
+      receipts << stored
+      stored
     end
   end
 
@@ -257,6 +267,22 @@ module OrderingApplicationSpecSupport
 
     def append_all(values)
       acceptances.concat(values)
+    end
+  end
+
+  class CommercialTransitionBoundaryFake
+    include Orders::Application::Ports::CommercialTransitionBoundary
+
+    def open(**)
+      nil
+    end
+
+    def evidence(**)
+      []
+    end
+
+    def complete(**)
+      nil
     end
   end
 

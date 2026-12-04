@@ -5,6 +5,7 @@ module OrderingComposition
     :quote_gateway,
     :receipt_repository,
     :repricing_acceptance_repository,
+    :commercial_transition_boundary,
     :audit_log,
     :unit_of_work
   )
@@ -18,6 +19,7 @@ module OrderingComposition
       quote_gateway: OrderingCatalogQuoteAdapter.new,
       receipt_repository: Orders::Infrastructure::Persistence::ActiveRecordOperationReceiptRepository.new,
       repricing_acceptance_repository: Orders::Infrastructure::Persistence::ActiveRecordRepricingAcceptanceRepository.new,
+      commercial_transition_boundary: OrderingCommercialTransitionBoundaryAdapter.new,
       audit_log: OrderingAuditAdapter.new,
       unit_of_work: OrderingTransactionAdapter.new
     )
@@ -69,8 +71,11 @@ module OrderingComposition
       order_repository: current.order_repository,
       quote_gateway: current.quote_gateway,
       receipt_repository: current.receipt_repository,
+      repricing_acceptance_repository: current.repricing_acceptance_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
       clock: clock
     )
   end
@@ -93,6 +98,7 @@ module OrderingComposition
       quote_gateway: current.quote_gateway,
       receipt_repository: current.receipt_repository,
       repricing_acceptance_repository: current.repricing_acceptance_repository,
+      commercial_transition_boundary: current.commercial_transition_boundary,
       audit_log: current.audit_log,
       unit_of_work: current.unit_of_work,
       id_generator: -> { SecureRandom.uuid },

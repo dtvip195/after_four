@@ -54,4 +54,13 @@ module IdentitySessionAuthentication
   def identity_session_cookie_name
     Rails.configuration.x.identity.session_cookie_name
   end
+
+  def identity_session_database_secret
+    session_id, secret, extra = cookies[identity_session_cookie_name].to_s.split(".", 3)
+    unless extra.nil? && session_id == current_authorization_context.session_id && !secret.to_s.empty?
+      raise ArgumentError, "authenticated Session secret is unavailable"
+    end
+
+    secret
+  end
 end

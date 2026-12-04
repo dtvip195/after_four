@@ -11,19 +11,22 @@ module Orders
 
         def initialize(
           order_repository:, quote_gateway:, receipt_repository:, repricing_acceptance_repository:,
-          audit_log:, unit_of_work:, id_generator:, clock:
+          commercial_transition_boundary:, audit_log:, unit_of_work:, id_generator:, clock:
         )
           @order_repository = order_repository
           @quote_gateway = quote_gateway
           @receipt_repository = receipt_repository
           @repricing_acceptance_repository = repricing_acceptance_repository
+          @commercial_transition_boundary = commercial_transition_boundary
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @id_generator = id_generator
           @clock = clock
         end
 
-        def call(authorization:, order_id:, idempotency_key:, expected_version:)
+        def call(
+          authorization:, order_id:, idempotency_key:, expected_version:, session_secret: nil
+        )
           ensure_authorized!(authorization)
           input = normalize(authorization, order_id, idempotency_key, expected_version)
           result = nil
@@ -63,7 +66,9 @@ module Orders
                 ),
                 authorization
               )
-              [ item.id, CommercialQuoteSupport.terms_for(quote, accepted_at: now) ]
+              replacement = CommercialQuoteSupport.terms_for(quote, accepted_at: now)
+              replacement = item.terms if item.terms.evidence_fingerprint == replacement.evidence_fingerprint
+              [ item.id, replacement ]
             end
             changed_ids = replacements.filter_map do |item_id, terms|
               item_id if before_terms.fetch(item_id).evidence_fingerprint != terms.evidence_fingerprint
@@ -79,17 +84,32 @@ module Orders
                 now: now
               )
             end
+            context_id = unless changed_ids.empty?
+              commercial_transition_boundary.open(
+                transaction: transaction,
+                authorization: authorization,
+                operation: :draft_reprice,
+                order_id: order.id.to_s,
+                item_id: nil,
+                idempotency_key: input.fetch(:idempotency_key),
+                request_fingerprint: request_fingerprint,
+                session_secret: session_secret
+              )
+            end
             order.reprice_items(
               replacements: replacements,
               expected_version: input.fetch(:expected_version),
               now: now
             )
             order_repository.save(order)
-            receipt_repository.add(
+            stored_receipt = receipt_repository.add(
               receipt_for(order, authorization, input, request_fingerprint, changed_ids, now)
             )
-            repricing_acceptance_repository.append_all(acceptances)
-            audit_log.order_draft_repriced(
+            acceptances = commercial_transition_boundary.evidence(
+              transaction: transaction,
+              context_id: context_id
+            ) if context_id
+            audit_receipt = audit_log.order_draft_repriced(
               transaction: transaction,
               order: order,
               acceptances: acceptances,
@@ -97,6 +117,27 @@ module Orders
               idempotency_key: input.fetch(:idempotency_key),
               now: now
             )
+            if context_id
+              commercial_transition_boundary.complete(
+                transaction: transaction,
+                context_id: context_id,
+                audit_receipt: audit_receipt
+              )
+            elsif acceptances.any?
+              before_state, after_state = OrderEvidence.repricing_states(acceptances)
+              completed_acceptances = acceptances.map do |acceptance|
+                complete_acceptance(
+                  acceptance,
+                  authorization: authorization,
+                  request_fingerprint: request_fingerprint,
+                  receipt: stored_receipt,
+                  audit_receipt: audit_receipt,
+                  before_state: before_state,
+                  after_state: after_state
+                )
+              end
+              repricing_acceptance_repository.append_all(completed_acceptances)
+            end
             result = Result.new(order: order, replayed: false, changed_item_ids: changed_ids.freeze)
           end
           result
@@ -105,7 +146,8 @@ module Orders
         private
 
         attr_reader :order_repository, :quote_gateway, :receipt_repository,
-          :repricing_acceptance_repository, :audit_log, :unit_of_work, :id_generator, :clock
+          :repricing_acceptance_repository, :commercial_transition_boundary,
+          :audit_log, :unit_of_work, :id_generator, :clock
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: :draft_reprice)
@@ -168,9 +210,34 @@ module Orders
             after_publication_decision_reference: after_terms.publication_decision_reference,
             currency_code: after_terms.currency_code,
             quantity: item.quantity,
+            before_quantity: item.quantity,
+            after_quantity: item.quantity,
             actor_id: authorization.actor_id,
             accepted_at: now,
             correlation_id: authorization.correlation_id
+          )
+        end
+
+        def complete_acceptance(
+          acceptance, authorization:, request_fingerprint:, receipt:, audit_receipt:,
+          before_state:, after_state:
+        )
+          acceptance.with(
+            organization_id: authorization.organization_id,
+            operation_receipt_id: receipt.id,
+            session_id: authorization.session_id,
+            capability: authorization.capability,
+            authority_kind: authorization.authority_kind.to_s,
+            role_assignment_reference: authorization.role_assignment_reference,
+            employee_reference: authorization.employee_reference,
+            assurance_reference: authorization.assurance_reference,
+            request_fingerprint: request_fingerprint,
+            before_state_digest: OrderEvidence.digest(before_state),
+            after_state_digest: OrderEvidence.digest(after_state),
+            audit_event_id: audit_receipt.event_id,
+            producer_key: "orders.pos_operations",
+            event_type: "orders.order.draft_repriced",
+            event_version: 1
           )
         end
       end
