@@ -14,7 +14,7 @@
 
 **POS Milestone 2D roadmap state:** `ORDER_OPERATIONS_IMPLEMENTED — PR_PENDING_INTEGRATION`
 
-**Commercial campaign integration checkpoint:** The campaign's post-PR #178 verification recorded synchronized `development` at `2b94f14c297d2670d5e2e27f7919776657fc8075` after PR #178. PR #179 subsequently reconciled that campaign metadata at `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67`; the historical POS Milestone 2B feature branch started from that integrated baseline before PR #180 merged it.
+**Commercial campaign integration checkpoint:** The campaign's post-PR #178 verification recorded synchronized `development` at `2b94f14c297d2670d5e2e27f7919776657fc8075` after PR #178, containing the PR #177 merge `107d7d6097c27580def51dd39d636ed1b975863c`. PR #179 subsequently reconciled that campaign metadata at `3aedb6f6a4ff0c9d5e3cf38cb457855378ceea67`; the historical POS Milestone 2B feature branch started from that integrated baseline before PR #180 merged it.
 
 **Authority boundary:** Reports verified state; does not grant a gate, runtime, database, deployment, or production authorization
 
