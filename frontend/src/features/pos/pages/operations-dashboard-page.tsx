@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
-import { readOrders, readPreparationTickets } from "@/features/pos/pos-api"
+import { readOrders } from "@/features/pos/order-api"
+import { readPreparationTickets } from "@/features/pos/preparation-api"
 
 function OperationsDashboardPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()

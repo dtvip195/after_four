@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Banknote, Check, FileCheck2, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAuth } from "@/features/auth/auth-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
-import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
+import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { validAmount, validDigest, validExecutionEvidence } from "@/features/pos/lib/payment-input"
 import {
   approveRefund,
   confirmCash,
@@ -20,11 +21,11 @@ import {
   failRefund,
   readPaymentActivity,
   readPaymentStatus,
-  readPreparationDispatch,
   recordPaymentEvidence,
   requestRefund,
-} from "@/features/pos/pos-api"
-import { ApiError, ApiTransportError } from "@/lib/api-client"
+} from "@/features/pos/payment-api"
+import { readPreparationDispatch } from "@/features/pos/preparation-api"
+import { ApiError } from "@/lib/api-client"
 
 import type { OrderSummary, PaymentActivity, PaymentStatus, PreparationDispatch, ReconciliationCase, Refund } from "@/features/pos/types/operations"
 
@@ -36,9 +37,8 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
   const [loading, setLoading] = useState(false)
   const [readError, setReadError] = useState<unknown>(null)
   const [reviewUnavailable, setReviewUnavailable] = useState(false)
-  const [commandError, setCommandError] = useState<unknown>(null)
-  const [unknownOutcome, setUnknownOutcome] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
+  const busy = busySlot !== null
   const [evidenceSource, setEvidenceSource] = useState<"customer-claims" | "bank-observations">("customer-claims")
   const [amount, setAmount] = useState(order.total.amount)
   const [externalReference, setExternalReference] = useState("")
@@ -50,7 +50,6 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
   const [refundId, setRefundId] = useState("")
   const [refundAmount, setRefundAmount] = useState(order.total.amount)
   const [failureReason, setFailureReason] = useState("manual_execution_failed")
-  const intents = useRef(new CommandIntentRegistry())
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -90,20 +89,9 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
   }, [reload])
 
   async function command<T>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) {
-    setBusy(true)
-    setCommandError(null)
-    setUnknownOutcome(false)
-    try {
-      const result = await operation(intents.current.key(slot, fingerprint))
-      intents.current.resolved(slot)
-      await reload()
-      return result
-    } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setCommandError(caught)
-      setUnknownOutcome(caught instanceof ApiTransportError)
-      throw caught
-    } finally { setBusy(false) }
+    const result = await runCommand(slot, fingerprint, operation)
+    await reload()
+    return result
   }
 
   return <div className="space-y-4">
@@ -194,14 +182,6 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
 
 function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label>{children}</div> }
 function Metric({ label, value }: { label: string; value: string }) { return <Card size="sm"><CardContent><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-semibold">{value}</p></CardContent></Card> }
-function validAmount(value: string) { return /^[1-9]\d*$/.test(value) }
-function validDigest(value: string) { return /^[a-f0-9]{64}$/.test(value) }
-function validExecutionEvidence(refund: Refund | null, digest: string, reference: string) {
-  if (!refund) return false
-  if (refund.method === "cash_manual") return validDigest(digest)
-  if (refund.method === "bank_transfer_manual") return validDigest(digest) && reference.trim().length > 0
-  return true
-}
 function localDateTimeValue(date: Date) { const offset = date.getTimezoneOffset() * 60_000; return new Date(date.getTime() - offset).toISOString().slice(0, 16) }
 function formatDateTime(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) }
 

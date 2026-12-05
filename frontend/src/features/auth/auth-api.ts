@@ -1,4 +1,5 @@
 import { ApiRepresentationError, apiRequest, clearCsrfToken, storeCsrfToken } from "@/lib/api-client"
+import { record, string } from "@/lib/contract-decoder"
 
 import type { AuthSession, SignInInput } from "@/features/auth/types/auth"
 
@@ -11,13 +12,12 @@ type SessionResponse = {
 }
 
 function decodeSession(value: unknown): SessionResponse {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ApiRepresentationError()
-  const session = (value as Record<string, unknown>).session
-  if (typeof session !== "object" || session === null || Array.isArray(session)) throw new ApiRepresentationError()
-  const data = session as Record<string, unknown>
-  if (typeof data.user_id !== "string" || typeof data.organization_id !== "string") throw new ApiRepresentationError()
-  if (data.csrf_token !== undefined && typeof data.csrf_token !== "string") throw new ApiRepresentationError()
-  return { session: { user_id: data.user_id, organization_id: data.organization_id, csrf_token: data.csrf_token as string | undefined } }
+  const data = record(record(value).session)
+  return { session: {
+    user_id: string(data.user_id),
+    organization_id: string(data.organization_id),
+    csrf_token: data.csrf_token === undefined ? undefined : string(data.csrf_token),
+  } }
 }
 
 function mapSession(response: SessionResponse): AuthSession {
@@ -28,11 +28,11 @@ function mapSession(response: SessionResponse): AuthSession {
 }
 
 async function readSession() {
-  return mapSession(decodeSession(await apiRequest<unknown>("/api/v1/auth/session")))
+  return mapSession(decodeSession(await apiRequest("/api/v1/auth/session")))
 }
 
 async function signIn(input: SignInInput) {
-  const response = decodeSession(await apiRequest<unknown>("/api/v1/auth/session", {
+  const response = decodeSession(await apiRequest("/api/v1/auth/session", {
     method: "POST",
     body: {
       organization_id: input.organizationId,
@@ -48,7 +48,7 @@ async function signIn(input: SignInInput) {
 }
 
 async function signOut() {
-  await apiRequest<void>("/api/v1/auth/session", { method: "DELETE", csrf: true })
+  await apiRequest("/api/v1/auth/session", { method: "DELETE", csrf: true })
   clearCsrfToken()
 }
 

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 import { CommandIntentRegistry } from "../../src/features/pos/lib/command-intent"
-import { array, envelope, integer, pageMeta, resource, string } from "../../src/features/pos/lib/contract-decoder"
+import { array, envelope, integer, pageMeta, resource, string } from "../../src/lib/contract-decoder"
 import { ApiRepresentationError, ApiTransportError } from "../../src/lib/api-client"
 
 test("retains one idempotency key for an unknown outcome and rotates only for a new intent", () => {

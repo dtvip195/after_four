@@ -9,15 +9,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/features/auth/auth-context"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
-import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
+import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import {
   completePreparationItem,
   completePreparationTicket,
   readPreparationTicket,
   readPreparationTickets,
   startPreparationItem,
-} from "@/features/pos/pos-api"
-import { ApiTransportError } from "@/lib/api-client"
+} from "@/features/pos/preparation-api"
 
 import type { PreparationTicket, PreparationTicketSummary } from "@/features/pos/types/operations"
 
@@ -29,12 +28,11 @@ function KitchenPage() {
   const [status, setStatus] = useState<(typeof statuses)[number]>("all")
   const [tickets, setTickets] = useState<PreparationTicketSummary[]>([])
   const [ticket, setTicket] = useState<PreparationTicket | null>(null)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
+  const busy = busySlot !== null
   const [readError, setReadError] = useState<unknown>(null)
-  const [commandError, setCommandError] = useState<unknown>(null)
-  const [unknownOutcome, setUnknownOutcome] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
   const ticketRef = useRef<PreparationTicket | null>(null)
   const branchId = branch?.id
 
@@ -50,6 +48,7 @@ function KitchenPage() {
     try {
       const page = await readPreparationTickets(branchId, { status: status === "all" ? undefined : status, signal })
       setTickets(page.items)
+      setNextCursor(page.nextCursor)
       const currentTicket = ticketRef.current
       if (currentTicket) {
         const stillVisible = page.items.some((item) => item.id === currentTicket.id)
@@ -59,6 +58,27 @@ function KitchenPage() {
       if (!(caught instanceof DOMException && caught.name === "AbortError")) setReadError(caught)
     } finally { if (!signal?.aborted) setLoading(false) }
   }, [branchId, selectTicket, status])
+
+  async function loadMore() {
+    if (!branchId || !nextCursor) return
+    setLoading(true)
+    setReadError(null)
+    try {
+      const page = await readPreparationTickets(branchId, {
+        after: nextCursor,
+        status: status === "all" ? undefined : status,
+      })
+      setTickets((current) => {
+        const known = new Set(current.map((item) => item.id))
+        return [...current, ...page.items.filter((item) => !known.has(item.id))]
+      })
+      setNextCursor(page.nextCursor)
+    } catch (caught: unknown) {
+      setReadError(caught)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const openTicket = useCallback(async (ticketId: string) => {
     if (!branchId) return
@@ -89,19 +109,11 @@ function KitchenPage() {
   }, [branchId, busy, openTicket, reloadList])
 
   async function command(slot: string, fingerprint: string, operation: (key: string) => Promise<PreparationTicket>) {
-    setBusy(true)
-    setCommandError(null)
-    setUnknownOutcome(false)
     try {
-      const result = await operation(intents.current.key(slot, fingerprint))
-      intents.current.resolved(slot)
+      const result = await runCommand(slot, fingerprint, operation)
       selectTicket(result)
       await reloadList()
-    } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setCommandError(caught)
-      setUnknownOutcome(caught instanceof ApiTransportError)
-    } finally { setBusy(false) }
+    } catch { /* The shared hook preserves the command evidence for retry. */ }
   }
 
   if (branchLoading) return <p role="status">Đang xác minh Branch…</p>
@@ -124,6 +136,7 @@ function KitchenPage() {
         {tickets.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có ticket phù hợp.</CardContent></Card> : tickets.map((item) => <button key={item.id} type="button" onClick={() => void openTicket(item.id)} className="block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Card size="sm" className={ticket?.id === item.id ? "ring-2 ring-primary" : "hover:bg-accent/40"}><CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{item.orderNumber}</CardTitle><CardDescription>{item.completedItemCount}/{item.itemCount} món · v{item.version}</CardDescription></div><Badge>{item.status}</Badge></div></CardHeader></Card>
         </button>)}
+        {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} onClick={() => void loadMore()}>Tải thêm ticket</Button>}
       </section>
       <section aria-label="Thực hiện ticket">
         {!ticket ? <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ChefHat className="mx-auto mb-3 size-8" /><p>Chọn ticket để bắt đầu thực hiện.</p></div></CardContent></Card> : <Card>

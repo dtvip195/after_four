@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Check, Coffee, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -14,18 +14,17 @@ import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
 import { useAuth } from "@/features/auth/auth-context"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
-import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
+import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import {
   addOrderItem,
   changeItemQuantity,
-  confirmCash,
   confirmOrder,
   createDraft,
   removeOrderItem,
   repriceOrder,
-} from "@/features/pos/pos-api"
-import { ApiTransportError } from "@/lib/api-client"
+} from "@/features/pos/order-api"
+import { confirmCash } from "@/features/pos/payment-api"
 
 import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalog/types/catalog"
 import type { OrderOperation, Settlement } from "@/features/pos/types/operations"
@@ -42,11 +41,8 @@ function PosPage() {
   const [selected, setSelected] = useState<CommercialMenuItem | null>(null)
   const [selections, setSelections] = useState<Record<string, string[]>>({})
   const [note, setNote] = useState("")
-  const [busy, setBusy] = useState<string | null>(null)
-  const [commandError, setCommandError] = useState<unknown>(null)
-  const [unknownOutcome, setUnknownOutcome] = useState(false)
+  const { busySlot: busy, clearCommandState, commandError, runCommand, unknownOutcome } = useCommandIntent()
   const [settlement, setSettlement] = useState<Settlement | null>(null)
-  const intents = useRef(new CommandIntentRegistry())
   const branchId = branch?.id
 
   useEffect(() => {
@@ -57,7 +53,7 @@ function PosPage() {
       setSettlement(null)
       setSelected(null)
       setMenu(null)
-      setCommandError(null)
+      clearCommandState()
       if (!branchId) return
       setMenuLoading(true)
       setMenuError(null)
@@ -67,32 +63,13 @@ function PosPage() {
         .finally(() => { if (active) setMenuLoading(false) })
     })
     return () => { active = false }
-  }, [branchId])
+  }, [branchId, clearCommandState])
 
   const items = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi")
     return (menu?.items ?? []).filter((item) => !normalized ||
       `${item.product.name} ${item.variant_name} ${item.category.name}`.toLocaleLowerCase("vi").includes(normalized))
   }, [menu, query])
-
-  async function runCommand<T>(slot: string, fingerprint: string, operation: (idempotencyKey: string) => Promise<T>) {
-    const idempotencyKey = intents.current.key(slot, fingerprint)
-    setBusy(slot)
-    setCommandError(null)
-    setUnknownOutcome(false)
-    try {
-      const result = await operation(idempotencyKey)
-      intents.current.resolved(slot)
-      return result
-    } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setCommandError(caught)
-      setUnknownOutcome(caught instanceof ApiTransportError)
-      throw caught
-    } finally {
-      setBusy(null)
-    }
-  }
 
   if (branchLoading) return <PageStatus label="Đang xác minh phạm vi Branch…" />
   if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />

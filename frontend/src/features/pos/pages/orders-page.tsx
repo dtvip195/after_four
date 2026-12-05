@@ -9,7 +9,7 @@ import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { PaymentWorkspace } from "@/features/pos/components/payment-workspace"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
-import { readOrders } from "@/features/pos/pos-api"
+import { readOrders } from "@/features/pos/order-api"
 
 import type { OrderSummary } from "@/features/pos/types/operations"
 
@@ -20,6 +20,7 @@ function OrdersPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([])
   const [status, setStatus] = useState<(typeof statuses)[number]>("all")
   const [selected, setSelected] = useState<OrderSummary | null>(null)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -30,11 +31,33 @@ function OrdersPage() {
     try {
       const page = await readOrders(branch.id, { status: status === "all" ? undefined : status, signal })
       setOrders(page.items)
+      setNextCursor(page.nextCursor)
       setSelected((current) => current && page.items.find((item) => item.id === current.id) || null)
     } catch (caught: unknown) {
       if (!(caught instanceof DOMException && caught.name === "AbortError")) setError(caught)
     } finally { if (!signal?.aborted) setLoading(false) }
   }, [branch, status])
+
+  async function loadMore() {
+    if (!branch || !nextCursor) return
+    setLoading(true)
+    setError(null)
+    try {
+      const page = await readOrders(branch.id, {
+        after: nextCursor,
+        status: status === "all" ? undefined : status,
+      })
+      setOrders((current) => {
+        const known = new Set(current.map((item) => item.id))
+        return [...current, ...page.items.filter((item) => !known.has(item.id))]
+      })
+      setNextCursor(page.nextCursor)
+    } catch (caught: unknown) {
+      setError(caught)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -62,6 +85,7 @@ function OrdersPage() {
             <CardContent className="flex items-center justify-between"><span className="font-mono text-xs text-muted-foreground">{order.id.slice(0, 8)}…</span><strong>{formatVnd(order.total.amount)}</strong></CardContent>
           </Card>
         </button>)}
+        {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} onClick={() => void loadMore()}>Tải thêm đơn</Button>}
       </section>
       <section aria-label="Chi tiết tài chính">
         {selected ? <PaymentWorkspace key={`${branch.id}:${selected.id}`} branchId={branch.id} order={selected} /> : <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ClipboardList className="mx-auto mb-3 size-8" /><p>Chọn một đơn để xem trạng thái authoritative.</p><p className="mt-1 text-xs">Read model hiện không trả lại items/version của draft.</p></div></CardContent></Card>}

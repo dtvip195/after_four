@@ -103,6 +103,123 @@ test("operational workspaces fit tablet and desktop viewports", async ({ page })
   }
 })
 
+test("a connection failure preserves the create intent for a safe retry", async ({ context, page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  await page.goto("/pos")
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
+
+  try {
+    await context.setOffline(true)
+    await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+    await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
+  } finally {
+    await context.setOffline(false)
+  }
+
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  const orderTitle = page.getByText(/^Đơn AF-/)
+  await expect(orderTitle).toBeVisible()
+  const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
+  if (!orderNumber) throw new Error("Order number was not rendered after retry")
+
+  await page.goto("/orders")
+  await expect(page.getByRole("button").filter({ hasText: orderNumber })).toHaveCount(1)
+})
+
+test("duplicate repricing replays consistently while a stale mutation is rejected", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  const order = await createDraftWithItem(page)
+
+  const result = await page.evaluate(async ({ branchId, orderId, itemId, version }) => {
+    const csrf = sessionStorage.getItem("after-four.csrf-token")
+    if (!csrf) throw new Error("CSRF evidence unavailable")
+    const key = crypto.randomUUID()
+    const headers = {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+      "If-Match": `"v${version}"`,
+      "X-CSRF-Token": csrf,
+    }
+    const pricingPath = `/api/v1/branches/${branchId}/orders/${orderId}/pricing`
+    const first = await fetch(pricingPath, { method: "POST", credentials: "include", headers, body: "{}" })
+    const firstBody: unknown = await first.json()
+    const replay = await fetch(pricingPath, { method: "POST", credentials: "include", headers, body: "{}" })
+    const replayBody: unknown = await replay.json()
+    const stale = await fetch(`/api/v1/branches/${branchId}/orders/${orderId}/items/${itemId}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ data: { quantity: 2 } }),
+    })
+    const authoritative = await fetch(`/api/v1/branches/${branchId}/orders/${orderId}`, { credentials: "include" })
+    const authoritativeBody: unknown = await authoritative.json()
+    return {
+      authoritativeBody,
+      authoritativeStatus: authoritative.status,
+      firstBody,
+      firstStatus: first.status,
+      replayBody,
+      replayStatus: replay.status,
+      staleStatus: stale.status,
+    }
+  }, { branchId: fixture.branch_id, ...order })
+
+  expect(result.firstStatus).toBe(200)
+  expect(result.replayStatus).toBe(200)
+  expect(readRecord(result.replayBody).data).toEqual(readRecord(result.firstBody).data)
+  expect(readRecord(readRecord(result.replayBody).meta).changed_item_ids)
+    .toEqual(readRecord(readRecord(result.firstBody).meta).changed_item_ids)
+  expect(result.staleStatus).toBe(409)
+  expect(result.authoritativeStatus).toBe(200)
+  expect(readOrderTotal(result.authoritativeBody)).toBe(readOrderTotal(result.firstBody))
+})
+
+test("POS renders loading, empty, and failed read states without inventing data", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  let releaseMenu: (() => void) | null = null
+  let firstMenu = true
+  let failMenu = false
+  const menuGate = new Promise<void>((resolve) => { releaseMenu = resolve })
+  await page.route(`**/api/v1/branches/${fixture.branch_id}/menu?*`, async (route) => {
+    if (firstMenu) {
+      firstMenu = false
+      await menuGate
+    }
+    if (failMenu) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "temporarily_unavailable", message: "Menu unavailable", retryable: true } }),
+      })
+      return
+    }
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: { type: "branch_menu", id: fixture.branch_id, attributes: { branch_id: fixture.branch_id, items: [] } },
+        meta: { page: { next_cursor: null, has_more: false } },
+      }),
+    })
+  })
+
+  await page.goto("/pos")
+  await expect(page.getByText("Đang tải menu published…")).toBeVisible()
+  releaseMenu?.()
+  await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toBeVisible()
+
+  failMenu = true
+  await page.reload()
+  await expect(page.getByText("Menu unavailable")).toBeVisible()
+  await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toHaveCount(0)
+})
+
 async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
@@ -117,6 +234,45 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Định giá lại" }).click()
   await page.getByRole("button", { name: "Xác nhận đơn" }).click()
   return orderNumber
+}
+
+async function createDraftWithItem(page: import("@playwright/test").Page) {
+  await page.goto("/pos")
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
+  const responsePromise = page.waitForResponse((response) =>
+    response.request().method() === "POST" && /\/orders\/[^/]+\/items$/.test(new URL(response.url()).pathname)
+  )
+  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
+  const body: unknown = await (await responsePromise).json()
+  const data = readRecord(readRecord(body).data)
+  const attributes = readRecord(data.attributes)
+  const items = attributes.items
+  if (!Array.isArray(items) || items.length !== 1) throw new Error("Expected one order item")
+  const version = data.version
+  if (typeof version !== "number" || !Number.isInteger(version)) throw new Error("Expected an integer order version")
+  return { orderId: readString(data.id), itemId: readString(readRecord(items[0]).id), version }
+}
+
+function readOrderTotal(value: unknown) {
+  const data = readRecord(readRecord(value).data)
+  const total = readRecord(readRecord(data.attributes).total)
+  return readString(total.amount)
+}
+
+function readRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error("Expected an object")
+  return value
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function readString(value: unknown) {
+  if (typeof value !== "string") throw new Error("Expected a string")
+  return value
 }
 
 async function openOrder(page: import("@playwright/test").Page, orderNumber: string) {

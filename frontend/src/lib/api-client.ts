@@ -27,9 +27,8 @@ function decodeFieldErrors(value: unknown): ApiFieldError[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((entry) => {
     if (!isRecord(entry) || typeof entry.message !== "string") return []
-    const path = optionalString(entry.path) ?? optionalString(entry.field)
     return [{
-      path,
+      path: optionalString(entry.path),
       code: optionalString(entry.code),
       message: entry.message,
     }]
@@ -51,7 +50,10 @@ function decodeErrorPayload(value: unknown): ApiErrorPayload {
 function parseRetryAfter(value: string | null) {
   if (!value) return null
   const seconds = Number(value)
-  return Number.isInteger(seconds) && seconds >= 0 ? seconds : null
+  if (Number.isInteger(seconds) && seconds >= 0) return seconds
+  const retryAt = Date.parse(value)
+  if (!Number.isFinite(retryAt)) return null
+  return Math.max(0, Math.ceil((retryAt - Date.now()) / 1_000))
 }
 
 class ApiError extends Error {
@@ -105,16 +107,16 @@ type ApiRequestOptions = {
   signal?: AbortSignal
 }
 
-type ApiResponse<T> = {
-  payload: T
+type ApiResponse = {
+  payload: unknown
   status: number
   headers: Headers
 }
 
-async function apiRequestWithResponse<T>(
+async function apiRequestWithResponse(
   path: string,
   options: ApiRequestOptions = {}
-): Promise<ApiResponse<T>> {
+): Promise<ApiResponse> {
   const headers = new Headers(options.headers)
   headers.set("Accept", "application/json")
   if (options.body !== undefined) {
@@ -152,7 +154,7 @@ async function apiRequestWithResponse<T>(
   }
   if (response.status === 204) {
     if (!response.ok) throw new ApiError(response.status, {})
-    return { payload: undefined as T, status: response.status, headers: response.headers }
+    return { payload: undefined, status: response.status, headers: response.headers }
   }
 
   const contentType = response.headers.get("Content-Type")?.toLowerCase() ?? ""
@@ -175,11 +177,11 @@ async function apiRequestWithResponse<T>(
   if (!response.ok) {
     throw new ApiError(response.status, payload, response.headers.get("Retry-After"))
   }
-  return { payload: payload as T, status: response.status, headers: response.headers }
+  return { payload, status: response.status, headers: response.headers }
 }
 
-async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  return (await apiRequestWithResponse<T>(path, options)).payload
+async function apiRequest(path: string, options: ApiRequestOptions = {}): Promise<unknown> {
+  return (await apiRequestWithResponse(path, options)).payload
 }
 
 function storeCsrfToken(value: string) {
