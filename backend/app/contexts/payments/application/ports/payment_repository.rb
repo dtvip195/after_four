@@ -8,7 +8,7 @@ module Payments
           raise NotImplementedError
         end
 
-        def save(_payment)
+        def save(_payment, transaction: nil, transition_context_id: nil)
           raise NotImplementedError
         end
       end

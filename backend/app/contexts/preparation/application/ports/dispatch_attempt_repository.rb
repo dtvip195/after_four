@@ -15,8 +15,6 @@ module Preparation
           :failure_classification,
           :error_code,
           :failure_reference,
-          :lease_token,
-          :lease_owner,
           :lease_expires_at,
           :heartbeat_at
         )
@@ -66,7 +64,8 @@ module Preparation
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
+          source_snapshot_fingerprint: nil
         )
           raise NotImplementedError
         end

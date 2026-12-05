@@ -7,51 +7,17 @@ module Preparation
         include Application::Ports::DispatchAttemptRepository
 
         LIST_DUE_SQL = <<~SQL.freeze
-          SELECT events.id AS outbox_event_id,
-                 events.event_type,
-                 events.aggregate_type,
-                 events.aggregate_id AS dispatch_id,
-                 events.status AS outbox_status,
-                 events.available_at,
-                 (SELECT count(*) FROM public.preparation_dispatch_attempts AS counted
-                   WHERE counted.outbox_event_id = events.id) AS attempt_count,
-                 latest.id AS attempt_id,
-                 latest.preparation_dispatch_id,
-                 latest.outbox_event_id AS attempt_outbox_event_id,
-                 latest.attempt_number,
-                 latest.idempotency_key,
-                 latest.system_invocation_id,
-                 latest.status AS attempt_status,
-                 latest.started_at,
-                 latest.completed_at,
-                 latest.failure_classification,
-                 latest.error_code,
-                 latest.failure_reference,
-                 latest.lease_token,
-                 latest.lease_owner,
-                 latest.lease_expires_at,
-                 latest.heartbeat_at,
-                 (quarantine.id IS NOT NULL) AS quarantined
-            FROM public.outbox_events AS events
-            LEFT JOIN LATERAL (
-              SELECT attempts.*
-                FROM public.preparation_dispatch_attempts AS attempts
-               WHERE attempts.outbox_event_id = events.id
-               ORDER BY attempts.attempt_number DESC
-               LIMIT 1
-            ) AS latest ON TRUE
-            LEFT JOIN public.preparation_dispatch_quarantines AS quarantine
-              ON quarantine.outbox_event_id = events.id
-           WHERE events.event_type = 'preparation.dispatch_requested'
-             AND events.status = 'pending'
-             AND events.available_at <= $1::timestamptz
-           ORDER BY events.available_at, events.id
-           LIMIT $2::integer
+          SELECT * FROM public.preparation_list_dispatch_candidates(
+            $1::timestamptz, $2::integer
+          )
         SQL
         CLAIM_SQL = <<~SQL.freeze
           SELECT public.preparation_claim_dispatch_delivery(
             $1::uuid, $2::uuid, $3::uuid, $4::varchar
           ) AS attempt_id
+        SQL
+        ATTEMPT_SQL = <<~SQL.freeze
+          SELECT * FROM public.preparation_dispatch_attempt_snapshot($1::uuid, $2::uuid)
         SQL
         HEARTBEAT_SQL = <<~SQL.freeze
           SELECT public.preparation_heartbeat_dispatch_delivery(
@@ -65,7 +31,7 @@ module Preparation
         SQL
         FAIL_SQL = <<~SQL.freeze
           SELECT public.preparation_fail_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid
+            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar
           )
         SQL
         QUARANTINE_SQL = <<~SQL.freeze
@@ -109,7 +75,7 @@ module Preparation
           attempt_id = row&.fetch("attempt_id")
           return if attempt_id.nil?
 
-          to_attempt(record_class.find(attempt_id))
+          active(attempt_id: attempt_id, lease_token: lease_token, now: nil)
         rescue PG::RaiseException => error
           code = error.result.error_field(PG::Result::PG_DIAG_MESSAGE_PRIMARY)
           if code&.start_with?("preparation_dispatch_candidate_")
@@ -122,40 +88,40 @@ module Preparation
         end
 
         def active(attempt_id:, lease_token:, now:)
-          record = record_class.find(attempt_id)
-          unless record.status == "started" && record.lease_token.to_s == lease_token.to_s &&
-              record.lease_expires_at && record.lease_expires_at > now
-            raise Application::Ports::DispatchAttemptRepository::IntegrityFailure,
-              "Preparation dispatch lease is not active"
-          end
+          row = raw_connection.exec_params(ATTEMPT_SQL, [ attempt_id, lease_token ]).first
+          raise KeyError, "Preparation dispatch lease is not active" unless row
 
-          to_attempt(record)
-        rescue ActiveRecord::RecordNotFound => error
+          attempt_from_row(row)
+        rescue PG::Error, KeyError => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
         def heartbeat(attempt_id:, lease_token:)
           raw_connection.exec_params(HEARTBEAT_SQL, [ attempt_id, lease_token ])
-          to_attempt(record_class.find(attempt_id))
+          active(attempt_id: attempt_id, lease_token: lease_token, now: nil)
         rescue PG::Error => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
         def succeed(attempt_id:, lease_token:)
           raw_connection.exec_params(SUCCEED_SQL, [ attempt_id, lease_token ])
-          to_attempt(record_class.find(attempt_id))
+          true
         rescue PG::Error, ActiveRecord::RecordNotFound => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
+          source_snapshot_fingerprint: nil
         )
           raw_connection.exec_params(
             FAIL_SQL,
-            [ attempt_id, lease_token, classification, error_code, failure_reference ]
+            [
+              attempt_id, lease_token, classification, error_code, failure_reference,
+              source_snapshot_fingerprint
+            ]
           )
-          to_attempt(record_class.find(attempt_id))
+          true
         rescue PG::Error, ActiveRecord::RecordNotFound => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
@@ -179,7 +145,7 @@ module Preparation
           Application::Ports::DispatchAttemptRepository::Attempt.new(
             id: row.fetch("attempt_id"),
             dispatch_id: row.fetch("preparation_dispatch_id"),
-            outbox_event_id: row.fetch("attempt_outbox_event_id"),
+            outbox_event_id: row["attempt_outbox_event_id"] || row.fetch("outbox_event_id"),
             attempt_number: Integer(row.fetch("attempt_number")),
             attempt_key: row.fetch("idempotency_key"),
             system_invocation_id: row.fetch("system_invocation_id"),
@@ -189,31 +155,8 @@ module Preparation
             failure_classification: row["failure_classification"],
             error_code: row["error_code"],
             failure_reference: row["failure_reference"],
-            lease_token: row["lease_token"],
-            lease_owner: row["lease_owner"],
             lease_expires_at: optional_time(row["lease_expires_at"]),
             heartbeat_at: optional_time(row["heartbeat_at"])
-          ).freeze
-        end
-
-        def to_attempt(record)
-          Application::Ports::DispatchAttemptRepository::Attempt.new(
-            id: record.id.to_s,
-            dispatch_id: record.preparation_dispatch_id.to_s,
-            outbox_event_id: record.outbox_event_id&.to_s,
-            attempt_number: record.attempt_number,
-            attempt_key: record.idempotency_key,
-            system_invocation_id: record.system_invocation_id&.to_s,
-            status: record.status,
-            started_at: record.started_at,
-            completed_at: record.completed_at,
-            failure_classification: record.failure_classification,
-            error_code: record.error_code,
-            failure_reference: record.failure_reference&.to_s,
-            lease_token: record.lease_token&.to_s,
-            lease_owner: record.lease_owner,
-            lease_expires_at: record.lease_expires_at,
-            heartbeat_at: record.heartbeat_at
           ).freeze
         end
 

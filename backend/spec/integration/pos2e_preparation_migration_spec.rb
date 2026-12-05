@@ -11,6 +11,8 @@ RSpec.describe "POS 2E Preparation migrations" do
   DELIVERY_LEASE_VERSION = "20261205105000"
   PREPARATION_TRANSITION_CONTRACT_VERSION = "20261205106000"
   AUTHORITY_BOUNDARY_VERSION = "20261205107000"
+  AUTHORITY_COMPLETION_VERSION = "20261205108000"
+  PAYMENT_AUTHORITY_VERSION = "20261205109000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -280,6 +282,84 @@ RSpec.describe "POS 2E Preparation migrations" do
     end
   end
 
+  it "preserves compatible populated handoffs through the authority completion migrations" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(
+        database,
+        branch_id: references.fetch(:branch_id),
+        settled: true
+      )
+
+      database.migrate!(target: PAYMENT_AUTHORITY_VERSION)
+
+      expect(database.migration_versions).to include(
+        AUTHORITY_BOUNDARY_VERSION,
+        AUTHORITY_COMPLETION_VERSION,
+        PAYMENT_AUTHORITY_VERSION
+      )
+      expect(database.query_value(
+        "SELECT count(*) FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("1")
+      expect(database.query_value("SELECT count(*) FROM preparation_dispatch_failure_evidence")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_settlement_transition_contexts")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("2")
+        SELECT count(*) FROM pg_proc
+         WHERE oid IN (
+           'public.preparation_list_dispatch_candidates(timestamp with time zone,integer)'::regprocedure,
+           'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,uuid,timestamp with time zone)'::regprocedure
+         )
+      SQL
+    end
+  end
+
+  it "rejects unsupported unquarantined failure history atomically in migration 1080" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(
+        database,
+        branch_id: references.fetch(:branch_id),
+        settled: true
+      )
+      database.migrate!(target: AUTHORITY_BOUNDARY_VERSION)
+      database.execute(
+        <<~SQL,
+          INSERT INTO preparation_dispatch_attempts (
+            id, preparation_dispatch_id, attempt_number, status, idempotency_key,
+            actor_type, outbox_event_id, system_invocation_id, started_at, completed_at,
+            failure_classification, error_code, failure_reference, lease_token, lease_owner,
+            lease_expires_at, heartbeat_at, created_at, updated_at
+          ) VALUES (
+            $1::uuid, $2::uuid, 1, 'failed', 'unsupported-authority-history',
+            'system', $3::uuid, $3::uuid, now() - interval '1 minute', now(),
+            'transient', 'order_snapshot_unavailable', $4::uuid, $5::uuid,
+            'preparation.dispatch_consumer', now() + interval '1 minute', now(), now(), now()
+          )
+        SQL
+        [
+          SecureRandom.uuid,
+          evidence.fetch(:dispatch_id),
+          evidence.fetch(:outbox_event_id),
+          SecureRandom.uuid,
+          SecureRandom.uuid
+        ]
+      )
+
+      result = database.migrate!(target: AUTHORITY_COMPLETION_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect(result.stderr + result.stdout).to include(
+        "unquarantined Preparation failure history requires evidence reconciliation"
+      )
+      expect(database.migration_versions).not_to include(AUTHORITY_COMPLETION_VERSION)
+      expect(database.query_value(
+        "SELECT to_regclass('public.preparation_dispatch_failure_evidence')"
+      )).to be_nil
+    end
+  end
+
   it "times out safely without partially applying migration 1040" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
@@ -297,6 +377,31 @@ RSpec.describe "POS 2E Preparation migrations" do
            WHERE table_schema = 'public' AND table_name = 'preparation_dispatch_attempts'
              AND column_name = 'actor_type'
         SQL
+      ensure
+        blocker.exec("ROLLBACK") if blocker.transaction_status != PG::PQTRANS_IDLE
+      end
+    end
+  end
+
+  it "locks the Preparation failure-history preflight before applying migration 1080" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: AUTHORITY_BOUNDARY_VERSION)
+
+      database.with_sql_connection do |blocker|
+        blocker.exec("BEGIN")
+        blocker.exec(
+          "LOCK TABLE public.preparation_dispatch_attempts IN ROW EXCLUSIVE MODE"
+        )
+        result = database.migrate!(target: AUTHORITY_COMPLETION_VERSION, allow_failure: true)
+
+        expect(result).not_to be_success
+        expect(result.stderr + result.stdout).to match(
+          /lock timeout|canceling statement due to lock timeout/i
+        )
+        expect(database.migration_versions).not_to include(AUTHORITY_COMPLETION_VERSION)
+        expect(database.query_value(
+          "SELECT to_regclass('public.preparation_dispatch_failure_evidence')"
+        )).to be_nil
       ensure
         blocker.exec("ROLLBACK") if blocker.transaction_status != PG::PQTRANS_IDLE
       end

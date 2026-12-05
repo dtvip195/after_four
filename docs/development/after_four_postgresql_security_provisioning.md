@@ -46,6 +46,8 @@ Runtime, authentication executor, restore controller, and migration are `NOSUPER
 - Object-level and owner-specific global/per-schema default ACLs revoke `PUBLIC` table, sequence, and function access. Future functions do not inherit PostgreSQL's default `PUBLIC EXECUTE`.
 - No runtime, reader, or controller role has a direct or indirect membership path to an owner or migration role. The verifier inspects `INHERIT`, `SET`, and `ADMIN` membership options.
 - `session_replication_role` SET privilege is rejected for every managed role, including the migration executor.
+- After migration `20261205109000`, runtime receives `SELECT` only on `payments` and `payment_attempts`. Order confirmation creates an unused target through `payment_create_order_target`; cash settlement opens, applies, and completes only through the exact Payment transition functions. The private settlement context is unreadable and unwritable by runtime. Provisioning intentionally fails mixed-version callers that still expect generic Payment DML.
+- After migration `20261205108000`, the Preparation worker has no table privilege on `preparation_dispatch_attempts`. It may discover token-free candidates, claim work, validate an active token, heartbeat, succeed, fail, and quarantine only through exact functions. The immutable failure-evidence relation and both private transition relations have no worker table grant.
 
 ## Required sequence
 

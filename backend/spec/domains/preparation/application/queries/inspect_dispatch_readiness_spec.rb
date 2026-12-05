@@ -204,7 +204,6 @@ RSpec.describe Preparation::Application::Queries::InspectDispatchReadiness do
       failure_classification: nil,
       error_code: nil,
       failure_reference: nil,
-      lease_owner: nil,
       lease_expires_at: nil,
       heartbeat_at: nil,
       quarantine_reason: nil,

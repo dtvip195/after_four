@@ -4,15 +4,17 @@
 
 **Updated:** 2026-12-05
 
-**Current process revision:** `POS-2E-CORRECTIVE-HARDENING-2026-12-05-R2`
+**Current process revision:** `POS-2E-AUTHORITY-COMPLETION-2026-12-05-R3`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 1–4 Source Implemented, Integration Pending
+**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; PR #194 integrated, authority-completion candidate pending review
 
-**Current integration:** POS 2B and POS 2C remain integrated; POS 2D and its corrective work are integrated through PR #191 at `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6`
+**Current integration:** POS 2B, POS 2C, POS 2D, and POS 2E through PR #194 are integrated at verified `development` `e4264e0f71f42425c1896845931d5f1bc20d3c83`
 
-**Current verdict:** `POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+**Current verdict:** `POS_2E_PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`
+
+> **2026-12-05 POS 2E authority-completion candidate.** [ADR-0016](adr/0016-pos-2e-settlement-and-worker-authority.md) selects the existing live Identity Session plus database-revalidated role/workforce/MFA evidence as the settlement authority. The candidate removes generic runtime Payment/Attempt DML, requires an exact transaction-bound cash settlement transition before Preparation handoff, stores evidence-backed Preparation failures, removes worker Attempt-table reads and lease-token projections, and records a fail-closed deployment barrier. This is a repository candidate only; it is not merged, deployed, independently accepted, First Branch ready, or Production authorized.
 
 > **2026-12-05 POS 2E corrective hardening.** The corrective candidate closes the independent review's database-bypass, abandoned-attempt, lock/snapshot, poison-event, replay, ETag/Audit/invocation, Application-policy, migration-preflight and readiness-pagination findings in source. Protected transitions now require transaction-bound private contexts and exact Audit/receipt completion under actual runtime roles. Intake uses fenced leases, an eight-attempt budget, bounded backoff and immutable quarantine. Readiness is keyset-paginated to a stable observation horizon rather than limited to the oldest 100 rows. Migrations `1040`–`1060` fail closed with bounded lock/statement timeouts and no fabricated history. This state is implemented and locally testable but is not independent approval, merge, deployment, operational qualification, First Branch readiness or Production Authorization.
 

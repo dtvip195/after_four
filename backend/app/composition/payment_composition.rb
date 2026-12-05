@@ -8,6 +8,8 @@ module PaymentComposition
     amount:,
     currency_code:,
     idempotency_key:,
+    authorization: nil,
+    session_secret: nil,
     clock: -> { Time.current }
   )
     Payments::Application::UseCases::ConfirmSettlement.new(
@@ -16,7 +18,9 @@ module PaymentComposition
       preparation_gateway: PreparationComposition.settlement_dispatch_gateway,
       review_case_gateway: Payments::Infrastructure::Adapters::ActiveRecordReviewCaseGateway.new,
       audit_log: Payments::Infrastructure::Adapters::ActiveRecordAuditLog.new,
-      unit_of_work: Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      settlement_transition_boundary:
+        Payments::Infrastructure::Persistence::PostgresqlSettlementTransitionBoundary.new,
       id_generator: -> { SecureRandom.uuid },
       clock: clock
     ).call(
@@ -25,7 +29,9 @@ module PaymentComposition
       actor_id: actor_id,
       amount: amount,
       currency_code: currency_code,
-      idempotency_key: idempotency_key
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
     )
   end
 

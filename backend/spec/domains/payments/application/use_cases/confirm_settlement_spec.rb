@@ -16,7 +16,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
       payment
     end
 
-    def save(payment)
+    def save(payment, **)
       @saved_payment = payment
     end
   end
@@ -97,6 +97,16 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     end
   end
 
+  class InMemorySettlementTransitionBoundary
+    include Payments::Application::Ports::SettlementTransitionBoundary
+
+    def open(**)
+      Context.new(id: nil, decided_at: nil, replayed: false)
+    end
+
+    def complete(**); end
+  end
+
   it "coordinates an eligible settlement through context-owned ports and returns Domain objects" do
     now = Time.utc(2026, 11, 26, 9, 0, 0)
     order = confirmed_order(now: now)
@@ -113,6 +123,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
       review_case_gateway: InMemoryReviewCaseGateway.new,
       audit_log: audit_log,
       unit_of_work: InMemoryPaymentUnitOfWork.new,
+      settlement_transition_boundary: InMemorySettlementTransitionBoundary.new,
       id_generator: -> { attempt_id },
       clock: -> { now + 60 }
     ).call(

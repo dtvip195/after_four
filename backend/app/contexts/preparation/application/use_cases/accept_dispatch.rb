@@ -48,6 +48,7 @@ module Preparation
             fail_intake!("attempt_identity_inconsistent", :evidence_integrity)
           end
           result = nil
+          source_snapshot_fingerprint = nil
 
           unit_of_work.call do |transaction|
             transition_context = transition_boundary.open_intake(
@@ -63,6 +64,9 @@ module Preparation
             snapshot = supported_snapshot!(
               order_snapshot_source.fetch_for_acceptance(order_id: dispatch.order_id)
             )
+            if snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot)
+              source_snapshot_fingerprint = snapshot.source_snapshot_fingerprint
+            end
             validate_snapshot!(snapshot, dispatch)
             transition_boundary.bind_intake_snapshot(
               connection: transaction.connection,
@@ -120,7 +124,10 @@ module Preparation
           end
           result
         rescue Errors::DispatchIntakeFailure => error
-          record_failure(attempt, normalized_lease_token, error)
+          record_failure(
+            attempt, normalized_lease_token, error,
+            source_snapshot_fingerprint: source_snapshot_fingerprint
+          )
           raise
         rescue Application::Ports::DispatchRepository::NotFound
           failure = Errors::DispatchIntakeFailure.new(
@@ -135,7 +142,7 @@ module Preparation
         rescue Application::Ports::TransitionBoundary::RuntimeSecurityControlFailure => error
           failure = Errors::DispatchIntakeFailure.new(
             "transaction_integrity_failure",
-            classification: :evidence_integrity,
+            classification: :transient,
             failure_reference: failure_reference_source.call
           )
           record_failure(attempt, normalized_lease_token, failure)
@@ -156,7 +163,7 @@ module Preparation
           :attempt_repository, :outbox, :audit_log, :unit_of_work, :id_generator, :clock,
           :failure_reference_source, :transition_boundary
 
-        def record_failure(attempt, lease_token, failure)
+        def record_failure(attempt, lease_token, failure, source_snapshot_fingerprint: nil)
           return unless attempt
 
           attempt_repository.fail(
@@ -164,7 +171,8 @@ module Preparation
             lease_token: lease_token,
             classification: failure.classification,
             error_code: failure.code,
-            failure_reference: failure.failure_reference || failure_reference_source.call
+            failure_reference: failure.failure_reference || failure_reference_source.call,
+            source_snapshot_fingerprint: source_snapshot_fingerprint
           )
         end
 
@@ -193,7 +201,12 @@ module Preparation
           unless result.is_a?(Ports::OrderSnapshotSource::Result)
             fail_intake!("order_snapshot_inconsistent", :evidence_integrity)
           end
-          return result.snapshot if result.found?
+          if result.found?
+            unless result.snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot)
+              fail_intake!("intake_dependency_unavailable", :transient)
+            end
+            return result.snapshot
+          end
           fail_intake!("order_snapshot_missing", :evidence_integrity) if result.not_found?
           fail_intake!("order_snapshot_unsupported", :unsupported) if result.unsupported?
           fail_intake!("order_snapshot_inconsistent", :evidence_integrity) if result.inconsistent?

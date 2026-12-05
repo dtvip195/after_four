@@ -232,7 +232,11 @@ module Platform
                   claim_order_item_identity retire_order_item_identity
                   validate_order_repricing_acceptance_insert
                 ] + Provisioner::POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
-                  Provisioner::POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS).include?(name)
+                  Provisioner::POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS +
+                  Provisioner::POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+                  (Provisioner::POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS - %w[
+                    protect_preparation_dispatch_failure_evidence
+                  ]) + Provisioner::POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS).include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
               end
@@ -372,6 +376,7 @@ module Platform
           expected = {}
           if name == "audit_events"
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
+            expected[manifest.fetch(:application_owner)] = %w[SELECT]
           elsif name == "organization_audit_event_catalog"
             expected[manifest.fetch(:audit_function_owner)] = %w[SELECT]
           elsif name == "organization_audit_events"
@@ -527,7 +532,18 @@ module Platform
 
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
+          if Provisioner::PAYMENT_RUNTIME_FUNCTION_SIGNATURES.any? { |signature|
+              signature.start_with?("public.#{name}(")
+            }
+            return {} unless migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           worker_signatures = if migration_applied?(
+            Provisioner::POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION
+          )
+            Provisioner::PREPARATION_COMPLETION_WORKER_FUNCTION_SIGNATURES
+          elsif migration_applied?(
             Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION
           )
             Provisioner::PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES
@@ -565,6 +581,9 @@ module Platform
               preparation_items preparation_tickets
             ]
           end
+          if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables -= %w[payment_attempts payments]
+          end
           tables
         end
 
@@ -576,14 +595,18 @@ module Platform
 
         def preparation_runtime_insert_tables
           return [] unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+          return [] if migration_applied?(Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
 
           Provisioner::PREPARATION_RUNTIME_INSERT_TABLES
         end
 
         def preparation_worker_table_privileges
           Provisioner::PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.reject do |table, _privileges|
-            table == "preparation_dispatch_quarantines" &&
-              !migration_applied?(Provisioner::POS2E_DELIVERY_LEASE_MIGRATION_VERSION)
+            (table == "preparation_dispatch_quarantines" &&
+              !migration_applied?(Provisioner::POS2E_DELIVERY_LEASE_MIGRATION_VERSION)) ||
+              (table == "preparation_dispatch_attempts" && migration_applied?(
+                Provisioner::POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION
+              ))
           end
         end
 
@@ -609,6 +632,9 @@ module Platform
           if migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables.concat(Provisioner::PREPARATION_RUNTIME_READ_TABLES)
           end
+          if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables.concat(%w[payment_attempts payments])
+          end
           tables
         end
 
@@ -627,6 +653,12 @@ module Platform
           end
           if migration_applied?(Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
             tables << "preparation_settlement_contexts"
+          end
+          if migration_applied?(Provisioner::POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION)
+            tables << "preparation_dispatch_failure_evidence"
+          end
+          if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables << "payment_settlement_transition_contexts"
           end
           tables
         end

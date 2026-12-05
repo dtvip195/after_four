@@ -4,7 +4,7 @@ module Payments
       class ActiveRecordAuditLog
         include Application::Ports::AuditLog
 
-        def amount_mismatch(order:, attempt:, actor_id:, now:)
+        def amount_mismatch(order:, attempt:, actor_id:, correlation_id: nil, now:)
           AuditEvent.create!(
             branch_id: order.branch_id,
             actor_type: "user",
@@ -13,6 +13,7 @@ module Payments
             subject_type: "PaymentAttempt",
             subject_id: attempt.id.to_s,
             idempotency_key: "payment.amount_mismatch:#{order.id}:#{attempt.idempotency_key}",
+            request_id: correlation_id,
             metadata: {
               method: attempt.method,
               received_amount: attempt.requested_amount,
@@ -23,7 +24,9 @@ module Payments
           )
         end
 
-        def payment_confirmed(order:, attempt:, dispatch:, review_case:, actor_id:, now:)
+        def payment_confirmed(
+          order:, attempt:, dispatch:, review_case:, actor_id:, correlation_id: nil, now:
+        )
           AuditEvent.create!(
             branch_id: order.branch_id,
             actor_type: "user",
@@ -32,6 +35,7 @@ module Payments
             subject_type: "PaymentAttempt",
             subject_id: attempt.id.to_s,
             idempotency_key: "payment.confirmed:#{order.id}:#{attempt.idempotency_key}",
+            request_id: correlation_id,
             metadata: {
               method: attempt.method,
               amount: attempt.requested_amount,

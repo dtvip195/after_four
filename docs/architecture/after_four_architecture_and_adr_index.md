@@ -43,6 +43,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0013](adr/0013-integrated-security-program-architecture.md) | Integrated security program architecture and authorization |
 | [0014](adr/0014-pos-2d-order-operations-and-payment-lifecycle.md) | POS 2D Order operations and lifecycle-dependent Payment targets |
 | [0015](adr/0015-pos-2e-preparation-execution.md) | POS 2E Preparation and Kitchen Execution |
+| [0016](adr/0016-pos-2e-settlement-and-worker-authority.md) | POS 2E settlement, recovery evidence and worker authority |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

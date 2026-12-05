@@ -147,7 +147,6 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
       app/contexts/preparation/infrastructure/adapters/active_record_dispatch_outbox_consumer.rb
       app/contexts/preparation/infrastructure/adapters/active_record_dispatch_recovery_reader.rb
       app/contexts/preparation/infrastructure/adapters/active_record_outbox.rb
-      app/contexts/preparation/infrastructure/persistence/active_record_dispatch_attempt_repository.rb
     ]
   }.freeze
 
@@ -456,7 +455,11 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
     expect(Payments::Application::Ports::PaymentRepository.instance_method(:lock_by_order_id).parameters)
       .to eq([ [ :req, :_order_id ] ])
     expect(Payments::Application::Ports::PaymentRepository.instance_method(:save).parameters)
-      .to eq([ [ :req, :_payment ] ])
+      .to eq([
+        [ :req, :_payment ],
+        [ :key, :transaction ],
+        [ :key, :transition_context_id ]
+      ])
     expect(Preparation::Application::Ports::SettlementDispatchGateway.instance_method(:request_for_settlement).parameters)
       .to eq([ [ :keyreq, :order_id ], [ :keyreq, :payment_id ], [ :keyreq, :branch_id ], [ :keyreq, :now ] ])
     expect(Preparation::Application::Ports::PaymentSettlementGateway.instance_method(:fully_settled?).parameters)

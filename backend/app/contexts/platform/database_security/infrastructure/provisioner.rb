@@ -110,6 +110,15 @@ module Platform
           capture_preparation_settlement_context guard_preparation_settlement_handoff_insert
           preparation_create_settlement_handoff require_preparation_settlement_completion
         ].freeze
+        POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS = %w[
+          preparation_dispatch_attempt_snapshot preparation_list_dispatch_candidates
+          protect_preparation_dispatch_failure_evidence
+        ].freeze
+        POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          payment_apply_settlement_transition payment_complete_settlement_transition
+          payment_create_order_target payment_open_settlement_transition
+          require_payment_settlement_transition_completion
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -117,7 +126,9 @@ module Platform
           POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS +
           POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
           POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS +
-          POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
+          POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+          POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS +
+          POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -131,6 +142,8 @@ module Platform
         POS2E_DELIVERY_LEASE_MIGRATION_VERSION = "20261205105000".freeze
         POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION = "20261205106000".freeze
         POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION = "20261205107000".freeze
+        POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION = "20261205108000".freeze
+        POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION = "20261205109000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -261,7 +274,7 @@ module Platform
           "public.preparation_claim_dispatch_delivery(uuid, uuid, uuid, varchar)",
           "public.preparation_heartbeat_dispatch_delivery(uuid, uuid)",
           "public.preparation_succeed_dispatch_delivery(uuid, uuid)",
-          "public.preparation_fail_dispatch_delivery(uuid, uuid, varchar, varchar, uuid)",
+          "public.preparation_fail_dispatch_delivery(uuid, uuid, varchar, varchar, uuid, varchar)",
           "public.preparation_quarantine_dispatch_event(uuid)",
           "public.preparation_open_intake_transition(uuid, uuid, uuid, uuid)",
           "public.preparation_bind_intake_snapshot(uuid, varchar)",
@@ -271,6 +284,12 @@ module Platform
           "public.preparation_complete_intake_transition(uuid, uuid)",
           "public.preparation_lock_order_snapshot(uuid)"
         ].freeze
+        PREPARATION_COMPLETION_WORKER_FUNCTION_SIGNATURES = (
+          PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES + [
+            "public.preparation_list_dispatch_candidates(timestamptz, integer)",
+            "public.preparation_dispatch_attempt_snapshot(uuid, uuid)"
+          ]
+        ).freeze
         PREPARATION_RUNTIME_FUNCTION_SIGNATURES = [
           "public.preparation_open_execution_transition(" \
             "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
@@ -279,6 +298,16 @@ module Platform
         ].freeze
         PREPARATION_SETTLEMENT_FUNCTION_SIGNATURE =
           "public.preparation_create_settlement_handoff(uuid)".freeze
+        PAYMENT_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.payment_open_settlement_transition(" \
+            "varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid, " \
+            "uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz)",
+          "public.payment_apply_settlement_transition(" \
+            "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
+            "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
+          "public.payment_complete_settlement_transition(uuid, uuid)",
+          "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)"
+        ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
           "targets" => %w[SELECT],
@@ -633,6 +662,13 @@ module Platform
                 TO #{runtime}
             SQL
           end
+          if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION
+                #{PAYMENT_RUNTIME_FUNCTION_SIGNATURES.join(",\n                ")}
+                TO #{runtime}
+            SQL
+          end
         end
 
         def grant_preparation_worker_privileges!
@@ -661,8 +697,10 @@ module Platform
           runtime = identifier(manifest.fetch(:runtime))
           reader = identifier(manifest.fetch(:audit_reader))
           function_owner = identifier(manifest.fetch(:audit_function_owner))
+          application_owner = identifier(manifest.fetch(:application_owner))
           connection.exec(<<~SQL)
             GRANT SELECT, INSERT ON public.audit_events TO #{runtime};
+            GRANT SELECT ON public.audit_events TO #{application_owner};
             GRANT SELECT ON #{relation_list("public", AUDIT_TABLES)} TO #{reader};
             GRANT SELECT ON public.organization_audit_event_catalog TO #{function_owner};
             GRANT SELECT, INSERT ON public.organization_audit_events TO #{function_owner};
@@ -672,7 +710,7 @@ module Platform
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE}
-              TO #{identifier(manifest.fetch(:application_owner))};
+              TO #{application_owner};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
               uuid, uuid, varchar, uuid, varchar, varchar
             ) TO #{runtime}, #{identifier(manifest.fetch(:application_owner))};
@@ -910,6 +948,9 @@ module Platform
               preparation_items preparation_tickets
             ]
           end
+          if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables -= %w[payment_attempts payments]
+          end
           tables
         end
 
@@ -928,8 +969,10 @@ module Platform
 
         def preparation_worker_table_privileges
           PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES.reject do |table, _privileges|
-            table == "preparation_dispatch_quarantines" &&
-              !migration_applied?(POS2E_DELIVERY_LEASE_MIGRATION_VERSION)
+            (table == "preparation_dispatch_quarantines" &&
+              !migration_applied?(POS2E_DELIVERY_LEASE_MIGRATION_VERSION)) ||
+              (table == "preparation_dispatch_attempts" &&
+                migration_applied?(POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION))
           end
         end
 
@@ -961,6 +1004,9 @@ module Platform
           if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables.concat(PREPARATION_RUNTIME_READ_TABLES)
           end
+          if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables.concat(%w[payment_attempts payments])
+          end
           tables
         end
 
@@ -980,10 +1026,18 @@ module Platform
           if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
             tables << "preparation_settlement_contexts"
           end
+          if migration_applied?(POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION)
+            tables << "preparation_dispatch_failure_evidence"
+          end
+          if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            tables << "payment_settlement_transition_contexts"
+          end
           tables
         end
 
         def preparation_worker_function_signatures
+          return PREPARATION_COMPLETION_WORKER_FUNCTION_SIGNATURES if
+            migration_applied?(POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION)
           return PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES if
             migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
 
@@ -1046,6 +1100,12 @@ module Platform
           end
           if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
             functions.concat(POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION)
+            functions.concat(POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
+            functions.concat(POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end
