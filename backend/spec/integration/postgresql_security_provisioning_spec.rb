@@ -142,6 +142,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         )
         expect_sqlstate(
           runtime,
+          "UPDATE public.payments SET updated_at = updated_at WHERE false",
+          "42501"
+        )
+        expect_sqlstate(runtime, "INSERT INTO public.payment_attempts DEFAULT VALUES", "42501")
+        expect_sqlstate(
+          runtime,
           "UPDATE public.authentication_sessions SET revoked_at = NULL WHERE false",
           "42501"
         )
@@ -343,13 +349,19 @@ RSpec.describe "PostgreSQL security provisioning" do
         database,
         manifest.fetch(:runtime),
         password,
-        actor_id: runtime_authorization.fetch(:actor_id),
+        authorization: runtime_authorization,
+        organization_id: ids.fetch(:organization_id),
         preparation: preparation_ids
       )
       with_runtime_login(database, manifest.fetch(:preparation_worker), worker_password) do |worker|
         expect(worker.exec("SELECT count(*) FROM public.orders").getvalue(0, 0)).to be_a(String)
         expect(worker.exec("SELECT count(*) FROM public.preparation_dispatches").getvalue(0, 0))
           .to be_a(String)
+        expect_sqlstate(
+          worker,
+          "SELECT lease_token FROM public.preparation_dispatch_attempts LIMIT 1",
+          "42501"
+        )
         expect_sqlstate(worker, "UPDATE public.orders SET total_amount = 0 WHERE false", "42501")
         expect_sqlstate(worker, "UPDATE public.payments SET target_amount = 0 WHERE false", "42501")
         expect_sqlstate(worker, "INSERT INTO public.payments DEFAULT VALUES", "42501")
@@ -1184,17 +1196,33 @@ RSpec.describe "PostgreSQL security provisioning" do
   end
 
   def exercise_authorized_runtime_settlement_handoff(
-    database, username, password, actor_id:, preparation:
+    database, username, password, authorization:, organization_id:, preparation:
   )
     original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
     ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
 
+    settlement_authorization = Payments::Application::Contracts::SettlementAuthorization.__send__(
+      :issue,
+      actor_id: authorization.fetch(:actor_id),
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      session_id: authorization.fetch(:session_id),
+      correlation_id: authorization.fetch(:correlation_id),
+      capability: "pos.payments.cash.confirm",
+      authority_kind: :owner,
+      role_assignment_reference: authorization.fetch(:role_assignment_id),
+      employee_reference: nil,
+      assurance_reference: authorization.fetch(:payment_assurance_id),
+      authorized_at: Time.current
+    )
     result = PaymentComposition.confirm_cash(
       order_id: preparation.fetch(:unpaid_order_id),
-      actor_id: actor_id,
+      actor_id: authorization.fetch(:actor_id),
       amount: 24_000,
       currency_code: "VND",
       idempotency_key: "actual-runtime-settlement-handoff",
+      authorization: settlement_authorization,
+      session_secret: authorization.fetch(:session_secret),
       clock: -> { Time.current }
     )
 
@@ -1360,7 +1388,7 @@ RSpec.describe "PostgreSQL security provisioning" do
           "'#{stale_attempt_id}'::uuid, '#{stale_token}'::uuid)",
         "42501"
       )
-      expiry_before = worker.exec_params(
+      expiry_before = database.execute(
         "SELECT lease_expires_at::text FROM public.preparation_dispatch_attempts WHERE id = $1::uuid",
         [ replacement_attempt_id ]
       ).getvalue(0, 0)
@@ -1368,7 +1396,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         "SELECT public.preparation_heartbeat_dispatch_delivery($1::uuid, $2::uuid)",
         [ replacement_attempt_id, replacement_token ]
       )
-      expiry_after = worker.exec_params(
+      expiry_after = database.execute(
         "SELECT lease_expires_at::text FROM public.preparation_dispatch_attempts WHERE id = $1::uuid",
         [ replacement_attempt_id ]
       ).getvalue(0, 0)
@@ -1378,6 +1406,13 @@ RSpec.describe "PostgreSQL security provisioning" do
         "SELECT public.preparation_fail_dispatch_delivery(" \
           "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
           "'permanent', 'fabricated_reason', '#{SecureRandom.uuid}'::uuid)",
+        "42501"
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_fail_dispatch_delivery(" \
+          "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
+          "'permanent', 'dispatch_missing', '#{SecureRandom.uuid}'::uuid)",
         "42501"
       )
       worker.exec_params(
@@ -1391,6 +1426,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         "42501"
       )
       database.execute(<<~SQL)
+        ALTER TABLE public.preparation_dispatch_failure_evidence
+          DISABLE TRIGGER preparation_dispatch_failure_evidence_immutable;
+        DELETE FROM public.preparation_dispatch_failure_evidence
+         WHERE outbox_event_id = '#{event_id}'::uuid;
+        ALTER TABLE public.preparation_dispatch_failure_evidence
+          ENABLE TRIGGER preparation_dispatch_failure_evidence_immutable;
         ALTER TABLE public.preparation_dispatch_attempts
           DISABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
         DELETE FROM public.preparation_dispatch_attempts
@@ -1420,7 +1461,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         tokens << token
         attempt_ids << attempt_id
 
-        lease = worker.exec_params(<<~SQL, [ attempt_id ]).first
+        lease = database.execute(<<~SQL, [ attempt_id ]).first
           SELECT extract(epoch FROM (lease_expires_at - started_at)) AS duration,
                  attempt_number
             FROM public.preparation_dispatch_attempts
@@ -1463,7 +1504,7 @@ RSpec.describe "PostgreSQL security provisioning" do
             "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid)",
           [ attempt_id, token, SecureRandom.uuid ]
         )
-        actual_backoff = worker.exec_params(<<~SQL, [ event_id, attempt_id ]).first.fetch("seconds")
+        actual_backoff = database.execute(<<~SQL, [ event_id, attempt_id ]).first.fetch("seconds")
           SELECT extract(epoch FROM (events.available_at - attempts.completed_at)) AS seconds
             FROM public.outbox_events AS events
             JOIN public.preparation_dispatch_attempts AS attempts ON attempts.id = $2::uuid
@@ -1483,7 +1524,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         [ event_id, SecureRandom.uuid ]
       ).first.fetch("id")
       expect(ninth).to be_nil
-      expect(worker.exec_params(
+      expect(database.execute(
         "SELECT count(*) FROM public.preparation_dispatch_attempts WHERE outbox_event_id = $1::uuid",
         [ event_id ]
       ).getvalue(0, 0)).to eq("8")
@@ -1630,6 +1671,7 @@ RSpec.describe "PostgreSQL security provisioning" do
     order_assurance_id = SecureRandom.uuid
     order_create_assurance_id = SecureRandom.uuid
     order_confirm_assurance_id = SecureRandom.uuid
+    payment_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
     second_actor_id = SecureRandom.uuid
@@ -1734,6 +1776,11 @@ RSpec.describe "PostgreSQL security provisioning" do
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       ),
       (
+        '#{payment_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.cash.confirm', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
@@ -1755,6 +1802,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       order_assurance_id:,
       order_create_assurance_id:,
       order_confirm_assurance_id:,
+      payment_assurance_id:,
       price_assurance_id:,
       session_secret:,
       csrf_token:,
@@ -3709,9 +3757,9 @@ RSpec.describe "PostgreSQL security provisioning" do
       [ order_id ]
     )
     runtime.exec_params(<<~SQL, [ order_id, order_row.fetch("total_amount"), order_row.fetch("currency_code") ])
-      INSERT INTO public.payments (
-        order_id, target_amount, currency_code, created_at, updated_at
-      ) VALUES ($1::uuid, $2::bigint, $3::varchar, now(), now())
+      SELECT public.payment_create_order_target(
+        $1::uuid, $2::bigint, $3::varchar, clock_timestamp()
+      )
     SQL
     version_assignment = advance_order_version ? ", lock_version = lock_version + 1" : ""
     confirmed_row = runtime.exec_params(<<~SQL, [ order_id, idempotency_key, request_fingerprint ]).first

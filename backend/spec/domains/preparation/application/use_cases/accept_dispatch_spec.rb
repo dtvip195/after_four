@@ -321,8 +321,6 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       failure_classification: nil,
       error_code: nil,
       failure_reference: nil,
-      lease_token: lease_token,
-      lease_owner: "test-worker",
       lease_expires_at: now + 2.minutes,
       heartbeat_at: now
     )

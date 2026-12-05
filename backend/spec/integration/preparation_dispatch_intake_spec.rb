@@ -132,22 +132,22 @@ RSpec.describe "Preparation Dispatch intake" do
       .to have_enqueued_job(ConsumePreparationDispatchOutboxJob).exactly(:once)
 
     attempt_repository = Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new
-    attempt = attempt_repository.list_due(limit: 1, now: Time.current).first&.latest_attempt ||
-      Preparation::Infrastructure::Persistence::DispatchAttemptRecord
-        .where(outbox_event_id: source.fetch(:event).id)
-        .order(attempt_number: :desc)
-        .then { |record| attempt_repository.active(
-          attempt_id: record.pick(:id),
-          lease_token: record.pick(:lease_token),
-          now: Time.current
-        ) }
+    attempt_record = Preparation::Infrastructure::Persistence::DispatchAttemptRecord
+      .where(outbox_event_id: source.fetch(:event).id)
+      .order(attempt_number: :desc)
+    attempt_id, lease_token = attempt_record.pick(:id, :lease_token)
+    attempt = attempt_repository.active(
+      attempt_id:,
+      lease_token:,
+      now: Time.current
+    )
     clear_enqueued_jobs
     expect { SchedulePreparationDispatchIntakeJob.perform_now }
       .not_to have_enqueued_job(ConsumePreparationDispatchOutboxJob)
 
     attempt_repository.fail(
       attempt_id: attempt.id,
-      lease_token: attempt.lease_token,
+      lease_token:,
       classification: :transient,
       error_code: "order_snapshot_unavailable",
       failure_reference: SecureRandom.uuid
