@@ -59,6 +59,14 @@ function grantCatalogAssurances(username: string) {
   railsRunner("script/catalog_e2e_grant_assurances.rb", username)
 }
 
+function grantPosAssurances(username: string) {
+  railsRunner("script/pos_frontend_e2e_grant_assurances.rb", username)
+}
+
+function drainPreparationDispatches(orderNumber: string) {
+  railsRunner("script/pos_frontend_e2e_drain_preparation.rb", orderNumber)
+}
+
 async function signIn(page: Page, fixture: CatalogFixture) {
   await signInAs(page, fixture, fixture.username)
 }
@@ -82,15 +90,18 @@ function expireCatalogSessions(username: string) {
 
 async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
   grantCatalogAssurances(fixture.username)
+  await page.reload()
   const retry = page.getByRole("button", { name: "Thử lại" })
   if (await retry.isVisible().catch(() => false)) await retry.click()
   await expect(page.getByLabel("Brand")).toContainText("AF Playwright")
-  await expect(page.getByLabel("Branch")).toContainText("Playwright Branch")
+  await expect(page.getByLabel("Branch", { exact: true })).toContainText("Playwright Branch")
 }
 
 export {
+  drainPreparationDispatches,
   expireCatalogSessions,
   grantCatalogAssurances,
+  grantPosAssurances,
   revokeCatalogSessions,
   seedCatalogFixture,
   signIn,

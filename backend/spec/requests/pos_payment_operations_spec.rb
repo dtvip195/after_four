@@ -639,7 +639,7 @@ RSpec.describe "POS Payment operations API", type: :request do
     grant_owner_mfa("pos.payments.review.read")
     get payment_activity_path(order),
       params: { page: { limit: 2 } },
-      headers: mutation_headers(cookie, csrf)
+      headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.fetch("data").pluck("type"))

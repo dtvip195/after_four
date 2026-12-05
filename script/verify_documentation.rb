@@ -23,6 +23,7 @@ CANONICAL_PATHS = %w[
   docs/architecture/after_four_owner_decision_baseline.md
   docs/architecture/after_four_payment_model.md
   docs/architecture/after_four_pos_2e_preparation_execution_design.md
+  docs/architecture/after_four_pos_frontend_ux_integration.md
   docs/architecture/after_four_project_status_and_milestone_register.md
   docs/architecture/after_four_state_machines.md
   docs/architecture/after_four_workstream_register.md

@@ -1,17 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import {
-  Armchair,
-  BarChart3,
-  BookOpen,
-  ChefHat,
-  ClipboardList,
-  Coffee,
-  LayoutDashboard,
-  Package,
-  ReceiptText,
-  Settings,
-  Users,
-} from "lucide-react"
+import { ChefHat, ClipboardList, Coffee, LayoutDashboard, ReceiptText } from "lucide-react"
 
 type NavigationItem = {
   title: string
@@ -20,105 +8,28 @@ type NavigationItem = {
   icon: LucideIcon
 }
 
-type NavigationGroup = {
-  label: string
-  items: NavigationItem[]
-}
+type NavigationGroup = { label: string; items: NavigationItem[] }
 
 const navigationGroups: NavigationGroup[] = [
   {
-    label: "Overview",
+    label: "Vận hành",
     items: [
-      {
-        title: "Dashboard",
-        path: "/dashboard",
-        description: "Không gian tổng quan cho hoạt động của AFTER FOUR.",
-        icon: LayoutDashboard,
-      },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      {
-        title: "POS",
-        path: "/pos",
-        description: "Catalog thương mại thực tế theo Branch; chưa có cart hay checkout.",
-        icon: ReceiptText,
-      },
-      {
-        title: "Orders",
-        path: "/orders",
-        description: "Không gian theo dõi và quản lý đơn hàng trong tương lai.",
-        icon: ClipboardList,
-      },
-      {
-        title: "Tables",
-        path: "/tables",
-        description: "Không gian quản lý bàn và sơ đồ tầng trong tương lai.",
-        icon: Armchair,
-      },
-      {
-        title: "Kitchen",
-        path: "/kitchen",
-        description: "Không gian vận hành khu vực chuẩn bị món trong tương lai.",
-        icon: ChefHat,
-      },
+      { title: "Tổng quan", path: "/dashboard", description: "Ảnh chụp Orders và Preparation của Branch.", icon: LayoutDashboard },
+      { title: "POS", path: "/pos", description: "Menu, draft Order và thanh toán tại quầy.", icon: ReceiptText },
+      { title: "Đơn hàng", path: "/orders", description: "Payment, settlement, reconciliation và refund.", icon: ClipboardList },
+      { title: "Pha chế", path: "/kitchen", description: "Preparation tickets và item execution.", icon: ChefHat },
     ],
   },
   {
     label: "Catalog",
     items: [
-      {
-        title: "Menu",
-        path: "/menu",
-        description: "Quản trị Catalog, Price Version và Branch assortment.",
-        icon: Coffee,
-      },
-    ],
-  },
-  {
-    label: "Management",
-    items: [
-      {
-        title: "Inventory",
-        path: "/inventory",
-        description: "Không gian quản lý tồn kho trong phase nghiệp vụ sau.",
-        icon: Package,
-      },
-      {
-        title: "Recipes",
-        path: "/recipes",
-        description: "Không gian quản lý công thức trong phase nghiệp vụ sau.",
-        icon: BookOpen,
-      },
-      {
-        title: "Staff",
-        path: "/staff",
-        description: "Không gian quản lý nhân sự, chưa bao gồm xác thực.",
-        icon: Users,
-      },
-      {
-        title: "Reports",
-        path: "/reports",
-        description: "Không gian báo cáo sẽ được định nghĩa ở phase sau.",
-        icon: BarChart3,
-      },
-      {
-        title: "Settings",
-        path: "/settings",
-        description: "Không gian cấu hình ứng dụng trong tương lai.",
-        icon: Settings,
-      },
+      { title: "Menu", path: "/menu", description: "Quản trị Catalog, giá và Branch assortment.", icon: Coffee },
     ],
   },
 ]
 
 const navigationItems = navigationGroups.flatMap((group) => group.items)
-
-function findNavigationItem(pathname: string) {
-  return navigationItems.find((item) => item.path === pathname)
-}
+function findNavigationItem(pathname: string) { return navigationItems.find((item) => item.path === pathname) }
 
 export { findNavigationItem, navigationGroups, navigationItems }
 export type { NavigationGroup, NavigationItem }

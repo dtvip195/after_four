@@ -5,6 +5,7 @@ import type { AuthSession, SignInInput } from "@/features/auth/types/auth"
 type AuthContextValue = {
   session: AuthSession | null
   loading: boolean
+  commandReady: boolean
   signIn: (input: SignInInput) => Promise<void>
   signOut: () => Promise<void>
 }

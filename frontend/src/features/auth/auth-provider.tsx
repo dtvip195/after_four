@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 
-import { ApiError, clearCsrfToken } from "@/lib/api-client"
+import { ApiError, clearCsrfToken, hasCsrfToken } from "@/lib/api-client"
 import { readSession, signIn as requestSignIn, signOut as requestSignOut } from "@/features/auth/auth-api"
 import { AuthContext } from "@/features/auth/auth-context"
 
@@ -45,14 +45,11 @@ function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       loading,
+      commandReady: hasCsrfToken(),
       signIn: async (input) => setSession(await requestSignIn(input)),
       signOut: async () => {
-        try {
-          await requestSignOut()
-        } finally {
-          clearCsrfToken()
-          setSession(null)
-        }
+        await requestSignOut()
+        setSession(null)
       },
     }),
     [loading, session]

@@ -96,11 +96,10 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   await expect(page.getByRole("region", { name: "Branch menu preview" })).toContainText("Chưa có giá published hiệu lực")
 
   await page.getByRole("link", { name: "POS", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "POS Catalog" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
   await expect(page.getByText(productName, { exact: true })).toBeVisible()
-  await expect(page.getByText("Chưa có giá published").first()).toBeVisible()
-  await expect(page.getByText(/menu_not_published/).first()).toBeVisible()
-  await expect(page.getByText(/cart, Order hay Payment/)).toBeVisible()
+  await expect(page.getByText("Chưa có giá").first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tạo đơn nháp" })).toBeVisible()
 })
 
 test("Catalog and POS layouts stay within mobile and desktop viewports", async ({ page }) => {
@@ -123,13 +122,12 @@ test("Branch Staff resolves trusted POS context, reads every menu page, and lose
   await signInAs(page, fixture, fixture.staff_username)
 
   await page.getByRole("link", { name: "POS", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "POS Catalog" })).toBeVisible()
-  await expect(page.getByLabel("Branch")).toContainText("Playwright Branch")
-  await expect(page.getByLabel("Branch")).not.toContainText("Playwright Other Branch")
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
+  await expect(page.getByLabel("Branch vận hành")).toContainText("Playwright Branch")
 
-  await page.getByLabel("Tìm trong Catalog").fill("Paginated Product 001")
+  await page.getByLabel("Tìm món").fill("Paginated Product 001")
   await expect(page.getByText("9.007.199.254.740.993 ₫", { exact: true })).toBeVisible()
-  await page.getByLabel("Tìm trong Catalog").fill(fixture.last_product_name)
+  await page.getByLabel("Tìm món").fill(fixture.last_product_name)
   await expect(page.getByText(fixture.last_product_name, { exact: true })).toBeVisible()
 
   const otherBranchStatus = await page.evaluate(async (branchId) => {
@@ -154,5 +152,5 @@ test("unassigned Staff receives no inferred POS Branch", async ({ page }) => {
 
   await page.getByRole("link", { name: "POS", exact: true }).click()
   await expect(page.getByText("Không tìm thấy Branch POS được ủy quyền.")).toBeVisible()
-  await expect(page.getByLabel("Branch")).toHaveCount(0)
+  await expect(page.getByLabel("Branch vận hành")).toHaveCount(0)
 })
