@@ -4,21 +4,23 @@
 
 **Updated:** 2026-12-05
 
-**Current process revision:** `POS-2E-AUTHORITY-COMPLETION-2026-12-05-R3`
+**Current process revision:** `POS-2E-POST-MERGE-RECONCILIATION-2026-12-05-R4`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; PR #194 integrated, authority-completion candidate pending review
+**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; PR #195 authority completion integrated
 
-**Current integration:** POS 2B, POS 2C, POS 2D, and POS 2E through PR #194 are integrated at verified `development` `e4264e0f71f42425c1896845931d5f1bc20d3c83`
+**Current integration:** POS 2B, POS 2C, POS 2D, and POS 2E through PR #195 are integrated at verified `development` `99e4f76b8127f6374f13bf5a3040373f13cf06ce`
 
-**Current verdict:** `POS_2E_PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`
+**Current verdict:** `POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`
 
-> **2026-12-05 POS 2E authority-completion candidate.** [ADR-0016](adr/0016-pos-2e-settlement-and-worker-authority.md) selects the existing live Identity Session plus database-revalidated role/workforce/MFA evidence as the settlement authority. The candidate removes generic runtime Payment/Attempt DML, requires an exact transaction-bound cash settlement transition before Preparation handoff, stores evidence-backed Preparation failures, removes worker Attempt-table reads and lease-token projections, and records a fail-closed deployment barrier. This is a repository candidate only; it is not merged, deployed, independently accepted, First Branch ready, or Production authorized.
+> **2026-12-05 POS 2E post-merge engineering verification.** The exact PR #195 merge baseline passed actual runtime/worker login checks, forward migration and schema-equivalence checks, separate-connection concurrency, two full 1,009-example randomized backend runs including former failure seed `9230`, focused POS 2B/2C/2D/2E and Identity/Workforce regressions, architecture/static/security gates, and frontend typecheck/lint/build. DOC-01 and DOC-02 are reconciled. The engineering outcome is `POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS`; shared worker-login identity, cash-only runtime settlement, the coordinated deployment barrier and every operational/Production gate remain explicit limitations.
 
-> **2026-12-05 POS 2E corrective hardening.** The corrective candidate closes the independent review's database-bypass, abandoned-attempt, lock/snapshot, poison-event, replay, ETag/Audit/invocation, Application-policy, migration-preflight and readiness-pagination findings in source. Protected transitions now require transaction-bound private contexts and exact Audit/receipt completion under actual runtime roles. Intake uses fenced leases, an eight-attempt budget, bounded backoff and immutable quarantine. Readiness is keyset-paginated to a stable observation horizon rather than limited to the oldest 100 rows. Migrations `1040`–`1060` fail closed with bounded lock/statement timeouts and no fabricated history. This state is implemented and locally testable but is not independent approval, merge, deployment, operational qualification, First Branch readiness or Production Authorization.
+> **2026-12-05 POS 2E authority-completion integration.** PR #195 merged the [ADR-0016](adr/0016-pos-2e-settlement-and-worker-authority.md) implementation into `development` as `99e4f76b8127f6374f13bf5a3040373f13cf06ce`. The integrated source removes generic runtime Payment/Attempt DML, requires an exact transaction-bound cash settlement transition before Preparation handoff, stores evidence-backed Preparation failures, removes worker Attempt-table reads and lease-token projections, and records a fail-closed deployment barrier. Integration is not deployment, Operational Acceptance, First Branch readiness, or Production Authorization.
 
-> **2026-12-05 POS 2E source implementation.** The isolated feature branch implements eligible Dispatch intake, immutable Ticket/Item evidence, Branch queue/detail reads, Item/Ticket commands, atomic system/human Audit, PostgreSQL integrity and concurrency, bounded recovery classification/readiness, and a dedicated least-privilege worker database identity. It remains an unmerged PR candidate and grants no deployment, Operational Acceptance, First Branch launch, Production migration/data mutation or Production Authorization. Manual dispatch-retry mutation remains a later proposal and is not activated.
+> **Historical 2026-12-05 POS 2E corrective hardening candidate.** Before integration, the corrective candidate closed the independent review's database-bypass, abandoned-attempt, lock/snapshot, poison-event, replay, ETag/Audit/invocation, Application-policy, migration-preflight and readiness-pagination findings in source. Protected transitions require transaction-bound private contexts and exact Audit/receipt completion under actual runtime roles. Intake uses fenced leases, an eight-attempt budget, bounded backoff and immutable quarantine. Readiness is keyset-paginated to a stable observation horizon rather than limited to the oldest 100 rows. Migrations `1040`–`1060` fail closed with bounded lock/statement timeouts and no fabricated history. PRs #194 and #195 later integrated this source; integration remains distinct from deployment and operational qualification.
+
+> **Historical 2026-12-05 POS 2E source implementation candidate.** The feature branch implemented eligible Dispatch intake, immutable Ticket/Item evidence, Branch queue/detail reads, Item/Ticket commands, atomic system/human Audit, PostgreSQL integrity and concurrency, bounded recovery classification/readiness, and a dedicated least-privilege worker database identity. PRs #192–#195 later integrated and hardened that source. Integration grants no deployment, Operational Acceptance, First Branch launch, Production migration/data mutation or Production Authorization. Manual dispatch-retry mutation remains a later proposal and is not activated.
 
 > **2026-12-05 POS 2E rebaseline and Phase 0 closure.** POS 2E now means Preparation & Kitchen Execution; the historical labels “2E Payment Operations” and “2F Preparation Operations” are superseded. Payment/Settlement changes remain outside POS 2E. [ADR-0015](adr/0015-pos-2e-preparation-execution.md) resolves `OPP-ARCH-16`, first-release Item applicability, work capabilities, and the canonical system Audit producer. The [POS 2E design](after_four_pos_2e_preparation_execution_design.md) fixes the Ticket/Item lifecycle, Orders snapshot seam, Dispatch acceptance, database invariants, APIs, migration/security work and Phase 1–4 manifest. Phase 0 changes documentation only.
 
@@ -54,10 +56,10 @@
 | POS-2C implementation provenance | PR #183 integrated the Catalog foundation as `9d730297698626cd9217377dd2da3cdcd8a70977`; remediation PRs #184–#187 are integrated through `e79c839c3f4adce82704b65cb0572f341feafd45` |
 | POS-2D Order Operations | Implemented and integrated through PR #191; `OPP-ARCH-15` resolved; exact Price publication evidence remains an external real-operation dependency |
 | POS-2E starting baseline | Synchronized `development` `9d3f6cca71bfef4d882330284278c9dfe87cbad6` on 2026-12-05 |
-| POS-2E candidate | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015; Phase 1–4 source implemented on `feat/pos-2e-preparation-execution`; integration and deployment pending |
+| POS-2E integration | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015 are implemented; PR #195 integrated the authority completion at `99e4f76b8127f6374f13bf5a3040373f13cf06ce`; deployment remains pending and unauthorized |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
-| Runtime/production state | POS 2B reads and POS 2C Catalog remain integrated source. POS 2D Order mutation routes are implemented but not deployed, operationally accepted, or production-authorized. Product lifecycle and Price publication remain fail-closed; Payment settlement and Preparation mutation are unchanged. |
+| Runtime/production state | POS 2B reads, POS 2C Catalog, POS 2D Order operations, protected runtime cash settlement, and POS 2E Preparation source are integrated but not deployed, operationally accepted, or Production authorized. Product lifecycle and Price publication remain fail-closed; runtime bank-transfer authority is not implemented. |
 
 ## Scope completed
 
@@ -157,7 +159,7 @@ Historical evidence only: `backend/spec/examples.txt` records 389 passing exampl
 
 ## Next milestone action
 
-Review the POS 2E feature-branch candidate and integrate it into `development` only if accepted. Worker deployment, readiness monitoring, frontend integration, Operational Acceptance, First Branch launch, Production migration/data mutation, and Production Authorization remain separate gates.
+Review the uncommitted post-merge reconciliation and closure report. Worker deployment, readiness monitoring, frontend integration, Operational Acceptance, First Branch launch, Production migration/data mutation, and Production Authorization remain separate gates.
 
 ## Gate and acceptance status
 
@@ -170,7 +172,7 @@ Review the POS 2E feature-branch candidate and integrate it into `development` o
 | B1 technical-evidence acceptance | `ACCEPTED_BY_OWNER_WITH_RECORDED_EXCEPTIONS` |
 | B1 Owner Control Acceptance | `APPROVE_WITH_RECORDED_EXCEPTIONS` |
 | External independent review | `NOT_PERFORMED` |
-| Integration | PR #144 integrated POS 2A as `073bedc2231c24db4dac438d11378618132a3a36`; PR #180 integrated POS 2B as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`; PRs #183–#187 integrated the POS 2C Catalog foundation and remediations through `e79c839c3f4adce82704b65cb0572f341feafd45` |
+| Integration | PR #144 integrated POS 2A as `073bedc2231c24db4dac438d11378618132a3a36`; PR #180 integrated POS 2B as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`; PRs #183–#187 integrated POS 2C through `e79c839c3f4adce82704b65cb0572f341feafd45`; PRs #189 and #191 integrated POS 2D; PR #195 integrated the POS 2E authority completion as `99e4f76b8127f6374f13bf5a3040373f13cf06ce` |
 | Runtime activation | `NOT_AUTHORIZED` |
 | Operational Acceptance | `NOT_GRANTED` |
 | Deployment | `NOT_AUTHORIZED` |

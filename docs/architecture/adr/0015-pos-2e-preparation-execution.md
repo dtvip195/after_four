@@ -9,7 +9,7 @@ date: 2026-12-05
 
 **Decision status:** Accepted
 
-**Implementation status:** Architecture closed; corrective source implementation complete and pending independent review/merge
+**Implementation status:** Architecture closed; corrective source and authority completion integrated through PR #195 at `99e4f76b8127f6374f13bf5a3040373f13cf06ce`; not deployed
 
 **Owner classification:** `OWNER_DELEGATED_POS_2E_TECHNICAL_DECISION`
 

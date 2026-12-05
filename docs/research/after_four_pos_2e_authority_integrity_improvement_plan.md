@@ -2,10 +2,11 @@
 
 **Document status:** ACTIVE
 
-- **Status:** Implemented feature-branch candidate; not merged or deployed
+- **Status:** Implemented and integrated by PR #195; not deployed or Production authorized
 - **Date:** 2026-12-05
-- **Verified baseline:** `e4264e0f71f42425c1896845931d5f1bc20d3c83`
-- **Implementation branch:** `fix/pos-2e-authority-integrity-completion`
+- **Implementation baseline:** `e4264e0f71f42425c1896845931d5f1bc20d3c83`
+- **Feature head:** `fc33f5bee70454009751b06954c5bf5d3501bd8e` on `fix/pos-2e-authority-integrity-completion`
+- **Verified integration baseline:** PR #195 merge `99e4f76b8127f6374f13bf5a3040373f13cf06ce` on `development`
 - **Controlling decision:** [ADR-0016](../architecture/adr/0016-pos-2e-settlement-and-worker-authority.md)
 
 ## Scope and disposition
@@ -71,4 +72,6 @@ The reported seed `9230` exposed a separate invalid global-data emptiness assert
 - Historical provenance is not fabricated. The `1080` preflight deliberately blocks unsupported existing failed rows for authorized reconciliation.
 - Local disposable PostgreSQL evidence is not Production readiness, Operational Acceptance, First Branch readiness, or Production Authorization.
 
-**Implementation outcome:** `POS_2E_AUTHORITY_COMPLETION_CANDIDATE_IMPLEMENTED`
+**Implementation outcome:** `POS_2E_AUTHORITY_COMPLETION_MERGED_NOT_DEPLOYED`
+
+**Post-merge engineering outcome:** `POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS` under the [independent closure report](after_four_pos_2e_post_merge_independent_review.md); this does not authorize deployment or Production operation.
