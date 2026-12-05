@@ -3,17 +3,18 @@
 class PosMilestone2BCurrentStatusValidator
   POS_2B_MERGE_SHA = "8a3b75efbca9ff5d17b5b50d4e9b5482e664373e"
   POS_2C_MERGE_SHA = "e79c839c3f4adce82704b65cb0572f341feafd45"
-  DEVELOPMENT_BASE_SHA = "e4264e0f71f42425c1896845931d5f1bc20d3c83"
+  DEVELOPMENT_BASE_SHA = "99e4f76b8127f6374f13bf5a3040373f13cf06ce"
 
   EXPECTED_DECLARATIONS = {
     pos_status: {
       "Current milestone" =>
-        "Milestone 2E — Preparation & Kitchen Execution; PR #194 integrated, authority-completion candidate pending review",
+        "Milestone 2E — Preparation & Kitchen Execution; PR #195 authority completion integrated",
       "Current integration" =>
-        "POS 2B, POS 2C, POS 2D, and POS 2E through PR #194 are integrated " \
+        "POS 2B, POS 2C, POS 2D, and POS 2E through PR #195 are integrated " \
           "at verified `development` `#{DEVELOPMENT_BASE_SHA}`",
       "Current verdict" =>
-        "`POS_2E_PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`"
+        "`POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
+          "NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`"
     },
     project_register: {
       "Snapshot" =>
@@ -26,7 +27,8 @@ class PosMilestone2BCurrentStatusValidator
           "remediations, ending with PR #187 merge `#{POS_2C_MERGE_SHA}`",
       "POS Milestone 2D roadmap state" => "`ORDER_OPERATIONS_IMPLEMENTED_AND_INTEGRATED`",
       "POS Milestone 2E roadmap state" =>
-        "`PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`"
+        "`POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
+          "NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`"
     }
   }.freeze
 

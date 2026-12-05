@@ -9,7 +9,7 @@ date: 2026-12-05
 
 **Decision status:** Accepted
 
-**Implementation status:** Authorized for the POS 2E authority-integrity completion campaign; not deployed
+**Implementation status:** Implemented and integrated by PR #195 at `99e4f76b8127f6374f13bf5a3040373f13cf06ce`; not deployed
 
 **Owner classification:** `OWNER_DELEGATED_POS_2E_TECHNICAL_DECISION`
 
@@ -17,7 +17,7 @@ date: 2026-12-05
 
 ## Context
 
-ADR-0012 requires one Payment Application transaction to persist successful settlement, the unique Preparation Dispatch, its Outbox event, and audit evidence. ADR-0015 assigns Preparation recovery decisions to Application and uses a token-fenced database lease for worker execution. The implementation merged by PR #194 strengthened pair consistency and transaction binding, but three authority gaps remain:
+ADR-0012 requires one Payment Application transaction to persist successful settlement, the unique Preparation Dispatch, its Outbox event, and audit evidence. ADR-0015 assigns Preparation recovery decisions to Application and uses a token-fenced database lease for worker execution. At this decision's adoption point, the implementation merged by PR #194 strengthened pair consistency and transaction binding, but three authority gaps remained for the later PR #195 implementation to close:
 
 1. ordinary runtime SQL can construct Payment and Payment Attempt rows whose shape opens the Preparation handoff context;
 2. a worker-provided terminal classification can be retained and later treated as quarantine evidence without proving the classified condition; and
