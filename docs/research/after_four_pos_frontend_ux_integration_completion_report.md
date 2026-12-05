@@ -35,6 +35,8 @@ not exist.
 | `794e987` | Make the existing safe financial activity GET browser-readable while retaining financial authorization and redaction; add request proof without mutation headers |
 | `af0eec4` | Integrate authenticated POS, Orders/Payment, Preparation, transport safety, Branch scope, real API E2E support, and remove active demo business logic |
 | `e08ccb0` | Record ADR-0018, API consumer/recovery contract, project/workstream state, architecture, and local setup |
+| `e328808` | Publish the first bounded completion-evidence report after all initial local and CI gates passed |
+| `a396d5b` | Close independent-review gaps in runtime decoding, POS API boundaries, command intent reuse, cursor continuation, and regression/resilience coverage |
 
 The report itself is a follow-up documentation commit on the same PR. The exact merge SHA is
 verified and reported after GitHub merges the reviewed PR; it is not predicted here.
@@ -61,10 +63,14 @@ presented as operational success paths.
 - Logout clears local identity only after server success.
 - Branch selection is limited to the trusted server directory and remains an untrusted target.
 - API success payloads are decoded from `unknown` before state update.
+- Shared transport decoding is business-neutral; Order, Payment, and Preparation expose
+  separate feature APIs instead of one broad POS persistence surface.
 - Financial amounts remain decimal strings; the browser tests an amount above JavaScript's
   safe integer range.
 - One command intent retains its idempotency key only across unknown transport outcome.
 - `If-Match` comes from the last authoritative Order/Ticket version.
+- Order and Preparation lists expose server cursor continuation instead of silently truncating
+  the operational view to the first page.
 - The real Branch Staff session is denied Owner Refund authority; cross-Branch Order read is
   concealed as `404`.
 - The financial activity read retains Session, capability, MFA, Branch/resource scope,
@@ -91,8 +97,8 @@ workstream.
 | Bundler Audit | 1,427 advisories current to 2026-12-04; no vulnerabilities |
 | Frontend TypeScript | Passed |
 | Frontend Oxlint | Passed with no warnings |
-| Vite production build | Passed; 2,343 modules transformed |
-| Playwright real API suite | 19 tests, 0 failures in 1.2 minutes |
+| Vite production build | Passed; 2,348 modules transformed |
+| Playwright real API suite | 29 tests, 0 failures in 1.4 minutes |
 | CI workflow security verifier | Passed; 10 pinned action uses |
 | POS 2B status validator | 4 runs, 5 assertions, 0 failures |
 | Documentation verifier | Passed in a clean clone; 265 Markdown documents, 38 canonical declarations |
@@ -100,6 +106,14 @@ workstream.
 
 The Better Design MCP was not available, so no MCP review is claimed. Local browser and code
 review used the repository's existing design system and the Better Design skill guidance.
+
+The final independent code review initially identified missing transport/component resilience
+coverage, silent first-page truncation, a feature-owned generic decoder, unchecked generic API
+casts, duplicated command lifecycle logic, and one over-broad POS API module. Commit `a396d5b`
+closes those findings with runtime decoding from `unknown`, cursor continuation, a shared
+command-intent hook, separate Order/Payment/Preparation APIs, and browser-runner coverage for
+CSRF failure, malformed responses, authorization feedback, form validation, loading/empty/
+failure states, offline retry, duplicate replay, and stale-version rejection.
 
 The separately tagged POS 2B database proof and deployment-topology proof were not rerun:
 this work changes neither their database boundary nor deployment topology. The full backend

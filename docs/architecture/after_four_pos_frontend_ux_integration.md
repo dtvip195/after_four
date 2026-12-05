@@ -144,17 +144,19 @@ Branch scope, protected database access, and response redaction.
 The browser reads the Branch queue and exact Ticket representation, then sends Item start,
 Item completion, and explicit Ticket completion using the current Ticket version. Polling is
 bounded to 15 seconds and only while the document is visible; manual refresh remains
-available. The settlement Outbox/worker boundary remains server-owned. Test drainage uses the
-normal Application/consumer path and is forbidden in Production.
+available. Order and Preparation lists preserve server keyset continuation through explicit
+load-more controls and deduplicate appended identities. The settlement Outbox/worker boundary
+remains server-owned. Test drainage uses the normal Application/consumer path and is forbidden
+in Production.
 
 ## 8. Verification strategy
 
 | Layer | Evidence |
 |---|---|
 | Static | TypeScript project build, Oxlint, Vite production build |
-| Pure browser-runner invariants | Unknown-outcome key retention, definitive-result key release, malformed-response rejection |
+| Pure browser-runner invariants | Unknown-outcome key retention, definitive-result key release, API/CSRF/representation decoding, authorization feedback, and payment input rules |
 | Existing real API regression | Identity failure/expiry/revocation, Catalog administration, pagination, Branch scope |
-| New real API workflow | Owner cash settlement → Preparation → Refund; bank observation → reconciliation → activity |
+| New real API workflow | Owner cash settlement → Preparation → Refund; bank observation → reconciliation → activity; offline retry; duplicate replay; stale-version rejection; loading/empty/failure states |
 | Authorization | Branch Staff Refund denial and cross-Branch `404` |
 | Responsive | No horizontal overflow across active operational routes at 768×1024 and 1440×900; Catalog/POS retains existing 390px check |
 | Backend | Focused Payment request contract plus full RSpec/architecture/static/security checks |

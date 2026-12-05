@@ -130,8 +130,9 @@ Frontend engineering completion does not change any of those authority boundarie
 ## Verification contract
 
 The workstream is verified by frontend type checking, lint, production build, pure critical
-invariant tests, real-API authentication and Catalog regressions, real Owner settlement /
-Preparation / Refund / reconciliation flows, Branch Staff denial and cross-Branch concealment,
-responsive viewport checks, focused Payment request tests, and the repository's backend,
-architecture, static, and security gates. Database-backed tests use disposable PostgreSQL and
-must not mutate a shared or Production database.
+invariant and transport/component tests, real-API authentication and Catalog regressions, real
+Owner settlement / Preparation / Refund / reconciliation flows, offline retry, duplicate
+replay, stale-version rejection, loading/empty/failure states, Branch Staff denial and
+cross-Branch concealment, responsive viewport checks, focused Payment request tests, and the
+repository's backend, architecture, static, and security gates. Database-backed tests use
+disposable PostgreSQL and must not mutate a shared or Production database.
