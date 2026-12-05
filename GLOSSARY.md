@@ -152,6 +152,22 @@ The settlement aggregate for one Order. It owns the target amount and aggregate 
 One cash or provider attempt for a Payment, with its own method, amount, idempotency identity, and authoritative outcome. A successful attempt contributes funding but is not interchangeable with the Payment aggregate.  
 _Avoid_: Payment Transaction, transaction (legacy ambiguous labels in historical proposals)
 
+**Payment Evidence**:
+An immutable record of a claim or observation relevant to one Payment method. Evidence is not successful settlement until the applicable authority has verified it under the method policy.
+_Avoid_: payment proof, successful Payment
+
+**Payment Reconciliation Case**:
+The durable review record for unmatched, delayed, conflicting, disputed, reversed, or otherwise unresolved Payment Evidence. Its decisions are historical and do not replace the source evidence.
+_Avoid_: editable Payment, audit log
+
+**Refund**:
+An explicit financial operation that returns part or all of successfully received value after required approval and execution evidence. It preserves the original Payment and never implies Order or Preparation reversal.
+_Avoid_: cancelled Payment, negative Payment Attempt
+
+**Refund Attempt**:
+One execution attempt for an approved Refund, with its own idempotency identity and immutable outcome. A failed or unknown attempt remains historical and is not permission to report returned funds.
+_Avoid_: Refund request, Payment Attempt
+
 **Preparation Dispatch**:  
 The durable, retryable handoff that requests Preparation for an eligible fully paid Order exactly once. It is distinct from delivery retry state and the resulting Preparation Tickets.
 
