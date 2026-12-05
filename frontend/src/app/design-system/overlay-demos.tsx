@@ -2,6 +2,17 @@ import { ChevronDown, Coffee, FileText, Settings2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
   Dialog,
   DialogClose,
   DialogContent,
@@ -78,6 +89,26 @@ function OverlayDemos() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive" className="min-h-target px-4">
+            Mở xác nhận rủi ro
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xác nhận hành động nhạy cảm?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Alert dialog dành cho hành động tài chính hoặc trạng thái khó đảo ngược.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Quay lại</AlertDialogCancel>
+            <AlertDialogAction>Xác nhận mẫu</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Sheet>
         <SheetTrigger asChild>

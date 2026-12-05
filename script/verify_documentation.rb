@@ -17,6 +17,8 @@ CANONICAL_PATHS = %w[
   docs/architecture/after_four_canonical_data_and_artifact_register.md
   docs/architecture/after_four_data_dictionary.md
   docs/architecture/after_four_data_integrity_rules.md
+  docs/architecture/after_four_design_decision_register.md
+  docs/architecture/after_four_design_system.md
   docs/architecture/after_four_ddd_foundation.md
   docs/architecture/after_four_erd.md
   docs/architecture/after_four_evidence_provenance_index.md
@@ -34,7 +36,9 @@ CANONICAL_PATHS = %w[
 
 def tracked_markdown
   Dir.chdir(ROOT) do
-    `git ls-files -z --cached --others --exclude-standard -- '*.md'`.split("\0").reject { |path| EXCLUDED_MARKDOWN.include?(path) }
+    `git ls-files -z --cached --others --exclude-standard -- '*.md'`.split("\0").reject do |path|
+      EXCLUDED_MARKDOWN.include?(path) || path.start_with?(".agents/")
+    end
   end
 end
 

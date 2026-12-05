@@ -33,6 +33,8 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   const [payment, setPayment] = useState<PaymentStatus | null>(null)
   const [dispatch, setDispatch] = useState<PreparationDispatch | null>(null)
   const [activity, setActivity] = useState<PaymentActivity[]>([])
+  const [activityLoading, setActivityLoading] = useState(false)
+  const [activityNextCursor, setActivityNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [readError, setReadError] = useState<unknown>(null)
   const [reviewUnavailable, setReviewUnavailable] = useState(false)
@@ -66,9 +68,13 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
           setReadError(dispatchResult.reason)
         }
       }
-      if (activityResult.status === "fulfilled") setActivity(activityResult.value.items)
+      if (activityResult.status === "fulfilled") {
+        setActivity(activityResult.value.items)
+        setActivityNextCursor(activityResult.value.nextCursor)
+      }
       else {
         setActivity([])
+        setActivityNextCursor(null)
         const forbidden = activityResult.reason instanceof ApiError && activityResult.reason.status === 403
         setReviewUnavailable(forbidden)
         if (!forbidden) setReadError(activityResult.reason)
@@ -80,6 +86,24 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       setLoading(false)
     }
   }, [branchId, order.id])
+
+  const loadMoreActivity = useCallback(async () => {
+    if (!activityNextCursor) return
+    setActivityLoading(true)
+    setReadError(null)
+    try {
+      const page = await readPaymentActivity(branchId, order.id, activityNextCursor)
+      setActivity((current) => {
+        const known = new Set(current.map((item) => `${item.type}:${item.id}`))
+        return [...current, ...page.items.filter((item) => !known.has(`${item.type}:${item.id}`))]
+      })
+      setActivityNextCursor(page.nextCursor)
+    } catch (caught: unknown) {
+      setReadError(caught)
+    } finally {
+      setActivityLoading(false)
+    }
+  }, [activityNextCursor, branchId, order.id])
 
   useEffect(() => {
     queueMicrotask(() => { void reload() })
@@ -177,6 +201,8 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
 
   return {
     activity,
+    activityLoading,
+    activityNextCursor,
     amount,
     busy: busySlot !== null,
     commandError,
@@ -196,6 +222,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     refundAmount,
     refundId,
     reload,
+    loadMoreActivity,
     reviewUnavailable,
     unknownOutcome,
     approveRefund,

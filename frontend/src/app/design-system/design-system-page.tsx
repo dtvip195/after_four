@@ -40,15 +40,15 @@ function DesignSystemPage() {
                     Component Showcase
                   </h1>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-                    Kiểm tra design token, typography và UI primitive trước khi
-                    xây POS Application Shell.
+                    Baseline nội bộ để kiểm tra design token, typography, UI
+                    primitive và trạng thái vận hành của POS.
                   </p>
                 </div>
               </div>
             </div>
             <div className="rounded-lg border border-warning-foreground/20 bg-warning px-4 py-3 text-sm text-warning-foreground lg:max-w-sm">
-              HEX hiện tại là giá trị khởi đầu để review, chưa phải màu thương
-              hiệu chính thức.
+              Baseline light theme đã được chốt theo chương trình frontend POS;
+              thay đổi token phải cập nhật decision register.
             </div>
           </div>
 
@@ -81,7 +81,7 @@ function DesignSystemPage() {
       <footer className="border-t bg-card">
         <div className="mx-auto flex max-w-[90rem] flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <p>AFTER FOUR · Design system playground</p>
-          <p>Phase 3.2.3 · Internal development only</p>
+          <p>Delegated POS frontend baseline · Internal only</p>
         </div>
       </footer>
     </main>

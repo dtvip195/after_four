@@ -39,7 +39,7 @@ function OperationsDashboardPage() {
   if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
 
   return <div className="space-y-6">
-    <header className="flex items-end justify-between gap-3"><div><p className="text-meta font-bold tracking-label text-brand-clay">OPERATIONS · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tổng quan ca vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Ảnh chụp bounded từ read model hiện tại, không phải báo cáo realtime.</p></div><Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button></header>
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-meta font-bold tracking-label text-brand-clay">OPERATIONS · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tổng quan ca vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Ảnh chụp bounded từ read model hiện tại, không phải báo cáo realtime.</p></div><Button variant="outline" className="min-h-target self-start sm:self-auto" disabled={loading} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button></header>
     <OperationFeedback error={error} />
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Metric icon={ClipboardList} label="Đơn confirmed trong trang đầu" value={orderCount} />

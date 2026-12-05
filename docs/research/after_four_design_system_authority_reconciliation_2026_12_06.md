@@ -1,14 +1,24 @@
 # AFTER FOUR — Design System Authority Reconciliation
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
+
+**Evidence retention:** Retained as reconciliation evidence
 
 **Reconciliation date:** 2026-12-06 (Asia/Tokyo)
 
-**Authority state:** Research complete; proposed baseline pending Owner approval
+**Authority state:** Reconciliation evidence superseded by the delegated 2026-12-06 baseline
 
 **Scope:** Brand identity, Design System documentation, tokens, typography, color, spacing, sizing, radius, shadows, borders, iconography, component conventions, responsive conventions, and source authority.
 
 **Authorization boundary:** This document records evidence and proposes a review baseline. It does not approve a brand value, redesign the product, change a token, modify a component, or authorize implementation.
+
+> **Successor notice:** The later autonomous POS frontend program supplied the required
+> delegated design authority. The canonical
+> [Design System](../architecture/after_four_design_system.md),
+> [Design Decision Register](../architecture/after_four_design_decision_register.md), and
+> [ADR-0019](../architecture/adr/0019-pos-frontend-design-system-and-operational-ux.md)
+> now control. The inventory and historical analysis below remain valid evidence; the
+> `pending Owner approval` conclusion no longer describes current repository state.
 
 ## 1. Executive Summary
 
@@ -26,7 +36,10 @@ The strongest evidence supports the following narrow conclusions:
 - **PROVISIONAL:** every exact brand, semantic, status, chart, and sidebar color value; the complete type scale; 4px spacing and named control sizes; exact radii, shadows, borders, focus dimensions, component density, and current Tailwind breakpoint usage.
 - **UNVERIFIED or OWNER_DECISION_REQUIRED:** official logo/wordmark artwork, final brand values, operational status vocabulary mapping, dark theme, real device matrix, exact breakpoint acceptance, chart palette, component sizing strategy, overlay scrim, and final component-state conventions.
 
-No evidence supports `DESIGN_SYSTEM_BASELINE_ESTABLISHED`. The correct completion state is `RECONCILIATION_COMPLETE_PENDING_OWNER_APPROVAL`.
+At the time of this read-only reconciliation, no evidence supported
+`DESIGN_SYSTEM_BASELINE_ESTABLISHED`, so its historical completion state was
+`RECONCILIATION_COMPLETE_PENDING_OWNER_APPROVAL`. The successor notice records the later
+delegated decision that closed that authority gap.
 
 ## 2. Evidence Inventory
 
@@ -479,7 +492,7 @@ Only after that review may a canonical Design System source be declared and sour
 6. Run accessibility and responsive verification appropriate to the affected decisions; do not infer acceptance from historical screenshots or registry primitives.
 7. Keep this report as reconciliation evidence, not as the canonical Design System itself.
 
-### 12.3 Completion status
+### 12.3 Historical completion status
 
 - Relevant repository sources were inventoried without Git history inspection.
 - Important sources were classified by authority.
@@ -490,4 +503,6 @@ Only after that review may a canonical Design System source be declared and sour
 - No brand decision was promoted from proposed/provisional to approved.
 - No frontend, token, component, dependency, configuration, backend, API, database, or unrelated document was changed.
 
-RECONCILIATION_COMPLETE_PENDING_OWNER_APPROVAL
+Historical marker: `RECONCILIATION_COMPLETE_PENDING_OWNER_APPROVAL`
+
+Current successor state: `DESIGN_SYSTEM_BASELINE_ESTABLISHED_BY_DELEGATED_PROGRAM`

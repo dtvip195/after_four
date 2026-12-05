@@ -8,7 +8,7 @@
 
 **Last reconciled:** 2026-12-06
 
-**Verified baseline:** `f90b584228bb63a680b9ea88c6b1686b699c954e`
+**Verified baseline:** `679ba99935e962556f00aeeaf241c62954df23b2` plus the bounded 2026-12-06 program changes
 
 **Authority boundary:** Describes source integration. It does not authorize deployment,
 Production data, real financial transactions, Operational Acceptance, or Production use.
@@ -40,6 +40,7 @@ PostgreSQL protection remains Infrastructure and cannot be reached directly from
 | `/orders` | Branch Order list and financial workspace | Summary read cannot reconstruct Order items; financial details are loaded from their owning routes |
 | `/kitchen` | Preparation queue/detail and start/complete commands | 15-second visible-tab polling; no worker database identity or lease data |
 | `/menu` | Existing Catalog administration | Existing Catalog authority and fail-closed publication boundaries are preserved |
+| `/design-system` | Authenticated internal token/component showcase | Internal evidence surface; not a public product or business workflow |
 
 Routes that previously exposed tables, upstairs delivery, demo payment, or fixture cart
 success are not part of the active router or navigation. This does not delete unrelated domain
@@ -114,6 +115,7 @@ merge or overwrite.
 | `404` scoped resource | Preserve concealment; do not probe another Branch automatically |
 | `409` version/idempotency conflict | Require refresh or changed intent; no last-write-wins behavior |
 | Malformed 2xx representation | Keep prior state and show retryable invalid-response feedback |
+| Server field validation or throttling | Show field path/message, retryability, retry delay and request ID without inventing recovery |
 
 ## 7. Workflow integration
 
@@ -135,7 +137,14 @@ backend-authorized decision command can settle it. Refund request, Owner approva
 execution remain distinct commands. Evidence digests are structurally validated as SHA-256
 lowercase hex before submission but are never proof or authority by themselves.
 
-The activity view uses the backend's redacted, newest-first history. The safe read is exempt
+Cash receipt, reconciliation approval/rejection, Refund approval/execution/failure, Order
+confirmation, and final Ticket completion require an explicit operator-intent confirmation.
+This Presentation safeguard does not grant capability or replace backend transition checks.
+Operational statuses use visible Vietnamese labels plus semantic color and retain the machine
+value for traceability.
+
+The activity view uses the backend's redacted, newest-first history and exposes its existing
+cursor continuation beyond the first 50 entries. The safe read is exempt
 from mutation-only Origin/CSRF filters while retaining authenticated review capability, MFA,
 Branch scope, protected database access, and response redaction.
 
@@ -160,12 +169,17 @@ consumer path and is forbidden in Production.
 | Existing real API regression | Identity failure/expiry/revocation, Catalog administration, pagination, Branch scope |
 | New real API workflow | Owner cash settlement → Preparation → Refund; bank observation → reconciliation → activity; offline retry; duplicate replay; stale-version rejection; loading/empty/failure states; 51-Ticket cursor-window polling preservation |
 | Authorization | Branch Staff Refund denial and cross-Branch `404` |
-| Responsive | No horizontal overflow across active operational routes at 768×1024 and 1440×900; Catalog/POS retains existing 390px check |
+| Responsive | No horizontal overflow and no unnamed visible-button heuristic failures across active operational routes at 390×844, 768×1024 and 1440×900 |
 | Backend | Focused Payment request contract plus full RSpec/architecture/static/security checks |
 
 Database-backed verification uses a separate Compose project, ports, database, and volume.
 The populated local development database is not migrated because its historical actor
 provenance gate correctly fails closed.
+
+The visual and interaction baseline is governed by the canonical
+[Design System](after_four_design_system.md),
+[Design Decision Register](after_four_design_decision_register.md), and
+[ADR-0019](adr/0019-pos-frontend-design-system-and-operational-ux.md).
 
 ## 9. Compatibility and limitations
 
