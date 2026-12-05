@@ -321,10 +321,14 @@ Keys/indexes: UQ `order_id`; UQ `(branch_id, idempotency_key)`; index `(status, 
 
 ### `preparation_dispatch_attempts` — technical delivery/retry history (`TECHNICAL_PROPOSAL`)
 
-Fields: `preparation_dispatch_id uuid R FK`; `attempt_number integer R`; `status varchar(40) R`; `started_at timestamptz R`; `completed_at timestamptz O`; `error_code varchar(100) O`; `safe_error_detail text O`; immutable.  
-Keys/indexes: UQ `(preparation_dispatch_id, attempt_number)`; index `(status, started_at)`. Attempt failure never changes Payment or creates a new Dispatch.
+Fields: `preparation_dispatch_id uuid R FK`; `outbox_event_id uuid R FK`; `attempt_number integer R`; `idempotency_key varchar R`; `system_invocation_id uuid R`; `status varchar(40) R`; `started_at timestamptz R`; `completed_at timestamptz O`; `failure_classification varchar O`; `error_code varchar O`; `failure_reference uuid O`; `lease_token uuid O`; `lease_owner varchar O`; `lease_expires_at timestamptz O`; `heartbeat_at timestamptz O`; retained processing evidence.
+Keys/indexes: UQ `(outbox_event_id, attempt_number)` and retained idempotency identities; indexes support due-event and active-lease recovery. Attempt failure never changes Payment or creates a new Dispatch. Ordinary worker SQL cannot read this base relation after the ADR-0016 authority switch: discovery and active reads use token-free protected projections, and only claim returns the opaque lease token.
 
-POS 2E note: Phase 1 activates this retained relation for bounded consumer attempt evidence rather than adding a second attempt table. The existing `idempotency_key` and `actor_id` shape is reconciled for system invocation evidence in the additive POS 2E migration; safe failure classification remains non-sensitive and no raw exception is stored. Before Phase 1, no writer exists and `RetryDispatch` only resets the Outbox Event plus legacy Audit evidence.
+POS 2E activates this retained relation for bounded consumer evidence rather than adding a second attempt table. Terminal non-structural outcomes are linked one-to-one to immutable `preparation_dispatch_failure_evidence`, which binds the Outbox event, Dispatch where present, Attempt, invocation, classification/code/reference, available source fingerprint, database-derived fact snapshot, producer and decision time. `preparation_dispatch_quarantines` remains the terminal visibility record. No raw exception or fabricated historical provenance is stored.
+
+### `payment_settlement_transition_contexts` — protected cash-settlement authority evidence (`OWNER_DELEGATED_TECHNICAL_DECISION`)
+
+Private transaction-bound evidence stores Organization, Branch, Order, Payment, proposed Attempt, actor, Session, correlation, effective role/Workforce/MFA references where applicable, capability, requested amount/currency/idempotency, database decision time, expected outcome, exact Audit event and completion times. Runtime has no table grant. The database-owned open/apply/complete functions revalidate live authority, lock authoritative Payment facts, derive the result, restrict persistence, require exact Audit provenance and bind eligible Preparation handoff in one transaction. This is cash-runtime authority only; it does not establish a provider or bank-transfer runtime command.
 
 ### Semantic acceptance and customer custody-transfer attempts (`OWNER_CONFIRMED` semantics; logical shape unresolved)
 

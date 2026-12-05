@@ -143,10 +143,12 @@ Observed excess or mismatched evidence does not satisfy this gate. A future exce
 
 | Layer | Responsibilities |
 |---|---|
-| PostgreSQL | Non-null fields; allowed values; seven-combination check; nonnegative/local amount checks; one Payment per Order; attempt/event/idempotency uniqueness; one Dispatch per Order; FKs; trigger enforcement preventing stored terminal Attempt evidence from being rewritten by ordinary sessions. |
-| Rails use case | Authorization; exact-balance MVP policy; lock order; cross-row sums; state transitions; reconciliation authority; same-commit settlement/Dispatch/outbox. |
+| PostgreSQL | Non-null fields; allowed values; seven-combination check; nonnegative/local amount checks; one Payment per Order; attempt/event/idempotency uniqueness; one Dispatch per Order; FKs; terminal Attempt immutability; and, for ordinary runtime cash settlement, ADR-0016 live-authority revalidation, authoritative Payment locking, exact protected Attempt/Payment persistence, Audit receipt validation, and transaction-bound Preparation handoff. |
+| Rails use case | Acquire trusted Identity authorization; retain exact-balance policy and Domain transitions; orchestrate Payment, Audit, Dispatch/Outbox or late review in one transaction; pass bind-only Session proof and exact transition facts to the database boundary. Rails selects business behavior but cannot generically write runtime Payment/Attempt rows after the authority switch. |
 | Adapter | Initiate/query/verify provider-specific behavior without owning Payment truth. |
 | Tests/operations | Request, constraint, concurrency, replay, timeout, reconciliation, rollback, paid-but-undispatched recovery, and queue/backlog visibility. |
+
+The ordinary runtime authority currently supports cash only. Owner/test/migration paths retain privileged compatibility for fixtures and controlled maintenance, but they are not ordinary runtime authority. Activating the privilege contraction requires the ADR-0016 drain/deployment/provisioning barrier; old binaries cannot coexist after broad Payment DML is removed. No Production credential, bank-transfer capability, deployment, or Production readiness is established by the repository implementation.
 
 ## 8. Deferred decisions
 
