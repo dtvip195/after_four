@@ -220,6 +220,48 @@ test("POS renders loading, empty, and failed read states without inventing data"
   await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toHaveCount(0)
 })
 
+test("Preparation polling preserves the loaded cursor window and selected later-page ticket", async ({ page }) => {
+  test.setTimeout(90_000)
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  let secondPageReads = 0
+
+  await page.route(`**/api/v1/branches/${fixture.branch_id}/preparation-tickets**`, async (route) => {
+    const url = new URL(route.request().url())
+    const ticketMatch = url.pathname.match(/\/preparation-tickets\/([^/]+)$/)
+    if (ticketMatch) {
+      const ticketNumber = Number(ticketMatch[1].replace("ticket-", ""))
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ data: preparationTicketResource(fixture.branch_id, ticketNumber, true) }),
+      })
+      return
+    }
+    const after = url.searchParams.get("page[after]")
+    if (after) secondPageReads += 1
+    const ticketNumbers = after ? [51] : Array.from({ length: 50 }, (_, index) => index + 1)
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: ticketNumbers.map((ticketNumber) => preparationTicketResource(fixture.branch_id, ticketNumber, false)),
+        meta: { page: { next_cursor: after ? null : "cursor-50", has_more: !after } },
+      }),
+    })
+  })
+
+  await page.goto("/kitchen")
+  await page.getByRole("button", { name: "Tải thêm ticket" }).click()
+  const laterTicket = page.getByRole("button").filter({ hasText: "AF-PAGE-051" })
+  await expect(laterTicket).toBeVisible()
+  await laterTicket.click()
+  await expect(page.getByText("Ticket ticket-51 · version 0")).toBeVisible()
+
+  await expect.poll(() => secondPageReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
+  await expect(laterTicket).toBeVisible()
+  await expect(page.getByText("Ticket ticket-51 · version 0")).toBeVisible()
+})
+
 async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
@@ -273,6 +315,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readString(value: unknown) {
   if (typeof value !== "string") throw new Error("Expected a string")
   return value
+}
+
+function preparationTicketResource(branchId: string, ticketNumber: number, detail: boolean) {
+  const id = `ticket-${ticketNumber}`
+  const attributes = {
+    branch_id: branchId,
+    order_id: `order-${ticketNumber}`,
+    order_number: `AF-PAGE-${String(ticketNumber).padStart(3, "0")}`,
+    status: "queued",
+    version: 0,
+    accepted_at: null,
+    started_at: null,
+    completed_at: null,
+    created_at: "2026-12-06T00:00:00Z",
+    updated_at: "2026-12-06T00:00:00Z",
+    ...(detail ? { items: [{
+      id: `item-${ticketNumber}`,
+      product_name: "Cursor Coffee",
+      variant_name: "Standard",
+      modifiers: [],
+      quantity: 1,
+      note: null,
+      status: "queued",
+      started_at: null,
+      completed_at: null,
+    }] } : { item_count: 1, completed_item_count: 0 }),
+  }
+  return { type: "preparation_ticket", id, attributes }
 }
 
 async function openOrder(page: import("@playwright/test").Page, orderNumber: string) {

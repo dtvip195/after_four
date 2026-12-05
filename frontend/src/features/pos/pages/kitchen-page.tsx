@@ -34,6 +34,7 @@ function KitchenPage() {
   const busy = busySlot !== null
   const [readError, setReadError] = useState<unknown>(null)
   const ticketRef = useRef<PreparationTicket | null>(null)
+  const loadedPageCountRef = useRef(1)
   const branchId = branch?.id
 
   const selectTicket = useCallback((nextTicket: PreparationTicket | null) => {
@@ -46,12 +47,19 @@ function KitchenPage() {
     setLoading(true)
     setReadError(null)
     try {
-      const page = await readPreparationTickets(branchId, { status: status === "all" ? undefined : status, signal })
-      setTickets(page.items)
+      const filter = status === "all" ? undefined : status
+      let page = await readPreparationTickets(branchId, { status: filter, signal })
+      const refreshed = [...page.items]
+      for (let pageNumber = 1; pageNumber < loadedPageCountRef.current && page.nextCursor; pageNumber += 1) {
+        page = await readPreparationTickets(branchId, { after: page.nextCursor, status: filter, signal })
+        const known = new Set(refreshed.map((item) => item.id))
+        refreshed.push(...page.items.filter((item) => !known.has(item.id)))
+      }
+      setTickets(refreshed)
       setNextCursor(page.nextCursor)
       const currentTicket = ticketRef.current
       if (currentTicket) {
-        const stillVisible = page.items.some((item) => item.id === currentTicket.id)
+        const stillVisible = refreshed.some((item) => item.id === currentTicket.id)
         if (!stillVisible) selectTicket(null)
       }
     } catch (caught: unknown) {
@@ -72,6 +80,7 @@ function KitchenPage() {
         const known = new Set(current.map((item) => item.id))
         return [...current, ...page.items.filter((item) => !known.has(item.id))]
       })
+      loadedPageCountRef.current += 1
       setNextCursor(page.nextCursor)
     } catch (caught: unknown) {
       setReadError(caught)
@@ -90,6 +99,7 @@ function KitchenPage() {
   useEffect(() => {
     const controller = new AbortController()
     queueMicrotask(() => {
+      loadedPageCountRef.current = 1
       selectTicket(null)
       void reloadList(controller.signal)
     })

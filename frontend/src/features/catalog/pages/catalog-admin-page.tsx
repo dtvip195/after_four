@@ -196,7 +196,7 @@ function PolicyGates({ snapshot }: { snapshot: CatalogAdministrationSnapshot }) 
       <AlertTitle>Các quyết định Owner vẫn được bảo toàn</AlertTitle>
       <AlertDescription>
         Không có Product lifecycle command; Price publication đang bị khóa an toàn. Draft Price không phải giá bán;
-        quyết định còn thiếu: <code>{snapshot.policy_gates.price_publication_decision}</code>.
+        quyết định còn thiếu: <code className="break-all">{snapshot.policy_gates.price_publication_decision}</code>.
       </AlertDescription>
     </Alert>
   )
