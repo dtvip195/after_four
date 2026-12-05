@@ -168,6 +168,62 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     )
   end
 
+  it "fails closed with no fingerprint when a found source result contains a malformed snapshot" do
+    event = dispatch_event
+    attempts = instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      active: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    )
+    unit_of_work = instance_double(Preparation::Application::Ports::UnitOfWork)
+    allow(unit_of_work).to receive(:call).and_yield(Struct.new(:connection).new(Object.new))
+    use_case = described_class.new(
+      order_snapshot_source: instance_double(
+        Preparation::Application::Ports::OrderSnapshotSource,
+        fetch_for_acceptance:
+          Preparation::Application::Ports::OrderSnapshotSource::Result.found(Object.new)
+      ),
+      dispatch_repository: instance_double(
+        Preparation::Application::Ports::DispatchRepository,
+        lock: pending_dispatch
+      ),
+      ticket_repository: instance_double(
+        Preparation::Application::Ports::PreparationTicketRepository,
+        find_by_dispatch_id: nil
+      ),
+      attempt_repository: attempts,
+      outbox: instance_double(
+        Preparation::Application::Ports::DispatchOutboxConsumer,
+        find: event,
+        lock: event
+      ),
+      audit_log: instance_double(Preparation::Application::Ports::TicketAuditLog),
+      unit_of_work: unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now },
+      failure_reference_source: -> { "aaaaaaaa-4444-4444-8444-aaaaaaaaaaaa" },
+      transition_boundary: transition_boundary
+    )
+
+    expect do
+      use_case.call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
+    end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+      expect(error).to have_attributes(
+        code: "order_snapshot_scope_inconsistent",
+        classification: :evidence_integrity
+      )
+    end
+    expect(attempts).to have_received(:fail).with(
+      attempt_id: intake_attempt.id,
+      lease_token: lease_token,
+      classification: :evidence_integrity,
+      error_code: "order_snapshot_scope_inconsistent",
+      failure_reference: "aaaaaaaa-4444-4444-8444-aaaaaaaaaaaa",
+      source_snapshot_fingerprint: nil
+    )
+  end
+
   it "replays only an exact existing Ticket snapshot without appending another Audit event" do
     snapshot = order_snapshot
     ticket = persisted_ticket(snapshot: snapshot)

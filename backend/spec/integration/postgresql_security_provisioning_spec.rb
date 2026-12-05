@@ -451,6 +451,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         worker_password,
         preparation: preparation_ids
       )
+      exercise_existing_ticket_confirmation_evidence(
+        database,
+        manifest.fetch(:preparation_worker),
+        worker_password,
+        preparation: preparation_ids
+      )
       pos2d_fixture = prepare_pos2d_runtime_fixture(
         database,
         references: ids,
@@ -1121,6 +1127,12 @@ RSpec.describe "PostgreSQL security provisioning" do
     unpaid_order_id = SecureRandom.uuid
     unpaid_item_id = SecureRandom.uuid
     unpaid_payment_id = SecureRandom.uuid
+    concurrent_order_id = SecureRandom.uuid
+    concurrent_item_id = SecureRandom.uuid
+    concurrent_payment_id = SecureRandom.uuid
+    late_order_id = SecureRandom.uuid
+    late_item_id = SecureRandom.uuid
+    late_payment_id = SecureRandom.uuid
     now = Time.now.utc.iso8601(6)
     database.execute(<<~SQL)
       INSERT INTO public.orders (
@@ -1203,6 +1215,77 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{unpaid_payment_id}', '#{unpaid_order_id}', 24000, 'VND',
         '#{now}'::timestamptz, '#{now}'::timestamptz
       );
+      INSERT INTO public.orders (
+        id, branch_id, created_by_actor_id, order_number, channel, status,
+        total_amount, currency_code, creation_idempotency_key,
+        confirmation_idempotency_key, confirmed_at, payment_expires_at,
+        creation_request_fingerprint, confirmation_request_fingerprint,
+        commercial_schema_version,
+        lock_version, created_at, updated_at
+      ) VALUES
+      (
+        '#{concurrent_order_id}', '#{references.fetch(:branch_id)}', '#{actor_id}',
+        'AF-PREP-CONCURRENT', 'takeaway', 'confirmed', 24000, 'VND',
+        'prep-concurrent-#{concurrent_order_id}', 'prep-concurrent-confirm-#{concurrent_order_id}',
+        '#{now}'::timestamptz, '#{now}'::timestamptz + interval '5 minutes',
+        repeat('5', 64), repeat('6', 64), 2, 0,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      ),
+      (
+        '#{late_order_id}', '#{references.fetch(:branch_id)}', '#{actor_id}',
+        'AF-PREP-LATE', 'takeaway', 'confirmed', 24000, 'VND',
+        'prep-late-#{late_order_id}', 'prep-late-confirm-#{late_order_id}',
+        '#{now}'::timestamptz - interval '10 minutes',
+        '#{now}'::timestamptz - interval '5 minutes',
+        repeat('7', 64), repeat('8', 64), 2, 0,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      #{owner_item_insert_sql(
+        id: concurrent_item_id,
+        order_id: concurrent_order_id,
+        terms: {
+          category_id: catalog.fetch(:category_id),
+          product_id: catalog.fetch(:product_id),
+          variant_id: catalog.fetch(:variant_id),
+          price_version_id: catalog.fetch(:published_price_id),
+          publication_decision_reference: catalog.fetch(:publication_reference),
+          unit_price_amount: 24_000,
+          menu_revision: 0,
+          evidence_fingerprint: "c" * 64
+        },
+        quote_at: Time.parse(now),
+        quantity: 1
+      )}
+      #{owner_item_insert_sql(
+        id: late_item_id,
+        order_id: late_order_id,
+        terms: {
+          category_id: catalog.fetch(:category_id),
+          product_id: catalog.fetch(:product_id),
+          variant_id: catalog.fetch(:variant_id),
+          price_version_id: catalog.fetch(:published_price_id),
+          publication_decision_reference: catalog.fetch(:publication_reference),
+          unit_price_amount: 24_000,
+          menu_revision: 0,
+          evidence_fingerprint: "d" * 64
+        },
+        quote_at: Time.parse(now),
+        quantity: 1
+      )}
+      UPDATE public.order_items
+         SET confirmed_at = '#{now}'::timestamptz, updated_at = '#{now}'::timestamptz
+       WHERE id IN ('#{concurrent_item_id}'::uuid, '#{late_item_id}'::uuid);
+      INSERT INTO public.payments (
+        id, order_id, target_amount, currency_code, created_at, updated_at
+      ) VALUES
+      (
+        '#{concurrent_payment_id}', '#{concurrent_order_id}', 24000, 'VND',
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      ),
+      (
+        '#{late_payment_id}', '#{late_order_id}', 24000, 'VND',
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
       INSERT INTO public.preparation_dispatches (
         id, order_id, payment_id, branch_id, status, idempotency_key,
         requested_at, lock_version, created_at, updated_at
@@ -1228,6 +1311,8 @@ RSpec.describe "PostgreSQL security provisioning" do
     {
       order_id:, item_id:, payment_id:, dispatch_id:, outbox_event_id:,
       unpaid_order_id:, unpaid_item_id:, unpaid_payment_id:,
+      concurrent_order_id:, concurrent_item_id:, concurrent_payment_id:,
+      late_order_id:, late_item_id:, late_payment_id:,
       branch_id: references.fetch(:branch_id)
     }
   end
@@ -1273,6 +1358,12 @@ RSpec.describe "PostgreSQL security provisioning" do
 
     expect_missing_payment_audit_to_rollback(
       authorization:, organization_id:, preparation:
+    )
+    exercise_concurrent_runtime_settlement_handoff(
+      authorization:, preparation:, settlement_authorization:
+    )
+    exercise_late_runtime_settlement(
+      authorization:, preparation:, settlement_authorization:
     )
 
     result = PaymentComposition.confirm_cash(
@@ -1335,6 +1426,82 @@ RSpec.describe "PostgreSQL security provisioning" do
     end
   ensure
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
+  def exercise_concurrent_runtime_settlement_handoff(
+    authorization:, preparation:, settlement_authorization:
+  )
+    gate = Queue.new
+    outcomes = Queue.new
+    threads = 2.times.map do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          gate.pop
+          outcomes << PaymentComposition.confirm_cash(
+            order_id: preparation.fetch(:concurrent_order_id),
+            actor_id: authorization.fetch(:actor_id),
+            amount: 24_000,
+            currency_code: "VND",
+            idempotency_key: "actual-runtime-concurrent-settlement",
+            authorization: settlement_authorization,
+            session_secret: authorization.fetch(:session_secret),
+            clock: -> { Time.current }
+          )
+        end
+      rescue StandardError => error
+        outcomes << error
+      end
+    end
+    2.times { gate << true }
+    threads.each(&:join)
+    results = 2.times.map { outcomes.pop }
+
+    expect(results.grep(StandardError)).to be_empty
+    expect(results.map(&:replayed)).to contain_exactly(false, true)
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:concurrent_order_id)).count
+    ).to eq(1)
+    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.find_by!(
+      order_id: preparation.fetch(:concurrent_order_id)
+    )
+    expect(
+      OutboxEvent.where(
+        event_type: "preparation.dispatch_requested",
+        aggregate_id: dispatch.id
+      ).count
+    ).to eq(1)
+  ensure
+    threads&.each { |thread| thread.join(5) }
+  end
+
+  def exercise_late_runtime_settlement(authorization:, preparation:, settlement_authorization:)
+    result = PaymentComposition.confirm_cash(
+      order_id: preparation.fetch(:late_order_id),
+      actor_id: authorization.fetch(:actor_id),
+      amount: 24_000,
+      currency_code: "VND",
+      idempotency_key: "actual-runtime-late-settlement",
+      authorization: settlement_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { Time.current }
+    )
+
+    expect(result.replayed).to be(false)
+    expect(result.payment).to have_attributes(funding_status: "fully_paid", successful_amount: 24_000)
+    expect(result.preparation_dispatch).to be_nil
+    expect(result.review_case).to have_attributes(
+      order_id: preparation.fetch(:late_order_id),
+      payment_id: preparation.fetch(:late_payment_id),
+      status: "open"
+    )
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:late_order_id)).count
+    ).to eq(0)
+    expect(
+      OutboxEvent.where("payload ->> 'order_id' = ?", preparation.fetch(:late_order_id)).count
+    ).to eq(0)
   end
 
   def exercise_workforce_assignment_fencing(
@@ -1482,10 +1649,98 @@ RSpec.describe "PostgreSQL security provisioning" do
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
 
+  def exercise_existing_ticket_confirmation_evidence(database, username, password, preparation:)
+    database.execute(<<~SQL)
+      DELETE FROM public.preparation_transition_contexts
+       WHERE outbox_event_id = '#{preparation.fetch(:outbox_event_id)}'::uuid;
+      ALTER TABLE public.preparation_dispatch_attempts
+        DISABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+      DELETE FROM public.preparation_dispatch_attempts
+       WHERE outbox_event_id = '#{preparation.fetch(:outbox_event_id)}'::uuid;
+      ALTER TABLE public.preparation_dispatch_attempts
+        ENABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+      ALTER TABLE public.outbox_events
+        DISABLE TRIGGER preparation_outbox_runtime_transition_guard;
+      UPDATE public.outbox_events
+         SET status = 'pending', published_at = NULL,
+             available_at = clock_timestamp() - interval '1 second', updated_at = now()
+       WHERE id = '#{preparation.fetch(:outbox_event_id)}'::uuid;
+      ALTER TABLE public.outbox_events
+        ENABLE TRIGGER preparation_outbox_runtime_transition_guard;
+    SQL
+    with_runtime_login(database, username, password) do |worker|
+      lease_token = SecureRandom.uuid
+      attempt_id = worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'preparation.dispatch_consumer') AS id",
+        [ preparation.fetch(:outbox_event_id), lease_token ]
+      ).first.fetch("id")
+      fingerprint = database.query_value(<<~SQL)
+        SELECT source_snapshot_fingerprint
+          FROM public.preparation_tickets
+         WHERE preparation_dispatch_id = '#{preparation.fetch(:dispatch_id)}'::uuid
+      SQL
+      failure_reference = SecureRandom.uuid
+      failure_sql =
+        "SELECT public.preparation_fail_dispatch_delivery(" \
+        "$1::uuid, $2::uuid, 'evidence_integrity', " \
+        "'existing_ticket_inconsistent', $3::uuid, $4::varchar)"
+
+      expect do
+        worker.exec_params(
+          failure_sql,
+          [ attempt_id, lease_token, failure_reference, fingerprint ]
+        )
+      end.to raise_error(PG::Error) do |error|
+        expect(error.result.error_field(PG::Result::PG_DIAG_SQLSTATE)).to eq("42501")
+      end
+      database.execute(<<~SQL)
+        ALTER TABLE public.preparation_items DISABLE TRIGGER USER;
+        UPDATE public.preparation_items
+           SET source_confirmed_at = source_confirmed_at + interval '1 second'
+         WHERE source_order_item_id = '#{preparation.fetch(:item_id)}'::uuid;
+        ALTER TABLE public.preparation_items ENABLE TRIGGER USER;
+      SQL
+      expect(
+        worker.exec_params(
+          failure_sql,
+          [ attempt_id, lease_token, failure_reference, fingerprint ]
+        ).getvalue(0, 0)
+      ).to eq("t")
+      evidence = database.execute(<<~SQL, [ attempt_id ]).first
+        SELECT source_snapshot_fingerprint, facts
+          FROM public.preparation_dispatch_failure_evidence
+         WHERE dispatch_attempt_id = $1::uuid
+      SQL
+      expect(evidence.fetch("source_snapshot_fingerprint")).to eq(fingerprint)
+      expect(JSON.parse(evidence.fetch("facts")).fetch("ticket")).to include(
+        "ticket_source_snapshot_fingerprint" => fingerprint,
+        "ticket_item_count" => 1
+      )
+      quarantine_id = worker.exec_params(
+        "SELECT public.preparation_quarantine_dispatch_event($1::uuid) AS id",
+        [ preparation.fetch(:outbox_event_id) ]
+      ).first.fetch("id")
+      quarantine = database.execute(<<~SQL, [ quarantine_id ]).first
+        SELECT reason_code, failure_reference::text
+          FROM public.preparation_dispatch_quarantines
+         WHERE id = $1::uuid
+      SQL
+      expect(quarantine).to include(
+        "reason_code" => "existing_ticket_inconsistent",
+        "failure_reference" => failure_reference
+      )
+    end
+  end
+
   def exercise_hostile_worker_recovery_boundary(database, username, password, order_id:)
     backoff_seconds = Preparation::Application::DispatchRecoveryPolicy::RETRY_BACKOFF
     malformed_event_id = SecureRandom.uuid
     missing_dispatch_event_id = SecureRandom.uuid
+    unsupported_order_id = SecureRandom.uuid
+    unsupported_payment_id = SecureRandom.uuid
+    unsupported_dispatch_id = SecureRandom.uuid
+    unsupported_event_id = SecureRandom.uuid
     database.execute(<<~SQL)
       INSERT INTO public.outbox_events (
         id, event_key, event_type, aggregate_type, aggregate_id, payload,
@@ -1502,6 +1757,49 @@ RSpec.describe "PostgreSQL security provisioning" do
         'preparation.dispatch_requested', 'PreparationDispatch', '#{SecureRandom.uuid}',
         '{}'::jsonb, 'pending', 0, now(), now(), now(), now()
       );
+      INSERT INTO public.orders (
+        id, branch_id, created_by_actor_id, order_number, channel, status,
+        total_amount, currency_code, creation_idempotency_key,
+        confirmation_idempotency_key, confirmed_at, payment_expires_at,
+        creation_request_fingerprint, confirmation_request_fingerprint,
+        commercial_schema_version, lock_version, created_at, updated_at
+      )
+      SELECT '#{unsupported_order_id}'::uuid, branch_id, created_by_actor_id,
+             'AF-PREP-UNSUPPORTED', channel, 'confirmed', total_amount, currency_code,
+             'prep-unsupported-#{unsupported_order_id}',
+             'prep-unsupported-confirm-#{unsupported_order_id}',
+             now(), now() + interval '5 minutes', repeat('e', 64), repeat('f', 64),
+             1, 0, now(), now()
+        FROM public.orders WHERE id = '#{order_id}'::uuid;
+      INSERT INTO public.payments (
+        id, order_id, target_amount, currency_code, created_at, updated_at
+      )
+      SELECT '#{unsupported_payment_id}'::uuid, '#{unsupported_order_id}'::uuid,
+             total_amount, currency_code, now(), now()
+        FROM public.orders WHERE id = '#{unsupported_order_id}'::uuid;
+      INSERT INTO public.preparation_dispatches (
+        id, order_id, payment_id, branch_id, status, idempotency_key,
+        requested_at, lock_version, created_at, updated_at
+      )
+      SELECT '#{unsupported_dispatch_id}'::uuid, '#{unsupported_order_id}'::uuid,
+             '#{unsupported_payment_id}'::uuid, branch_id, 'pending',
+             'prep-unsupported-#{unsupported_payment_id}', now(), 0, now(), now()
+        FROM public.orders WHERE id = '#{unsupported_order_id}'::uuid;
+      INSERT INTO public.outbox_events (
+        id, event_key, event_type, aggregate_type, aggregate_id, payload,
+        status, delivery_attempts, occurred_at, available_at, created_at, updated_at
+      )
+      SELECT '#{unsupported_event_id}'::uuid,
+             'preparation.dispatch_requested:#{unsupported_dispatch_id}',
+             'preparation.dispatch_requested', 'PreparationDispatch',
+             '#{unsupported_dispatch_id}'::uuid,
+             jsonb_build_object(
+               'order_id', '#{unsupported_order_id}',
+               'payment_id', '#{unsupported_payment_id}',
+               'branch_id', branch_id::text
+             ),
+             'pending', 0, now(), now(), now(), now()
+        FROM public.orders WHERE id = '#{unsupported_order_id}'::uuid;
     SQL
     with_runtime_login(database, username, password) do |worker|
       derived_quarantines = [
@@ -1524,6 +1822,48 @@ RSpec.describe "PostgreSQL security provisioning" do
         quarantine_id
       end
       expect(derived_quarantines.uniq.length).to eq(2)
+
+      unsupported_token = SecureRandom.uuid
+      unsupported_attempt_id = worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'preparation.dispatch_consumer') AS id",
+        [ unsupported_event_id, unsupported_token ]
+      ).first.fetch("id")
+      unsupported_reference = SecureRandom.uuid
+      expect(
+        worker.exec_params(
+          "SELECT public.preparation_fail_dispatch_delivery(" \
+            "$1::uuid, $2::uuid, 'unsupported', 'order_snapshot_unsupported', " \
+            "$3::uuid, NULL)",
+          [ unsupported_attempt_id, unsupported_token, unsupported_reference ]
+        ).getvalue(0, 0)
+      ).to eq("t")
+      unsupported_evidence = database.execute(<<~SQL, [ unsupported_attempt_id ]).first
+        SELECT classification, error_code, facts
+          FROM public.preparation_dispatch_failure_evidence
+         WHERE dispatch_attempt_id = $1::uuid
+      SQL
+      expect(unsupported_evidence).to include(
+        "classification" => "unsupported",
+        "error_code" => "order_snapshot_unsupported"
+      )
+      expect(JSON.parse(unsupported_evidence.fetch("facts"))).to include(
+        "order_commercial_schema_version" => 1,
+        "order_item_count" => 0
+      )
+      unsupported_quarantine_id = worker.exec_params(
+        "SELECT public.preparation_quarantine_dispatch_event($1::uuid) AS id",
+        [ unsupported_event_id ]
+      ).first.fetch("id")
+      unsupported_quarantine = database.execute(<<~SQL, [ unsupported_quarantine_id ]).first
+        SELECT reason_code, failure_reference::text
+          FROM public.preparation_dispatch_quarantines
+         WHERE id = $1::uuid
+      SQL
+      expect(unsupported_quarantine).to include(
+        "reason_code" => "order_snapshot_unsupported",
+        "failure_reference" => unsupported_reference
+      )
 
       event_id = worker.exec_params(<<~SQL, [ order_id ]).first.fetch("id")
         SELECT events.id
@@ -1620,6 +1960,13 @@ RSpec.describe "PostgreSQL security provisioning" do
         "SELECT public.preparation_fail_dispatch_delivery(" \
           "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
           "'permanent', 'dispatch_missing', '#{SecureRandom.uuid}'::uuid, NULL)",
+        "42501"
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_fail_dispatch_delivery(" \
+          "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
+          "'unsupported', 'order_snapshot_unsupported', '#{SecureRandom.uuid}'::uuid, NULL)",
         "42501"
       )
       worker.exec_params(

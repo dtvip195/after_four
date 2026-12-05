@@ -61,6 +61,9 @@ module Payments
               idempotency_key: idempotency_key,
               session_secret: session_secret
             )
+            if transition.replayed
+              payment = payment_repository.lock_by_order_id(order.id.to_s)
+            end
             decision_time = transition.decided_at || clock.call
             outcome = payment.confirm(
               attempt_id: attempt_id,

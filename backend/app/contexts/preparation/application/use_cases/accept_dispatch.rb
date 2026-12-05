@@ -64,7 +64,9 @@ module Preparation
             snapshot = supported_snapshot!(
               order_snapshot_source.fetch_for_acceptance(order_id: dispatch.order_id)
             )
-            source_snapshot_fingerprint = snapshot.source_snapshot_fingerprint
+            if snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot)
+              source_snapshot_fingerprint = snapshot.source_snapshot_fingerprint
+            end
             validate_snapshot!(snapshot, dispatch)
             transition_boundary.bind_intake_snapshot(
               connection: transaction.connection,

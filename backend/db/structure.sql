@@ -5407,6 +5407,8 @@ BEGIN
                     source_items.variant_name_snapshot
                   OR preparation_items.modifier_snapshot IS DISTINCT FROM
                     source_items.modifier_snapshot
+                  OR preparation_items.source_confirmed_at IS DISTINCT FROM
+                    (source_items.confirmed_at AT TIME ZONE 'UTC')
                   OR preparation_items.quantity IS DISTINCT FROM source_items.quantity
                   OR preparation_items.note IS DISTINCT FROM source_items.note
                   OR preparation_items.source_price_version_id IS DISTINCT FROM
