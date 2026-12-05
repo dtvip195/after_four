@@ -1084,7 +1084,7 @@ RSpec.describe "PostgreSQL security provisioning" do
           SECURITY INVOKER;
         ALTER FUNCTION public.payment_open_settlement_transition(
           varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid,
-          uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz
+          uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz, varchar, uuid
         ) RESET ALL;
       SQL
 

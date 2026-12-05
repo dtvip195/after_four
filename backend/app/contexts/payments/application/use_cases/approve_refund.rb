@@ -48,6 +48,7 @@ module Payments
         def validate!(idempotency_key, authorization)
           return if Contracts::FinancialOperationAuthorization.trusted?(authorization) &&
             authorization.capability == "pos.payments.refund.approve" &&
+            authorization.authority_kind == :owner &&
             idempotency_key.is_a?(String) && idempotency_key.length.between?(16, 200)
 
           raise Domain::Errors::RuleViolation.new("forbidden", "Refund approval is not authorized")

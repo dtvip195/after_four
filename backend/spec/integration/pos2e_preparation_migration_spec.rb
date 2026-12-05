@@ -19,6 +19,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   PAYMENT_REFUND_FOUNDATION_VERSION = "20261205113000"
   PAYMENT_REFUND_AUTHORITY_VERSION = "20261205114000"
   PAYMENT_ACTIVITY_VERSION = "20261205115000"
+  REFUND_OWNER_APPROVAL_VERSION = "20261205116000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -467,6 +468,22 @@ RSpec.describe "POS 2E Preparation migrations" do
       expect(database.query_value("SELECT count(*) FROM payment_reconciliation_evidence")).to eq("0")
       expect(database.query_value("SELECT count(*) FROM payment_refunds")).to eq("0")
       expect(database.migration_versions).to include(PAYMENT_ACTIVITY_VERSION)
+    end
+  end
+
+  it "enforces Owner-only Refund approval without fabricating approval history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PAYMENT_ACTIVITY_VERSION)
+
+      database.migrate!(target: REFUND_OWNER_APPROVAL_VERSION)
+
+      expect(database.query_value(<<~SQL)).to include("authority_kind", "'owner'")
+        SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+         WHERE conname = 'payment_refund_approvals_owner_authority'
+      SQL
+      expect(database.query_value("SELECT count(*) FROM payment_refund_approvals")).to eq("0")
+      expect(database.migration_versions).to include(REFUND_OWNER_APPROVAL_VERSION)
     end
   end
 

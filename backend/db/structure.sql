@@ -9521,7 +9521,8 @@ CREATE TABLE public.payment_refund_approvals (
     transaction_id bigint NOT NULL,
     approved_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    updated_at timestamp(6) with time zone NOT NULL
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT payment_refund_approvals_owner_authority CHECK (((authority_kind)::text = 'owner'::text))
 );
 
 
@@ -15033,6 +15034,7 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205116000'),
 ('20261205115000'),
 ('20261205114000'),
 ('20261205113000'),
