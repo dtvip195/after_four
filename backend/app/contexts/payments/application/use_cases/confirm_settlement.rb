@@ -36,7 +36,7 @@ module Payments
 
         def call(
           method:, order_id:, actor_id:, amount: nil, currency_code: nil, idempotency_key:,
-          authorization: nil, session_secret: nil
+          authorization: nil, session_secret: nil, settlement_reference: nil
         )
           validate_command_input!(method: method, actor_id: actor_id, idempotency_key: idempotency_key)
           result = nil
@@ -61,7 +61,8 @@ module Payments
               amount: amount,
               currency_code: currency_code,
               idempotency_key: idempotency_key,
-              session_secret: session_secret
+              session_secret: session_secret,
+              settlement_reference: settlement_reference
             )
             if transition.replayed
               payment = payment_repository.lock_by_order_id(order.id.to_s)
@@ -94,6 +95,7 @@ module Payments
                 payment: payment,
                 attempt: outcome.attempt,
                 authorization: authorization,
+                settlement_reference: settlement_reference,
                 actor_id: actor_id,
                 correlation_id: authorization&.correlation_id,
                 now: decision_time
@@ -125,6 +127,7 @@ module Payments
               dispatch: dispatch,
               review_case: review_case,
               authorization: authorization,
+              settlement_reference: settlement_reference,
               actor_id: actor_id,
               correlation_id: authorization&.correlation_id,
               now: decision_time
@@ -161,7 +164,8 @@ module Payments
 
         def validate_authorization_scope!(authorization, method, order, actor_id)
           trusted = Application::Contracts::SettlementAuthorization.trusted?(authorization)
-          return if trusted && method == "cash" && authorization.actor_id == actor_id.to_s.downcase &&
+          return if trusted && authorization.payment_method == method &&
+            authorization.actor_id == actor_id.to_s.downcase &&
             authorization.branch_id == order.branch_id
 
           raise Domain::Errors::RuleViolation.new(

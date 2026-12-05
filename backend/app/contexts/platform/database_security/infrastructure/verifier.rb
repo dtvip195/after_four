@@ -221,6 +221,7 @@ module Platform
                   Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
                   Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
                   Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
+                  Provisioner::AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION,
                   *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
@@ -460,6 +461,7 @@ module Platform
             Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
             Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
             Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
+            Provisioner::AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION,
             *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
@@ -514,6 +516,9 @@ module Platform
           if name == Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
+          if name == Provisioner::AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
           if Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS.include?(name)
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
@@ -537,7 +542,7 @@ module Platform
 
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
-          if Provisioner::PAYMENT_RUNTIME_FUNCTION_SIGNATURES.any? { |signature|
+          if payment_runtime_function_signatures.any? { |signature|
               signature.start_with?("public.#{name}(")
             }
             return {} unless migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
@@ -567,6 +572,14 @@ module Platform
           end
 
           {}
+        end
+
+        def payment_runtime_function_signatures
+          return Provisioner::POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
+            Provisioner::POS2F_BANK_SETTLEMENT_MIGRATION_VERSION
+          )
+
+          Provisioner::PAYMENT_RUNTIME_FUNCTION_SIGNATURES
         end
 
         def runtime_deletable_tables
@@ -664,6 +677,12 @@ module Platform
           end
           if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables << "payment_settlement_transition_contexts"
+          end
+          if migration_applied?(Provisioner::POS2F_RECONCILIATION_MIGRATION_VERSION)
+            tables.concat(%w[
+              payment_reconciliation_cases payment_reconciliation_decisions
+              payment_reconciliation_evidence
+            ])
           end
           tables
         end

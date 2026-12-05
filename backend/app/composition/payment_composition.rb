@@ -10,6 +10,8 @@ module PaymentComposition
     idempotency_key:,
     authorization: nil,
     session_secret: nil,
+    settlement_reference: nil,
+    unit_of_work: PaymentTransactionAdapter.new,
     clock: -> { Time.current }
   )
     Payments::Application::UseCases::ConfirmSettlement.new(
@@ -18,7 +20,7 @@ module PaymentComposition
       preparation_gateway: PreparationComposition.settlement_dispatch_gateway,
       review_case_gateway: Payments::Infrastructure::Adapters::ActiveRecordReviewCaseGateway.new,
       audit_log: PaymentAuditAdapter.new,
-      unit_of_work: PaymentTransactionAdapter.new,
+      unit_of_work: unit_of_work,
       settlement_transition_boundary:
         Payments::Infrastructure::Persistence::PostgresqlSettlementTransitionBoundary.new,
       id_generator: -> { SecureRandom.uuid },
@@ -31,7 +33,8 @@ module PaymentComposition
       currency_code: currency_code,
       idempotency_key: idempotency_key,
       authorization: authorization,
-      session_secret: session_secret
+      session_secret: session_secret,
+      settlement_reference: settlement_reference
     )
   end
 
@@ -49,6 +52,74 @@ module PaymentComposition
         order_query: OrderingComposition.order_read_query
       ),
       reader: Payments::Infrastructure::Persistence::ActiveRecordPaymentStatusReader.new
+    )
+  end
+
+  def record_reconciliation_evidence(
+    source_type:, order_id:, amount:, currency_code:, external_reference:,
+    evidence_digest:, observed_at:, idempotency_key:, authorization:, session_secret: nil,
+    clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::RecordReconciliationEvidence.new(
+      order_gateway: Orders::Infrastructure::Adapters::ActiveRecordOrderSettlementGateway.new,
+      payment_repository: Payments::Infrastructure::Persistence::ActiveRecordPaymentRepository.new,
+      reconciliation_repository:
+        Payments::Infrastructure::Persistence::ActiveRecordReconciliationRepository.new,
+      audit_log: PaymentReconciliationAuditAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      source_type: source_type,
+      order_id: order_id,
+      amount: amount,
+      currency_code: currency_code,
+      external_reference: external_reference,
+      evidence_digest: evidence_digest,
+      observed_at: observed_at,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
+
+  def approve_reconciliation(
+    case_id:, order_id:, idempotency_key:, authorization:, session_secret:,
+    clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::ApproveReconciliation.new(
+      reconciliation_repository:
+        Payments::Infrastructure::Persistence::ActiveRecordReconciliationRepository.new,
+      audit_log: PaymentReconciliationAuditAdapter.new,
+      settlement_gateway: PaymentReconciliationSettlementAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      case_id: case_id,
+      order_id: order_id,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
+
+  def decide_reconciliation(
+    decision:, reason_code:, case_id:, order_id:, idempotency_key:, authorization:,
+    session_secret:, clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::DecideReconciliation.new(
+      reconciliation_repository:
+        Payments::Infrastructure::Persistence::ActiveRecordReconciliationRepository.new,
+      audit_log: PaymentReconciliationAuditAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      decision: decision,
+      reason_code: reason_code,
+      case_id: case_id,
+      order_id: order_id,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
     )
   end
 end

@@ -33,6 +33,48 @@ module Api
         )
       end
 
+      def record_customer_claim
+        record_reconciliation_evidence(
+          source_type: "customer_claim",
+          capability: Identity::Domain::ValueObjects::PosCapability::PAYMENTS_EVIDENCE_SUBMIT
+        )
+      end
+
+      def record_bank_observation
+        record_reconciliation_evidence(
+          source_type: "bank_observation",
+          capability: Identity::Domain::ValueObjects::PosCapability::PAYMENTS_BANK_OBSERVE
+        )
+      end
+
+      def approve_reconciliation
+        capability = Identity::Domain::ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE
+        authorization = financial_authorization(capability)
+        return unless authorization
+        ensure_empty_data!
+
+        result = PaymentComposition.approve_reconciliation(
+          case_id: params[:case_id],
+          order_id: params[:order_id],
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        response.set_header("Idempotent-Replayed", result.replayed.to_s)
+        render_api_success(
+          data: PaymentOperationPresenter.render_reconciliation_approval(result),
+          status: result.replayed ? :ok : :created
+        )
+      end
+
+      def reject_reconciliation
+        decide_reconciliation("rejected")
+      end
+
+      def reopen_reconciliation
+        decide_reconciliation("reopened")
+      end
+
       private
 
       def cash_authorization
@@ -49,6 +91,86 @@ module Api
       rescue ArgumentError
         render_resource_not_found
         nil
+      end
+
+      def record_reconciliation_evidence(source_type:, capability:)
+        authorization = financial_authorization(capability)
+        return unless authorization
+
+        attributes = evidence_attributes
+        result = PaymentComposition.record_reconciliation_evidence(
+          source_type: source_type,
+          order_id: params[:order_id],
+          amount: attributes.fetch("amount"),
+          currency_code: attributes.fetch("currency_code"),
+          external_reference: attributes.fetch("external_reference"),
+          evidence_digest: attributes.fetch("evidence_digest"),
+          observed_at: Time.iso8601(attributes.fetch("observed_at")),
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        response.set_header("Idempotent-Replayed", result.replayed.to_s)
+        render_api_success(
+          data: PaymentOperationPresenter.render_reconciliation(result.reconciliation_case),
+          status: result.replayed ? :ok : :created
+        )
+      rescue KeyError, ArgumentError
+        raise invalid_request
+      end
+
+      def financial_authorization(capability)
+        branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
+        return unless authorize_pos_business!(
+          capability: capability,
+          branch_reference: branch_reference,
+          resource_branch_reference: branch_reference
+        )
+
+        PaymentFinancialAuthorizationAdapter.new(capability: capability).call(
+          identity_authorization: current_business_authorization
+        )
+      rescue ArgumentError
+        render_resource_not_found
+        nil
+      end
+
+      def decide_reconciliation(decision)
+        capability = Identity::Domain::ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE
+        authorization = financial_authorization(capability)
+        return unless authorization
+
+        result = PaymentComposition.decide_reconciliation(
+          decision: decision,
+          reason_code: reconciliation_decision_attributes.fetch("reason_code"),
+          case_id: params[:case_id],
+          order_id: params[:order_id],
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        response.set_header("Idempotent-Replayed", result.replayed.to_s)
+        render_api_success(
+          data: PaymentOperationPresenter.render_reconciliation(result.reconciliation_case),
+          status: result.replayed ? :ok : :created
+        )
+      rescue KeyError
+        raise invalid_request
+      end
+
+      def reconciliation_decision_attributes
+        data = request.request_parameters.fetch("data")
+        raise invalid_request unless data.is_a?(Hash) && data.keys == [ "reason_code" ]
+
+        data
+      end
+
+      def evidence_attributes
+        data = request.request_parameters.fetch("data")
+        allowed = %w[amount currency_code evidence_digest external_reference observed_at]
+        raise invalid_request unless data.is_a?(Hash) && data.keys.sort == allowed
+
+        data
       end
 
       def ensure_empty_data!
@@ -94,7 +216,8 @@ module Api
         status = case code
         when "resource_not_found" then :not_found
         when "forbidden" then :forbidden
-        when "invalid_request", "payment_amount_invalid" then :unprocessable_content
+        when "invalid_request", "invalid_payment_evidence", "payment_amount_invalid"
+          :unprocessable_content
         when "service_unavailable" then :service_unavailable
         else :conflict
         end

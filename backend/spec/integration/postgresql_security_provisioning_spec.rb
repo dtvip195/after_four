@@ -81,6 +81,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         actor_id: runtime_authorization.fetch(:actor_id),
         catalog: catalog_ids
       )
+      bank_ids = install_bank_reconciliation_security_fixture(
+        database,
+        references: ids,
+        actor_id: runtime_authorization.fetch(:actor_id),
+        catalog: catalog_ids
+      )
       manifest = security_manifest(database)
       database.track_owned_roles!(*manifest.roles.values)
 
@@ -361,6 +367,14 @@ RSpec.describe "PostgreSQL security provisioning" do
         organization_id: ids.fetch(:organization_id),
         preparation: preparation_ids
       )
+      exercise_authorized_runtime_bank_reconciliation(
+        database,
+        manifest.fetch(:runtime),
+        password,
+        authorization: runtime_authorization,
+        organization_id: ids.fetch(:organization_id),
+        bank: bank_ids
+      )
       with_runtime_login(database, manifest.fetch(:preparation_worker), worker_password) do |worker|
         expect(worker.exec("SELECT count(*) FROM public.orders").getvalue(0, 0)).to be_a(String)
         expect(worker.exec("SELECT count(*) FROM public.preparation_dispatches").getvalue(0, 0))
@@ -526,7 +540,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       reader_count = database.execute_as(
         manifest.fetch(:audit_reader), "SELECT count(*) FROM public.organization_audit_events"
       ).getvalue(0, 0)
-      expect(reader_count).to eq("25")
+        expect(reader_count).to eq("30")
       expect_sqlstate_as(
         database, manifest.fetch(:audit_reader),
         "DELETE FROM public.organization_audit_events", "42501"
@@ -1428,6 +1442,166 @@ RSpec.describe "PostgreSQL security provisioning" do
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
 
+  def install_bank_reconciliation_security_fixture(database, references:, actor_id:, catalog:)
+    order_id = SecureRandom.uuid
+    item_id = SecureRandom.uuid
+    payment_id = SecureRandom.uuid
+    now = Time.now.utc.iso8601(6)
+    database.execute(<<~SQL)
+      INSERT INTO public.orders (
+        id, branch_id, created_by_actor_id, order_number, channel, status,
+        total_amount, currency_code, creation_idempotency_key,
+        confirmation_idempotency_key, confirmed_at, payment_expires_at,
+        creation_request_fingerprint, confirmation_request_fingerprint,
+        commercial_schema_version, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{order_id}', '#{references.fetch(:branch_id)}', '#{actor_id}',
+        'AF-POS2F-BANK', 'takeaway', 'confirmed', 24000, 'VND',
+        'pos2f-bank-create-#{order_id}', 'pos2f-bank-confirm-#{order_id}',
+        '#{now}'::timestamptz, '#{now}'::timestamptz + interval '5 minutes',
+        repeat('9', 64), repeat('8', 64), 2, 0,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      #{owner_item_insert_sql(
+        id: item_id,
+        order_id: order_id,
+        terms: {
+          category_id: catalog.fetch(:category_id),
+          product_id: catalog.fetch(:product_id),
+          variant_id: catalog.fetch(:variant_id),
+          price_version_id: catalog.fetch(:published_price_id),
+          publication_decision_reference: catalog.fetch(:publication_reference),
+          unit_price_amount: 24_000,
+          menu_revision: 0,
+          evidence_fingerprint: "9" * 64
+        },
+        quote_at: Time.parse(now),
+        quantity: 1
+      )}
+      UPDATE public.order_items
+         SET confirmed_at = '#{now}'::timestamptz, updated_at = '#{now}'::timestamptz
+       WHERE id = '#{item_id}'::uuid;
+      INSERT INTO public.payments (
+        id, order_id, target_amount, currency_code, created_at, updated_at
+      ) VALUES (
+        '#{payment_id}', '#{order_id}', 24000, 'VND',
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+    SQL
+    {
+      order_id: order_id,
+      payment_id: payment_id,
+      branch_id: references.fetch(:branch_id)
+    }
+  end
+
+  def exercise_authorized_runtime_bank_reconciliation(
+    database, username, password, authorization:, organization_id:, bank:
+  )
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
+    observed_at = Time.current
+    observation_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: bank.fetch(:branch_id),
+      capability: "pos.payments.bank.observe",
+      assurance_id: authorization.fetch(:bank_observe_assurance_id)
+    )
+    evidence_result = PaymentComposition.record_reconciliation_evidence(
+      source_type: "bank_observation",
+      order_id: bank.fetch(:order_id),
+      amount: 24_000,
+      currency_code: "VND",
+      external_reference: "provisioned-runtime-bank-reference",
+      evidence_digest: Digest::SHA256.hexdigest("provisioned bank observation"),
+      observed_at: observed_at,
+      idempotency_key: "provisioned-bank-observation-001",
+      authorization: observation_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { observed_at }
+    )
+    expect(evidence_result.reconciliation_case).to have_attributes(
+      classification: "exact",
+      status: "open"
+    )
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: bank.fetch(:order_id)).count
+    ).to eq(0)
+
+    approval_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: bank.fetch(:branch_id),
+      capability: "pos.payments.reconciliation.approve",
+      assurance_id: authorization.fetch(:reconciliation_approve_assurance_id)
+    )
+    rejection = PaymentComposition.decide_reconciliation(
+      decision: "rejected",
+      reason_code: "operator_review_completed",
+      case_id: evidence_result.reconciliation_case.id,
+      order_id: bank.fetch(:order_id),
+      idempotency_key: "provisioned-bank-rejection-001",
+      authorization: approval_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { observed_at }
+    )
+    expect(rejection.reconciliation_case.status).to eq("rejected")
+    reopening = PaymentComposition.decide_reconciliation(
+      decision: "reopened",
+      reason_code: "review_correction",
+      case_id: evidence_result.reconciliation_case.id,
+      order_id: bank.fetch(:order_id),
+      idempotency_key: "provisioned-bank-reopening-001",
+      authorization: approval_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { observed_at }
+    )
+    expect(reopening.reconciliation_case.status).to eq("open")
+    approval = PaymentComposition.approve_reconciliation(
+      case_id: evidence_result.reconciliation_case.id,
+      order_id: bank.fetch(:order_id),
+      idempotency_key: "provisioned-bank-approval-001",
+      authorization: approval_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { observed_at }
+    )
+    expect(approval.settlement.payment).to have_attributes(
+      funding_status: "fully_paid",
+      successful_amount: 24_000
+    )
+    expect(approval.settlement.payment_attempt).to have_attributes(
+      method: "bank_transfer",
+      status: "succeeded"
+    )
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: bank.fetch(:order_id)).count
+    ).to eq(1)
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
+  def financial_authorization(
+    authorization, organization_id:, branch_id:, capability:, assurance_id:
+  )
+    Payments::Application::Contracts::FinancialOperationAuthorization.__send__(
+      :issue,
+      actor_id: authorization.fetch(:actor_id),
+      organization_id: organization_id,
+      branch_id: branch_id,
+      session_id: authorization.fetch(:session_id),
+      correlation_id: authorization.fetch(:correlation_id),
+      capability: capability,
+      authority_kind: :owner,
+      role_assignment_reference: authorization.fetch(:role_assignment_id),
+      employee_reference: nil,
+      assurance_reference: assurance_id,
+      authorized_at: Time.current
+    )
+  end
+
   def exercise_concurrent_runtime_settlement_handoff(
     authorization:, preparation:, settlement_authorization:
   )
@@ -1523,7 +1697,7 @@ RSpec.describe "PostgreSQL security provisioning" do
             $1::varchar, $2::uuid, $3::uuid, 24000, 'VND',
             'staff-workforce-fencing', $4::uuid, $5::uuid, $6::uuid, $7::uuid,
             $8::uuid, 'pos.payments.cash.confirm', 'staff', $9::uuid, $10::uuid,
-            NULL::uuid, $11::uuid, $12::timestamptz
+            NULL::uuid, $11::uuid, $12::timestamptz, 'cash'::varchar, NULL::uuid
           )
         SQL
         [
@@ -2247,6 +2421,8 @@ RSpec.describe "PostgreSQL security provisioning" do
     order_create_assurance_id = SecureRandom.uuid
     order_confirm_assurance_id = SecureRandom.uuid
     payment_assurance_id = SecureRandom.uuid
+    bank_observe_assurance_id = SecureRandom.uuid
+    reconciliation_approve_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
     second_actor_id = SecureRandom.uuid
@@ -2403,6 +2579,16 @@ RSpec.describe "PostgreSQL security provisioning" do
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       ),
       (
+        '#{bank_observe_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.bank.observe', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{reconciliation_approve_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.reconciliation.approve', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
@@ -2425,6 +2611,8 @@ RSpec.describe "PostgreSQL security provisioning" do
       order_create_assurance_id:,
       order_confirm_assurance_id:,
       payment_assurance_id:,
+      bank_observe_assurance_id:,
+      reconciliation_approve_assurance_id:,
       price_assurance_id:,
       session_secret:,
       csrf_token:,

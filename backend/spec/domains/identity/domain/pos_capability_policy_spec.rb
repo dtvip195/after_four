@@ -6,7 +6,7 @@ require_relative "../../../../app/contexts/identity/domain/policies/pos_capabili
 
 RSpec.describe Identity::Domain::ValueObjects::PosCapability do
   describe ".all" do
-    it "contains exactly the fourteen approved POS capabilities" do
+    it "contains exactly the twenty approved POS capabilities" do
       expect(described_class.all.map(&:value)).to eq(
         [
           "pos.catalog.menu.read",
@@ -17,7 +17,13 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.orders.hold",
           "pos.payments.read",
           "pos.payments.cash.confirm",
+          "pos.payments.evidence.submit",
+          "pos.payments.bank.observe",
           "pos.payments.review.read",
+          "pos.payments.reconciliation.approve",
+          "pos.payments.refund.request",
+          "pos.payments.refund.approve",
+          "pos.payments.refund.execute",
           "pos.preparation.dispatch.read",
           "pos.preparation.dispatch.recover",
           "pos.preparation.dispatch.retry",
@@ -97,7 +103,13 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.orders.hold" => described_class::ALLOW_IN_POLICY,
       "pos.payments.read" => described_class::ALLOW_IN_POLICY,
       "pos.payments.cash.confirm" => described_class::ALLOW_IN_POLICY,
+      "pos.payments.evidence.submit" => described_class::ALLOW_IN_POLICY,
+      "pos.payments.bank.observe" => described_class::DENY,
       "pos.payments.review.read" => described_class::DENY,
+      "pos.payments.reconciliation.approve" => described_class::DENY,
+      "pos.payments.refund.request" => described_class::DENY,
+      "pos.payments.refund.approve" => described_class::DENY,
+      "pos.payments.refund.execute" => described_class::DENY,
       "pos.preparation.dispatch.read" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.dispatch.recover" => described_class::DENY,
       "pos.preparation.dispatch.retry" => described_class::DENY,

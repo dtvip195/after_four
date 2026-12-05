@@ -39,7 +39,13 @@ module Identity
         ORDERS_HOLD = new("pos.orders.hold")
         PAYMENTS_READ = new("pos.payments.read")
         PAYMENTS_CASH_CONFIRM = new("pos.payments.cash.confirm")
+        PAYMENTS_EVIDENCE_SUBMIT = new("pos.payments.evidence.submit")
+        PAYMENTS_BANK_OBSERVE = new("pos.payments.bank.observe")
         PAYMENTS_REVIEW_READ = new("pos.payments.review.read")
+        PAYMENTS_RECONCILIATION_APPROVE = new("pos.payments.reconciliation.approve")
+        PAYMENTS_REFUND_REQUEST = new("pos.payments.refund.request")
+        PAYMENTS_REFUND_APPROVE = new("pos.payments.refund.approve")
+        PAYMENTS_REFUND_EXECUTE = new("pos.payments.refund.execute")
         PREPARATION_DISPATCH_READ = new("pos.preparation.dispatch.read")
         PREPARATION_DISPATCH_RECOVER = new("pos.preparation.dispatch.recover")
         PREPARATION_DISPATCH_RETRY = new("pos.preparation.dispatch.retry")
@@ -55,7 +61,13 @@ module Identity
           ORDERS_HOLD,
           PAYMENTS_READ,
           PAYMENTS_CASH_CONFIRM,
+          PAYMENTS_EVIDENCE_SUBMIT,
+          PAYMENTS_BANK_OBSERVE,
           PAYMENTS_REVIEW_READ,
+          PAYMENTS_RECONCILIATION_APPROVE,
+          PAYMENTS_REFUND_REQUEST,
+          PAYMENTS_REFUND_APPROVE,
+          PAYMENTS_REFUND_EXECUTE,
           PREPARATION_DISPATCH_READ,
           PREPARATION_DISPATCH_RECOVER,
           PREPARATION_DISPATCH_RETRY,

@@ -1,0 +1,414 @@
+require "digest"
+require "securerandom"
+require "time"
+
+module Payments
+  module Infrastructure
+    module Persistence
+      class ActiveRecordReconciliationRepository
+        include Application::Ports::ReconciliationRepository
+
+        REFERENCE_STATE_SQL = <<~SQL.freeze
+          SELECT * FROM public.payment_reconciliation_reference_state(
+            $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+            $7::varchar, $8::varchar, $9::uuid, $10::uuid, $11::uuid, $12::timestamptz,
+            $13::uuid, $14::varchar
+          )
+        SQL
+        RECORD_EVIDENCE_SQL = <<~SQL.freeze
+          SELECT * FROM public.payment_record_reconciliation_evidence(
+            $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+            $7::varchar, $8::varchar, $9::uuid, $10::uuid, $11::uuid, $12::timestamptz,
+            $13::uuid, $14::uuid, $15::uuid, $16::varchar, $17::varchar, $18::bigint,
+            $19::varchar, $20::varchar, $21::varchar, $22::varchar, $23::uuid,
+            $24::timestamptz, $25::timestamptz
+          )
+        SQL
+        APPROVE_SQL = <<~SQL.freeze
+          SELECT * FROM public.payment_approve_reconciliation_case(
+            $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+            $7::varchar, $8::varchar, $9::uuid, $10::uuid, $11::uuid, $12::timestamptz,
+            $13::uuid, $14::uuid, $15::varchar, $16::timestamptz
+          )
+        SQL
+        DECIDE_SQL = <<~SQL.freeze
+          SELECT * FROM public.payment_decide_reconciliation_case(
+            $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+            $7::varchar, $8::varchar, $9::uuid, $10::uuid, $11::uuid, $12::timestamptz,
+            $13::uuid, $14::uuid, $15::varchar, $16::varchar, $17::varchar,
+            $18::timestamptz
+          )
+        SQL
+
+        def reference_state(
+          organization_id:, payment_id:, external_reference_digest:, authorization: nil,
+          session_secret: nil
+        )
+          if guarded_runtime?(ReconciliationEvidenceRecord.connection)
+            row = ReconciliationEvidenceRecord.connection.raw_connection.exec_params(
+              REFERENCE_STATE_SQL,
+              authority_parameters(session_secret, authorization) +
+                [ payment_id, external_reference_digest ]
+            ).first
+            return {
+              duplicate: ActiveModel::Type::Boolean.new.cast(row.fetch("duplicate_reference")),
+              conflicting: ActiveModel::Type::Boolean.new.cast(row.fetch("conflicting_reference"))
+            }.freeze
+          end
+
+          matches = ReconciliationEvidenceRecord.where(
+            organization_id: organization_id,
+            external_reference_digest: external_reference_digest,
+            source_type: "bank_observation"
+          )
+          {
+            duplicate: matches.where.not(payment_id: payment_id).exists?,
+            conflicting: matches.where(payment_id: payment_id).exists?
+          }.freeze
+        end
+
+        def record_evidence(
+          organization_id:, branch_id:, order_id:, payment_id:, source_type:, classification:,
+          amount:, currency_code:, external_reference_digest:, evidence_digest:,
+          idempotency_key:, actor_id:, observed_at:, now:, authorization: nil,
+          session_secret: nil, **
+        )
+          if guarded_runtime?(ReconciliationEvidenceRecord.connection)
+            row = ReconciliationEvidenceRecord.connection.raw_connection.exec_params(
+              RECORD_EVIDENCE_SQL,
+              authority_parameters(session_secret, authorization) + [
+                SecureRandom.uuid, SecureRandom.uuid, payment_id, source_type, classification,
+                amount, currency_code, external_reference_digest, evidence_digest,
+                idempotency_key, order_id, observed_at.iso8601(6), now.iso8601(6)
+              ]
+            ).first
+            return Result.new(
+              reconciliation_case: snapshot_from_row(row),
+              replayed: ActiveModel::Type::Boolean.new.cast(row.fetch("replayed")),
+              audit_recorded: true
+            )
+          end
+
+          existing = ReconciliationEvidenceRecord.find_by(
+            organization_id: organization_id,
+            branch_id: branch_id,
+            idempotency_key: idempotency_key
+          )
+          return replay(existing, source_type:, amount:, currency_code:, evidence_digest:) if existing
+
+          evidence = ReconciliationEvidenceRecord.create!(
+            organization_id: organization_id,
+            branch_id: branch_id,
+            order_id: order_id,
+            payment_id: payment_id,
+            source_type: source_type,
+            classification: classification,
+            amount: amount,
+            currency_code: currency_code,
+            external_reference_digest: external_reference_digest,
+            evidence_digest: evidence_digest,
+            idempotency_key: idempotency_key,
+            recorded_by_actor_id: actor_id,
+            observed_at: observed_at,
+            created_at: now,
+            updated_at: now
+          )
+          record = ReconciliationCaseRecord.create!(
+            organization_id: organization_id,
+            branch_id: branch_id,
+            order_id: order_id,
+            payment_id: payment_id,
+            evidence_id: evidence.id,
+            classification: classification,
+            status: "open",
+            opened_by_actor_id: actor_id,
+            opened_at: now,
+            created_at: now,
+            updated_at: now
+          )
+          Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        rescue ActiveRecord::RecordNotUnique
+          existing = ReconciliationEvidenceRecord.find_by!(
+            organization_id: organization_id,
+            branch_id: branch_id,
+            idempotency_key: idempotency_key
+          )
+          replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+        end
+
+        def approve(
+          case_id:, organization_id:, branch_id:, order_id:, authorization:, idempotency_key:,
+          now:, transaction: nil, session_secret: nil, **
+        )
+          if guarded_runtime?(ReconciliationCaseRecord.connection)
+            row = ReconciliationCaseRecord.connection.raw_connection.exec_params(
+              APPROVE_SQL,
+              authority_parameters(session_secret, authorization) +
+                [ case_id, order_id, idempotency_key, now.iso8601(6) ]
+            ).first
+            return Result.new(
+              reconciliation_case: snapshot_from_row(row),
+              replayed: ActiveModel::Type::Boolean.new.cast(row.fetch("replayed")),
+              audit_recorded: true
+            )
+          end
+
+          record = ReconciliationCaseRecord.lock.find_by!(
+            id: case_id,
+            organization_id: organization_id,
+            branch_id: branch_id,
+            order_id: order_id
+          )
+          evidence = record.evidence_record
+          unless Domain::Policies::ReconciliationPolicy.settlement_eligible?(
+            source_type: evidence.source_type,
+            classification: record.classification
+          )
+            raise Domain::Errors::RuleViolation.new(
+              "unverified_payment_evidence",
+              "Only exact, unique bank-origin evidence may settle a Payment"
+            )
+          end
+          if ReconciliationEvidenceRecord.where(
+            organization_id: organization_id,
+            external_reference_digest: evidence.external_reference_digest,
+            source_type: "bank_observation"
+          ).where.not(id: evidence.id).exists?
+            raise Domain::Errors::RuleViolation.new(
+              "duplicate_payment_evidence",
+              "Duplicate bank evidence cannot settle a Payment"
+            )
+          end
+
+          existing = ReconciliationDecisionRecord.find_by(
+            payment_reconciliation_case_id: record.id,
+            idempotency_key: idempotency_key
+          )
+          return Result.new(
+            reconciliation_case: snapshot(record), replayed: true, audit_recorded: false
+          ) if existing
+          unless record.status == "open"
+            raise Domain::Errors::RuleViolation.new(
+              "reconciliation_case_not_open", "Reconciliation Case is not open"
+            )
+          end
+
+          ReconciliationDecisionRecord.create!(
+            payment_reconciliation_case_id: record.id,
+            payment_id: record.payment_id,
+            evidence_id: evidence.id,
+            decision_sequence: ReconciliationDecisionRecord.where(
+              payment_reconciliation_case_id: record.id
+            ).count + 1,
+            decision: "approved",
+            reason_digest: Digest::SHA256.hexdigest("exact-bank-evidence-approved"),
+            idempotency_key: idempotency_key,
+            actor_id: authorization.actor_id,
+            session_id: authorization.session_id,
+            correlation_id: authorization.correlation_id,
+            role_assignment_reference: authorization.role_assignment_reference,
+            employee_reference: authorization.employee_reference,
+            assurance_reference: authorization.assurance_reference,
+            capability: authorization.capability,
+            authority_kind: authorization.authority_kind.to_s,
+            transaction_id: ReconciliationDecisionRecord.connection.select_value("SELECT txid_current()"),
+            decided_at: now,
+            created_at: now,
+            updated_at: now
+          )
+          record.update!(status: "approved", resolved_at: now, updated_at: now)
+          Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        end
+
+        def decide(
+          decision:, reason_digest:, case_id:, organization_id:, branch_id:, order_id:,
+          authorization:, idempotency_key:, now:, transaction: nil, session_secret: nil, **
+        )
+          if guarded_runtime?(ReconciliationCaseRecord.connection)
+            row = ReconciliationCaseRecord.connection.raw_connection.exec_params(
+              DECIDE_SQL,
+              authority_parameters(session_secret, authorization) + [
+                case_id, order_id, decision, reason_digest, idempotency_key, now.iso8601(6)
+              ]
+            ).first
+            return Result.new(
+              reconciliation_case: snapshot_from_row(row),
+              replayed: ActiveModel::Type::Boolean.new.cast(row.fetch("replayed")),
+              audit_recorded: true
+            )
+          end
+
+          record = ReconciliationCaseRecord.lock.find_by!(
+            id: case_id,
+            organization_id: organization_id,
+            branch_id: branch_id,
+            order_id: order_id
+          )
+          evidence = record.evidence_record
+          existing = ReconciliationDecisionRecord.find_by(
+            payment_reconciliation_case_id: record.id,
+            idempotency_key: idempotency_key
+          )
+          if existing
+            unless existing.decision == decision && existing.reason_digest == reason_digest &&
+                existing.actor_id == authorization.actor_id
+              raise Domain::Errors::RuleViolation.new(
+                "idempotency_conflict", "Idempotency key was already used with a different decision"
+              )
+            end
+            return Result.new(
+              reconciliation_case: snapshot(record), replayed: true, audit_recorded: false
+            )
+          end
+
+          expected_status, next_status = decision == "rejected" ?
+            [ "open", "rejected" ] : [ "rejected", "open" ]
+          unless record.status == expected_status
+            raise Domain::Errors::RuleViolation.new(
+              "reconciliation_transition_invalid",
+              "Reconciliation Case cannot transition from its current status"
+            )
+          end
+
+          ReconciliationDecisionRecord.create!(
+            payment_reconciliation_case_id: record.id,
+            payment_id: record.payment_id,
+            evidence_id: evidence.id,
+            decision_sequence: ReconciliationDecisionRecord.where(
+              payment_reconciliation_case_id: record.id
+            ).count + 1,
+            decision: decision,
+            reason_digest: reason_digest,
+            idempotency_key: idempotency_key,
+            actor_id: authorization.actor_id,
+            session_id: authorization.session_id,
+            correlation_id: authorization.correlation_id,
+            role_assignment_reference: authorization.role_assignment_reference,
+            employee_reference: authorization.employee_reference,
+            assurance_reference: authorization.assurance_reference,
+            capability: authorization.capability,
+            authority_kind: authorization.authority_kind.to_s,
+            transaction_id: ReconciliationDecisionRecord.connection.select_value("SELECT txid_current()"),
+            decided_at: now,
+            created_at: now,
+            updated_at: now
+          )
+          record.update!(
+            status: next_status,
+            resolved_at: next_status == "rejected" ? now : nil,
+            updated_at: now
+          )
+          Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        end
+
+        private
+
+        def replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+          unless existing.source_type == source_type && existing.amount == amount &&
+              existing.currency_code == currency_code && existing.evidence_digest == evidence_digest
+            raise Domain::Errors::RuleViolation.new(
+              "idempotency_conflict", "Idempotency key was already used with different evidence"
+            )
+          end
+
+          record = ReconciliationCaseRecord.find_by!(evidence_id: existing.id)
+          Result.new(reconciliation_case: snapshot(record), replayed: true, audit_recorded: false)
+        end
+
+        def snapshot(record)
+          evidence = record.evidence_record
+          Application::Ports::ReconciliationRepository::Case.new(
+            id: record.id.to_s,
+            organization_id: record.organization_id.to_s,
+            branch_id: record.branch_id.to_s,
+            order_id: record.order_id.to_s,
+            payment_id: record.payment_id.to_s,
+            evidence: Application::Ports::ReconciliationRepository::Evidence.new(
+              id: evidence.id.to_s,
+              organization_id: evidence.organization_id.to_s,
+              branch_id: evidence.branch_id.to_s,
+              order_id: evidence.order_id.to_s,
+              payment_id: evidence.payment_id.to_s,
+              source_type: evidence.source_type,
+              classification: evidence.classification,
+              amount: evidence.amount,
+              currency_code: evidence.currency_code,
+              external_reference_digest: evidence.external_reference_digest,
+              evidence_digest: evidence.evidence_digest,
+              recorded_by_actor_id: evidence.recorded_by_actor_id.to_s,
+              observed_at: evidence.observed_at
+            ),
+            classification: record.classification,
+            status: record.status,
+            opened_by_actor_id: record.opened_by_actor_id.to_s,
+            opened_at: record.opened_at,
+            resolved_at: record.resolved_at
+          )
+        end
+
+        def snapshot_from_row(row)
+          evidence = Application::Ports::ReconciliationRepository::Evidence.new(
+            id: row.fetch("evidence_id"),
+            organization_id: row.fetch("organization_id"),
+            branch_id: row.fetch("branch_id"),
+            order_id: row.fetch("order_id"),
+            payment_id: row.fetch("payment_id"),
+            source_type: row.fetch("source_type"),
+            classification: row.fetch("classification"),
+            amount: Integer(row.fetch("amount")),
+            currency_code: row.fetch("currency_code"),
+            external_reference_digest: row.fetch("external_reference_digest"),
+            evidence_digest: row.fetch("evidence_digest"),
+            recorded_by_actor_id: row.fetch("recorded_by_actor_id"),
+            observed_at: parse_time(row.fetch("observed_at"))
+          )
+          Application::Ports::ReconciliationRepository::Case.new(
+            id: row.fetch("case_id"),
+            organization_id: row.fetch("organization_id"),
+            branch_id: row.fetch("branch_id"),
+            order_id: row.fetch("order_id"),
+            payment_id: row.fetch("payment_id"),
+            evidence: evidence,
+            classification: row.fetch("classification"),
+            status: row.fetch("case_status"),
+            opened_by_actor_id: row.fetch("opened_by_actor_id"),
+            opened_at: parse_time(row.fetch("opened_at")),
+            resolved_at: row["resolved_at"] && parse_time(row.fetch("resolved_at"))
+          )
+        end
+
+        def authority_parameters(session_secret, authorization)
+          unless Application::Contracts::FinancialOperationAuthorization.trusted?(authorization) &&
+              session_secret.is_a?(String) && !session_secret.empty?
+            raise Domain::Errors::RuleViolation.new(
+              "forbidden", "Financial operation authorization is invalid"
+            )
+          end
+
+          [
+            session_secret, authorization.actor_id, authorization.organization_id,
+            authorization.branch_id, authorization.session_id, authorization.correlation_id,
+            authorization.capability, authorization.authority_kind.to_s,
+            authorization.role_assignment_reference, authorization.employee_reference,
+            authorization.assurance_reference, authorization.authorized_at.iso8601(6)
+          ]
+        end
+
+        def parse_time(value)
+          value.respond_to?(:to_time) ? value.to_time.utc : Time.iso8601(value)
+        end
+
+        def guarded_runtime?(connection)
+          ActiveModel::Type::Boolean.new.cast(connection.select_value(<<~SQL))
+            SELECT NOT (
+              session_user = pg_get_userbyid(tables.relowner)
+              OR pg_has_role(session_user, pg_get_userbyid(tables.relowner), 'MEMBER')
+            )
+            FROM pg_class AS tables
+            WHERE tables.oid = 'public.payment_reconciliation_cases'::regclass
+          SQL
+        end
+      end
+    end
+  end
+end

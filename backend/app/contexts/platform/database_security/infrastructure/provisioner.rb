@@ -20,6 +20,8 @@ module Platform
           "audit_evidence_order_transition_receipt_matches".freeze
         AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION =
           "audit_evidence_payment_settlement_receipt_matches".freeze
+        AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION =
+          "audit_evidence_bank_settlement_receipt_matches".freeze
         AUDIT_PREPARATION_RECEIPT_FUNCTIONS = %w[
           audit_evidence_find_preparation_system_receipt
           audit_evidence_preparation_human_receipt_matches
@@ -44,6 +46,13 @@ module Platform
             uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar,
             varchar, varchar, varchar, uuid, uuid, uuid, bigint, varchar, varchar,
             varchar, varchar, varchar, varchar, timestamptz, bigint
+          )
+        SQL
+        AUDIT_BANK_SETTLEMENT_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_bank_settlement_receipt_matches(
+            uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar,
+            uuid, uuid, uuid, bigint, varchar, varchar, varchar, varchar, timestamptz,
+            bigint, uuid
           )
         SQL
         IDENTITY_CREDENTIAL_FUNCTIONS = %w[
@@ -128,6 +137,14 @@ module Platform
           payment_create_order_target payment_open_settlement_transition
           require_payment_settlement_transition_completion
         ].freeze
+        POS2F_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_payment_reconciliation_history
+        ].freeze
+        POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS = %w[
+          payment_approve_reconciliation_case payment_decide_reconciliation_case
+          payment_financial_authority_is_current payment_reconciliation_reference_state
+          payment_record_reconciliation_evidence
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -137,7 +154,9 @@ module Platform
           POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS +
           POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
           POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS +
-          POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
+          POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+          POS2F_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS +
+          POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -154,6 +173,8 @@ module Platform
         POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION = "20261205108000".freeze
         POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION = "20261205109000".freeze
         POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION = "20261205110000".freeze
+        POS2F_RECONCILIATION_MIGRATION_VERSION = "20261205111000".freeze
+        POS2F_BANK_SETTLEMENT_MIGRATION_VERSION = "20261205112000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -318,6 +339,29 @@ module Platform
           "public.payment_complete_settlement_transition(uuid, uuid, uuid)",
           "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)"
         ].freeze
+        POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.payment_open_settlement_transition(" \
+            "varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid, " \
+            "uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz, varchar, uuid)",
+          "public.payment_apply_settlement_transition(" \
+            "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
+            "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
+          "public.payment_complete_settlement_transition(uuid, uuid, uuid)",
+          "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)",
+          "public.payment_reconciliation_reference_state(" \
+            "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+            "timestamptz, uuid, varchar)",
+          "public.payment_record_reconciliation_evidence(" \
+            "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+            "timestamptz, uuid, uuid, uuid, varchar, varchar, bigint, varchar, varchar, " \
+            "varchar, varchar, uuid, timestamptz, timestamptz)",
+          "public.payment_approve_reconciliation_case(" \
+            "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+            "timestamptz, uuid, uuid, varchar, timestamptz)",
+          "public.payment_decide_reconciliation_case(" \
+            "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+            "timestamptz, uuid, uuid, varchar, varchar, varchar, timestamptz)"
+        ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
           "targets" => %w[SELECT],
@@ -452,6 +496,9 @@ module Platform
           end
           if migration_applied?(POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION)
             expected_public_functions << AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION
+          end
+          if migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
+            expected_public_functions << AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION
           end
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
@@ -678,7 +725,7 @@ module Platform
           if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             connection.exec(<<~SQL)
               GRANT EXECUTE ON FUNCTION
-                #{PAYMENT_RUNTIME_FUNCTION_SIGNATURES.join(",\n                ")}
+                #{payment_runtime_function_signatures.join(",\n                ")}
                 TO #{runtime}
             SQL
           end
@@ -765,6 +812,12 @@ module Platform
           if migration_applied?(POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION)
             connection.exec(<<~SQL)
               GRANT EXECUTE ON FUNCTION #{AUDIT_PAYMENT_SETTLEMENT_RECEIPT_SIGNATURE}
+                TO #{application_owner};
+            SQL
+          end
+          if migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION #{AUDIT_BANK_SETTLEMENT_RECEIPT_SIGNATURE}
                 TO #{application_owner};
             SQL
           end
@@ -1051,6 +1104,12 @@ module Platform
           if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables << "payment_settlement_transition_contexts"
           end
+          if migration_applied?(POS2F_RECONCILIATION_MIGRATION_VERSION)
+            tables.concat(%w[
+              payment_reconciliation_cases payment_reconciliation_decisions
+              payment_reconciliation_evidence
+            ])
+          end
           tables
         end
 
@@ -1074,6 +1133,7 @@ module Platform
             AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION,
             AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
             AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
+            AUDIT_BANK_SETTLEMENT_RECEIPT_FUNCTION,
             *AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
@@ -1128,7 +1188,20 @@ module Platform
           if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             functions.concat(POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(POS2F_RECONCILIATION_MIGRATION_VERSION)
+            functions.concat(POS2F_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
+            functions.concat(POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS)
+          end
           functions
+        end
+
+        def payment_runtime_function_signatures
+          return POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES if
+            migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
+
+          PAYMENT_RUNTIME_FUNCTION_SIGNATURES
         end
 
         def migration_applied?(version)

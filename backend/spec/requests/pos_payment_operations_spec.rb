@@ -135,6 +135,195 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(payment_for(other_order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
   end
 
+  it "records a customer claim as non-settling review evidence" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.evidence.submit")
+    headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "customer-payment-claim-001"
+    )
+
+    post evidence_path(order, "customer-claims"),
+      params: {
+        data: {
+          amount: 120_000,
+          currency_code: "VND",
+          external_reference: "customer-spoken-reference",
+          evidence_digest: Digest::SHA256.hexdigest("customer claim note"),
+          observed_at: now.iso8601(6)
+        }
+      },
+      headers: headers,
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "status" => "open",
+      "classification" => "claim_only",
+      "evidence" => include("source_type" => "customer_claim")
+    )
+    expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id)).to be_empty
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: organization.id,
+        producer_key: "payments.reconciliation",
+        event_type: "payments.reconciliation.evidence_recorded"
+      ).count
+    ).to eq(1)
+
+    grant_owner_mfa("pos.payments.reconciliation.approve")
+    approval_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "customer-claim-approval-denied"
+    )
+    post reconciliation_approval_path(order, response.parsed_body.dig("data", "id")),
+      params: {}, headers: approval_headers, as: :json
+
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("unverified_payment_evidence")
+    expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+  end
+
+  it "classifies bank-origin evidence server-side and safely replays the evidence request" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.bank.observe")
+    headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "bank-observation-exact-001"
+    )
+    payload = {
+      data: {
+        amount: 120_000,
+        currency_code: "VND",
+        external_reference: "bank-feed-reference-001",
+        evidence_digest: Digest::SHA256.hexdigest("bank-origin observation"),
+        observed_at: now.iso8601(6)
+      }
+    }
+
+    post evidence_path(order, "bank-observations"), params: payload, headers: headers, as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "status" => "open",
+      "classification" => "exact",
+      "evidence" => include("source_type" => "bank_observation")
+    )
+    case_id = response.parsed_body.dig("data", "id")
+
+    post evidence_path(order, "bank-observations"), params: payload, headers: headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(response.parsed_body.dig("data", "id")).to eq(case_id)
+    expect(
+      Payments::Infrastructure::Persistence::ReconciliationEvidenceRecord.where(
+        payment_id: payment_for(order).id
+      ).count
+    ).to eq(1)
+    expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id)).to be_empty
+
+    grant_owner_mfa("pos.payments.reconciliation.approve")
+    approval_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "bank-reconciliation-approval-001"
+    )
+    post reconciliation_approval_path(order, case_id),
+      params: {}, headers: approval_headers, as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "status" => "approved",
+      "settlement" => include(
+        "method" => "bank_transfer",
+        "status" => "succeeded",
+        "preparation_status" => "pending"
+      )
+    )
+    expect(payment_for(order)).to have_attributes(funding_status: "fully_paid", successful_amount: 120_000)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: organization.id,
+        producer_key: "payments.pos_operations",
+        event_type: "payments.bank_settlement.confirmed"
+      ).count
+    ).to eq(1)
+
+    post reconciliation_approval_path(order, case_id),
+      params: {}, headers: approval_headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
+  end
+
+  it "records immutable rejection and reopening decisions without settling the Payment" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.evidence.submit")
+    evidence_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "customer-claim-for-resolution-001"
+    )
+    post evidence_path(order, "customer-claims"),
+      params: {
+        data: {
+          amount: 120_000,
+          currency_code: "VND",
+          external_reference: "customer-resolution-claim",
+          evidence_digest: Digest::SHA256.hexdigest("customer resolution claim"),
+          observed_at: now.iso8601(6)
+        }
+      },
+      headers: evidence_headers,
+      as: :json
+    case_id = response.parsed_body.dig("data", "id")
+
+    grant_owner_mfa("pos.payments.reconciliation.approve")
+    rejection_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "reconciliation-rejection-001"
+    )
+    post reconciliation_decision_path(order, case_id, "rejections"),
+      params: { data: { reason_code: "evidence_unverified" } },
+      headers: rejection_headers,
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("rejected")
+    expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id)).to be_empty
+
+    post reconciliation_decision_path(order, case_id, "rejections"),
+      params: { data: { reason_code: "evidence_unverified" } },
+      headers: rejection_headers,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+
+    reopening_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "reconciliation-reopening-001"
+    )
+    post reconciliation_decision_path(order, case_id, "reopenings"),
+      params: { data: { reason_code: "review_correction" } },
+      headers: reopening_headers,
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("open")
+    expect(
+      Payments::Infrastructure::Persistence::ReconciliationDecisionRecord.where(
+        payment_reconciliation_case_id: case_id
+      ).order(:decision_sequence).pluck(:decision)
+    ).to eq(%w[rejected reopened])
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: organization.id,
+        producer_key: "payments.reconciliation",
+        event_type: %w[payments.reconciliation.rejected payments.reconciliation.reopened]
+      ).count
+    ).to eq(2)
+  end
+
   private
 
   def create_confirmed_order(branch_record: branch)
@@ -191,6 +380,20 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   def cash_confirmation_path(order)
     "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-attempts/cash-confirmations"
+  end
+
+  def evidence_path(order, kind)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-evidence/#{kind}"
+  end
+
+  def reconciliation_approval_path(order, case_id)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/" \
+      "payment-reconciliation-cases/#{case_id}/approvals"
+  end
+
+  def reconciliation_decision_path(order, case_id, decision)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/" \
+      "payment-reconciliation-cases/#{case_id}/#{decision}"
   end
 
   def truncate_guards

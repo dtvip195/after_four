@@ -1,11 +1,13 @@
 class PaymentCommandAuthorizationAdapter
-  CAPABILITY = Identity::Domain::ValueObjects::PosCapability::PAYMENTS_CASH_CONFIRM
+  def initialize(capability: Identity::Domain::ValueObjects::PosCapability::PAYMENTS_CASH_CONFIRM)
+    @capability = capability
+  end
 
   def call(identity_authorization:)
     unless Identity::Application::Contracts::BusinessAuthorization.trusted?(identity_authorization) &&
-        identity_authorization.capability.equal?(CAPABILITY)
+        identity_authorization.capability.equal?(capability)
       raise Payments::Domain::Errors::RuleViolation.new(
-        "forbidden", "Identity authorization does not grant cash settlement"
+        "forbidden", "Identity authorization does not grant Payment settlement"
       )
     end
 
@@ -25,7 +27,11 @@ class PaymentCommandAuthorizationAdapter
     )
   rescue ArgumentError
     raise Payments::Domain::Errors::RuleViolation.new(
-      "forbidden", "Identity authorization does not grant cash settlement"
+      "forbidden", "Identity authorization does not grant Payment settlement"
     )
   end
+
+  private
+
+  attr_reader :capability
 end

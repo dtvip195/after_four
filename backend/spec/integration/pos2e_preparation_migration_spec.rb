@@ -14,6 +14,8 @@ RSpec.describe "POS 2E Preparation migrations" do
   AUTHORITY_COMPLETION_VERSION = "20261205108000"
   PAYMENT_AUTHORITY_VERSION = "20261205109000"
   CANONICAL_PAYMENT_AUDIT_VERSION = "20261205110000"
+  PAYMENT_RECONCILIATION_VERSION = "20261205111000"
+  CONTROLLED_BANK_SETTLEMENT_VERSION = "20261205112000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -351,6 +353,40 @@ RSpec.describe "POS 2E Preparation migrations" do
            AND column_name = 'organization_audit_event_id'
       SQL
       expect(database.migration_versions).to include(CANONICAL_PAYMENT_AUDIT_VERSION)
+    end
+  end
+
+  it "adds empty reconciliation evidence and controlled bank authority without fabricating history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: CANONICAL_PAYMENT_AUDIT_VERSION)
+
+      database.migrate!(target: CONTROLLED_BANK_SETTLEMENT_VERSION)
+
+      expect(database.query_value("SELECT count(*) FROM payment_reconciliation_evidence")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_reconciliation_cases")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_reconciliation_decisions")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("5")
+        SELECT count(*) FROM organization_audit_event_catalog
+         WHERE registration_id IN (
+           'c4000000-0000-4000-8000-000000000304'::uuid,
+           'c4000000-0000-4000-8000-000000000305'::uuid,
+           'c4000000-0000-4000-8000-000000000306'::uuid,
+           'c4000000-0000-4000-8000-000000000307'::uuid,
+           'c4000000-0000-4000-8000-000000000308'::uuid
+         )
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("new-only")
+        SELECT CASE WHEN to_regprocedure(
+          'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,uuid,timestamp with time zone,character varying,uuid)'
+        ) IS NOT NULL AND to_regprocedure(
+          'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,uuid,timestamp with time zone)'
+        ) IS NULL THEN 'new-only' ELSE 'incompatible' END
+      SQL
+      expect(database.query_value("SELECT count(*) FROM organization_audit_events")).to eq("0")
+      expect(database.migration_versions).to include(
+        PAYMENT_RECONCILIATION_VERSION,
+        CONTROLLED_BANK_SETTLEMENT_VERSION
+      )
     end
   end
 

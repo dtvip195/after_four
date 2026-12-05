@@ -10,7 +10,8 @@ module Payments
           SELECT * FROM public.payment_open_settlement_transition(
             $1::varchar, $2::uuid, $3::uuid, $4::bigint, $5::varchar, $6::varchar,
             $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid, $12::varchar,
-            $13::varchar, $14::uuid, $15::uuid, $16::uuid, $17::uuid, $18::timestamptz
+            $13::varchar, $14::uuid, $15::uuid, $16::uuid, $17::uuid, $18::timestamptz,
+            $19::varchar, $20::uuid
           )
         SQL
         COMPLETE_SQL = <<~SQL.freeze
@@ -19,14 +20,14 @@ module Payments
 
         def open(
           transaction:, authorization:, method:, order_id:, payment_id:, attempt_id:, amount:,
-          currency_code:, idempotency_key:, session_secret:
+          currency_code:, idempotency_key:, session_secret:, settlement_reference: nil
         )
           connection = transaction.connection
           return Application::Ports::SettlementTransitionBoundary::Context.new(
             id: nil, decided_at: nil, replayed: false
           ) unless guarded_runtime?(connection)
-          unless method == "cash" &&
-              Application::Contracts::SettlementAuthorization.trusted?(authorization) &&
+          unless Application::Contracts::SettlementAuthorization.trusted?(authorization) &&
+              authorization.payment_method == method &&
               session_secret.instance_of?(String) && !session_secret.empty?
             raise Application::Ports::SettlementTransitionBoundary::RuntimeSecurityControlFailure
           end
@@ -39,7 +40,8 @@ module Payments
               authorization.branch_id, authorization.session_id, authorization.capability,
               authorization.authority_kind.to_s, authorization.role_assignment_reference,
               authorization.employee_reference, authorization.assurance_reference,
-              authorization.correlation_id, authorization.authorized_at.iso8601(6)
+              authorization.correlation_id, authorization.authorized_at.iso8601(6),
+              method, settlement_reference
             ]
           ).first
           Application::Ports::SettlementTransitionBoundary::Context.new(
