@@ -2,6 +2,7 @@ module Payments
   module Application
     module Ports
       module PaymentRepository
+        class NotFound < StandardError; end
         class PaymentNotLocked < StandardError; end
 
         def lock_by_order_id(_order_id)

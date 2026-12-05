@@ -2,6 +2,8 @@ module Payments
   module Application
     module Ports
       module RefundRepository
+        class NotFound < StandardError; end
+
         ExecutionAttempt = Data.define(
           :id, :attempt_sequence, :outcome, :refund_method, :evidence_digest,
           :external_reference_digest, :failure_code, :actor_id, :executed_at

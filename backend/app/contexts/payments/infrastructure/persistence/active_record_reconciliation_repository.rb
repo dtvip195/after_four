@@ -136,6 +136,8 @@ module Payments
             idempotency_key: idempotency_key
           )
           replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::ReconciliationRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end
@@ -222,6 +224,8 @@ module Payments
           )
           record.update!(status: "approved", resolved_at: now, updated_at: now)
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::ReconciliationRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end
@@ -305,6 +309,8 @@ module Payments
             updated_at: now
           )
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::ReconciliationRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end

@@ -150,6 +150,8 @@ module Payments
           raise deferred_error if deferred_error
 
           result
+        rescue Application::Ports::PaymentRepository::NotFound
+          raise DomainError.new("resource_not_found", "Payment was not found")
         rescue Domain::Errors::RuleViolation => error
           raise DomainError.new(error.code, error.message, details: error.details)
         rescue Application::Ports::SettlementTransitionBoundary::BusinessConflict => error

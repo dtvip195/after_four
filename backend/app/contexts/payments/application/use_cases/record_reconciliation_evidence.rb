@@ -76,7 +76,8 @@ module Payments
             end
           end
           result
-        rescue ActiveRecord::RecordNotFound, Orders::Application::Ports::OrderRepository::NotFound
+        rescue Application::Ports::PaymentRepository::NotFound,
+          Application::Ports::ReconciliationRepository::NotFound
           raise Domain::Errors::RuleViolation.new("resource_not_found", "Payment evidence target was not found")
         end
 

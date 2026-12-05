@@ -414,7 +414,7 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
     ).to include(Orders::Application::Ports::OrderSettlementGateway)
   end
 
-  it "implements Payment and Preparation ports only in Infrastructure adapters" do
+  it "implements Payment and Preparation ports in owned Infrastructure or composition adapters" do
     expect(
       Payments::Infrastructure::Persistence::ActiveRecordPaymentRepository.ancestors
     ).to include(Payments::Application::Ports::PaymentRepository)
@@ -422,7 +422,7 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
       Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork.ancestors
     ).to include(Payments::Application::Ports::UnitOfWork)
     expect(
-      Payments::Infrastructure::Adapters::ActiveRecordAuditLog.ancestors
+      PaymentAuditAdapter.ancestors
     ).to include(Payments::Application::Ports::AuditLog)
     expect(
       Payments::Infrastructure::Adapters::ActiveRecordReviewCaseGateway.ancestors

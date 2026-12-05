@@ -48,7 +48,8 @@ RSpec.describe "Organization audit evidence database contract" do
     [
       "UPDATE public.organization_audit_events SET outcome = 'rejected' WHERE id = '#{event_id}'::uuid",
       "DELETE FROM public.organization_audit_events WHERE id = '#{event_id}'::uuid",
-      "TRUNCATE public.organization_audit_events"
+      "TRUNCATE public.organization_audit_events, public.payment_settlement_transition_contexts, " \
+        "public.preparation_settlement_contexts"
     ].each do |statement|
       expect do
         ActiveRecord::Base.transaction(requires_new: true) { connection.execute(statement) }

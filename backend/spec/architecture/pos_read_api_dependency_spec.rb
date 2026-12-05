@@ -4,15 +4,25 @@ RSpec.describe "POS API dependency boundary" do
   let(:backend_root) { Rails.root }
   let(:controller_capabilities) do
     {
-      "catalog_controller.rb" => "CATALOG_MENU_READ",
-      "orders_controller.rb" => "ORDERS_READ",
-      "payments_controller.rb" => "PAYMENTS_READ",
-      "preparation_dispatches_controller.rb" => "PREPARATION_DISPATCH_READ",
-      "preparation_tickets_controller.rb" => "PREPARATION_WORK_READ"
+      "catalog_controller.rb" => %w[CATALOG_MENU_READ],
+      "orders_controller.rb" => %w[ORDERS_READ],
+      "payments_controller.rb" => %w[PAYMENTS_READ],
+      "payment_operations_controller.rb" => %w[
+        PAYMENTS_BANK_OBSERVE
+        PAYMENTS_CASH_CONFIRM
+        PAYMENTS_EVIDENCE_SUBMIT
+        PAYMENTS_RECONCILIATION_APPROVE
+        PAYMENTS_REFUND_APPROVE
+        PAYMENTS_REFUND_EXECUTE
+        PAYMENTS_REFUND_REQUEST
+        PAYMENTS_REVIEW_READ
+      ],
+      "preparation_dispatches_controller.rb" => %w[PREPARATION_DISPATCH_READ],
+      "preparation_tickets_controller.rb" => %w[PREPARATION_WORK_READ]
     }
   end
 
-  it "exposes only the eighteen approved Branch-scoped POS routes" do
+  it "exposes only the twenty-nine approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -38,6 +48,28 @@ RSpec.describe "POS API dependency boundary" do
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/confirmations(.:format)",
         "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-attempts/cash-confirmations(.:format)",
+        "api/v1/payment_operations", "confirm_cash" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-evidence/customer-claims(.:format)",
+        "api/v1/payment_operations", "record_customer_claim" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-evidence/bank-observations(.:format)",
+        "api/v1/payment_operations", "record_bank_observation" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-reconciliation-cases/:case_id/approvals(.:format)",
+        "api/v1/payment_operations", "approve_reconciliation" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-reconciliation-cases/:case_id/rejections(.:format)",
+        "api/v1/payment_operations", "reject_reconciliation" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-reconciliation-cases/:case_id/reopenings(.:format)",
+        "api/v1/payment_operations", "reopen_reconciliation" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/refunds(.:format)",
+        "api/v1/payment_operations", "request_refund" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/refunds/:refund_id/approvals(.:format)",
+        "api/v1/payment_operations", "approve_refund" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/refunds/:refund_id/executions(.:format)",
+        "api/v1/payment_operations", "execute_refund" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/refunds/:refund_id/execution-failures(.:format)",
+        "api/v1/payment_operations", "fail_refund_execution" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment-activity(.:format)",
+        "api/v1/payment_operations", "activity" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
         "api/v1/preparation_dispatches", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",
@@ -55,14 +87,14 @@ RSpec.describe "POS API dependency boundary" do
   end
 
   it "binds each controller to its exact capability and trusted authorization concern" do
-    controller_capabilities.each do |filename, capability|
+    controller_capabilities.each do |filename, capabilities|
       source = File.read(backend_root.join("app/controllers/api/v1", filename))
 
       expect(source).to include("include IdentitySessionAuthentication")
       expect(source).to include("include PosBusinessAuthorization")
       referenced_capabilities = source.scan(/PosCapability::([A-Z_]+)/).flatten
       expect(referenced_capabilities).not_to be_empty
-      expect(referenced_capabilities.uniq).to eq([ capability ])
+      expect(referenced_capabilities.uniq).to match_array(capabilities)
       expect(source).not_to match(/params\[.*(?:actor|role|organization|capability)/i)
     end
   end

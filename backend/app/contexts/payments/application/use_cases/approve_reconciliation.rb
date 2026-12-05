@@ -60,7 +60,7 @@ module Payments
             )
           end
           result
-        rescue ActiveRecord::RecordNotFound
+        rescue Application::Ports::ReconciliationRepository::NotFound
           raise Domain::Errors::RuleViolation.new(
             "resource_not_found", "Reconciliation Case was not found"
           )

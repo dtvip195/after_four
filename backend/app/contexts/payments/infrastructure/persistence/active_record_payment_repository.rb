@@ -14,6 +14,8 @@ module Payments
           record = relation.find_by!(order_id: order_id.to_s)
           locked_records[record.id.to_s] = record
           mapper.to_domain(record)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::PaymentRepository::NotFound, cause: error
         end
 
         APPLY_SQL = <<~SQL.freeze

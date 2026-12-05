@@ -2,8 +2,6 @@ module Payments
   module Infrastructure
     module Adapters
       class ActiveRecordAuditLog
-        include Application::Ports::AuditLog
-
         def amount_mismatch(order:, attempt:, actor_id:, correlation_id: nil, now:)
           AuditEvent.create!(
             branch_id: order.branch_id,

@@ -19,7 +19,7 @@ RSpec.describe "Ordering, Payment, and Preparation composition contracts" do
     Payments::Application::Ports::ReviewCaseGateway =>
       Payments::Infrastructure::Adapters::ActiveRecordReviewCaseGateway,
     Payments::Application::Ports::AuditLog =>
-      Payments::Infrastructure::Adapters::ActiveRecordAuditLog,
+      PaymentAuditAdapter,
     Payments::Application::Ports::UnitOfWork =>
       Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork,
     Preparation::Application::Ports::DispatchRepository =>

@@ -83,6 +83,8 @@ module Payments
             request_idempotency_key: idempotency_key
           )
           replay_request(existing, payment:, amount:, refund_method:)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::RefundRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end
@@ -126,6 +128,8 @@ module Payments
           )
           record.update!(status: "approved", approved_at: now, updated_at: now)
           Result.new(refund: snapshot(record), replayed: false, audit_recorded: false)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::RefundRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end
@@ -143,6 +147,8 @@ module Payments
           end
 
           snapshot(scoped_refund(refund_id, organization_id, branch_id, order_id))
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::RefundRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end
@@ -207,6 +213,8 @@ module Payments
             updated_at: now
           )
           Result.new(refund: snapshot(record.reload), replayed: false, audit_recorded: false)
+        rescue ActiveRecord::RecordNotFound => error
+          raise Application::Ports::RefundRepository::NotFound, cause: error
         rescue PG::Error => error
           raise mapped_database_error(error), cause: error
         end

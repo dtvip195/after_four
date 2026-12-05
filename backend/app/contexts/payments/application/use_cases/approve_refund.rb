@@ -37,7 +37,7 @@ module Payments
             end
           end
           result
-        rescue ActiveRecord::RecordNotFound
+        rescue Application::Ports::RefundRepository::NotFound
           raise Domain::Errors::RuleViolation.new("resource_not_found", "Refund was not found")
         end
 
