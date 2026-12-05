@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
-import { CheckCircle2, Coffee, RefreshCw, Search, ShieldX } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Check, Coffee, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -8,292 +8,251 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { CatalogContextPanel } from "@/features/catalog/components/catalog-context-panel"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
 import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
-import { usePosCatalogContexts } from "@/features/catalog/hooks/use-pos-catalog-contexts"
+import { useAuth } from "@/features/auth/auth-context"
+import { useBranchScope } from "@/features/pos/branch-scope-context"
+import { OperationFeedback } from "@/features/pos/components/operation-feedback"
+import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
-import { ApiError } from "@/lib/api-client"
+import {
+  addOrderItem,
+  changeItemQuantity,
+  confirmCash,
+  confirmOrder,
+  createDraft,
+  removeOrderItem,
+  repriceOrder,
+} from "@/features/pos/pos-api"
+import { ApiTransportError } from "@/lib/api-client"
 
 import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalog/types/catalog"
+import type { OrderOperation, Settlement } from "@/features/pos/types/operations"
 
 function PosPage() {
-  const contexts = usePosCatalogContexts()
-  const [brandId, setBrandId] = useState("")
-  const [branchId, setBranchId] = useState("")
+  const { branch, loading: branchLoading, error: branchError } = useBranchScope()
+  const { commandReady } = useAuth()
   const [menu, setMenu] = useState<BranchCommercialMenu | null>(null)
+  const [menuError, setMenuError] = useState<unknown>(null)
+  const [menuLoading, setMenuLoading] = useState(false)
+  const [query, setQuery] = useState("")
+  const [channel, setChannel] = useState("takeaway")
+  const [order, setOrder] = useState<OrderOperation | null>(null)
   const [selected, setSelected] = useState<CommercialMenuItem | null>(null)
   const [selections, setSelections] = useState<Record<string, string[]>>({})
-  const [query, setQuery] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-
-  const selectedBrand = contexts.directory?.brands.find((brand) => brand.id === brandId)
-
-  useEffect(() => {
-    if (!brandId && contexts.directory?.brands[0]) {
-      const firstBrandId = contexts.directory.brands[0].id
-      queueMicrotask(() => setBrandId(firstBrandId))
-    }
-  }, [brandId, contexts.directory])
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState<string | null>(null)
+  const [commandError, setCommandError] = useState<unknown>(null)
+  const [unknownOutcome, setUnknownOutcome] = useState(false)
+  const [settlement, setSettlement] = useState<Settlement | null>(null)
+  const intents = useRef(new CommandIntentRegistry())
+  const branchId = branch?.id
 
   useEffect(() => {
-    if (!selectedBrand) {
-      queueMicrotask(() => setBranchId(""))
-      return
-    }
-    if (!selectedBrand.branches.some((branch) => branch.id === branchId)) {
-      const firstBranchId = selectedBrand.branches[0]?.id ?? ""
-      queueMicrotask(() => setBranchId(firstBranchId))
-    }
-  }, [branchId, selectedBrand])
-
-  useEffect(() => {
-    if (!branchId) return
+    let active = true
     queueMicrotask(() => {
-      setLoading(true)
-      setError(null)
+      if (!active) return
+      setOrder(null)
+      setSettlement(null)
       setSelected(null)
+      setMenu(null)
+      setCommandError(null)
+      if (!branchId) return
+      setMenuLoading(true)
+      setMenuError(null)
+      void readBranchMenu(branchId)
+        .then((next) => { if (active && next.branchId === branchId) setMenu(next) })
+        .catch((caught: unknown) => { if (active) setMenuError(caught) })
+        .finally(() => { if (active) setMenuLoading(false) })
     })
-    void readBranchMenu(branchId)
-      .then(setMenu)
-      .catch((caught: unknown) => {
-        setMenu(null)
-        setError(
-          caught instanceof ApiError
-            ? caught
-            : new ApiError(500, { error: { message: "Không thể tải Branch menu." } })
-        )
-      })
-      .finally(() => setLoading(false))
+    return () => { active = false }
   }, [branchId])
 
   const items = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi")
-    if (!normalized) return menu?.items ?? []
-    return (menu?.items ?? []).filter((item) =>
-      `${item.product.name} ${item.variant_name} ${item.category.name}`
-        .toLocaleLowerCase("vi")
-        .includes(normalized)
-    )
+    return (menu?.items ?? []).filter((item) => !normalized ||
+      `${item.product.name} ${item.variant_name} ${item.category.name}`.toLocaleLowerCase("vi").includes(normalized))
   }, [menu, query])
 
+  async function runCommand<T>(slot: string, fingerprint: string, operation: (idempotencyKey: string) => Promise<T>) {
+    const idempotencyKey = intents.current.key(slot, fingerprint)
+    setBusy(slot)
+    setCommandError(null)
+    setUnknownOutcome(false)
+    try {
+      const result = await operation(idempotencyKey)
+      intents.current.resolved(slot)
+      return result
+    } catch (caught: unknown) {
+      intents.current.failed(slot, caught)
+      setCommandError(caught)
+      setUnknownOutcome(caught instanceof ApiTransportError)
+      throw caught
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  if (branchLoading) return <PageStatus label="Đang xác minh phạm vi Branch…" />
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+
+  const editable = order?.status === "draft"
+
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-meta font-bold tracking-label text-brand-clay">POS · AUTHORITATIVE CATALOG</p>
-        <h1 className="mt-1 text-page font-bold tracking-heading">POS Catalog</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Chỉ xem Catalog, sellability và giá published; POS 2C không có cart, Order hay Payment.
-        </p>
+    <div className="space-y-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-meta font-bold tracking-label text-brand-clay">POS · {branch.name}</p>
+          <h1 className="mt-1 text-page font-bold tracking-heading">Bán hàng tại quầy</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Menu published, đơn nháp và thanh toán authoritative theo Branch.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={channel} onValueChange={setChannel} disabled={Boolean(order)}>
+            <SelectTrigger className="min-h-target w-40" aria-label="Kênh phục vụ"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="takeaway">Mang đi</SelectItem><SelectItem value="dine_in">Tại quán</SelectItem></SelectContent>
+          </Select>
+          <Button
+            className="min-h-target"
+            disabled={!commandReady || Boolean(order) || busy !== null}
+            onClick={() => void runCommand("create", `${branch.id}:${channel}`, (key) => createDraft(branch.id, channel, { idempotencyKey: key }))
+              .then(setOrder).catch(() => undefined)}
+          >
+            <ShoppingBag aria-hidden="true" />Tạo đơn nháp
+          </Button>
+        </div>
       </header>
 
-      <CatalogContextPanel
-        directory={contexts.directory}
-        loading={contexts.loading}
-        error={contexts.error}
-        brandId={brandId}
-        branchId={branchId}
-        onBrandChange={(value) => {
-          setBrandId(value)
-          setMenu(null)
-        }}
-        onBranchChange={(value) => {
-          setBranchId(value)
-          setMenu(null)
-        }}
-        onRetry={() => void contexts.reload()}
-      />
-
-      {error && (
-        <Alert variant={error.status === 403 ? "default" : "destructive"}>
-          <ShieldX aria-hidden="true" />
-          <AlertTitle>{error.status === 403 ? "Cần MFA cho POS Catalog" : "Không tải được menu"}</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
-        </Alert>
+      {!commandReady && (
+        <Alert><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
       )}
+      <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
+      {unknownOutcome && <p className="text-sm text-muted-foreground">Giữ nguyên thao tác và thử lại sẽ dùng cùng Idempotency-Key. Có thể kiểm tra danh sách Orders trước.</p>}
 
-      {menu && (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <section className="space-y-4" aria-label="Catalog sản phẩm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative w-full max-w-md">
-                <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Label htmlFor="catalog-search" className="sr-only">Tìm trong Catalog</Label>
-                <Input
-                  id="catalog-search"
-                  className="pl-9"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Tìm Product, Variant hoặc Category"
-                />
-              </div>
-              <Badge variant="secondary">{items.length} Variant</Badge>
-            </div>
-            {items.length === 0 ? (
-              <Card>
-                <CardContent className="py-10 text-center text-muted-foreground">
-                  Không có Variant phù hợp trong Branch menu.
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((item) => (
-                  <button
-                    key={item.variant_id}
-                    type="button"
-                    className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => {
-                      setSelected(item)
-                      setSelections({})
-                    }}
-                  >
-                    <Card className="h-full transition-colors hover:bg-accent/40">
-                      <CardHeader>
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="flex size-9 items-center justify-center rounded-lg bg-secondary">
-                            <Coffee aria-hidden="true" className="size-4" />
-                          </span>
-                          <Badge variant={item.sellable ? "default" : "secondary"}>
-                            {item.sellable ? "Sellable" : "Unavailable"}
-                          </Badge>
-                        </div>
-                        <CardTitle>{item.product.name}</CardTitle>
-                        <CardDescription>{item.variant_name} · {item.category.name}</CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        {item.price ? (
-                          <p className="numeric-data text-lg font-bold">{formatVnd(item.price.amount_minor)}</p>
-                        ) : (
-                          <p className="font-medium text-destructive">Chưa có giá published</p>
-                        )}
-                        {!item.sellable && (
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {item.rejection_reasons.join(" · ")}
-                          </p>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-          <aside aria-label="Chi tiết thương mại" className="xl:sticky xl:top-24 xl:self-start">
-            <CommercialDetail
-              item={selected}
-              branchId={branchId}
-              selections={selections}
-              setSelections={setSelections}
-              onQuote={setSelected}
-            />
-          </aside>
-        </div>
-      )}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <section className="space-y-4" aria-label="Menu thương mại">
+          <div className="relative max-w-lg">
+            <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Label htmlFor="pos-menu-search" className="sr-only">Tìm món</Label>
+            <Input id="pos-menu-search" className="min-h-target pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sản phẩm, biến thể hoặc danh mục" />
+          </div>
+          {menuLoading && <PageStatus label="Đang tải menu published…" />}
+          <OperationFeedback error={menuError} />
+          {!menuLoading && items.length === 0 && !menuError && <EmptyState label="Không có món phù hợp trong menu Branch." />}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => (
+              <button
+                key={item.variant_id}
+                type="button"
+                disabled={!item.sellable || !editable}
+                className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55"
+                onClick={() => { setSelected(item); setSelections({}); setNote("") }}
+              >
+                <Card className="h-full transition-colors hover:bg-accent/40">
+                  <CardHeader>
+                    <div className="flex items-center justify-between gap-2"><Coffee aria-hidden="true" className="size-5 text-primary" /><Badge variant={item.sellable ? "default" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
+                    <CardTitle>{item.product.name}</CardTitle>
+                    <CardDescription>{item.variant_name} · {item.category.name}</CardDescription>
+                  </CardHeader>
+                  <CardContent>{item.price ? <strong className="numeric-data text-lg">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-destructive">Chưa có giá</span>}</CardContent>
+                </Card>
+              </button>
+            ))}
+          </div>
+        </section>
 
-      {loading && (
-        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <RefreshCw aria-hidden="true" className="size-4 animate-spin" />Đang tải menu thương mại…
-        </div>
-      )}
+        <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start" aria-label="Đơn hiện tại">
+          {selected && editable && order && (
+            <ProductConfiguration item={selected} selections={selections} onSelections={setSelections} note={note} onNote={setNote}
+              disabled={busy !== null}
+              onAdd={() => void runCommand(`add:${selected.variant_id}`, JSON.stringify({ order: order.id, variant: selected.variant_id, selections, note }), async (key) => {
+                const quoted = await quoteVariant(branch.id, selected.variant_id, selections)
+                if (!quoted.accepted || !quoted.selections_valid) throw new Error(quoted.selection_reasons.join(" · ") || "Commercial Quote không được chấp nhận.")
+                return addOrderItem(branch.id, order, { variantId: selected.variant_id, selections, quantity: 1, note: note.trim() || null }, { idempotencyKey: key })
+              }).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
+          )}
+          <OrderPanel order={order} settlement={settlement} busy={busy} commandReady={commandReady}
+            onQuantity={(itemId, quantity) => order && void runCommand(`quantity:${itemId}`, `${order.id}:${itemId}:${quantity}`, (key) => changeItemQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
+            onRemove={(itemId) => order && void runCommand(`remove:${itemId}`, `${order.id}:${itemId}`, (key) => removeOrderItem(branch.id, order, itemId, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
+            onReprice={() => order && void runCommand("reprice", `${order.id}:${order.version}`, (key) => repriceOrder(branch.id, order, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
+            onConfirm={() => order && void runCommand("confirm", `${order.id}:${order.version}`, (key) => confirmOrder(branch.id, order, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
+            onCash={() => order && void runCommand("cash", order.id, (key) => confirmCash(branch.id, order.id, { idempotencyKey: key })).then(setSettlement).catch(() => undefined)} />
+        </aside>
+      </div>
     </div>
   )
 }
 
-function CommercialDetail({
-  item,
-  branchId,
-  selections,
-  setSelections,
-  onQuote,
-}: {
-  item: CommercialMenuItem | null
-  branchId: string
+function ProductConfiguration({ item, selections, onSelections, note, onNote, onAdd, disabled }: {
+  item: CommercialMenuItem
   selections: Record<string, string[]>
-  setSelections: (value: Record<string, string[]>) => void
-  onQuote: (item: CommercialMenuItem) => void
+  onSelections: (value: Record<string, string[]>) => void
+  note: string
+  onNote: (value: string) => void
+  onAdd: () => void
+  disabled: boolean
 }) {
-  const [validating, setValidating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (!item) {
-    return (
-      <Card>
-        <CardContent className="py-10 text-center text-muted-foreground">
-          Chọn một Variant để xem Price evidence và Modifiers.
-        </CardContent>
-      </Card>
-    )
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{item.product.name}</CardTitle>
-        <CardDescription>{item.variant_name} · menu revision {item.menu_revision}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {item.price ? (
-          <div>
-            <p className="numeric-data text-2xl font-bold">{formatVnd(item.price.amount_minor)}</p>
-            <p className="mt-1 break-all text-xs text-muted-foreground">
-              Price Version {item.price.price_version_id}
-            </p>
-          </div>
-        ) : (
-          <Alert variant="destructive">
-            <AlertTitle>Không có giá authoritative</AlertTitle>
-            <AlertDescription>Variant không thể được hiển thị là purchasable.</AlertDescription>
-          </Alert>
-        )}
-        {item.modifier_groups.map((group) => (
-          <fieldset key={group.id} className="space-y-2 rounded-lg border p-3">
-            <legend className="px-1 font-semibold">{group.name}</legend>
-            <p className="text-xs text-muted-foreground">
-              Chọn {group.minimum_selections}–{group.maximum_selections}
-            </p>
-            {group.options.map((option) => {
-              const selectedOption = selections[group.id]?.includes(option.id) ?? false
-              return (
-                <label key={option.id} className="flex min-h-target items-center gap-2">
-                  <Checkbox
-                    checked={selectedOption}
-                    onCheckedChange={(checked) => {
-                      const existing = selections[group.id] ?? []
-                      const next = checked === true
-                        ? [...existing, option.id]
-                        : existing.filter((id) => id !== option.id)
-                      setSelections({ ...selections, [group.id]: next })
-                    }}
-                  />
-                  {option.name}
-                </label>
-              )
-            })}
-          </fieldset>
-        ))}
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        {item.selections_valid && item.accepted && (
-          <p className="flex items-center gap-2 text-sm font-medium text-success-foreground">
-            <CheckCircle2 aria-hidden="true" className="size-4" />Quote được chấp nhận
-          </p>
-        )}
-        <Button
-          className="w-full"
-          disabled={validating || !item.sellable}
-          onClick={() => {
-            setValidating(true)
-            setError(null)
-            void quoteVariant(branchId, item.variant_id, selections)
-              .then(onQuote)
-              .catch((caught: unknown) =>
-                setError(caught instanceof Error ? caught.message : "Không thể xác minh Modifier.")
-              )
-              .finally(() => setValidating(false))
-          }}
-        >
-          Xác minh Commercial Quote
-        </Button>
-      </CardContent>
-    </Card>
-  )
+  return <Card>
+    <CardHeader><CardTitle>{item.product.name}</CardTitle><CardDescription>{item.variant_name} · quote sẽ được xác minh lại khi thêm</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+      {item.modifier_groups.map((group) => <fieldset key={group.id} className="space-y-2 rounded-lg border p-3">
+        <legend className="px-1 font-semibold">{group.name}</legend>
+        <p className="text-xs text-muted-foreground">Chọn {group.minimum_selections}–{group.maximum_selections}</p>
+        {group.options.map((option) => {
+          const active = selections[group.id]?.includes(option.id) ?? false
+          return <label key={option.id} className="flex min-h-target items-center gap-2">
+            <Checkbox checked={active} onCheckedChange={(checked) => {
+              const current = selections[group.id] ?? []
+              const next = checked === true ? [...current, option.id] : current.filter((id) => id !== option.id)
+              onSelections({ ...selections, [group.id]: next })
+            }} />{option.name}
+          </label>
+        })}
+      </fieldset>)}
+      <div className="space-y-2"><Label htmlFor="line-note">Ghi chú</Label><Textarea id="line-note" value={note} maxLength={500} onChange={(event) => onNote(event.target.value)} /></div>
+      <Button className="min-h-target w-full" disabled={disabled} onClick={onAdd}><Plus aria-hidden="true" />Xác minh & thêm món</Button>
+    </CardContent>
+  </Card>
 }
+
+function OrderPanel({ order, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onCash }: {
+  order: OrderOperation | null
+  settlement: Settlement | null
+  busy: string | null
+  commandReady: boolean
+  onQuantity: (itemId: string, quantity: number) => void
+  onRemove: (itemId: string) => void
+  onReprice: () => void
+  onConfirm: () => void
+  onCash: () => void
+}) {
+  if (!order) return <EmptyState label="Tạo một đơn nháp để bắt đầu." />
+  const editable = order.status === "draft"
+  return <Card>
+    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}</CardDescription></div><Badge>{order.status}</Badge></div></CardHeader>
+    <CardContent className="space-y-4">
+      {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
+        {order.items.map((item) => <li key={item.id} className="space-y-2 py-3 first:pt-0">
+          <div className="flex justify-between gap-3"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
+          {editable && <div className="flex gap-1">
+            <Button size="icon-sm" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
+            <Button size="icon-sm" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
+            <Button size="icon-sm" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
+          </div>}
+        </li>)}
+      </ul>}
+      <div className="flex items-center justify-between border-t pt-4"><span className="font-medium">Tổng authoritative</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div>
+      {editable && <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
+        <Button className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onConfirm}><Check />Xác nhận đơn</Button>
+      </div>}
+      {order.status === "confirmed" && !settlement && <Button className="min-h-target w-full" disabled={!commandReady || busy !== null} onClick={onCash}><Check />Xác nhận đủ tiền mặt</Button>}
+      {settlement && <Alert><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlement.method} · {formatVnd(settlement.amount.amount)} · Preparation {settlement.preparationStatus ?? "đang chờ"}</AlertDescription></Alert>}
+    </CardContent>
+  </Card>
+}
+
+function PageStatus({ label }: { label: string }) { return <div role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin" />{label}</div> }
+function EmptyState({ label }: { label: string }) { return <Card><CardContent className="py-10 text-center text-muted-foreground">{label}</CardContent></Card> }
 
 export { PosPage }

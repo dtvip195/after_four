@@ -1,7 +1,9 @@
+import { useState } from "react"
 import { ChevronDown, LogOut, UserRound } from "lucide-react"
 import { useNavigate } from "react-router"
 
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
+import { BranchScopeSelect } from "@/features/pos/components/branch-scope-select"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -20,6 +22,7 @@ type AppHeaderProps = {
 function AppHeader({ pageTitle }: AppHeaderProps) {
   const { session, signOut } = useAuth()
   const navigate = useNavigate()
+  const [signOutError, setSignOutError] = useState<string | null>(null)
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm">
       <div className="flex min-h-16 items-center gap-3 px-4 sm:px-5 lg:px-8">
@@ -31,6 +34,8 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
           </p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">{pageTitle}</p>
         </div>
+
+        <div className="hidden sm:block"><BranchScopeSelect /></div>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -57,12 +62,20 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
             <DropdownMenuItem
               className="min-h-target"
               onSelect={() => {
-                void signOut().finally(() => navigate("/sign-in", { replace: true }))
+                setSignOutError(null)
+                void signOut()
+                  .then(() => navigate("/sign-in", { replace: true }))
+                  .catch((caught: unknown) => {
+                    setSignOutError(caught instanceof Error ? caught.message : "Không thể xác nhận đăng xuất.")
+                  })
               }}
             >
               <LogOut aria-hidden="true" />
               Đăng xuất
             </DropdownMenuItem>
+            {signOutError && (
+              <p role="alert" className="px-2 py-1.5 text-xs text-destructive">{signOutError}</p>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

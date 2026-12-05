@@ -2,7 +2,9 @@ import { Outlet, useLocation } from "react-router"
 
 import { AppHeader } from "@/app/layout/app-header"
 import { AppSidebar } from "@/app/layout/app-sidebar"
+import { ApplicationErrorBoundary } from "@/app/components/application-error-boundary"
 import { findNavigationItem } from "@/app/navigation/navigation-config"
+import { PosBranchScopeProvider } from "@/features/pos/pos-branch-scope-provider"
 
 const standalonePageTitles: Record<string, string> = {
   "/upstairs-delivery": "Upstairs Delivery",
@@ -14,6 +16,7 @@ function AppShell() {
   const pageTitle = navigationItem?.title ?? standalonePageTitles[location.pathname] ?? "Không tìm thấy trang"
 
   return (
+    <PosBranchScopeProvider>
     <div className="flex min-h-svh min-w-0 bg-background text-foreground">
       <a
         href="#main-content"
@@ -26,11 +29,12 @@ function AppShell() {
         <AppHeader pageTitle={pageTitle} />
         <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-5 md:py-8 lg:px-8">
           <div className="mx-auto w-full max-w-[96rem]">
-            <Outlet />
+            <ApplicationErrorBoundary key={location.pathname}><Outlet /></ApplicationErrorBoundary>
           </div>
         </main>
       </div>
     </div>
+    </PosBranchScopeProvider>
   )
 }
 

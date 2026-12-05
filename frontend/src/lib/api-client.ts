@@ -1,28 +1,99 @@
+type ApiFieldError = {
+  path: string | null
+  code: string | null
+  message: string
+}
+
 type ApiErrorPayload = {
-  error?: {
-    code?: string
-    message?: string
-    retryable?: boolean
-    details?: unknown
-  }
+  code: string
+  message: string
+  retryable: boolean
+  details: unknown
+  requestId: string | null
+  fieldErrors: ApiFieldError[]
 }
 
 const csrfStorageKey = "after-four.csrf-token"
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function optionalString(value: unknown) {
+  return typeof value === "string" && value.length > 0 ? value : null
+}
+
+function decodeFieldErrors(value: unknown): ApiFieldError[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!isRecord(entry) || typeof entry.message !== "string") return []
+    const path = optionalString(entry.path) ?? optionalString(entry.field)
+    return [{
+      path,
+      code: optionalString(entry.code),
+      message: entry.message,
+    }]
+  })
+}
+
+function decodeErrorPayload(value: unknown): ApiErrorPayload {
+  const error = isRecord(value) && isRecord(value.error) ? value.error : {}
+  return {
+    code: optionalString(error.code) ?? "unknown_error",
+    message: optionalString(error.message) ?? "Không thể hoàn tất yêu cầu.",
+    retryable: error.retryable === true,
+    details: error.details,
+    requestId: optionalString(error.request_id),
+    fieldErrors: decodeFieldErrors(error.field_errors),
+  }
+}
+
+function parseRetryAfter(value: string | null) {
+  if (!value) return null
+  const seconds = Number(value)
+  return Number.isInteger(seconds) && seconds >= 0 ? seconds : null
+}
 
 class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly retryable: boolean
   readonly details: unknown
+  readonly requestId: string | null
+  readonly fieldErrors: ApiFieldError[]
+  readonly retryAfterSeconds: number | null
 
-  constructor(status: number, payload: ApiErrorPayload) {
-    const error = payload.error
-    super(error?.message ?? "Không thể hoàn tất yêu cầu.")
+  constructor(status: number, payload: unknown, retryAfter: string | null = null) {
+    const decoded = decodeErrorPayload(payload)
+    super(decoded.message)
     this.name = "ApiError"
     this.status = status
-    this.code = error?.code ?? "unknown_error"
-    this.retryable = error?.retryable ?? false
-    this.details = error?.details
+    this.code = decoded.code
+    this.retryable = decoded.retryable
+    this.details = decoded.details
+    this.requestId = decoded.requestId
+    this.fieldErrors = decoded.fieldErrors
+    this.retryAfterSeconds = parseRetryAfter(retryAfter)
+  }
+}
+
+class ApiTransportError extends Error {
+  readonly code = "network_outcome_unknown"
+  readonly retryable = true
+
+  constructor() {
+    super("Không thể xác định kết quả do kết nối bị gián đoạn. Hãy kiểm tra trạng thái trước khi thử lại.")
+    this.name = "ApiTransportError"
+  }
+}
+
+class ApiRepresentationError extends Error {
+  readonly code = "invalid_response"
+  readonly retryable = true
+
+  constructor() {
+    super("Máy chủ trả về dữ liệu không hợp lệ. Trạng thái trước đó được giữ nguyên.")
+    this.name = "ApiRepresentationError"
   }
 }
 
@@ -31,9 +102,19 @@ type ApiRequestOptions = {
   body?: unknown
   headers?: Record<string, string>
   csrf?: boolean
+  signal?: AbortSignal
 }
 
-async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+type ApiResponse<T> = {
+  payload: T
+  status: number
+  headers: Headers
+}
+
+async function apiRequestWithResponse<T>(
+  path: string,
+  options: ApiRequestOptions = {}
+): Promise<ApiResponse<T>> {
   const headers = new Headers(options.headers)
   headers.set("Accept", "application/json")
   if (options.body !== undefined) {
@@ -45,31 +126,60 @@ async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Pro
       throw new ApiError(422, {
         error: {
           code: "csrf_unavailable",
-          message: "Phiên này không có bằng chứng CSRF. Vui lòng đăng nhập lại.",
+          message: "Phiên này chưa có bằng chứng CSRF. Hãy đăng nhập lại trước khi gửi lệnh.",
         },
       })
     }
     headers.set("X-CSRF-Token", csrfToken)
   }
 
-  const response = await fetch(path, {
-    method: options.method ?? "GET",
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    credentials: "include",
-    headers,
-  })
-  if (response.status === 204) {
-    return undefined as T
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method: options.method ?? "GET",
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      credentials: "include",
+      headers,
+      signal: options.signal,
+    })
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error
+    throw new ApiTransportError()
   }
 
-  const payload = (await response.json().catch(() => ({}))) as T & ApiErrorPayload
-  if (!response.ok) {
-    if (response.status === 401) {
-      window.dispatchEvent(new Event("after-four:session-expired"))
-    }
-    throw new ApiError(response.status, payload)
+  if (response.status === 401) {
+    window.dispatchEvent(new Event("after-four:session-expired"))
   }
-  return payload
+  if (response.status === 204) {
+    if (!response.ok) throw new ApiError(response.status, {})
+    return { payload: undefined as T, status: response.status, headers: response.headers }
+  }
+
+  const contentType = response.headers.get("Content-Type")?.toLowerCase() ?? ""
+  if (!contentType.includes("application/json")) {
+    if (!response.ok) {
+      throw new ApiError(response.status, {}, response.headers.get("Retry-After"))
+    }
+    throw new ApiRepresentationError()
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    if (!response.ok) {
+      throw new ApiError(response.status, {}, response.headers.get("Retry-After"))
+    }
+    throw new ApiRepresentationError()
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, payload, response.headers.get("Retry-After"))
+  }
+  return { payload: payload as T, status: response.status, headers: response.headers }
+}
+
+async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  return (await apiRequestWithResponse<T>(path, options)).payload
 }
 
 function storeCsrfToken(value: string) {
@@ -80,4 +190,18 @@ function clearCsrfToken() {
   sessionStorage.removeItem(csrfStorageKey)
 }
 
-export { ApiError, apiRequest, clearCsrfToken, storeCsrfToken }
+function hasCsrfToken() {
+  return Boolean(sessionStorage.getItem(csrfStorageKey))
+}
+
+export {
+  ApiError,
+  ApiRepresentationError,
+  ApiTransportError,
+  apiRequest,
+  apiRequestWithResponse,
+  clearCsrfToken,
+  hasCsrfToken,
+  storeCsrfToken,
+}
+export type { ApiFieldError, ApiRequestOptions, ApiResponse }
