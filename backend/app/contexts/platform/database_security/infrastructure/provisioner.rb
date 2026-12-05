@@ -106,13 +106,18 @@ module Platform
           preparation_open_intake_transition require_preparation_delivery_context_completion
           require_preparation_transition_completion
         ].freeze
+        POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          capture_preparation_settlement_context guard_preparation_settlement_handoff_insert
+          preparation_create_settlement_handoff require_preparation_settlement_completion
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
           POS2E_EXECUTION_APPLICATION_OWNER_FUNCTIONS +
           POS2E_RECOVERY_APPLICATION_OWNER_FUNCTIONS +
           POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
-          POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS
+          POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS +
+          POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -125,6 +130,7 @@ module Platform
         POS2E_RECOVERY_HARDENING_MIGRATION_VERSION = "20261205104000".freeze
         POS2E_DELIVERY_LEASE_MIGRATION_VERSION = "20261205105000".freeze
         POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION = "20261205106000".freeze
+        POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION = "20261205107000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -232,7 +238,8 @@ module Platform
         PREPARATION_RUNTIME_INSERT_TABLES = %w[outbox_events preparation_dispatches].freeze
         PREPARATION_RUNTIME_UPDATE_TABLES = %w[preparation_items preparation_tickets].freeze
         PREPARATION_RUNTIME_READ_TABLES = %w[
-          preparation_dispatch_attempts preparation_dispatch_quarantines
+          outbox_events preparation_dispatch_attempts preparation_dispatch_quarantines
+          preparation_dispatches
         ].freeze
         PREPARATION_WORKER_FUNCTION_SIGNATURES = [
           "public.preparation_claim_dispatch_delivery(" \
@@ -250,12 +257,28 @@ module Platform
           "public.preparation_complete_intake_transition(uuid, uuid)",
           "public.preparation_lock_order_snapshot(uuid)"
         ].freeze
+        PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES = [
+          "public.preparation_claim_dispatch_delivery(uuid, uuid, uuid, varchar)",
+          "public.preparation_heartbeat_dispatch_delivery(uuid, uuid)",
+          "public.preparation_succeed_dispatch_delivery(uuid, uuid)",
+          "public.preparation_fail_dispatch_delivery(uuid, uuid, varchar, varchar, uuid)",
+          "public.preparation_quarantine_dispatch_event(uuid)",
+          "public.preparation_open_intake_transition(uuid, uuid, uuid, uuid)",
+          "public.preparation_bind_intake_snapshot(uuid, varchar)",
+          "public.preparation_append_intake_audit(" \
+            "uuid, uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, " \
+            "timestamptz, varchar, smallint, uuid, uuid, uuid, varchar, uuid, varchar, jsonb)",
+          "public.preparation_complete_intake_transition(uuid, uuid)",
+          "public.preparation_lock_order_snapshot(uuid)"
+        ].freeze
         PREPARATION_RUNTIME_FUNCTION_SIGNATURES = [
           "public.preparation_open_execution_transition(" \
             "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
             "uuid, uuid, uuid, timestamptz, varchar, varchar, jsonb)",
           "public.preparation_complete_execution_transition(uuid, uuid)"
         ].freeze
+        PREPARATION_SETTLEMENT_FUNCTION_SIGNATURE =
+          "public.preparation_create_settlement_handoff(uuid)".freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
           "targets" => %w[SELECT],
@@ -604,6 +627,12 @@ module Platform
           connection.exec(<<~SQL)
             GRANT USAGE, SELECT ON #{relation_list("public", RUNTIME_SEQUENCES)} TO #{runtime}
           SQL
+          if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION #{PREPARATION_SETTLEMENT_FUNCTION_SIGNATURE}
+                TO #{runtime}
+            SQL
+          end
         end
 
         def grant_preparation_worker_privileges!
@@ -622,7 +651,7 @@ module Platform
           if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             connection.exec(<<~SQL)
               GRANT EXECUTE ON FUNCTION
-                #{PREPARATION_WORKER_FUNCTION_SIGNATURES.join(",\n                ")}
+                #{preparation_worker_function_signatures.join(",\n                ")}
                 TO #{worker}
             SQL
           end
@@ -892,6 +921,7 @@ module Platform
 
         def preparation_runtime_insert_tables
           return [] unless migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
+          return [] if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
 
           PREPARATION_RUNTIME_INSERT_TABLES
         end
@@ -947,7 +977,17 @@ module Platform
           if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables.concat(%w[preparation_delivery_contexts preparation_transition_contexts])
           end
+          if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
+            tables << "preparation_settlement_contexts"
+          end
           tables
+        end
+
+        def preparation_worker_function_signatures
+          return PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES if
+            migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
+
+          PREPARATION_WORKER_FUNCTION_SIGNATURES
         end
 
         def runtime_purgeable_tables
@@ -1003,6 +1043,9 @@ module Platform
           end
           if migration_applied?(POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             functions.concat(POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
+            functions.concat(POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end

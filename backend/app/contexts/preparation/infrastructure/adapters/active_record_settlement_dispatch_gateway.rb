@@ -5,18 +5,20 @@ module Preparation
         include Application::Ports::SettlementDispatchGateway
 
         Snapshot = Application::Ports::SettlementDispatchGateway::Snapshot
+        CREATE_HANDOFF_SQL = <<~SQL.freeze
+          SELECT public.preparation_create_settlement_handoff($1::uuid) AS dispatch_id
+        SQL
 
         def initialize(
           dispatch_repository: Persistence::ActiveRecordDispatchRepository.new,
-          outbox: ActiveRecordOutbox.new,
-          id_generator: -> { SecureRandom.uuid }
+          id_generator: -> { SecureRandom.uuid },
+          record_class: Persistence::DispatchRecord,
+          connection_class: ApplicationRecord
         )
           @dispatch_repository = dispatch_repository
-          @use_case = Application::UseCases::RecordSettlementDispatch.new(
-            dispatch_repository: dispatch_repository,
-            outbox: outbox,
-            id_generator: id_generator
-          )
+          @id_generator = id_generator
+          @record_class = record_class
+          @connection_class = connection_class
         end
 
         def find_by_order_id(order_id)
@@ -25,18 +27,27 @@ module Preparation
         end
 
         def request_for_settlement(order_id:, payment_id:, branch_id:, now:)
-          result = use_case.call(
-            order_id: order_id.to_s,
-            payment_id: payment_id.to_s,
-            branch_id: branch_id,
-            now: now
-          )
-          snapshot(result.dispatch)
+          dispatch_id = raw_connection.exec_params(CREATE_HANDOFF_SQL, [ id_generator.call ])
+            .first.fetch("dispatch_id")
+          result = snapshot(record_class.find(dispatch_id))
+          unless result.order_id == order_id.to_s && result.payment_id == payment_id.to_s &&
+              result.branch_id == branch_id.to_s && result.status == "pending"
+            raise ActiveRecord::RecordNotFound,
+              "Settlement-created Preparation Dispatch does not match the requested handoff"
+          end
+
+          result
+        rescue PG::Error => error
+          raise ActiveRecord::StatementInvalid, error.message
         end
 
         private
 
-        attr_reader :dispatch_repository, :use_case
+        attr_reader :dispatch_repository, :id_generator, :record_class, :connection_class
+
+        def raw_connection
+          connection_class.connection.raw_connection
+        end
 
         def snapshot(dispatch)
           Snapshot.new(

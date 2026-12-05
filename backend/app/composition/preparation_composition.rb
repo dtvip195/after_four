@@ -78,7 +78,6 @@ module PreparationComposition
       id_generator: -> { SecureRandom.uuid },
       clock: clock,
       failure_reference_source: -> { SecureRandom.uuid },
-      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
       transition_boundary: Preparation::Infrastructure::Persistence::PostgresqlTransitionBoundary.new
     )
   end
@@ -97,18 +96,14 @@ module PreparationComposition
       policy: Preparation::Application::DispatchRecoveryPolicy.new,
       token_source: -> { SecureRandom.uuid },
       worker_identity: "preparation.dispatch_consumer",
-      failure_reference_source: -> { SecureRandom.uuid },
       clock: clock
     )
   end
 
-  def heartbeat_dispatch_attempt(attempt_id:, lease_token:, clock: -> { Time.current })
-    now = clock.call
+  def heartbeat_dispatch_attempt(attempt_id:, lease_token:)
     Preparation::Infrastructure::Persistence::ActiveRecordDispatchAttemptRepository.new.heartbeat(
       attempt_id: attempt_id,
-      lease_token: lease_token,
-      lease_expires_at: Preparation::Application::DispatchRecoveryPolicy.new.lease_expires_at(now: now),
-      now: now
+      lease_token: lease_token
     )
   end
 

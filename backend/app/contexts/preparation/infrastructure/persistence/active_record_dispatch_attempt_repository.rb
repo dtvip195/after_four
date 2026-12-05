@@ -50,29 +50,27 @@ module Preparation
         SQL
         CLAIM_SQL = <<~SQL.freeze
           SELECT public.preparation_claim_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::uuid, $4::varchar, $5::timestamptz,
-            $6::integer, $7::timestamptz
+            $1::uuid, $2::uuid, $3::uuid, $4::varchar
           ) AS attempt_id
         SQL
         HEARTBEAT_SQL = <<~SQL.freeze
           SELECT public.preparation_heartbeat_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::timestamptz, $4::timestamptz
+            $1::uuid, $2::uuid
           )
         SQL
         SUCCEED_SQL = <<~SQL.freeze
           SELECT public.preparation_succeed_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::timestamptz
+            $1::uuid, $2::uuid
           )
         SQL
         FAIL_SQL = <<~SQL.freeze
           SELECT public.preparation_fail_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid,
-            $6::timestamptz, $7::timestamptz
+            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid
           )
         SQL
         QUARANTINE_SQL = <<~SQL.freeze
           SELECT public.preparation_quarantine_dispatch_event(
-            $1::uuid, $2::varchar, $3::uuid, $4::uuid, $5::timestamptz
+            $1::uuid
           )
         SQL
 
@@ -100,14 +98,12 @@ module Preparation
         end
 
         def claim(
-          outbox_event_id:, system_invocation_id:, lease_token:, lease_owner:,
-          lease_expires_at:, maximum_attempts:, now:
+          outbox_event_id:, system_invocation_id:, lease_token:, lease_owner:
         )
           row = raw_connection.exec_params(
             CLAIM_SQL,
             [
-              outbox_event_id, system_invocation_id, lease_token, lease_owner,
-              lease_expires_at, maximum_attempts, now
+              outbox_event_id, system_invocation_id, lease_token, lease_owner
             ]
           ).first
           attempt_id = row&.fetch("attempt_id")
@@ -138,46 +134,34 @@ module Preparation
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
-        def heartbeat(attempt_id:, lease_token:, lease_expires_at:, now:)
-          raw_connection.exec_params(
-            HEARTBEAT_SQL,
-            [ attempt_id, lease_token, lease_expires_at, now ]
-          )
-          active(attempt_id: attempt_id, lease_token: lease_token, now: now)
+        def heartbeat(attempt_id:, lease_token:)
+          raw_connection.exec_params(HEARTBEAT_SQL, [ attempt_id, lease_token ])
+          to_attempt(record_class.find(attempt_id))
         rescue PG::Error => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
-        def succeed(attempt_id:, lease_token:, now:)
-          raw_connection.exec_params(SUCCEED_SQL, [ attempt_id, lease_token, now ])
+        def succeed(attempt_id:, lease_token:)
+          raw_connection.exec_params(SUCCEED_SQL, [ attempt_id, lease_token ])
           to_attempt(record_class.find(attempt_id))
         rescue PG::Error, ActiveRecord::RecordNotFound => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
-          retry_at:, now:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
         )
           raw_connection.exec_params(
             FAIL_SQL,
-            [
-              attempt_id, lease_token, classification, error_code, failure_reference,
-              retry_at, now
-            ]
+            [ attempt_id, lease_token, classification, error_code, failure_reference ]
           )
           to_attempt(record_class.find(attempt_id))
         rescue PG::Error, ActiveRecord::RecordNotFound => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message
         end
 
-        def quarantine(
-          outbox_event_id:, reason_code:, failure_reference:, system_invocation_id:, now:
-        )
-          raw_connection.exec_params(
-            QUARANTINE_SQL,
-            [ outbox_event_id, reason_code, failure_reference, system_invocation_id, now ]
-          )
+        def quarantine(outbox_event_id:)
+          raw_connection.exec_params(QUARANTINE_SQL, [ outbox_event_id ])
           true
         rescue PG::Error => error
           raise Application::Ports::DispatchAttemptRepository::IntegrityFailure, error.message

@@ -13,7 +13,7 @@ module Preparation
         def initialize(
           order_snapshot_source:, dispatch_repository:, ticket_repository:, attempt_repository:,
           outbox:, audit_log:, unit_of_work:, id_generator:, clock:, failure_reference_source:,
-          recovery_policy:, transition_boundary:
+          transition_boundary:
         )
           @order_snapshot_source = order_snapshot_source
           @dispatch_repository = dispatch_repository
@@ -25,7 +25,6 @@ module Preparation
           @id_generator = id_generator
           @clock = clock
           @failure_reference_source = failure_reference_source
-          @recovery_policy = recovery_policy
           @transition_boundary = transition_boundary
         end
 
@@ -77,8 +76,7 @@ module Preparation
               outbox.acknowledge(event: event, now: clock.call) if event.status == "pending"
               attempt_repository.succeed(
                 attempt_id: attempt.id,
-                lease_token: normalized_lease_token,
-                now: clock.call
+                lease_token: normalized_lease_token
               )
               transition_boundary.complete_intake(
                 connection: transaction.connection,
@@ -111,8 +109,7 @@ module Preparation
             outbox.acknowledge(event: event, now: accepted_at)
             attempt_repository.succeed(
               attempt_id: attempt.id,
-              lease_token: normalized_lease_token,
-              now: accepted_at
+              lease_token: normalized_lease_token
             )
             transition_boundary.complete_intake(
               connection: transaction.connection,
@@ -157,23 +154,17 @@ module Preparation
 
         attr_reader :order_snapshot_source, :dispatch_repository, :ticket_repository,
           :attempt_repository, :outbox, :audit_log, :unit_of_work, :id_generator, :clock,
-          :failure_reference_source, :recovery_policy, :transition_boundary
+          :failure_reference_source, :transition_boundary
 
         def record_failure(attempt, lease_token, failure)
           return unless attempt
 
-          failed_at = clock.call
-          retry_at = if failure.classification == :transient
-            recovery_policy.retry_at(attempt_number: attempt.attempt_number, now: failed_at)
-          end
           attempt_repository.fail(
             attempt_id: attempt.id,
             lease_token: lease_token,
             classification: failure.classification,
             error_code: failure.code,
-            failure_reference: failure.failure_reference || failure_reference_source.call,
-            retry_at: retry_at,
-            now: failed_at
+            failure_reference: failure.failure_reference || failure_reference_source.call
           )
         end
 

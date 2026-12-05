@@ -520,7 +520,21 @@ module Platform
 
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
-          if Provisioner::PREPARATION_WORKER_FUNCTION_SIGNATURES.any? { |signature|
+          if name == "preparation_create_settlement_handoff"
+            return {} unless migration_applied?(
+              Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION
+            )
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
+          worker_signatures = if migration_applied?(
+            Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION
+          )
+            Provisioner::PREPARATION_AUTHORITY_WORKER_FUNCTION_SIGNATURES
+          else
+            Provisioner::PREPARATION_WORKER_FUNCTION_SIGNATURES
+          end
+          if worker_signatures.any? { |signature|
               signature.start_with?("public.#{name}(")
             }
             return {} unless migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
@@ -610,6 +624,9 @@ module Platform
           end
           if migration_applied?(Provisioner::POS2E_TRANSITION_CONTRACT_MIGRATION_VERSION)
             tables.concat(%w[preparation_delivery_contexts preparation_transition_contexts])
+          end
+          if migration_applied?(Provisioner::POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION)
+            tables << "preparation_settlement_contexts"
           end
           tables
         end
