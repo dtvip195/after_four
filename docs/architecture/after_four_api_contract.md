@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical HTTP contract; authentication, POS Milestone 2B reads, POS Milestone 2C Catalog, and POS 2D Order Operations are implemented in integrated source. The bounded POS 2E Preparation surface is implemented as an unmerged feature-branch candidate. No source milestone is thereby deployed or production-authorized.
-**Date:** 2026-12-05
+**Governance state:** Canonical logical HTTP contract; authentication and POS Milestones 2B–2F are implemented on `development` within their recorded boundaries. No source milestone is thereby deployed or Production authorized.
+**Date:** 2026-12-06
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Contract stance and provenance
@@ -293,25 +293,36 @@ Quantity members are JSON integers only. A floating-point JSON number such as `1
 
 | Method/path | Request / response | Authorization / controls | Main errors |
 |---|---|---|---|
-| `POST /orders/{id}/payment-attempts` | `method`, requested amount, method-specific safe input; returns Payment + Attempt | Confirmed Order; Staff/Branch Manager/Owner; `Idempotency-Key`; server balance; audit | `order_not_payable`, `payment_amount_invalid`, `payment_provider_unavailable` |
-| `GET /orders/{id}/payment` | Settlement and attempt history safe for operator | Branch-scoped read | `resource_not_found` |
-| `GET /payment-attempts/{id}` | Authoritative status; never infer from client timeout | Branch-scoped read | `resource_not_found` |
-| `POST /payment-attempts/{id}/reconciliations` | Query/apply authoritative evidence for unknown/pending result | Staff with payment capability/Branch Manager/Owner; `Idempotency-Key`; audited | `payment_reconciliation_unavailable`, `payment_result_unknown` |
-| `POST /payment-attempts/{id}/retry-assessments` | Returns whether a new attempt is safe; does not charge | Branch operator | `payment_result_unknown` when unsafe |
-| `POST /payment-provider-events/{provider}` | Signed provider event adapter endpoint | Provider authentication/signature; replay idempotency | `provider_signature_invalid`, `duplicate_request` |
-| `POST /payments/{id}/refund-requests` | amount/reason; may create Approval Request, not provider refund yet | Owner approval required; eligibility/review policy otherwise unresolved; `Idempotency-Key`; audited | `approval_required`, `refund_policy_unresolved`, `refund_amount_exceeds_available` |
-| `POST /refunds/{id}/executions` | Execute approved refund; returns pending/final Refund | Separately authorized executor only after recorded Owner approval; `Idempotency-Key`, `If-Match`; audited | `refund_not_approved`, `payment_provider_unavailable` |
-| `GET /refunds/{id}` | Refund status/history | Authorized Branch read | `resource_not_found` |
+| `POST /branches/{branch_id}/orders/{order_id}/payment-attempts/cash-confirmations` | Empty business body; returns the exact server-derived cash settlement Attempt, Payment status and Preparation handoff status | `pos.payments.cash.confirm`; Staff exact Branch, or MFA-backed Branch Manager/Owner; `Idempotency-Key`; same-origin/CSRF; canonical and compatibility Audit; one transaction | `invalid_request`, `order_not_payable`, `payment_already_fully_settled`, `idempotency_conflict` |
+| `POST /branches/{branch_id}/orders/{order_id}/payment-evidence/customer-claims` | Amount/currency, external-reference input, SHA-256 evidence digest and observation time; returns an open, non-settling `claim_only` case | `pos.payments.evidence.submit`; exact Branch; `Idempotency-Key`; raw external reference is hashed server-side | `invalid_payment_evidence`, `idempotency_conflict`, `resource_not_found` |
+| `POST /branches/{branch_id}/orders/{order_id}/payment-evidence/bank-observations` | Same bounded evidence shape; server classifies exact, underpayment, overpayment, duplicate or conflict | `pos.payments.bank.observe`; MFA-backed Branch Manager/Owner; bank-origin evidence only; no bank API claim | same as evidence submission |
+| `POST /branches/{branch_id}/orders/{order_id}/payment-reconciliation-cases/{case_id}/approvals` | Empty body; only an open exact, unique bank-origin case can settle | `pos.payments.reconciliation.approve`; MFA-backed Branch Manager/Owner; `Idempotency-Key`; settlement, Attempt, Audit and Preparation handoff are atomic | `unverified_payment_evidence`, `duplicate_payment_evidence`, `reconciliation_case_not_open` |
+| `POST .../payment-reconciliation-cases/{case_id}/rejections` | `reason_code`; appends rejection decision and resolves the case without settlement | Same reconciliation capability and MFA; immutable decision sequence | `invalid_reconciliation_decision`, `reconciliation_transition_invalid` |
+| `POST .../payment-reconciliation-cases/{case_id}/reopenings` | `reason_code`; reopens an explicitly rejected case | Same reconciliation capability and MFA; immutable decision sequence | same as rejection |
+| `POST /branches/{branch_id}/orders/{order_id}/refunds` | Positive amount only; method is derived from the successful settlement; returns a requested Refund | `pos.payments.refund.request`; MFA-backed Branch Manager/Owner; `Idempotency-Key`; atomic refundable-balance reservation | `refund_request_invalid`, `refund_not_available`, `refundable_amount_exceeded` |
+| `POST .../refunds/{refund_id}/approvals` | Empty body; appends one immutable approval | `pos.payments.refund.approve`; MFA-backed Organization Owner only; `Idempotency-Key`; PostgreSQL independently enforces Owner authority | `refund_approval_conflict`, `refund_transition_invalid` |
+| `POST .../refunds/{refund_id}/executions` | Manual cash: evidence digest. Manual bank return: evidence digest plus raw transfer reference, hashed server-side. Provider method: returns pending/unconfigured, never fake success. | `pos.payments.refund.execute`; MFA-backed Branch Manager/Owner; `Idempotency-Key`; append-only execution Attempts | `refund_execution_evidence_invalid`, `refund_transition_invalid`, `idempotency_conflict` |
+| `POST .../refunds/{refund_id}/execution-failures` | Enumerated `reason_code`; appends a failed Attempt and permits a later retry with a new key | Same execution authority | `refund_execution_evidence_invalid`, `refund_transition_invalid` |
+| `GET /branches/{branch_id}/orders/{order_id}/payment-activity` | Newest-first combined Attempt, reconciliation and Refund activity; encrypted Branch/Order-bound keyset cursor; no raw reference, idempotency key or evidence digest | `pos.payments.review.read`; MFA-backed Branch Manager/Owner; page limit 1–100; protected database read function | `invalid_filter`, `invalid_cursor`, `resource_not_found` |
+| `GET /branches/{branch_id}/orders/{order_id}/payment` | Existing safe aggregate funding/activity status, without attempt internals | `pos.payments.read`; authenticated Branch scope | `resource_not_found` |
 
-`OWNER_CONFIRMED` A successful individual attempt does not dispatch preparation unless authoritative successful allocation makes the Order fully settled **and** the locked Order remains Confirmed before its payment deadline. The local transaction records eligible settlement with the unique pending Preparation Dispatch. A late success for a Held/Expired Order instead records full financial truth and a review case with no Dispatch. External provider communication occurs before/after, never inside that database transaction.
+POS 2F remains exact-balance for successful settlement. Customer claims, underpayment,
+overpayment, duplicates and conflicts never settle or dispatch Preparation. A delayed exact
+bank-origin observation may settle only after separate authorized review. Excess is retained
+as reconciliation evidence and is not revenue, customer credit or a hidden liability model.
+There is no unscoped bank feed: an incoming transfer that cannot be matched to an authorized
+Branch Order has no success command and must remain outside settlement pending later evidence.
+The reserved `unmatched` classification therefore does not claim an automated feed exists.
 
-Partial/split tender is `OPEN_DECISION`. Until approved, the implemented Phase 1 contract accepts only the exact remaining balance per successful settlement. An observed excess is not revenue: it requires evidence and refund under `OWNER_CONFIRMED` ODB-OP-11, but the refund method, allocation, lifecycle, and future excess-evidence representation remain `UNRESOLVED` and are not activated by this contract. The endpoint shape preserves future multiple attempts, but no item/check `payment_allocations` fields are exposed.
+Refunds are independent financial corrections. Partial Refund does not activate partial
+payment or split tender; the original successful Attempt and `fully_settled_at` remain
+immutable, cumulative successful Refunds cannot exceed the settled amount, and Order or
+Preparation state is never rolled back automatically.
 
-`OWNER_CONFIRMED` `WS-REFUND-01` defines policy, not a new endpoint or runtime authorization. If the Owner is unreachable, an otherwise eligible Refund request may be recorded and acknowledged with its eligibility/amount evidence, but it remains pending and unexecuted; the Owner is notified/escalated and the customer is told that it is pending. Timeout, silence, receipt, acknowledgement and elapsed time are not approval. No threshold automation, emergency delegate, Refund method, execution capability or accounting treatment is introduced.
-
-For the MVP manual bank-transfer path, the displayed QR belongs to the Owner. The speaker is only an amount alert and is never payment proof. A Staff member with payment capability manually compares the received amount with the pending Order and confirms only matching authoritative evidence in POS. There is no automatic bank API matching. Mismatch or excess remains unresolved and audited; no default confirmation or preparation dispatch occurs.
-
-The Owner's 2026-11-25 First Branch plan identifies future receipts by cash and by bank transfer to a separate business-dedicated account, but establishes no bank, account holder, account details, QR provider, settlement source or reconciliation evidence. It neither changes the historical manual-bank description above nor authorizes that path in the bounded initial build. Under `CORE-OD-07`, the initial contract scope remains exact-balance cash only. Any later manual-bank contract must keep method, evidence observation, authoritative settlement, Cash Session treatment and reconciliation separate; employee input alone cannot establish success.
+No provider callback, QR/card gateway, provider worker or Cash Session integration is active.
+The provider Refund adapter returns `provider_not_configured` as pending evidence. Real
+provider execution, bank automation and real-world funds movement require separate external
+authorization, credentials and verification.
 
 ### 6.3 Preparation status and later cancellation
 

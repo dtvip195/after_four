@@ -2,11 +2,11 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Accepted correction for MVP foundation; split/partial allocation remains an `OPEN_DECISION`
-**Date:** 2026-11-14  
+**Governance state:** POS 2F implementation aligned with accepted ADR-0017; split/partial allocation remains Owner-deferred
+**Date:** 2026-12-06
 **Scope:** Payment settlement, charge-attempt activity, reconciliation, and preparation eligibility
 
-Owner-confirmed business direction is recorded in the [Owner Decision Baseline](after_four_owner_decision_baseline.md). Phase 1 implementation remains exact-balance-only; later excess/refund evidence is not implemented by this documentation correction.
+Owner-confirmed business direction is recorded in the [Owner Decision Baseline](after_four_owner_decision_baseline.md). [ADR-0017](adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) controls the implemented POS 2F cash, reconciliation, Refund and activity-history boundary. Successful settlement remains exact-balance-only.
 
 ## 1. Decision
 
@@ -57,9 +57,19 @@ One Payment Attempt (`payment_attempts`) uses `initiated`, `pending`, `unknown`,
 
 ### 2.4 Manual bank-transfer evidence
 
-`OWNER_CONFIRMED` MVP bank transfer uses the Owner's bank QR. A bank notification speaker is an amount alert only and never proves Payment. The cashier manually compares the announced/observed amount with the pending Order and explicitly confirms it in POS; no automatic bank API matching is approved for MVP (`ODB-OP-07`–`ODB-OP-09`).
+POS 2F has no bank API, provider callback or automated QR verification. Customer claims are
+stored as `claim_only` and never settle. A separately authorized operator may record evidence
+observed on an approved bank-origin surface. The server derives exact, underpayment,
+overpayment, duplicate or conflict classification, and every observation opens a
+Reconciliation Case. Only an exact, unique bank-origin observation may be approved by an
+MFA-backed Branch Manager or Owner. Approval atomically creates the successful bank-transfer
+Attempt and the existing Preparation handoff.
 
-An amount mismatch is not confirmed by default. It requires resolution or an appropriate Refund; any exception requires Owner or explicitly authorized approval, reason, and audit. Exact exception roles, Refund method, and excess-evidence representation remain unresolved.
+Mismatch, excess, duplicate and conflict cases remain open or are rejected with immutable
+decisions; they cannot dispatch. Excess is evidence, not revenue or customer credit. No
+unscoped incoming-transfer feed exists, so an observation that cannot be linked to an
+authorized Branch Order has no settlement command. `unmatched` remains a reserved
+classification for a future trustworthy feed rather than a fabricated operating capability.
 
 ## 3. Valid and invalid combinations
 
@@ -107,9 +117,11 @@ No ordinary command returns a confirmed Payment to `unpaid` or reduces `successf
 
 ## 5. Reconciliation and concurrency
 
-Provider communication occurs outside a database transaction. Applying a result starts a new local transaction that:
+For the implemented manual bank path, evidence observation occurs before settlement and no
+external provider communication exists. Applying an approved exact observation starts a local
+transaction that:
 
-1. verifies provider signature/query authority and unique event/reference;
+1. verifies live reviewer authority, bank-origin source and unique reference;
 2. locks the Payment and target Payment Attempt in the documented order;
 3. rejects or replays duplicate evidence idempotently;
 4. appends/applies the attempt outcome;
@@ -120,7 +132,10 @@ Provider communication occurs outside a database transaction. Applying a result 
 
 Deadline decision time is sampled after the Order and Payment locks are held. Command-start time is not authoritative. A decision exactly at the deadline follows the late-success path.
 
-At most one nonterminal or unknown charge attempt may block a Payment in MVP. Enforce this with an application guard under the Payment lock and a partial unique constraint over blocking attempt states where the physical design supports it. Reconciliation uses the existing attempt and idempotency identity; it never starts a replacement charge.
+At most one nonterminal or unknown charge attempt may block a Payment in MVP. Reconciliation
+evidence is independent of the successful Attempt: exact approval creates the one successful
+bank-transfer Attempt, while rejection/reopening appends decisions without changing funded
+value. A later provider integration must retain these uniqueness and lock-order rules.
 
 ## 6. Preparation dispatch eligibility
 
@@ -143,15 +158,26 @@ Observed excess or mismatched evidence does not satisfy this gate. A future exce
 
 | Layer | Responsibilities |
 |---|---|
-| PostgreSQL | Non-null fields; allowed values; seven-combination check; nonnegative/local amount checks; one Payment per Order; attempt/event/idempotency uniqueness; one Dispatch per Order; FKs; terminal Attempt immutability; and, for ordinary runtime cash settlement, ADR-0016 live-authority revalidation, authoritative Payment locking, exact protected Attempt/Payment persistence, Audit receipt validation, and transaction-bound Preparation handoff. |
-| Rails use case | Acquire trusted Identity authorization; retain exact-balance policy and Domain transitions; orchestrate Payment, Audit, Dispatch/Outbox or late review in one transaction; pass bind-only Session proof and exact transition facts to the database boundary. Rails selects business behavior but cannot generically write runtime Payment/Attempt rows after the authority switch. |
+| PostgreSQL | Non-null fields; allowed values; seven-combination and refund arithmetic checks; one Payment per Order; attempt/evidence/decision/refund idempotency; append-only terminal, reconciliation and Refund history; exact Branch/Organization scope; cumulative Refund reservation/execution bounds; protected cash/bank/refund authority; canonical Audit completion; one Dispatch per Order; and narrow protected activity reads. |
+| Rails use case | Acquire sealed Identity authorization; derive amount, currency, evidence classification and Refund method; retain exact-balance policy and Domain transitions; orchestrate Payment, Audit, Dispatch/Outbox, reconciliation and Refund state through Application ports. Rails cannot generically write runtime financial relations after provisioning. |
 | Adapter | Initiate/query/verify provider-specific behavior without owning Payment truth. |
 | Tests/operations | Request, constraint, concurrency, replay, timeout, reconciliation, rollback, paid-but-undispatched recovery, and queue/backlog visibility. |
 
-The ordinary runtime authority currently supports cash only. Owner/test/migration paths retain privileged compatibility for fixtures and controlled maintenance, but they are not ordinary runtime authority. Activating the privilege contraction requires the ADR-0016 drain/deployment/provisioning barrier; old binaries cannot coexist after broad Payment DML is removed. No Production credential, bank-transfer capability, deployment, or Production readiness is established by the repository implementation.
+The provisioned ordinary runtime supports the protected cash command, controlled bank
+evidence/reconciliation functions, Refund commands and protected Payment activity query. It
+has no generic DML or direct reads over private reconciliation/Refund relations. Owner/test/
+migration paths retain privileged compatibility for fixtures and controlled maintenance, but
+they are not ordinary runtime authority. Activation requires the ADR-0016 coordinated drain,
+migration, deploy, provisioning and probe barrier. No Production credential, deployment,
+bank/provider integration or Production readiness is established by the source implementation.
 
 ## 8. Deferred decisions
 
 The correction does not decide whether partial/split tender will ever be allowed. Before enabling `partially_paid`, the Owner must approve tender count, allocation target, rounding, check/item allocation, cancellation/refund allocation, retry behavior, reporting, and operator UX. No `payment_allocations` table or API field is authorized by this document.
 
-The Owner-confirmed overpayment outcome does not select a physical model. Before implementation, approve or explicitly defer the excess-evidence record shape, authority, Refund method/original-tender behavior, allocation, provider interaction, reconciliation, reporting, and operator recovery. Until then, Phase 1 exact-balance commands and database constraints remain unchanged.
+POS 2F records overpayment as immutable reconciliation evidence and keeps the Payment unpaid;
+it does not allocate excess or create a liability. The return method, accounting treatment,
+unscoped bank-feed matching and operational escalation remain outside this milestone. Partial
+payment, split tender and multiple successful methods remain Owner-deferred. Provider
+callbacks, provider Refund execution, Cash Sessions and drawer accountability require later
+authorized designs and real external/operational prerequisites.

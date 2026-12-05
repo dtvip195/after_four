@@ -3,22 +3,26 @@
 class PosMilestone2BCurrentStatusValidator
   POS_2B_MERGE_SHA = "8a3b75efbca9ff5d17b5b50d4e9b5482e664373e"
   POS_2C_MERGE_SHA = "e79c839c3f4adce82704b65cb0572f341feafd45"
-  DEVELOPMENT_BASE_SHA = "99e4f76b8127f6374f13bf5a3040373f13cf06ce"
+  POS_2F_STARTING_BASE_SHA = "3128464923cb850247a65047b941ecf3b80e048a"
+  POS_2F_IMPLEMENTATION_CHECKPOINT = "48071fd"
 
   EXPECTED_DECLARATIONS = {
     pos_status: {
       "Current milestone" =>
-        "Milestone 2E — Preparation & Kitchen Execution; PR #195 authority completion integrated",
+        "Milestone 2F — Payment & Settlement; engineering complete with recorded limitations",
       "Current integration" =>
-        "POS 2B, POS 2C, POS 2D, and POS 2E through PR #195 are integrated " \
-          "at verified `development` `#{DEVELOPMENT_BASE_SHA}`",
+        "POS 2B through POS 2E remain integrated; POS 2F source is implemented directly on " \
+          "`development` from baseline `#{POS_2F_STARTING_BASE_SHA}` through verified " \
+          "implementation checkpoint `#{POS_2F_IMPLEMENTATION_CHECKPOINT}`",
       "Current verdict" =>
-        "`POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
+        "`POS_2F_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
           "NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`"
     },
     project_register: {
       "Snapshot" =>
-        "2026-12-05 on synchronized `development` at `#{DEVELOPMENT_BASE_SHA}`",
+        "2026-12-06 on `development`; POS 2F starts from verified baseline " \
+          "`#{POS_2F_STARTING_BASE_SHA}` and has verified implementation checkpoint " \
+          "`#{POS_2F_IMPLEMENTATION_CHECKPOINT}`",
       "POS Milestone 2B integration" =>
         "PR #180 merged as `#{POS_2B_MERGE_SHA}` into `development`",
       "POS Milestone 2C integration" =>
@@ -28,6 +32,9 @@ class PosMilestone2BCurrentStatusValidator
       "POS Milestone 2D roadmap state" => "`ORDER_OPERATIONS_IMPLEMENTED_AND_INTEGRATED`",
       "POS Milestone 2E roadmap state" =>
         "`POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
+          "NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`",
+      "POS Milestone 2F roadmap state" =>
+        "`POS_2F_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — " \
           "NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`"
     }
   }.freeze

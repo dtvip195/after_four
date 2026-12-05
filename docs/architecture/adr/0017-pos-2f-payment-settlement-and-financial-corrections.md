@@ -9,7 +9,7 @@ date: 2026-12-05
 
 **Decision status:** Accepted
 
-**Implementation status:** Authorized; implementation in progress
+**Implementation status:** Engineering complete on `development` with recorded limitations; not deployed or Production authorized
 
 **Owner classification:** `OWNER_DELEGATED_POS_2F_PRODUCT_AND_TECHNICAL_DECISION`
 
@@ -57,8 +57,8 @@ a controlled manual-evidence workflow:
 
 1. an authorized Branch operator records immutable evidence as either a customer claim or an
    observation from an approved bank-origin surface;
-2. the server derives whether that evidence is unmatched, under, exact, over, duplicate, or
-   conflicting relative to the linked Payment;
+2. the server derives whether linked evidence is under, exact, over, duplicate, or conflicting
+   relative to the Payment; `unmatched` is reserved for a future trustworthy unscoped feed;
 3. every material item opens a Payment Reconciliation Case;
 4. only bank-origin evidence with an exact amount/currency and a unique bank reference may be
    approved for settlement;
@@ -74,6 +74,10 @@ revenue and POS 2F does not create customer credit or another liability. A rejec
 be reopened by a new append-only decision when new evidence is recorded. A settled decision
 is never reopened to rewrite financial truth; later reversal evidence opens a new case.
 
+No unscoped bank feed is configured. A transfer that cannot be linked to an authorized Branch
+Order has no settlement command and remains an operational exception outside the application;
+the schema vocabulary does not claim that such a feed or automated matching exists.
+
 ### Refund and reversal
 
 Refund is a separate financial aggregate linked to the original Payment and Order. It has an
@@ -86,7 +90,7 @@ Refund amount may not exceed the Payment's successful amount. Manual cash-return
 bank-transfer-return evidence may be recorded by an Owner or Branch Manager with the exact
 execution capability and MFA. A failed execution Attempt is immutable and may be retried with
 a new idempotency key. Provider-dependent execution remains unavailable and fails closed as
-`payment_provider_unavailable`; it cannot be reported as succeeded without provider authority.
+`provider_not_configured`; it cannot be reported as succeeded without provider authority.
 
 Refund success updates only Payment refund totals and status. It does not cancel, reopen, or
 otherwise mutate Order or Preparation. Provider reversal or disputed settlement is evidence

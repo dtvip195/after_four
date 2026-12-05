@@ -2,17 +2,19 @@
 
 **Document status:** ACTIVE
 
-**Updated:** 2026-12-05
+**Updated:** 2026-12-06
 
-**Current process revision:** `POS-2E-POST-MERGE-RECONCILIATION-2026-12-05-R4`
+**Current process revision:** `POS-2F-PAYMENT-SETTLEMENT-COMPLETION-2026-12-06-R2`
 
 **Historical preparation baseline:** `POS-2A-B1-EXTERNAL-REVIEW-2026-11-27-R1`
 
-**Current milestone:** Milestone 2E — Preparation & Kitchen Execution; PR #195 authority completion integrated
+**Current milestone:** Milestone 2F — Payment & Settlement; engineering complete with recorded limitations
 
-**Current integration:** POS 2B, POS 2C, POS 2D, and POS 2E through PR #195 are integrated at verified `development` `99e4f76b8127f6374f13bf5a3040373f13cf06ce`
+**Current integration:** POS 2B through POS 2E remain integrated; POS 2F source is implemented directly on `development` from baseline `3128464923cb850247a65047b941ecf3b80e048a` through verified implementation checkpoint `48071fd`
 
-**Current verdict:** `POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`
+**Current verdict:** `POS_2F_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`
+
+> **2026-12-06 POS 2F engineering completion.** Accepted [ADR-0017](adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) is implemented and verified on `development`: authenticated exact cash settlement; canonical Organization Audit; controlled manual bank evidence with server-derived reconciliation; separate partial/full Refunds with explicit Owner approval; and a protected, redacted Payment-activity history. Only unique exact bank-origin evidence may settle and trigger the existing POS 2E handoff. Customer claims, under/over/duplicate/conflicting evidence and unlinked transfers fail closed. The full 1,034-example backend run, 493-example cross-milestone focus, disposable database proofs, architecture/static/security checks, documentation verification and frontend build gates passed. Provider execution, automated bank intake, cash-drawer accountability, partial/split tender, frontend integration, deployment and Production operations remain absent. The [completion report](../research/after_four_pos_2f_engineering_completion_report.md) owns exact evidence and limitations.
 
 > **2026-12-05 POS 2E post-merge engineering verification.** The exact PR #195 merge baseline passed actual runtime/worker login checks, forward migration and schema-equivalence checks, separate-connection concurrency, two full 1,009-example randomized backend runs including former failure seed `9230`, focused POS 2B/2C/2D/2E and Identity/Workforce regressions, architecture/static/security gates, and frontend typecheck/lint/build. DOC-01 and DOC-02 are reconciled. The engineering outcome is `POS_2E_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS`; shared worker-login identity, cash-only runtime settlement, the coordinated deployment barrier and every operational/Production gate remain explicit limitations.
 
@@ -59,7 +61,7 @@
 | POS-2E integration | `OPP-ARCH-16` and the four Owner-authorized decisions recorded in ADR-0015 are implemented; PR #195 integrated the authority completion at `99e4f76b8127f6374f13bf5a3040373f13cf06ce`; deployment remains pending and unauthorized |
 | Closure baseline | Local `development` and `origin/development` matched the integration merge with a clean worktree before closure work began |
 | Accepted evidence inventory | B1 gap-closure `SHA256SUMS` SHA-256 `46a8d925de7bb704ab709b83a0cd2164cc4fd95c45a3db6b16e15e9098836b90` |
-| Runtime/production state | POS 2B reads, POS 2C Catalog, POS 2D Order operations, protected runtime cash settlement, and POS 2E Preparation source are integrated but not deployed, operationally accepted, or Production authorized. Product lifecycle and Price publication remain fail-closed; runtime bank-transfer authority is not implemented. |
+| Runtime/production state | POS 2B reads, POS 2C Catalog, POS 2D Order operations, POS 2E Preparation, and POS 2F protected exact cash/controlled manual-bank/Refund source are implemented on `development` but not deployed, operationally accepted, or Production authorized. Product lifecycle and Price publication remain fail-closed. No bank/provider integration or real financial operation exists. |
 
 ## Scope completed
 
@@ -172,7 +174,7 @@ Review the uncommitted post-merge reconciliation and closure report. Worker depl
 | B1 technical-evidence acceptance | `ACCEPTED_BY_OWNER_WITH_RECORDED_EXCEPTIONS` |
 | B1 Owner Control Acceptance | `APPROVE_WITH_RECORDED_EXCEPTIONS` |
 | External independent review | `NOT_PERFORMED` |
-| Integration | PR #144 integrated POS 2A as `073bedc2231c24db4dac438d11378618132a3a36`; PR #180 integrated POS 2B as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`; PRs #183–#187 integrated POS 2C through `e79c839c3f4adce82704b65cb0572f341feafd45`; PRs #189 and #191 integrated POS 2D; PR #195 integrated the POS 2E authority completion as `99e4f76b8127f6374f13bf5a3040373f13cf06ce` |
+| Integration | PR #144 integrated POS 2A as `073bedc2231c24db4dac438d11378618132a3a36`; PR #180 integrated POS 2B as `8a3b75efbca9ff5d17b5b50d4e9b5482e664373e`; PRs #183–#187 integrated POS 2C through `e79c839c3f4adce82704b65cb0572f341feafd45`; PRs #189 and #191 integrated POS 2D; PR #195 integrated POS 2E authority completion as `99e4f76b8127f6374f13bf5a3040373f13cf06ce`; Owner-authorized POS 2F source is implemented and verified directly on `development` from baseline `3128464923cb850247a65047b941ecf3b80e048a` through implementation checkpoint `48071fd` |
 | Runtime activation | `NOT_AUTHORIZED` |
 | Operational Acceptance | `NOT_GRANTED` |
 | Deployment | `NOT_AUTHORIZED` |

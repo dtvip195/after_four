@@ -211,6 +211,31 @@ Production cutover is intentionally non-rolling. The process/credential topology
 - Local development and test continue to use the PostgreSQL superuser as migration, owner, and runtime principal. Production runtime/schema-owner separation, exact grants, credential custody, and negative privilege tests remain a deployment prerequisite; no production role or credential was changed.
 - Same-origin production routing, trusted proxies, Host Authorization, TLS termination, production secret custody, mail delivery, and qualified security/legal/privacy review remain unverified. No production identity data may be created from this implementation record alone.
 
+### 7.3 POS 2F Payment authority boundary — 2026-12-06
+
+POS 2F consumes the sealed `BusinessAuthorization` result and then issues a narrower,
+non-copyable Payments authorization contract. Every protected database operation revalidates
+the live Session secret digest, active User, exact Role Assignment, action-bound MFA where
+required, Organization/Branch ancestry and Workforce evidence. Owner authority is
+Organization-scoped and does not require an Employee. Branch Manager and Staff authority
+requires an effective User–Employee Link and Employee Branch Assignment. PIN is not MFA.
+
+| Capability | Staff | Branch Manager | Owner | Additional Payments guard |
+|---|---|---|---|---|
+| `pos.payments.cash.confirm` | Exact Branch | Exact Branch + MFA | Organization + MFA | Server-derived exact balance; one settlement/handoff |
+| `pos.payments.evidence.submit` | Exact Branch | Exact Branch + MFA | Organization + MFA | Customer claim is always non-settling |
+| `pos.payments.bank.observe` | Denied | Exact Branch + MFA | Organization + MFA | Approved bank-origin observation only; server classification |
+| `pos.payments.review.read` | Denied | Exact Branch + MFA | Organization + MFA | Protected order-scoped history; redacted evidence |
+| `pos.payments.reconciliation.approve` | Denied | Exact Branch + MFA | Organization + MFA | Only exact unique bank-origin evidence can settle |
+| `pos.payments.refund.request` | Denied | Exact Branch + MFA | Organization + MFA | Atomic reservation below remaining refundable value |
+| `pos.payments.refund.approve` | Denied | Denied by Payments Application and PostgreSQL | Organization + MFA | Owner-only immutable approval |
+| `pos.payments.refund.execute` | Denied | Exact Branch + MFA | Organization + MFA | Requires existing Owner approval and method evidence |
+
+These capabilities grant no provider credential, Production login, deployment authority or
+right to perform a real-world payment/refund. The provisioned runtime principal may execute
+only the operation-specific protected functions and cannot directly mutate financial tables
+or read private reconciliation/Refund relations.
+
 ## 8. Milestone 2B sequence after approval
 
 1. Resolve the remaining technical, operational, security, and legal/privacy review items and complete the [Identity Security Review Checklist](after_four_identity_security_review_checklist.md); update ADR-0006 before coding.

@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Stable logical error contract; the bounded authentication-session adapter implements `authentication_required` and `invalid_request`, while the remaining catalog is not represented as implemented
-**Date:** 2026-11-14  
+**Governance state:** Stable logical error contract with implemented bounded Identity, POS 2B–2F adapters; rows remain proposals unless their owning implemented contract says otherwise
+**Date:** 2026-12-06
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [API Contract](after_four_api_contract.md) · [State Machines](after_four_state_machines.md) · [Data Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Error contract
@@ -150,9 +150,19 @@ Unknown internal errors use `internal_error` with a generic message and request 
 | 502 | `payment_provider_invalid_response` | No | Không thể xác nhận kết quả thanh toán. | Maps to Unknown until reconciliation. |
 | 401 | `provider_signature_invalid` | No | Không thể xác thực thông báo thanh toán. | Provider endpoint only; no sensitive detail. |
 | 409 | `payment_already_fully_settled` | No | Đơn đã được thanh toán đầy đủ. | Prevent duplicate charge. |
-| 409 | `refund_not_approved` | No | Hoàn tiền chưa được phê duyệt. | Approval guard. |
-| 422 | `refund_amount_exceeds_available` | No | Số tiền hoàn vượt quá số tiền có thể hoàn. | Under-lock cumulative guard. |
-| 409 | `refund_policy_unresolved` | No | Chính sách hoàn tiền chưa được xác nhận. | Blocks ambiguous refund. |
+| 422 | `invalid_payment_evidence` | No | Chứng cứ thanh toán không hợp lệ. | Malformed source, money, digest, reference, observation time or idempotency input. |
+| 409 | `unverified_payment_evidence` | No | Chứng cứ chưa đủ điều kiện xác nhận thanh toán. | Only exact unique bank-origin evidence may settle. Claims and discrepancies remain non-settling. |
+| 409 | `duplicate_payment_evidence` | No | Chứng cứ ngân hàng đã được dùng cho thanh toán khác. | Do not settle; review the open case. |
+| 409 | `reconciliation_case_not_open` | No | Hồ sơ đối chiếu không còn mở. | Refetch activity; do not repeat with a new key blindly. |
+| 409 | `reconciliation_transition_invalid` | No | Không thể chuyển trạng thái hồ sơ đối chiếu. | Rejection requires open; reopening requires rejected. |
+| 422 | `invalid_reconciliation_decision` | No | Quyết định đối chiếu không hợp lệ. | Reason/decision is outside the fixed allowlist. |
+| 422 | `refund_request_invalid` | No | Yêu cầu hoàn tiền không hợp lệ. | Positive integer amount and valid idempotency evidence required. |
+| 409 | `refund_not_available` | No | Thanh toán này chưa đủ điều kiện hoàn tiền. | No successful settlement or incompatible current state/method. |
+| 409 | `refundable_amount_exceeded` | No | Số tiền hoàn vượt quá số dư có thể hoàn. | Atomic cumulative successful-plus-reserved guard. |
+| 409 | `refund_approval_conflict` | No | Hoàn tiền đã có chứng cứ phê duyệt khác. | Owner approval is immutable and idempotent only for the same input. |
+| 409 | `refund_transition_invalid` | No | Không thể chuyển trạng thái hoàn tiền. | Refetch Refund activity before another command. |
+| 422 | `refund_execution_evidence_invalid` | No | Chứng cứ thực hiện hoàn tiền không hợp lệ. | Manual method-specific evidence or enumerated failure required. |
+| 409 | `provider_not_configured` | No | Nhà cung cấp hoàn tiền chưa được cấu hình. | Stored as a pending execution failure code, not a successful external Refund. |
 | 503 | `external_provider_unavailable` | Yes | Dịch vụ bên ngoài tạm thời không khả dụng. | Generic non-payment provider only. |
 
 HTTP `402` is used only for an authoritative business payment decline/failure. Transport/provider unavailability remains `503/504`; unknown result remains a `409` domain conflict on subsequent unsafe action.

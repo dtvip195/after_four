@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-05
+**Last reconciled:** 2026-12-06
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -38,6 +38,7 @@ The registers route readers to detail instead of restating it. If a register con
 - Testing standards: [Testing Standards](development/after_four_testing_standards.md).
 - POS-2A Gate C2 successor technical contract and current authorization boundary: [Gate C2 successor execution specification](architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md).
 - POS 2E Preparation architecture and sequential implementation manifest: [ADR-0015](architecture/adr/0015-pos-2e-preparation-execution.md) and [POS 2E Preparation Execution Design](architecture/after_four_pos_2e_preparation_execution_design.md).
+- POS 2F Payment settlement, reconciliation and financial corrections: [ADR-0017](architecture/adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) and [POS 2F engineering completion report](research/after_four_pos_2f_engineering_completion_report.md).
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 
 ## Status language
