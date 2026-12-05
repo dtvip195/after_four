@@ -18,6 +18,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   CONTROLLED_BANK_SETTLEMENT_VERSION = "20261205112000"
   PAYMENT_REFUND_FOUNDATION_VERSION = "20261205113000"
   PAYMENT_REFUND_AUTHORITY_VERSION = "20261205114000"
+  PAYMENT_ACTIVITY_VERSION = "20261205115000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -448,6 +449,24 @@ RSpec.describe "POS 2E Preparation migrations" do
            'c4000000-0000-4000-8000-000000000309'::uuid AND
            'c4000000-0000-4000-8000-000000000313'::uuid
       SQL
+    end
+  end
+
+  it "adds protected financial activity reads without fabricating Payment evidence" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PAYMENT_REFUND_AUTHORITY_VERSION)
+
+      database.migrate!(target: PAYMENT_ACTIVITY_VERSION)
+
+      expect(database.query_value(<<~SQL)).to eq("protected")
+        SELECT CASE WHEN to_regprocedure(
+          'public.payment_list_activity(character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,timestamp with time zone,uuid,timestamp with time zone,character varying,uuid,integer)'
+        ) IS NOT NULL THEN 'protected' ELSE 'missing' END
+      SQL
+      expect(database.query_value("SELECT count(*) FROM payment_attempts")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_reconciliation_evidence")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_refunds")).to eq("0")
+      expect(database.migration_versions).to include(PAYMENT_ACTIVITY_VERSION)
     end
   end
 

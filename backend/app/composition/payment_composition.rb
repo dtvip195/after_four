@@ -183,4 +183,15 @@ module PaymentComposition
       failure_reason: failure_reason
     )
   end
+
+  def list_activity(order_id:, page_request:, authorization:, session_secret:)
+    Payments::Application::Queries::ListPaymentActivity.new(
+      reader: Payments::Infrastructure::Persistence::ActiveRecordPaymentActivityReadModel.new
+    ).call(
+      order_id: order_id,
+      page_request: page_request,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
 end

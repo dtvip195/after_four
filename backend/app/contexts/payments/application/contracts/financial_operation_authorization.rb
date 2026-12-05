@@ -5,6 +5,7 @@ module Payments
         CAPABILITIES = %w[
           pos.payments.evidence.submit
           pos.payments.bank.observe
+          pos.payments.review.read
           pos.payments.reconciliation.approve
           pos.payments.refund.request
           pos.payments.refund.approve

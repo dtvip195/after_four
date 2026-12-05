@@ -516,6 +516,81 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("refundable_amount_exceeded")
   end
 
+  it "lists scoped financial activity with opaque keyset pagination and redacted evidence" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.cash.confirm")
+    post cash_confirmation_path(order),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "cash-before-activity-read-001"
+      ),
+      as: :json
+
+    grant_owner_mfa("pos.payments.refund.request")
+    post refund_collection_path(order),
+      params: { data: { amount: 20_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "activity-refund-request-001"
+      ),
+      as: :json
+    refund_id = response.parsed_body.dig("data", "id")
+    grant_owner_mfa("pos.payments.refund.approve")
+    post refund_action_path(order, refund_id, "approvals"),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "activity-refund-approval-001"
+      ),
+      as: :json
+    grant_owner_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: { evidence_digest: Digest::SHA256.hexdigest("activity cash receipt") } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "activity-refund-execution-001"
+      ),
+      as: :json
+
+    grant_owner_mfa("pos.payments.review.read")
+    get payment_activity_path(order),
+      params: { page: { limit: 2 } },
+      headers: mutation_headers(cookie, csrf)
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").pluck("type"))
+      .to eq(%w[payment_refund_execution payment_refund_approval])
+    first_page_json = response.body
+    expect(first_page_json).not_to include(
+      "cash-before-activity-read-001",
+      "activity-refund-request-001",
+      "activity-refund-approval-001",
+      "activity-refund-execution-001",
+      Digest::SHA256.hexdigest("activity cash receipt")
+    )
+    cursor = response.parsed_body.dig("meta", "page", "next_cursor")
+    expect(cursor).to be_a(String)
+    expect(cursor).not_to include(order.id, refund_id)
+
+    get payment_activity_path(order),
+      params: { page: { limit: 2, after: cursor } },
+      headers: mutation_headers(cookie, csrf)
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").pluck("type"))
+      .to eq(%w[payment_refund_requested payment_attempt])
+    expect(response.parsed_body.dig("meta", "page")).to eq(
+      "limit" => 2,
+      "next_cursor" => nil,
+      "has_more" => false
+    )
+
+    tampered = cursor.sub(/\A./) { |character| character == "A" ? "B" : "A" }
+    get payment_activity_path(order),
+      params: { page: { limit: 2, after: tampered } },
+      headers: mutation_headers(cookie, csrf)
+    expect(response).to have_http_status(:bad_request)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
+  end
+
   private
 
   def create_confirmed_order(branch_record: branch)
@@ -594,6 +669,10 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   def refund_action_path(order, refund_id, action)
     "#{refund_collection_path(order)}/#{refund_id}/#{action}"
+  end
+
+  def payment_activity_path(order)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-activity"
   end
 
   def truncate_guards

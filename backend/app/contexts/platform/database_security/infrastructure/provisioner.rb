@@ -153,6 +153,9 @@ module Platform
           payment_record_refund_execution payment_refund_authority_is_current
           payment_refund_execution_context payment_request_refund
         ].freeze
+        POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          payment_list_activity payment_review_authority_is_current
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -166,7 +169,8 @@ module Platform
           POS2F_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS +
           POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS +
           POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
-          POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
+          POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+          POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -187,6 +191,7 @@ module Platform
         POS2F_BANK_SETTLEMENT_MIGRATION_VERSION = "20261205112000".freeze
         POS2F_REFUND_FOUNDATION_MIGRATION_VERSION = "20261205113000".freeze
         POS2F_REFUND_AUTHORITY_MIGRATION_VERSION = "20261205114000".freeze
+        POS2F_ACTIVITY_MIGRATION_VERSION = "20261205115000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -389,6 +394,13 @@ module Platform
               "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
               "timestamptz, uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, " \
               "timestamptz)"
+          ]
+        ).freeze
+        POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES = (
+          POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES + [
+            "public.payment_list_activity(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, timestamptz, varchar, uuid, integer)"
           ]
         ).freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
@@ -1234,10 +1246,15 @@ module Platform
           if migration_applied?(POS2F_REFUND_AUTHORITY_MIGRATION_VERSION)
             functions.concat(POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(POS2F_ACTIVITY_MIGRATION_VERSION)
+            functions.concat(POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS)
+          end
           functions
         end
 
         def payment_runtime_function_signatures
+          return POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES if
+            migration_applied?(POS2F_ACTIVITY_MIGRATION_VERSION)
           return POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES if
             migration_applied?(POS2F_REFUND_AUTHORITY_MIGRATION_VERSION)
           return POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES if

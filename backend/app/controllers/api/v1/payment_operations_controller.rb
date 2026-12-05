@@ -119,6 +119,37 @@ module Api
         execute_refund_operation({ "failure_reason" => attributes.fetch("reason_code") })
       end
 
+      def activity
+        authorization = financial_authorization(
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REVIEW_READ
+        )
+        return unless authorization
+
+        page_request = payment_activity_page_request
+        return unless page_request
+        page = PaymentComposition.list_activity(
+          order_id: params[:order_id],
+          page_request: page_request,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        next_cursor = payment_activity_cursor_codec.encode(
+          cursor: page.next_cursor,
+          branch_id: params[:branch_id],
+          order_id: params[:order_id]
+        )
+        render_api_success(
+          data: PaymentActivityPresenter.render_collection(page),
+          meta: {
+            page: {
+              limit: page.limit,
+              next_cursor: next_cursor,
+              has_more: !next_cursor.nil?
+            }
+          }
+        )
+      end
+
       private
 
       def cash_authorization
@@ -260,6 +291,56 @@ module Api
           data: PaymentOperationPresenter.render_refund(result.refund),
           status: result.replayed ? :ok : :created
         )
+      end
+
+      def payment_activity_page_request
+        return render_invalid_activity_filter if %i[cursor limit offset filter].any? { |key| params.key?(key) }
+
+        page = params[:page]
+        page = ActionController::Parameters.new if page.nil?
+        unless page.is_a?(ActionController::Parameters) && (page.keys - %w[after limit]).empty?
+          return render_invalid_activity_filter
+        end
+        limit = if page[:limit].nil?
+          Payments::Application::Contracts::PaymentActivityPageRequest::DEFAULT_LIMIT
+        else
+          Integer(page[:limit], exception: false)
+        end
+        unless limit&.between?(
+          1, Payments::Application::Contracts::PaymentActivityPageRequest::MAX_LIMIT
+        )
+          return render_invalid_activity_filter
+        end
+        cursor = if page[:after].nil?
+          nil
+        else
+          payment_activity_cursor_codec.decode(
+            token: page[:after],
+            branch_id: params[:branch_id],
+            order_id: params[:order_id]
+          )
+        end
+        Payments::Application::Contracts::PaymentActivityPageRequest.new(cursor: cursor, limit: limit)
+      rescue PaymentActivityCursorCodec::InvalidCursor
+        render_api_error(
+          code: "invalid_cursor",
+          message: "Vị trí phân trang không hợp lệ.",
+          status: :bad_request
+        )
+        nil
+      end
+
+      def payment_activity_cursor_codec
+        @payment_activity_cursor_codec ||= PaymentActivityCursorCodec.new
+      end
+
+      def render_invalid_activity_filter
+        render_api_error(
+          code: "invalid_filter",
+          message: "Bộ lọc không được hỗ trợ.",
+          status: :bad_request
+        )
+        nil
       end
 
       def evidence_attributes

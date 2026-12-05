@@ -575,6 +575,9 @@ module Platform
         end
 
         def payment_runtime_function_signatures
+          return Provisioner::POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
+            Provisioner::POS2F_ACTIVITY_MIGRATION_VERSION
+          )
           return Provisioner::POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
             Provisioner::POS2F_REFUND_AUTHORITY_MIGRATION_VERSION
           )

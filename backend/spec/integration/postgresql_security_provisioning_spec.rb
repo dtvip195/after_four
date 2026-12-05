@@ -382,6 +382,14 @@ RSpec.describe "PostgreSQL security provisioning" do
         organization_id: ids.fetch(:organization_id),
         preparation: preparation_ids
       )
+      exercise_authorized_runtime_payment_activity(
+        database,
+        manifest.fetch(:runtime),
+        password,
+        authorization: runtime_authorization,
+        organization_id: ids.fetch(:organization_id),
+        preparation: preparation_ids
+      )
       exercise_authorized_runtime_bank_reconciliation(
         database,
         manifest.fetch(:runtime),
@@ -1626,6 +1634,39 @@ RSpec.describe "PostgreSQL security provisioning" do
     }
   end
 
+  def exercise_authorized_runtime_payment_activity(
+    database, username, password, authorization:, organization_id:, preparation:
+  )
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
+    review_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      capability: "pos.payments.review.read",
+      assurance_id: authorization.fetch(:payment_review_assurance_id)
+    )
+    page = PaymentComposition.list_activity(
+      order_id: preparation.fetch(:unpaid_order_id),
+      page_request: Payments::Application::Contracts::PaymentActivityPageRequest.new(
+        cursor: nil,
+        limit: 100
+      ),
+      authorization: review_authorization,
+      session_secret: authorization.fetch(:session_secret)
+    )
+
+    expect(page.activities.map(&:activity_type)).to include(
+      "payment_attempt",
+      "payment_refund_requested",
+      "payment_refund_approval",
+      "payment_refund_execution"
+    )
+    expect(page.activities.map(&:failure_code)).to include("manual_payout_interrupted")
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
   def exercise_authorized_runtime_bank_reconciliation(
     database, username, password, authorization:, organization_id:, bank:
   )
@@ -2557,6 +2598,7 @@ RSpec.describe "PostgreSQL security provisioning" do
     refund_request_assurance_id = SecureRandom.uuid
     refund_approve_assurance_id = SecureRandom.uuid
     refund_execute_assurance_id = SecureRandom.uuid
+    payment_review_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
     second_actor_id = SecureRandom.uuid
@@ -2738,6 +2780,11 @@ RSpec.describe "PostgreSQL security provisioning" do
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       ),
       (
+        '#{payment_review_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.review.read', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
@@ -2765,6 +2812,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       refund_request_assurance_id:,
       refund_approve_assurance_id:,
       refund_execute_assurance_id:,
+      payment_review_assurance_id:,
       price_assurance_id:,
       session_secret:,
       csrf_token:,
