@@ -17,6 +17,7 @@ RSpec.describe "Package B Catalog isolation guard" do
       TRUNCATE TABLE organization_audit_events,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
         employee_branch_assignments, employees, preparation_transition_contexts,
+        preparation_settlement_contexts,
         preparation_delivery_contexts, preparation_dispatch_quarantines,
         preparation_execution_receipts,
         preparation_items, preparation_tickets, preparation_dispatch_attempts, preparation_dispatches,

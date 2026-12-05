@@ -48,8 +48,7 @@ module Preparation
         end
 
         def claim(
-          outbox_event_id:, system_invocation_id:, lease_token:, lease_owner:,
-          lease_expires_at:, maximum_attempts:, now:
+          outbox_event_id:, system_invocation_id:, lease_token:, lease_owner:
         )
           raise NotImplementedError
         end
@@ -58,24 +57,21 @@ module Preparation
           raise NotImplementedError
         end
 
-        def heartbeat(attempt_id:, lease_token:, lease_expires_at:, now:)
+        def heartbeat(attempt_id:, lease_token:)
           raise NotImplementedError
         end
 
-        def succeed(attempt_id:, lease_token:, now:)
+        def succeed(attempt_id:, lease_token:)
           raise NotImplementedError
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
-          retry_at:, now:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
         )
           raise NotImplementedError
         end
 
-        def quarantine(
-          outbox_event_id:, reason_code:, failure_reference:, system_invocation_id:, now:
-        )
+        def quarantine(outbox_event_id:)
           raise NotImplementedError
         end
       end

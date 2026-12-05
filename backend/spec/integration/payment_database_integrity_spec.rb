@@ -174,12 +174,16 @@ RSpec.describe "payment database integrity" do
     expect(payment.payment_attempt_records).to be_empty
   end
 
-  it "accepts exact fully paid funding with complete succeeded evidence" do
+  it "accepts exact fully paid funding for a non-dispatch-eligible Draft" do
     payment = payment_for(create_order(total_amount: 80_000))
 
     Payments::Infrastructure::Persistence::PaymentRecord.transaction(requires_new: true) do
       insert_attempt(payment)
-      payment.update_columns(funding_status: "fully_paid", successful_amount: 80_000)
+      payment.update_columns(
+        funding_status: "fully_paid",
+        successful_amount: 80_000,
+        fully_settled_at: Time.utc(2026, 11, 14, 10, 1, 0)
+      )
       enforce_deferred_constraints!
     end
 

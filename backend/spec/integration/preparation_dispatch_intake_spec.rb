@@ -6,7 +6,7 @@ RSpec.describe "Preparation Dispatch intake" do
 
   self.use_transactional_tests = false
 
-  let(:now) { Time.utc(2026, 12, 5, 13, 0, 0) }
+  let(:now) { 10.minutes.ago.change(usec: 0) }
 
   before { cleanup_intake_evidence! }
   after { cleanup_intake_evidence! }
@@ -82,6 +82,7 @@ RSpec.describe "Preparation Dispatch intake" do
     ).to eq([ "failed", "transient", "intake_dependency_unavailable" ])
 
     remove_audit_failure!
+    source.fetch(:event).update_columns(available_at: 1.second.ago)
     expect(accept(source, at: now + 10)).not_to be_replayed
   ensure
     remove_audit_failure!
@@ -149,9 +150,7 @@ RSpec.describe "Preparation Dispatch intake" do
       lease_token: attempt.lease_token,
       classification: :transient,
       error_code: "order_snapshot_unavailable",
-      failure_reference: SecureRandom.uuid,
-      retry_at: Time.current + 5.seconds,
-      now: Time.current
+      failure_reference: SecureRandom.uuid
     )
     Preparation::Infrastructure::Adapters::ActiveRecordOutbox.new.requeue_dispatch(
       dispatch_id: source.fetch(:dispatch).id,
@@ -171,7 +170,8 @@ RSpec.describe "Preparation Dispatch intake" do
 
     expect(scheduler.call(now + 1.minute)).to be_empty
 
-    second = scheduler.call(now + 3.minutes).find do |work|
+    force_expire_attempt!(first.attempt_id)
+    second = scheduler.call(Time.current).find do |work|
       work.outbox_event_id == source.fetch(:event).id.to_s
     end
     expect(second).not_to be_nil
@@ -191,21 +191,21 @@ RSpec.describe "Preparation Dispatch intake" do
     at = now + 4
 
     Preparation::Application::DispatchRecoveryPolicy::MAXIMUM_ATTEMPTS.times do
+      source.fetch(:event).update_columns(available_at: 1.second.ago)
       work = claim(source, at: at)
       repository.fail(
         attempt_id: work.attempt_id,
         lease_token: work.lease_token,
         classification: :transient,
         error_code: "order_snapshot_unavailable",
-        failure_reference: SecureRandom.uuid,
-        retry_at: at + 1.second,
-        now: at
+        failure_reference: SecureRandom.uuid
       )
       at += 2.seconds
     end
 
+    source.fetch(:event).update_columns(available_at: 1.second.ago)
     expect(
-      PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at }).call(limit: 100)
+      PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { Time.current }).call(limit: 100)
     ).to be_empty
     quarantine = Preparation::Infrastructure::Persistence::DispatchQuarantineRecord.find_by!(
       outbox_event_id: source.fetch(:event).id
@@ -267,7 +267,7 @@ RSpec.describe "Preparation Dispatch intake" do
   end
 
   def claim(source, at: now + 4)
-    work = PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { at })
+    work = PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { Time.current })
       .call(limit: 100)
       .find { |candidate| candidate.outbox_event_id == source.fetch(:event).id.to_s }
     raise "Preparation Dispatch was not claimable" unless work
@@ -288,6 +288,7 @@ RSpec.describe "Preparation Dispatch intake" do
     event = source.fetch(:event)
     attempt_number = Preparation::Infrastructure::Persistence::DispatchAttemptRecord
       .where(outbox_event_id: event.id).maximum(:attempt_number).to_i + 1
+    started_at = Time.current
     attempt = Preparation::Infrastructure::Persistence::DispatchAttemptRecord.create!(
       preparation_dispatch_id: source.fetch(:dispatch).id,
       outbox_event_id: event.id,
@@ -299,11 +300,11 @@ RSpec.describe "Preparation Dispatch intake" do
       system_invocation_id: event.id,
       lease_token: SecureRandom.uuid,
       lease_owner: "preparation.dispatch_consumer",
-      lease_expires_at: at + 2.minutes,
-      heartbeat_at: at,
-      started_at: at,
-      created_at: at,
-      updated_at: at
+      lease_expires_at: started_at + 2.minutes,
+      heartbeat_at: started_at,
+      started_at: started_at,
+      created_at: started_at,
+      updated_at: started_at
     )
     accept_work(
       Preparation::Application::UseCases::ScheduleDispatchIntake::WorkItem.new(
@@ -313,6 +314,26 @@ RSpec.describe "Preparation Dispatch intake" do
       ),
       at: at
     )
+  end
+
+  def force_expire_attempt!(attempt_id)
+    connection = ActiveRecord::Base.connection
+    connection.execute(<<~SQL)
+      ALTER TABLE public.preparation_dispatch_attempts
+        DISABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+      UPDATE public.preparation_dispatch_attempts
+         SET started_at = clock_timestamp() - interval '3 minutes',
+             heartbeat_at = clock_timestamp() - interval '3 minutes',
+             lease_expires_at = clock_timestamp() - interval '1 minute'
+       WHERE id = #{connection.quote(attempt_id)}::uuid;
+      ALTER TABLE public.preparation_dispatch_attempts
+        ENABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+    SQL
+  ensure
+    connection&.execute(<<~SQL)
+      ALTER TABLE public.preparation_dispatch_attempts
+        ENABLE TRIGGER preparation_dispatch_attempts_protect_evidence
+    SQL
   end
 
   def create_supported_source(label)
@@ -380,13 +401,17 @@ RSpec.describe "Preparation Dispatch intake" do
       idempotency_key: "prep-intake-confirm-#{label}",
       expected_version: added.order.lock_version
     )
-    dispatch_snapshot = PreparationComposition.settlement_dispatch_gateway.request_for_settlement(
+    settlement = PaymentComposition.confirm_cash(
       order_id: confirmed.order.id.to_s,
-      payment_id: confirmed.payment_reference,
-      branch_id: branch.id.to_s,
-      now: now + 3
+      actor_id: actor_id,
+      amount: confirmed.order.total.amount,
+      currency_code: confirmed.order.total.currency_code,
+      idempotency_key: "prep-intake-settlement-#{label}",
+      clock: -> { now + 3 }
     )
-    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.find(dispatch_snapshot.id)
+    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.find(
+      settlement.preparation_dispatch.id
+    )
     event = OutboxEvent.find_by!(aggregate_id: dispatch.id, event_type: "preparation.dispatch_requested")
     {
       order: confirmed.order,

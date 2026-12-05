@@ -122,6 +122,26 @@ RSpec.describe "PostgreSQL security provisioning" do
         )
         expect_sqlstate(
           runtime,
+          "SELECT * FROM public.preparation_settlement_contexts",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "INSERT INTO public.preparation_settlement_contexts DEFAULT VALUES",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.preparation_settlement_contexts SET completed_at = now() WHERE false",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "SELECT public.preparation_create_settlement_handoff('#{SecureRandom.uuid}'::uuid)",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
           "UPDATE public.authentication_sessions SET revoked_at = NULL WHERE false",
           "42501"
         )
@@ -273,6 +293,41 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(runtime.exec(
           "SELECT total_amount FROM public.orders WHERE id = '#{runtime_order_id}'::uuid"
         ).getvalue(0, 0)).to eq("0")
+        expect_sqlstate(
+          runtime,
+          <<~SQL,
+            INSERT INTO public.preparation_dispatches (
+              id, order_id, payment_id, branch_id, status, idempotency_key,
+              requested_at, lock_version, created_at, updated_at
+            ) VALUES (
+              '#{SecureRandom.uuid}', '#{preparation_ids.fetch(:unpaid_order_id)}',
+              '#{preparation_ids.fetch(:unpaid_payment_id)}',
+              '#{ids.fetch(:branch_id)}', 'pending',
+              'hostile-runtime-dispatch-#{preparation_ids.fetch(:unpaid_payment_id)}',
+              now(), 0, now(), now()
+            )
+          SQL
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          <<~SQL,
+            INSERT INTO public.outbox_events (
+              id, event_key, event_type, aggregate_type, aggregate_id, payload,
+              status, delivery_attempts, occurred_at, available_at, created_at, updated_at
+            ) VALUES (
+              '#{SecureRandom.uuid}', 'preparation.dispatch_requested:#{SecureRandom.uuid}',
+              'preparation.dispatch_requested', 'PreparationDispatch', '#{SecureRandom.uuid}',
+              jsonb_build_object(
+                'order_id', '#{preparation_ids.fetch(:unpaid_order_id)}',
+                'payment_id', '#{preparation_ids.fetch(:unpaid_payment_id)}',
+                'branch_id', '#{ids.fetch(:branch_id)}'
+              ),
+              'pending', 0, now(), now(), now(), now()
+            )
+          SQL
+          "42501"
+        )
         %w[
           authentication_sessions catalog_branch_assortments catalog_branch_menus
           catalog_modifier_applications catalog_modifier_groups catalog_modifier_options
@@ -284,6 +339,13 @@ RSpec.describe "PostgreSQL security provisioning" do
           expect_sqlstate(runtime, "DELETE FROM public.#{retained_table} WHERE false", "42501")
         end
       end
+      exercise_authorized_runtime_settlement_handoff(
+        database,
+        manifest.fetch(:runtime),
+        password,
+        actor_id: runtime_authorization.fetch(:actor_id),
+        preparation: preparation_ids
+      )
       with_runtime_login(database, manifest.fetch(:preparation_worker), worker_password) do |worker|
         expect(worker.exec("SELECT count(*) FROM public.orders").getvalue(0, 0)).to be_a(String)
         expect(worker.exec("SELECT count(*) FROM public.preparation_dispatches").getvalue(0, 0))
@@ -312,6 +374,17 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect_sqlstate(worker, "UPDATE public.preparation_tickets SET status = 'queued' WHERE false", "42501")
         expect_sqlstate(worker, "UPDATE public.preparation_items SET status = 'queued' WHERE false", "42501")
         expect_sqlstate(worker, "SELECT * FROM public.organization_audit_events", "42501")
+        expect_sqlstate(worker, "SELECT * FROM public.preparation_settlement_contexts", "42501")
+        expect_sqlstate(
+          worker,
+          "INSERT INTO public.preparation_settlement_contexts DEFAULT VALUES",
+          "42501"
+        )
+        expect_sqlstate(
+          worker,
+          "SELECT public.preparation_create_settlement_handoff('#{SecureRandom.uuid}'::uuid)",
+          "42501"
+        )
         expect(worker.exec(<<~SQL).getvalue(0, 0)).to eq("false")
           SELECT has_function_privilege(
             current_user,
@@ -346,6 +419,12 @@ RSpec.describe "PostgreSQL security provisioning" do
           "42501"
         )
       end
+      exercise_hostile_worker_recovery_boundary(
+        database,
+        manifest.fetch(:preparation_worker),
+        worker_password,
+        order_id: preparation_ids.fetch(:unpaid_order_id)
+      )
       exercise_authorized_preparation_worker_intake(
         database,
         manifest.fetch(:preparation_worker),
@@ -990,6 +1069,9 @@ RSpec.describe "PostgreSQL security provisioning" do
     payment_id = SecureRandom.uuid
     dispatch_id = SecureRandom.uuid
     outbox_event_id = SecureRandom.uuid
+    unpaid_order_id = SecureRandom.uuid
+    unpaid_item_id = SecureRandom.uuid
+    unpaid_payment_id = SecureRandom.uuid
     now = Time.now.utc.iso8601(6)
     database.execute(<<~SQL)
       INSERT INTO public.orders (
@@ -1032,6 +1114,46 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{payment_id}', '#{order_id}', 24000, 'VND',
         '#{now}'::timestamptz, '#{now}'::timestamptz
       );
+      INSERT INTO public.orders (
+        id, branch_id, created_by_actor_id, order_number, channel, status,
+        total_amount, currency_code, creation_idempotency_key,
+        confirmation_idempotency_key, confirmed_at, payment_expires_at,
+        creation_request_fingerprint, confirmation_request_fingerprint,
+        commercial_schema_version,
+        lock_version, created_at, updated_at
+      ) VALUES (
+        '#{unpaid_order_id}', '#{references.fetch(:branch_id)}', '#{actor_id}',
+        'AF-PREP-UNPAID', 'takeaway', 'confirmed', 24000, 'VND',
+        'prep-unpaid-#{unpaid_order_id}', 'prep-unpaid-confirm-#{unpaid_order_id}',
+        '#{now}'::timestamptz, '#{now}'::timestamptz + interval '5 minutes',
+        repeat('3', 64), repeat('4', 64), 2, 0,
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
+      #{owner_item_insert_sql(
+        id: unpaid_item_id,
+        order_id: unpaid_order_id,
+        terms: {
+          category_id: catalog.fetch(:category_id),
+          product_id: catalog.fetch(:product_id),
+          variant_id: catalog.fetch(:variant_id),
+          price_version_id: catalog.fetch(:published_price_id),
+          publication_decision_reference: catalog.fetch(:publication_reference),
+          unit_price_amount: 24_000,
+          menu_revision: 0,
+          evidence_fingerprint: "b" * 64
+        },
+        quote_at: Time.parse(now),
+        quantity: 1
+      )}
+      UPDATE public.order_items
+         SET confirmed_at = '#{now}'::timestamptz, updated_at = '#{now}'::timestamptz
+       WHERE id = '#{unpaid_item_id}'::uuid;
+      INSERT INTO public.payments (
+        id, order_id, target_amount, currency_code, created_at, updated_at
+      ) VALUES (
+        '#{unpaid_payment_id}', '#{unpaid_order_id}', 24000, 'VND',
+        '#{now}'::timestamptz, '#{now}'::timestamptz
+      );
       INSERT INTO public.preparation_dispatches (
         id, order_id, payment_id, branch_id, status, idempotency_key,
         requested_at, lock_version, created_at, updated_at
@@ -1054,7 +1176,51 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{now}'::timestamptz, '#{now}'::timestamptz
       );
     SQL
-    { order_id:, item_id:, payment_id:, dispatch_id:, outbox_event_id: }
+    {
+      order_id:, item_id:, payment_id:, dispatch_id:, outbox_event_id:,
+      unpaid_order_id:, unpaid_item_id:, unpaid_payment_id:,
+      branch_id: references.fetch(:branch_id)
+    }
+  end
+
+  def exercise_authorized_runtime_settlement_handoff(
+    database, username, password, actor_id:, preparation:
+  )
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
+
+    result = PaymentComposition.confirm_cash(
+      order_id: preparation.fetch(:unpaid_order_id),
+      actor_id: actor_id,
+      amount: 24_000,
+      currency_code: "VND",
+      idempotency_key: "actual-runtime-settlement-handoff",
+      clock: -> { Time.current }
+    )
+
+    expect(result.replayed).to be(false)
+    expect(result.payment).to have_attributes(
+      funding_status: "fully_paid",
+      successful_amount: 24_000
+    )
+    expect(result.preparation_dispatch).to have_attributes(
+      order_id: preparation.fetch(:unpaid_order_id),
+      payment_id: preparation.fetch(:unpaid_payment_id),
+      branch_id: preparation.fetch(:branch_id),
+      status: "pending"
+    )
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:unpaid_order_id)).count
+    ).to eq(1)
+    expect(
+      OutboxEvent.where(
+        event_type: "preparation.dispatch_requested",
+        aggregate_id: result.preparation_dispatch.id
+      ).count
+    ).to eq(1)
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
 
   def exercise_authorized_preparation_worker_intake(database, username, password, preparation:)
@@ -1079,6 +1245,272 @@ RSpec.describe "PostgreSQL security provisioning" do
     )
   ensure
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
+  def exercise_hostile_worker_recovery_boundary(database, username, password, order_id:)
+    backoff_seconds = Preparation::Application::DispatchRecoveryPolicy::RETRY_BACKOFF
+    malformed_event_id = SecureRandom.uuid
+    missing_dispatch_event_id = SecureRandom.uuid
+    database.execute(<<~SQL)
+      INSERT INTO public.outbox_events (
+        id, event_key, event_type, aggregate_type, aggregate_id, payload,
+        status, delivery_attempts, occurred_at, available_at, created_at, updated_at
+      ) VALUES
+      (
+        '#{malformed_event_id}', 'preparation.dispatch_requested:#{malformed_event_id}',
+        'preparation.dispatch_requested', 'FabricatedAggregate', '#{SecureRandom.uuid}',
+        '{}'::jsonb, 'pending', 0, now(), now(), now(), now()
+      ),
+      (
+        '#{missing_dispatch_event_id}',
+        'preparation.dispatch_requested:#{missing_dispatch_event_id}',
+        'preparation.dispatch_requested', 'PreparationDispatch', '#{SecureRandom.uuid}',
+        '{}'::jsonb, 'pending', 0, now(), now(), now(), now()
+      );
+    SQL
+    with_runtime_login(database, username, password) do |worker|
+      derived_quarantines = [
+        [ malformed_event_id, "outbox_event_inconsistent" ],
+        [ missing_dispatch_event_id, "dispatch_missing" ]
+      ].map do |derived_event_id, expected_reason|
+        quarantine_id = worker.exec_params(
+          "SELECT public.preparation_quarantine_dispatch_event($1::uuid) AS id",
+          [ derived_event_id ]
+        ).first.fetch("id")
+        quarantine = worker.exec_params(<<~SQL, [ quarantine_id ]).first
+          SELECT reason_code, preparation_dispatch_id
+            FROM public.preparation_dispatch_quarantines
+           WHERE id = $1::uuid
+        SQL
+        expect(quarantine).to include(
+          "reason_code" => expected_reason,
+          "preparation_dispatch_id" => nil
+        )
+        quarantine_id
+      end
+      expect(derived_quarantines.uniq.length).to eq(2)
+
+      event_id = worker.exec_params(<<~SQL, [ order_id ]).first.fetch("id")
+        SELECT events.id
+          FROM public.outbox_events AS events
+          JOIN public.preparation_dispatches AS dispatches
+            ON dispatches.id = events.aggregate_id
+         WHERE dispatches.order_id = $1::uuid
+           AND events.event_type = 'preparation.dispatch_requested'
+      SQL
+
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_quarantine_dispatch_event('#{event_id}'::uuid)",
+        "42501"
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "'#{event_id}'::uuid, '#{event_id}'::uuid, '#{SecureRandom.uuid}'::uuid, " \
+          "'hostile.worker', now() + interval '1 day', 32, now())",
+        "42883"
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_quarantine_dispatch_event(" \
+          "'#{event_id}'::uuid, 'fabricated_reason', '#{SecureRandom.uuid}'::uuid, " \
+          "'#{event_id}'::uuid, now())",
+        "42883"
+      )
+
+      stale_token = SecureRandom.uuid
+      stale_attempt_id = worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'stale.worker') AS id",
+        [ event_id, stale_token ]
+      ).first.fetch("id")
+      expect(worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'competing.worker') AS id",
+        [ event_id, SecureRandom.uuid ]
+      ).first.fetch("id")).to be_nil
+      database.execute(<<~SQL)
+        ALTER TABLE public.preparation_dispatch_attempts
+          DISABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+        UPDATE public.preparation_dispatch_attempts
+           SET started_at = clock_timestamp() - interval '3 minutes',
+               heartbeat_at = clock_timestamp() - interval '3 minutes',
+               lease_expires_at = clock_timestamp() - interval '1 minute'
+         WHERE id = '#{stale_attempt_id}'::uuid;
+        ALTER TABLE public.preparation_dispatch_attempts
+          ENABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+      SQL
+      replacement_token = SecureRandom.uuid
+      replacement_attempt_id = worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'replacement.worker') AS id",
+        [ event_id, replacement_token ]
+      ).first.fetch("id")
+      expect(replacement_attempt_id).not_to be_nil
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_heartbeat_dispatch_delivery(" \
+          "'#{stale_attempt_id}'::uuid, '#{stale_token}'::uuid)",
+        "42501"
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_succeed_dispatch_delivery(" \
+          "'#{stale_attempt_id}'::uuid, '#{stale_token}'::uuid)",
+        "42501"
+      )
+      expiry_before = worker.exec_params(
+        "SELECT lease_expires_at::text FROM public.preparation_dispatch_attempts WHERE id = $1::uuid",
+        [ replacement_attempt_id ]
+      ).getvalue(0, 0)
+      worker.exec_params(
+        "SELECT public.preparation_heartbeat_dispatch_delivery($1::uuid, $2::uuid)",
+        [ replacement_attempt_id, replacement_token ]
+      )
+      expiry_after = worker.exec_params(
+        "SELECT lease_expires_at::text FROM public.preparation_dispatch_attempts WHERE id = $1::uuid",
+        [ replacement_attempt_id ]
+      ).getvalue(0, 0)
+      expect(expiry_after).to eq(expiry_before)
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_fail_dispatch_delivery(" \
+          "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
+          "'permanent', 'fabricated_reason', '#{SecureRandom.uuid}'::uuid)",
+        "42501"
+      )
+      worker.exec_params(
+        "SELECT public.preparation_fail_dispatch_delivery(" \
+          "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid)",
+        [ replacement_attempt_id, replacement_token, SecureRandom.uuid ]
+      )
+      expect_sqlstate(
+        worker,
+        "SELECT public.preparation_quarantine_dispatch_event('#{event_id}'::uuid)",
+        "42501"
+      )
+      database.execute(<<~SQL)
+        ALTER TABLE public.preparation_dispatch_attempts
+          DISABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+        DELETE FROM public.preparation_dispatch_attempts
+         WHERE outbox_event_id = '#{event_id}'::uuid;
+        ALTER TABLE public.preparation_dispatch_attempts
+          ENABLE TRIGGER preparation_dispatch_attempts_protect_evidence;
+        UPDATE public.outbox_events
+           SET available_at = clock_timestamp() - interval '1 second'
+         WHERE id = '#{event_id}'::uuid;
+      SQL
+
+      tokens = []
+      attempt_ids = []
+      Preparation::Application::DispatchRecoveryPolicy::MAXIMUM_ATTEMPTS.times do |index|
+        database.execute(
+          "UPDATE public.outbox_events SET available_at = clock_timestamp() - interval '1 second' " \
+            "WHERE id = $1::uuid",
+          [ event_id ]
+        ) unless index.zero?
+        token = SecureRandom.uuid
+        attempt_id = worker.exec_params(
+          "SELECT public.preparation_claim_dispatch_delivery(" \
+            "$1::uuid, $1::uuid, $2::uuid, 'preparation.dispatch_consumer') AS id",
+          [ event_id, token ]
+        ).first.fetch("id")
+        expect(attempt_id).not_to be_nil
+        tokens << token
+        attempt_ids << attempt_id
+
+        lease = worker.exec_params(<<~SQL, [ attempt_id ]).first
+          SELECT extract(epoch FROM (lease_expires_at - started_at)) AS duration,
+                 attempt_number
+            FROM public.preparation_dispatch_attempts
+           WHERE id = $1::uuid
+        SQL
+        expect(lease.fetch("duration").to_f).to eq(
+          Preparation::Application::DispatchRecoveryPolicy::LEASE_DURATION.to_f
+        )
+        expect(Integer(lease.fetch("attempt_number"))).to eq(index + 1)
+
+        if index.zero?
+          competing = worker.exec_params(
+            "SELECT public.preparation_claim_dispatch_delivery(" \
+              "$1::uuid, $1::uuid, $2::uuid, 'competing.worker') AS id",
+            [ event_id, SecureRandom.uuid ]
+          ).first.fetch("id")
+          expect(competing).to be_nil
+          expect_sqlstate(
+            worker,
+            "SELECT public.preparation_heartbeat_dispatch_delivery(" \
+              "'#{attempt_id}'::uuid, '#{SecureRandom.uuid}'::uuid)",
+            "42501"
+          )
+          expect_sqlstate(
+            worker,
+            "SELECT public.preparation_heartbeat_dispatch_delivery(" \
+              "'#{attempt_id}'::uuid, '#{token}'::uuid, now() + interval '1 day', now())",
+            "42883"
+          )
+          expect_sqlstate(
+            worker,
+            "SELECT public.preparation_succeed_dispatch_delivery(" \
+              "'#{attempt_id}'::uuid, '#{token}'::uuid)",
+            "42501"
+          )
+        end
+
+        worker.exec_params(
+          "SELECT public.preparation_fail_dispatch_delivery(" \
+            "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid)",
+          [ attempt_id, token, SecureRandom.uuid ]
+        )
+        actual_backoff = worker.exec_params(<<~SQL, [ event_id, attempt_id ]).first.fetch("seconds")
+          SELECT extract(epoch FROM (events.available_at - attempts.completed_at)) AS seconds
+            FROM public.outbox_events AS events
+            JOIN public.preparation_dispatch_attempts AS attempts ON attempts.id = $2::uuid
+           WHERE events.id = $1::uuid
+        SQL
+        expect(actual_backoff.to_f).to eq(backoff_seconds.fetch(index).to_f)
+      end
+
+      database.execute(
+        "UPDATE public.outbox_events SET available_at = clock_timestamp() - interval '1 second' " \
+          "WHERE id = $1::uuid",
+        [ event_id ]
+      )
+      ninth = worker.exec_params(
+        "SELECT public.preparation_claim_dispatch_delivery(" \
+          "$1::uuid, $1::uuid, $2::uuid, 'preparation.dispatch_consumer') AS id",
+        [ event_id, SecureRandom.uuid ]
+      ).first.fetch("id")
+      expect(ninth).to be_nil
+      expect(worker.exec_params(
+        "SELECT count(*) FROM public.preparation_dispatch_attempts WHERE outbox_event_id = $1::uuid",
+        [ event_id ]
+      ).getvalue(0, 0)).to eq("8")
+
+      quarantine_id = worker.exec_params(
+        "SELECT public.preparation_quarantine_dispatch_event($1::uuid) AS id",
+        [ event_id ]
+      ).first.fetch("id")
+      replayed_id = worker.exec_params(
+        "SELECT public.preparation_quarantine_dispatch_event($1::uuid) AS id",
+        [ event_id ]
+      ).first.fetch("id")
+      expect(replayed_id).to eq(quarantine_id)
+      quarantine = worker.exec_params(<<~SQL, [ quarantine_id ]).first
+        SELECT reason_code, failure_reference
+          FROM public.preparation_dispatch_quarantines
+         WHERE id = $1::uuid
+      SQL
+      expect(quarantine.fetch("reason_code")).to eq("retry_budget_exhausted")
+      expect(quarantine.fetch("failure_reference")).not_to be_nil
+      expect(tokens.uniq.length).to eq(
+        Preparation::Application::DispatchRecoveryPolicy::MAXIMUM_ATTEMPTS
+      )
+      expect(attempt_ids.uniq.length).to eq(
+        Preparation::Application::DispatchRecoveryPolicy::MAXIMUM_ATTEMPTS
+      )
+    end
   end
 
   def install_catalog_security_fixture(database, references:, actor_id:)
