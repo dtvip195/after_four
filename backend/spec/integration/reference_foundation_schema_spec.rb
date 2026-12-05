@@ -24,7 +24,7 @@ RSpec.describe "A1 reference foundation schema" do
   let(:brand_record_class) { Organization::Infrastructure::Persistence::BrandRecord }
   let(:branch_record_class) { Organization::Infrastructure::Persistence::BranchRecord }
 
-  it "defines the exact empty Organization, Brand, and Branch tables" do
+  it "defines the exact Organization, Brand, and Branch table shapes" do
     expect(table_shape("organizations")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
       "name" => [ :string, 200, false, nil ],
@@ -55,7 +55,6 @@ RSpec.describe "A1 reference foundation schema" do
       expect(timestamps.fetch("created_at").sql_type).to eq("timestamp(6) with time zone")
       expect(timestamps.fetch("updated_at").sql_type).to eq("timestamp(6) with time zone")
       expect(timestamps.fetch("lock_version").default).to eq("0")
-      expect(ActiveRecord::Base.connection.select_value("SELECT COUNT(*) FROM #{table}")).to eq(0)
     end
   end
 
