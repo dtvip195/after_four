@@ -17,7 +17,9 @@ module Payments
           raise NotImplementedError
         end
 
-        def complete(transaction:, context_id:, audit_event_id:)
+        def complete(
+          transaction:, context_id:, audit_event_id:, organization_audit_event_id: nil
+        )
           raise NotImplementedError
         end
       end

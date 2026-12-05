@@ -13,6 +13,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   AUTHORITY_BOUNDARY_VERSION = "20261205107000"
   AUTHORITY_COMPLETION_VERSION = "20261205108000"
   PAYMENT_AUTHORITY_VERSION = "20261205109000"
+  CANONICAL_PAYMENT_AUDIT_VERSION = "20261205110000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -311,6 +312,45 @@ RSpec.describe "POS 2E Preparation migrations" do
            'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,uuid,timestamp with time zone)'::regprocedure
          )
       SQL
+    end
+  end
+
+  it "adds canonical Payment registrations without fabricating financial history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PAYMENT_AUTHORITY_VERSION)
+
+      database.migrate!(target: CANONICAL_PAYMENT_AUDIT_VERSION)
+
+      expect(database.query_value(<<~SQL)).to eq("3")
+        SELECT count(*) FROM organization_audit_event_catalog
+         WHERE producer_key = 'payments.pos_operations'
+           AND event_type IN (
+             'payments.settlement.confirmed',
+             'payments.settlement.amount_mismatch',
+             'payments.settlement.late_success_recorded'
+           )
+           AND actor_type = 'human'
+           AND event_version = 1
+      SQL
+      expect(database.query_value("SELECT count(*) FROM organization_audit_events")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("new-only")
+        SELECT CASE
+          WHEN to_regprocedure(
+            'public.payment_complete_settlement_transition(uuid,uuid,uuid)'
+          ) IS NOT NULL
+          AND to_regprocedure(
+            'public.payment_complete_settlement_transition(uuid,uuid)'
+          ) IS NULL
+          THEN 'new-only' ELSE 'incompatible' END
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("YES")
+        SELECT is_nullable
+          FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'payment_settlement_transition_contexts'
+           AND column_name = 'organization_audit_event_id'
+      SQL
+      expect(database.migration_versions).to include(CANONICAL_PAYMENT_AUDIT_VERSION)
     end
   end
 

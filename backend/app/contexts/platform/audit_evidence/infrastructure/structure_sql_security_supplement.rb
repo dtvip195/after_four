@@ -2,6 +2,7 @@ require_relative "workforce_employee_created_registration"
 require_relative "catalog_commercial_registrations"
 require_relative "catalog_integrity_registrations"
 require_relative "pos_order_registrations"
+require_relative "pos_payment_registrations"
 require_relative "preparation_ticket_registrations"
 
 module Platform
@@ -35,6 +36,8 @@ module Platform
           #{CatalogIntegrityRegistrations.catalog_insert_sql}
 
           #{PosOrderRegistrations.catalog_insert_sql}
+
+          #{PosPaymentRegistrations.catalog_insert_sql}
 
           #{PreparationTicketRegistrations::CATALOG_INSERT_SQL}
 

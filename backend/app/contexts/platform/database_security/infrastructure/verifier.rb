@@ -220,6 +220,7 @@ module Platform
                   Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
                   Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
                   Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
+                  Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
                   *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS ].include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "audit append function is not SECURITY DEFINER"
@@ -458,6 +459,7 @@ module Platform
             Provisioner::AUDIT_CATALOG_REGISTRATION_FUNCTION,
             Provisioner::AUDIT_CATALOG_REPLAY_FUNCTION,
             Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
+            Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
             *Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
@@ -507,6 +509,9 @@ module Platform
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
           if name == Provisioner::AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+            return { manifest.fetch(:application_owner) => %w[EXECUTE] }
+          end
+          if name == Provisioner::AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }
           end
           if Provisioner::AUDIT_PREPARATION_RECEIPT_FUNCTIONS.include?(name)

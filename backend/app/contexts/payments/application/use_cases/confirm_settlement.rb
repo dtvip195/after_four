@@ -35,7 +35,7 @@ module Payments
         end
 
         def call(
-          method:, order_id:, actor_id:, amount:, currency_code:, idempotency_key:,
+          method:, order_id:, actor_id:, amount: nil, currency_code: nil, idempotency_key:,
           authorization: nil, session_secret: nil
         )
           validate_command_input!(method: method, actor_id: actor_id, idempotency_key: idempotency_key)
@@ -46,8 +46,10 @@ module Payments
             unless order.payment_settlement_eligible?
               raise DomainError.new("order_not_payable", "Order is not payable in its current state")
             end
+            validate_authorization_scope!(authorization, method, order, actor_id) if authorization
 
             payment = payment_repository.lock_by_order_id(order.id.to_s)
+            amount, currency_code = settlement_values(payment, method, amount, currency_code)
             attempt_id = id_generator.call
             transition = settlement_transition_boundary.open(
               transaction: transaction,
@@ -87,8 +89,11 @@ module Payments
             )
             if outcome.amount_mismatch
               audit_event = audit_log.amount_mismatch(
+                transaction: transaction,
                 order: order,
+                payment: payment,
                 attempt: outcome.attempt,
+                authorization: authorization,
                 actor_id: actor_id,
                 correlation_id: authorization&.correlation_id,
                 now: decision_time
@@ -105,17 +110,21 @@ module Payments
               settlement_transition_boundary.complete(
                 transaction: transaction,
                 context_id: transition.id,
-                audit_event_id: audit_event&.id
+                audit_event_id: audit_event&.id,
+                organization_audit_event_id: audit_event&.organization_event_id
               )
               next
             end
 
             dispatch, review_case = route_success(order, payment, outcome.attempt, actor_id, decision_time)
             audit_event = audit_log.payment_confirmed(
+              transaction: transaction,
               order: order,
+              payment: payment,
               attempt: outcome.attempt,
               dispatch: dispatch,
               review_case: review_case,
+              authorization: authorization,
               actor_id: actor_id,
               correlation_id: authorization&.correlation_id,
               now: decision_time
@@ -131,7 +140,8 @@ module Payments
             settlement_transition_boundary.complete(
               transaction: transaction,
               context_id: transition.id,
-              audit_event_id: audit_event&.id
+              audit_event_id: audit_event&.id,
+              organization_audit_event_id: audit_event&.organization_event_id
             )
           end
           raise deferred_error if deferred_error
@@ -148,6 +158,28 @@ module Payments
         attr_reader :order_gateway, :payment_repository, :preparation_gateway,
           :review_case_gateway, :audit_log, :unit_of_work, :settlement_transition_boundary,
           :id_generator, :clock
+
+        def validate_authorization_scope!(authorization, method, order, actor_id)
+          trusted = Application::Contracts::SettlementAuthorization.trusted?(authorization)
+          return if trusted && method == "cash" && authorization.actor_id == actor_id.to_s.downcase &&
+            authorization.branch_id == order.branch_id
+
+          raise Domain::Errors::RuleViolation.new(
+            "resource_not_found", "Payment is outside the authorized Branch"
+          )
+        end
+
+        def settlement_values(payment, method, amount, currency_code)
+          return [ payment.target_amount, payment.currency_code ] if
+            method == "cash" && amount.nil? && currency_code.nil?
+          return [ amount, currency_code ] unless amount.nil? || currency_code.nil?
+
+          raise Domain::Errors::RuleViolation.new(
+            "payment_amount_invalid",
+            "Confirmed payment amount does not match the exact Order balance",
+            details: { expected_amount: payment.target_amount, currency_code: payment.currency_code }
+          )
+        end
 
         def route_success(order, payment, attempt, actor_id, decision_time)
           if order.preparation_dispatch_eligible?(at: decision_time)

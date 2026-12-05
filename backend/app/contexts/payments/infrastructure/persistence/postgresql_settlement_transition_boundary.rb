@@ -14,7 +14,7 @@ module Payments
           )
         SQL
         COMPLETE_SQL = <<~SQL.freeze
-          SELECT public.payment_complete_settlement_transition($1::uuid, $2::uuid)
+          SELECT public.payment_complete_settlement_transition($1::uuid, $2::uuid, $3::uuid)
         SQL
 
         def open(
@@ -56,11 +56,13 @@ module Payments
           raise Application::Ports::SettlementTransitionBoundary::RuntimeSecurityControlFailure
         end
 
-        def complete(transaction:, context_id:, audit_event_id:)
+        def complete(
+          transaction:, context_id:, audit_event_id:, organization_audit_event_id: nil
+        )
           return unless context_id
 
           transaction.connection.raw_connection.exec_params(
-            COMPLETE_SQL, [ context_id, audit_event_id ]
+            COMPLETE_SQL, [ context_id, audit_event_id, organization_audit_event_id ]
           )
         rescue PG::Error => error
           raise Application::Ports::SettlementTransitionBoundary::RuntimeSecurityControlFailure

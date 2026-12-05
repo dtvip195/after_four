@@ -2,12 +2,16 @@ module Payments
   module Application
     module Ports
       module AuditLog
-        def amount_mismatch(order:, attempt:, actor_id:, correlation_id: nil, now:)
+        def amount_mismatch(
+          transaction:, order:, payment:, attempt:, authorization:, actor_id:,
+          correlation_id: nil, now:
+        )
           raise NotImplementedError
         end
 
         def payment_confirmed(
-          order:, attempt:, dispatch:, review_case:, actor_id:, correlation_id: nil, now:
+          transaction:, order:, payment:, attempt:, dispatch:, review_case:, authorization:,
+          actor_id:, correlation_id: nil, now:
         )
           raise NotImplementedError
         end

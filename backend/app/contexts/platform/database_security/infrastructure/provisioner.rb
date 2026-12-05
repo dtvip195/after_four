@@ -18,6 +18,8 @@ module Platform
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
         AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION =
           "audit_evidence_order_transition_receipt_matches".freeze
+        AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION =
+          "audit_evidence_payment_settlement_receipt_matches".freeze
         AUDIT_PREPARATION_RECEIPT_FUNCTIONS = %w[
           audit_evidence_find_preparation_system_receipt
           audit_evidence_preparation_human_receipt_matches
@@ -35,6 +37,13 @@ module Platform
           public.audit_evidence_order_transition_receipt_matches(
             uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, varchar,
             uuid, uuid, uuid, varchar, jsonb, jsonb, bigint
+          )
+        SQL
+        AUDIT_PAYMENT_SETTLEMENT_RECEIPT_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
+          public.audit_evidence_payment_settlement_receipt_matches(
+            uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar,
+            varchar, varchar, varchar, uuid, uuid, uuid, bigint, varchar, varchar,
+            varchar, varchar, varchar, varchar, timestamptz, bigint
           )
         SQL
         IDENTITY_CREDENTIAL_FUNCTIONS = %w[
@@ -144,6 +153,7 @@ module Platform
         POS2E_AUTHORITY_BOUNDARY_MIGRATION_VERSION = "20261205107000".freeze
         POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION = "20261205108000".freeze
         POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION = "20261205109000".freeze
+        POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION = "20261205110000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -305,7 +315,7 @@ module Platform
           "public.payment_apply_settlement_transition(" \
             "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
             "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
-          "public.payment_complete_settlement_transition(uuid, uuid)",
+          "public.payment_complete_settlement_transition(uuid, uuid, uuid)",
           "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)"
         ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
@@ -439,6 +449,9 @@ module Platform
           end
           if migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             expected_public_functions << AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION
+          end
+          if migration_applied?(POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION)
+            expected_public_functions << AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION
           end
           current_public_functions = function_names("public")
           missing_functions = expected_public_functions - current_public_functions
@@ -749,6 +762,12 @@ module Platform
                 TO #{identifier(manifest.fetch(:application_owner))};
             SQL
           end
+          if migration_applied?(POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION #{AUDIT_PAYMENT_SETTLEMENT_RECEIPT_SIGNATURE}
+                TO #{application_owner};
+            SQL
+          end
           return unless migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
 
           connection.exec(<<~SQL)
@@ -1053,7 +1072,9 @@ module Platform
           return :audit_function_owner if [
             AUDIT_APPEND_FUNCTION, AUDIT_SYSTEM_APPEND_FUNCTION, AUDIT_CATALOG_RECEIPT_FUNCTION,
             AUDIT_CATALOG_REGISTRATION_FUNCTION, AUDIT_CATALOG_REPLAY_FUNCTION,
-            AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION, *AUDIT_PREPARATION_RECEIPT_FUNCTIONS
+            AUDIT_ORDER_TRANSITION_RECEIPT_FUNCTION,
+            AUDIT_PAYMENT_SETTLEMENT_RECEIPT_FUNCTION,
+            *AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)

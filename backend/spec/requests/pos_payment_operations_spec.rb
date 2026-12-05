@@ -1,0 +1,207 @@
+require "rails_helper"
+
+RSpec.describe "POS Payment operations API", type: :request do
+  self.use_transactional_tests = false
+
+  let(:organization) { create(:organization_record) }
+  let(:brand) { create(:brand_record, organization: organization) }
+  let(:branch) { create(:branch_record, brand: brand) }
+  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:password) { "correct horse battery staple" }
+  let(:owner) do
+    create(
+      :identity_user_record,
+      organization_id: organization.id,
+      username: "pos-payment-operations-owner",
+      password: password,
+      password_confirmation: password
+    )
+  end
+  let(:now) { Time.now.utc.change(usec: 0) }
+  let!(:role_assignment) do
+    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
+      user_id: owner.id,
+      organization_id: organization.id,
+      role_code: "owner",
+      effective_from: now - 1.hour,
+      owner_approval_reference: SecureRandom.uuid,
+      approved_by_user_id: approver.id
+    )
+  end
+
+  after do
+    connection = ActiveRecord::Base.connection
+    truncate_guards.each do |table, trigger|
+      connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}")
+    end
+    connection.execute(
+      "TRUNCATE TABLE public.audit_events, public.outbox_events, public.organizations CASCADE"
+    )
+  ensure
+    truncate_guards.reverse_each do |table, trigger|
+      connection&.execute("ALTER TABLE public.#{table} ENABLE TRIGGER #{trigger}")
+    end
+  end
+
+  it "confirms the locked server balance as cash and replays without a duplicate handoff" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.cash.confirm")
+    headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "cash-confirmation-request-001"
+    )
+
+    post cash_confirmation_path(order), params: {}, headers: headers, as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("false")
+    expect(response.parsed_body.fetch("data")).to include(
+      "type" => "payment_settlement",
+      "attributes" => include(
+        "order_id" => order.id,
+        "method" => "cash",
+        "funding_status" => "fully_paid",
+        "attempt_activity" => "idle",
+        "amount" => { "amount" => "120000", "currency" => "VND" },
+        "attempt_status" => "succeeded",
+        "preparation_status" => "pending"
+      )
+    )
+    attempt_id = response.parsed_body.dig("data", "id")
+    financial_audit = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
+      .find_by!(
+        organization_id: organization.id,
+        producer_key: "payments.pos_operations",
+        event_type: "payments.settlement.confirmed",
+        target_id: attempt_id
+      )
+    expect(financial_audit).to have_attributes(
+      actor_user_id: owner.id,
+      actor_session_id: be_present,
+      correlation_id: be_present,
+      outcome: "succeeded"
+    )
+    expect(financial_audit.metadata).to include(
+      "branch_reference" => branch.id,
+      "order_reference" => order.id,
+      "method" => "cash",
+      "amount" => 120_000,
+      "currency_code" => "VND"
+    )
+
+    post cash_confirmation_path(order), params: {}, headers: headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(
+      Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(
+        payment_id: payment_for(order).id,
+        idempotency_key: "cash-confirmation-request-001"
+      ).count
+    ).to eq(1)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
+    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.find_by!(order_id: order.id)
+    expect(
+      OutboxEvent.where(
+        event_type: "preparation.dispatch_requested",
+        aggregate_id: dispatch.id
+      ).count
+    ).to eq(1)
+  end
+
+  it "rejects caller-controlled financial fields and conceals an Order in another Branch" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.cash.confirm")
+    headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "cash-client-authority-rejected"
+    )
+
+    post cash_confirmation_path(order),
+      params: { data: { amount: "1", currency: "USD", actor_id: SecureRandom.uuid } },
+      headers: headers,
+      as: :json
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+    expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+
+    other_branch = create(:branch_record, brand: brand)
+    other_order = create_confirmed_order(branch_record: other_branch)
+    post cash_confirmation_path(other_order), params: {}, headers: headers, as: :json
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+    expect(payment_for(other_order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+  end
+
+  private
+
+  def create_confirmed_order(branch_record: branch)
+    order = create_order_draft_record(
+      actor_id: owner.id,
+      branch_id: branch_record.id,
+      channel: "takeaway",
+      total_amount: 120_000,
+      currency_code: "VND",
+      idempotency_key: "payment-operation-order-create",
+      now: now - 2.minutes
+    )
+    confirm_order_record(
+      order_id: order.id,
+      actor_id: owner.id,
+      idempotency_key: "payment-operation-order-confirm",
+      expected_version: order.lock_version,
+      now: now - 1.minute
+    )
+  end
+
+  def sign_in_owner
+    post "/api/v1/auth/session",
+      params: { organization_id: organization.id, username: owner.username, password: password },
+      headers: { "Origin" => "http://localhost:5173" }
+    expect(response).to have_http_status(:created)
+    [
+      response.headers.fetch("Set-Cookie").split(";", 2).first,
+      response.parsed_body.dig("session", "csrf_token")
+    ]
+  end
+
+  def grant_owner_mfa(action_code)
+    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
+    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
+      session_id: session.id,
+      user_id: owner.id,
+      organization_id: organization.id,
+      branch_id: nil,
+      action_code: action_code,
+      factor_class: "test",
+      verified_at: now - 1.minute,
+      expires_at: now + 5.minutes
+    )
+  end
+
+  def mutation_headers(cookie, csrf)
+    {
+      "Cookie" => cookie,
+      "Origin" => "http://localhost:5173",
+      "X-CSRF-Token" => csrf
+    }
+  end
+
+  def cash_confirmation_path(order)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-attempts/cash-confirmations"
+  end
+
+  def truncate_guards
+    [
+      %w[audit_events audit_events_reject_truncate],
+      %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
+      %w[employees employees_reject_truncate],
+      %w[organization_audit_events organization_audit_events_reject_truncate],
+      %w[role_assignments role_assignments_reject_truncate],
+      %w[session_mfa_assurances session_mfa_assurances_reject_truncate],
+      %w[user_employee_links user_employee_links_reject_truncate]
+    ]
+  end
+end
