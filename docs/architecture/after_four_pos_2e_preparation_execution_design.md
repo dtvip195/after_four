@@ -6,9 +6,9 @@
 
 **Date:** 2026-12-05
 
-**Controlling decision:** [ADR-0015](adr/0015-pos-2e-preparation-execution.md)
+**Controlling decisions:** [ADR-0015](adr/0015-pos-2e-preparation-execution.md) and [ADR-0016](adr/0016-pos-2e-settlement-and-worker-authority.md)
 
-**Implementation status:** `SOURCE_IMPLEMENTED_PR_CANDIDATE — NOT_MERGED_OR_DEPLOYED`
+**Implementation status:** `PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_MERGED_OR_DEPLOYED`
 
 **Scope:** Phase 0 architecture closure and the implemented Phase 1–4 source manifest. This document grants no deployment, Production migration, Production data mutation, Operational Acceptance, or First Branch launch authority.
 
@@ -153,6 +153,10 @@ PostgreSQL enforces unique Dispatch/Ticket, unique Ticket/source Item, Organizat
 Acceptance locks the Outbox event, Dispatch, source Order, and source Order Items in that order before creating or replay-validating the aggregate. The source function uses `FOR SHARE` and stable Item identity order, preventing a mixed snapshot without granting the worker direct Order mutation. Human commands lock the Ticket first and then the addressed Items in stable UUID order. The Ticket row is the aggregate serialization boundary: different Item commands may wait, but they cannot produce a stale Ticket version or complete a Ticket against an incomplete Item set.
 
 ## 7. Migration and runtime security
+
+Authority-completion migrations `20261205108000` and `20261205109000` supersede the remaining broad-access description below. The worker has no base-table read on `preparation_dispatch_attempts`; candidate and active-attempt functions return token-free projections, while claim alone returns the newly generated lease capability. Durable failure evidence binds a terminal classification to the exact event, Dispatch where present, Attempt, invocation, failure reference, source fingerprint where available, facts, producer, and database decision time. Quarantine accepts structural facts or matching admitted evidence, and retry exhaustion counts only retained admitted failures.
+
+The ordinary runtime has `SELECT`, not generic DML, on Payment and Payment Attempt. Payment target creation requires the active Order-confirmation context. Cash settlement requires a live Identity Session, exact capability, role/workforce/MFA scope, locked Order and Payment, database-derived time, and one transaction-bound Payment settlement context. Only the protected apply function can persist the exact derived Attempt/Payment result; the Preparation trigger requires that applied context before it may open the handoff context. Deferred completion keeps Payment, Attempt, Dispatch, Outbox and related evidence atomic. See the [completion record](../research/after_four_pos_2e_authority_integrity_improvement_plan.md) for deployment ordering and limitations.
 
 Migrations `20261205104000` through `20261205107000` harden retained attempts, add leases/quarantine, add transition enforcement, and close settlement/worker authority bypasses. They use a five-second lock timeout, five-minute statement timeout, deterministic lock order, and populated-data preflights. They never backfill Tickets/Items or invent actors, classifications, references, leases, settlement provenance, or Audit history. Unsupported failed attempt history is rejected before DDL; legitimate terminal legacy system attempts remain unleased compatibility evidence, while legacy started system attempts must be reconciled before lease constraints can be installed. Migration `1070` additionally rejects every historical Dispatch that lacks one exact matching Outbox event and persisted fully settled Payment/Attempt evidence.
 
