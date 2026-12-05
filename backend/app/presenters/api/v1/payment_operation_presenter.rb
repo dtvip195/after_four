@@ -58,6 +58,24 @@ module Api
         }
         rendered
       end
+
+      def self.render_refund(refund)
+        {
+          type: "payment_refund",
+          id: refund.id,
+          attributes: {
+            order_id: refund.order_id,
+            payment_id: refund.payment_id,
+            status: refund.status,
+            method: refund.refund_method,
+            amount: { amount: refund.amount.to_s, currency: refund.currency_code },
+            requested_at: refund.requested_at.iso8601(6),
+            approved_at: refund.approved_at&.iso8601(6),
+            succeeded_at: refund.succeeded_at&.iso8601(6),
+            latest_failure_code: refund.latest_failure_code
+          }
+        }
+      end
     end
   end
 end

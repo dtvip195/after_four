@@ -16,6 +16,8 @@ RSpec.describe "POS 2E Preparation migrations" do
   CANONICAL_PAYMENT_AUDIT_VERSION = "20261205110000"
   PAYMENT_RECONCILIATION_VERSION = "20261205111000"
   CONTROLLED_BANK_SETTLEMENT_VERSION = "20261205112000"
+  PAYMENT_REFUND_FOUNDATION_VERSION = "20261205113000"
+  PAYMENT_REFUND_AUTHORITY_VERSION = "20261205114000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -387,6 +389,65 @@ RSpec.describe "POS 2E Preparation migrations" do
         PAYMENT_RECONCILIATION_VERSION,
         CONTROLLED_BANK_SETTLEMENT_VERSION
       )
+    end
+  end
+
+  it "adds empty protected refund operations without fabricating financial history" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: CONTROLLED_BANK_SETTLEMENT_VERSION)
+
+      database.migrate!(target: PAYMENT_REFUND_AUTHORITY_VERSION)
+
+      expect(database.query_value("SELECT count(*) FROM payment_refunds")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_refund_approvals")).to eq("0")
+      expect(database.query_value("SELECT count(*) FROM payment_refund_execution_attempts"))
+        .to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("5")
+        SELECT count(*) FROM organization_audit_event_catalog
+         WHERE registration_id BETWEEN
+           'c4000000-0000-4000-8000-000000000309'::uuid AND
+           'c4000000-0000-4000-8000-000000000313'::uuid
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("protected")
+        SELECT CASE WHEN
+          to_regprocedure(
+            'public.payment_request_refund(character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,timestamp with time zone,uuid,uuid,uuid,bigint,character varying,character varying,character varying,timestamp with time zone)'
+          ) IS NOT NULL AND
+          to_regprocedure(
+            'public.payment_record_refund_execution(character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,timestamp with time zone,uuid,uuid,uuid,character varying,character varying,character varying,character varying,character varying,timestamp with time zone)'
+          ) IS NOT NULL
+          THEN 'protected' ELSE 'missing' END
+      SQL
+      expect(database.query_value("SELECT count(*) FROM organization_audit_events")).to eq("0")
+      expect(database.migration_versions).to include(
+        PAYMENT_REFUND_FOUNDATION_VERSION,
+        PAYMENT_REFUND_AUTHORITY_VERSION
+      )
+    end
+  end
+
+  it "refuses incompatible populated refund state without partially applying migration 1130" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: CONTROLLED_BANK_SETTLEMENT_VERSION)
+      references = database.insert_reference_fixture
+      insert_pending_dispatch(database, branch_id: references.fetch(:branch_id), settled: true)
+      database.execute(<<~SQL)
+        UPDATE payments
+           SET funding_status = 'fully_refunded', refunded_amount = 0
+      SQL
+
+      result = database.migrate!(target: PAYMENT_REFUND_FOUNDATION_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect(result.stderr + result.stdout).to match(/payments_refund_state_consistent/i)
+      expect(database.migration_versions).not_to include(PAYMENT_REFUND_FOUNDATION_VERSION)
+      expect(database.query_value("SELECT to_regclass('public.payment_refunds')")).to be_nil
+      expect(database.query_value(<<~SQL)).to eq("0")
+        SELECT count(*) FROM organization_audit_event_catalog
+         WHERE registration_id BETWEEN
+           'c4000000-0000-4000-8000-000000000309'::uuid AND
+           'c4000000-0000-4000-8000-000000000313'::uuid
+      SQL
     end
   end
 

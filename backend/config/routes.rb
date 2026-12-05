@@ -74,6 +74,13 @@ Rails.application.routes.draw do
             to: "payment_operations#reject_reconciliation"
           post "orders/:order_id/payment-reconciliation-cases/:case_id/reopenings",
             to: "payment_operations#reopen_reconciliation"
+          post "orders/:order_id/refunds", to: "payment_operations#request_refund"
+          post "orders/:order_id/refunds/:refund_id/approvals",
+            to: "payment_operations#approve_refund"
+          post "orders/:order_id/refunds/:refund_id/executions",
+            to: "payment_operations#execute_refund"
+          post "orders/:order_id/refunds/:refund_id/execution-failures",
+            to: "payment_operations#fail_refund_execution"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
           resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
           post "preparation-tickets/:ticket_id/items/:id/starts",

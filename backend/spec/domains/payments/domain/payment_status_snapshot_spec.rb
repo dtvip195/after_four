@@ -45,6 +45,24 @@ RSpec.describe Payments::Domain::ValueObjects::PaymentStatusSnapshot do
       .to raise_error(ArgumentError, "Fully paid Payment must equal its target")
     expect { described_class.new(**base.merge(successful_amount: 1)) }
       .to raise_error(ArgumentError, "Unpaid Payment cannot contain successful funding")
+    expect do
+      described_class.new(
+        **base.merge(
+          funding_status: "partially_refunded",
+          successful_amount: 80_000,
+          refunded_amount: 0
+        )
+      )
+    end.to raise_error(ArgumentError, "Partially refunded Payment amounts are inconsistent")
+    expect do
+      described_class.new(
+        **base.merge(
+          funding_status: "fully_refunded",
+          successful_amount: 80_000,
+          refunded_amount: 79_999
+        )
+      )
+    end.to raise_error(ArgumentError, "Fully refunded Payment amounts are inconsistent")
   end
 
   it "preserves the Aggregate's exact invariant failures after extraction" do

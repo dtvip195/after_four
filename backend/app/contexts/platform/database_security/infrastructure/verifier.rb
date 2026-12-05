@@ -575,6 +575,9 @@ module Platform
         end
 
         def payment_runtime_function_signatures
+          return Provisioner::POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
+            Provisioner::POS2F_REFUND_AUTHORITY_MIGRATION_VERSION
+          )
           return Provisioner::POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
             Provisioner::POS2F_BANK_SETTLEMENT_MIGRATION_VERSION
           )
@@ -682,6 +685,11 @@ module Platform
             tables.concat(%w[
               payment_reconciliation_cases payment_reconciliation_decisions
               payment_reconciliation_evidence
+            ])
+          end
+          if migration_applied?(Provisioner::POS2F_REFUND_FOUNDATION_MIGRATION_VERSION)
+            tables.concat(%w[
+              payment_refund_approvals payment_refund_execution_attempts payment_refunds
             ])
           end
           tables

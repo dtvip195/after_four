@@ -32,7 +32,7 @@ RSpec.describe "Audit Evidence completion schema" do
     end.to raise_error(ActiveRecord::StatementInvalid, /append-only/)
     expect do
       ActiveRecord::Base.transaction(requires_new: true) do
-        ActiveRecord::Base.connection.execute("TRUNCATE organization_audit_events")
+        ActiveRecord::Base.connection.execute("TRUNCATE organization_audit_events CASCADE")
       end
     end.to raise_error(ActiveRecord::StatementInvalid, /append-only/)
   end

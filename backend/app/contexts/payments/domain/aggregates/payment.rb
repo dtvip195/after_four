@@ -70,6 +70,13 @@ module Payments
             successful_amount == target_amount
         end
 
+        def refundable_amount
+          return 0 unless %w[fully_paid partially_refunded].include?(funding_status) &&
+            attempt_activity == "idle" && successful_amount == target_amount
+
+          successful_amount - refunded_amount
+        end
+
         def confirm(attempt_id:, method:, amount:, currency_code:, idempotency_key:, actor_id:, now:)
           validate_confirmation_input!(method, amount, currency_code, idempotency_key, actor_id)
           existing = attempts.find { |attempt| attempt.idempotency_key == idempotency_key }
@@ -108,6 +115,38 @@ module Payments
           attempts << attempt
           @updated_at = now
           ConfirmationOutcome.new(attempt: attempt, replayed: false, amount_mismatch: amount_mismatch)
+        end
+
+        def successful_settlement_method
+          successful_attempts = attempts.select { |attempt| attempt.status == "succeeded" }
+          return successful_attempts.first.method if successful_attempts.one?
+
+          raise Errors::RuleViolation.new(
+            "settlement_evidence_invalid", "Payment settlement evidence is inconsistent"
+          )
+        end
+
+        def record_refund(amount:, now:)
+          refund_amount = Integer(amount)
+          unless %w[fully_paid partially_refunded].include?(funding_status) &&
+              attempt_activity == "idle" && successful_amount == target_amount &&
+              refund_amount.positive? && refunded_amount + refund_amount <= successful_amount
+            raise Errors::RuleViolation.new(
+              "refund_amount_invalid", "Refund amount exceeds the refundable balance"
+            )
+          end
+
+          @refunded_amount += refund_amount
+          @funding_status = Policies::RefundPolicy.payment_status(
+            refunded_amount: refunded_amount,
+            successful_amount: successful_amount
+          )
+          @updated_at = required_value(now, "Refund completion timestamp")
+          self
+        rescue ArgumentError, TypeError
+          raise Errors::RuleViolation.new(
+            "refund_amount_invalid", "Refund amount exceeds the refundable balance"
+          )
         end
 
         private

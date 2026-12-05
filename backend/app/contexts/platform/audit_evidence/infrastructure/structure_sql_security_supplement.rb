@@ -5,6 +5,7 @@ require_relative "pos_order_registrations"
 require_relative "pos_payment_registrations"
 require_relative "pos_payment_reconciliation_registrations"
 require_relative "pos_payment_bank_settlement_registration"
+require_relative "pos_payment_refund_registrations"
 require_relative "preparation_ticket_registrations"
 
 module Platform
@@ -44,6 +45,8 @@ module Platform
           #{PosPaymentReconciliationRegistrations.catalog_insert_sql}
 
           #{PosPaymentBankSettlementRegistration::CATALOG_INSERT_SQL}
+
+          #{PosPaymentRefundRegistrations.catalog_insert_sql}
 
           #{PreparationTicketRegistrations::CATALOG_INSERT_SQL}
 

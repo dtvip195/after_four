@@ -152,6 +152,13 @@ RSpec.describe "PostgreSQL security provisioning" do
           "42501"
         )
         expect_sqlstate(runtime, "INSERT INTO public.payment_attempts DEFAULT VALUES", "42501")
+        expect_sqlstate(runtime, "SELECT * FROM public.payment_refunds", "42501")
+        expect_sqlstate(runtime, "INSERT INTO public.payment_refunds DEFAULT VALUES", "42501")
+        expect_sqlstate(
+          runtime,
+          "UPDATE public.payment_refunds SET status = 'succeeded' WHERE false",
+          "42501"
+        )
         expect_sqlstate(
           runtime,
           "UPDATE public.authentication_sessions SET revoked_at = NULL WHERE false",
@@ -367,6 +374,14 @@ RSpec.describe "PostgreSQL security provisioning" do
         organization_id: ids.fetch(:organization_id),
         preparation: preparation_ids
       )
+      exercise_authorized_runtime_refund(
+        database,
+        manifest.fetch(:runtime),
+        password,
+        authorization: runtime_authorization,
+        organization_id: ids.fetch(:organization_id),
+        preparation: preparation_ids
+      )
       exercise_authorized_runtime_bank_reconciliation(
         database,
         manifest.fetch(:runtime),
@@ -540,7 +555,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       reader_count = database.execute_as(
         manifest.fetch(:audit_reader), "SELECT count(*) FROM public.organization_audit_events"
       ).getvalue(0, 0)
-        expect(reader_count).to eq("30")
+        expect(reader_count).to eq("35")
       expect_sqlstate_as(
         database, manifest.fetch(:audit_reader),
         "DELETE FROM public.organization_audit_events", "42501"
@@ -1438,6 +1453,122 @@ RSpec.describe "PostgreSQL security provisioning" do
     end.to raise_error(DomainError) do |error|
       expect(error.code).to eq("payment_already_fully_settled")
     end
+  ensure
+    ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
+  def exercise_authorized_runtime_refund(
+    database, username, password, authorization:, organization_id:, preparation:
+  )
+    original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
+    ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
+    now = Time.current
+    request_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      capability: "pos.payments.refund.request",
+      assurance_id: authorization.fetch(:refund_request_assurance_id)
+    )
+    requested = PaymentComposition.request_refund(
+      order_id: preparation.fetch(:unpaid_order_id),
+      amount: 4_000,
+      idempotency_key: "provisioned-refund-request-001",
+      authorization: request_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { now }
+    )
+    expect(requested.refund).to have_attributes(
+      status: "requested",
+      refund_method: "cash_manual",
+      amount: 4_000
+    )
+
+    approval_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      capability: "pos.payments.refund.approve",
+      assurance_id: authorization.fetch(:refund_approve_assurance_id)
+    )
+    approved = PaymentComposition.approve_refund(
+      refund_id: requested.refund.id,
+      order_id: preparation.fetch(:unpaid_order_id),
+      idempotency_key: "provisioned-refund-approval-001",
+      authorization: approval_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { now }
+    )
+    expect(approved.refund.status).to eq("approved")
+
+    execution_authorization = financial_authorization(
+      authorization,
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      capability: "pos.payments.refund.execute",
+      assurance_id: authorization.fetch(:refund_execute_assurance_id)
+    )
+    failed = PaymentComposition.execute_refund(
+      refund_id: requested.refund.id,
+      order_id: preparation.fetch(:unpaid_order_id),
+      idempotency_key: "provisioned-refund-failure-001",
+      authorization: execution_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      failure_reason: "manual_payout_interrupted",
+      clock: -> { now }
+    )
+    expect(failed.refund.status).to eq("failed")
+    succeeded = PaymentComposition.execute_refund(
+      refund_id: requested.refund.id,
+      order_id: preparation.fetch(:unpaid_order_id),
+      idempotency_key: "provisioned-refund-execution-001",
+      authorization: execution_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      evidence_digest: Digest::SHA256.hexdigest("provisioned cash refund receipt"),
+      clock: -> { now }
+    )
+    expect(succeeded.refund.status).to eq("succeeded")
+    expect(
+      Payments::Infrastructure::Persistence::PaymentRecord.find(
+        preparation.fetch(:unpaid_payment_id)
+      )
+    ).to have_attributes(funding_status: "partially_refunded", refunded_amount: 4_000)
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:unpaid_order_id)).count
+    ).to eq(1)
+    ready = Queue.new
+    release = Queue.new
+    outcomes = Queue.new
+    threads = 2.times.map do |index|
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          ready << true
+          release.pop
+          begin
+            concurrent = PaymentComposition.request_refund(
+              order_id: preparation.fetch(:unpaid_order_id),
+              amount: 20_000,
+              idempotency_key: "concurrent-refund-request-00#{index}",
+              authorization: request_authorization,
+              session_secret: authorization.fetch(:session_secret),
+              clock: -> { Time.current }
+            )
+            outcomes << [ :created, concurrent.refund.id ]
+          rescue Payments::Domain::Errors::RuleViolation => error
+            outcomes << [ :rejected, error.code ]
+          end
+        end
+      end
+    end
+    2.times { ready.pop }
+    2.times { release << true }
+    threads.each(&:join)
+    concurrent_outcomes = 2.times.map { outcomes.pop }
+    expect(concurrent_outcomes.count { |kind, _| kind == :created }).to eq(1)
+    expect(concurrent_outcomes.count { |kind, code|
+      kind == :rejected && code == "refundable_amount_exceeded"
+    }).to eq(1)
   ensure
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
@@ -2423,6 +2554,9 @@ RSpec.describe "PostgreSQL security provisioning" do
     payment_assurance_id = SecureRandom.uuid
     bank_observe_assurance_id = SecureRandom.uuid
     reconciliation_approve_assurance_id = SecureRandom.uuid
+    refund_request_assurance_id = SecureRandom.uuid
+    refund_approve_assurance_id = SecureRandom.uuid
+    refund_execute_assurance_id = SecureRandom.uuid
     locked_race_session_id = SecureRandom.uuid
     locked_race_assurance_id = SecureRandom.uuid
     second_actor_id = SecureRandom.uuid
@@ -2589,6 +2723,21 @@ RSpec.describe "PostgreSQL security provisioning" do
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       ),
       (
+        '#{refund_request_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.refund.request', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{refund_approve_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.refund.approve', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{refund_execute_assurance_id}', '#{session_id}', '#{actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.refund.execute', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
         '#{locked_race_assurance_id}', '#{locked_race_session_id}', '#{actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.category.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
@@ -2613,6 +2762,9 @@ RSpec.describe "PostgreSQL security provisioning" do
       payment_assurance_id:,
       bank_observe_assurance_id:,
       reconciliation_approve_assurance_id:,
+      refund_request_assurance_id:,
+      refund_approve_assurance_id:,
+      refund_execute_assurance_id:,
       price_assurance_id:,
       session_secret:,
       csrf_token:,

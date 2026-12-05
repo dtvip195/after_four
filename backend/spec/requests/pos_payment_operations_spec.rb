@@ -256,6 +256,53 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
+
+    grant_owner_mfa("pos.payments.refund.request")
+    post refund_collection_path(order),
+      params: { data: { amount: 20_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "bank-refund-request-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    refund_id = response.parsed_body.dig("data", "id")
+    expect(response.parsed_body.dig("data", "attributes", "method"))
+      .to eq("bank_transfer_manual")
+
+    grant_owner_mfa("pos.payments.refund.approve")
+    post refund_action_path(order, refund_id, "approvals"),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "bank-refund-approval-001"
+      ),
+      as: :json
+    grant_owner_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "executions"),
+      params: {
+        data: {
+          evidence_digest: Digest::SHA256.hexdigest("outgoing bank refund evidence"),
+          external_reference: "bank-refund-transfer-reference"
+        }
+      },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "bank-refund-execution-001"
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(payment_for(order)).to have_attributes(
+      funding_status: "partially_refunded",
+      refunded_amount: 20_000
+    )
+    execution = Payments::Infrastructure::Persistence::RefundExecutionAttemptRecord.find_by!(
+      payment_refund_id: refund_id,
+      outcome: "succeeded"
+    )
+    expect(execution.external_reference_digest)
+      .to eq(Digest::SHA256.hexdigest("bank-refund-transfer-reference"))
+    expect(execution.attributes.values).not_to include("bank-refund-transfer-reference")
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count)
+      .to eq(1)
   end
 
   it "records immutable rejection and reopening decisions without settling the Payment" do
@@ -322,6 +369,151 @@ RSpec.describe "POS Payment operations API", type: :request do
         event_type: %w[payments.reconciliation.rejected payments.reconciliation.reopened]
       ).count
     ).to eq(2)
+  end
+
+  it "records a partial cash refund with approval, failed execution, retry and canonical audit" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.cash.confirm")
+    post cash_confirmation_path(order),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "cash-before-refund-request-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    dispatch_id = Preparation::Infrastructure::Persistence::DispatchRecord.find_by!(
+      order_id: order.id
+    ).id
+
+    grant_owner_mfa("pos.payments.refund.request")
+    post refund_collection_path(order),
+      params: { data: { amount: 20_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "partial-refund-request-001"
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    refund_id = response.parsed_body.dig("data", "id")
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "status" => "requested",
+      "method" => "cash_manual",
+      "amount" => { "amount" => "20000", "currency" => "VND" }
+    )
+
+    grant_owner_mfa("pos.payments.refund.approve")
+    post refund_action_path(order, refund_id, "approvals"),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "partial-refund-approval-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("approved")
+
+    grant_owner_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "execution-failures"),
+      params: { data: { reason_code: "manual_payout_interrupted" } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "partial-refund-failure-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("failed")
+    expect(payment_for(order)).to have_attributes(funding_status: "fully_paid", refunded_amount: 0)
+
+    execution_headers = mutation_headers(cookie, csrf).merge(
+      "Idempotency-Key" => "partial-refund-execution-001"
+    )
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: { evidence_digest: Digest::SHA256.hexdigest("cash refund receipt") } },
+      headers: execution_headers,
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("succeeded")
+    expect(payment_for(order)).to have_attributes(
+      funding_status: "partially_refunded",
+      successful_amount: 120_000,
+      refunded_amount: 20_000
+    )
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.find(dispatch_id).status)
+      .to eq("pending")
+
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: { evidence_digest: Digest::SHA256.hexdigest("cash refund receipt") } },
+      headers: execution_headers,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(payment_for(order).refunded_amount).to eq(20_000)
+    expect(
+      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+        organization_id: organization.id,
+        producer_key: "payments.refunds"
+      ).pluck(:event_type)
+    ).to contain_exactly(
+      "payments.refund.requested",
+      "payments.refund.approved",
+      "payments.refund.execution_failed",
+      "payments.refund.execution_succeeded"
+    )
+  end
+
+  it "supports a full refund and rejects any amount beyond the remaining refundable balance" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.cash.confirm")
+    post cash_confirmation_path(order),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "cash-before-full-refund-001"
+      ),
+      as: :json
+
+    grant_owner_mfa("pos.payments.refund.request")
+    post refund_collection_path(order),
+      params: { data: { amount: 120_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "full-refund-request-001"
+      ),
+      as: :json
+    refund_id = response.parsed_body.dig("data", "id")
+    expect(response).to have_http_status(:created), response.body
+
+    grant_owner_mfa("pos.payments.refund.approve")
+    post refund_action_path(order, refund_id, "approvals"),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "full-refund-approval-001"
+      ),
+      as: :json
+    grant_owner_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: { evidence_digest: Digest::SHA256.hexdigest("full cash refund") } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "full-refund-execution-001"
+      ),
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(payment_for(order)).to have_attributes(
+      funding_status: "fully_refunded",
+      successful_amount: 120_000,
+      refunded_amount: 120_000
+    )
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count)
+      .to eq(1)
+
+    post refund_collection_path(order),
+      params: { data: { amount: 1 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "over-refund-request-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("refundable_amount_exceeded")
   end
 
   private
@@ -394,6 +586,14 @@ RSpec.describe "POS Payment operations API", type: :request do
   def reconciliation_decision_path(order, case_id, decision)
     "/api/v1/branches/#{branch.id}/orders/#{order.id}/" \
       "payment-reconciliation-cases/#{case_id}/#{decision}"
+  end
+
+  def refund_collection_path(order)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/refunds"
+  end
+
+  def refund_action_path(order, refund_id, action)
+    "#{refund_collection_path(order)}/#{refund_id}/#{action}"
   end
 
   def truncate_guards

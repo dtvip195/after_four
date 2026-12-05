@@ -4499,6 +4499,77 @@ $$;
 
 
 --
+-- Name: payment_append_refund_audit(character varying, uuid, uuid, uuid, uuid, uuid, bigint, character varying, character varying, uuid, character varying, character varying, character varying, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, character varying, character varying, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_append_refund_audit(p_operation character varying, p_organization_id uuid, p_branch_id uuid, p_order_id uuid, p_payment_id uuid, p_refund_id uuid, p_amount bigint, p_currency_code character varying, p_refund_method character varying, p_attempt_id uuid, p_evidence_digest character varying, p_external_reference_digest character varying, p_failure_code character varying, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_idempotency_key character varying, p_before_state character varying, p_after_state character varying, p_occurred_at timestamp with time zone) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_event_id uuid := gen_random_uuid();
+  v_registration_id uuid;
+  v_event_type varchar;
+BEGIN
+  CASE p_operation
+  WHEN 'refund_requested' THEN
+    v_registration_id := 'c4000000-0000-4000-8000-000000000309'::uuid;
+    v_event_type := 'payments.refund.requested';
+  WHEN 'refund_approved' THEN
+    v_registration_id := 'c4000000-0000-4000-8000-000000000310'::uuid;
+    v_event_type := 'payments.refund.approved';
+  WHEN 'execution_succeeded' THEN
+    v_registration_id := 'c4000000-0000-4000-8000-000000000311'::uuid;
+    v_event_type := 'payments.refund.execution_succeeded';
+  WHEN 'execution_failed' THEN
+    v_registration_id := 'c4000000-0000-4000-8000-000000000312'::uuid;
+    v_event_type := 'payments.refund.execution_failed';
+  WHEN 'execution_pending' THEN
+    v_registration_id := 'c4000000-0000-4000-8000-000000000313'::uuid;
+    v_event_type := 'payments.refund.execution_pending';
+  ELSE
+    RAISE EXCEPTION 'Refund audit operation is invalid' USING ERRCODE = '23514';
+  END CASE;
+
+  PERFORM * FROM public.audit_evidence_append_organization_event(
+    v_event_id, p_organization_id, v_registration_id,
+    'security_critical', 'payments.refunds',
+    'payments/refunds/' || p_operation || '/' || p_refund_id::text || '/' ||
+      encode(sha256(convert_to(p_idempotency_key, 'UTF8')), 'hex'),
+    v_event_type, 1::smallint, p_occurred_at,
+    p_actor_id, p_session_id, p_correlation_id, NULL::uuid,
+    'payments.refund', p_refund_id, 'succeeded',
+    jsonb_build_object(
+      'operation', p_operation,
+      'branch_reference', p_branch_id::text,
+      'capability', p_capability,
+      'authority_kind', p_authority_kind,
+      'role_assignment_reference', p_role_assignment_reference::text,
+      'employee_reference', COALESCE(p_employee_reference::text, 'none'),
+      'assurance_reference', COALESCE(p_assurance_reference::text, 'none'),
+      'authorization_reference', p_correlation_id::text,
+      'order_reference', p_order_id::text,
+      'payment_reference', p_payment_id::text,
+      'refund_reference', p_refund_id::text,
+      'amount', p_amount,
+      'currency_code', p_currency_code,
+      'refund_method', p_refund_method,
+      'execution_attempt_reference', COALESCE(p_attempt_id::text, 'none'),
+      'evidence_digest', COALESCE(p_evidence_digest, 'none'),
+      'external_reference_digest', COALESCE(p_external_reference_digest, 'none'),
+      'failure_code', COALESCE(p_failure_code, 'none'),
+      'before_state', p_before_state,
+      'before_state_digest', encode(sha256(convert_to(p_before_state, 'UTF8')), 'hex'),
+      'after_state', p_after_state,
+      'after_state_digest', encode(sha256(convert_to(p_after_state, 'UTF8')), 'hex')
+    )
+  );
+  RETURN v_event_id;
+END;
+$$;
+
+
+--
 -- Name: payment_apply_settlement_transition(uuid, uuid, character varying, character varying, bigint, bigint, character varying, character varying, uuid, timestamp with time zone, character varying, character varying, bigint, bigint, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4735,6 +4806,101 @@ BEGIN
     v_case.opened_by_actor_id, v_case.opened_at, v_case.resolved_at, false;
 EXCEPTION WHEN no_data_found OR too_many_rows THEN
   RAISE EXCEPTION 'One exact Reconciliation Case is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: payment_approve_refund(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid, uuid, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_approve_refund(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_refund_id uuid, p_order_id uuid, p_idempotency_key character varying, p_now timestamp with time zone) RETURNS TABLE(refund_id uuid, organization_id uuid, branch_id uuid, order_id uuid, payment_id uuid, amount bigint, currency_code character varying, refund_method character varying, refund_status character varying, requested_by_actor_id uuid, requested_at timestamp with time zone, approved_at timestamp with time zone, succeeded_at timestamp with time zone, latest_failure_code character varying, replayed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_refund public.payment_refunds%ROWTYPE;
+  v_approval public.payment_refund_approvals%ROWTYPE;
+  v_before_state varchar;
+  v_after_state varchar;
+BEGIN
+  IF p_capability <> 'pos.payments.refund.approve'
+     OR NOT public.payment_refund_authority_is_current(
+       p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+       p_session_id, p_correlation_id, p_capability, p_authority_kind,
+       p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+       p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Refund approval authority is invalid' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT v_refund FROM public.payment_refunds AS refunds
+   WHERE refunds.id = p_refund_id
+     AND refunds.organization_id = p_organization_id
+     AND refunds.branch_id = p_branch_id
+     AND refunds.order_id = p_order_id
+   FOR UPDATE;
+  SELECT * INTO v_approval FROM public.payment_refund_approvals AS approvals
+   WHERE approvals.payment_refund_id = p_refund_id;
+  IF FOUND THEN
+    IF v_approval.idempotency_key <> p_idempotency_key
+       OR v_approval.actor_id <> p_actor_id THEN
+      RAISE EXCEPTION 'Refund approval conflicts with existing evidence'
+        USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT
+      v_refund.id, v_refund.organization_id, v_refund.branch_id,
+      v_refund.order_id, v_refund.payment_id, v_refund.amount,
+      v_refund.currency_code, v_refund.refund_method, v_refund.status,
+      v_refund.requested_by_actor_id, v_refund.requested_at,
+      v_refund.approved_at, v_refund.succeeded_at,
+      v_refund.latest_failure_code, true;
+    RETURN;
+  END IF;
+  IF v_refund.status <> 'requested' THEN
+    RAISE EXCEPTION 'Refund is not awaiting approval' USING ERRCODE = '23514';
+  END IF;
+  v_before_state := jsonb_build_object(
+    'amount', v_refund.amount, 'currency_code', v_refund.currency_code,
+    'latest_failure_code', NULL, 'refund_method', v_refund.refund_method,
+    'status', v_refund.status
+  )::text;
+  INSERT INTO public.payment_refund_approvals (
+    id, payment_refund_id, payment_id, actor_id, session_id, correlation_id,
+    role_assignment_reference, employee_reference, assurance_reference,
+    capability, authority_kind, idempotency_key, transaction_id,
+    approved_at, created_at, updated_at
+  ) VALUES (
+    gen_random_uuid(), p_refund_id, v_refund.payment_id, p_actor_id,
+    p_session_id, p_correlation_id, p_role_assignment_reference,
+    p_employee_reference, p_assurance_reference, p_capability,
+    p_authority_kind, p_idempotency_key, txid_current(), p_now, p_now, p_now
+  );
+  UPDATE public.payment_refunds
+     SET status = 'approved', approved_at = p_now,
+         lock_version = lock_version + 1, updated_at = p_now
+   WHERE id = p_refund_id RETURNING * INTO STRICT v_refund;
+  v_after_state := jsonb_build_object(
+    'amount', v_refund.amount, 'currency_code', v_refund.currency_code,
+    'latest_failure_code', NULL, 'refund_method', v_refund.refund_method,
+    'status', v_refund.status
+  )::text;
+  PERFORM public.payment_append_refund_audit(
+    'refund_approved', p_organization_id, p_branch_id, p_order_id,
+    v_refund.payment_id, p_refund_id, v_refund.amount, v_refund.currency_code,
+    v_refund.refund_method, NULL::uuid, NULL::varchar, NULL::varchar, NULL::varchar,
+    p_actor_id, p_session_id, p_correlation_id, p_capability, p_authority_kind,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_idempotency_key, v_before_state, v_after_state, p_now
+  );
+  RETURN QUERY SELECT
+    v_refund.id, v_refund.organization_id, v_refund.branch_id,
+    v_refund.order_id, v_refund.payment_id, v_refund.amount,
+    v_refund.currency_code, v_refund.refund_method, v_refund.status,
+    v_refund.requested_by_actor_id, v_refund.requested_at,
+    v_refund.approved_at, v_refund.succeeded_at,
+    v_refund.latest_failure_code, false;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Refund is required' USING ERRCODE = '42501';
 END;
 $$;
 
@@ -5569,6 +5735,427 @@ EXCEPTION WHEN no_data_found OR too_many_rows THEN
     USING ERRCODE = '42501';
 END;
 $_$;
+
+
+--
+-- Name: payment_record_refund_execution(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid, uuid, uuid, character varying, character varying, character varying, character varying, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_record_refund_execution(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_refund_id uuid, p_order_id uuid, p_attempt_id uuid, p_outcome character varying, p_evidence_digest character varying, p_external_reference_digest character varying, p_failure_code character varying, p_idempotency_key character varying, p_now timestamp with time zone) RETURNS TABLE(refund_id uuid, organization_id uuid, branch_id uuid, order_id uuid, payment_id uuid, amount bigint, currency_code character varying, refund_method character varying, refund_status character varying, requested_by_actor_id uuid, requested_at timestamp with time zone, approved_at timestamp with time zone, succeeded_at timestamp with time zone, latest_failure_code character varying, replayed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+  v_refund public.payment_refunds%ROWTYPE;
+  v_payment public.payments%ROWTYPE;
+  v_existing public.payment_refund_execution_attempts%ROWTYPE;
+  v_next_status varchar;
+  v_before_state varchar;
+  v_after_state varchar;
+BEGIN
+  IF p_capability <> 'pos.payments.refund.execute'
+     OR NOT public.payment_refund_authority_is_current(
+       p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+       p_session_id, p_correlation_id, p_capability, p_authority_kind,
+       p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+       p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Refund execution authority is invalid' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT v_refund FROM public.payment_refunds AS refunds
+   WHERE refunds.id = p_refund_id
+     AND refunds.organization_id = p_organization_id
+     AND refunds.branch_id = p_branch_id
+     AND refunds.order_id = p_order_id
+   FOR UPDATE;
+  SELECT * INTO STRICT v_payment FROM public.payments AS payments
+   WHERE payments.id = v_refund.payment_id
+     AND payments.order_id = p_order_id
+   FOR UPDATE;
+  SELECT * INTO v_existing
+    FROM public.payment_refund_execution_attempts AS attempts
+   WHERE attempts.payment_refund_id = p_refund_id
+     AND attempts.idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    IF v_existing.outcome <> p_outcome
+       OR v_existing.evidence_digest IS DISTINCT FROM p_evidence_digest
+       OR v_existing.external_reference_digest IS DISTINCT FROM p_external_reference_digest
+       OR v_existing.failure_code IS DISTINCT FROM p_failure_code
+       OR v_existing.actor_id <> p_actor_id THEN
+      RAISE EXCEPTION 'Refund execution idempotency conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT
+      v_refund.id, v_refund.organization_id, v_refund.branch_id,
+      v_refund.order_id, v_refund.payment_id, v_refund.amount,
+      v_refund.currency_code, v_refund.refund_method, v_refund.status,
+      v_refund.requested_by_actor_id, v_refund.requested_at,
+      v_refund.approved_at, v_refund.succeeded_at,
+      v_refund.latest_failure_code, true;
+    RETURN;
+  END IF;
+  IF v_refund.status NOT IN ('approved', 'execution_pending', 'failed') THEN
+    RAISE EXCEPTION 'Refund cannot receive another execution result'
+      USING ERRCODE = '23514';
+  END IF;
+  IF p_outcome = 'succeeded' AND v_refund.refund_method = 'cash_manual'
+     AND p_evidence_digest ~ '^[0-9a-f]{64}$'
+     AND p_external_reference_digest IS NULL AND p_failure_code IS NULL THEN
+    v_next_status := 'succeeded';
+  ELSIF p_outcome = 'succeeded' AND v_refund.refund_method = 'bank_transfer_manual'
+     AND p_evidence_digest ~ '^[0-9a-f]{64}$'
+     AND p_external_reference_digest ~ '^[0-9a-f]{64}$'
+     AND p_failure_code IS NULL THEN
+    v_next_status := 'succeeded';
+  ELSIF p_outcome = 'pending' AND v_refund.refund_method = 'provider'
+     AND p_evidence_digest IS NULL AND p_external_reference_digest IS NULL
+     AND p_failure_code = 'provider_not_configured' THEN
+    v_next_status := 'execution_pending';
+  ELSIF p_outcome = 'failed'
+     AND p_evidence_digest IS NULL AND p_external_reference_digest IS NULL
+     AND p_failure_code IN (
+       'manual_payout_interrupted', 'evidence_rejected', 'provider_unavailable'
+     ) THEN
+    v_next_status := 'failed';
+  ELSE
+    RAISE EXCEPTION 'Refund execution evidence is invalid' USING ERRCODE = '23514';
+  END IF;
+  v_before_state := jsonb_build_object(
+    'amount', v_refund.amount, 'currency_code', v_refund.currency_code,
+    'latest_failure_code', v_refund.latest_failure_code,
+    'refund_method', v_refund.refund_method, 'status', v_refund.status
+  )::text;
+  INSERT INTO public.payment_refund_execution_attempts (
+    id, payment_refund_id, payment_id, attempt_sequence, outcome,
+    refund_method, evidence_digest, external_reference_digest, failure_code,
+    idempotency_key, actor_id, session_id, correlation_id,
+    role_assignment_reference, employee_reference, assurance_reference,
+    capability, authority_kind, transaction_id, executed_at, created_at, updated_at
+  ) VALUES (
+    p_attempt_id, p_refund_id, v_refund.payment_id,
+    COALESCE((SELECT max(attempt_sequence) + 1
+      FROM public.payment_refund_execution_attempts
+      WHERE payment_refund_id = p_refund_id), 1),
+    p_outcome, v_refund.refund_method, p_evidence_digest,
+    p_external_reference_digest, p_failure_code, p_idempotency_key,
+    p_actor_id, p_session_id, p_correlation_id, p_role_assignment_reference,
+    p_employee_reference, p_assurance_reference, p_capability,
+    p_authority_kind, txid_current(), p_now, p_now, p_now
+  );
+  IF v_next_status = 'succeeded' THEN
+    IF v_payment.funding_status NOT IN ('fully_paid', 'partially_refunded')
+       OR v_payment.successful_amount <> v_payment.target_amount
+       OR v_payment.refunded_amount + v_refund.amount > v_payment.successful_amount THEN
+      RAISE EXCEPTION 'Refund amount exceeds the refundable balance'
+        USING ERRCODE = '23514';
+    END IF;
+    UPDATE public.payments
+       SET refunded_amount = refunded_amount + v_refund.amount,
+           funding_status = CASE
+             WHEN refunded_amount + v_refund.amount = successful_amount
+               THEN 'fully_refunded'
+             ELSE 'partially_refunded' END,
+           lock_version = lock_version + 1,
+           updated_at = p_now
+     WHERE id = v_refund.payment_id;
+  END IF;
+  UPDATE public.payment_refunds
+     SET status = v_next_status,
+         succeeded_at = CASE WHEN v_next_status = 'succeeded' THEN p_now ELSE NULL END,
+         latest_failure_code = p_failure_code,
+         lock_version = lock_version + 1,
+         updated_at = p_now
+   WHERE id = p_refund_id RETURNING * INTO STRICT v_refund;
+  v_after_state := jsonb_build_object(
+    'amount', v_refund.amount, 'currency_code', v_refund.currency_code,
+    'latest_failure_code', v_refund.latest_failure_code,
+    'refund_method', v_refund.refund_method, 'status', v_refund.status
+  )::text;
+  PERFORM public.payment_append_refund_audit(
+    'execution_' || p_outcome, p_organization_id, p_branch_id, p_order_id,
+    v_refund.payment_id, p_refund_id, v_refund.amount, v_refund.currency_code,
+    v_refund.refund_method, p_attempt_id, p_evidence_digest,
+    p_external_reference_digest, p_failure_code, p_actor_id, p_session_id,
+    p_correlation_id, p_capability, p_authority_kind,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_idempotency_key, v_before_state, v_after_state, p_now
+  );
+  RETURN QUERY SELECT
+    v_refund.id, v_refund.organization_id, v_refund.branch_id,
+    v_refund.order_id, v_refund.payment_id, v_refund.amount,
+    v_refund.currency_code, v_refund.refund_method, v_refund.status,
+    v_refund.requested_by_actor_id, v_refund.requested_at,
+    v_refund.approved_at, v_refund.succeeded_at,
+    v_refund.latest_failure_code, false;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact executable Refund is required' USING ERRCODE = '42501';
+END;
+$_$;
+
+
+--
+-- Name: payment_refund_authority_is_current(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_refund_authority_is_current(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_now timestamptz := clock_timestamp();
+  v_role public.role_assignments%ROWTYPE;
+BEGIN
+  IF p_correlation_id IS NULL
+     OR p_capability NOT IN (
+       'pos.payments.refund.request',
+       'pos.payments.refund.approve',
+       'pos.payments.refund.execute'
+     )
+     OR p_authority_kind NOT IN ('owner', 'branch_manager')
+     OR p_authorized_at > v_now
+     OR p_authorized_at < v_now - interval '5 minutes' THEN
+    RETURN false;
+  END IF;
+
+  PERFORM 1
+    FROM public.authentication_sessions AS sessions
+    JOIN public.users AS users ON users.id = sessions.user_id
+   WHERE sessions.id = p_session_id
+     AND sessions.user_id = p_actor_id
+     AND sessions.secret_verifier_digest = encode(
+       sha256(convert_to(p_session_secret, 'UTF8')), 'hex'
+     )
+     AND sessions.revoked_at IS NULL
+     AND v_now < sessions.idle_expires_at
+     AND v_now < sessions.absolute_expires_at
+     AND users.organization_id = p_organization_id
+     AND users.status = 'active'
+   FOR SHARE OF sessions, users;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  SELECT roles.* INTO STRICT v_role
+    FROM public.role_assignments AS roles
+   WHERE roles.id = p_role_assignment_reference
+     AND roles.user_id = p_actor_id
+     AND roles.organization_id = p_organization_id
+     AND roles.role_code = p_authority_kind
+     AND roles.effective_from <= v_now
+     AND (roles.effective_until IS NULL OR roles.effective_until > v_now)
+     AND (roles.terminated_at IS NULL OR roles.terminated_at > v_now)
+   FOR SHARE;
+  IF (p_authority_kind = 'owner' AND
+        (v_role.brand_id IS NOT NULL OR v_role.branch_id IS NOT NULL))
+     OR (p_authority_kind = 'branch_manager' AND
+        v_role.branch_id IS DISTINCT FROM p_branch_id) THEN
+    RETURN false;
+  END IF;
+
+  PERFORM 1 FROM public.session_mfa_assurances AS assurances
+   WHERE assurances.id = p_assurance_reference
+     AND assurances.session_id = p_session_id
+     AND assurances.user_id = p_actor_id
+     AND assurances.organization_id = p_organization_id
+     AND assurances.action_code = p_capability
+     AND assurances.branch_id IS NOT DISTINCT FROM
+       CASE WHEN p_authority_kind = 'owner' THEN NULL ELSE p_branch_id END
+     AND assurances.verified_at <= v_now
+     AND assurances.expires_at > v_now
+     AND assurances.invalidated_at IS NULL
+   FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  IF p_authority_kind = 'owner' THEN
+    RETURN p_employee_reference IS NULL;
+  END IF;
+  PERFORM 1
+    FROM public.user_employee_links AS links
+    JOIN public.employees AS employees
+      ON employees.id = links.employee_id
+     AND employees.organization_id = links.organization_id
+    JOIN public.employee_branch_assignments AS assignments
+      ON assignments.employee_id = employees.id
+     AND assignments.organization_id = employees.organization_id
+   WHERE links.user_id = p_actor_id
+     AND links.employee_id = p_employee_reference
+     AND links.organization_id = p_organization_id
+     AND links.effective_from <= v_now
+     AND (links.effective_until IS NULL OR links.effective_until > v_now)
+     AND (links.terminated_at IS NULL OR links.terminated_at > v_now)
+     AND assignments.branch_id = p_branch_id
+     AND assignments.effective_from <= v_now
+     AND (assignments.effective_until IS NULL OR assignments.effective_until > v_now)
+     AND (assignments.terminated_at IS NULL OR assignments.terminated_at > v_now)
+   FOR SHARE OF links, employees, assignments;
+  RETURN FOUND;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RETURN false;
+END;
+$$;
+
+
+--
+-- Name: payment_refund_execution_context(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_refund_execution_context(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_refund_id uuid, p_order_id uuid) RETURNS TABLE(refund_id uuid, organization_id uuid, branch_id uuid, order_id uuid, payment_id uuid, amount bigint, currency_code character varying, refund_method character varying, refund_status character varying, requested_by_actor_id uuid, requested_at timestamp with time zone, approved_at timestamp with time zone, succeeded_at timestamp with time zone, latest_failure_code character varying)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_refund public.payment_refunds%ROWTYPE;
+BEGIN
+  IF p_capability <> 'pos.payments.refund.execute'
+     OR NOT public.payment_refund_authority_is_current(
+       p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+       p_session_id, p_correlation_id, p_capability, p_authority_kind,
+       p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+       p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Refund execution authority is invalid' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO STRICT v_refund FROM public.payment_refunds AS refunds
+   WHERE refunds.id = p_refund_id
+     AND refunds.organization_id = p_organization_id
+     AND refunds.branch_id = p_branch_id
+     AND refunds.order_id = p_order_id
+     AND refunds.status IN ('approved', 'execution_pending', 'failed')
+   FOR SHARE;
+  RETURN QUERY SELECT
+    v_refund.id, v_refund.organization_id, v_refund.branch_id,
+    v_refund.order_id, v_refund.payment_id, v_refund.amount,
+    v_refund.currency_code, v_refund.refund_method, v_refund.status,
+    v_refund.requested_by_actor_id, v_refund.requested_at,
+    v_refund.approved_at, v_refund.succeeded_at,
+    v_refund.latest_failure_code;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One executable Refund is required' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: payment_request_refund(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid, uuid, uuid, bigint, character varying, character varying, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_request_refund(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_refund_id uuid, p_order_id uuid, p_payment_id uuid, p_amount bigint, p_currency_code character varying, p_refund_method character varying, p_idempotency_key character varying, p_now timestamp with time zone) RETURNS TABLE(refund_id uuid, organization_id uuid, branch_id uuid, order_id uuid, payment_id uuid, amount bigint, currency_code character varying, refund_method character varying, refund_status character varying, requested_by_actor_id uuid, requested_at timestamp with time zone, approved_at timestamp with time zone, succeeded_at timestamp with time zone, latest_failure_code character varying, replayed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_payment public.payments%ROWTYPE;
+  v_refund public.payment_refunds%ROWTYPE;
+  v_settlement_method varchar;
+  v_pending_amount bigint;
+  v_after_state varchar;
+BEGIN
+  IF p_capability <> 'pos.payments.refund.request'
+     OR NOT public.payment_refund_authority_is_current(
+       p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+       p_session_id, p_correlation_id, p_capability, p_authority_kind,
+       p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+       p_authorized_at
+     ) OR p_amount <= 0 OR p_idempotency_key IS NULL OR p_idempotency_key = ''
+     OR upper(p_currency_code) <> p_currency_code
+     OR p_refund_method NOT IN ('cash_manual', 'bank_transfer_manual', 'provider') THEN
+    RAISE EXCEPTION 'Refund request authority or input is invalid' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT payments.* INTO STRICT v_payment
+    FROM public.payments AS payments
+    JOIN public.orders AS orders ON orders.id = payments.order_id
+    JOIN public.branches AS branches ON branches.id = orders.branch_id
+    JOIN public.brands AS brands ON brands.id = branches.brand_id
+   WHERE payments.id = p_payment_id
+     AND payments.order_id = p_order_id
+     AND branches.id = p_branch_id
+     AND brands.organization_id = p_organization_id
+   FOR UPDATE OF payments;
+
+  SELECT attempts.method INTO STRICT v_settlement_method
+    FROM public.payment_attempts AS attempts
+   WHERE attempts.payment_id = p_payment_id
+     AND attempts.status = 'succeeded';
+  IF v_payment.funding_status NOT IN ('fully_paid', 'partially_refunded')
+     OR v_payment.attempt_activity <> 'idle'
+     OR v_payment.successful_amount <> v_payment.target_amount
+     OR v_payment.currency_code <> p_currency_code
+     OR p_refund_method <> (CASE v_settlement_method
+       WHEN 'cash' THEN 'cash_manual'
+       WHEN 'bank_transfer' THEN 'bank_transfer_manual'
+       ELSE 'provider' END) THEN
+    RAISE EXCEPTION 'Payment is not refundable' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_refund FROM public.payment_refunds AS refunds
+   WHERE refunds.organization_id = p_organization_id
+     AND refunds.branch_id = p_branch_id
+     AND refunds.request_idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    IF v_refund.payment_id <> p_payment_id
+       OR v_refund.amount <> p_amount
+       OR v_refund.currency_code <> p_currency_code
+       OR v_refund.refund_method <> p_refund_method
+       OR v_refund.requested_by_actor_id <> p_actor_id THEN
+      RAISE EXCEPTION 'Refund request idempotency conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT
+      v_refund.id, v_refund.organization_id, v_refund.branch_id,
+      v_refund.order_id, v_refund.payment_id, v_refund.amount,
+      v_refund.currency_code, v_refund.refund_method, v_refund.status,
+      v_refund.requested_by_actor_id, v_refund.requested_at,
+      v_refund.approved_at, v_refund.succeeded_at,
+      v_refund.latest_failure_code, true;
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(sum(refunds.amount), 0) INTO v_pending_amount
+    FROM public.payment_refunds AS refunds
+   WHERE refunds.payment_id = p_payment_id
+     AND refunds.status <> 'succeeded';
+  IF v_payment.refunded_amount + v_pending_amount + p_amount >
+       v_payment.successful_amount THEN
+    RAISE EXCEPTION 'Refund amount exceeds the unreserved refundable balance'
+      USING ERRCODE = '23514';
+  END IF;
+
+  INSERT INTO public.payment_refunds (
+    id, organization_id, branch_id, order_id, payment_id, amount,
+    currency_code, refund_method, status, request_idempotency_key,
+    requested_by_actor_id, requested_at, created_at, updated_at
+  ) VALUES (
+    p_refund_id, p_organization_id, p_branch_id, p_order_id, p_payment_id,
+    p_amount, p_currency_code, p_refund_method, 'requested',
+    p_idempotency_key, p_actor_id, p_now, p_now, p_now
+  ) RETURNING * INTO STRICT v_refund;
+  v_after_state := jsonb_build_object(
+    'amount', v_refund.amount,
+    'currency_code', v_refund.currency_code,
+    'latest_failure_code', NULL,
+    'refund_method', v_refund.refund_method,
+    'status', v_refund.status
+  )::text;
+  PERFORM public.payment_append_refund_audit(
+    'refund_requested', p_organization_id, p_branch_id, p_order_id,
+    p_payment_id, p_refund_id, p_amount, p_currency_code, p_refund_method,
+    NULL::uuid, NULL::varchar, NULL::varchar, NULL::varchar,
+    p_actor_id, p_session_id, p_correlation_id, p_capability, p_authority_kind,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_idempotency_key, 'null', v_after_state, p_now
+  );
+  RETURN QUERY SELECT
+    v_refund.id, v_refund.organization_id, v_refund.branch_id,
+    v_refund.order_id, v_refund.payment_id, v_refund.amount,
+    v_refund.currency_code, v_refund.refund_method, v_refund.status,
+    v_refund.requested_by_actor_id, v_refund.requested_at,
+    v_refund.approved_at, v_refund.succeeded_at,
+    v_refund.latest_failure_code, false;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact refundable Payment is required' USING ERRCODE = '42501';
+END;
+$$;
 
 
 --
@@ -6951,6 +7538,20 @@ CREATE FUNCTION public.protect_payment_reconciliation_history() RETURNS trigger
     AS $$
 BEGIN
   RAISE EXCEPTION 'Payment reconciliation history is append-only' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: protect_payment_refund_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_payment_refund_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Payment refund history is append-only' USING ERRCODE = '42501';
 END;
 $$;
 
@@ -8691,6 +9292,93 @@ CREATE TABLE public.payment_reconciliation_evidence (
 
 
 --
+-- Name: payment_refund_approvals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_refund_approvals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    payment_refund_id uuid NOT NULL,
+    payment_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    correlation_id uuid NOT NULL,
+    role_assignment_reference uuid NOT NULL,
+    employee_reference uuid,
+    assurance_reference uuid,
+    capability character varying NOT NULL,
+    authority_kind character varying NOT NULL,
+    idempotency_key character varying NOT NULL,
+    transaction_id bigint NOT NULL,
+    approved_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL
+);
+
+
+--
+-- Name: payment_refund_execution_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_refund_execution_attempts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    payment_refund_id uuid NOT NULL,
+    payment_id uuid NOT NULL,
+    attempt_sequence integer NOT NULL,
+    outcome character varying NOT NULL,
+    refund_method character varying NOT NULL,
+    evidence_digest character varying(64),
+    external_reference_digest character varying(64),
+    failure_code character varying,
+    idempotency_key character varying NOT NULL,
+    actor_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    correlation_id uuid NOT NULL,
+    role_assignment_reference uuid CONSTRAINT payment_refund_execution_att_role_assignment_reference_not_null NOT NULL,
+    employee_reference uuid,
+    assurance_reference uuid,
+    capability character varying NOT NULL,
+    authority_kind character varying NOT NULL,
+    transaction_id bigint NOT NULL,
+    executed_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT payment_refund_execution_evidence_shape CHECK (((((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'cash_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (external_reference_digest IS NULL) AND (failure_code IS NULL)) OR (((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'bank_transfer_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((external_reference_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (failure_code IS NULL)) OR (((outcome)::text = 'pending'::text) AND ((refund_method)::text = 'provider'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = 'provider_not_configured'::text)) OR (((outcome)::text = 'failed'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = ANY ((ARRAY['manual_payout_interrupted'::character varying, 'evidence_rejected'::character varying, 'provider_unavailable'::character varying])::text[]))))),
+    CONSTRAINT payment_refund_execution_method_allowed CHECK (((refund_method)::text = ANY ((ARRAY['cash_manual'::character varying, 'bank_transfer_manual'::character varying, 'provider'::character varying])::text[]))),
+    CONSTRAINT payment_refund_execution_outcome_allowed CHECK (((outcome)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying, 'succeeded'::character varying])::text[])))
+);
+
+
+--
+-- Name: payment_refunds; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_refunds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    payment_id uuid NOT NULL,
+    amount bigint NOT NULL,
+    currency_code character varying(3) NOT NULL,
+    refund_method character varying NOT NULL,
+    status character varying DEFAULT 'requested'::character varying NOT NULL,
+    request_idempotency_key character varying NOT NULL,
+    requested_by_actor_id uuid NOT NULL,
+    requested_at timestamp(6) with time zone NOT NULL,
+    approved_at timestamp(6) with time zone,
+    succeeded_at timestamp(6) with time zone,
+    latest_failure_code character varying,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT payment_refunds_method_allowed CHECK (((refund_method)::text = ANY ((ARRAY['cash_manual'::character varying, 'bank_transfer_manual'::character varying, 'provider'::character varying])::text[]))),
+    CONSTRAINT payment_refunds_money_valid CHECK (((amount > 0) AND ((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
+    CONSTRAINT payment_refunds_status_allowed CHECK (((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'execution_pending'::character varying, 'failed'::character varying, 'succeeded'::character varying])::text[]))),
+    CONSTRAINT payment_refunds_status_shape CHECK (((((status)::text = 'requested'::text) AND (approved_at IS NULL) AND (succeeded_at IS NULL)) OR (((status)::text = ANY ((ARRAY['approved'::character varying, 'execution_pending'::character varying, 'failed'::character varying])::text[])) AND (approved_at IS NOT NULL) AND (succeeded_at IS NULL)) OR (((status)::text = 'succeeded'::text) AND (approved_at IS NOT NULL) AND (succeeded_at IS NOT NULL))))
+);
+
+
+--
 -- Name: payment_review_cases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8773,6 +9461,7 @@ CREATE TABLE public.payments (
     CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))),
     CONSTRAINT payments_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
     CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying, 'fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[]))),
+    CONSTRAINT payments_refund_state_consistent CHECK (((((funding_status)::text = 'unpaid'::text) AND (successful_amount = 0) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_paid'::text) AND (successful_amount > 0) AND (successful_amount < target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'fully_paid'::text) AND (successful_amount = target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount > 0) AND (refunded_amount < successful_amount)) OR (((funding_status)::text = 'fully_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount = successful_amount)))),
     CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying])::text[])) AND ((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))) OR (((funding_status)::text = ANY ((ARRAY['fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[])) AND ((attempt_activity)::text = 'idle'::text))))
 );
 
@@ -10052,6 +10741,30 @@ ALTER TABLE ONLY public.payment_reconciliation_evidence
 
 
 --
+-- Name: payment_refund_approvals payment_refund_approvals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_approvals
+    ADD CONSTRAINT payment_refund_approvals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payment_refund_execution_attempts payment_refund_execution_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_execution_attempts
+    ADD CONSTRAINT payment_refund_execution_attempts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payment_refunds payment_refunds_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT payment_refunds_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: payment_review_cases payment_review_cases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10580,6 +11293,34 @@ CREATE INDEX index_payment_reconciliation_evidence_on_payment_id ON public.payme
 
 
 --
+-- Name: index_payment_refund_approvals_on_payment_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_payment_refund_approvals_on_payment_id ON public.payment_refund_approvals USING btree (payment_id);
+
+
+--
+-- Name: index_payment_refund_approvals_on_payment_refund_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_payment_refund_approvals_on_payment_refund_id ON public.payment_refund_approvals USING btree (payment_refund_id);
+
+
+--
+-- Name: index_payment_refund_execution_attempts_on_payment_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_payment_refund_execution_attempts_on_payment_id ON public.payment_refund_execution_attempts USING btree (payment_id);
+
+
+--
+-- Name: index_payment_refunds_on_payment_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_payment_refunds_on_payment_id ON public.payment_refunds USING btree (payment_id);
+
+
+--
 -- Name: index_payment_review_cases_on_order_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11070,6 +11811,13 @@ CREATE INDEX ix_payment_reconciliation_external_reference ON public.payment_reco
 
 
 --
+-- Name: ix_payment_refunds_payment_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_payment_refunds_payment_status ON public.payment_refunds USING btree (payment_id, status, requested_at);
+
+
+--
 -- Name: ix_role_assignments_branch_effective; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11347,6 +12095,41 @@ CREATE UNIQUE INDEX uq_payment_reconciliation_evidence_payment ON public.payment
 --
 
 CREATE UNIQUE INDEX uq_payment_reconciliation_evidence_request ON public.payment_reconciliation_evidence USING btree (organization_id, branch_id, idempotency_key);
+
+
+--
+-- Name: uq_payment_refund_approval_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_refund_approval_request ON public.payment_refund_approvals USING btree (payment_refund_id, idempotency_key);
+
+
+--
+-- Name: uq_payment_refund_execution_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_refund_execution_request ON public.payment_refund_execution_attempts USING btree (payment_refund_id, idempotency_key);
+
+
+--
+-- Name: uq_payment_refund_execution_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_refund_execution_sequence ON public.payment_refund_execution_attempts USING btree (payment_refund_id, attempt_sequence);
+
+
+--
+-- Name: uq_payment_refund_payment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_refund_payment ON public.payment_refunds USING btree (id, payment_id);
+
+
+--
+-- Name: uq_payment_refund_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_refund_request ON public.payment_refunds USING btree (organization_id, branch_id, request_idempotency_key);
 
 
 --
@@ -11994,6 +12777,20 @@ CREATE TRIGGER payment_reconciliation_evidence_immutable BEFORE DELETE OR UPDATE
 
 
 --
+-- Name: payment_refund_approvals payment_refund_approvals_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_refund_approvals_immutable BEFORE DELETE OR UPDATE ON public.payment_refund_approvals FOR EACH ROW EXECUTE FUNCTION public.protect_payment_refund_history();
+
+
+--
+-- Name: payment_refund_execution_attempts payment_refund_execution_attempts_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_refund_execution_attempts_immutable BEFORE DELETE OR UPDATE ON public.payment_refund_execution_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_payment_refund_history();
+
+
+--
 -- Name: payment_settlement_transition_contexts payment_settlement_transition_completion; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -12549,6 +13346,38 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 
 --
+-- Name: payment_refund_approvals fk_payment_refund_approval_refund; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_approvals
+    ADD CONSTRAINT fk_payment_refund_approval_refund FOREIGN KEY (payment_refund_id, payment_id) REFERENCES public.payment_refunds(id, payment_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_refund_execution_attempts fk_payment_refund_execution_refund; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_execution_attempts
+    ADD CONSTRAINT fk_payment_refund_execution_refund FOREIGN KEY (payment_refund_id, payment_id) REFERENCES public.payment_refunds(id, payment_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_refunds fk_payment_refund_order_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT fk_payment_refund_order_branch FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_refunds fk_payment_refund_payment_order; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT fk_payment_refund_payment_order FOREIGN KEY (payment_id, order_id) REFERENCES public.payments(id, order_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_settlement_transition_contexts fk_payment_transition_organization_audit; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12717,6 +13546,14 @@ ALTER TABLE ONLY public.solid_queue_recurring_executions
 
 
 --
+-- Name: payment_refunds fk_rails_32feb9d382; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT fk_rails_32feb9d382 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
 -- Name: payment_review_cases fk_rails_33755b5180; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12821,6 +13658,14 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 
 --
+-- Name: payment_refund_execution_attempts fk_rails_5475a86f86; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_execution_attempts
+    ADD CONSTRAINT fk_rails_5475a86f86 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
 -- Name: payment_settlement_transition_contexts fk_rails_5fa3b7a7ea; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12885,6 +13730,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: payment_refund_execution_attempts fk_rails_79de714977; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_execution_attempts
+    ADD CONSTRAINT fk_rails_79de714977 FOREIGN KEY (payment_refund_id) REFERENCES public.payment_refunds(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_7c5e073422; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12914,6 +13767,14 @@ ALTER TABLE ONLY public.solid_queue_ready_executions
 
 ALTER TABLE ONLY public.preparation_execution_receipts
     ADD CONSTRAINT fk_rails_8b1628a979 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_refund_approvals fk_rails_8df72f5a39; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_approvals
+    ADD CONSTRAINT fk_rails_8df72f5a39 FOREIGN KEY (payment_refund_id) REFERENCES public.payment_refunds(id) ON DELETE RESTRICT;
 
 
 --
@@ -12989,6 +13850,14 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 
 --
+-- Name: payment_refund_approvals fk_rails_bd5fa51541; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refund_approvals
+    ADD CONSTRAINT fk_rails_bd5fa51541 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
 -- Name: authentication_sessions fk_rails_c1fb4ea59f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13053,6 +13922,14 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: payment_refunds fk_rails_cb3902310d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT fk_rails_cb3902310d FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_delivery_contexts fk_rails_ce652ed789; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13082,6 +13959,14 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.payment_reconciliation_cases
     ADD CONSTRAINT fk_rails_da95a9c4f0 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_refunds fk_rails_dc9b845947; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_refunds
+    ADD CONSTRAINT fk_rails_dc9b845947 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -13799,6 +14684,82 @@ INSERT INTO public.organization_audit_event_catalog (
   allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
   failure_class, owner_decision_reference, owner_decision_date
 ) VALUES (
+  'c4000000-0000-4000-8000-000000000309'::uuid, 'payments.refunds', 'payments.refund.requested', 1,
+  'human', NULL, NULL, 'required', 'required', 'payments.refund',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2F_FULL_AUTONOMOUS_DELIVERY_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000310'::uuid, 'payments.refunds', 'payments.refund.approved', 1,
+  'human', NULL, NULL, 'required', 'required', 'payments.refund',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2F_FULL_AUTONOMOUS_DELIVERY_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000311'::uuid, 'payments.refunds', 'payments.refund.execution_succeeded', 1,
+  'human', NULL, NULL, 'required', 'required', 'payments.refund',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2F_FULL_AUTONOMOUS_DELIVERY_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000312'::uuid, 'payments.refunds', 'payments.refund.execution_failed', 1,
+  'human', NULL, NULL, 'required', 'required', 'payments.refund',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2F_FULL_AUTONOMOUS_DELIVERY_2026-12-05', DATE '2026-12-05'
+);
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
+  'c4000000-0000-4000-8000-000000000313'::uuid, 'payments.refunds', 'payments.refund.execution_pending', 1,
+  'human', NULL, NULL, 'required', 'required', 'payments.refund',
+  'required', 'forbidden', 'required', 'forbidden', ARRAY['succeeded']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  ARRAY['operation', 'branch_reference', 'capability', 'authority_kind', 'role_assignment_reference', 'employee_reference', 'assurance_reference', 'authorization_reference', 'order_reference', 'payment_reference', 'refund_reference', 'amount', 'currency_code', 'refund_method', 'execution_attempt_reference', 'evidence_digest', 'external_reference_digest', 'failure_code', 'before_state', 'before_state_digest', 'after_state', 'after_state_digest']::varchar[],
+  65536, 'security_critical', 'POS_2F_FULL_AUTONOMOUS_DELIVERY_2026-12-05', DATE '2026-12-05'
+);
+
+INSERT INTO public.organization_audit_event_catalog (
+  registration_id, producer_key, event_type, event_version, actor_type,
+  system_producer_key, system_producer_version, session_reference_mode,
+  target_reference_mode, target_type, correlation_mode, causation_mode,
+  idempotency_mode, system_invocation_mode, allowed_outcomes,
+  allowed_metadata_keys, required_metadata_keys, metadata_max_bytes,
+  failure_class, owner_decision_reference, owner_decision_date
+) VALUES (
   'c5000000-0000-4000-8000-000000000201'::uuid,
   'preparation.dispatch_consumer', 'preparation.ticket.created', 1, 'system',
   'preparation.dispatch_consumer', 1, 'forbidden',
@@ -13862,6 +14823,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205114000'),
+('20261205113000'),
 ('20261205112000'),
 ('20261205111000'),
 ('20261205110000'),

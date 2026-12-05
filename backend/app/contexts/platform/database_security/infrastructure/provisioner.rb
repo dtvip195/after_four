@@ -145,6 +145,14 @@ module Platform
           payment_financial_authority_is_current payment_reconciliation_reference_state
           payment_record_reconciliation_evidence
         ].freeze
+        POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_payment_refund_history
+        ].freeze
+        POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          payment_append_refund_audit payment_approve_refund
+          payment_record_refund_execution payment_refund_authority_is_current
+          payment_refund_execution_context payment_request_refund
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -156,7 +164,9 @@ module Platform
           POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS +
           POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
           POS2F_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS +
-          POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS
+          POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS +
+          POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
+          POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -175,6 +185,8 @@ module Platform
         POS2E_CANONICAL_PAYMENT_AUDIT_MIGRATION_VERSION = "20261205110000".freeze
         POS2F_RECONCILIATION_MIGRATION_VERSION = "20261205111000".freeze
         POS2F_BANK_SETTLEMENT_MIGRATION_VERSION = "20261205112000".freeze
+        POS2F_REFUND_FOUNDATION_MIGRATION_VERSION = "20261205113000".freeze
+        POS2F_REFUND_AUTHORITY_MIGRATION_VERSION = "20261205114000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -362,6 +374,23 @@ module Platform
             "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
             "timestamptz, uuid, uuid, varchar, varchar, varchar, timestamptz)"
         ].freeze
+        POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES = (
+          POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES + [
+            "public.payment_request_refund(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, uuid, uuid, bigint, varchar, varchar, varchar, timestamptz)",
+            "public.payment_approve_refund(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, uuid, varchar, timestamptz)",
+            "public.payment_refund_execution_context(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, uuid)",
+            "public.payment_record_refund_execution(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, " \
+              "timestamptz)"
+          ]
+        ).freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
           "targets" => %w[SELECT],
@@ -1110,6 +1139,11 @@ module Platform
               payment_reconciliation_evidence
             ])
           end
+          if migration_applied?(POS2F_REFUND_FOUNDATION_MIGRATION_VERSION)
+            tables.concat(%w[
+              payment_refund_approvals payment_refund_execution_attempts payment_refunds
+            ])
+          end
           tables
         end
 
@@ -1194,10 +1228,18 @@ module Platform
           if migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
             functions.concat(POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(POS2F_REFUND_FOUNDATION_MIGRATION_VERSION)
+            functions.concat(POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(POS2F_REFUND_AUTHORITY_MIGRATION_VERSION)
+            functions.concat(POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
+          end
           functions
         end
 
         def payment_runtime_function_signatures
+          return POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES if
+            migration_applied?(POS2F_REFUND_AUTHORITY_MIGRATION_VERSION)
           return POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES if
             migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
 

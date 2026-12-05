@@ -59,12 +59,30 @@ module Payments
             raise ArgumentError, "Payment amounts exceed their allowed bounds"
           end
           raise ArgumentError, "Payment lock version must be nonnegative" if lock_version.negative?
-          if funding_status == "fully_paid" && successful_amount != target_amount
-            raise ArgumentError, "Fully paid Payment must equal its target"
+          case funding_status
+          when "unpaid"
+            if successful_amount != 0 || refunded_amount != 0
+              raise ArgumentError, "Unpaid Payment cannot contain successful funding"
+            end
+          when "partially_paid"
+            unless successful_amount.positive? && successful_amount < target_amount &&
+                refunded_amount.zero?
+              raise ArgumentError, "Partially paid Payment amounts are inconsistent"
+            end
+          when "fully_paid"
+            unless successful_amount == target_amount && refunded_amount.zero?
+              raise ArgumentError, "Fully paid Payment must equal its target"
+            end
+          when "partially_refunded"
+            unless successful_amount == target_amount && refunded_amount.positive? &&
+                refunded_amount < successful_amount
+              raise ArgumentError, "Partially refunded Payment amounts are inconsistent"
+            end
+          when "fully_refunded"
+            unless successful_amount == target_amount && refunded_amount == successful_amount
+              raise ArgumentError, "Fully refunded Payment amounts are inconsistent"
+            end
           end
-          return unless funding_status == "unpaid" && successful_amount != 0
-
-          raise ArgumentError, "Unpaid Payment cannot contain successful funding"
         end
       end
     end

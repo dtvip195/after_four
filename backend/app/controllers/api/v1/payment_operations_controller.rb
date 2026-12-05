@@ -75,6 +75,50 @@ module Api
         decide_reconciliation("reopened")
       end
 
+      def request_refund
+        authorization = financial_authorization(
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_REQUEST
+        )
+        return unless authorization
+
+        result = PaymentComposition.request_refund(
+          order_id: params[:order_id],
+          amount: refund_request_attributes.fetch("amount"),
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        render_refund_result(result)
+      rescue KeyError
+        raise invalid_request
+      end
+
+      def approve_refund
+        authorization = financial_authorization(
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_APPROVE
+        )
+        return unless authorization
+        ensure_empty_data!
+
+        result = PaymentComposition.approve_refund(
+          refund_id: params[:refund_id],
+          order_id: params[:order_id],
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        render_refund_result(result)
+      end
+
+      def execute_refund
+        execute_refund_operation(execution_attributes)
+      end
+
+      def fail_refund_execution
+        attributes = execution_failure_attributes
+        execute_refund_operation({ "failure_reason" => attributes.fetch("reason_code") })
+      end
+
       private
 
       def cash_authorization
@@ -165,6 +209,59 @@ module Api
         data
       end
 
+      def refund_request_attributes
+        data = request.request_parameters.fetch("data")
+        raise invalid_request unless data.is_a?(Hash) && data.keys == [ "amount" ]
+
+        data
+      end
+
+      def execution_attributes
+        data = request.request_parameters.fetch("data")
+        allowed = %w[evidence_digest external_reference]
+        raise invalid_request unless data.is_a?(Hash) && data.keys.all? { |key| allowed.include?(key) }
+
+        data
+      rescue KeyError
+        raise invalid_request
+      end
+
+      def execution_failure_attributes
+        data = request.request_parameters.fetch("data")
+        raise invalid_request unless data.is_a?(Hash) && data.keys == [ "reason_code" ]
+
+        data
+      rescue KeyError
+        raise invalid_request
+      end
+
+      def execute_refund_operation(attributes)
+        authorization = financial_authorization(
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_EXECUTE
+        )
+        return unless authorization
+
+        result = PaymentComposition.execute_refund(
+          refund_id: params[:refund_id],
+          order_id: params[:order_id],
+          idempotency_key: idempotency_key,
+          authorization: authorization,
+          session_secret: identity_session_database_secret,
+          evidence_digest: attributes["evidence_digest"],
+          external_reference: attributes["external_reference"],
+          failure_reason: attributes["failure_reason"]
+        )
+        render_refund_result(result)
+      end
+
+      def render_refund_result(result)
+        response.set_header("Idempotent-Replayed", result.replayed.to_s)
+        render_api_success(
+          data: PaymentOperationPresenter.render_refund(result.refund),
+          status: result.replayed ? :ok : :created
+        )
+      end
+
       def evidence_attributes
         data = request.request_parameters.fetch("data")
         allowed = %w[amount currency_code evidence_digest external_reference observed_at]
@@ -216,7 +313,9 @@ module Api
         status = case code
         when "resource_not_found" then :not_found
         when "forbidden" then :forbidden
-        when "invalid_request", "invalid_payment_evidence", "payment_amount_invalid"
+        when "invalid_request", "invalid_payment_evidence", "payment_amount_invalid",
+          "refund_request_invalid", "refund_execution_evidence_invalid",
+          "invalid_reconciliation_decision"
           :unprocessable_content
         when "service_unavailable" then :service_unavailable
         else :conflict

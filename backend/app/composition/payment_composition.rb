@@ -122,4 +122,65 @@ module PaymentComposition
       session_secret: session_secret
     )
   end
+
+  def request_refund(
+    order_id:, amount:, idempotency_key:, authorization:, session_secret:,
+    clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::RequestRefund.new(
+      order_gateway: Orders::Infrastructure::Adapters::ActiveRecordOrderSettlementGateway.new,
+      payment_repository: Payments::Infrastructure::Persistence::ActiveRecordPaymentRepository.new,
+      refund_repository: Payments::Infrastructure::Persistence::ActiveRecordRefundRepository.new,
+      audit_log: PaymentRefundAuditAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      order_id: order_id,
+      amount: amount,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
+
+  def approve_refund(
+    refund_id:, order_id:, idempotency_key:, authorization:, session_secret:,
+    clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::ApproveRefund.new(
+      refund_repository: Payments::Infrastructure::Persistence::ActiveRecordRefundRepository.new,
+      audit_log: PaymentRefundAuditAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      refund_id: refund_id,
+      order_id: order_id,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
+
+  def execute_refund(
+    refund_id:, order_id:, idempotency_key:, authorization:, session_secret:,
+    evidence_digest: nil, external_reference: nil, failure_reason: nil,
+    clock: -> { Time.current }
+  )
+    Payments::Application::UseCases::ExecuteRefund.new(
+      refund_repository: Payments::Infrastructure::Persistence::ActiveRecordRefundRepository.new,
+      execution_gateway: PaymentRefundExecutionAdapter.new,
+      audit_log: PaymentRefundAuditAdapter.new,
+      unit_of_work: PaymentTransactionAdapter.new,
+      clock: clock
+    ).call(
+      refund_id: refund_id,
+      order_id: order_id,
+      idempotency_key: idempotency_key,
+      authorization: authorization,
+      session_secret: session_secret,
+      evidence_digest: evidence_digest,
+      external_reference: external_reference,
+      failure_reason: failure_reason
+    )
+  end
 end

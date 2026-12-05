@@ -179,6 +179,35 @@ RSpec.describe Payments::Domain::Aggregates::Payment do
     expect(attempt).to have_attributes(status: "pending", confirmed_amount: nil, confirmed_at: nil, updated_at: now)
   end
 
+  it "records bounded refund completion without erasing settlement evidence" do
+    payment = build_payment
+    payment.confirm(
+      attempt_id: SecureRandom.uuid,
+      method: "cash",
+      amount: 80_000,
+      currency_code: "VND",
+      idempotency_key: "cash-before-refund",
+      actor_id: actor_id,
+      now: now
+    )
+
+    payment.record_refund(amount: 20_000, now: now + 60)
+    expect(payment).to have_attributes(
+      funding_status: "partially_refunded",
+      successful_amount: 80_000,
+      refunded_amount: 20_000
+    )
+    expect(payment.attempts.one?).to be(true)
+
+    payment.record_refund(amount: 60_000, now: now + 120)
+    expect(payment).to have_attributes(funding_status: "fully_refunded", refunded_amount: 80_000)
+    expect do
+      payment.record_refund(amount: 1, now: now + 180)
+    end.to raise_error(Payments::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("refund_amount_invalid")
+    }
+  end
+
   def build_payment(attempt_activity: "idle")
     described_class.new(
       id: payment_id,
