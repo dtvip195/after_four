@@ -7,7 +7,7 @@ require_relative "pos_milestone_2b_current_status_validator"
 class PosMilestone2BCurrentStatusValidatorTest < Minitest::Test
   POS_2B_MERGE_SHA = "8a3b75efbca9ff5d17b5b50d4e9b5482e664373e"
   POS_2C_MERGE_SHA = "e79c839c3f4adce82704b65cb0572f341feafd45"
-  DEVELOPMENT_BASE_SHA = "9d3f6cca71bfef4d882330284278c9dfe87cbad6"
+  DEVELOPMENT_BASE_SHA = "e4264e0f71f42425c1896845931d5f1bc20d3c83"
 
   def test_accepts_exact_current_integration_declarations_and_historical_references
     assert_empty validator_errors
@@ -15,7 +15,7 @@ class PosMilestone2BCurrentStatusValidatorTest < Minitest::Test
 
   def test_rejects_a_stale_current_pos_verdict
     stale_status = pos_status_fixture.sub(
-      "POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED",
+      "POS_2E_PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED",
       "POS_2E_IMPLEMENTATION_AUTHORIZED — PHASE_0_ARCHITECTURE_COMPLETE"
     )
 
@@ -24,7 +24,7 @@ class PosMilestone2BCurrentStatusValidatorTest < Minitest::Test
 
   def test_rejects_a_current_milestone_that_still_claims_phase_zero_only
     stale_status = pos_status_fixture.sub(
-      "Milestone 2E — Preparation & Kitchen Execution; Phase 1–4 Source Implemented, Integration Pending",
+      "Milestone 2E — Preparation & Kitchen Execution; PR #194 integrated, authority-completion candidate pending review",
       "Milestone 2E — Preparation & Kitchen Execution; Phase 0 Architecture Complete"
     )
 
@@ -53,11 +53,11 @@ class PosMilestone2BCurrentStatusValidatorTest < Minitest::Test
     <<~MARKDOWN
       # POS status
 
-      **Current milestone:** Milestone 2E — Preparation & Kitchen Execution; Phase 1–4 Source Implemented, Integration Pending
+      **Current milestone:** Milestone 2E — Preparation & Kitchen Execution; PR #194 integrated, authority-completion candidate pending review
 
-      **Current integration:** POS 2B and POS 2C remain integrated; POS 2D and its corrective work are integrated through PR #191 at `development` `#{DEVELOPMENT_BASE_SHA}`
+      **Current integration:** POS 2B, POS 2C, POS 2D, and POS 2E through PR #194 are integrated at verified `development` `#{DEVELOPMENT_BASE_SHA}`
 
-      **Current verdict:** `POS_2E_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+      **Current verdict:** `POS_2E_PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`
 
       > Historical record: `PR_INTEGRATION_PENDING` was accurate on the feature branch.
     MARKDOWN
@@ -75,7 +75,7 @@ class PosMilestone2BCurrentStatusValidatorTest < Minitest::Test
 
       **POS Milestone 2D roadmap state:** `ORDER_OPERATIONS_IMPLEMENTED_AND_INTEGRATED`
 
-      **POS Milestone 2E roadmap state:** `PREPARATION_EXECUTION_SOURCE_IMPLEMENTED — PR_CANDIDATE_NOT_INTEGRATED`
+      **POS Milestone 2E roadmap state:** `PR_194_INTEGRATED — AUTHORITY_COMPLETION_PR_CANDIDATE_NOT_INTEGRATED`
 
       Historical provenance: the feature branch once awaited PR integration.
     MARKDOWN

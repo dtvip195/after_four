@@ -1,5 +1,7 @@
 # AFTER FOUR POS 2E authority and data-integrity completion record
 
+**Document status:** ACTIVE
+
 - **Status:** Implemented feature-branch candidate; not merged or deployed
 - **Date:** 2026-12-05
 - **Verified baseline:** `e4264e0f71f42425c1896845931d5f1bc20d3c83`
