@@ -19,6 +19,7 @@ module Payments
           review_case_gateway:,
           audit_log:,
           unit_of_work:,
+          settlement_transition_boundary:,
           id_generator:,
           clock:
         )
@@ -28,24 +29,41 @@ module Payments
           @review_case_gateway = review_case_gateway
           @audit_log = audit_log
           @unit_of_work = unit_of_work
+          @settlement_transition_boundary = settlement_transition_boundary
           @id_generator = id_generator
           @clock = clock
         end
 
-        def call(method:, order_id:, actor_id:, amount:, currency_code:, idempotency_key:)
+        def call(
+          method:, order_id:, actor_id:, amount:, currency_code:, idempotency_key:,
+          authorization: nil, session_secret: nil
+        )
           validate_command_input!(method: method, actor_id: actor_id, idempotency_key: idempotency_key)
           result = nil
           deferred_error = nil
-          unit_of_work.call do
+          unit_of_work.call do |transaction|
             order = order_gateway.lock(order_id)
             unless order.payment_settlement_eligible?
               raise DomainError.new("order_not_payable", "Order is not payable in its current state")
             end
 
             payment = payment_repository.lock_by_order_id(order.id.to_s)
-            decision_time = clock.call
+            attempt_id = id_generator.call
+            transition = settlement_transition_boundary.open(
+              transaction: transaction,
+              authorization: authorization,
+              method: method,
+              order_id: order.id.to_s,
+              payment_id: payment.id.to_s,
+              attempt_id: attempt_id,
+              amount: amount,
+              currency_code: currency_code,
+              idempotency_key: idempotency_key,
+              session_secret: session_secret
+            )
+            decision_time = transition.decided_at || clock.call
             outcome = payment.confirm(
-              attempt_id: id_generator.call,
+              attempt_id: attempt_id,
               method: method,
               amount: amount,
               currency_code: currency_code,
@@ -59,7 +77,11 @@ module Payments
               next
             end
 
-            payment_repository.save(payment)
+            payment_repository.save(
+              payment,
+              transaction: transaction,
+              transition_context_id: transition.id
+            )
             if outcome.amount_mismatch
               audit_log.amount_mismatch(
                 order: order,
@@ -75,6 +97,10 @@ module Payments
                 preparation_dispatch: nil,
                 review_case: nil,
                 replayed: false
+              )
+              settlement_transition_boundary.complete(
+                transaction: transaction,
+                context_id: transition.id
               )
               next
             end
@@ -96,6 +122,10 @@ module Payments
               review_case: review_case,
               replayed: false
             )
+            settlement_transition_boundary.complete(
+              transaction: transaction,
+              context_id: transition.id
+            )
           end
           raise deferred_error if deferred_error
 
@@ -107,7 +137,8 @@ module Payments
         private
 
         attr_reader :order_gateway, :payment_repository, :preparation_gateway,
-          :review_case_gateway, :audit_log, :unit_of_work, :id_generator, :clock
+          :review_case_gateway, :audit_log, :unit_of_work, :settlement_transition_boundary,
+          :id_generator, :clock
 
         def route_success(order, payment, attempt, actor_id, decision_time)
           if order.preparation_dispatch_eligible?(at: decision_time)

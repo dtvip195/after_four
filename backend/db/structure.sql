@@ -985,58 +985,88 @@ CREATE FUNCTION public.capture_preparation_settlement_context() RETURNS trigger
     AS $$
 DECLARE
   v_order public.orders%ROWTYPE;
+  v_transition public.payment_settlement_transition_contexts%ROWTYPE;
+  v_owner name;
   v_organization_id uuid;
   v_attempt_id uuid;
 BEGIN
   IF OLD.funding_status = 'fully_paid' OR NEW.funding_status <> 'fully_paid' THEN
     RETURN NEW;
   END IF;
-
   IF NEW.attempt_activity <> 'idle'
      OR NEW.successful_amount IS DISTINCT FROM NEW.target_amount
-     OR NEW.fully_settled_at IS NULL
-     OR NOT isfinite(NEW.fully_settled_at) THEN
+     OR NEW.fully_settled_at IS NULL THEN
     RAISE EXCEPTION 'Exact successful Payment settlement evidence is required'
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT orders.* INTO STRICT v_order
-    FROM public.orders AS orders
-   WHERE orders.id = NEW.order_id
+  SELECT pg_get_userbyid(relations.relowner) INTO STRICT v_owner
+    FROM pg_class AS relations WHERE relations.oid = 'public.payments'::regclass;
+  IF session_user = v_owner OR pg_has_role(session_user, v_owner, 'MEMBER') THEN
+    SELECT * INTO STRICT v_order FROM public.orders AS orders
+     WHERE orders.id = NEW.order_id FOR SHARE;
+    IF v_order.status <> 'confirmed'
+       OR v_order.payment_expires_at IS NULL
+       OR NEW.fully_settled_at >= v_order.payment_expires_at THEN
+      RETURN NEW;
+    END IF;
+    SELECT brands.organization_id INTO STRICT v_organization_id
+      FROM public.branches AS branches
+      JOIN public.brands AS brands ON brands.id = branches.brand_id
+     WHERE branches.id = v_order.branch_id FOR SHARE OF branches, brands;
+    SELECT attempts.id INTO STRICT v_attempt_id
+      FROM public.payment_attempts AS attempts
+     WHERE attempts.payment_id = NEW.id
+       AND attempts.status = 'succeeded'
+       AND attempts.requested_amount = NEW.target_amount
+       AND attempts.confirmed_amount = NEW.target_amount
+       AND attempts.currency_code = NEW.currency_code
+       AND attempts.confirmed_at = NEW.fully_settled_at;
+    INSERT INTO public.preparation_settlement_contexts (
+      id, backend_pid, transaction_id, organization_id, branch_id, order_id,
+      payment_id, payment_attempt_id, settled_at, opened_at
+    ) VALUES (
+      gen_random_uuid(), pg_backend_pid(), txid_current(), v_organization_id,
+      v_order.branch_id, v_order.id, NEW.id, v_attempt_id,
+      NEW.fully_settled_at, clock_timestamp()
+    );
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO STRICT v_transition
+    FROM public.payment_settlement_transition_contexts AS contexts
+   WHERE contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.payment_id = NEW.id
+     AND contexts.payment_attempt_id IN (
+       SELECT attempts.id FROM public.payment_attempts AS attempts
+        WHERE attempts.payment_id = NEW.id
+          AND attempts.status = 'succeeded'
+          AND attempts.confirmed_at = NEW.fully_settled_at
+     )
+     AND contexts.expected_attempt_status = 'succeeded'
+     AND contexts.applied_at IS NOT NULL
+     AND contexts.completed_at IS NULL
    FOR SHARE;
+  SELECT * INTO STRICT v_order FROM public.orders AS orders
+   WHERE orders.id = NEW.order_id FOR SHARE;
   IF v_order.status <> 'confirmed'
      OR v_order.payment_expires_at IS NULL
      OR NEW.fully_settled_at >= v_order.payment_expires_at THEN
     RETURN NEW;
   END IF;
-
-  SELECT organizations.id INTO STRICT v_organization_id
-    FROM public.branches AS branches
-    JOIN public.brands AS brands ON brands.id = branches.brand_id
-    JOIN public.organizations AS organizations ON organizations.id = brands.organization_id
-   WHERE branches.id = v_order.branch_id
-   FOR SHARE OF branches, brands, organizations;
-
-  SELECT attempts.id INTO STRICT v_attempt_id
-    FROM public.payment_attempts AS attempts
-   WHERE attempts.payment_id = NEW.id
-     AND attempts.status = 'succeeded'
-     AND attempts.requested_amount = NEW.target_amount
-     AND attempts.confirmed_amount = NEW.target_amount
-     AND attempts.currency_code = NEW.currency_code
-     AND attempts.confirmed_at = NEW.fully_settled_at;
-
   INSERT INTO public.preparation_settlement_contexts (
     id, backend_pid, transaction_id, organization_id, branch_id, order_id,
-    payment_id, payment_attempt_id, settled_at, opened_at
+    payment_id, payment_attempt_id, payment_transition_context_id,
+    settled_at, opened_at
   ) VALUES (
-    public.gen_random_uuid(), pg_backend_pid(), txid_current(), v_organization_id,
-    v_order.branch_id, v_order.id, NEW.id, v_attempt_id,
-    NEW.fully_settled_at, statement_timestamp()
+    gen_random_uuid(), pg_backend_pid(), txid_current(), v_transition.organization_id,
+    v_transition.branch_id, v_order.id, NEW.id, v_transition.payment_attempt_id,
+    v_transition.id, NEW.fully_settled_at, clock_timestamp()
   );
   RETURN NEW;
 EXCEPTION WHEN no_data_found OR too_many_rows THEN
-  RAISE EXCEPTION 'One exact successful Payment Attempt is required for Preparation'
+  RAISE EXCEPTION 'Verified successful Payment transition is required for Preparation'
     USING ERRCODE = '42501';
 END;
 $$;
@@ -4341,6 +4371,326 @@ $$;
 
 
 --
+-- Name: payment_apply_settlement_transition(uuid, uuid, character varying, character varying, bigint, bigint, character varying, character varying, uuid, timestamp with time zone, character varying, character varying, bigint, bigint, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_apply_settlement_transition(p_context_id uuid, p_attempt_id uuid, p_method character varying, p_status character varying, p_requested_amount bigint, p_confirmed_amount bigint, p_currency_code character varying, p_idempotency_key character varying, p_actor_id uuid, p_confirmed_at timestamp with time zone, p_failure_code character varying, p_funding_status character varying, p_successful_amount bigint, p_refunded_amount bigint, p_fully_settled_at timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context public.payment_settlement_transition_contexts%ROWTYPE;
+  v_payment public.payments%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT v_context
+    FROM public.payment_settlement_transition_contexts AS contexts
+   WHERE contexts.id = p_context_id
+     AND contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.applied_at IS NULL
+   FOR UPDATE;
+  SELECT * INTO STRICT v_payment FROM public.payments AS payments
+   WHERE payments.id = v_context.payment_id FOR UPDATE;
+
+  IF p_attempt_id IS DISTINCT FROM v_context.payment_attempt_id
+     OR p_method <> 'cash'
+     OR p_status IS DISTINCT FROM v_context.expected_attempt_status
+     OR p_requested_amount IS DISTINCT FROM v_context.requested_amount
+     OR p_confirmed_amount IS DISTINCT FROM v_context.requested_amount
+     OR p_currency_code IS DISTINCT FROM v_context.currency_code
+     OR p_idempotency_key IS DISTINCT FROM v_context.idempotency_key
+     OR p_actor_id IS DISTINCT FROM v_context.actor_id
+     OR p_confirmed_at IS DISTINCT FROM v_context.decided_at
+     OR (p_status = 'succeeded' AND (
+       p_failure_code IS NOT NULL OR p_funding_status <> 'fully_paid'
+       OR p_successful_amount IS DISTINCT FROM v_payment.target_amount
+       OR p_fully_settled_at IS DISTINCT FROM v_context.decided_at
+     ))
+     OR (p_status = 'failed' AND (
+       p_failure_code <> 'amount_mismatch' OR p_funding_status <> 'unpaid'
+       OR p_successful_amount <> 0 OR p_fully_settled_at IS NOT NULL
+     ))
+     OR p_refunded_amount <> 0 THEN
+    RAISE EXCEPTION 'Payment settlement persistence does not match authorized decision'
+      USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.payment_attempts (
+    id, payment_id, method, status, requested_amount, confirmed_amount,
+    currency_code, idempotency_key, confirmed_by_actor_id, confirmed_at,
+    failure_code, created_at, updated_at
+  ) VALUES (
+    p_attempt_id, v_context.payment_id, p_method, p_status, p_requested_amount,
+    p_confirmed_amount, p_currency_code, p_idempotency_key, p_actor_id,
+    p_confirmed_at, p_failure_code, v_context.decided_at, v_context.decided_at
+  );
+  UPDATE public.payment_settlement_transition_contexts
+     SET applied_at = clock_timestamp(), updated_at = clock_timestamp()
+   WHERE id = p_context_id;
+  UPDATE public.payments
+     SET funding_status = p_funding_status,
+         attempt_activity = 'idle',
+         successful_amount = p_successful_amount,
+         refunded_amount = p_refunded_amount,
+         fully_settled_at = p_fully_settled_at,
+         lock_version = lock_version + 1,
+         updated_at = v_context.decided_at
+   WHERE id = v_context.payment_id;
+  RETURN true;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact current settlement transition is required'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: payment_complete_settlement_transition(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_complete_settlement_transition(p_context_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE public.payment_settlement_transition_contexts
+     SET completed_at = clock_timestamp(), updated_at = clock_timestamp()
+   WHERE id = p_context_id
+     AND backend_pid = pg_backend_pid()
+     AND transaction_id = txid_current()
+     AND applied_at IS NOT NULL
+     AND completed_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Applied current settlement transition is required'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN true;
+END;
+$$;
+
+
+--
+-- Name: payment_create_order_target(uuid, bigint, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_create_order_target(p_order_id uuid, p_amount bigint, p_currency_code character varying, p_now timestamp with time zone) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_payment public.payments%ROWTYPE;
+  v_payment_id uuid := gen_random_uuid();
+BEGIN
+  PERFORM 1 FROM public.order_commercial_transition_contexts AS contexts
+   WHERE contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.operation_type = 'confirm'
+     AND contexts.order_id = p_order_id
+     AND contexts.completed_at IS NULL
+     AND contexts.authorization_locked;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Current Order confirmation authority is required'
+      USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_payment FROM public.payments AS payments
+   WHERE payments.order_id = p_order_id FOR UPDATE;
+  IF FOUND THEN
+    IF v_payment.target_amount IS DISTINCT FROM p_amount
+       OR v_payment.currency_code IS DISTINCT FROM upper(p_currency_code)
+       OR v_payment.funding_status <> 'unpaid'
+       OR v_payment.attempt_activity <> 'idle'
+       OR v_payment.successful_amount <> 0
+       OR v_payment.refunded_amount <> 0
+       OR EXISTS (SELECT 1 FROM public.payment_attempts WHERE payment_id = v_payment.id) THEN
+      RAISE EXCEPTION 'Existing Payment is not an exact unused Order target'
+        USING ERRCODE = '23514';
+    END IF;
+    RETURN v_payment.id;
+  END IF;
+  INSERT INTO public.payments (
+    id, order_id, funding_status, attempt_activity, target_amount,
+    successful_amount, refunded_amount, currency_code, lock_version,
+    created_at, updated_at
+  ) VALUES (
+    v_payment_id, p_order_id, 'unpaid', 'idle', p_amount, 0, 0,
+    upper(p_currency_code), 0, p_now, p_now
+  );
+  RETURN v_payment_id;
+END;
+$$;
+
+
+--
+-- Name: payment_open_settlement_transition(character varying, uuid, uuid, bigint, character varying, character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_open_settlement_transition(p_session_secret character varying, p_order_id uuid, p_payment_id uuid, p_requested_amount bigint, p_currency_code character varying, p_idempotency_key character varying, p_attempt_id uuid, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone) RETURNS TABLE(context_id uuid, decided_at timestamp with time zone, replayed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context_id uuid := gen_random_uuid();
+  v_now timestamptz := clock_timestamp();
+  v_role public.role_assignments%ROWTYPE;
+  v_payment public.payments%ROWTYPE;
+  v_existing public.payment_attempts%ROWTYPE;
+BEGIN
+  IF p_capability <> 'pos.payments.cash.confirm'
+     OR p_authority_kind NOT IN ('owner', 'branch_manager', 'staff')
+     OR p_idempotency_key IS NULL OR p_idempotency_key = ''
+     OR p_requested_amount < 0 THEN
+    RAISE EXCEPTION 'Cash settlement operation is not approved' USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1
+    FROM public.authentication_sessions AS sessions
+    JOIN public.users AS users ON users.id = sessions.user_id
+   WHERE sessions.id = p_session_id
+     AND sessions.user_id = p_actor_id
+     AND sessions.secret_verifier_digest = encode(
+       sha256(convert_to(p_session_secret, 'UTF8')), 'hex'
+     )
+     AND sessions.revoked_at IS NULL
+     AND v_now < sessions.idle_expires_at
+     AND v_now < sessions.absolute_expires_at
+     AND users.organization_id = p_organization_id
+     AND users.status = 'active'
+   FOR SHARE OF sessions, users;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Verified live Session is required for cash settlement'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT roles.* INTO STRICT v_role
+    FROM public.role_assignments AS roles
+   WHERE roles.id = p_role_assignment_reference
+     AND roles.user_id = p_actor_id
+     AND roles.organization_id = p_organization_id
+     AND roles.role_code = p_authority_kind
+     AND roles.effective_from <= v_now
+     AND (roles.effective_until IS NULL OR roles.effective_until > v_now)
+     AND (roles.terminated_at IS NULL OR roles.terminated_at > v_now)
+   FOR SHARE;
+  IF (p_authority_kind = 'owner' AND (v_role.brand_id IS NOT NULL OR v_role.branch_id IS NOT NULL))
+    OR (p_authority_kind <> 'owner' AND v_role.branch_id IS DISTINCT FROM p_branch_id) THEN
+    RAISE EXCEPTION 'Effective scoped Payment role is required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_authority_kind IN ('owner', 'branch_manager') THEN
+    PERFORM 1 FROM public.session_mfa_assurances AS assurances
+     WHERE assurances.id = p_assurance_reference
+       AND assurances.session_id = p_session_id
+       AND assurances.user_id = p_actor_id
+       AND assurances.organization_id = p_organization_id
+       AND assurances.action_code = p_capability
+       AND assurances.branch_id IS NOT DISTINCT FROM
+         CASE WHEN p_authority_kind = 'owner' THEN NULL ELSE p_branch_id END
+       AND assurances.verified_at <= v_now
+       AND assurances.expires_at > v_now
+       AND assurances.invalidated_at IS NULL
+     FOR SHARE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Exact active MFA assurance is required for cash settlement'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSIF p_assurance_reference IS NOT NULL THEN
+    RAISE EXCEPTION 'Staff settlement must not invent MFA provenance' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_authority_kind = 'owner' THEN
+    IF p_employee_reference IS NOT NULL THEN
+      RAISE EXCEPTION 'Owner settlement must not invent Workforce provenance'
+        USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    PERFORM 1
+      FROM public.user_employee_links AS links
+      JOIN public.employees AS employees
+        ON employees.id = links.employee_id
+       AND employees.organization_id = links.organization_id
+     WHERE links.user_id = p_actor_id
+       AND links.employee_id = p_employee_reference
+       AND links.organization_id = p_organization_id
+       AND links.effective_from <= v_now
+       AND (links.effective_until IS NULL OR links.effective_until > v_now)
+       AND (links.terminated_at IS NULL OR links.terminated_at > v_now)
+     FOR SHARE OF links, employees;
+    IF NOT FOUND OR NOT EXISTS (
+      SELECT 1 FROM public.employee_branch_assignments AS assignments
+       WHERE assignments.employee_id = p_employee_reference
+         AND assignments.organization_id = p_organization_id
+         AND assignments.branch_id = p_branch_id
+         AND assignments.effective_from <= v_now
+         AND (assignments.effective_until IS NULL OR assignments.effective_until > v_now)
+         AND (assignments.terminated_at IS NULL OR assignments.terminated_at > v_now)
+    ) THEN
+      RAISE EXCEPTION 'Effective Workforce scope is required for cash settlement'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  PERFORM 1
+    FROM public.branches AS branches
+    JOIN public.brands AS brands ON brands.id = branches.brand_id
+    JOIN public.orders AS orders ON orders.branch_id = branches.id
+   WHERE orders.id = p_order_id
+     AND orders.status = 'confirmed'
+     AND branches.id = p_branch_id
+     AND brands.organization_id = p_organization_id
+   FOR SHARE OF branches, brands, orders;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Settlement Order scope is invalid' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO STRICT v_payment FROM public.payments AS payments
+   WHERE payments.id = p_payment_id AND payments.order_id = p_order_id
+   FOR UPDATE;
+  SELECT * INTO v_existing FROM public.payment_attempts AS attempts
+   WHERE attempts.payment_id = p_payment_id
+     AND attempts.idempotency_key = p_idempotency_key
+   FOR SHARE;
+  IF FOUND THEN
+    IF v_existing.method <> 'cash'
+       OR v_existing.requested_amount IS DISTINCT FROM p_requested_amount
+       OR v_existing.currency_code IS DISTINCT FROM upper(p_currency_code) THEN
+      RAISE EXCEPTION 'Settlement idempotency key conflicts with prior evidence'
+        USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT NULL::uuid, v_existing.confirmed_at, true;
+    RETURN;
+  END IF;
+  IF v_payment.funding_status <> 'unpaid'
+     OR v_payment.attempt_activity <> 'idle'
+     OR v_payment.successful_amount <> 0 THEN
+    RAISE EXCEPTION 'Payment is not confirmable' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.payment_settlement_transition_contexts (
+    id, backend_pid, transaction_id, organization_id, branch_id, order_id,
+    payment_id, payment_attempt_id, actor_id, session_id, role_assignment_reference,
+    employee_reference, assurance_reference, capability, authority_kind,
+    requested_amount, currency_code, idempotency_key, expected_attempt_status,
+    authorized_at, decided_at, created_at, updated_at
+  ) VALUES (
+    v_context_id, pg_backend_pid(), txid_current(), p_organization_id, p_branch_id,
+    p_order_id, p_payment_id, p_attempt_id, p_actor_id, p_session_id,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_capability, p_authority_kind, p_requested_amount, upper(p_currency_code),
+    p_idempotency_key,
+    CASE WHEN p_requested_amount = v_payment.target_amount
+           AND upper(p_currency_code) = v_payment.currency_code
+         THEN 'succeeded' ELSE 'failed' END,
+    p_authorized_at, v_now, v_now, v_now
+  );
+  RETURN QUERY SELECT v_context_id, v_now, false;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact settlement authorization context is required'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: preparation_append_intake_audit(uuid, uuid, uuid, uuid, character varying, character varying, character varying, character varying, smallint, timestamp with time zone, character varying, smallint, uuid, uuid, uuid, character varying, uuid, character varying, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4811,6 +5161,42 @@ $$;
 
 
 --
+-- Name: preparation_dispatch_attempt_snapshot(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_dispatch_attempt_snapshot(p_attempt_id uuid, p_lease_token uuid) RETURNS TABLE(attempt_id uuid, preparation_dispatch_id uuid, outbox_event_id uuid, attempt_number integer, idempotency_key character varying, system_invocation_id uuid, attempt_status character varying, started_at timestamp with time zone, completed_at timestamp with time zone, failure_classification character varying, error_code character varying, failure_reference uuid, lease_expires_at timestamp without time zone, heartbeat_at timestamp without time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RETURN QUERY
+  SELECT attempts.id,
+         attempts.preparation_dispatch_id,
+         attempts.outbox_event_id,
+         attempts.attempt_number,
+         attempts.idempotency_key,
+         attempts.system_invocation_id,
+         attempts.status,
+         attempts.started_at,
+         attempts.completed_at,
+         attempts.failure_classification,
+         attempts.error_code,
+         attempts.failure_reference,
+         attempts.lease_expires_at,
+         attempts.heartbeat_at
+    FROM public.preparation_dispatch_attempts AS attempts
+   WHERE attempts.id = p_attempt_id
+     AND attempts.status = 'started'
+     AND attempts.lease_token = p_lease_token
+     AND attempts.lease_expires_at > clock_timestamp();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Preparation dispatch lease is inactive' USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
+
+--
 -- Name: preparation_fail_dispatch_delivery(uuid, uuid, character varying, character varying, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4820,64 +5206,155 @@ CREATE FUNCTION public.preparation_fail_dispatch_delivery(p_attempt_id uuid, p_l
     AS $$
 DECLARE
   v_context_id uuid;
-  v_outbox_event_id uuid;
   v_attempt public.preparation_dispatch_attempts%ROWTYPE;
+  v_event public.outbox_events%ROWTYPE;
+  v_dispatch public.preparation_dispatches%ROWTYPE;
+  v_order public.orders%ROWTYPE;
   v_now timestamptz;
   v_retry_at timestamptz;
-  v_backoff integer[] := ARRAY[5, 15, 45, 120, 300, 600, 1200, 1800];
   v_error_code varchar := btrim(p_error_code);
+  v_supported boolean := false;
+  v_source_fingerprint varchar;
+  v_facts jsonb;
 BEGIN
-  SELECT outbox_event_id INTO STRICT v_outbox_event_id
-    FROM public.preparation_dispatch_attempts
-   WHERE id = p_attempt_id;
-  PERFORM 1 FROM public.outbox_events
-   WHERE id = v_outbox_event_id
-   FOR UPDATE;
   SELECT * INTO STRICT v_attempt
     FROM public.preparation_dispatch_attempts
    WHERE id = p_attempt_id
    FOR UPDATE;
+  SELECT * INTO STRICT v_event
+    FROM public.outbox_events
+   WHERE id = v_attempt.outbox_event_id
+   FOR UPDATE;
+  SELECT * INTO v_dispatch
+    FROM public.preparation_dispatches
+   WHERE id = v_attempt.preparation_dispatch_id
+   FOR SHARE;
+  IF FOUND THEN
+    SELECT * INTO v_order
+      FROM public.orders
+     WHERE id = v_dispatch.order_id
+     FOR SHARE;
+  END IF;
+
   v_now := clock_timestamp();
   IF v_attempt.status <> 'started'
      OR v_attempt.lease_token IS DISTINCT FROM p_lease_token
      OR v_attempt.lease_expires_at <= v_now
      OR v_attempt.attempt_number NOT BETWEEN 1 AND 8
+     OR p_failure_reference IS NULL
      OR p_classification IS NULL
-     OR p_error_code IS NULL OR char_length(btrim(p_error_code)) NOT BETWEEN 1 AND 120
-     OR NOT (
-       (p_classification = 'transient' AND v_error_code IN (
-         'order_snapshot_unavailable', 'intake_dependency_unavailable'
-       ))
-       OR (p_classification = 'unsupported' AND v_error_code = 'order_snapshot_unsupported')
-       OR (p_classification = 'permanent' AND v_error_code = 'dispatch_missing')
-       OR (p_classification = 'evidence_integrity' AND v_error_code IN (
-         'attempt_identity_inconsistent', 'outbox_event_inconsistent',
-         'outbox_payload_inconsistent', 'order_snapshot_inconsistent',
-         'order_snapshot_missing', 'order_snapshot_scope_inconsistent',
-         'existing_ticket_inconsistent', 'dispatch_not_pending',
-         'transaction_integrity_failure'
-       ))
-     )
-     OR p_failure_reference IS NULL THEN
+     OR p_error_code IS NULL
+     OR char_length(v_error_code) NOT BETWEEN 1 AND 120 THEN
     RAISE EXCEPTION 'preparation_dispatch_lease_inactive' USING ERRCODE = '42501';
   END IF;
+
+  IF p_classification = 'transient' AND v_error_code IN (
+    'order_snapshot_unavailable', 'intake_dependency_unavailable',
+    'transaction_integrity_failure'
+  ) THEN
+    v_supported := true;
+  ELSIF p_classification = 'permanent' AND v_error_code = 'dispatch_missing' THEN
+    v_supported := v_dispatch.id IS NULL;
+  ELSIF p_classification = 'unsupported' AND v_error_code = 'order_snapshot_unsupported' THEN
+    v_supported := v_order.id IS NOT NULL AND (
+      v_order.commercial_schema_version <> 2 OR NOT EXISTS (
+        SELECT 1 FROM public.order_items WHERE order_id = v_order.id
+      )
+    );
+  ELSIF p_classification = 'evidence_integrity' THEN
+    v_supported := CASE v_error_code
+      WHEN 'attempt_identity_inconsistent' THEN
+        v_attempt.outbox_event_id IS DISTINCT FROM v_attempt.system_invocation_id
+        OR v_attempt.preparation_dispatch_id IS DISTINCT FROM v_event.aggregate_id
+      WHEN 'outbox_event_inconsistent' THEN
+        v_event.event_type <> 'preparation.dispatch_requested'
+        OR v_event.aggregate_type <> 'PreparationDispatch'
+        OR v_event.status NOT IN ('pending', 'published')
+      WHEN 'outbox_payload_inconsistent' THEN
+        v_dispatch.id IS NULL OR v_event.payload IS DISTINCT FROM jsonb_build_object(
+          'order_id', v_dispatch.order_id::text,
+          'payment_id', v_dispatch.payment_id::text,
+          'branch_id', v_dispatch.branch_id::text
+        )
+      WHEN 'order_snapshot_missing' THEN v_order.id IS NULL
+      WHEN 'order_snapshot_scope_inconsistent' THEN
+        v_order.id IS NOT NULL AND v_order.branch_id IS DISTINCT FROM v_dispatch.branch_id
+      WHEN 'order_snapshot_inconsistent' THEN
+        v_order.id IS NOT NULL AND (
+          v_order.status <> 'confirmed' OR v_order.confirmed_at IS NULL
+          OR v_order.order_number IS NULL OR btrim(v_order.order_number) = ''
+        )
+      WHEN 'dispatch_not_pending' THEN
+        v_dispatch.id IS NOT NULL AND v_dispatch.status <> 'pending'
+      WHEN 'existing_ticket_inconsistent' THEN EXISTS (
+        SELECT 1 FROM public.preparation_tickets AS tickets
+         WHERE tickets.preparation_dispatch_id = v_dispatch.id
+           AND (
+             tickets.order_id IS DISTINCT FROM v_dispatch.order_id
+             OR tickets.branch_id IS DISTINCT FROM v_dispatch.branch_id
+             OR v_dispatch.status <> 'dispatched'
+           )
+      )
+      ELSE false
+    END;
+  END IF;
+  IF NOT v_supported THEN
+    RAISE EXCEPTION 'Preparation failure lacks matching persisted evidence'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT contexts.source_snapshot_fingerprint INTO v_source_fingerprint
+    FROM public.preparation_transition_contexts AS contexts
+   WHERE contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.context_kind = 'intake'
+     AND contexts.dispatch_attempt_id = v_attempt.id
+   ORDER BY contexts.opened_at DESC
+   LIMIT 1;
+
+  v_facts := jsonb_build_object(
+    'event_id', v_event.id,
+    'event_type', v_event.event_type,
+    'aggregate_type', v_event.aggregate_type,
+    'aggregate_id', v_event.aggregate_id,
+    'event_status', v_event.status,
+    'payload_digest', encode(sha256(convert_to(v_event.payload::text, 'UTF8')), 'hex'),
+    'dispatch_id', v_dispatch.id,
+    'dispatch_status', v_dispatch.status,
+    'order_id', v_order.id,
+    'order_status', v_order.status,
+    'attempt_number', v_attempt.attempt_number
+  );
+  INSERT INTO public.preparation_dispatch_failure_evidence (
+    id, outbox_event_id, preparation_dispatch_id, dispatch_attempt_id,
+    system_invocation_id, classification, error_code, failure_reference,
+    source_snapshot_fingerprint, producer, facts, decided_at, created_at
+  ) VALUES (
+    public.gen_random_uuid(), v_event.id, v_dispatch.id, v_attempt.id,
+    v_attempt.system_invocation_id, p_classification, v_error_code,
+    p_failure_reference, v_source_fingerprint, 'preparation.dispatch_consumer',
+    v_facts, v_now, v_now
+  );
+
   UPDATE public.preparation_dispatch_attempts
      SET status = 'failed', completed_at = v_now,
          failure_classification = p_classification, error_code = v_error_code,
          failure_reference = p_failure_reference, updated_at = v_now
    WHERE id = p_attempt_id;
   IF p_classification = 'transient' THEN
-    v_retry_at := v_now + make_interval(secs => v_backoff[v_attempt.attempt_number]);
+    v_retry_at := v_now + make_interval(secs => CASE v_attempt.attempt_number
+      WHEN 1 THEN 5 WHEN 2 THEN 15 WHEN 3 THEN 45 WHEN 4 THEN 120
+      WHEN 5 THEN 300 WHEN 6 THEN 600 WHEN 7 THEN 1200 ELSE 1800 END);
     v_context_id := public.gen_random_uuid();
     INSERT INTO public.preparation_delivery_contexts (
       id, backend_pid, transaction_id, outbox_event_id, mutation_kind, opened_at
     ) VALUES (
-      v_context_id, pg_backend_pid(), txid_current(), v_outbox_event_id,
+      v_context_id, pg_backend_pid(), txid_current(), v_event.id,
       'retry_schedule', statement_timestamp()
     );
     UPDATE public.outbox_events
        SET available_at = v_retry_at, updated_at = v_now
-     WHERE id = v_outbox_event_id AND status = 'pending';
+     WHERE id = v_event.id AND status = 'pending';
     UPDATE public.preparation_delivery_contexts
        SET completed_at = statement_timestamp()
      WHERE id = v_context_id;
@@ -4918,6 +5395,55 @@ BEGIN
 EXCEPTION WHEN no_data_found THEN
   RAISE EXCEPTION 'preparation_dispatch_lease_missing' USING ERRCODE = '42501';
 END;
+$$;
+
+
+--
+-- Name: preparation_list_dispatch_candidates(timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.preparation_list_dispatch_candidates(p_observed_at timestamp with time zone, p_limit integer) RETURNS TABLE(outbox_event_id uuid, event_type character varying, aggregate_type character varying, dispatch_id uuid, outbox_status character varying, available_at timestamp with time zone, attempt_count bigint, attempt_id uuid, preparation_dispatch_id uuid, attempt_outbox_event_id uuid, attempt_number integer, idempotency_key character varying, system_invocation_id uuid, attempt_status character varying, started_at timestamp with time zone, completed_at timestamp with time zone, failure_classification character varying, error_code character varying, failure_reference uuid, lease_expires_at timestamp without time zone, heartbeat_at timestamp without time zone, quarantined boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+  SELECT events.id,
+         events.event_type,
+         events.aggregate_type,
+         events.aggregate_id,
+         events.status,
+         events.available_at,
+         (SELECT count(*) FROM public.preparation_dispatch_attempts AS counted
+           WHERE counted.outbox_event_id = events.id),
+         latest.id,
+         latest.preparation_dispatch_id,
+         latest.outbox_event_id,
+         latest.attempt_number,
+         latest.idempotency_key,
+         latest.system_invocation_id,
+         latest.status,
+         latest.started_at,
+         latest.completed_at,
+         latest.failure_classification,
+         latest.error_code,
+         latest.failure_reference,
+         latest.lease_expires_at,
+         latest.heartbeat_at,
+         quarantine.id IS NOT NULL
+    FROM public.outbox_events AS events
+    LEFT JOIN LATERAL (
+      SELECT attempts.*
+        FROM public.preparation_dispatch_attempts AS attempts
+       WHERE attempts.outbox_event_id = events.id
+       ORDER BY attempts.attempt_number DESC
+       LIMIT 1
+    ) AS latest ON TRUE
+    LEFT JOIN public.preparation_dispatch_quarantines AS quarantine
+      ON quarantine.outbox_event_id = events.id
+   WHERE events.event_type = 'preparation.dispatch_requested'
+     AND events.status = 'pending'
+     AND events.available_at <= p_observed_at
+   ORDER BY events.available_at, events.id
+   LIMIT p_limit;
 $$;
 
 
@@ -5155,6 +5681,7 @@ DECLARE
   v_event public.outbox_events%ROWTYPE;
   v_latest public.preparation_dispatch_attempts%ROWTYPE;
   v_attempt_count integer;
+  v_admitted_count integer;
   v_quarantine_id uuid;
   v_reason_code varchar;
   v_failure_reference uuid;
@@ -5188,6 +5715,21 @@ BEGIN
     SELECT count(*)::integer INTO v_attempt_count
       FROM public.preparation_dispatch_attempts
      WHERE outbox_event_id = v_event.id;
+    SELECT count(*)::integer INTO v_admitted_count
+      FROM public.preparation_dispatch_attempts AS attempts
+     WHERE attempts.outbox_event_id = v_event.id
+       AND attempts.status = 'failed'
+       AND (
+         attempts.error_code = 'worker_lease_expired'
+         OR EXISTS (
+           SELECT 1 FROM public.preparation_dispatch_failure_evidence AS evidence
+            WHERE evidence.dispatch_attempt_id = attempts.id
+              AND evidence.outbox_event_id = attempts.outbox_event_id
+              AND evidence.classification = attempts.failure_classification
+              AND evidence.error_code = attempts.error_code
+              AND evidence.failure_reference = attempts.failure_reference
+         )
+       );
     SELECT * INTO v_latest
       FROM public.preparation_dispatch_attempts
      WHERE outbox_event_id = v_event.id
@@ -5197,10 +5739,17 @@ BEGIN
     IF NOT FOUND OR v_latest.status <> 'failed' THEN
       RAISE EXCEPTION 'preparation_dispatch_quarantine_ineligible' USING ERRCODE = '42501';
     END IF;
-    IF v_attempt_count >= 8 THEN
+    IF v_attempt_count >= 8 AND v_admitted_count = v_attempt_count THEN
       v_reason_code := 'retry_budget_exhausted';
     ELSIF v_latest.failure_classification IN (
       'unsupported', 'evidence_integrity', 'permanent'
+    ) AND EXISTS (
+      SELECT 1 FROM public.preparation_dispatch_failure_evidence AS evidence
+       WHERE evidence.dispatch_attempt_id = v_latest.id
+         AND evidence.outbox_event_id = v_event.id
+         AND evidence.classification = v_latest.failure_classification
+         AND evidence.error_code = v_latest.error_code
+         AND evidence.failure_reference = v_latest.failure_reference
     ) THEN
       v_reason_code := v_latest.error_code;
     ELSE
@@ -5478,6 +6027,21 @@ $$;
 
 
 --
+-- Name: protect_preparation_dispatch_failure_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_preparation_dispatch_failure_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Preparation dispatch failure evidence is immutable'
+    USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
 -- Name: protect_preparation_dispatch_quarantine(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5654,6 +6218,36 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: require_payment_settlement_transition_completion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.require_payment_settlement_transition_completion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.payment_settlement_transition_contexts AS contexts
+     WHERE contexts.id = NEW.id
+       AND contexts.applied_at IS NOT NULL
+       AND contexts.completed_at IS NOT NULL
+  )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.payment_attempts AS attempts
+        WHERE attempts.id = NEW.payment_attempt_id
+          AND attempts.payment_id = NEW.payment_id
+          AND attempts.idempotency_key = NEW.idempotency_key
+          AND attempts.status = NEW.expected_attempt_status
+     ) THEN
+    RAISE EXCEPTION 'Settlement transition must persist and complete atomically'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
 END;
 $$;
 
@@ -7056,6 +7650,42 @@ CREATE TABLE public.payment_review_cases (
 
 
 --
+-- Name: payment_settlement_transition_contexts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_settlement_transition_contexts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    backend_pid integer NOT NULL,
+    transaction_id bigint NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    payment_id uuid NOT NULL,
+    payment_attempt_id uuid CONSTRAINT payment_settlement_transition_conte_payment_attempt_id_not_null NOT NULL,
+    actor_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    role_assignment_reference uuid CONSTRAINT payment_settlement_transitio_role_assignment_reference_not_null NOT NULL,
+    employee_reference uuid,
+    assurance_reference uuid,
+    capability character varying NOT NULL,
+    authority_kind character varying NOT NULL,
+    requested_amount bigint CONSTRAINT payment_settlement_transition_context_requested_amount_not_null NOT NULL,
+    currency_code character varying NOT NULL,
+    idempotency_key character varying NOT NULL,
+    expected_attempt_status character varying CONSTRAINT payment_settlement_transition__expected_attempt_status_not_null NOT NULL,
+    authorized_at timestamp(6) with time zone NOT NULL,
+    decided_at timestamp(6) with time zone NOT NULL,
+    applied_at timestamp(6) with time zone,
+    completed_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT payment_settlement_transition_authority_valid CHECK ((((capability)::text = 'pos.payments.cash.confirm'::text) AND ((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND ((expected_attempt_status)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text])))),
+    CONSTRAINT payment_settlement_transition_backend_valid CHECK (((backend_pid > 0) AND (transaction_id > 0))),
+    CONSTRAINT payment_settlement_transition_completion_shape CHECK (((completed_at IS NULL) OR (applied_at IS NOT NULL)))
+);
+
+
+--
 -- Name: payments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7126,6 +7756,31 @@ CREATE TABLE public.preparation_dispatch_attempts (
     CONSTRAINT preparation_dispatch_attempts_lease_shape CHECK (((((actor_type)::text = 'human'::text) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR (((actor_type)::text = 'system'::text) AND ((((status)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text])) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR ((lease_token IS NOT NULL) AND ((char_length(btrim((lease_owner)::text)) >= 1) AND (char_length(btrim((lease_owner)::text)) <= 200)) AND (lease_expires_at IS NOT NULL) AND (heartbeat_at IS NOT NULL) AND (lease_expires_at > started_at) AND (heartbeat_at >= started_at)))))),
     CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('evidence_integrity'::character varying)::text, ('permanent'::character varying)::text])) AND (failure_reference IS NOT NULL)))),
     CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
+);
+
+
+--
+-- Name: preparation_dispatch_failure_evidence; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_dispatch_failure_evidence (
+    id uuid NOT NULL,
+    outbox_event_id uuid NOT NULL,
+    preparation_dispatch_id uuid,
+    dispatch_attempt_id uuid CONSTRAINT preparation_dispatch_failure_evide_dispatch_attempt_id_not_null NOT NULL,
+    system_invocation_id uuid CONSTRAINT preparation_dispatch_failure_evid_system_invocation_id_not_null NOT NULL,
+    classification character varying(40) NOT NULL,
+    error_code character varying(120) NOT NULL,
+    failure_reference uuid CONSTRAINT preparation_dispatch_failure_evidenc_failure_reference_not_null NOT NULL,
+    source_snapshot_fingerprint character varying(64),
+    producer character varying(120) NOT NULL,
+    facts jsonb NOT NULL,
+    decided_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    CONSTRAINT preparation_failure_evidence_classification_allowed CHECK (((classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('permanent'::character varying)::text, ('evidence_integrity'::character varying)::text]))),
+    CONSTRAINT preparation_failure_evidence_facts_object CHECK ((jsonb_typeof(facts) = 'object'::text)),
+    CONSTRAINT preparation_failure_evidence_fingerprint_format CHECK (((source_snapshot_fingerprint IS NULL) OR ((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT preparation_failure_evidence_producer_exact CHECK (((producer)::text = 'preparation.dispatch_consumer'::text))
 );
 
 
@@ -7252,6 +7907,7 @@ CREATE TABLE public.preparation_settlement_contexts (
     settled_at timestamp(6) with time zone NOT NULL,
     opened_at timestamp(6) with time zone NOT NULL,
     completed_at timestamp(6) with time zone,
+    payment_transition_context_id uuid,
     CONSTRAINT preparation_settlement_contexts_backend_valid CHECK (((backend_pid > 0) AND (transaction_id > 0))),
     CONSTRAINT preparation_settlement_contexts_completion_shape CHECK ((((preparation_dispatch_id IS NULL) = (outbox_event_id IS NULL)) AND ((completed_at IS NULL) OR (preparation_dispatch_id IS NOT NULL)))),
     CONSTRAINT preparation_settlement_contexts_times_finite CHECK ((isfinite(settled_at) AND isfinite(opened_at) AND ((completed_at IS NULL) OR isfinite(completed_at))))
@@ -8313,6 +8969,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: payment_settlement_transition_contexts payment_settlement_transition_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_settlement_transition_contexts
+    ADD CONSTRAINT payment_settlement_transition_contexts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: payments payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8337,6 +9001,14 @@ ALTER TABLE ONLY public.preparation_dispatch_attempts
 
 
 --
+-- Name: preparation_dispatch_failure_evidence preparation_dispatch_failure_evidence_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_dispatch_failure_evidence_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: preparation_dispatch_quarantines preparation_dispatch_quarantines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8358,6 +9030,22 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 ALTER TABLE ONLY public.preparation_execution_receipts
     ADD CONSTRAINT preparation_execution_receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_failure_evidence_attempt_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_failure_evidence_attempt_unique UNIQUE (dispatch_attempt_id);
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_failure_evidence_reference_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_failure_evidence_reference_unique UNIQUE (failure_reference);
 
 
 --
@@ -8896,6 +9584,13 @@ CREATE INDEX index_preparation_execution_receipts_on_item ON public.preparation_
 --
 
 CREATE UNIQUE INDEX index_preparation_execution_receipts_on_semantic_key ON public.preparation_execution_receipts USING btree (preparation_ticket_id, operation_type, idempotency_key);
+
+
+--
+-- Name: index_preparation_failure_evidence_on_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_failure_evidence_on_event ON public.preparation_dispatch_failure_evidence USING btree (outbox_event_id, decided_at);
 
 
 --
@@ -9484,6 +10179,20 @@ CREATE UNIQUE INDEX uq_order_repricing_acceptances_operation_item ON public.orde
 --
 
 CREATE UNIQUE INDEX uq_order_repricing_acceptances_transition ON public.order_repricing_acceptances USING btree (transition_id);
+
+
+--
+-- Name: uq_payment_settlement_transition_attempt; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_settlement_transition_attempt ON public.payment_settlement_transition_contexts USING btree (payment_attempt_id);
+
+
+--
+-- Name: uq_payment_settlement_transition_current; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payment_settlement_transition_current ON public.payment_settlement_transition_contexts USING btree (backend_pid, transaction_id, payment_id);
 
 
 --
@@ -10103,6 +10812,13 @@ CREATE TRIGGER payment_attempts_terminal_evidence_immutable BEFORE UPDATE ON pub
 
 
 --
+-- Name: payment_settlement_transition_contexts payment_settlement_transition_completion; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER payment_settlement_transition_completion AFTER INSERT OR UPDATE ON public.payment_settlement_transition_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_payment_settlement_transition_completion();
+
+
+--
 -- Name: payments payments_capture_preparation_settlement; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -10135,6 +10851,13 @@ CREATE CONSTRAINT TRIGGER preparation_delivery_contexts_require_completion AFTER
 --
 
 CREATE TRIGGER preparation_dispatch_attempts_protect_evidence BEFORE DELETE OR UPDATE ON public.preparation_dispatch_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_dispatch_attempt_evidence();
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_dispatch_failure_evidence_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_dispatch_failure_evidence_immutable BEFORE DELETE OR UPDATE ON public.preparation_dispatch_failure_evidence FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_dispatch_failure_evidence();
 
 
 --
@@ -10644,6 +11367,14 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: preparation_settlement_contexts fk_preparation_settlement_payment_transition; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_settlement_contexts
+    ADD CONSTRAINT fk_preparation_settlement_payment_transition FOREIGN KEY (payment_transition_context_id) REFERENCES public.payment_settlement_transition_contexts(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_preparation_tickets_order_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10689,6 +11420,14 @@ ALTER TABLE ONLY public.products
 
 ALTER TABLE ONLY public.preparation_dispatch_quarantines
     ADD CONSTRAINT fk_rails_04b3a15bc4 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_settlement_transition_contexts fk_rails_086179fb1b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_settlement_transition_contexts
+    ADD CONSTRAINT fk_rails_086179fb1b FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
 
 
 --
@@ -10817,6 +11556,14 @@ ALTER TABLE ONLY public.solid_queue_blocked_executions
 
 ALTER TABLE ONLY public.preparation_settlement_contexts
     ADD CONSTRAINT fk_rails_4ed08a6f97 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_settlement_transition_contexts fk_rails_5fa3b7a7ea; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_settlement_transition_contexts
+    ADD CONSTRAINT fk_rails_5fa3b7a7ea FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE RESTRICT;
 
 
 --
@@ -11185,6 +11932,30 @@ ALTER TABLE ONLY public.organization_audit_events
 
 ALTER TABLE ONLY public.organization_audit_events
     ADD CONSTRAINT organization_audit_events_registration_catalog_fk FOREIGN KEY (registration_id, producer_key, event_type, event_version) REFERENCES public.organization_audit_event_catalog(registration_id, producer_key, event_type, event_version) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_failure_evidence_attempt_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_failure_evidence_attempt_fk FOREIGN KEY (dispatch_attempt_id) REFERENCES public.preparation_dispatch_attempts(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_failure_evidence_dispatch_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_failure_evidence_dispatch_fk FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_dispatch_failure_evidence preparation_failure_evidence_event_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
+    ADD CONSTRAINT preparation_failure_evidence_event_fk FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
 
 
 --
@@ -11658,6 +12429,8 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205109000'),
+('20261205108000'),
 ('20261205107000'),
 ('20261205106000'),
 ('20261205105000'),
