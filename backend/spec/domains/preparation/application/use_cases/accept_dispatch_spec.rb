@@ -56,7 +56,6 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       id_generator: sequence_ids,
       clock: -> { now },
       failure_reference_source: -> { SecureRandom.uuid },
-      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
       transition_boundary: transition_boundary
     ).call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
 
@@ -91,8 +90,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     expect(outbox).to have_received(:acknowledge).with(event: event, now: now)
     expect(attempt_repository).to have_received(:succeed).with(
       attempt_id: intake_attempt.id,
-      lease_token: lease_token,
-      now: now
+      lease_token: lease_token
     )
   end
 
@@ -152,7 +150,6 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now },
       failure_reference_source: -> { "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa" },
-      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
       transition_boundary: transition_boundary
     )
 
@@ -166,9 +163,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       lease_token: lease_token,
       classification: :unsupported,
       error_code: "order_snapshot_unsupported",
-      failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa",
-      retry_at: nil,
-      now: now
+      failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa"
     )
   end
 
@@ -204,8 +199,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     expect(outbox).not_to have_received(:acknowledge)
     expect(attempts).to have_received(:succeed).with(
       attempt_id: intake_attempt.id,
-      lease_token: lease_token,
-      now: now
+      lease_token: lease_token
     )
   end
 
@@ -264,7 +258,6 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now },
       failure_reference_source: -> { SecureRandom.uuid },
-      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
       transition_boundary: transition_boundary
     )
   end
@@ -310,7 +303,6 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       id_generator: -> { SecureRandom.uuid },
       clock: -> { now },
       failure_reference_source: -> { "aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa" },
-      recovery_policy: Preparation::Application::DispatchRecoveryPolicy.new,
       transition_boundary: transition_boundary
     )
   end

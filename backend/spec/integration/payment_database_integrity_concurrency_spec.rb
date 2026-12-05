@@ -21,7 +21,8 @@ RSpec.describe "payment database integrity under concurrency", :concurrency do
               insert_attempt(payment, index)
               Payments::Infrastructure::Persistence::PaymentRecord.where(id: payment.id).update_all(
                 funding_status: "fully_paid",
-                successful_amount: payment.target_amount
+                successful_amount: payment.target_amount,
+                fully_settled_at: Time.utc(2026, 11, 14, 10, 1, index)
               )
             end
             :committed

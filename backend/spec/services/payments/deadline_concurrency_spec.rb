@@ -50,48 +50,19 @@ RSpec.describe "payment deadline concurrency", :concurrency do
     cleanup_order(order)
   end
 
-  it "evaluates dispatch eligibility after waiting for the Order lock" do
+  it "rejects a detached paid state that omits the settlement handoff" do
     actor_id = SecureRandom.uuid
     confirmed_at = Time.utc(2026, 11, 14, 11, 0, 0)
     order = create_confirmed_order(actor_id:, confirmed_at:, suffix: "dispatch-lock-wait")
-    record_valid_settlement(order, confirmed_at + 1.minute)
-    clock = MutableClock.new(order.payment_expires_at - 1.second)
-    lock_acquired = Queue.new
-    release_lock = Queue.new
-    command_started = Queue.new
 
-    holder = hold_order_lock(order, lock_acquired, release_lock)
-    lock_acquired.pop
+    expect do
+      record_valid_settlement(order, confirmed_at + 1.minute)
+    end.to raise_error(ActiveRecord::StatementInvalid, /handoff must complete atomically/)
 
-    requester = Thread.new do
-      ActiveRecord::Base.connection_pool.with_connection do
-        command_started << true
-        begin
-          PreparationComposition.request_dispatch(
-            order_id: order.id,
-            actor_id: actor_id,
-            idempotency_key: "dispatch-after-lock-wait",
-            clock: clock
-          )
-        rescue DomainError => error
-          error
-        end
-      end
-    end
-    command_started.pop
-    clock.value = order.payment_expires_at
-    release_lock << true
-    result = requester.value
-    holder.join
-
-    expect(result).to be_a(DomainError)
-    expect(result.code).to eq("order_not_dispatchable")
     expect(order.reload).to have_attributes(status: "confirmed")
+    expect(payment_for(order).reload).to have_attributes(funding_status: "unpaid")
     expect(preparation_dispatch_for(order)).to be_nil
   ensure
-    release_lock << true if holder&.alive?
-    holder&.join
-    requester&.join
     cleanup_order(order)
   end
 

@@ -10,6 +10,7 @@ RSpec.describe "POS 2E Preparation migrations" do
   RECOVERY_HARDENING_VERSION = "20261205104000"
   DELIVERY_LEASE_VERSION = "20261205105000"
   PREPARATION_TRANSITION_CONTRACT_VERSION = "20261205106000"
+  AUTHORITY_BOUNDARY_VERSION = "20261205107000"
 
   it "preserves populated Dispatch and Outbox evidence without fabricating Ticket history" do
     DisposableMigrationDatabase.open do |database|
@@ -227,6 +228,58 @@ RSpec.describe "POS 2E Preparation migrations" do
     end
   end
 
+  it "preserves compatible settled handoffs and replaces caller-controlled worker functions" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(
+        database,
+        branch_id: references.fetch(:branch_id),
+        settled: true
+      )
+
+      database.migrate!(target: AUTHORITY_BOUNDARY_VERSION)
+
+      expect(database.migration_versions).to include(AUTHORITY_BOUNDARY_VERSION)
+      expect(database.query_value(
+        "SELECT count(*) FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("1")
+      expect(database.query_value("SELECT count(*) FROM preparation_settlement_contexts")).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("new:old-removed")
+        SELECT
+          CASE WHEN to_regprocedure(
+            'public.preparation_claim_dispatch_delivery(uuid,uuid,uuid,character varying)'
+          ) IS NOT NULL THEN 'new' ELSE 'new-missing' END || ':' ||
+          CASE WHEN to_regprocedure(
+            'public.preparation_claim_dispatch_delivery(uuid,uuid,uuid,character varying,timestamp with time zone,integer,timestamp with time zone)'
+          ) IS NULL THEN 'old-removed' ELSE 'old-present' END
+      SQL
+    end
+  end
+
+  it "rejects incompatible unsettled historical handoffs atomically in migration 1070" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
+      references = database.insert_reference_fixture
+      evidence = insert_pending_dispatch(database, branch_id: references.fetch(:branch_id))
+
+      result = database.migrate!(target: AUTHORITY_BOUNDARY_VERSION, allow_failure: true)
+
+      expect(result).not_to be_success
+      expect(result.stderr + result.stdout).to include("incompatible historical handoff")
+      expect(database.migration_versions).not_to include(AUTHORITY_BOUNDARY_VERSION)
+      expect(database.query_value("SELECT to_regclass('public.preparation_settlement_contexts')")).to be_nil
+      expect(database.query_value(
+        "SELECT count(*) FROM preparation_dispatches WHERE id = '#{evidence.fetch(:dispatch_id)}'"
+      )).to eq("1")
+      expect(database.query_value(<<~SQL)).to eq("old-retained")
+        SELECT CASE WHEN to_regprocedure(
+          'public.preparation_claim_dispatch_delivery(uuid,uuid,uuid,character varying,timestamp with time zone,integer,timestamp with time zone)'
+        ) IS NOT NULL THEN 'old-retained' ELSE 'old-missing' END
+      SQL
+    end
+  end
+
   it "times out safely without partially applying migration 1040" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: EXECUTION_EVIDENCE_VERSION)
@@ -252,7 +305,7 @@ RSpec.describe "POS 2E Preparation migrations" do
 
   private
 
-  def insert_pending_dispatch(database, branch_id:)
+  def insert_pending_dispatch(database, branch_id:, settled: false)
     order_id = SecureRandom.uuid
     payment_id = SecureRandom.uuid
     dispatch_id = SecureRandom.uuid
@@ -280,6 +333,25 @@ RSpec.describe "POS 2E Preparation migrations" do
           id, order_id, target_amount, currency_code, created_at, updated_at
         ) VALUES ($1, $2, 80000, 'VND', $3, $3)
       SQL
+      if settled
+        connection.exec_params(<<~SQL, [ SecureRandom.uuid, payment_id, actor_id, requested_at ])
+          INSERT INTO payment_attempts (
+            id, payment_id, method, status, requested_amount, confirmed_amount,
+            currency_code, idempotency_key, confirmed_by_actor_id, confirmed_at,
+            created_at, updated_at
+          ) VALUES (
+            $1, $2, 'cash', 'succeeded', 80000, 80000, 'VND',
+            'pos2e-migration-settlement', $3, $4, $4, $4
+          )
+        SQL
+        connection.exec_params(<<~SQL, [ payment_id, requested_at ])
+          UPDATE payments
+             SET funding_status = 'fully_paid', attempt_activity = 'idle',
+                 successful_amount = target_amount, fully_settled_at = $2,
+                 updated_at = $2
+           WHERE id = $1
+        SQL
+      end
       connection.exec_params(<<~SQL, [ dispatch_id, order_id, payment_id, branch_id, requested_at ])
         INSERT INTO preparation_dispatches (
           id, order_id, payment_id, branch_id, status, idempotency_key,
