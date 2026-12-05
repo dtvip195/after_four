@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR architecture maintainers
 
-**Last reconciled:** 2026-12-05
+**Last reconciled:** 2026-12-06
 
 **Scope:** Accepted architecture routing; does not authorize unrelated migration or feature work
 
@@ -45,6 +45,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0015](adr/0015-pos-2e-preparation-execution.md) | POS 2E Preparation and Kitchen Execution |
 | [0016](adr/0016-pos-2e-settlement-and-worker-authority.md) | POS 2E settlement, recovery evidence and worker authority |
 | [0017](adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) | POS 2F settlement, reconciliation, and financial corrections |
+| [0018](adr/0018-pos-frontend-ux-integration.md) | POS 2B–2F frontend and UX integration |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 
