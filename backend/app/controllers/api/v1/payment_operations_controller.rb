@@ -5,8 +5,8 @@ module Api
       include PosBusinessAuthorization
 
       before_action :authenticate_identity_session!
-      before_action :require_same_origin!
-      before_action :verify_identity_csrf!
+      before_action :require_same_origin!, except: :activity
+      before_action :verify_identity_csrf!, except: :activity
 
       rescue_from Orders::Application::Ports::OrderRepository::NotFound, with: :render_resource_not_found
       rescue_from DomainError, with: :render_domain_error
