@@ -430,9 +430,10 @@ RSpec.describe "POS 2E Preparation migrations" do
 
   it "refuses incompatible populated refund state without partially applying migration 1130" do
     DisposableMigrationDatabase.open do |database|
-      database.migrate!(target: CONTROLLED_BANK_SETTLEMENT_VERSION)
+      database.migrate!(target: PREPARATION_TRANSITION_CONTRACT_VERSION)
       references = database.insert_reference_fixture
       insert_pending_dispatch(database, branch_id: references.fetch(:branch_id), settled: true)
+      database.migrate!(target: CONTROLLED_BANK_SETTLEMENT_VERSION)
       database.execute(<<~SQL)
         UPDATE payments
            SET funding_status = 'fully_refunded', refunded_amount = 0
