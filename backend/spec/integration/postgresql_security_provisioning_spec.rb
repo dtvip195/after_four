@@ -1431,12 +1431,16 @@ RSpec.describe "PostgreSQL security provisioning" do
   def exercise_concurrent_runtime_settlement_handoff(
     authorization:, preparation:, settlement_authorization:
   )
-    gate = Queue.new
+    ready = Queue.new
+    release = Queue.new
+    backend_pids = Queue.new
     outcomes = Queue.new
     threads = 2.times.map do
       Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
-          gate.pop
+          backend_pids << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
+          ready << true
+          release.pop
           outcomes << PaymentComposition.confirm_cash(
             order_id: preparation.fetch(:concurrent_order_id),
             actor_id: authorization.fetch(:actor_id),
@@ -1452,8 +1456,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         outcomes << error
       end
     end
-    2.times { gate << true }
-    threads.each(&:join)
+    2.times { ready.pop }
+    2.times { release << true }
+    threads.each do |thread|
+      raise "concurrent settlement worker did not finish" unless thread.join(10)
+    end
+    expect(2.times.map { backend_pids.pop }.uniq.length).to eq(2)
     results = 2.times.map { outcomes.pop }
 
     expect(results.grep(StandardError)).to be_empty
@@ -1472,7 +1480,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       ).count
     ).to eq(1)
   ensure
-    threads&.each { |thread| thread.join(5) }
+    threads&.each { |thread| thread.join(1) }
   end
 
   def exercise_late_runtime_settlement(authorization:, preparation:, settlement_authorization:)

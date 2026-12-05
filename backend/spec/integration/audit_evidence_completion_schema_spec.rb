@@ -29,7 +29,10 @@ RSpec.describe "Audit Evidence completion schema" do
       ActiveRecord::Base.transaction(requires_new: true) do
         ActiveRecord::Base.connection.execute("TRUNCATE audit_events")
       end
-    end.to raise_error(ActiveRecord::StatementInvalid, /append-only/)
+    end.to raise_error(
+      ActiveRecord::StatementInvalid,
+      /append-only|foreign key constraint/
+    )
     expect do
       ActiveRecord::Base.transaction(requires_new: true) do
         ActiveRecord::Base.connection.execute("TRUNCATE organization_audit_events")

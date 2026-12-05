@@ -88,6 +88,42 @@ RSpec.describe "Preparation Dispatch intake" do
     remove_audit_failure!
   end
 
+  it "records a malformed found snapshot as a transient failure through the real repository" do
+    source = create_supported_source("malformed-found-snapshot")
+    work = claim(source)
+    malformed_source = instance_double(
+      Preparation::Application::Ports::OrderSnapshotSource,
+      fetch_for_acceptance:
+        Preparation::Application::Ports::OrderSnapshotSource::Result.found(Object.new)
+    )
+    allow(PreparationOrdersSnapshotSource).to receive(:new).and_return(malformed_source)
+
+    expect { accept_work(work, at: now + 4) }
+      .to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
+        expect(error).to have_attributes(
+          code: "intake_dependency_unavailable",
+          classification: :transient
+        )
+      end
+
+    attempt = Preparation::Infrastructure::Persistence::DispatchAttemptRecord.find(work.attempt_id)
+    expect(attempt).to have_attributes(
+      status: "failed",
+      failure_classification: "transient",
+      error_code: "intake_dependency_unavailable"
+    )
+    evidence = ActiveRecord::Base.connection.select_one(<<~SQL)
+      SELECT classification, error_code, source_snapshot_fingerprint
+        FROM public.preparation_dispatch_failure_evidence
+       WHERE dispatch_attempt_id = #{ActiveRecord::Base.connection.quote(work.attempt_id)}::uuid
+    SQL
+    expect(evidence).to include(
+      "classification" => "transient",
+      "error_code" => "intake_dependency_unavailable",
+      "source_snapshot_fingerprint" => nil
+    )
+  end
+
   it "serializes two independent consumers without duplicate Ticket or Item evidence" do
     source = create_supported_source("concurrent")
     work = claim(source)

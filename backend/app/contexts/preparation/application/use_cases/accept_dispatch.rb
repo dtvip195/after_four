@@ -201,7 +201,12 @@ module Preparation
           unless result.is_a?(Ports::OrderSnapshotSource::Result)
             fail_intake!("order_snapshot_inconsistent", :evidence_integrity)
           end
-          return result.snapshot if result.found?
+          if result.found?
+            unless result.snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot)
+              fail_intake!("intake_dependency_unavailable", :transient)
+            end
+            return result.snapshot
+          end
           fail_intake!("order_snapshot_missing", :evidence_integrity) if result.not_found?
           fail_intake!("order_snapshot_unsupported", :unsupported) if result.unsupported?
           fail_intake!("order_snapshot_inconsistent", :evidence_integrity) if result.inconsistent?

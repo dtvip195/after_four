@@ -210,15 +210,15 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       use_case.call(outbox_event_id: event_id, attempt_id: intake_attempt.id, lease_token: lease_token)
     end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure) do |error|
       expect(error).to have_attributes(
-        code: "order_snapshot_scope_inconsistent",
-        classification: :evidence_integrity
+        code: "intake_dependency_unavailable",
+        classification: :transient
       )
     end
     expect(attempts).to have_received(:fail).with(
       attempt_id: intake_attempt.id,
       lease_token: lease_token,
-      classification: :evidence_integrity,
-      error_code: "order_snapshot_scope_inconsistent",
+      classification: :transient,
+      error_code: "intake_dependency_unavailable",
       failure_reference: "aaaaaaaa-4444-4444-8444-aaaaaaaaaaaa",
       source_snapshot_fingerprint: nil
     )
