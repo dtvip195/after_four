@@ -65,6 +65,8 @@ module Payments
             duplicate: matches.where.not(payment_id: payment_id).exists?,
             conflicting: matches.where(payment_id: payment_id).exists?
           }.freeze
+        rescue PG::Error => error
+          raise mapped_database_error(error), cause: error
         end
 
         def record_evidence(
@@ -134,6 +136,8 @@ module Payments
             idempotency_key: idempotency_key
           )
           replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+        rescue PG::Error => error
+          raise mapped_database_error(error), cause: error
         end
 
         def approve(
@@ -218,6 +222,8 @@ module Payments
           )
           record.update!(status: "approved", resolved_at: now, updated_at: now)
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        rescue PG::Error => error
+          raise mapped_database_error(error), cause: error
         end
 
         def decide(
@@ -299,6 +305,8 @@ module Payments
             updated_at: now
           )
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
+        rescue PG::Error => error
+          raise mapped_database_error(error), cause: error
         end
 
         private
@@ -396,6 +404,32 @@ module Payments
 
         def parse_time(value)
           value.respond_to?(:to_time) ? value.to_time.utc : Time.iso8601(value)
+        end
+
+        def mapped_database_error(error)
+          message = error.result&.error_field(PG::Result::PG_DIAG_MESSAGE_PRIMARY)
+          code, public_message = case message
+          when "Payment reconciliation scope is invalid",
+            "One exact Payment reconciliation scope is required",
+            "One exact Reconciliation Case is required"
+            [ "resource_not_found", "Payment reconciliation target was not found" ]
+          when "Payment evidence idempotency conflict",
+            "Reconciliation decision idempotency conflict"
+            [ "idempotency_conflict", "Idempotency key was already used with different input" ]
+          when "Payment evidence classification is invalid"
+            [ "invalid_payment_evidence", "Payment evidence is invalid" ]
+          when "Only exact unique bank evidence may settle a Payment"
+            [ "unverified_payment_evidence", "Payment evidence is not settlement eligible" ]
+          when "Reconciliation Case transition is invalid"
+            [ "reconciliation_transition_invalid", "Reconciliation Case cannot transition" ]
+          when "Reconciliation rejection reason is invalid",
+            "Reconciliation reopening reason is invalid",
+            "Reconciliation decision is invalid"
+            [ "invalid_reconciliation_decision", "Reconciliation decision is invalid" ]
+          else
+            [ "forbidden", "Payment reconciliation was rejected by database authority" ]
+          end
+          Domain::Errors::RuleViolation.new(code, public_message)
         end
 
         def guarded_runtime?(connection)

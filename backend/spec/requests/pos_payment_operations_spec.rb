@@ -371,6 +371,92 @@ RSpec.describe "POS Payment operations API", type: :request do
     ).to eq(2)
   end
 
+  it "keeps delayed, discrepant, duplicate and conflicting bank evidence fail-closed" do
+    delayed_order = create_confirmed_order(key_suffix: "delayed")
+    underpaid_order = create_confirmed_order(key_suffix: "underpaid")
+    overpaid_order = create_confirmed_order(key_suffix: "overpaid")
+    duplicate_order = create_confirmed_order(key_suffix: "duplicate")
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.bank.observe")
+
+    submit_bank_observation(
+      delayed_order,
+      amount: 120_000,
+      external_reference: "delayed-bank-reference",
+      idempotency_key: "delayed-bank-observation-001",
+      observed_at: now - 2.hours,
+      cookie: cookie,
+      csrf: csrf
+    )
+    delayed_case_id = response.parsed_body.dig("data", "id")
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "classification")).to eq("exact")
+
+    grant_owner_mfa("pos.payments.reconciliation.approve")
+    post reconciliation_approval_path(delayed_order, delayed_case_id),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "delayed-bank-approval-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(payment_for(delayed_order).funding_status).to eq("fully_paid")
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(
+      order_id: delayed_order.id
+    ).count).to eq(1)
+
+    grant_owner_mfa("pos.payments.bank.observe")
+    submit_bank_observation(
+      underpaid_order,
+      amount: 100_000,
+      external_reference: "underpayment-bank-reference",
+      idempotency_key: "underpayment-observation-001",
+      cookie: cookie,
+      csrf: csrf
+    )
+    expect(response.parsed_body.dig("data", "attributes", "classification"))
+      .to eq("underpayment")
+
+    submit_bank_observation(
+      overpaid_order,
+      amount: 130_000,
+      external_reference: "overpayment-bank-reference",
+      idempotency_key: "overpayment-observation-001",
+      cookie: cookie,
+      csrf: csrf
+    )
+    expect(response.parsed_body.dig("data", "attributes", "classification"))
+      .to eq("overpayment")
+
+    submit_bank_observation(
+      duplicate_order,
+      amount: 120_000,
+      external_reference: "delayed-bank-reference",
+      idempotency_key: "duplicate-bank-observation-001",
+      cookie: cookie,
+      csrf: csrf
+    )
+    expect(response.parsed_body.dig("data", "attributes", "classification"))
+      .to eq("duplicate")
+
+    submit_bank_observation(
+      delayed_order,
+      amount: 120_000,
+      external_reference: "delayed-bank-reference",
+      idempotency_key: "conflicting-bank-observation-001",
+      cookie: cookie,
+      csrf: csrf
+    )
+    expect(response.parsed_body.dig("data", "attributes", "classification"))
+      .to eq("conflict")
+
+    [ underpaid_order, overpaid_order, duplicate_order ].each do |order|
+      expect(payment_for(order)).to have_attributes(funding_status: "unpaid", successful_amount: 0)
+      expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id))
+        .to be_empty
+    end
+  end
+
   it "records a partial cash refund with approval, failed execution, retry and canonical audit" do
     order = create_confirmed_order
     cookie, csrf = sign_in_owner
@@ -593,20 +679,20 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   private
 
-  def create_confirmed_order(branch_record: branch)
+  def create_confirmed_order(branch_record: branch, key_suffix: SecureRandom.hex(8))
     order = create_order_draft_record(
       actor_id: owner.id,
       branch_id: branch_record.id,
       channel: "takeaway",
       total_amount: 120_000,
       currency_code: "VND",
-      idempotency_key: "payment-operation-order-create",
+      idempotency_key: "payment-operation-order-create-#{key_suffix}",
       now: now - 2.minutes
     )
     confirm_order_record(
       order_id: order.id,
       actor_id: owner.id,
-      idempotency_key: "payment-operation-order-confirm",
+      idempotency_key: "payment-operation-order-confirm-#{key_suffix}",
       expected_version: order.lock_version,
       now: now - 1.minute
     )
@@ -673,6 +759,24 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   def payment_activity_path(order)
     "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-activity"
+  end
+
+  def submit_bank_observation(
+    order, amount:, external_reference:, idempotency_key:, cookie:, csrf:,
+    observed_at: now
+  )
+    post evidence_path(order, "bank-observations"),
+      params: {
+        data: {
+          amount: amount,
+          currency_code: "VND",
+          external_reference: external_reference,
+          evidence_digest: Digest::SHA256.hexdigest("evidence:#{idempotency_key}"),
+          observed_at: observed_at.iso8601(6)
+        }
+      },
+      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => idempotency_key),
+      as: :json
   end
 
   def truncate_guards
