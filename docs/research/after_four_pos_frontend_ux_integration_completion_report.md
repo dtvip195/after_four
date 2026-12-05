@@ -37,6 +37,7 @@ not exist.
 | `e08ccb0` | Record ADR-0018, API consumer/recovery contract, project/workstream state, architecture, and local setup |
 | `e328808` | Publish the first bounded completion-evidence report after all initial local and CI gates passed |
 | `a396d5b` | Close independent-review gaps in runtime decoding, POS API boundaries, command intent reuse, cursor continuation, and regression/resilience coverage |
+| `d6c4314` | Preserve the loaded Preparation cursor window during polling, split Payment orchestration from focused views, and close the mobile policy-code overflow |
 
 The report itself is a follow-up documentation commit on the same PR. The exact merge SHA is
 verified and reported after GitHub merges the reviewed PR; it is not predicted here.
@@ -97,8 +98,8 @@ workstream.
 | Bundler Audit | 1,427 advisories current to 2026-12-04; no vulnerabilities |
 | Frontend TypeScript | Passed |
 | Frontend Oxlint | Passed with no warnings |
-| Vite production build | Passed; 2,348 modules transformed |
-| Playwright real API suite | 29 tests, 0 failures in 1.4 minutes |
+| Vite production build | Passed; 2,354 modules transformed |
+| Playwright real API suite | 30 tests, 0 failures in 1.7 minutes |
 | CI workflow security verifier | Passed; 10 pinned action uses |
 | POS 2B status validator | 4 runs, 5 assertions, 0 failures |
 | Documentation verifier | Passed in a clean clone; 265 Markdown documents, 38 canonical declarations |
@@ -114,6 +115,15 @@ closes those findings with runtime decoding from `unknown`, cursor continuation,
 command-intent hook, separate Order/Payment/Preparation APIs, and browser-runner coverage for
 CSRF failure, malformed responses, authorization feedback, form validation, loading/empty/
 failure states, offline retry, duplicate replay, and stale-version rejection.
+
+The follow-up review then found that Preparation polling collapsed an operator's appended
+cursor window and that Payment presentation still owned too much orchestration. Commit
+`d6c4314` refetches the loaded window during polling, preserves a selected later-page Ticket,
+extracts a Payment orchestration hook plus focused Evidence/Reconciliation/Refund/Activity
+views, and adds a 51-Ticket regression. The second review also surfaced an intermittent mobile
+overflow from the long Catalog policy-decision code; the code now breaks safely within its
+alert, and the 390px layout check passed three consecutive focused runs before the clean full
+suite.
 
 The separately tagged POS 2B database proof and deployment-topology proof were not rerun:
 this work changes neither their database boundary nor deployment topology. The full backend
