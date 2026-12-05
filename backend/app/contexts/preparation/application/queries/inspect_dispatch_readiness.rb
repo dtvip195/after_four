@@ -63,7 +63,6 @@ module Preparation
             attempt_number: candidate.attempt_number,
             error_code: candidate.error_code,
             failure_reference: candidate.failure_reference,
-            lease_owner: candidate.lease_owner,
             lease_expires_at: candidate.lease_expires_at,
             heartbeat_at: candidate.heartbeat_at,
             quarantine_reason: candidate.quarantine_reason,

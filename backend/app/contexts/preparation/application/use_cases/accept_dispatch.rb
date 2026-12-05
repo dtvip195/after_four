@@ -135,7 +135,7 @@ module Preparation
         rescue Application::Ports::TransitionBoundary::RuntimeSecurityControlFailure => error
           failure = Errors::DispatchIntakeFailure.new(
             "transaction_integrity_failure",
-            classification: :evidence_integrity,
+            classification: :transient,
             failure_reference: failure_reference_source.call
           )
           record_failure(attempt, normalized_lease_token, failure)

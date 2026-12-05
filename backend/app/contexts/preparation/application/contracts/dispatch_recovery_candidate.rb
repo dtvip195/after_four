@@ -21,7 +21,6 @@ module Preparation
         :failure_classification,
         :error_code,
         :failure_reference,
-        :lease_owner,
         :lease_expires_at,
         :heartbeat_at,
         :quarantine_reason,

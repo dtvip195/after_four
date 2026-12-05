@@ -12,7 +12,6 @@ module Preparation
         :attempt_number,
         :error_code,
         :failure_reference,
-        :lease_owner,
         :lease_expires_at,
         :heartbeat_at,
         :quarantine_reason,
