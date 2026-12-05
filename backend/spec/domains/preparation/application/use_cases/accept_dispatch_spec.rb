@@ -163,7 +163,8 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       lease_token: lease_token,
       classification: :unsupported,
       error_code: "order_snapshot_unsupported",
-      failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa"
+      failure_reference: "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa",
+      source_snapshot_fingerprint: nil
     )
   end
 
@@ -219,6 +220,34 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
         classification: :evidence_integrity
       )
     end
+  end
+
+  it "carries an observed source fingerprint into durable post-bind failure evidence" do
+    snapshot = order_snapshot
+    ticket = persisted_ticket(snapshot: snapshot, source_snapshot_fingerprint: "c" * 64)
+    attempts = instance_double(
+      Preparation::Application::Ports::DispatchAttemptRepository,
+      active: intake_attempt,
+      succeed: intake_attempt,
+      fail: intake_attempt
+    )
+
+    expect do
+      replay_use_case(ticket: ticket, snapshot: snapshot, attempts: attempts).call(
+        outbox_event_id: event_id,
+        attempt_id: intake_attempt.id,
+        lease_token: lease_token
+      )
+    end.to raise_error(Preparation::Application::Errors::DispatchIntakeFailure)
+
+    expect(attempts).to have_received(:fail).with(
+      attempt_id: intake_attempt.id,
+      lease_token: lease_token,
+      classification: :evidence_integrity,
+      error_code: "existing_ticket_inconsistent",
+      failure_reference: "aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa",
+      source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint
+    )
   end
 
   it "rejects replay when the retained Item set conflicts despite the same fingerprint" do

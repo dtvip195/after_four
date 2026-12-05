@@ -6,7 +6,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
     execute "SET LOCAL lock_timeout = '#{LOCK_TIMEOUT}'"
     execute "SET LOCAL statement_timeout = '#{STATEMENT_TIMEOUT}'"
     execute <<~SQL
-      LOCK TABLE public.payments, public.payment_attempts,
+      LOCK TABLE public.audit_events, public.payments, public.payment_attempts,
         public.preparation_settlement_contexts IN SHARE ROW EXCLUSIVE MODE
     SQL
 
@@ -36,6 +36,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
       table.uuid :payment_attempt_id, null: false
       table.uuid :actor_id, null: false
       table.uuid :session_id, null: false
+      table.uuid :correlation_id, null: false
       table.uuid :role_assignment_reference, null: false
       table.uuid :employee_reference
       table.uuid :assurance_reference
@@ -45,6 +46,8 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
       table.string :currency_code, null: false
       table.string :idempotency_key, null: false
       table.string :expected_attempt_status, null: false
+      table.string :producer, null: false, default: "payments.confirm_settlement"
+      table.uuid :audit_event_id
       table.datetime :authorized_at, null: false
       table.datetime :decided_at, null: false
       table.datetime :applied_at
@@ -64,7 +67,8 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
     add_check_constraint :payment_settlement_transition_contexts,
       "capability = 'pos.payments.cash.confirm' " \
         "AND authority_kind IN ('owner', 'branch_manager', 'staff') " \
-        "AND expected_attempt_status IN ('succeeded', 'failed')",
+        "AND expected_attempt_status IN ('succeeded', 'failed') " \
+        "AND producer = 'payments.confirm_settlement'",
       name: "payment_settlement_transition_authority_valid"
     add_check_constraint :payment_settlement_transition_contexts,
       "completed_at IS NULL OR applied_at IS NOT NULL",
@@ -73,6 +77,8 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
       column: :order_id, on_delete: :restrict
     add_foreign_key :payment_settlement_transition_contexts, :payments,
       column: :payment_id, on_delete: :restrict
+    add_foreign_key :payment_settlement_transition_contexts, :audit_events,
+      column: :audit_event_id, on_delete: :restrict
     add_column :preparation_settlement_contexts, :payment_transition_context_id, :uuid
     add_foreign_key :preparation_settlement_contexts, :payment_settlement_transition_contexts,
       column: :payment_transition_context_id,
@@ -91,7 +97,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
         p_attempt_id uuid, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid,
         p_session_id uuid, p_capability varchar, p_authority_kind varchar,
         p_role_assignment_reference uuid, p_employee_reference uuid,
-        p_assurance_reference uuid, p_authorized_at timestamptz
+        p_assurance_reference uuid, p_correlation_id uuid, p_authorized_at timestamptz
       ) RETURNS TABLE(context_id uuid, decided_at timestamptz, replayed boolean)
       LANGUAGE plpgsql VOLATILE SECURITY DEFINER
       SET search_path = pg_catalog, pg_temp
@@ -105,6 +111,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
       BEGIN
         IF p_capability <> 'pos.payments.cash.confirm'
            OR p_authority_kind NOT IN ('owner', 'branch_manager', 'staff')
+           OR p_correlation_id IS NULL
            OR p_idempotency_key IS NULL OR p_idempotency_key = ''
            OR p_requested_amount < 0 THEN
           RAISE EXCEPTION 'Cash settlement operation is not approved' USING ERRCODE = '42501';
@@ -183,15 +190,19 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
              AND (links.effective_until IS NULL OR links.effective_until > v_now)
              AND (links.terminated_at IS NULL OR links.terminated_at > v_now)
            FOR SHARE OF links, employees;
-          IF NOT FOUND OR NOT EXISTS (
-            SELECT 1 FROM public.employee_branch_assignments AS assignments
-             WHERE assignments.employee_id = p_employee_reference
-               AND assignments.organization_id = p_organization_id
-               AND assignments.branch_id = p_branch_id
-               AND assignments.effective_from <= v_now
-               AND (assignments.effective_until IS NULL OR assignments.effective_until > v_now)
-               AND (assignments.terminated_at IS NULL OR assignments.terminated_at > v_now)
-          ) THEN
+          IF NOT FOUND THEN
+            RAISE EXCEPTION 'Effective Workforce scope is required for cash settlement'
+              USING ERRCODE = '42501';
+          END IF;
+          PERFORM 1 FROM public.employee_branch_assignments AS assignments
+           WHERE assignments.employee_id = p_employee_reference
+             AND assignments.organization_id = p_organization_id
+             AND assignments.branch_id = p_branch_id
+             AND assignments.effective_from <= v_now
+             AND (assignments.effective_until IS NULL OR assignments.effective_until > v_now)
+             AND (assignments.terminated_at IS NULL OR assignments.terminated_at > v_now)
+           FOR SHARE;
+          IF NOT FOUND THEN
             RAISE EXCEPTION 'Effective Workforce scope is required for cash settlement'
               USING ERRCODE = '42501';
           END IF;
@@ -230,20 +241,24 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
         IF v_payment.funding_status <> 'unpaid'
            OR v_payment.attempt_activity <> 'idle'
            OR v_payment.successful_amount <> 0 THEN
-          RAISE EXCEPTION 'Payment is not confirmable' USING ERRCODE = '42501';
+          IF v_payment.funding_status <> 'unpaid' OR v_payment.successful_amount <> 0 THEN
+            RAISE EXCEPTION 'Payment is already settled' USING ERRCODE = 'P0001';
+          END IF;
+          RAISE EXCEPTION 'Payment result is unresolved' USING ERRCODE = 'P0001';
         END IF;
 
         INSERT INTO public.payment_settlement_transition_contexts (
           id, backend_pid, transaction_id, organization_id, branch_id, order_id,
           payment_id, payment_attempt_id, actor_id, session_id, role_assignment_reference,
-          employee_reference, assurance_reference, capability, authority_kind,
+          employee_reference, assurance_reference, correlation_id, capability, authority_kind,
           requested_amount, currency_code, idempotency_key, expected_attempt_status,
           authorized_at, decided_at, created_at, updated_at
         ) VALUES (
           v_context_id, pg_backend_pid(), txid_current(), p_organization_id, p_branch_id,
           p_order_id, p_payment_id, p_attempt_id, p_actor_id, p_session_id,
           p_role_assignment_reference, p_employee_reference, p_assurance_reference,
-          p_capability, p_authority_kind, p_requested_amount, upper(p_currency_code),
+          p_correlation_id, p_capability, p_authority_kind, p_requested_amount,
+          upper(p_currency_code),
           p_idempotency_key,
           CASE WHEN p_requested_amount = v_payment.target_amount
                  AND upper(p_currency_code) = v_payment.currency_code
@@ -258,7 +273,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
       $function$;
       REVOKE ALL ON FUNCTION public.payment_open_settlement_transition(
         varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid,
-        uuid, varchar, varchar, uuid, uuid, uuid, timestamptz
+        uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz
       ) FROM PUBLIC;
     SQL
   end
@@ -445,24 +460,94 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
 
   def create_completion_contract!
     execute <<~SQL
-      CREATE FUNCTION public.payment_complete_settlement_transition(p_context_id uuid)
+      CREATE FUNCTION public.payment_complete_settlement_transition(
+        p_context_id uuid, p_audit_event_id uuid
+      )
       RETURNS boolean
       LANGUAGE plpgsql VOLATILE SECURITY DEFINER
       SET search_path = pg_catalog, pg_temp
       AS $function$
+      DECLARE
+        v_context public.payment_settlement_transition_contexts%ROWTYPE;
+        v_audit public.audit_events%ROWTYPE;
       BEGIN
-        UPDATE public.payment_settlement_transition_contexts
-           SET completed_at = clock_timestamp(), updated_at = clock_timestamp()
-         WHERE id = p_context_id
-           AND backend_pid = pg_backend_pid()
-           AND transaction_id = txid_current()
-           AND applied_at IS NOT NULL
-           AND completed_at IS NULL;
-        IF NOT FOUND THEN
-          RAISE EXCEPTION 'Applied current settlement transition is required'
+        SELECT * INTO STRICT v_context
+          FROM public.payment_settlement_transition_contexts AS contexts
+         WHERE contexts.id = p_context_id
+           AND contexts.backend_pid = pg_backend_pid()
+           AND contexts.transaction_id = txid_current()
+           AND contexts.applied_at IS NOT NULL
+           AND contexts.completed_at IS NULL
+         FOR UPDATE;
+        SELECT * INTO STRICT v_audit FROM public.audit_events AS events
+         WHERE events.id = p_audit_event_id;
+        IF v_audit.branch_id IS DISTINCT FROM v_context.branch_id
+           OR v_audit.actor_type <> 'user'
+           OR v_audit.actor_id IS DISTINCT FROM v_context.actor_id
+           OR v_audit.subject_type <> 'PaymentAttempt'
+           OR v_audit.subject_id IS DISTINCT FROM v_context.payment_attempt_id
+           OR v_audit.request_id IS DISTINCT FROM v_context.correlation_id::text
+           OR v_audit.occurred_at IS DISTINCT FROM v_context.decided_at
+           OR v_audit.created_at IS DISTINCT FROM v_context.decided_at
+           OR v_audit.idempotency_key IS DISTINCT FROM (
+             CASE WHEN v_context.expected_attempt_status = 'failed'
+               THEN 'payment.amount_mismatch:' || v_context.order_id::text || ':' || v_context.idempotency_key
+               ELSE 'payment.confirmed:' || v_context.order_id::text || ':' || v_context.idempotency_key
+             END
+           )
+           OR NOT (
+             v_audit.metadata @> jsonb_build_object(
+               'method', 'cash', 'currency_code', v_context.currency_code
+             )
+           )
+           OR (
+             v_context.expected_attempt_status = 'failed' AND (
+               v_audit.event_type <> 'payment.amount_mismatch'
+               OR NOT (
+                 v_audit.metadata @> jsonb_build_object(
+                   'received_amount', v_context.requested_amount
+                 )
+               )
+             )
+           )
+           OR (
+             v_context.expected_attempt_status = 'succeeded' AND NOT (
+               v_audit.metadata @> jsonb_build_object(
+                 'amount', v_context.requested_amount
+               ) AND (
+                 v_audit.event_type = 'payment.confirmed'
+                 AND EXISTS (
+                   SELECT 1 FROM public.preparation_dispatches AS dispatches
+                    WHERE dispatches.id = (v_audit.metadata->>'preparation_dispatch_id')::uuid
+                      AND dispatches.order_id = v_context.order_id
+                      AND dispatches.payment_id = v_context.payment_id
+                 )
+               ) OR v_audit.metadata @> jsonb_build_object(
+                 'amount', v_context.requested_amount
+               ) AND (
+                 v_audit.event_type = 'payment.late_success_recorded'
+                 AND EXISTS (
+                   SELECT 1 FROM public.payment_review_cases AS reviews
+                    WHERE reviews.id = (v_audit.metadata->>'review_case_id')::uuid
+                      AND reviews.order_id = v_context.order_id
+                      AND reviews.payment_id = v_context.payment_id
+                      AND reviews.payment_attempt_id = v_context.payment_attempt_id
+                 )
+               )
+             )
+           ) THEN
+          RAISE EXCEPTION 'Exact Payment audit provenance is required'
             USING ERRCODE = '42501';
         END IF;
+        UPDATE public.payment_settlement_transition_contexts
+           SET audit_event_id = p_audit_event_id,
+               completed_at = clock_timestamp(), updated_at = clock_timestamp()
+         WHERE id = p_context_id
+           AND audit_event_id IS NULL;
         RETURN true;
+      EXCEPTION WHEN no_data_found OR too_many_rows THEN
+        RAISE EXCEPTION 'Applied current settlement transition and exact Audit are required'
+          USING ERRCODE = '42501';
       END;
       $function$;
 
@@ -477,6 +562,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
            WHERE contexts.id = NEW.id
              AND contexts.applied_at IS NOT NULL
              AND contexts.completed_at IS NOT NULL
+             AND contexts.audit_event_id IS NOT NULL
         )
            OR NOT EXISTS (
              SELECT 1 FROM public.payment_attempts AS attempts
@@ -491,7 +577,7 @@ class CompletePaymentSettlementAuthority < ActiveRecord::Migration[8.1]
         RETURN NULL;
       END;
       $function$;
-      REVOKE ALL ON FUNCTION public.payment_complete_settlement_transition(uuid) FROM PUBLIC;
+      REVOKE ALL ON FUNCTION public.payment_complete_settlement_transition(uuid, uuid) FROM PUBLIC;
       REVOKE ALL ON FUNCTION public.require_payment_settlement_transition_completion() FROM PUBLIC;
       CREATE CONSTRAINT TRIGGER payment_settlement_transition_completion
         AFTER INSERT OR UPDATE ON public.payment_settlement_transition_contexts

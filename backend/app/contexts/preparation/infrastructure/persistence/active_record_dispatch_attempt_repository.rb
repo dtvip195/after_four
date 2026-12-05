@@ -31,7 +31,7 @@ module Preparation
         SQL
         FAIL_SQL = <<~SQL.freeze
           SELECT public.preparation_fail_dispatch_delivery(
-            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid
+            $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar
           )
         SQL
         QUARANTINE_SQL = <<~SQL.freeze
@@ -111,11 +111,15 @@ module Preparation
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
+          source_snapshot_fingerprint: nil
         )
           raw_connection.exec_params(
             FAIL_SQL,
-            [ attempt_id, lease_token, classification, error_code, failure_reference ]
+            [
+              attempt_id, lease_token, classification, error_code, failure_reference,
+              source_snapshot_fingerprint
+            ]
           )
           true
         rescue PG::Error, ActiveRecord::RecordNotFound => error

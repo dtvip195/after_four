@@ -83,10 +83,11 @@ module Payments
               transition_context_id: transition.id
             )
             if outcome.amount_mismatch
-              audit_log.amount_mismatch(
+              audit_event = audit_log.amount_mismatch(
                 order: order,
                 attempt: outcome.attempt,
                 actor_id: actor_id,
+                correlation_id: authorization&.correlation_id,
                 now: decision_time
               )
               deferred_error = amount_mismatch_error(payment)
@@ -100,18 +101,20 @@ module Payments
               )
               settlement_transition_boundary.complete(
                 transaction: transaction,
-                context_id: transition.id
+                context_id: transition.id,
+                audit_event_id: audit_event&.id
               )
               next
             end
 
             dispatch, review_case = route_success(order, payment, outcome.attempt, actor_id, decision_time)
-            audit_log.payment_confirmed(
+            audit_event = audit_log.payment_confirmed(
               order: order,
               attempt: outcome.attempt,
               dispatch: dispatch,
               review_case: review_case,
               actor_id: actor_id,
+              correlation_id: authorization&.correlation_id,
               now: decision_time
             )
             result = Result.new(
@@ -124,7 +127,8 @@ module Payments
             )
             settlement_transition_boundary.complete(
               transaction: transaction,
-              context_id: transition.id
+              context_id: transition.id,
+              audit_event_id: audit_event&.id
             )
           end
           raise deferred_error if deferred_error
@@ -132,6 +136,8 @@ module Payments
           result
         rescue Domain::Errors::RuleViolation => error
           raise DomainError.new(error.code, error.message, details: error.details)
+        rescue Application::Ports::SettlementTransitionBoundary::BusinessConflict => error
+          raise DomainError.new(error.code, error.message)
         end
 
         private

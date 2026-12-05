@@ -113,7 +113,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         expect(appended.fetch("disposition")).to eq("inserted_in_current_transaction")
         expect_sqlstate(runtime, "SELECT * FROM public.organization_audit_events", "42501")
         expect_sqlstate(runtime, "UPDATE public.organization_audit_events SET outcome = 'changed'", "42501")
-        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("2")
+        expect(runtime.exec("SELECT count(*) FROM public.role_assignments").getvalue(0, 0)).to eq("3")
         expect_sqlstate(
           runtime,
           "UPDATE public.authentication_sessions " \
@@ -345,6 +345,14 @@ RSpec.describe "PostgreSQL security provisioning" do
           expect_sqlstate(runtime, "DELETE FROM public.#{retained_table} WHERE false", "42501")
         end
       end
+      exercise_workforce_assignment_fencing(
+        database,
+        manifest.fetch(:runtime),
+        password,
+        authorization: runtime_authorization.fetch(:staff),
+        organization_id: ids.fetch(:organization_id),
+        preparation: preparation_ids
+      )
       exercise_authorized_runtime_settlement_handoff(
         database,
         manifest.fetch(:runtime),
@@ -1018,6 +1026,35 @@ RSpec.describe "PostgreSQL security provisioning" do
     end
   end
 
+  it "detects POS 2E completion-function security-mode and search-path drift" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.execute(Platform::RestoreControl::Infrastructure::PostgresqlSchema::SQL)
+      manifest = security_manifest(database)
+      database.track_owned_roles!(*manifest.roles.values)
+
+      database.with_sql_connection do |connection|
+        provisioner(connection, manifest).apply!
+      end
+      database.execute(<<~SQL)
+        ALTER FUNCTION public.preparation_list_dispatch_candidates(timestamptz, integer)
+          SECURITY INVOKER;
+        ALTER FUNCTION public.payment_open_settlement_transition(
+          varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid,
+          uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz
+        ) RESET ALL;
+      SQL
+
+      database.with_sql_connection do |connection|
+        violations = verifier(connection, manifest).call.violations.join("\n")
+        expect(violations).to include(
+          "preparation_list_dispatch_candidates is not SECURITY DEFINER"
+        )
+        expect(violations).to include("payment_open_settlement_transition search_path differs")
+      end
+    end
+  end
+
   it "detects Restore trigger-manifest drift after provisioning" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!
@@ -1215,6 +1252,29 @@ RSpec.describe "PostgreSQL security provisioning" do
       assurance_reference: authorization.fetch(:payment_assurance_id),
       authorized_at: Time.current
     )
+    expect do
+      PaymentComposition.confirm_cash(
+        order_id: preparation.fetch(:unpaid_order_id),
+        actor_id: authorization.fetch(:actor_id),
+        amount: 23_000,
+        currency_code: "VND",
+        idempotency_key: "actual-runtime-amount-mismatch",
+        authorization: settlement_authorization,
+        session_secret: authorization.fetch(:session_secret),
+        clock: -> { Time.current }
+      )
+    end.to raise_error(DomainError) do |error|
+      expect(error.code).to eq("payment_amount_invalid")
+    end
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:unpaid_order_id)).count
+    ).to eq(0)
+
+    expect_missing_payment_audit_to_rollback(
+      authorization:, organization_id:, preparation:
+    )
+
     result = PaymentComposition.confirm_cash(
       order_id: preparation.fetch(:unpaid_order_id),
       actor_id: authorization.fetch(:actor_id),
@@ -1247,8 +1307,155 @@ RSpec.describe "PostgreSQL security provisioning" do
         aggregate_id: result.preparation_dispatch.id
       ).count
     ).to eq(1)
+
+    replay = PaymentComposition.confirm_cash(
+      order_id: preparation.fetch(:unpaid_order_id),
+      actor_id: authorization.fetch(:actor_id),
+      amount: 24_000,
+      currency_code: "VND",
+      idempotency_key: "actual-runtime-settlement-handoff",
+      authorization: settlement_authorization,
+      session_secret: authorization.fetch(:session_secret),
+      clock: -> { Time.current }
+    )
+    expect(replay.replayed).to be(true)
+    expect do
+      PaymentComposition.confirm_cash(
+        order_id: preparation.fetch(:unpaid_order_id),
+        actor_id: authorization.fetch(:actor_id),
+        amount: 24_000,
+        currency_code: "VND",
+        idempotency_key: "actual-runtime-already-settled",
+        authorization: settlement_authorization,
+        session_secret: authorization.fetch(:session_secret),
+        clock: -> { Time.current }
+      )
+    end.to raise_error(DomainError) do |error|
+      expect(error.code).to eq("payment_already_fully_settled")
+    end
   ensure
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
+  end
+
+  def exercise_workforce_assignment_fencing(
+    database, username, password, authorization:, organization_id:, preparation:
+  )
+    with_runtime_login(database, username, password) do |runtime|
+      runtime.exec("BEGIN")
+      runtime.exec_params(
+        <<~SQL,
+          SELECT * FROM public.payment_open_settlement_transition(
+            $1::varchar, $2::uuid, $3::uuid, 24000, 'VND',
+            'staff-workforce-fencing', $4::uuid, $5::uuid, $6::uuid, $7::uuid,
+            $8::uuid, 'pos.payments.cash.confirm', 'staff', $9::uuid, $10::uuid,
+            NULL::uuid, $11::uuid, $12::timestamptz
+          )
+        SQL
+        [
+          authorization.fetch(:session_secret), preparation.fetch(:unpaid_order_id),
+          preparation.fetch(:unpaid_payment_id), SecureRandom.uuid,
+          authorization.fetch(:actor_id), organization_id, preparation.fetch(:branch_id),
+          authorization.fetch(:session_id), authorization.fetch(:role_assignment_id),
+          authorization.fetch(:employee_id), authorization.fetch(:correlation_id),
+          Time.current.iso8601(6)
+        ]
+      )
+
+      database.with_sql_connection do |revoker|
+        revoker.exec("BEGIN")
+        revoker.exec("SET LOCAL lock_timeout = '200ms'")
+        expect do
+          revoker.exec_params(
+            <<~SQL,
+              UPDATE public.employee_branch_assignments
+                 SET terminated_at = now(), termination_approval_reference = $2::uuid,
+                     ended_by_actor_reference = $3::uuid, updated_at = now()
+               WHERE id = $1::uuid
+            SQL
+            [
+              authorization.fetch(:branch_assignment_id), SecureRandom.uuid,
+              authorization.fetch(:actor_id)
+            ]
+          )
+        end.to raise_error(PG::Error) do |error|
+          expect(error.result.error_field(PG::Result::PG_DIAG_SQLSTATE)).to eq("55P03")
+        end
+      ensure
+        revoker.exec("ROLLBACK") if revoker.transaction_status != PG::PQTRANS_IDLE
+      end
+    ensure
+      runtime.exec("ROLLBACK") if runtime.transaction_status != PG::PQTRANS_IDLE
+    end
+    expect(database.query_value(<<~SQL)).to eq("0")
+      SELECT count(*) FROM public.employee_branch_assignments
+       WHERE id = '#{authorization.fetch(:branch_assignment_id)}'::uuid
+         AND terminated_at IS NOT NULL
+    SQL
+  end
+
+  def expect_missing_payment_audit_to_rollback(authorization:, organization_id:, preparation:)
+    null_audit_log = Object.new
+    null_audit_log.define_singleton_method(:payment_confirmed) { |**| nil }
+    null_audit_log.define_singleton_method(:amount_mismatch) { |**| nil }
+    settlement_authorization = Payments::Application::Contracts::SettlementAuthorization.__send__(
+      :issue,
+      actor_id: authorization.fetch(:actor_id),
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      session_id: authorization.fetch(:session_id),
+      correlation_id: authorization.fetch(:correlation_id),
+      capability: "pos.payments.cash.confirm",
+      authority_kind: :owner,
+      role_assignment_reference: authorization.fetch(:role_assignment_id),
+      employee_reference: nil,
+      assurance_reference: authorization.fetch(:payment_assurance_id),
+      authorized_at: Time.current
+    )
+    expect do
+      Payments::Application::UseCases::ConfirmSettlement.new(
+        order_gateway: Orders::Infrastructure::Adapters::ActiveRecordOrderSettlementGateway.new,
+        payment_repository: Payments::Infrastructure::Persistence::ActiveRecordPaymentRepository.new,
+        preparation_gateway: PreparationComposition.settlement_dispatch_gateway,
+        review_case_gateway: Payments::Infrastructure::Adapters::ActiveRecordReviewCaseGateway.new,
+        audit_log: null_audit_log,
+        unit_of_work: PaymentTransactionAdapter.new,
+        settlement_transition_boundary:
+          Payments::Infrastructure::Persistence::PostgresqlSettlementTransitionBoundary.new,
+        id_generator: -> { SecureRandom.uuid },
+        clock: -> { Time.current }
+      ).call(
+        method: "cash",
+        order_id: preparation.fetch(:unpaid_order_id),
+        actor_id: authorization.fetch(:actor_id),
+        amount: 24_000,
+        currency_code: "VND",
+        idempotency_key: "missing-audit-rollback",
+        authorization: settlement_authorization,
+        session_secret: authorization.fetch(:session_secret)
+      )
+    end.to raise_error(
+      Payments::Application::Ports::SettlementTransitionBoundary::RuntimeSecurityControlFailure
+    )
+    expect(
+      Payments::Infrastructure::Persistence::PaymentAttemptRecord
+        .where(idempotency_key: "missing-audit-rollback").count
+    ).to eq(0)
+    expect(
+      Preparation::Infrastructure::Persistence::DispatchRecord
+        .where(order_id: preparation.fetch(:unpaid_order_id)).count
+    ).to eq(0)
+    expect(
+      OutboxEvent.where(
+        "payload ->> 'order_id' = ?", preparation.fetch(:unpaid_order_id)
+      ).count
+    ).to eq(0)
+  ensure
+    if ActiveRecord::Base.connected?
+      expect(
+        Payments::Infrastructure::Persistence::PaymentRecord
+          .find(preparation.fetch(:unpaid_payment_id)).funding_status
+      ).to eq("unpaid")
+    end
   end
 
   def exercise_authorized_preparation_worker_intake(database, username, password, preparation:)
@@ -1405,20 +1612,33 @@ RSpec.describe "PostgreSQL security provisioning" do
         worker,
         "SELECT public.preparation_fail_dispatch_delivery(" \
           "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
-          "'permanent', 'fabricated_reason', '#{SecureRandom.uuid}'::uuid)",
+          "'permanent', 'fabricated_reason', '#{SecureRandom.uuid}'::uuid, NULL)",
         "42501"
       )
       expect_sqlstate(
         worker,
         "SELECT public.preparation_fail_dispatch_delivery(" \
           "'#{replacement_attempt_id}'::uuid, '#{replacement_token}'::uuid, " \
-          "'permanent', 'dispatch_missing', '#{SecureRandom.uuid}'::uuid)",
+          "'permanent', 'dispatch_missing', '#{SecureRandom.uuid}'::uuid, NULL)",
         "42501"
       )
       worker.exec_params(
         "SELECT public.preparation_fail_dispatch_delivery(" \
-          "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid)",
+          "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid, NULL)",
         [ replacement_attempt_id, replacement_token, SecureRandom.uuid ]
+      )
+      failure_evidence = database.execute(<<~SQL, [ replacement_attempt_id ]).first
+        SELECT source_snapshot_fingerprint, facts
+          FROM public.preparation_dispatch_failure_evidence
+         WHERE dispatch_attempt_id = $1::uuid
+      SQL
+      expect(failure_evidence.fetch("source_snapshot_fingerprint")).to be_nil
+      expect(JSON.parse(failure_evidence.fetch("facts"))).to include(
+        "event_id" => event_id,
+        "dispatch_id" => be_a(String),
+        "order_commercial_schema_version" => 2,
+        "order_item_count" => 1,
+        "attempt_number" => 2
       )
       expect_sqlstate(
         worker,
@@ -1501,7 +1721,7 @@ RSpec.describe "PostgreSQL security provisioning" do
 
         worker.exec_params(
           "SELECT public.preparation_fail_dispatch_delivery(" \
-            "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid)",
+            "$1::uuid, $2::uuid, 'transient', 'order_snapshot_unavailable', $3::uuid, NULL)",
           [ attempt_id, token, SecureRandom.uuid ]
         )
         actual_backoff = database.execute(<<~SQL, [ event_id, attempt_id ]).first.fetch("seconds")
@@ -1678,10 +1898,17 @@ RSpec.describe "PostgreSQL security provisioning" do
     second_session_id = SecureRandom.uuid
     second_role_assignment_id = SecureRandom.uuid
     second_price_assurance_id = SecureRandom.uuid
+    staff_actor_id = SecureRandom.uuid
+    staff_session_id = SecureRandom.uuid
+    staff_role_assignment_id = SecureRandom.uuid
+    staff_employee_id = SecureRandom.uuid
+    staff_link_id = SecureRandom.uuid
+    staff_branch_assignment_id = SecureRandom.uuid
     session_secret = SecureRandom.urlsafe_base64(32, padding: false)
     csrf_token = SecureRandom.urlsafe_base64(32, padding: false)
     locked_race_session_secret = SecureRandom.urlsafe_base64(32, padding: false)
     second_session_secret = SecureRandom.urlsafe_base64(32, padding: false)
+    staff_session_secret = SecureRandom.urlsafe_base64(32, padding: false)
     second_csrf_token = SecureRandom.urlsafe_base64(32, padding: false)
     authentication_password = "correct horse battery staple"
     other_password = "another correct horse battery staple"
@@ -1706,6 +1933,8 @@ RSpec.describe "PostgreSQL security provisioning" do
           '#{authentication_digest}', 0, 0, now(), now()),
         ('#{second_actor_id}', '#{references.fetch(:organization_id)}', 'security-owner-two', 'active',
           '#{other_digest}', 0, 0, now(), now()),
+        ('#{staff_actor_id}', '#{references.fetch(:organization_id)}', 'security-staff', 'active',
+          '#{other_digest}', 0, 0, now(), now()),
         ('#{disabled_id}', '#{references.fetch(:organization_id)}', 'security-disabled', 'suspended',
           '#{other_digest}', 0, 0, now(), now());
       INSERT INTO public.authentication_sessions (
@@ -1728,18 +1957,56 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{Digest::SHA256.hexdigest(second_session_secret)}',
         '#{Digest::SHA256.hexdigest(second_csrf_token)}', now(), now(),
         now() + interval '30 minutes', now() + interval '12 hours', 0, now(), now()
+      ),
+      (
+        '#{staff_session_id}', '#{staff_actor_id}',
+        '#{Digest::SHA256.hexdigest(staff_session_secret)}',
+        '#{Digest::SHA256.hexdigest('staff-csrf')}', now(), now(),
+        now() + interval '30 minutes', now() + interval '12 hours', 0, now(), now()
       );
       INSERT INTO public.role_assignments (
-        id, user_id, organization_id, role_code, effective_from, owner_approval_reference,
+        id, user_id, organization_id, brand_id, branch_id, role_code,
+        effective_from, owner_approval_reference,
         approved_by_user_id, lock_version, created_at, updated_at
       ) VALUES
       (
         '#{role_assignment_id}', '#{actor_id}', '#{references.fetch(:organization_id)}',
-        'owner', now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+        NULL, NULL, 'owner', now() - interval '1 hour', '#{SecureRandom.uuid}',
+        '#{approver_id}', 0, now(), now()
       ),
       (
         '#{second_role_assignment_id}', '#{second_actor_id}', '#{references.fetch(:organization_id)}',
-        'owner', now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+        NULL, NULL, 'owner', now() - interval '1 hour', '#{SecureRandom.uuid}',
+        '#{approver_id}', 0, now(), now()
+      ),
+      (
+        '#{staff_role_assignment_id}', '#{staff_actor_id}', '#{references.fetch(:organization_id)}',
+        '#{references.fetch(:brand_id)}', '#{references.fetch(:branch_id)}', 'staff',
+        now() - interval '1 hour', '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+      );
+      INSERT INTO public.employees (
+        id, organization_id, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{staff_employee_id}', '#{references.fetch(:organization_id)}', 0, now(), now()
+      );
+      INSERT INTO public.user_employee_links (
+        id, user_id, employee_id, organization_id, effective_from,
+        owner_approval_reference, approved_by_user_id, lock_version, created_at, updated_at
+      ) VALUES (
+        '#{staff_link_id}', '#{staff_actor_id}', '#{staff_employee_id}',
+        '#{references.fetch(:organization_id)}', now() - interval '1 hour',
+        '#{SecureRandom.uuid}', '#{approver_id}', 0, now(), now()
+      );
+      INSERT INTO public.employee_branch_assignments (
+        id, organization_id, brand_id, employee_id, branch_id, assignment_kind,
+        effective_from, reason, owner_approval_reference, approved_by_actor_reference,
+        lock_version, created_at, updated_at
+      ) VALUES (
+        '#{staff_branch_assignment_id}', '#{references.fetch(:organization_id)}',
+        '#{references.fetch(:brand_id)}', '#{staff_employee_id}',
+        '#{references.fetch(:branch_id)}', 'primary', now() - interval '1 hour',
+        'Security settlement fencing fixture', '#{SecureRandom.uuid}', '#{approver_id}',
+        0, now(), now()
       );
       INSERT INTO public.session_mfa_assurances (
         id, session_id, user_id, organization_id, action_code, factor_class,
@@ -1824,6 +2091,15 @@ RSpec.describe "PostgreSQL security provisioning" do
         role_assignment_id:,
         assurance_id: locked_race_assurance_id,
         session_secret: locked_race_session_secret,
+        correlation_id: SecureRandom.uuid
+      },
+      staff: {
+        actor_id: staff_actor_id,
+        session_id: staff_session_id,
+        role_assignment_id: staff_role_assignment_id,
+        employee_id: staff_employee_id,
+        branch_assignment_id: staff_branch_assignment_id,
+        session_secret: staff_session_secret,
         correlation_id: SecureRandom.uuid
       }
     }

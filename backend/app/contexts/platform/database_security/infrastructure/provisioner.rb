@@ -274,7 +274,7 @@ module Platform
           "public.preparation_claim_dispatch_delivery(uuid, uuid, uuid, varchar)",
           "public.preparation_heartbeat_dispatch_delivery(uuid, uuid)",
           "public.preparation_succeed_dispatch_delivery(uuid, uuid)",
-          "public.preparation_fail_dispatch_delivery(uuid, uuid, varchar, varchar, uuid)",
+          "public.preparation_fail_dispatch_delivery(uuid, uuid, varchar, varchar, uuid, varchar)",
           "public.preparation_quarantine_dispatch_event(uuid)",
           "public.preparation_open_intake_transition(uuid, uuid, uuid, uuid)",
           "public.preparation_bind_intake_snapshot(uuid, varchar)",
@@ -301,11 +301,11 @@ module Platform
         PAYMENT_RUNTIME_FUNCTION_SIGNATURES = [
           "public.payment_open_settlement_transition(" \
             "varchar, uuid, uuid, bigint, varchar, varchar, uuid, uuid, uuid, uuid, " \
-            "uuid, varchar, varchar, uuid, uuid, uuid, timestamptz)",
+            "uuid, varchar, varchar, uuid, uuid, uuid, uuid, timestamptz)",
           "public.payment_apply_settlement_transition(" \
             "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
             "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
-          "public.payment_complete_settlement_transition(uuid)",
+          "public.payment_complete_settlement_transition(uuid, uuid)",
           "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)"
         ].freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
@@ -697,8 +697,10 @@ module Platform
           runtime = identifier(manifest.fetch(:runtime))
           reader = identifier(manifest.fetch(:audit_reader))
           function_owner = identifier(manifest.fetch(:audit_function_owner))
+          application_owner = identifier(manifest.fetch(:application_owner))
           connection.exec(<<~SQL)
             GRANT SELECT, INSERT ON public.audit_events TO #{runtime};
+            GRANT SELECT ON public.audit_events TO #{application_owner};
             GRANT SELECT ON #{relation_list("public", AUDIT_TABLES)} TO #{reader};
             GRANT SELECT ON public.organization_audit_event_catalog TO #{function_owner};
             GRANT SELECT, INSERT ON public.organization_audit_events TO #{function_owner};
@@ -708,7 +710,7 @@ module Platform
               TO #{function_owner};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE} TO #{runtime};
             GRANT EXECUTE ON FUNCTION #{AUDIT_APPEND_SIGNATURE}
-              TO #{identifier(manifest.fetch(:application_owner))};
+              TO #{application_owner};
             GRANT EXECUTE ON FUNCTION public.audit_evidence_find_catalog_append_receipt(
               uuid, uuid, varchar, uuid, varchar, varchar
             ) TO #{runtime}, #{identifier(manifest.fetch(:application_owner))};

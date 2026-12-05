@@ -308,7 +308,7 @@ RSpec.describe "POS 2E Preparation migrations" do
         SELECT count(*) FROM pg_proc
          WHERE oid IN (
            'public.preparation_list_dispatch_candidates(timestamp with time zone,integer)'::regprocedure,
-           'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,timestamp with time zone)'::regprocedure
+           'public.payment_open_settlement_transition(character varying,uuid,uuid,bigint,character varying,character varying,uuid,uuid,uuid,uuid,uuid,character varying,character varying,uuid,uuid,uuid,uuid,timestamp with time zone)'::regprocedure
          )
       SQL
     end
@@ -377,6 +377,31 @@ RSpec.describe "POS 2E Preparation migrations" do
            WHERE table_schema = 'public' AND table_name = 'preparation_dispatch_attempts'
              AND column_name = 'actor_type'
         SQL
+      ensure
+        blocker.exec("ROLLBACK") if blocker.transaction_status != PG::PQTRANS_IDLE
+      end
+    end
+  end
+
+  it "locks the Preparation failure-history preflight before applying migration 1080" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: AUTHORITY_BOUNDARY_VERSION)
+
+      database.with_sql_connection do |blocker|
+        blocker.exec("BEGIN")
+        blocker.exec(
+          "LOCK TABLE public.preparation_dispatch_attempts IN ROW EXCLUSIVE MODE"
+        )
+        result = database.migrate!(target: AUTHORITY_COMPLETION_VERSION, allow_failure: true)
+
+        expect(result).not_to be_success
+        expect(result.stderr + result.stdout).to match(
+          /lock timeout|canceling statement due to lock timeout/i
+        )
+        expect(database.migration_versions).not_to include(AUTHORITY_COMPLETION_VERSION)
+        expect(database.query_value(
+          "SELECT to_regclass('public.preparation_dispatch_failure_evidence')"
+        )).to be_nil
       ensure
         blocker.exec("ROLLBACK") if blocker.transaction_status != PG::PQTRANS_IDLE
       end

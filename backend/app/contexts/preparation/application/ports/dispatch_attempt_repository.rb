@@ -64,7 +64,8 @@ module Preparation
         end
 
         def fail(
-          attempt_id:, lease_token:, classification:, error_code:, failure_reference:
+          attempt_id:, lease_token:, classification:, error_code:, failure_reference:,
+          source_snapshot_fingerprint: nil
         )
           raise NotImplementedError
         end

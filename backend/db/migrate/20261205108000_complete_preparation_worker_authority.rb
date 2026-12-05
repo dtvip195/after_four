@@ -2,6 +2,10 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
   def up
     execute "SET LOCAL lock_timeout = '5s'"
     execute "SET LOCAL statement_timeout = '30s'"
+    execute <<~SQL
+      LOCK TABLE public.preparation_dispatch_attempts IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE public.preparation_dispatch_quarantines IN SHARE ROW EXCLUSIVE MODE;
+    SQL
 
     incompatible = select_value(<<~SQL).to_i
       SELECT count(*)
@@ -221,12 +225,16 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
 
   def replace_failure_function!
     execute <<~SQL
-      CREATE OR REPLACE FUNCTION public.preparation_fail_dispatch_delivery(
+      DROP FUNCTION public.preparation_fail_dispatch_delivery(
+        uuid, uuid, varchar, varchar, uuid
+      );
+      CREATE FUNCTION public.preparation_fail_dispatch_delivery(
         p_attempt_id uuid,
         p_lease_token uuid,
         p_classification varchar,
         p_error_code varchar,
-        p_failure_reference uuid
+        p_failure_reference uuid,
+        p_source_snapshot_fingerprint varchar
       ) RETURNS boolean
       LANGUAGE plpgsql SECURITY DEFINER
       SET search_path = pg_catalog, pg_temp
@@ -243,6 +251,7 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
         v_supported boolean := false;
         v_source_fingerprint varchar;
         v_facts jsonb;
+        v_ticket_facts jsonb;
       BEGIN
         SELECT * INTO STRICT v_attempt
           FROM public.preparation_dispatch_attempts
@@ -271,6 +280,10 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
            OR p_failure_reference IS NULL
            OR p_classification IS NULL
            OR p_error_code IS NULL
+           OR (
+             p_source_snapshot_fingerprint IS NOT NULL
+             AND p_source_snapshot_fingerprint !~ '^[0-9a-f]{64}$'
+           )
            OR char_length(v_error_code) NOT BETWEEN 1 AND 120 THEN
           RAISE EXCEPTION 'preparation_dispatch_lease_inactive' USING ERRCODE = '42501';
         END IF;
@@ -320,6 +333,48 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
                    tickets.order_id IS DISTINCT FROM v_dispatch.order_id
                    OR tickets.branch_id IS DISTINCT FROM v_dispatch.branch_id
                    OR v_dispatch.status <> 'dispatched'
+                   OR tickets.source_snapshot_fingerprint IS DISTINCT FROM
+                     p_source_snapshot_fingerprint
+                   OR tickets.order_number_snapshot IS DISTINCT FROM v_order.order_number
+                   OR tickets.organization_id IS DISTINCT FROM (
+                     SELECT brands.organization_id
+                       FROM public.branches AS branches
+                       JOIN public.brands AS brands ON brands.id = branches.brand_id
+                      WHERE branches.id = v_dispatch.branch_id
+                   )
+                   OR (
+                     SELECT count(*) FROM public.preparation_items AS preparation_items
+                      WHERE preparation_items.preparation_ticket_id = tickets.id
+                   ) <> (
+                     SELECT count(*) FROM public.order_items AS source_items
+                      WHERE source_items.order_id = v_order.id
+                   )
+                   OR EXISTS (
+                     SELECT 1 FROM public.order_items AS source_items
+                     LEFT JOIN public.preparation_items AS preparation_items
+                       ON preparation_items.preparation_ticket_id = tickets.id
+                      AND preparation_items.source_order_item_id = source_items.id
+                    WHERE source_items.order_id = v_order.id
+                      AND (
+                        preparation_items.id IS NULL
+                        OR preparation_items.product_id IS DISTINCT FROM source_items.product_id
+                        OR preparation_items.product_name_snapshot IS DISTINCT FROM
+                          source_items.product_name_snapshot
+                        OR preparation_items.variant_id IS DISTINCT FROM source_items.variant_id
+                        OR preparation_items.variant_name_snapshot IS DISTINCT FROM
+                          source_items.variant_name_snapshot
+                        OR preparation_items.modifier_snapshot IS DISTINCT FROM
+                          source_items.modifier_snapshot
+                        OR preparation_items.quantity IS DISTINCT FROM source_items.quantity
+                        OR preparation_items.note IS DISTINCT FROM source_items.note
+                        OR preparation_items.source_price_version_id IS DISTINCT FROM
+                          source_items.price_version_id
+                        OR preparation_items.source_publication_decision_reference IS DISTINCT FROM
+                          source_items.publication_decision_reference
+                        OR preparation_items.source_quote_evidence_fingerprint IS DISTINCT FROM
+                          source_items.quote_evidence_fingerprint
+                      )
+                   )
                  )
             )
             ELSE false
@@ -330,13 +385,30 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
             USING ERRCODE = '42501';
         END IF;
 
-        SELECT contexts.source_snapshot_fingerprint INTO v_source_fingerprint
-          FROM public.preparation_transition_contexts AS contexts
-         WHERE contexts.backend_pid = pg_backend_pid()
-           AND contexts.transaction_id = txid_current()
-           AND contexts.context_kind = 'intake'
-           AND contexts.dispatch_attempt_id = v_attempt.id
-         ORDER BY contexts.opened_at DESC
+        IF v_error_code IN (
+          'order_snapshot_scope_inconsistent', 'dispatch_not_pending',
+          'existing_ticket_inconsistent'
+        ) AND p_source_snapshot_fingerprint IS NULL THEN
+          RAISE EXCEPTION 'Available source fingerprint is required for terminal evidence'
+            USING ERRCODE = '42501';
+        END IF;
+        v_source_fingerprint := p_source_snapshot_fingerprint;
+
+        SELECT jsonb_build_object(
+          'ticket_id', tickets.id,
+          'ticket_order_id', tickets.order_id,
+          'ticket_organization_id', tickets.organization_id,
+          'ticket_branch_id', tickets.branch_id,
+          'ticket_status', tickets.status,
+          'ticket_source_snapshot_fingerprint', tickets.source_snapshot_fingerprint,
+          'ticket_item_count', (
+            SELECT count(*) FROM public.preparation_items AS items
+             WHERE items.preparation_ticket_id = tickets.id
+          )
+        ) INTO v_ticket_facts
+          FROM public.preparation_tickets AS tickets
+         WHERE tickets.preparation_dispatch_id = v_dispatch.id
+         ORDER BY tickets.created_at, tickets.id
          LIMIT 1;
 
         v_facts := jsonb_build_object(
@@ -345,11 +417,26 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
           'aggregate_type', v_event.aggregate_type,
           'aggregate_id', v_event.aggregate_id,
           'event_status', v_event.status,
+          'event_payload', v_event.payload,
           'payload_digest', encode(sha256(convert_to(v_event.payload::text, 'UTF8')), 'hex'),
           'dispatch_id', v_dispatch.id,
           'dispatch_status', v_dispatch.status,
+          'dispatch_order_id', v_dispatch.order_id,
+          'dispatch_payment_id', v_dispatch.payment_id,
+          'dispatch_branch_id', v_dispatch.branch_id,
+          'expected_event_payload', CASE WHEN v_dispatch.id IS NULL THEN NULL ELSE jsonb_build_object(
+            'order_id', v_dispatch.order_id::text,
+            'payment_id', v_dispatch.payment_id::text,
+            'branch_id', v_dispatch.branch_id::text
+          ) END,
           'order_id', v_order.id,
           'order_status', v_order.status,
+          'order_branch_id', v_order.branch_id,
+          'order_commercial_schema_version', v_order.commercial_schema_version,
+          'order_item_count', CASE WHEN v_order.id IS NULL THEN NULL ELSE (
+            SELECT count(*) FROM public.order_items AS items WHERE items.order_id = v_order.id
+          ) END,
+          'ticket', v_ticket_facts,
           'attempt_number', v_attempt.attempt_number
         );
         INSERT INTO public.preparation_dispatch_failure_evidence (
@@ -392,7 +479,7 @@ class CompletePreparationWorkerAuthority < ActiveRecord::Migration[8.1]
       END;
       $function$;
       REVOKE ALL ON FUNCTION public.preparation_fail_dispatch_delivery(
-        uuid, uuid, varchar, varchar, uuid
+        uuid, uuid, varchar, varchar, uuid, varchar
       ) FROM PUBLIC;
     SQL
   end

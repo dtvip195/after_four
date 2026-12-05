@@ -48,6 +48,7 @@ module Preparation
             fail_intake!("attempt_identity_inconsistent", :evidence_integrity)
           end
           result = nil
+          source_snapshot_fingerprint = nil
 
           unit_of_work.call do |transaction|
             transition_context = transition_boundary.open_intake(
@@ -63,6 +64,7 @@ module Preparation
             snapshot = supported_snapshot!(
               order_snapshot_source.fetch_for_acceptance(order_id: dispatch.order_id)
             )
+            source_snapshot_fingerprint = snapshot.source_snapshot_fingerprint
             validate_snapshot!(snapshot, dispatch)
             transition_boundary.bind_intake_snapshot(
               connection: transaction.connection,
@@ -120,7 +122,10 @@ module Preparation
           end
           result
         rescue Errors::DispatchIntakeFailure => error
-          record_failure(attempt, normalized_lease_token, error)
+          record_failure(
+            attempt, normalized_lease_token, error,
+            source_snapshot_fingerprint: source_snapshot_fingerprint
+          )
           raise
         rescue Application::Ports::DispatchRepository::NotFound
           failure = Errors::DispatchIntakeFailure.new(
@@ -156,7 +161,7 @@ module Preparation
           :attempt_repository, :outbox, :audit_log, :unit_of_work, :id_generator, :clock,
           :failure_reference_source, :transition_boundary
 
-        def record_failure(attempt, lease_token, failure)
+        def record_failure(attempt, lease_token, failure, source_snapshot_fingerprint: nil)
           return unless attempt
 
           attempt_repository.fail(
@@ -164,7 +169,8 @@ module Preparation
             lease_token: lease_token,
             classification: failure.classification,
             error_code: failure.code,
-            failure_reference: failure.failure_reference || failure_reference_source.call
+            failure_reference: failure.failure_reference || failure_reference_source.call,
+            source_snapshot_fingerprint: source_snapshot_fingerprint
           )
         end
 

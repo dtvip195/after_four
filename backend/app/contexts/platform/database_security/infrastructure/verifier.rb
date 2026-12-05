@@ -232,7 +232,11 @@ module Platform
                   claim_order_item_identity retire_order_item_identity
                   validate_order_repricing_acceptance_insert
                 ] + Provisioner::POS2E_DELIVERY_APPLICATION_OWNER_FUNCTIONS +
-                  Provisioner::POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS).include?(name)
+                  Provisioner::POS2E_TRANSITION_APPLICATION_OWNER_FUNCTIONS +
+                  Provisioner::POS2E_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+                  (Provisioner::POS2E_COMPLETION_APPLICATION_OWNER_FUNCTIONS - %w[
+                    protect_preparation_dispatch_failure_evidence
+                  ]) + Provisioner::POS2E_PAYMENT_AUTHORITY_APPLICATION_OWNER_FUNCTIONS).include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
               end
@@ -372,6 +376,7 @@ module Platform
           expected = {}
           if name == "audit_events"
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
+            expected[manifest.fetch(:application_owner)] = %w[SELECT]
           elsif name == "organization_audit_event_catalog"
             expected[manifest.fetch(:audit_function_owner)] = %w[SELECT]
           elsif name == "organization_audit_events"
