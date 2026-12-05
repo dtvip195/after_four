@@ -60,6 +60,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
 
   /* Operational status colors */
   --color-success: var(--success);
@@ -110,7 +111,7 @@
 }
 
 :root {
-  /* Initial brand proposals; only the direction and palette roles are approved. */
+  /* Delegated POS frontend baseline; see docs/architecture/after_four_design_system.md. */
   --brand-coffee: #5b3a29;
   --brand-warm-white: #f7f3ec;
   --brand-beige: #e7d9c7;
@@ -136,6 +137,7 @@
   --border: #d4c8ba;
   --input: #89796e;
   --ring: #7a4a32;
+  --overlay: rgb(37 33 30 / 0.42);
 
   --success: #e3f0e8;
   --success-foreground: #24543e;
@@ -153,10 +155,6 @@
   --chart-5: #352b25;
 
   --radius: 0.5rem;
-  --border-width-default: 1px;
-  --border-width-emphasis: 2px;
-  --focus-ring-width: 2px;
-  --focus-ring-offset: 2px;
 
   --sidebar: #fffdf9;
   --sidebar-foreground: var(--brand-charcoal);

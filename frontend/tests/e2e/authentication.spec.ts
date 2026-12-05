@@ -8,6 +8,16 @@ import {
   unlockCatalogContext,
 } from "./catalog-test-support"
 
+test("the internal Design System requires an authenticated session", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+
+  await page.goto("/design-system")
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await signIn(page, fixture)
+  await page.goto("/design-system")
+  await expect(page.getByRole("heading", { name: "Component Showcase" })).toBeVisible()
+})
+
 test("real Identity sign-in fails closed until action-bound MFA exists", async ({ page }) => {
   const fixture = seedCatalogFixture()
 

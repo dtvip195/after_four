@@ -6,14 +6,10 @@ import { ApplicationErrorBoundary } from "@/app/components/application-error-bou
 import { findNavigationItem } from "@/app/navigation/navigation-config"
 import { PosBranchScopeProvider } from "@/features/pos/pos-branch-scope-provider"
 
-const standalonePageTitles: Record<string, string> = {
-  "/upstairs-delivery": "Upstairs Delivery",
-}
-
 function AppShell() {
   const location = useLocation()
   const navigationItem = findNavigationItem(location.pathname)
-  const pageTitle = navigationItem?.title ?? standalonePageTitles[location.pathname] ?? "Không tìm thấy trang"
+  const pageTitle = navigationItem?.title ?? "Không tìm thấy trang"
 
   return (
     <PosBranchScopeProvider>

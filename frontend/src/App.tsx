@@ -24,8 +24,8 @@ function App() {
   return <Routes>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/sign-in" element={<SignInPage />} />
-    <Route path="/design-system" element={suspended(<DesignSystemPage />)} />
     <Route element={<ProtectedRoute />}>
+      <Route path="/design-system" element={suspended(<DesignSystemPage />)} />
       <Route element={<AppShell />}>
         <Route path="/dashboard" element={suspended(<OperationsDashboardPage />)} />
         <Route path="/pos" element={suspended(<PosPage />)} />

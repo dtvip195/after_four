@@ -8,9 +8,12 @@ import { PaymentActivityCard } from "@/features/pos/components/payment-activity-
 import { PaymentEvidenceCard } from "@/features/pos/components/payment-evidence-card"
 import { PaymentReconciliationCard } from "@/features/pos/components/payment-reconciliation-card"
 import { PaymentRefundCard } from "@/features/pos/components/payment-refund-card"
+import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
+import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { usePaymentWorkspace } from "@/features/pos/hooks/use-payment-workspace"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 
+import type { ReactNode } from "react"
 import type { OrderSummary } from "@/features/pos/types/operations"
 
 function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderSummary }) {
@@ -18,7 +21,7 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h2 className="text-lg font-semibold">Payment & settlement</h2><p className="text-sm text-muted-foreground">Order {order.orderNumber}</p></div>
+      <div><h2 className="text-lg font-semibold">Thanh toán & quyết toán</h2><p className="text-sm text-muted-foreground">Đơn {order.orderNumber}</p></div>
       <Button variant="outline" className="min-h-target" disabled={model.loading} onClick={() => void model.reload()}><RefreshCw className={model.loading ? "animate-spin" : ""} />Làm mới authoritative</Button>
     </div>
     <OperationFeedback error={model.readError} />
@@ -26,14 +29,21 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
     {model.unknownOutcome && <Alert><AlertTitle>Không gửi một ý định mới</AlertTitle><AlertDescription>Thử lại đúng nút để tái sử dụng Idempotency-Key, hoặc làm mới trạng thái trước.</AlertDescription></Alert>}
 
     {model.payment && <div className="grid gap-3 sm:grid-cols-3">
-      <Metric label="Trạng thái" value={model.payment.fundingStatus} />
+      <Metric label="Trạng thái" value={<OperationalStatusBadge status={model.payment.fundingStatus} />} />
       <Metric label="Đã thu" value={formatVnd(model.payment.amounts.successful.amount)} />
       <Metric label="Đã hoàn" value={formatVnd(model.payment.amounts.refunded.amount)} />
     </div>}
 
-    {model.payment?.fundingStatus === "unpaid" && <Button className="min-h-target" disabled={!model.commandReady || model.busy} onClick={() => void model.confirmCashPayment()}><Banknote />Xác nhận đủ tiền mặt</Button>}
+    {model.payment?.fundingStatus === "unpaid" && <ConfirmCommandButton
+      className="min-h-target"
+      disabled={!model.commandReady || model.busy}
+      title="Xác nhận đã nhận đủ tiền mặt?"
+      description={`Hành động này ghi nhận ${formatVnd(model.payment.amounts.target.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
+      confirmLabel="Xác nhận đã thu tiền"
+      onConfirm={() => void model.confirmCashPayment()}
+    ><Banknote />Xác nhận đủ tiền mặt</ConfirmCommandButton>}
 
-    {model.dispatch && <Alert><FileCheck2 aria-hidden="true" /><AlertTitle>Preparation handoff: {model.dispatch.status}</AlertTitle><AlertDescription>Dispatch {model.dispatch.id} · tạo từ settlement thành công.</AlertDescription></Alert>}
+    {model.dispatch && <Alert role="status"><FileCheck2 aria-hidden="true" /><AlertTitle className="flex flex-wrap items-center gap-2">Bàn giao pha chế <OperationalStatusBadge status={model.dispatch.status} /></AlertTitle><AlertDescription>Mã bàn giao {model.dispatch.id} · tạo từ quyết toán thành công.</AlertDescription></Alert>}
 
     <div className="grid gap-4 xl:grid-cols-2">
       <PaymentEvidenceCard
@@ -81,11 +91,17 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
       onRequest={() => void model.requestRefund()}
     />
 
-    <PaymentActivityCard activity={model.activity} reviewUnavailable={model.reviewUnavailable} />
+    <PaymentActivityCard
+      activity={model.activity}
+      loading={model.activityLoading}
+      nextCursor={model.activityNextCursor}
+      onLoadMore={() => void model.loadMoreActivity()}
+      reviewUnavailable={model.reviewUnavailable}
+    />
   </div>
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value }: { label: string; value: ReactNode }) {
   return <Card size="sm"><CardContent><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-semibold">{value}</p></CardContent></Card>
 }
 

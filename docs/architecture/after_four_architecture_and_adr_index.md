@@ -23,6 +23,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | Data definitions and integrity | [Data Dictionary](after_four_data_dictionary.md), [Data Integrity Rules](after_four_data_integrity_rules.md), [ERD](after_four_erd.md) |
 | Security boundaries | [Security Threat Model](after_four_security_threat_model.md) plus context-specific accepted reviews |
 | Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
+| Internal frontend visual and interaction system | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md) |
 
 ## ADR register
 
@@ -46,6 +47,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0016](adr/0016-pos-2e-settlement-and-worker-authority.md) | POS 2E settlement, recovery evidence and worker authority |
 | [0017](adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) | POS 2F settlement, reconciliation, and financial corrections |
 | [0018](adr/0018-pos-frontend-ux-integration.md) | POS 2B–2F frontend and UX integration |
+| [0019](adr/0019-pos-frontend-design-system-and-operational-ux.md) | POS frontend Design System and operational UX safeguards |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

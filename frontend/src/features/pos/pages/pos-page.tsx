@@ -13,7 +13,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
 import { useAuth } from "@/features/auth/auth-context"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
+import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
+import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import {
@@ -101,7 +103,7 @@ function PosPage() {
       </header>
 
       {!commandReady && (
-        <Alert><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
+        <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
       )}
       <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
       {unknownOutcome && <p className="text-sm text-muted-foreground">Giữ nguyên thao tác và thử lại sẽ dùng cùng Idempotency-Key. Có thể kiểm tra danh sách Orders trước.</p>}
@@ -206,25 +208,39 @@ function OrderPanel({ order, settlement, busy, commandReady, onQuantity, onRemov
   if (!order) return <EmptyState label="Tạo một đơn nháp để bắt đầu." />
   const editable = order.status === "draft"
   return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}</CardDescription></div><Badge>{order.status}</Badge></div></CardHeader>
+    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => <li key={item.id} className="space-y-2 py-3 first:pt-0">
           <div className="flex justify-between gap-3"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
           {editable && <div className="flex gap-1">
-            <Button size="icon-sm" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
-            <Button size="icon-sm" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
-            <Button size="icon-sm" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
+            <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
+            <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
+            <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
           </div>}
         </li>)}
       </ul>}
       <div className="flex items-center justify-between border-t pt-4"><span className="font-medium">Tổng authoritative</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div>
       {editable && <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
-        <Button className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onConfirm}><Check />Xác nhận đơn</Button>
+        <ConfirmCommandButton
+          className="min-h-target"
+          disabled={!commandReady || busy !== null || order.items.length === 0}
+          title="Xác nhận đơn và khóa điều khoản?"
+          description={`Đơn ${order.orderNumber} sẽ được backend xác nhận với version ${order.version}. Sau bước này không thể sửa món trong giao diện hiện tại.`}
+          confirmLabel="Xác nhận đơn"
+          onConfirm={onConfirm}
+        ><Check />Xác nhận đơn</ConfirmCommandButton>
       </div>}
-      {order.status === "confirmed" && !settlement && <Button className="min-h-target w-full" disabled={!commandReady || busy !== null} onClick={onCash}><Check />Xác nhận đủ tiền mặt</Button>}
-      {settlement && <Alert><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlement.method} · {formatVnd(settlement.amount.amount)} · Preparation {settlement.preparationStatus ?? "đang chờ"}</AlertDescription></Alert>}
+      {order.status === "confirmed" && !settlement && <ConfirmCommandButton
+        className="min-h-target w-full"
+        disabled={!commandReady || busy !== null}
+        title="Xác nhận đã nhận đủ tiền mặt?"
+        description={`Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
+        confirmLabel="Xác nhận đã thu tiền"
+        onConfirm={onCash}
+      ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>}
+      {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlement.method} · {formatVnd(settlement.amount.amount)} · Preparation {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
     </CardContent>
   </Card>
 }

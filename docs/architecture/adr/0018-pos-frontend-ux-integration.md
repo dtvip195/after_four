@@ -20,6 +20,10 @@ documentation, pull-request delivery, and safe merge of the bounded POS Frontend
 Integration workstream. This decision does not authorize deployment, Production data or
 transactions, provider onboarding, or Production Authorization.
 
+**Related decision:** [ADR-0019](0019-pos-frontend-design-system-and-operational-ux.md)
+establishes the delegated Design System baseline and later operational UX safeguards. It does
+not change the backend authority boundaries in this ADR.
+
 ## Context
 
 POS 2B through POS 2F provide authenticated Branch-scoped reads, commercial Catalog and

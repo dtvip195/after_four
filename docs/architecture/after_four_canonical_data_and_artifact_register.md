@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-11-30
+**Last reconciled:** 2026-12-06
 
 **Scope:** Identifies authoritative artifacts and source originals; does not accept evidence or authorize data publication
 
@@ -15,6 +15,7 @@
 | Domain data definitions | [Data Dictionary](after_four_data_dictionary.md), [Data Integrity Rules](after_four_data_integrity_rules.md), [ERD](after_four_erd.md) | Canonical design detail subject to accepted ADRs and actual schema evidence. |
 | PostgreSQL schema | `backend/db/structure.sql` and migrations under `backend/db/migrate/` | Executable repository state. Historical or detached B2 migrations are not active schema. |
 | API payloads | [API Contract](after_four_api_contract.md) and [API Error Catalog](after_four_api_error_catalog.md) | Canonical documented interface, reconciled against implementation when changed. |
+| Internal frontend Design System | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md), and accepted [ADR-0019](adr/0019-pos-frontend-design-system-and-operational-ux.md) | Canonical delegated baseline for the internal POS frontend. Does not approve official marketing artwork, dark theme, Production use, or business capabilities absent from backend authority. |
 | Commercial planning inputs | `docs/architecture/after_four_commercial_v1_*.csv` | Planning inputs with the status encoded by their governing commercial documents; not verified actual cost by presence alone. |
 | Commercial evidence register | `docs/research/AFTER_FOUR_COMMERCIAL_EVIDENCE_INTAKE_REGISTER.csv` | Evidence-intake register. A populated cell is not automatic acceptance or publication authority. |
 | Commercial validation code | `docs/research/commercial_validation/` | Read-only, fail-closed validation and scenario analysis; it writes no canonical commercial artifact. |

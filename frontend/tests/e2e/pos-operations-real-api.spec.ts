@@ -15,7 +15,14 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   grantPosAssurances(fixture.username)
 
   const cashOrderNumber = await createAndConfirmOrder(page)
-  await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
+  const cashConfirmation = page.getByRole("button", { name: "Xác nhận đủ tiền mặt" })
+  await cashConfirmation.click()
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(cashConfirmation).toBeFocused()
+  await cashConfirmation.click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
   await expect(page.getByText("Thanh toán được xác nhận")).toBeVisible()
 
   drainPreparationDispatches(cashOrderNumber)
@@ -25,18 +32,21 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await page.getByRole("button", { name: "Bắt đầu" }).click()
   await page.getByRole("button", { name: "Hoàn tất món" }).click()
   await page.getByRole("button", { name: "Hoàn tất ticket" }).click()
-  await expect(page.getByText("completed", { exact: true }).last()).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hoàn tất ticket" }).click()
+  await expect(page.getByText("Hoàn tất", { exact: true }).last()).toBeVisible()
 
   await openOrder(page, cashOrderNumber)
-  const refundCard = page.locator('[data-slot="card"]').filter({ hasText: "Refund" })
+  const refundCard = page.getByTestId("payment-refund-card")
   await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
-  await expect(refundCard.getByText(/Refund .*requested/)).toBeVisible()
+  await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
   await refundCard.getByRole("button", { name: "Phê duyệt" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt hoàn tiền" }).click()
   await page.getByLabel("Evidence digest (SHA-256 hex)").fill("a".repeat(64))
   await refundCard.getByRole("button", { name: "Thực thi" }).click()
-  await expect(refundCard.getByText(/succeeded/)).toBeVisible()
-  await expect(page.getByText("payment_refund_execution", { exact: true }).first()).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Thực thi hoàn tiền" }).click()
+  await expect(refundCard.getByText("Thành công", { exact: true })).toBeVisible()
+  await expect(page.getByText("Thực thi hoàn tiền", { exact: true }).first()).toBeVisible()
 
   const bankOrderNumber = await createAndConfirmOrder(page)
   await openOrder(page, bankOrderNumber)
@@ -45,11 +55,12 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await page.getByLabel("Tham chiếu ngoài").fill(`BANK-${Date.now()}`)
   await page.getByLabel("Evidence digest (SHA-256 hex)").fill("b".repeat(64))
   await page.getByRole("button", { name: "Ghi nhận bằng chứng" }).click()
-  const reconciliationCard = page.locator('[data-slot="card"]').filter({ hasText: "Reconciliation" })
-  await expect(reconciliationCard.getByText(/Case/)).toBeVisible()
+  const reconciliationCard = page.getByTestId("payment-reconciliation-card")
+  await expect(reconciliationCard.getByText(/Hồ sơ/)).toBeVisible()
   await reconciliationCard.getByRole("button", { name: "Phê duyệt" }).click()
-  await expect(page.getByText("fully_paid", { exact: true }).first()).toBeVisible()
-  await expect(page.getByText("payment_reconciliation_decision", { exact: true }).first()).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt đối soát" }).click()
+  await expect(page.getByText("Đã thanh toán", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Quyết định đối soát", { exact: true }).first()).toBeVisible()
 })
 
 test("Branch Staff cannot elevate into owner financial authority", async ({ page }) => {
@@ -65,7 +76,7 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
   grantPosAssurances(fixture.staff_username)
   await page.reload()
   await openOrder(page, orderNumber)
-  const refundCard = page.locator('[data-slot="card"]').filter({ hasText: "Refund" })
+  const refundCard = page.getByTestId("payment-refund-card")
   await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
   await expect(page.getByText("Máy chủ từ chối quyền")).toBeVisible()
@@ -77,7 +88,7 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
   expect(otherBranchStatus).toBe(404)
 })
 
-test("operational workspaces fit tablet and desktop viewports", async ({ page }) => {
+test("operational workspaces fit phone, tablet, and desktop viewports", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   grantPosAssurances(fixture.username)
@@ -89,7 +100,7 @@ test("operational workspaces fit tablet and desktop viewports", async ({ page })
     ["/kitchen", "Hàng đợi pha chế"],
   ] as const
 
-  for (const viewport of [{ width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
     for (const [path, heading] of workspaces) {
       await page.goto(path)
@@ -99,6 +110,10 @@ test("operational workspaces fit tablet and desktop viewports", async ({ page })
         scroll: document.documentElement.scrollWidth,
       }))
       expect(dimensions.scroll, `${path} overflows at ${viewport.width}px`).toBeLessThanOrEqual(dimensions.client + 1)
+      const unnamedButtons = await page.locator("button:visible").evaluateAll((buttons) => buttons.filter((button) =>
+        !button.getAttribute("aria-label") && !button.getAttribute("aria-labelledby") && !button.textContent?.trim()
+      ).length)
+      expect(unnamedButtons, `${path} has unnamed visible buttons`).toBe(0)
     }
   }
 })
@@ -275,6 +290,7 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   if (!orderNumber) throw new Error("Order number was not rendered")
   await page.getByRole("button", { name: "Định giá lại" }).click()
   await page.getByRole("button", { name: "Xác nhận đơn" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
   return orderNumber
 }
 
@@ -349,5 +365,5 @@ async function openOrder(page: import("@playwright/test").Page, orderNumber: str
   await page.goto("/orders")
   await expect(page.getByRole("heading", { name: "Đơn hàng & tài chính" })).toBeVisible()
   await page.getByRole("button").filter({ hasText: orderNumber }).click()
-  await expect(page.getByRole("heading", { name: "Payment & settlement" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thanh toán & quyết toán" })).toBeVisible()
 }
