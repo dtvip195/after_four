@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical logical dictionary. §5.0 records the POS 2C physical candidate; other recommendations remain non-migration proposals unless explicitly implemented.
+**Governance state:** Canonical logical dictionary. §3 records the implemented Platform Administration physical amendment; §5.0 records the POS 2C physical candidate; other recommendations remain non-migration proposals unless explicitly implemented.
 **Date:** 2026-12-03
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md) · [PostgreSQL ADR](adr/0003-postgresql-version-baseline.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md)
 
@@ -38,20 +38,35 @@ Branch timezone is `branches.timezone_name varchar(100)` using an IANA identifie
 
 ## 3. Organization, identity, and configuration
 
-### `organizations` — enterprise root (`OWNER_CONFIRMED`, `ODB-CAT-14`)
+### `organizations` — Brand operating enterprise (`OWNER_CONFIRMED`, Platform Administration authorization)
 
-Fields: `code varchar(50) R`; `name varchar(200) R`; `legal_name varchar(250) O`; `status varchar(40) R default 'active'`; `default_currency char(3) R`; `archived_at timestamptz O`; mutable common fields.  
-Keys/indexes: UQ `code`; index `status`. History: archive/deactivate, never delete after references exist. Initial deployment has one Organization, but the schema permits multiple Organization rows and has no permanent single-row constraint.
+Fields: `brand_id uuid R FK`; `name varchar(200) R`; `platform_status varchar(24) R default 'active'`; `platform_metadata jsonb R default '{}'`; mutable common fields.
+Keys/indexes: UQ `(id, brand_id)`; index `brand_id`. History: suspend/close, never delete after references exist. One Brand may contain multiple Organizations. The preexisting Brand anchor is compatibility-only.
 
-### `brands` — customer-facing brand (`OWNER_CONFIRMED`, `ODB-CAT-14`)
+### `brands` — platform business identity (`OWNER_CONFIRMED`, Platform Administration authorization)
 
-Fields: `organization_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `status varchar(40) R default 'active'`; `archived_at timestamptz O`; mutable common fields.  
-Keys/indexes: UQ `(organization_id, code)`; index `organization_id`. Organization is immutable after use. Initial deployment has one Brand, but the schema permits multiple Brand rows; maximum Brands per Organization remains unresolved.
+Fields: `name varchar(200) R`; `slug varchar(100) R`; `platform_status varchar(24) R default 'active'`; `platform_metadata jsonb R default '{}'`; `organization_id uuid R FK` compatibility anchor; mutable common fields.
+Keys/indexes: UQ normalized `slug`; UQ `(id, organization_id)` retained for legacy composite references. A Brand is created atomically with its first Organization. Ordinary administration closes rather than deletes it.
+
+### Equal-Owner governance records (`OWNER_CONFIRMED`, implemented physical schema)
+
+The following records implement [ADR-0021](adr/0021-qualified-majority-owner-governance.md). Database triggers reject ordinary deletion/truncation of historical evidence, restrict lifecycle transitions and require lock-version/time advancement. This physical amendment does not grant Platform Root Brand business-data access.
+
+| Relation | Essential implemented fields and constraints |
+|---|---|
+| `owner_identities` | Normalized-unique email; display name; unique WebAuthn handle; `invited/active/suspended/revoked` status; activation/suspension/revocation times; positive security version; optimistic lock. This is platform identity, not Organization User or Employee. |
+| `brand_owner_memberships` | Brand, Owner Identity, invitation, predecessor generation, `invited/active/suspended/departed/revoked` status, effective/end/suspension times, suspension proposal, policy version and transition actor. UQ generation and at most one current membership per Brand/identity; terminal history is not reactivated. |
+| `owner_governance_policies` | Unique version, `provisional/approved/retired` status, typed summary rules, final-Owner/Root flags, complete immutable `rules jsonb`, effective/retired times. Exactly one approved record; `qualified-majority-v2` is approved and v1 is retired. |
+| `owner_membership_proposals` | Brand, target identity/membership, `add/depart/suspend/emergency_suspend/remove/restore`, lifecycle status, policy FK/version, immutable eligible-membership array, threshold/decision rule, proposer/reason, Root requirement, expiry/notice/execution/review/resolution/execution times, unique correlation ID, revalidation evidence, notification IDs, cancellation reason and optimistic lock. Only one live proposal per Brand/target. |
+| `owner_membership_decisions` | Proposal, exact decider type/identity/membership, `approve/reject`, required reason/time, authentication-session reference and `legacy_unrecorded/owner_session/root_step_up` assurance. UQ actor per proposal; trigger verifies snapshot eligibility, target exclusion, Brand scope, live membership and exact Root wait state. |
+| `owner_invitations` | Brand, Owner Identity, email, unique one-way token digest, lifecycle, exact inviter, optional proposal and expiry/accept/revoke times. Initial invitation is Root-only for an empty Brand; proposal-backed additions follow v2. |
+
+Proposal states are `pending`, `awaiting_root`, `scheduled`, `under_review`, `executed`, `approved`, `rejected`, `expired`, `cancelled` and `superseded`. Existing v1 rows retain their original policy identity and unanimous resolution; no approval or audit row is synthesized by the v2 migration.
 
 ### `branches` — physical cafe (`WORKSHOP_AGREED`)
 
-Fields: `brand_id uuid R FK`; `code varchar(50) R`; `name varchar(200) R`; `timezone_name varchar(100) R`; `address_text text O`; `status varchar(40) R default 'active'`; `opened_on date O`; `closed_on date O`; mutable common fields.  
-Keys/indexes: UQ `(brand_id, code)`; index `(brand_id, status)`. Historical operational rows retain this Branch.
+Fields: `organization_id uuid R FK`; `brand_id uuid R FK`; `name varchar(200) R`; `timezone_name varchar(100) R`; `platform_status varchar(24) R default 'active'`; `platform_metadata jsonb R default '{}'`; mutable common fields.
+Keys/indexes: composite FK `(organization_id, brand_id) → organizations(id, brand_id)`; UQ `(id, organization_id, brand_id)`; indexes on Organization and Brand. Historical operational rows retain this Branch.
 
 ### `users` — authentication identity (`WORKSHOP_AGREED`)
 

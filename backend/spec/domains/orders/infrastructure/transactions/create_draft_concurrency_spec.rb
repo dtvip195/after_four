@@ -152,12 +152,9 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
     delete_audit_events_as_database_owner(AuditEvent.where(branch_id: branch_id))
     truncate_order_aggregates_as_database_owner
     branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
-    brand = branch&.brand
-    organization = brand&.organization
+    organization = branch&.brand&.organization
     delete_order_organization_audit_events(organization.id) if organization
-    branch&.delete
-    brand&.delete
-    organization&.delete
+    delete_order_reference_fixture(branch_id)
   end
 
 

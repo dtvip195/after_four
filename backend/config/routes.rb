@@ -17,12 +17,126 @@ Rails.application.routes.draw do
         namespace :auth do
           post "session", to: "sessions#create"
         end
+
+        post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
+        post "platform/root/bootstrap/verification", to: "platform_root_authentication#bootstrap_verify"
+        post "platform/root/authentication/options", to: "platform_root_authentication#authentication_options"
+        post "platform/root/authentication/verification", to: "platform_root_authentication#authentication_verify"
+        post "platform/root/recovery/options", to: "platform_root_authentication#recovery_options"
+        post "platform/root/recovery/verification", to: "platform_root_authentication#recovery_verify"
+        post "owner/invitation/options", to: "owner_authentication#invitation_options"
+        post "owner/invitation/verification", to: "owner_authentication#invitation_verify"
+        post "owner/authentication/options", to: "owner_authentication#authentication_options"
+        post "owner/authentication/verification", to: "owner_authentication#authentication_verify"
+        post "owner/recovery/options", to: "owner_authentication#recovery_options"
+        post "owner/recovery/verification", to: "owner_authentication#recovery_verify"
+        post "workforce-invitations/acceptance", to: "workforce_invitations#accept"
+        post "workforce-recoveries", to: "workforce_recoveries#create"
       end
 
       if %w[runtime combined].include?(process_role)
         namespace :auth do
           resource :session, only: %i[show destroy]
         end
+
+
+        get "platform/root/session", to: "platform_root_authentication#show"
+        delete "platform/root/session", to: "platform_root_authentication#destroy"
+        get "owner/session", to: "owner_authentication#show"
+        delete "owner/session", to: "owner_authentication#destroy"
+        post "owner/step-up/options", to: "owner_authentication#step_up_options"
+        post "owner/step-up/verification", to: "owner_authentication#step_up_verify"
+        post "owner/factors/options", to: "owner_authentication#factor_options"
+        post "owner/factors/verification", to: "owner_authentication#factor_verify"
+        delete "owner/factors/:id", to: "owner_authentication#factor_revoke"
+        get "owner/administration/dashboard", to: "owner_administration#dashboard"
+        get "owner/administration/organizations", to: "owner_administration#list_organizations"
+        post "owner/administration/organizations", to: "owner_administration#create_organization"
+        get "owner/administration/branches", to: "owner_administration#list_branches"
+        post "owner/administration/branches", to: "owner_administration#create_branch"
+        get "owner/administration/workforce", to: "owner_administration#list_workforce"
+        post "owner/administration/workforce-invitations", to: "owner_administration#invite_workforce"
+        delete "owner/administration/workforce-invitations/:id",
+          to: "owner_administration#cancel_workforce_invitation"
+        post "owner/administration/workforce/:id/status",
+          to: "owner_administration#transition_workforce"
+        post "owner/administration/workforce/:id/recovery",
+          to: "owner_administration#issue_workforce_recovery"
+        post "owner/administration/workforce-delegations",
+          to: "owner_administration#create_workforce_delegation"
+        delete "owner/administration/workforce-delegations/:id",
+          to: "owner_administration#revoke_workforce_delegation"
+        get "owner/administration/governance-proposals",
+          to: "owner_administration#list_governance_proposals"
+        post "owner/administration/governance-proposals",
+          to: "owner_administration#create_governance_proposal"
+        post "owner/administration/governance-proposals/:id/decisions",
+          to: "owner_administration#decide_governance_proposal"
+        post "owner/administration/governance-proposals/:id/cancellation",
+          to: "owner_administration#cancel_governance_proposal"
+        get "owner/administration/support-access", to: "owner_administration#list_support_access"
+        post "owner/administration/support-access/:id/approval",
+          to: "owner_administration#approve_support_access"
+        delete "owner/administration/support-access/:id",
+          to: "owner_administration#revoke_support_access"
+        post "platform/root/step-up/options", to: "platform_root_authentication#step_up_options"
+        post "platform/root/step-up/verification", to: "platform_root_authentication#step_up_verify"
+        post "platform/root/factors/options", to: "platform_root_authentication#factor_options"
+        post "platform/root/factors/verification", to: "platform_root_authentication#factor_verify"
+        delete "platform/root/factors/:id", to: "platform_root_authentication#factor_revoke"
+        post "platform/root/recovery-materials/rotation",
+          to: "platform_root_authentication#rotate_recovery_materials"
+
+        get "platform/notifications", to: "platform_notifications#index"
+        patch "platform/notifications/read-all", to: "platform_notifications#mark_all_read"
+        patch "platform/notifications/:id/read", to: "platform_notifications#mark_read"
+
+        get "owner/notifications", to: "owner_notifications#index"
+        patch "owner/notifications/read-all", to: "owner_notifications#mark_all_read"
+        patch "owner/notifications/:id/read", to: "owner_notifications#mark_read"
+
+        get "workforce/notifications", to: "workforce_notifications#index"
+        patch "workforce/notifications/read-all", to: "workforce_notifications#mark_all_read"
+        patch "workforce/notifications/:id/read", to: "workforce_notifications#mark_read"
+
+        post "webhooks/resend", to: "resend_webhooks#create"
+
+        get "platform/administration/overview", to: "platform_administration#overview"
+        get "platform/administration/brands", to: "platform_administration#list_brands"
+        get "platform/administration/brands/:id", to: "platform_administration#show_brand"
+        post "platform/administration/brands", to: "platform_administration#create_brand"
+        patch "platform/administration/brands/:id", to: "platform_administration#update_brand"
+        post "platform/administration/brands/:id/status", to: "platform_administration#transition_brand"
+        get "platform/administration/owners", to: "platform_administration#list_owners"
+        post "platform/administration/brands/:brand_id/initial-owner-invitations",
+          to: "platform_administration#invite_initial_owner"
+        post "platform/administration/owner-governance-proposals/:id/decision",
+          to: "platform_administration#decide_owner_governance"
+        patch "platform/administration/owners/:id",
+          to: "platform_administration#update_owner_identity"
+        post "platform/administration/owners/:id/recovery",
+          to: "platform_administration#issue_owner_recovery"
+        get "platform/administration/organizations", to: "platform_administration#list_organizations"
+        post "platform/administration/organizations", to: "platform_administration#create_organization"
+        post "platform/administration/organizations/:id/status",
+          to: "platform_administration#transition_organization"
+        get "platform/administration/branches", to: "platform_administration#list_branches"
+        post "platform/administration/branches", to: "platform_administration#create_branch"
+        post "platform/administration/branches/:id/status", to: "platform_administration#transition_branch"
+        get "platform/administration/accounts", to: "platform_administration#list_accounts"
+        get "platform/administration/security", to: "platform_administration#security_center"
+        delete "platform/administration/security/sessions/:id",
+          to: "platform_administration#revoke_root_session"
+        get "platform/administration/audit-events", to: "platform_administration#list_audit_events"
+        get "platform/administration/support-access", to: "platform_administration#list_support_grants"
+        post "platform/administration/support-access", to: "platform_administration#request_support_access"
+        post "platform/administration/support-access/:id/activation",
+          to: "platform_administration#activate_support_access"
+        delete "platform/administration/support-access/:id",
+          to: "platform_administration#revoke_support_access"
+        post "manager/workforce-invitations", to: "manager_workforce_invitations#create"
+        get "platform/administration/settings", to: "platform_administration#settings"
+        get "platform/administration/operations", to: "platform_administration#operations"
 
         get "brands/:brand_id/catalog-administration", to: "catalog_administration#index"
         get "catalog-contexts", to: "catalog_contexts#index"

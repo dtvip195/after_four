@@ -58,7 +58,7 @@ USER 10001:10001
 EXPOSE 3000
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=6 \
-  CMD ["ruby", "-rnet/http", "-e", "response = Net::HTTP.get_response(URI('http://127.0.0.1:3000/health/ready')); exit(response.is_a?(Net::HTTPSuccess) ? 0 : 1)"]
+  CMD ["ruby", "-rnet/http", "-e", "uri = URI('http://127.0.0.1:3000/health/ready'); request = Net::HTTP::Get.new(uri, 'Host' => ENV.fetch('HEALTHCHECK_HOST'), 'X-Forwarded-Proto' => 'https'); response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(request) }; exit(response.is_a?(Net::HTTPSuccess) ? 0 : 1)"]
 
 ENTRYPOINT ["bin/container-entrypoint"]
 CMD ["bin/rails", "server", "-b", "0.0.0.0"]

@@ -14,8 +14,16 @@ development:
   database: <%= ENV.fetch("POSTGRES_DATABASE", "after_four_development") %>
 
 test:
-  <<: *default
-  database: <%= ENV.fetch("POSTGRES_TEST_DATABASE", "after_four_test") %>
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("POSTGRES_HOST") %>
+  port: <%= ENV.fetch("POSTGRES_PORT") %>
+  username: <%= ENV.fetch("POSTGRES_USER") %>
+  password: <%= ENV.fetch("POSTGRES_PASSWORD") %>
+  database: <%= ENV.fetch("POSTGRES_TEST_DATABASE") %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+  variables:
+    timezone: UTC
 
 production:
   <<: *default

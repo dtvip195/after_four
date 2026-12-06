@@ -6,12 +6,8 @@ RSpec.describe "Organization audit access" do
   let(:reader) { Platform::AuditEvidence::Infrastructure::PostgresqlEventReader.new }
 
   before do
-    @organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Audit Access Organization"
-    )
-    @other_organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Other Audit Access Organization"
-    )
+    @organization = create(:organization_record, name: "Audit Access Organization")
+    @other_organization = create(:organization_record, name: "Other Audit Access Organization")
     @employee_ids = [ SecureRandom.uuid, SecureRandom.uuid ]
     @employee_ids.each_with_index do |employee_id, index|
       CreateAuditedEmployee.new.call(
@@ -38,8 +34,14 @@ RSpec.describe "Organization audit access" do
       "ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_update_delete"
     )
     Workforce::Infrastructure::Persistence::EmployeeRecord.where(organization_id: ids).delete_all
-    @organization.destroy!
-    @other_organization.destroy!
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    ActiveRecord::Base.transaction do
+      Organization::Infrastructure::Persistence::OrganizationRecord.where(id: ids).delete_all
+      Organization::Infrastructure::Persistence::BrandRecord.where(
+        id: [ @organization.brand_id, @other_organization.brand_id ]
+      ).delete_all
+    end
+    connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
   end
 
   it "reads only the authorized Organization with stable keyset pagination" do

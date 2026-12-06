@@ -408,6 +408,11 @@ module Platform
           when "session_mfa_assurances"
             expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
           end
+          if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION) &&
+              Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES.include?(name)
+            runtime = manifest.fetch(:runtime)
+            expected[runtime] = (expected.fetch(runtime, []) + %w[INSERT]).sort
+          end
           if Provisioner::AUDIT_TABLES.include?(name)
             expected[manifest.fetch(:audit_reader)] = %w[SELECT]
           end
@@ -608,6 +613,13 @@ module Platform
           if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables -= %w[payment_attempts payments]
           end
+          if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES)
+            tables.concat(%w[branches brands organizations])
+          end
+          if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -635,15 +647,19 @@ module Platform
         end
 
         def runtime_append_only_tables
-          return [] unless migration_applied?(Provisioner::POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
-
-          tables = [ "order_operation_receipts" ]
-          if migration_applied?(Provisioner::POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
-              !migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
-            tables << "order_repricing_acceptances"
+          tables = []
+          if migration_applied?(Provisioner::POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+            tables << "order_operation_receipts"
+            if migration_applied?(Provisioner::POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
+                !migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+              tables << "order_repricing_acceptances"
+            end
+            if migration_applied?(Provisioner::POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
+              tables << "preparation_execution_receipts"
+            end
           end
-          if migration_applied?(Provisioner::POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
-            tables << "preparation_execution_receipts"
+          if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end
@@ -658,6 +674,9 @@ module Platform
           end
           if migration_applied?(Provisioner::POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables.concat(%w[payment_attempts payments])
+          end
+          if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables -= %w[branches brands organizations]
           end
           tables
         end

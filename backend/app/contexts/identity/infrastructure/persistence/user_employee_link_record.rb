@@ -9,10 +9,18 @@ module Identity
           inverse_of: :user_employee_links
 
         validates :organization_id, :employee_id, :effective_from,
-          :owner_approval_reference, :approved_by_user_id, presence: true
+          :owner_approval_reference, presence: true
+        validate :exactly_one_approver
 
         def effective_end
           [ effective_until, terminated_at ].compact.min
+        end
+
+        private
+
+        def exactly_one_approver
+          values = [ approved_by_user_id, approved_by_owner_membership_id ].compact
+          errors.add(:base, "must have exactly one approval actor") unless values.one?
         end
       end
     end

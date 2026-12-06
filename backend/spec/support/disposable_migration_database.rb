@@ -1,4 +1,5 @@
 require "open3"
+require "openssl"
 require "pg"
 require "securerandom"
 require "tmpdir"
@@ -69,6 +70,13 @@ class DisposableMigrationDatabase
     20261205114000
     20261205115000
     20261205116000
+    20261206150000
+    20261206151000
+    20261206152000
+    20261206153000
+    20261206154000
+    20261206155000
+    20261206156000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -149,8 +157,16 @@ class DisposableMigrationDatabase
   }.transform_values { |values| values.sort.freeze }.freeze
 
   EXPECTED_REFERENCE_OBJECTS_WITH_B2 = EXPECTED_REFERENCE_OBJECTS.merge(
-    indexes: EXPECTED_REFERENCE_OBJECTS.fetch(:indexes) +
-      %w[uq_branches_id_brand uq_brands_id_organization]
+    constraints: EXPECTED_REFERENCE_OBJECTS.fetch(:constraints) + %w[
+      branches_platform_status_allowed brands_platform_status_allowed brands_slug_format
+      fk_branches_canonical_organization_brand fk_organizations_canonical_brand
+      organizations_platform_status_allowed
+    ],
+    indexes: EXPECTED_REFERENCE_OBJECTS.fetch(:indexes) + %w[
+      ix_branches_organization ix_organizations_brand uq_branches_id_brand
+      uq_branches_id_organization_brand uq_brands_id_organization uq_brands_normalized_slug
+      uq_organizations_id_brand
+    ]
   ).transform_values { |values| values.sort.freeze }.freeze
 
   EMPTY_PACKAGE_B_RESIDUE = {
@@ -509,7 +525,7 @@ class DisposableMigrationDatabase
         WHERE namespaces.nspname = 'public'
         ORDER BY classes.relname NULLS FIRST, constraints.conname
       SQL
-      indexes: query_rows(<<~SQL),
+      indexes: normalize_index_rows(query_rows(<<~SQL)),
         SELECT tables.relname, indexes.relname, index_data.indisunique::text,
                index_data.indisprimary::text, index_data.indisvalid::text,
                index_data.indisready::text, index_data.indnullsnotdistinct::text,
@@ -743,6 +759,43 @@ class DisposableMigrationDatabase
     organization_id = SecureRandom.uuid
     brand_id = SecureRandom.uuid
     branch_id = SecureRandom.uuid
+    if query_value(<<~SQL) == "1"
+      SELECT COUNT(*)
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'organizations'
+        AND column_name = 'brand_id'
+    SQL
+      with_sql_connection do |connection|
+        connection.exec("BEGIN")
+        connection.exec_params(
+          "INSERT INTO brands (id, organization_id, name, slug, platform_status, " \
+          "platform_metadata, lock_version, created_at, updated_at) " \
+          "VALUES ($1, $2, 'Migration Evidence Brand', $3, 'active', '{}', 0, " \
+          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+          [ brand_id, organization_id, "migration-evidence-#{brand_id.delete('-')}" ]
+        )
+        connection.exec_params(
+          "INSERT INTO organizations (id, brand_id, name, platform_status, platform_metadata, " \
+          "lock_version, created_at, updated_at) VALUES ($1, $2, " \
+          "'Migration Evidence Organization', 'active', '{}', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+          [ organization_id, brand_id ]
+        )
+        connection.exec_params(
+          "INSERT INTO branches (id, brand_id, organization_id, name, timezone_name, " \
+          "platform_status, platform_metadata, lock_version, created_at, updated_at) " \
+          "VALUES ($1, $2, $3, 'Migration Evidence Branch', 'UTC', 'active', '{}', 0, " \
+          "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+          [ branch_id, brand_id, organization_id ]
+        )
+        connection.exec("COMMIT")
+      rescue StandardError
+        connection.exec("ROLLBACK")
+        raise
+      end
+      return { organization_id:, brand_id:, branch_id: }
+    end
+
     execute(
       "INSERT INTO organizations (id, name, lock_version, created_at, updated_at) " \
       "VALUES ($1, 'Migration Evidence Organization', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
@@ -808,6 +861,10 @@ class DisposableMigrationDatabase
     with_connection { |connection| connection.exec(sql).column_values(0) }
   end
 
+  def run_rails_runner!(path)
+    run_rails!("bin/rails", "runner", path.to_s)
+  end
+
   private
 
   def gate_c2_pool_path?
@@ -848,6 +905,18 @@ class DisposableMigrationDatabase
     end
   end
 
+  def normalize_index_rows(rows)
+    # PostgreSQL 18 also renders an equivalent varchar ANY-array predicate
+    # differently after pg_dump/load. Normalize only its redundant casts and
+    # parentheses; index columns, operators, and literal values remain intact.
+    rows.map do |row|
+      definition = row.fetch(8)
+        .gsub(/\('([^']*)'::character varying\)::text/, "'\\1'::character varying")
+        .gsub(/\((ARRAY\[.*?\])\)::text\[\]/, "\\1")
+      row[0...8] + [ definition ]
+    end
+  end
+
   def run_rails!(*command)
     result = run_rails(*command)
     raise_command_failure(result) unless result.success?
@@ -860,8 +929,14 @@ class DisposableMigrationDatabase
     environment = {
       "RAILS_ENV" => "test",
       "POSTGRES_TEST_DATABASE" => name,
+      "AFTER_FOUR_TEST_DATABASE_MODE" => ENV.fetch("AFTER_FOUR_TEST_DATABASE_MODE") == "ci" ? "ci_child" : "runner_child",
       "SCHEMA" => schema_dump_path
     }
+    if environment.fetch("AFTER_FOUR_TEST_DATABASE_MODE") == "runner_child"
+      environment["AFTER_FOUR_TEST_DELEGATION_SHA256"] = OpenSSL::HMAC.hexdigest(
+        "SHA256", ENV.fetch("AFTER_FOUR_TEST_AUTHORIZATION_TOKEN"), name
+      )
+    end
     stdout = +""
     stderr = +""
     status = nil

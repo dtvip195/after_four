@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require_relative "../lib/after_four/disposable_test_environment"
+
+command_mode = false
+OptionParser.new do |options|
+  options.banner = "Usage: script/run_disposable_tests [SPEC ...]\n       script/run_disposable_tests --command -- COMMAND [ARG ...]"
+  options.on("--command", "Run a command inside the isolated test environment") { command_mode = true }
+end.parse!(ARGV)
+
+if command_mode && ARGV.empty?
+  warn "--command requires a command after --"
+  exit 64
+end
+
+exit AfterFour::DisposableTestEnvironment.run!(
+  test_arguments: command_mode ? [] : ARGV,
+  command: command_mode ? ARGV : nil
+)

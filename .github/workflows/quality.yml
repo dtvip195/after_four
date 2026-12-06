@@ -57,6 +57,9 @@ jobs:
       POSTGRES_PORT: 5432
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
+      AFTER_FOUR_TEST_DATABASE_MODE: ci
+      AFTER_FOUR_TEST_CI_JOB: backend
+      POSTGRES_TEST_DATABASE: after_four_test_ci_backend_${{ github.run_id }}_${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -141,6 +144,9 @@ jobs:
       POSTGRES_PORT: 5432
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
+      AFTER_FOUR_TEST_DATABASE_MODE: ci
+      AFTER_FOUR_TEST_CI_JOB: browser
+      POSTGRES_TEST_DATABASE: after_four_test_ci_browser_${{ github.run_id }}_${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

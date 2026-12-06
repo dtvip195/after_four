@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { ChefHat, ClipboardList, Coffee, LayoutDashboard, ReceiptText } from "lucide-react"
+import { Bell, ChefHat, ClipboardList, Coffee, LayoutDashboard, ReceiptText } from "lucide-react"
 
 type NavigationItem = {
   title: string
@@ -18,6 +18,7 @@ const navigationGroups: NavigationGroup[] = [
       { title: "POS", path: "/pos", description: "Menu, draft Order và thanh toán tại quầy.", icon: ReceiptText },
       { title: "Đơn hàng", path: "/orders", description: "Payment, settlement, reconciliation và refund.", icon: ClipboardList },
       { title: "Pha chế", path: "/kitchen", description: "Preparation tickets và item execution.", icon: ChefHat },
+      { title: "Thông báo", path: "/notifications", description: "Sự kiện bảo mật, tài khoản và quản trị.", icon: Bell },
     ],
   },
   {

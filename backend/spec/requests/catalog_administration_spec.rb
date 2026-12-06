@@ -453,8 +453,10 @@ RSpec.describe "Catalog administration API", type: :request do
     Identity::Infrastructure::Persistence::RoleAssignmentRecord.where(organization_id: organization_ids).delete_all
     Identity::Infrastructure::Persistence::UserRecord.where(id: user_ids).delete_all
     Organization::Infrastructure::Persistence::BranchRecord.where(id: branch_ids).delete_all
-    Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
-    Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
+    ActiveRecord::Base.transaction do
+      Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
+      Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
+    end
   ensure
     protected_triggers.reverse_each do |table, trigger|
       connection&.execute("ALTER TABLE #{table} ENABLE TRIGGER #{trigger}")
@@ -474,7 +476,8 @@ RSpec.describe "Catalog administration API", type: :request do
       %w[products products_purge_forbidden],
       %w[categories categories_purge_forbidden],
       %w[session_mfa_assurances session_mfa_assurances_protect_history],
-      %w[role_assignments role_assignments_protect_history]
+      %w[role_assignments role_assignments_protect_history],
+      %w[organizations ALL]
     ]
   end
 end

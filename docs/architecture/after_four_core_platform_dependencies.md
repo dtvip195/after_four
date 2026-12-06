@@ -54,9 +54,10 @@ The five POS 2B endpoints retain their authenticated, Branch-bound opaque keyset
 | Role | Environment variable | Durability and failure policy |
 |---|---|---|
 | Rails cache | `REDIS_CACHE_URL` | Performance-only data. Reads degrade to misses and writes are dropped through `RedisCacheStore` fail-safe behavior. It must never authorize or become business truth. |
+| Security rate limits | `REDIS_SECURITY_URL` | Ephemeral, distributed abuse counters only. Production requires an explicit dedicated service; connection/increment failure returns the over-limit sentinel and denies the protected request rather than falling back to process memory. |
 | Sidekiq queue | `REDIS_SIDEKIQ_URL` | Durable queue role. Enqueue/connection failure remains visible; there is no memory, inline or cache-Redis fallback. |
 
-The configuration rejects a Sidekiq selection without its URL and rejects cache and queue URLs resolving to the same host/port, including different logical database paths. Use separately controlled services/instances with independent identities, memory, eviction, persistence, availability and access policies.
+The configuration rejects a Sidekiq selection without its URL and rejects cache and queue URLs resolving to the same host/port, including different logical database paths. The security store is a separately named capability and must not be reused as cache or queue storage. Use separately controlled services/instances with independent identities, memory, eviction, persistence, availability and access policies.
 
 Configured cache behavior:
 
@@ -67,7 +68,7 @@ Configured cache behavior:
 
 Cache data must be safely disposable and must not hold the only copy of permissions, role/employee assignments, Branch access, sessions, audit evidence, orders, payments, inventory or another authoritative value. Security-sensitive caching requires a separately reviewed freshness and invalidation design.
 
-Production service prerequisites remain external: TLS and server identity, authentication/secret injection, least-privilege network policy, cache `allkeys-*` eviction, non-evicting queue memory policy, persistence/backup decisions, capacity, latency/error/eviction/backlog/dead-job telemetry, alert ownership and incident/runbook validation. No credentials or service are provisioned here.
+Production service prerequisites remain external: TLS and server identity, authentication/secret injection, least-privilege network policy, cache `allkeys-*` eviction, non-evicting queue memory policy, security-counter memory/availability policy, persistence/backup decisions, capacity, latency/error/eviction/backlog/dead-job telemetry, alert ownership and incident/runbook validation. The local production-proof topology provisions an isolated disposable security Redis only; it is not evidence of a Production service or credential.
 
 ## Background jobs
 

@@ -14,12 +14,13 @@ RSpec.describe "A1 reference persistence records" do
     expect(second.name).not_to eq(first.name)
   end
 
-  it "creates multiple Brand records for one Organization" do
-    organization = create(:organization_record)
-    first = create(:brand_record, organization: organization)
-    second = create(:brand_record, organization: organization)
+  it "creates one canonical Brand parent for each compatibility anchor Organization" do
+    first = create(:brand_record)
+    second = create(:brand_record)
 
-    expect(organization.brands).to contain_exactly(first, second)
+    expect(first.organization.brand_id).to eq(first.id)
+    expect(second.organization.brand_id).to eq(second.id)
+    expect(second.organization_id).not_to eq(first.organization_id)
   end
 
   it "creates multiple synthetic Branch records for one Brand" do
@@ -55,7 +56,7 @@ RSpec.describe "A1 reference persistence records" do
     create(:organization_record, name: organization.name)
 
     brand = create(:brand_record, name: "Duplicate Name")
-    create(:brand_record, organization: brand.organization, name: brand.name)
+    create(:brand_record, name: brand.name)
 
     branch = create(:branch_record, name: "Duplicate Name")
     create(:branch_record, brand: branch.brand, name: branch.name)

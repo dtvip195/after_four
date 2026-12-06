@@ -1,0 +1,310 @@
+AFTER FOUR Platform Administration remediation changed-file inventory
+Captured: 2026-12-06
+Baseline: development / 8078afaa6dc244d655d04e5bb0e6018b45aa5489
+Format: git status --short --untracked-files=all
+Expected summary: 67 modified tracked files; 237 individual untracked files; 0 staged entries; 304 total entries.
+
+ M GLOSSARY.md
+ M backend/.env.example
+ M backend/Dockerfile.production
+ M backend/Gemfile
+ M backend/Gemfile.lock
+ M backend/app/contexts/identity/infrastructure/persistence/role_assignment_record.rb
+ M backend/app/contexts/identity/infrastructure/persistence/user_employee_link_record.rb
+ M backend/app/contexts/organization/domain/entities/branch.rb
+ M backend/app/contexts/organization/domain/entities/brand.rb
+ M backend/app/contexts/organization/domain/entities/organization.rb
+ M backend/app/contexts/organization/infrastructure/persistence/branch_record.rb
+ M backend/app/contexts/organization/infrastructure/persistence/brand_record.rb
+ M backend/app/contexts/organization/infrastructure/persistence/organization_record.rb
+ M backend/app/contexts/platform/audit_evidence/infrastructure/structure_sql_security_supplement.rb
+ M backend/app/contexts/platform/database_security/infrastructure/provisioner.rb
+ M backend/app/contexts/platform/database_security/infrastructure/verifier.rb
+ M backend/app/contexts/platform/package.yml
+ M backend/bin/container-entrypoint
+ M backend/compose.production-proof.yml
+ M backend/config/application.rb
+ M backend/config/environments/production.rb
+ M backend/config/production-proof-nginx.conf
+ M backend/config/recurring.yml
+ M backend/config/routes.rb
+ M backend/db/structure.sql
+ M backend/script/verify_deployment_topology
+ M backend/spec/architecture/i1_dependency_spec.rb
+ M backend/spec/deployment/container_entrypoint_spec.rb
+ M backend/spec/deployment/deployment_topology_spec.rb
+ M backend/spec/domains/catalog/infrastructure/persistence/active_record_commercial_terms_reader_spec.rb
+ M backend/spec/domains/orders/infrastructure/transactions/create_draft_concurrency_spec.rb
+ M backend/spec/domains/organization/infrastructure/persistence/reference_foundation_spec.rb
+ M backend/spec/domains/platform/pagination/infrastructure/active_record_page_reader_spec.rb
+ M backend/spec/domains/workforce/infrastructure/employee_persistence_spec.rb
+ M backend/spec/domains/workforce/infrastructure/workforce_administration_persistence_spec.rb
+ M backend/spec/factories/reference_foundation.rb
+ M backend/spec/integration/audited_catalog_administration_spec.rb
+ M backend/spec/integration/audited_employee_creation_spec.rb
+ M backend/spec/integration/catalog_concurrency_spec.rb
+ M backend/spec/integration/catalog_isolation_spec.rb
+ M backend/spec/integration/catalog_price_publication_concurrency_spec.rb
+ M backend/spec/integration/catalog_schema_equivalence_spec.rb
+ M backend/spec/integration/identity_authorization_schema_spec.rb
+ M backend/spec/integration/organization_audit_access_spec.rb
+ M backend/spec/integration/postgresql_security_provisioning_spec.rb
+ M backend/spec/integration/preparation_execution_concurrency_spec.rb
+ M backend/spec/integration/reference_foundation_schema_spec.rb
+ M backend/spec/integration/restore_classes_acceptance_spec.rb
+ M backend/spec/integration/unified_restore_classes_acceptance_spec.rb
+ M backend/spec/requests/catalog_administration_spec.rb
+ M backend/spec/requests/pos_order_operations_spec.rb
+ M backend/spec/requests/pos_order_reads_spec.rb
+ M backend/spec/requests/pos_order_reads_staff_spec.rb
+ M backend/spec/requests/pos_payment_operations_spec.rb
+ M backend/spec/support/disposable_migration_database.rb
+ M backend/spec/support/ordering_application_test_support.rb
+ M docs/architecture/after_four_api_contract.md
+ M docs/architecture/after_four_architecture_and_adr_index.md
+ M docs/architecture/after_four_business_domain_model.md
+ M docs/architecture/after_four_core_platform_dependencies.md
+ M docs/architecture/after_four_data_dictionary.md
+ M docs/architecture/after_four_erd.md
+ M docs/architecture/after_four_owner_decision_baseline.md
+ M frontend/package-lock.json
+ M frontend/src/App.tsx
+ M frontend/src/app/navigation/navigation-config.ts
+ M frontend/src/main.tsx
+?? backend/app/composition/brand_owner_administration_repository.rb
+?? backend/app/composition/delegated_workforce_invitation_provisioning.rb
+?? backend/app/composition/identity_administration_composition.rb
+?? backend/app/composition/organization_platform_directory_composition.rb
+?? backend/app/composition/owner_administration_composition.rb
+?? backend/app/composition/owner_governance_lifecycle.rb
+?? backend/app/composition/owner_governance_notification_relay.rb
+?? backend/app/composition/owner_identity_composition.rb
+?? backend/app/composition/owner_invitation_reconciliation.rb
+?? backend/app/composition/owner_security_notification_relay.rb
+?? backend/app/composition/platform_administration_audit_log.rb
+?? backend/app/composition/platform_administration_composition.rb
+?? backend/app/composition/platform_administration_persistence_composition.rb
+?? backend/app/composition/platform_administration_repository.rb
+?? backend/app/composition/platform_notification_publisher.rb
+?? backend/app/composition/platform_notifications_composition.rb
+?? backend/app/composition/platform_root_authorization.rb
+?? backend/app/composition/platform_root_identity_composition.rb
+?? backend/app/composition/platform_root_security_notification_relay.rb
+?? backend/app/composition/workforce_access_invitation_acceptance.rb
+?? backend/app/composition/workforce_access_invitation_composition.rb
+?? backend/app/composition/workforce_account_recovery.rb
+?? backend/app/composition/workforce_administration_composition.rb
+?? backend/app/composition/workforce_security_notification_relay.rb
+?? backend/app/contexts/identity/application/contracts/administration_snapshot.rb
+?? backend/app/contexts/identity/application/contracts/owner_governance_snapshot.rb
+?? backend/app/contexts/identity/application/contracts/privileged_authentication_result.rb
+?? backend/app/contexts/identity/application/contracts/trusted_owner_context.rb
+?? backend/app/contexts/identity/application/contracts/trusted_platform_context.rb
+?? backend/app/contexts/identity/application/owner_administration_errors.rb
+?? backend/app/contexts/identity/application/owner_administration_result.rb
+?? backend/app/contexts/identity/application/ports/owner_administration_repository.rb
+?? backend/app/contexts/identity/application/ports/owner_governance_notifications.rb
+?? backend/app/contexts/identity/application/ports/owner_governance_repository.rb
+?? backend/app/contexts/identity/application/ports/platform_security_audit_log.rb
+?? backend/app/contexts/identity/application/ports/privileged_authentication.rb
+?? backend/app/contexts/identity/application/ports/privileged_identity_administration.rb
+?? backend/app/contexts/identity/application/ports/workforce_identity_administration.rb
+?? backend/app/contexts/identity/application/use_cases/owner_administration.rb
+?? backend/app/contexts/identity/application/use_cases/owner_authentication.rb
+?? backend/app/contexts/identity/application/use_cases/owner_governance_lifecycle.rb
+?? backend/app/contexts/identity/application/use_cases/platform_root_authentication.rb
+?? backend/app/contexts/identity/domain/policies/equal_owner_governance_policy.rb
+?? backend/app/contexts/identity/domain/policies/platform_root_factor_policy.rb
+?? backend/app/contexts/identity/infrastructure/adapters/webauthn_owner_authentication.rb
+?? backend/app/contexts/identity/infrastructure/adapters/webauthn_platform_root_authentication.rb
+?? backend/app/contexts/identity/infrastructure/persistence/active_record_owner_governance_repository.rb
+?? backend/app/contexts/identity/infrastructure/persistence/active_record_privileged_identity_administration.rb
+?? backend/app/contexts/identity/infrastructure/persistence/active_record_workforce_identity_administration.rb
+?? backend/app/contexts/identity/infrastructure/persistence/brand_owner_membership_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_authentication_session_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_governance_policy_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_identity_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_invitation_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_membership_decision_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_membership_proposal_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_recovery_grant_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_webauthn_ceremony_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/owner_webauthn_credential_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_authentication_session_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_identity_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_recovery_approval_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_recovery_material_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_recovery_request_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_step_up_assurance_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_webauthn_ceremony_record.rb
+?? backend/app/contexts/identity/infrastructure/persistence/platform_root_webauthn_credential_record.rb
+?? backend/app/contexts/identity/infrastructure/security/secret_verifier.rb
+?? backend/app/contexts/organization/application/contracts/platform_directory_snapshot.rb
+?? backend/app/contexts/organization/application/ports/platform_directory_repository.rb
+?? backend/app/contexts/organization/application/use_cases/administer_platform_directory.rb
+?? backend/app/contexts/organization/domain/policies/directory_lifecycle_policy.rb
+?? backend/app/contexts/organization/infrastructure/persistence/active_record_platform_directory_repository.rb
+?? backend/app/contexts/platform/administration/application/console.rb
+?? backend/app/contexts/platform/administration/application/console_result.rb
+?? backend/app/contexts/platform/administration/application/contracts/audit_event.rb
+?? backend/app/contexts/platform/administration/application/contracts/support_access_snapshot.rb
+?? backend/app/contexts/platform/administration/application/errors.rb
+?? backend/app/contexts/platform/administration/application/ports/administration_repository.rb
+?? backend/app/contexts/platform/administration/application/ports/audit_trail.rb
+?? backend/app/contexts/platform/administration/application/ports/root_authorization.rb
+?? backend/app/contexts/platform/administration/application/ports/support_access_store.rb
+?? backend/app/contexts/platform/administration/application/ports/transaction_boundary.rb
+?? backend/app/contexts/platform/administration/infrastructure/active_record_transaction_boundary.rb
+?? backend/app/contexts/platform/administration/infrastructure/persistence/active_record_audit_trail.rb
+?? backend/app/contexts/platform/administration/infrastructure/persistence/active_record_support_access_store.rb
+?? backend/app/contexts/platform/administration/infrastructure/persistence/event_record.rb
+?? backend/app/contexts/platform/administration/infrastructure/persistence/support_access_grant_record.rb
+?? backend/app/contexts/platform/notifications/application/contracts/delivery_claim.rb
+?? backend/app/contexts/platform/notifications/application/contracts/delivery_receipt.rb
+?? backend/app/contexts/platform/notifications/application/contracts/inbox_page.rb
+?? backend/app/contexts/platform/notifications/application/contracts/operational_snapshot.rb
+?? backend/app/contexts/platform/notifications/application/contracts/provider_event.rb
+?? backend/app/contexts/platform/notifications/application/contracts/published_notification.rb
+?? backend/app/contexts/platform/notifications/application/dispatch_email_delivery.rb
+?? backend/app/contexts/platform/notifications/application/errors.rb
+?? backend/app/contexts/platform/notifications/application/inspect_delivery_health.rb
+?? backend/app/contexts/platform/notifications/application/inspect_publication.rb
+?? backend/app/contexts/platform/notifications/application/mark_notification_read.rb
+?? backend/app/contexts/platform/notifications/application/ports/email_provider.rb
+?? backend/app/contexts/platform/notifications/application/ports/notification_store.rb
+?? backend/app/contexts/platform/notifications/application/ports/webhook_verifier.rb
+?? backend/app/contexts/platform/notifications/application/process_provider_webhook.rb
+?? backend/app/contexts/platform/notifications/application/publish_notification.rb
+?? backend/app/contexts/platform/notifications/application/read_inbox.rb
+?? backend/app/contexts/platform/notifications/application/schedule_email_deliveries.rb
+?? backend/app/contexts/platform/notifications/domain/email_message.rb
+?? backend/app/contexts/platform/notifications/domain/notification_intent.rb
+?? backend/app/contexts/platform/notifications/domain/recipient.rb
+?? backend/app/contexts/platform/notifications/infrastructure/active_record_notification_store.rb
+?? backend/app/contexts/platform/notifications/infrastructure/email_renderer.rb
+?? backend/app/contexts/platform/notifications/infrastructure/payload_cipher.rb
+?? backend/app/contexts/platform/notifications/infrastructure/persistence/delivery_attempt_record.rb
+?? backend/app/contexts/platform/notifications/infrastructure/persistence/email_delivery_record.rb
+?? backend/app/contexts/platform/notifications/infrastructure/persistence/notification_record.rb
+?? backend/app/contexts/platform/notifications/infrastructure/persistence/provider_event_record.rb
+?? backend/app/contexts/platform/notifications/infrastructure/persistence/suppression_record.rb
+?? backend/app/contexts/platform/notifications/infrastructure/resend_email_provider.rb
+?? backend/app/contexts/platform/notifications/infrastructure/resend_webhook_verifier.rb
+?? backend/app/contexts/workforce/application/access_invitation_result.rb
+?? backend/app/contexts/workforce/application/contracts/access_administration_snapshot.rb
+?? backend/app/contexts/workforce/application/ports/access_administration.rb
+?? backend/app/contexts/workforce/application/ports/access_invitation_acceptance.rb
+?? backend/app/contexts/workforce/application/use_cases/accept_access_invitation.rb
+?? backend/app/contexts/workforce/infrastructure/persistence/access_invitation_record.rb
+?? backend/app/contexts/workforce/infrastructure/persistence/active_record_access_administration.rb
+?? backend/app/contexts/workforce/infrastructure/persistence/invitation_delegation_record.rb
+?? backend/app/controllers/api/v1/manager_workforce_invitations_controller.rb
+?? backend/app/controllers/api/v1/owner_administration_controller.rb
+?? backend/app/controllers/api/v1/owner_authentication_controller.rb
+?? backend/app/controllers/api/v1/owner_notifications_controller.rb
+?? backend/app/controllers/api/v1/platform_administration_controller.rb
+?? backend/app/controllers/api/v1/platform_notifications_controller.rb
+?? backend/app/controllers/api/v1/platform_root_authentication_controller.rb
+?? backend/app/controllers/api/v1/resend_webhooks_controller.rb
+?? backend/app/controllers/api/v1/workforce_invitations_controller.rb
+?? backend/app/controllers/api/v1/workforce_notifications_controller.rb
+?? backend/app/controllers/api/v1/workforce_recoveries_controller.rb
+?? backend/app/controllers/concerns/notification_inbox_rendering.rb
+?? backend/app/controllers/concerns/owner_session_authentication.rb
+?? backend/app/controllers/concerns/platform_root_session_authentication.rb
+?? backend/app/jobs/dispatch_platform_notification_email_job.rb
+?? backend/app/jobs/reconcile_owner_governance_job.rb
+?? backend/app/jobs/schedule_platform_notification_emails_job.rb
+?? backend/app/mailers/application_mailer.rb
+?? backend/app/mailers/platform_notification_mailer.rb
+?? backend/app/views/platform_notification_mailer/event_message.html.erb
+?? backend/app/views/platform_notification_mailer/event_message.text.erb
+?? backend/config/initializers/platform_webauthn.rb
+?? backend/config/initializers/resend.rb
+?? backend/db/migrate/20261206150000_create_platform_administration_foundation.rb
+?? backend/db/migrate/20261206151000_link_root_recovery_credentials.rb
+?? backend/db/migrate/20261206152000_complete_owner_and_workforce_lifecycles.rb
+?? backend/db/migrate/20261206153000_create_platform_notifications.rb
+?? backend/db/migrate/20261206154000_activate_qualified_majority_owner_governance.rb
+?? backend/db/migrate/20261206155000_allow_rejected_emergency_governance_reviews.rb
+?? backend/db/migrate/20261206156000_allow_unaccepted_owner_invitation_revocation.rb
+?? backend/lib/platform/notification_email_configuration.rb
+?? backend/lib/platform/security_rate_limit_store.rb
+?? backend/lib/tasks/platform_root.rake
+?? backend/script/platform_administration_e2e.rb
+?? backend/script/verify_legacy_owner_governance_resolution.rb
+?? backend/script/verify_owner_governance_concurrency.rb
+?? backend/spec/domains/identity/application/owner_governance_reconciliation_spec.rb
+?? backend/spec/domains/identity/domain/platform_administration_policies_spec.rb
+?? backend/spec/domains/identity/infrastructure/owner_and_workforce_lifecycle_spec.rb
+?? backend/spec/domains/identity/infrastructure/platform_root_recovery_spec.rb
+?? backend/spec/domains/platform/administration/application/console_spec.rb
+?? backend/spec/domains/platform/notifications/notification_delivery_spec.rb
+?? backend/spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
+?? backend/spec/integration/platform_administration_governance_concurrency_spec.rb
+?? backend/spec/integration/platform_administration_migration_lifecycle_spec.rb
+?? backend/spec/integration/platform_administration_schema_spec.rb
+?? backend/spec/lib/platform/security_rate_limit_store_spec.rb
+?? backend/spec/requests/platform_administration_authentication_spec.rb
+?? docs/architecture/adr/0020-platform-administration-identity-and-governance.md
+?? docs/architecture/adr/0021-qualified-majority-owner-governance.md
+?? docs/architecture/adr/proposals/0020-owner-governance-policy-v2-proposal.md
+?? docs/architecture/after_four_email_delivery_architecture.md
+?? docs/architecture/after_four_notification_event_catalog.md
+?? docs/architecture/after_four_notification_recipient_routing_policy.md
+?? docs/architecture/after_four_platform_administration.md
+?? docs/architecture/after_four_platform_administration_api.md
+?? docs/architecture/after_four_platform_administration_ui.md
+?? docs/architecture/after_four_platform_root_operational_recovery.md
+?? docs/architecture/after_four_production_infrastructure_architecture.md
+?? docs/architecture/after_four_production_security_assessment.md
+?? docs/development/after_four_backup_disaster_recovery_runbook.md
+?? docs/development/after_four_cross_workstream_integration_verification.md
+?? docs/development/after_four_owner_governance_edge_case_matrix.md
+?? docs/development/after_four_platform_administration_architecture_debt_investigation.md
+?? docs/development/after_four_platform_administration_architecture_debt_remediation_completion_report.md
+?? docs/development/after_four_platform_administration_database_readiness.md
+?? docs/development/after_four_platform_administration_implementation_report.md
+?? docs/development/after_four_platform_administration_known_limitations.md
+?? docs/development/after_four_platform_administration_production_readiness_completion_report.md
+?? docs/development/after_four_platform_administration_production_readiness_program_report.md
+?? docs/development/after_four_platform_administration_remediation_changed_file_inventory.txt
+?? docs/development/after_four_platform_administration_verification.md
+?? docs/development/after_four_platform_root_bootstrap_and_recovery.md
+?? docs/development/after_four_production_deployment_checklist.md
+?? docs/development/after_four_production_email_activation_runbook.md
+?? docs/development/after_four_security_incident_response_runbook.md
+?? docs/research/after_four_owner_governance_policy_research.md
+?? docs/research/after_four_platform_administration_completion_security_research.md
+?? docs/research/after_four_platform_root_authentication_dependency_research.md
+?? docs/research/after_four_production_email_provider_research.md
+?? frontend/src/features/notifications/notification-api.ts
+?? frontend/src/features/notifications/notification-center.tsx
+?? frontend/src/features/notifications/workforce-notifications-page.tsx
+?? frontend/src/features/owner-admin/components/owner-protected-route.tsx
+?? frontend/src/features/owner-admin/owner-api.ts
+?? frontend/src/features/owner-admin/owner-auth-context.ts
+?? frontend/src/features/owner-admin/owner-auth-provider.tsx
+?? frontend/src/features/owner-admin/pages/manager-workforce-invitation-page.tsx
+?? frontend/src/features/owner-admin/pages/owner-administration-page.tsx
+?? frontend/src/features/owner-admin/pages/owner-invitation-page.tsx
+?? frontend/src/features/owner-admin/pages/owner-recovery-page.tsx
+?? frontend/src/features/owner-admin/pages/owner-sign-in-page.tsx
+?? frontend/src/features/owner-admin/pages/workforce-invitation-page.tsx
+?? frontend/src/features/owner-admin/pages/workforce-recovery-page.tsx
+?? frontend/src/features/owner-admin/use-owner-administration-controller.ts
+?? frontend/src/features/platform-admin/components/platform-admin-shell.tsx
+?? frontend/src/features/platform-admin/components/platform-protected-route.tsx
+?? frontend/src/features/platform-admin/pages/platform-administration-page.tsx
+?? frontend/src/features/platform-admin/pages/platform-bootstrap-page.tsx
+?? frontend/src/features/platform-admin/pages/platform-recovery-page.tsx
+?? frontend/src/features/platform-admin/pages/platform-sign-in-page.tsx
+?? frontend/src/features/platform-admin/platform-api.ts
+?? frontend/src/features/platform-admin/platform-auth-context.ts
+?? frontend/src/features/platform-admin/platform-auth-provider.tsx
+?? frontend/src/features/platform-admin/platform-navigation.ts
+?? frontend/src/features/platform-admin/use-platform-administration-data.ts
+?? frontend/tests/e2e/owner-administration-brand-switch.spec.ts
+?? frontend/tests/e2e/platform-administration-brand-organization.spec.ts
+?? frontend/tests/e2e/platform-administration-real-api.spec.ts
+?? frontend/tests/e2e/platform-administration-test-support.ts

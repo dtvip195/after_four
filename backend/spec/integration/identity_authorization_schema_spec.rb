@@ -46,7 +46,7 @@ RSpec.describe "Identity authorization database controls" do
     end.to raise_error(ActiveRecord::StatementInvalid, /history cannot be deleted/)
     expect do
       ActiveRecord::Base.transaction(requires_new: true) do
-        ActiveRecord::Base.connection.execute("TRUNCATE public.role_assignments")
+        ActiveRecord::Base.connection.execute("TRUNCATE public.role_assignments CASCADE")
       end
     end.to raise_error(ActiveRecord::StatementInvalid, /cannot be truncated/)
   end

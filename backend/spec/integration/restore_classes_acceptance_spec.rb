@@ -81,10 +81,28 @@ RSpec.describe "Disposable restore classes" do
   end
 
   def insert_synthetic_organization(database, id)
-    database.execute(
-      "INSERT INTO organizations (id, name, lock_version, created_at, updated_at) " \
-      "VALUES ($1, 'Synthetic Restore Evidence', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", [ id ]
-    )
+    brand_id = SecureRandom.uuid
+    database.with_sql_connection do |connection|
+      connection.exec("BEGIN")
+      connection.exec_params(
+        "INSERT INTO brands (id, organization_id, name, slug, platform_status, " \
+        "platform_metadata, lock_version, created_at, updated_at) VALUES " \
+        "($1, $2, 'Synthetic Restore Brand', $3, 'active', '{}', 0, " \
+        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        [ brand_id, id, "synthetic-restore-#{brand_id.delete('-')}" ]
+      )
+      connection.exec_params(
+        "INSERT INTO organizations (id, brand_id, name, platform_status, platform_metadata, " \
+        "lock_version, created_at, updated_at) VALUES " \
+        "($1, $2, 'Synthetic Restore Evidence', 'active', '{}', 0, " \
+        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        [ id, brand_id ]
+      )
+      connection.exec("COMMIT")
+    rescue StandardError
+      connection.exec("ROLLBACK")
+      raise
+    end
   end
 
   def run_command(*command)

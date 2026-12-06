@@ -399,7 +399,7 @@ RSpec.describe "POS Order read API", type: :request do
     variant.update!(lifecycle_status: "active")
     product.update!(lifecycle_status: "active")
     create(:product_record, category: category, lifecycle_status: "inactive", name: "Hidden Product")
-    other_brand = create(:brand_record, organization: organization)
+    other_brand = create(:brand_record)
     other_category = create(:category_record, brand_record: other_brand)
     other_category.update!(lifecycle_status: "active")
     other_product = create(:product_record, category: other_category, lifecycle_status: "inactive")

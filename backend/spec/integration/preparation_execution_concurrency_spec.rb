@@ -321,8 +321,16 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       .pluck(:id)
     Identity::Infrastructure::Persistence::UserRecord.where(organization_id: organization_ids).delete_all
     Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: brand_ids).delete_all
-    Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
-    Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
+    connection = ActiveRecord::Base.connection
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    begin
+      ActiveRecord::Base.transaction do
+        Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
+        Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
+      end
+    ensure
+      connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
+    end
     @created_organization_ids = []
   end
 

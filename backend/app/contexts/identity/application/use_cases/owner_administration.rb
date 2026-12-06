@@ -1,0 +1,42 @@
+module Identity
+  module Application
+    module UseCases
+      class OwnerAdministration
+        OPERATIONS = %i[
+          dashboard list_organizations create_organization list_branches create_branch
+          list_workforce invite_workforce list_governance_proposals create_governance_proposal
+          decide_governance_proposal cancel_governance_proposal list_support_access approve_support_access
+          revoke_support_access transition_workforce cancel_workforce_invitation
+          create_workforce_delegation revoke_workforce_delegation issue_workforce_recovery
+        ].freeze
+
+        def initialize(repository:)
+          @repository = repository
+        end
+
+        def call(operation:, context:, input: {})
+          return OwnerAdministrationResult.failure("unsupported_operation") unless OPERATIONS.include?(operation)
+          unless Contracts::TrustedOwnerContext.trusted?(context)
+            return OwnerAdministrationResult.failure("authentication_required")
+          end
+
+          OwnerAdministrationResult.success(repository.call(operation:, context:, input: input.freeze))
+        rescue OwnerAdministrationErrors::NotFound
+          OwnerAdministrationResult.failure("not_found")
+        rescue OwnerAdministrationErrors::Conflict
+          OwnerAdministrationResult.failure("conflict")
+        rescue OwnerAdministrationErrors::DependencyUnavailable
+          OwnerAdministrationResult.failure("dependency_unavailable")
+        rescue OwnerAdministrationErrors::FinalOwnerContinuityRequired
+          OwnerAdministrationResult.failure("final_owner_continuity_required")
+        rescue OwnerAdministrationErrors::InvalidInput, ArgumentError, KeyError, TypeError
+          OwnerAdministrationResult.failure("invalid_input")
+        end
+
+        private
+
+        attr_reader :repository
+      end
+    end
+  end
+end

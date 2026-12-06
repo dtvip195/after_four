@@ -4,25 +4,42 @@ require "digest"
 abort("Catalog E2E seed is forbidden in production") if Rails.env.production?
 
 password = "playwright catalog password"
-organization = Organization::Infrastructure::Persistence::OrganizationRecord.find_or_create_by!(
-  name: "AFTER FOUR Playwright"
-)
-brand = Organization::Infrastructure::Persistence::BrandRecord.find_or_create_by!(
-  organization_id: organization.id,
-  name: "AF Playwright"
-)
-branch = Organization::Infrastructure::Persistence::BranchRecord.find_or_create_by!(
-  brand_id: brand.id,
-  name: "Playwright Branch"
-) do |record|
-  record.timezone_name = "Asia/Ho_Chi_Minh"
+directory = OrganizationPlatformDirectoryComposition.use_case
+brand = Organization::Infrastructure::Persistence::BrandRecord.find_by(slug: "af-playwright")
+unless brand
+  created = PlatformAdministrationPersistenceComposition.transaction_boundary.call do
+    directory.create_brand(
+      id: SecureRandom.uuid,
+      organization_id: SecureRandom.uuid,
+      name: "AF Playwright",
+      slug: "af-playwright",
+      organization_name: "AFTER FOUR Playwright"
+    )
+  end
+  brand = Organization::Infrastructure::Persistence::BrandRecord.find(created.id)
 end
-other_branch = Organization::Infrastructure::Persistence::BranchRecord.find_or_create_by!(
-  brand_id: brand.id,
-  name: "Playwright Other Branch"
-) do |record|
-  record.timezone_name = "Asia/Ho_Chi_Minh"
+organization = Organization::Infrastructure::Persistence::OrganizationRecord.find_by!(
+  id: brand.organization_id,
+  brand_id: brand.id
+)
+find_or_create_branch = lambda do |name|
+  existing = Organization::Infrastructure::Persistence::BranchRecord.find_by(
+    brand_id: brand.id,
+    organization_id: organization.id,
+    name:
+  )
+  next existing if existing
+
+  created = directory.create_branch(
+    brand_id: brand.id,
+    organization_id: organization.id,
+    name:,
+    timezone_name: "Asia/Ho_Chi_Minh"
+  )
+  Organization::Infrastructure::Persistence::BranchRecord.find(created.id)
 end
+branch = find_or_create_branch.call("Playwright Branch")
+other_branch = find_or_create_branch.call("Playwright Other Branch")
 approver = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
   organization_id: organization.id,
   username: "catalog-e2e-approver"

@@ -20,7 +20,7 @@ From `backend/`:
 ```bash
 docker compose build backend
 docker compose up -d database
-docker compose run --rm backend bin/rails db:prepare
+docker compose run --rm -e RAILS_ENV=development backend bin/rails db:prepare
 docker compose up backend
 ```
 
@@ -65,7 +65,6 @@ POSTGRES_PORT=55432
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=postgres
 POSTGRES_DATABASE=after_four_development
-POSTGRES_TEST_DATABASE=after_four_test
 AUTH_MAXIMUM_ATTEMPTS=5
 AUTH_UNLOCK_IN_SECONDS=900
 BROWSER_ORIGIN=http://localhost:5173
@@ -95,9 +94,9 @@ Read the [PostgreSQL security provisioning runbook](../docs/development/after_fo
 For host Ruby, remove the `docker compose run --rm backend` prefix from these commands:
 
 ```bash
-docker compose run --rm backend bin/rails db:prepare
-docker compose run --rm backend bin/rails db:schema:dump
-docker compose run --rm backend bin/rails db:schema:load
+docker compose run --rm -e RAILS_ENV=development backend bin/rails db:prepare
+docker compose run --rm -e RAILS_ENV=development backend bin/rails db:schema:dump
+docker compose run --rm -e RAILS_ENV=development backend bin/rails db:schema:load
 ```
 
 `config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, POS 2D `order_items`, append-only `order_operation_receipts`, append-only `order_repricing_acceptances`, and the private permanent-item-ownership and transaction-bound commercial-transition relations; Organization references; Catalog integrity schema; Identity `users` and opaque `authentication_sessions`; effective Role Assignment and User–Employee Link history; and action-bound Session MFA assurance evidence. Runtime may not access the private POS 2D relations or insert acceptance evidence directly: reviewed functions and deferred triggers require every Draft-create, item-add/update/remove, reprice, or confirmation mutation to complete with its exact database-timestamped operation receipt and canonical Audit append. The transition context records the opening Order version and requires one exact version advance for every applied non-create mutation; quantity/reprice changes also require database-captured immutable acceptance evidence. Creation identity is immutable and uniqueness-target upserts cannot reinterpret an existing Order as a new Draft. Runtime cash settlement and its atomic Preparation Dispatch/Outbox handoff are implemented through the protected POS 2E transition boundary. Runtime bank-transfer settlement, refund, MFA factor enrollment/verification, invitations, recovery, inventory, and KDS capabilities remain excluded. Catalog stores controlled availability and Price-version evidence, but actual real-price operation remains fail-closed until exact Owner-authorized publication evidence exists.
@@ -131,12 +130,16 @@ The payment window defaults to five minutes (`300` seconds). `ORDER_PAYMENT_WIND
 ## Checks
 
 ```bash
-docker compose run --rm backend bundle exec rspec
-docker compose run --rm backend bin/rubocop
-docker compose run --rm backend bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
-docker compose run --rm backend bin/bundler-audit check --update
-docker compose run --rm backend bin/ci
+script/run_disposable_tests
+bin/rubocop
+bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+bin/bundler-audit check --update
+bin/ci
 ```
+
+`script/run_disposable_tests` is the only supported local and Codex Rails-test entry point. It creates an invocation-owned PostgreSQL 18.7 container with tmpfs storage, or an invocation-private local PostgreSQL 18 cluster when the Docker daemon is unavailable. Both use a loopback-only ephemeral port, generated credentials, and a unique database; neither reuses a service or data directory. Cleanup requires matching resource identity, PostgreSQL system identifier, database OID, owner, and invocation marker. Pass spec paths after the command for a focused run.
+
+The preserved `after_four_test` database is forensic evidence, not a normal test database. Direct `bundle exec rspec`, `RAILS_ENV=test bin/rails db:*`, Rails runner, and test-environment server commands fail closed unless invoked by the isolated runner or explicit job-local CI mode. `rails_helper` alone cannot protect database tasks because those tasks do not load it. If interruption leaves a private recovery manifest, run `script/recover_disposable_test_environment /absolute/path/to/recovery.json`. That command verifies resource and cluster identity, stops the owned isolated resource if necessary, retains the manifest, and never deletes anything. Do not delete a resource by name. `SIGKILL` cannot run cleanup, so safe orphaning is intentional.
 
 `bundler-audit --update` requires network access to refresh the advisory database.
 See [the backend testing standards](../docs/development/after_four_testing_standards.md) for running individual specs, test organization, factories, isolation, and coverage.

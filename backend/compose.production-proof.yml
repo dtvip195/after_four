@@ -11,7 +11,9 @@ x-application-service: &application-service
     AUTH_MAXIMUM_ATTEMPTS: ${AUTH_MAXIMUM_ATTEMPTS:-5}
     AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
     BROWSER_ORIGIN: ${BROWSER_ORIGIN:-https://after-four.invalid}
+    HEALTHCHECK_HOST: ${HEALTHCHECK_HOST:-after-four.invalid}
     SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+    REDIS_SECURITY_URL_FILE: /run/secrets/security_redis_url
   init: true
   user: "10001:10001"
   read_only: true
@@ -65,10 +67,13 @@ services:
     secrets:
       - secret_key_base
       - database_url_migration
+      - security_redis_url
     networks:
       - data
     depends_on:
       database:
+        condition: service_healthy
+      security_rate_limit:
         condition: service_healthy
     restart: "no"
 
@@ -79,14 +84,25 @@ services:
       AFTER_FOUR_DATABASE_MODE: runtime
       AFTER_FOUR_PROCESS_ROLE: runtime
       RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
+      PLATFORM_NOTIFICATION_CURRENT_KEY_ID: proof-v1
+      PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE: /run/secrets/platform_notification_encryption_keys
+      PLATFORM_NOTIFICATION_DIGEST_KEY_FILE: /run/secrets/platform_notification_digest_key
+      PLATFORM_EMAIL_PROVIDER: resend
+      PLATFORM_EMAIL_DELIVERY_ENABLED: "false"
+      PLATFORM_EMAIL_FROM: AFTER FOUR <notifications@after-four.invalid>
     secrets:
       - secret_key_base
       - database_url_runtime
+      - security_redis_url
+      - platform_notification_encryption_keys
+      - platform_notification_digest_key
     networks:
       - edge
       - data
     depends_on:
       database:
+        condition: service_healthy
+      security_rate_limit:
         condition: service_healthy
     restart: unless-stopped
 
@@ -100,11 +116,14 @@ services:
     secrets:
       - secret_key_base
       - database_url_identity_authentication
+      - security_redis_url
     networks:
       - edge
       - data
     depends_on:
       database:
+        condition: service_healthy
+      security_rate_limit:
         condition: service_healthy
     restart: unless-stopped
 
@@ -116,13 +135,24 @@ services:
       AFTER_FOUR_DATABASE_MODE: runtime
       AFTER_FOUR_PROCESS_ROLE: runtime
       RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
+      PLATFORM_NOTIFICATION_CURRENT_KEY_ID: proof-v1
+      PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE: /run/secrets/platform_notification_encryption_keys
+      PLATFORM_NOTIFICATION_DIGEST_KEY_FILE: /run/secrets/platform_notification_digest_key
+      PLATFORM_EMAIL_PROVIDER: resend
+      PLATFORM_EMAIL_DELIVERY_ENABLED: "false"
+      PLATFORM_EMAIL_FROM: AFTER FOUR <notifications@after-four.invalid>
     secrets:
       - secret_key_base
       - database_url_runtime
+      - security_redis_url
+      - platform_notification_encryption_keys
+      - platform_notification_digest_key
     networks:
       - data
     depends_on:
       database:
+        condition: service_healthy
+      security_rate_limit:
         condition: service_healthy
     restart: unless-stopped
 
@@ -180,6 +210,47 @@ services:
       - after_four_proof_postgres:/var/lib/postgresql
     restart: unless-stopped
 
+  security_rate_limit:
+    image: redis:8.10.4-alpine3.23
+    user: "999:1000"
+    command:
+      - sh
+      - -ec
+      - |
+        test "$$(wc -l < /run/secrets/security_redis_password)" -eq 1
+        security_redis_password="$$(cat /run/secrets/security_redis_password)"
+        printf '%s' "$$security_redis_password" | grep -Eq '^[A-Za-z0-9_-]{32,128}$$'
+        umask 077
+        {
+          printf 'bind 0.0.0.0\n'
+          printf 'protected-mode yes\n'
+          printf 'port 6379\n'
+          printf 'save ""\n'
+          printf 'appendonly no\n'
+          printf 'dir /tmp\n'
+          printf 'requirepass %s\n' "$$security_redis_password"
+        } > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,uid=999,gid=1000,mode=0700
+    secrets:
+      - security_redis_password
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$(cat /run/secrets/security_redis_password)" redis-cli ping | grep -qx PONG
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
 networks:
   edge:
     internal: false
@@ -202,3 +273,11 @@ secrets:
     file: ${AF_RUNTIME_DATABASE_URL_FILE:?set AF_RUNTIME_DATABASE_URL_FILE}
   secret_key_base:
     file: ${AF_SECRET_KEY_BASE_FILE:?set AF_SECRET_KEY_BASE_FILE}
+  platform_notification_encryption_keys:
+    file: ${AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE:?set AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE}
+  platform_notification_digest_key:
+    file: ${AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE:?set AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE}
+  security_redis_password:
+    file: ${AF_SECURITY_REDIS_PASSWORD_FILE:?set AF_SECURITY_REDIS_PASSWORD_FILE}
+  security_redis_url:
+    file: ${AF_SECURITY_REDIS_URL_FILE:?set AF_SECURITY_REDIS_URL_FILE}

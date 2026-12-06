@@ -26,9 +26,12 @@ RSpec.describe "deployment security topology" do
     backend = services.fetch("backend")
     authentication = services.fetch("authentication")
     edge = services.fetch("edge")
+    security_redis = services.fetch("security_rate_limit")
 
     expect(database).not_to have_key("ports")
+    expect(security_redis).not_to have_key("ports")
     expect(database.fetch("networks")).to eq([ "data" ])
+    expect(security_redis.fetch("networks")).to eq([ "data" ])
     expect(services.fetch("worker").fetch("networks")).to eq([ "data" ])
     expect(services.fetch("migration").fetch("networks")).to eq([ "data" ])
     expect(backend.fetch("networks")).to contain_exactly("edge", "data")
@@ -60,11 +63,20 @@ RSpec.describe "deployment security topology" do
     expect(authentication.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_identity_authentication")
     expect(authentication.dig("environment", "RUNTIME_DATABASE_URL_FILE")).to be_nil
+    expect(backend.dig("environment", "REDIS_SECURITY_URL_FILE"))
+      .to eq("/run/secrets/security_redis_url")
+    expect(authentication.dig("environment", "REDIS_SECURITY_URL_FILE"))
+      .to eq("/run/secrets/security_redis_url")
+    expect(worker.dig("environment", "REDIS_SECURITY_URL_FILE"))
+      .to eq("/run/secrets/security_redis_url")
+    expect(migration.dig("environment", "REDIS_SECURITY_URL_FILE"))
+      .to eq("/run/secrets/security_redis_url")
     expect(provisioning.dig("environment", "PROVISIONING_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_provisioning")
     expect(migration.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("migration")
     expect(migration.dig("environment", "AFTER_FOUR_MIGRATION_EXPECTED_DATABASE"))
       .to eq("${AF_PROOF_DATABASE:-after_four_proof}")
+    expect(migration.dig("depends_on", "security_rate_limit", "condition")).to eq("service_healthy")
     expect(backend.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("runtime")
     expect(authentication.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("authentication")
     expect(backend.dig("environment", "AFTER_FOUR_PROCESS_ROLE")).to eq("runtime")
@@ -72,12 +84,21 @@ RSpec.describe "deployment security topology" do
     expect(provisioning.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("provisioning")
     expect(provisioning.dig("environment", "SECRET_KEY_BASE_FILE")).to eq("")
     expect(migration.fetch("secrets")).to include("database_url_migration")
-    expect(backend.fetch("secrets")).to contain_exactly("secret_key_base", "database_url_runtime")
-    expect(worker.fetch("secrets")).to contain_exactly("secret_key_base", "database_url_runtime")
+    expect(backend.fetch("secrets")).to contain_exactly(
+      "secret_key_base", "database_url_runtime",
+      "platform_notification_encryption_keys", "platform_notification_digest_key",
+      "security_redis_url"
+    )
+    expect(worker.fetch("secrets")).to contain_exactly(
+      "secret_key_base", "database_url_runtime",
+      "platform_notification_encryption_keys", "platform_notification_digest_key",
+      "security_redis_url"
+    )
     expect(authentication.fetch("secrets"))
-      .to contain_exactly("secret_key_base", "database_url_identity_authentication")
+      .to contain_exactly("secret_key_base", "database_url_identity_authentication", "security_redis_url")
     expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
     expect(services.fetch("database").fetch("secrets")).to eq([ "database_bootstrap_password" ])
+    expect(services.fetch("security_rate_limit").fetch("secrets")).to eq([ "security_redis_password" ])
     expect(proof_compose.fetch("secrets")).to eq(
       {
         "database_bootstrap_password" => {
@@ -98,6 +119,20 @@ RSpec.describe "deployment security topology" do
         },
         "secret_key_base" => {
           "file" => "${AF_SECRET_KEY_BASE_FILE:?set AF_SECRET_KEY_BASE_FILE}"
+        },
+        "platform_notification_encryption_keys" => {
+          "file" =>
+            "${AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE:?set AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE}"
+        },
+        "platform_notification_digest_key" => {
+          "file" =>
+            "${AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE:?set AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE}"
+        },
+        "security_redis_password" => {
+          "file" => "${AF_SECURITY_REDIS_PASSWORD_FILE:?set AF_SECURITY_REDIS_PASSWORD_FILE}"
+        },
+        "security_redis_url" => {
+          "file" => "${AF_SECURITY_REDIS_URL_FILE:?set AF_SECURITY_REDIS_URL_FILE}"
         }
       }
     )
@@ -114,30 +149,48 @@ RSpec.describe "deployment security topology" do
     expect(routes).to include('resource :session, only: %i[show destroy]')
   end
 
+  it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do
+    proof = File.read(backend_root.join("script/verify_deployment_topology"))
+
+    expect(proof).to include('export BROWSER_ORIGIN="https://after-four.invalid"')
+    expect(proof).to include('--header "Host: after-four.invalid"')
+    expect(File.read(backend_root.join("config/production-proof-nginx.conf")))
+      .to include("proxy_set_header X-Forwarded-Proto https;")
+  end
+
   it "stages file-backed proof secrets for the exact non-root service identities" do
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
-    expect(proof).to include('chown 999:999 /proof/database_bootstrap_password')
+    expect(proof).to include(
+      'chown 999:999 /proof/database_bootstrap_password',
+      'chown 999:1000 /proof/security_redis_password'
+    )
     expect(proof).to include(
       "chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration " \
-        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base"
+        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base " \
+        "/proof/platform_notification_encryption_keys /proof/platform_notification_digest_key " \
+        "/proof/security_redis_url"
     )
     expect(proof).to include('chmod 0711 "$proof_directory"', 'chmod 0700 "$proof_directory"')
     expect(proof).to include(
       "chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication " \
         "/proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime " \
-        "/proof/secret_key_base"
+        "/proof/secret_key_base /proof/platform_notification_encryption_keys " \
+        "/proof/platform_notification_digest_key /proof/security_redis_password /proof/security_redis_url"
     )
-    expect(proof).to include('--user 999:999', '--user 10001:10001')
+    expect(proof).to include('--user 999:999', '--user 999:1000', '--user 10001:10001')
     expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
+    expect(proof.scan("bin/container-entrypoint bin/rails runner").length).to eq(2)
 
     permission_events = [
       'chmod 0711 "$proof_directory"',
       "chown 999:999 /proof/database_bootstrap_password",
+      "chown 999:1000 /proof/security_redis_password",
       "--user 10001:10001",
       "--user 999:999",
+      "--user 999:1000",
       'chmod 0700 "$proof_directory"',
-      '"${compose[@]}" up --detach database'
+      '"${compose[@]}" up --detach database security_rate_limit'
     ].map { |event| proof.index(event) }
     expect(permission_events).to all(be_a(Integer))
     expect(permission_events).to eq(permission_events.sort)
@@ -169,6 +222,14 @@ RSpec.describe "deployment security topology" do
     expect(database.fetch("cap_add")).to contain_exactly(
       "CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"
     )
+
+    security_redis = services.fetch("security_rate_limit")
+    expect(security_redis.fetch("image")).to eq("redis:8.10.4-alpine3.23")
+    expect(security_redis.fetch("user")).to eq("999:1000")
+    expect(security_redis.fetch("read_only")).to be(true)
+    expect(security_redis.fetch("cap_drop")).to eq([ "ALL" ])
+    expect(security_redis.fetch("security_opt")).to include("no-new-privileges:true")
+    expect(security_redis.fetch("command").join("\n")).to include('appendonly no', 'save ""')
   end
 
   it "builds a multi-stage non-root runtime without test source" do
@@ -180,6 +241,7 @@ RSpec.describe "deployment security topology" do
     expect(dockerfile).to include("HOME=/tmp/after-four-home")
     expect(dockerfile).to include("USER 10001:10001")
     expect(dockerfile).to include("HEALTHCHECK")
+    expect(dockerfile).to include("ENV.fetch('HEALTHCHECK_HOST')", "'X-Forwarded-Proto' => 'https'")
     expect(dockerfile).to include("script/restore_control_schema_install")
     expect(dockerfile).not_to match(/^COPY .*\b(?:spec|docs|tools)\b/)
     expect(dockerfile).not_to match(/(?:SECRET_KEY_BASE|DATABASE_URL)\s*=/)
@@ -189,5 +251,6 @@ RSpec.describe "deployment security topology" do
     production = File.read(backend_root.join("config/environments/production.rb"))
 
     expect(production).to include("config.active_record.dump_schema_after_migration = false")
+    expect(production).to include('config.hosts = allowed_hosts', '"X-Frame-Options" => "DENY"')
   end
 end

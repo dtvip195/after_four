@@ -3446,15 +3446,18 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF ROW(NEW.id, NEW.user_id, NEW.organization_id, NEW.brand_id, NEW.branch_id,
            NEW.role_code, NEW.effective_from, NEW.effective_until,
-           NEW.owner_approval_reference, NEW.approved_by_user_id, NEW.created_at)
+           NEW.owner_approval_reference, NEW.approved_by_user_id,
+           NEW.approved_by_owner_membership_id, NEW.created_at)
        IS DISTINCT FROM
        ROW(OLD.id, OLD.user_id, OLD.organization_id, OLD.brand_id, OLD.branch_id,
            OLD.role_code, OLD.effective_from, OLD.effective_until,
-           OLD.owner_approval_reference, OLD.approved_by_user_id, OLD.created_at)
+           OLD.owner_approval_reference, OLD.approved_by_user_id,
+           OLD.approved_by_owner_membership_id, OLD.created_at)
        OR OLD.terminated_at IS NOT NULL
        OR NEW.terminated_at IS NULL
        OR NEW.termination_approval_reference IS NULL
-       OR NEW.terminated_by_user_id IS NULL
+       OR num_nonnulls(NEW.terminated_by_user_id,
+                        NEW.terminated_by_owner_membership_id) <> 1
        OR NEW.lock_version <> OLD.lock_version + 1
        OR NEW.updated_at <= OLD.updated_at THEN
       RAISE EXCEPTION USING ERRCODE = 'IAR02', MESSAGE = 'invalid role assignment lifecycle transition';
@@ -3519,15 +3522,18 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF ROW(NEW.id, NEW.user_id, NEW.employee_id, NEW.organization_id,
            NEW.effective_from, NEW.effective_until,
-           NEW.owner_approval_reference, NEW.approved_by_user_id, NEW.created_at)
+           NEW.owner_approval_reference, NEW.approved_by_user_id,
+           NEW.approved_by_owner_membership_id, NEW.created_at)
        IS DISTINCT FROM
        ROW(OLD.id, OLD.user_id, OLD.employee_id, OLD.organization_id,
            OLD.effective_from, OLD.effective_until,
-           OLD.owner_approval_reference, OLD.approved_by_user_id, OLD.created_at)
+           OLD.owner_approval_reference, OLD.approved_by_user_id,
+           OLD.approved_by_owner_membership_id, OLD.created_at)
        OR OLD.terminated_at IS NOT NULL
        OR NEW.terminated_at IS NULL
        OR NEW.termination_approval_reference IS NULL
-       OR NEW.terminated_by_user_id IS NULL
+       OR num_nonnulls(NEW.terminated_by_user_id,
+                        NEW.terminated_by_owner_membership_id) <> 1
        OR NEW.lock_version <> OLD.lock_version + 1
        OR NEW.updated_at <= OLD.updated_at THEN
       RAISE EXCEPTION USING ERRCODE = 'IUL02', MESSAGE = 'invalid user employee link lifecycle transition';
@@ -6369,6 +6375,230 @@ $$;
 
 
 --
+-- Name: platform_protect_brand_owner_membership(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_protect_brand_owner_membership() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_other_active integer;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Brand Owner Membership history cannot be deleted';
+  END IF;
+
+  IF to_jsonb(NEW) - ARRAY['status', 'effective_from', 'ended_at', 'end_reason',
+    'suspension_proposal_id', 'suspended_at', 'transition_actor_type', 'transition_actor_id',
+    'lock_version', 'updated_at']
+    IS DISTINCT FROM
+    to_jsonb(OLD) - ARRAY['status', 'effective_from', 'ended_at', 'end_reason',
+    'suspension_proposal_id', 'suspended_at', 'transition_actor_type', 'transition_actor_id',
+    'lock_version', 'updated_at'] THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Brand Owner Membership identity and history are immutable';
+  END IF;
+
+  IF OLD.status IN ('departed', 'revoked')
+    OR (OLD.status = 'invited' AND NEW.status NOT IN ('active', 'revoked'))
+    OR (OLD.status = 'active' AND NEW.status NOT IN ('suspended', 'departed', 'revoked'))
+    OR (OLD.status = 'suspended' AND NEW.status NOT IN ('active', 'revoked')) THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Invalid Brand Owner Membership lifecycle transition';
+  END IF;
+
+  IF OLD.status = 'active' AND NEW.status <> 'active' THEN
+    PERFORM 1 FROM public.brands WHERE id = OLD.brand_id FOR UPDATE;
+    SELECT COUNT(*) INTO v_other_active FROM public.brand_owner_memberships
+    WHERE brand_id = OLD.brand_id AND id <> OLD.id AND status = 'active';
+    IF v_other_active = 0 THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'A Brand must retain a final active Owner';
+    END IF;
+  END IF;
+
+  IF NEW.lock_version <> OLD.lock_version + 1 OR NEW.updated_at <= OLD.updated_at THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Brand Owner Membership transition must advance version and time';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: platform_protect_immutable_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_protect_immutable_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION USING
+    ERRCODE = 'P0001',
+    MESSAGE = TG_TABLE_NAME || ' is append-only';
+END
+$$;
+
+
+--
+-- Name: platform_protect_owner_governance_policy(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_protect_owner_governance_policy() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Owner governance policy history cannot be deleted';
+  END IF;
+  IF to_jsonb(NEW) - ARRAY['status', 'retired_at', 'updated_at']
+    IS DISTINCT FROM to_jsonb(OLD) - ARRAY['status', 'retired_at', 'updated_at'] THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Owner governance policy rules are immutable';
+  END IF;
+  IF OLD.status = 'retired' OR (OLD.status = 'approved' AND NEW.status <> 'retired') THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Invalid Owner governance policy transition';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: platform_protect_owner_governance_proposal(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_protect_owner_governance_proposal() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Owner governance proposal history cannot be deleted';
+  END IF;
+  IF to_jsonb(NEW) - ARRAY['status', 'resolved_at', 'execution_due_at', 'review_expires_at',
+    'executed_at', 'revalidation_result', 'notification_ids', 'cancellation_reason',
+    'lock_version', 'updated_at']
+    IS DISTINCT FROM
+    to_jsonb(OLD) - ARRAY['status', 'resolved_at', 'execution_due_at', 'review_expires_at',
+    'executed_at', 'revalidation_result', 'notification_ids', 'cancellation_reason',
+    'lock_version', 'updated_at'] THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Owner governance proposal snapshot is immutable';
+  END IF;
+  IF NEW.status <> OLD.status AND NOT (
+    (OLD.status = 'pending' AND NEW.status IN ('awaiting_root', 'scheduled', 'under_review',
+      'executed', 'approved', 'rejected', 'expired', 'cancelled', 'superseded')) OR
+    (OLD.status = 'awaiting_root' AND NEW.status IN ('scheduled', 'under_review', 'executed',
+      'approved', 'rejected', 'expired', 'cancelled', 'superseded')) OR
+    (OLD.status = 'scheduled' AND NEW.status IN ('executed', 'approved', 'expired',
+      'cancelled', 'superseded')) OR
+    (OLD.status = 'under_review' AND NEW.status IN ('executed', 'expired', 'rejected', 'superseded'))
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Invalid Owner governance proposal transition';
+  END IF;
+  IF NEW.lock_version <> OLD.lock_version + 1 OR NEW.updated_at <= OLD.updated_at THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Owner governance proposal update must advance version and time';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: platform_validate_brand_anchor(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_validate_brand_anchor() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_brand_id uuid;
+  v_organization_id uuid;
+BEGIN
+  IF TG_TABLE_NAME = 'brands' THEN
+    v_brand_id := NEW.id;
+    v_organization_id := NEW.organization_id;
+  ELSE
+    SELECT brands.id, brands.organization_id
+    INTO v_brand_id, v_organization_id
+    FROM public.brands
+    WHERE brands.organization_id = NEW.id;
+    IF NOT FOUND THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.organizations
+    WHERE organizations.id = v_organization_id
+      AND organizations.brand_id = v_brand_id
+  ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'Brand compatibility anchor must be an Organization belonging to that Brand';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
+-- Name: platform_validate_owner_decision(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_validate_owner_decision() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_target_identity uuid;
+  v_decider_identity uuid;
+  v_brand_id uuid;
+  v_decider_brand uuid;
+  v_decider_status text;
+  v_proposal_status text;
+  v_root_required boolean;
+  v_eligible jsonb;
+BEGIN
+  SELECT target_owner_identity_id, brand_id, status,
+    root_countersign_required, eligible_membership_ids
+  INTO v_target_identity, v_brand_id, v_proposal_status,
+    v_root_required, v_eligible
+  FROM public.owner_membership_proposals
+  WHERE id = NEW.proposal_id;
+
+  IF NEW.decider_type = 'brand_owner' THEN
+    IF NEW.decider_membership_id IS NULL
+      OR NEW.assurance_level <> 'owner_session'
+      OR v_proposal_status NOT IN ('pending', 'awaiting_root', 'under_review')
+      OR NOT (v_eligible ? NEW.decider_membership_id::text) THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Owner decision lacks eligible proposal evidence';
+    END IF;
+
+    SELECT owner_identity_id, brand_id, status
+    INTO v_decider_identity, v_decider_brand, v_decider_status
+    FROM public.brand_owner_memberships
+    WHERE id = NEW.decider_membership_id;
+
+    IF v_decider_identity = v_target_identity
+      OR v_decider_brand <> v_brand_id
+      OR v_decider_status <> 'active'
+      OR NEW.decider_id <> v_decider_identity THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Owner decision scope or self-approval is invalid';
+    END IF;
+  ELSIF NEW.decider_membership_id IS NOT NULL
+    OR NEW.assurance_level <> 'root_step_up'
+    OR NOT v_root_required
+    OR v_proposal_status <> 'awaiting_root' THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Root countersign scope or assurance is invalid';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+
+--
 -- Name: preparation_append_intake_audit(uuid, uuid, uuid, uuid, character varying, character varying, character varying, character varying, smallint, timestamp with time zone, character varying, smallint, uuid, uuid, uuid, character varying, uuid, character varying, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8741,8 +8971,44 @@ CREATE TABLE public.branches (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    organization_id uuid NOT NULL,
+    platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT branches_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
+    CONSTRAINT branches_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text]))),
     CONSTRAINT branches_timezone_name_nonblank CHECK ((length(translate((timezone_name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
+);
+
+
+--
+-- Name: brand_owner_memberships; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.brand_owner_memberships (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    owner_invitation_id uuid,
+    predecessor_membership_id uuid,
+    status character varying(24) DEFAULT 'invited'::character varying NOT NULL,
+    generation integer DEFAULT 1 NOT NULL,
+    effective_from timestamp(6) with time zone,
+    ended_at timestamp(6) with time zone,
+    end_reason character varying(160),
+    governance_policy_version character varying(32) NOT NULL,
+    transition_actor_type character varying(24) NOT NULL,
+    transition_actor_id uuid NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    suspension_proposal_id uuid,
+    suspended_at timestamp(6) with time zone,
+    CONSTRAINT brand_owner_memberships_actor_type CHECK (((transition_actor_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text, ('system'::character varying)::text]))),
+    CONSTRAINT brand_owner_memberships_end_after_start CHECK (((ended_at IS NULL) OR (effective_from IS NULL) OR (ended_at >= effective_from))),
+    CONSTRAINT brand_owner_memberships_generation_positive CHECK ((generation > 0)),
+    CONSTRAINT brand_owner_memberships_lifecycle_interval CHECK (((((status)::text = 'invited'::text) AND (effective_from IS NULL) AND (ended_at IS NULL)) OR (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text])) AND (effective_from IS NOT NULL) AND (ended_at IS NULL)) OR (((status)::text = 'departed'::text) AND (effective_from IS NOT NULL) AND (ended_at IS NOT NULL)) OR (((status)::text = 'revoked'::text) AND (ended_at IS NOT NULL) AND ((effective_from IS NOT NULL) OR ((owner_invitation_id IS NOT NULL) AND (effective_from IS NULL) AND ((end_reason)::text = 'Owner invitation expired without acceptance'::text)))))),
+    CONSTRAINT brand_owner_memberships_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('departed'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT brand_owner_memberships_suspension_evidence CHECK ((((status)::text <> 'suspended'::text) OR (suspended_at IS NOT NULL)))
 );
 
 
@@ -8757,7 +9023,12 @@ CREATE TABLE public.brands (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT brands_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
+    slug character varying(100) NOT NULL,
+    platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT brands_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
+    CONSTRAINT brands_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT brands_slug_format CHECK (((slug)::text ~ '^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$'::text))
 );
 
 
@@ -9366,7 +9637,11 @@ CREATE TABLE public.organizations (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT organizations_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
+    brand_id uuid NOT NULL,
+    platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT organizations_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
+    CONSTRAINT organizations_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text])))
 );
 
 
@@ -9389,6 +9664,240 @@ CREATE TABLE public.outbox_events (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('published'::character varying)::text])))
+);
+
+
+--
+-- Name: owner_authentication_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_authentication_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    authenticated_credential_id uuid CONSTRAINT owner_authentication_sessio_authenticated_credential_i_not_null NOT NULL,
+    secret_verifier_digest character varying(64) NOT NULL,
+    csrf_verifier_digest character varying(64) NOT NULL,
+    authenticated_at timestamp(6) with time zone NOT NULL,
+    last_seen_at timestamp(6) with time zone NOT NULL,
+    idle_expires_at timestamp(6) with time zone NOT NULL,
+    absolute_expires_at timestamp(6) with time zone NOT NULL,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    security_version integer NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT owner_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT owner_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at))
+);
+
+
+--
+-- Name: owner_governance_policies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_governance_policies (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    version character varying(32) NOT NULL,
+    status character varying(24) DEFAULT 'provisional'::character varying NOT NULL,
+    addition_rule character varying(48) NOT NULL,
+    removal_rule character varying(48) NOT NULL,
+    root_countersign_removal boolean DEFAULT true NOT NULL,
+    protect_final_active_owner boolean DEFAULT true NOT NULL,
+    effective_from timestamp(6) with time zone NOT NULL,
+    retired_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    rules jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT owner_governance_policy_rules_object CHECK (((jsonb_typeof(rules) = 'object'::text) AND (rules <> '{}'::jsonb))),
+    CONSTRAINT owner_governance_policy_status CHECK (((status)::text = ANY (ARRAY[('provisional'::character varying)::text, ('approved'::character varying)::text, ('retired'::character varying)::text])))
+);
+
+
+--
+-- Name: owner_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_identities (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    email character varying(254) NOT NULL,
+    display_name character varying(120) NOT NULL,
+    webauthn_user_handle character varying(255) NOT NULL,
+    status character varying(24) DEFAULT 'invited'::character varying NOT NULL,
+    activated_at timestamp(6) with time zone,
+    suspended_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    security_version integer DEFAULT 1 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT owner_identities_security_version_positive CHECK ((security_version > 0)),
+    CONSTRAINT owner_identities_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('revoked'::character varying)::text])))
+);
+
+
+--
+-- Name: owner_invitations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_invitations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    email character varying(254) NOT NULL,
+    token_digest character varying(64) NOT NULL,
+    status character varying(24) DEFAULT 'pending'::character varying NOT NULL,
+    invited_by_type character varying(24) NOT NULL,
+    invited_by_id uuid NOT NULL,
+    membership_proposal_id uuid,
+    expires_at timestamp(6) with time zone NOT NULL,
+    accepted_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT owner_invitations_actor_type CHECK (((invited_by_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
+    CONSTRAINT owner_invitations_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('accepted'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT owner_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: owner_membership_decisions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_membership_decisions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    proposal_id uuid NOT NULL,
+    decider_type character varying(24) NOT NULL,
+    decider_id uuid NOT NULL,
+    decider_membership_id uuid,
+    decision character varying(16) NOT NULL,
+    reason text NOT NULL,
+    decided_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    authentication_session_id uuid,
+    assurance_level character varying(32) DEFAULT 'legacy_unrecorded'::character varying NOT NULL,
+    CONSTRAINT owner_membership_decisions_actor_type CHECK (((decider_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
+    CONSTRAINT owner_membership_decisions_assurance_allowed CHECK (((assurance_level)::text = ANY (ARRAY[('legacy_unrecorded'::character varying)::text, ('owner_session'::character varying)::text, ('root_step_up'::character varying)::text]))),
+    CONSTRAINT owner_membership_decisions_decision CHECK (((decision)::text = ANY (ARRAY[('approve'::character varying)::text, ('reject'::character varying)::text]))),
+    CONSTRAINT owner_membership_decisions_session_evidence CHECK ((((assurance_level)::text = 'legacy_unrecorded'::text) OR (authentication_session_id IS NOT NULL)))
+);
+
+
+--
+-- Name: owner_membership_proposals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_membership_proposals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    target_owner_identity_id uuid NOT NULL,
+    target_membership_id uuid,
+    action character varying(24) NOT NULL,
+    status character varying(24) DEFAULT 'pending'::character varying NOT NULL,
+    governance_policy_id uuid NOT NULL,
+    eligible_membership_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    proposed_by_type character varying(24) NOT NULL,
+    proposed_by_id uuid NOT NULL,
+    reason text NOT NULL,
+    root_countersign_required boolean DEFAULT false NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    resolved_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    policy_version character varying(32) NOT NULL,
+    approval_threshold integer NOT NULL,
+    decision_rule character varying(48) NOT NULL,
+    notice_ends_at timestamp(6) with time zone,
+    execution_due_at timestamp(6) with time zone,
+    review_expires_at timestamp(6) with time zone,
+    executed_at timestamp(6) with time zone,
+    correlation_id uuid NOT NULL,
+    revalidation_result jsonb DEFAULT '{}'::jsonb NOT NULL,
+    notification_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    cancellation_reason text,
+    lock_version integer DEFAULT 0 NOT NULL,
+    CONSTRAINT owner_membership_proposals_action CHECK (((action)::text = ANY (ARRAY[('add'::character varying)::text, ('depart'::character varying)::text, ('suspend'::character varying)::text, ('emergency_suspend'::character varying)::text, ('remove'::character varying)::text, ('restore'::character varying)::text]))),
+    CONSTRAINT owner_membership_proposals_actor_type CHECK (((proposed_by_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
+    CONSTRAINT owner_membership_proposals_eligible_array CHECK ((jsonb_typeof(eligible_membership_ids) = 'array'::text)),
+    CONSTRAINT owner_membership_proposals_evidence_shapes CHECK (((jsonb_typeof(revalidation_result) = 'object'::text) AND (jsonb_typeof(notification_ids) = 'array'::text))),
+    CONSTRAINT owner_membership_proposals_execution_before_expiry CHECK (((execution_due_at IS NULL) OR (execution_due_at <= expires_at))),
+    CONSTRAINT owner_membership_proposals_notice_before_expiry CHECK (((notice_ends_at IS NULL) OR (notice_ends_at <= expires_at))),
+    CONSTRAINT owner_membership_proposals_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('awaiting_root'::character varying)::text, ('scheduled'::character varying)::text, ('under_review'::character varying)::text, ('executed'::character varying)::text, ('approved'::character varying)::text, ('rejected'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('superseded'::character varying)::text]))),
+    CONSTRAINT owner_membership_proposals_threshold_valid CHECK (((approval_threshold >= 0) AND (approval_threshold <= jsonb_array_length(eligible_membership_ids))))
+);
+
+
+--
+-- Name: owner_recovery_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_recovery_grants (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    membership_proposal_id uuid,
+    authorized_by_root_id uuid NOT NULL,
+    reason text NOT NULL,
+    token_digest character varying(64) NOT NULL,
+    status character varying(24) DEFAULT 'ready'::character varying NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    completed_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT owner_recovery_grant_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT owner_recovery_grant_status_allowed CHECK (((status)::text = ANY (ARRAY[('ready'::character varying)::text, ('completed'::character varying)::text, ('revoked'::character varying)::text, ('expired'::character varying)::text])))
+);
+
+
+--
+-- Name: owner_webauthn_ceremonies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_webauthn_ceremonies (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    owner_invitation_id uuid,
+    session_id uuid,
+    purpose character varying(32) NOT NULL,
+    action_code character varying(120),
+    challenge text NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    consumed_at timestamp(6) with time zone,
+    outcome character varying(24),
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    target_id uuid,
+    verification_started_at timestamp(6) with time zone,
+    owner_recovery_grant_id uuid,
+    CONSTRAINT owner_ceremony_purpose_allowed CHECK (((purpose)::text = ANY (ARRAY[('invitation_registration'::character varying)::text, ('authentication'::character varying)::text, ('step_up'::character varying)::text, ('factor_registration'::character varying)::text, ('recovery_registration'::character varying)::text])))
+);
+
+
+--
+-- Name: owner_webauthn_credentials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.owner_webauthn_credentials (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_identity_id uuid NOT NULL,
+    credential_id character varying(1024) NOT NULL,
+    public_key text NOT NULL,
+    sign_count bigint DEFAULT 0 NOT NULL,
+    nickname character varying(120) NOT NULL,
+    authenticator_attachment character varying(32),
+    transports jsonb DEFAULT '[]'::jsonb NOT NULL,
+    backup_eligible boolean DEFAULT false NOT NULL,
+    backed_up boolean DEFAULT false NOT NULL,
+    last_used_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    owner_recovery_grant_id uuid,
+    CONSTRAINT owner_credential_sign_count_nonnegative CHECK ((sign_count >= 0))
 );
 
 
@@ -9674,6 +10183,367 @@ CREATE TABLE public.payments (
     CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text, ('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text]))),
     CONSTRAINT payments_refund_state_consistent CHECK (((((funding_status)::text = 'unpaid'::text) AND (successful_amount = 0) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_paid'::text) AND (successful_amount > 0) AND (successful_amount < target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'fully_paid'::text) AND (successful_amount = target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount > 0) AND (refunded_amount < successful_amount)) OR (((funding_status)::text = 'fully_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount = successful_amount)))),
     CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text])) AND ((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))) OR (((funding_status)::text = ANY (ARRAY[('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text])) AND ((attempt_activity)::text = 'idle'::text))))
+);
+
+
+--
+-- Name: platform_administration_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_administration_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    actor_type character varying(24) NOT NULL,
+    actor_id uuid,
+    session_id uuid,
+    action character varying(120) NOT NULL,
+    target_type character varying(80),
+    target_id uuid,
+    outcome character varying(24) NOT NULL,
+    correlation_id uuid NOT NULL,
+    policy_version character varying(32),
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    occurred_at timestamp(6) with time zone NOT NULL,
+    recorded_at timestamp(6) with time zone DEFAULT statement_timestamp() NOT NULL,
+    CONSTRAINT platform_administration_events_action_format CHECK (((action)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
+    CONSTRAINT platform_administration_events_actor_shape CHECK ((((actor_type)::text = ANY (ARRAY[('system'::character varying)::text, ('anonymous'::character varying)::text])) = (actor_id IS NULL))),
+    CONSTRAINT platform_administration_events_actor_type CHECK (((actor_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text, ('workforce_user'::character varying)::text, ('system'::character varying)::text, ('anonymous'::character varying)::text]))),
+    CONSTRAINT platform_administration_events_metadata_object CHECK ((jsonb_typeof(metadata) = 'object'::text)),
+    CONSTRAINT platform_administration_events_outcome CHECK (((outcome)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('denied'::character varying)::text, ('failed'::character varying)::text, ('requested'::character varying)::text, ('approved'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT platform_administration_events_target_pair CHECK (((target_type IS NULL) = (target_id IS NULL)))
+);
+
+
+--
+-- Name: platform_notification_delivery_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_notification_delivery_attempts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_notification_email_delivery_id uuid CONSTRAINT platform_notification_deliv_platform_notification_emai_not_null NOT NULL,
+    attempt_number integer NOT NULL,
+    lease_token uuid NOT NULL,
+    outcome character varying(32) DEFAULT 'started'::character varying NOT NULL,
+    provider_message_id character varying(160),
+    error_code character varying(80),
+    started_at timestamp(6) with time zone NOT NULL,
+    completed_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_notification_attempt_number_bounded CHECK (((attempt_number >= 1) AND (attempt_number <= 10))),
+    CONSTRAINT platform_notification_attempt_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('started'::character varying)::text, ('submitted'::character varying)::text, ('retryable_failure'::character varying)::text, ('uncertain'::character varying)::text, ('permanent_failure'::character varying)::text, ('suppressed'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_notification_email_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_notification_email_deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_notification_id uuid CONSTRAINT platform_notification_email_d_platform_notification_id_not_null NOT NULL,
+    provider character varying(32) NOT NULL,
+    idempotency_key character varying(100) NOT NULL,
+    recipient_address_digest character varying(64) CONSTRAINT platform_notification_email_d_recipient_address_digest_not_null NOT NULL,
+    recipient_address_ciphertext text CONSTRAINT platform_notification_email_recipient_address_cipherte_not_null NOT NULL,
+    payload_ciphertext text CONSTRAINT platform_notification_email_deliver_payload_ciphertext_not_null NOT NULL,
+    status character varying(32) DEFAULT 'pending'::character varying NOT NULL,
+    attempt_count integer DEFAULT 0 NOT NULL,
+    available_at timestamp(6) with time zone NOT NULL,
+    lease_token uuid,
+    lease_expires_at timestamp(6) with time zone,
+    provider_message_id character varying(160),
+    last_error_code character varying(80),
+    last_error_at timestamp(6) with time zone,
+    submitted_at timestamp(6) with time zone,
+    delivered_at timestamp(6) with time zone,
+    terminal_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_notification_email_attempt_count_bounded CHECK (((attempt_count >= 0) AND (attempt_count <= 10))),
+    CONSTRAINT platform_notification_email_lease_pair CHECK (((lease_token IS NULL) = (lease_expires_at IS NULL))),
+    CONSTRAINT platform_notification_email_processing_lease CHECK ((((status)::text = 'processing'::text) = (lease_token IS NOT NULL))),
+    CONSTRAINT platform_notification_email_recipient_digest_format CHECK (((recipient_address_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_notification_email_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('processing'::character varying)::text, ('retryable_failure'::character varying)::text, ('uncertain'::character varying)::text, ('submitted'::character varying)::text, ('delivered'::character varying)::text, ('delayed'::character varying)::text, ('bounced'::character varying)::text, ('complained'::character varying)::text, ('suppressed'::character varying)::text, ('permanent_failure'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_notification_provider_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_notification_provider_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    provider character varying(32) NOT NULL,
+    provider_event_id character varying(200) CONSTRAINT platform_notification_provider_event_provider_event_id_not_null NOT NULL,
+    provider_message_id character varying(160),
+    event_type character varying(100) NOT NULL,
+    payload_digest character varying(64) NOT NULL,
+    outcome character varying(24) NOT NULL,
+    occurred_at timestamp(6) with time zone NOT NULL,
+    processed_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_notification_provider_event_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('applied'::character varying)::text, ('ignored'::character varying)::text, ('orphaned'::character varying)::text]))),
+    CONSTRAINT platform_notification_provider_payload_digest_format CHECK (((payload_digest)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: platform_notification_suppressions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_notification_suppressions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    recipient_address_digest character varying(64) CONSTRAINT platform_notification_suppres_recipient_address_digest_not_null NOT NULL,
+    reason character varying(32) NOT NULL,
+    provider character varying(32) NOT NULL,
+    provider_message_id character varying(160),
+    active_at timestamp(6) with time zone NOT NULL,
+    cleared_at timestamp(6) with time zone,
+    clearance_reason character varying(500),
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_notification_suppression_digest_format CHECK (((recipient_address_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_notification_suppression_reason_allowed CHECK (((reason)::text = ANY (ARRAY[('bounce'::character varying)::text, ('complaint'::character varying)::text, ('manual'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_notifications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    recipient_kind character varying(32) NOT NULL,
+    recipient_reference character varying(160) NOT NULL,
+    source_event_key character varying(200) NOT NULL,
+    event_type character varying(160) NOT NULL,
+    category character varying(64) NOT NULL,
+    severity character varying(16) NOT NULL,
+    title character varying(200) NOT NULL,
+    body text NOT NULL,
+    action_path character varying(500),
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    occurred_at timestamp(6) with time zone NOT NULL,
+    read_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_notification_action_path_safe CHECK (((action_path IS NULL) OR (((action_path)::text ~~ '/%'::text) AND ((action_path)::text !~~ '%?%'::text)))),
+    CONSTRAINT platform_notification_body_bounded CHECK (((char_length(body) >= 1) AND (char_length(body) <= 4000))),
+    CONSTRAINT platform_notification_recipient_kind_allowed CHECK (((recipient_kind)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('owner'::character varying)::text, ('workforce'::character varying)::text, ('workforce_invitee'::character varying)::text]))),
+    CONSTRAINT platform_notification_severity_allowed CHECK (((severity)::text = ANY (ARRAY[('info'::character varying)::text, ('important'::character varying)::text, ('critical'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_root_authentication_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_authentication_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_authentication_platform_root_identity_id_not_null NOT NULL,
+    secret_verifier_digest character varying(64) CONSTRAINT platform_root_authentication_se_secret_verifier_digest_not_null NOT NULL,
+    csrf_verifier_digest character varying(64) CONSTRAINT platform_root_authentication_sess_csrf_verifier_digest_not_null NOT NULL,
+    authenticated_credential_id uuid CONSTRAINT platform_root_authenticatio_authenticated_credential_i_not_null NOT NULL,
+    authenticated_at timestamp(6) with time zone NOT NULL,
+    last_seen_at timestamp(6) with time zone NOT NULL,
+    idle_expires_at timestamp(6) with time zone NOT NULL,
+    absolute_expires_at timestamp(6) with time zone CONSTRAINT platform_root_authentication_sessi_absolute_expires_at_not_null NOT NULL,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    client_label character varying(120),
+    security_version integer NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT platform_root_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at))
+);
+
+
+--
+-- Name: platform_root_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_identities (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    singleton_key integer DEFAULT 1 NOT NULL,
+    email character varying(254) NOT NULL,
+    display_name character varying(120) NOT NULL,
+    webauthn_user_handle character varying(255) NOT NULL,
+    status character varying(32) DEFAULT 'pending_bootstrap'::character varying NOT NULL,
+    bootstrap_token_digest character varying(64),
+    bootstrap_expires_at timestamp(6) with time zone,
+    activated_at timestamp(6) with time zone,
+    recovery_locked_at timestamp(6) with time zone,
+    security_version integer DEFAULT 1 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_bootstrap_digest CHECK (((bootstrap_token_digest IS NULL) OR ((bootstrap_token_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT platform_root_bootstrap_pair CHECK (((bootstrap_token_digest IS NULL) = (bootstrap_expires_at IS NULL))),
+    CONSTRAINT platform_root_security_version_positive CHECK ((security_version > 0)),
+    CONSTRAINT platform_root_singleton_key CHECK ((singleton_key = 1)),
+    CONSTRAINT platform_root_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending_bootstrap'::character varying)::text, ('active'::character varying)::text, ('recovery_locked'::character varying)::text, ('suspended'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_root_recovery_approvals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_recovery_approvals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    recovery_request_id uuid NOT NULL,
+    custodian_label character varying(120) NOT NULL,
+    decision character varying(16) NOT NULL,
+    approval_reference_digest character varying(64) CONSTRAINT platform_root_recovery_appro_approval_reference_digest_not_null NOT NULL,
+    decided_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_recovery_approval_decision CHECK (((decision)::text = ANY (ARRAY[('approve'::character varying)::text, ('deny'::character varying)::text]))),
+    CONSTRAINT platform_root_recovery_approval_digest CHECK (((approval_reference_digest)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: platform_root_recovery_materials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_recovery_materials (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_recovery_mater_platform_root_identity_id_not_null NOT NULL,
+    code_digest character varying(64) NOT NULL,
+    custodian_label character varying(120) NOT NULL,
+    status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    consumed_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_recovery_digest_format CHECK (((code_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_root_recovery_material_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('consumed'::character varying)::text, ('revoked'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_root_recovery_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_recovery_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_recovery_reque_platform_root_identity_id_not_null NOT NULL,
+    recovery_material_id uuid NOT NULL,
+    status character varying(24) DEFAULT 'pending'::character varying NOT NULL,
+    reason text NOT NULL,
+    available_at timestamp(6) with time zone NOT NULL,
+    completed_at timestamp(6) with time zone,
+    cancelled_at timestamp(6) with time zone,
+    enrollment_token_digest character varying(64),
+    enrollment_token_expires_at timestamp(6) with time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_recovery_enrollment_pair CHECK (((enrollment_token_digest IS NULL) = (enrollment_token_expires_at IS NULL))),
+    CONSTRAINT platform_root_recovery_request_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('approved'::character varying)::text, ('ready'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text, ('denied'::character varying)::text])))
+);
+
+
+--
+-- Name: platform_root_step_up_assurances; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_step_up_assurances (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_step_up_assura_platform_root_identity_id_not_null NOT NULL,
+    session_id uuid NOT NULL,
+    credential_id uuid NOT NULL,
+    action_code character varying(120) NOT NULL,
+    target_id uuid,
+    verified_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    invalidated_at timestamp(6) with time zone,
+    policy_version character varying(32) NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_assurance_positive_window CHECK ((expires_at > verified_at))
+);
+
+
+--
+-- Name: platform_root_webauthn_ceremonies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_webauthn_ceremonies (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_webauthn_cerem_platform_root_identity_id_not_null NOT NULL,
+    session_id uuid,
+    purpose character varying(32) NOT NULL,
+    action_code character varying(120),
+    challenge text NOT NULL,
+    policy_version character varying(32) NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    consumed_at timestamp(6) with time zone,
+    outcome character varying(24),
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    target_id uuid,
+    verification_started_at timestamp(6) with time zone,
+    CONSTRAINT platform_root_ceremony_purpose_allowed CHECK (((purpose)::text = ANY (ARRAY[('bootstrap_registration'::character varying)::text, ('authentication'::character varying)::text, ('step_up'::character varying)::text, ('factor_registration'::character varying)::text, ('recovery_registration'::character varying)::text]))),
+    CONSTRAINT platform_root_ceremony_session_scope CHECK ((((purpose)::text = ANY (ARRAY[('step_up'::character varying)::text, ('factor_registration'::character varying)::text])) = (session_id IS NOT NULL)))
+);
+
+
+--
+-- Name: platform_root_webauthn_credentials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_webauthn_credentials (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_identity_id uuid CONSTRAINT platform_root_webauthn_crede_platform_root_identity_id_not_null NOT NULL,
+    credential_id character varying(1024) NOT NULL,
+    public_key text NOT NULL,
+    sign_count bigint DEFAULT 0 NOT NULL,
+    nickname character varying(120) NOT NULL,
+    authenticator_attachment character varying(32),
+    transports jsonb DEFAULT '[]'::jsonb NOT NULL,
+    backup_eligible boolean DEFAULT false NOT NULL,
+    backed_up boolean DEFAULT false NOT NULL,
+    last_used_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    recovery_request_id uuid,
+    CONSTRAINT platform_root_credential_sign_count_nonnegative CHECK ((sign_count >= 0)),
+    CONSTRAINT platform_root_credential_transports_array CHECK ((jsonb_typeof(transports) = 'array'::text))
+);
+
+
+--
+-- Name: platform_support_access_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_support_access_grants (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    requested_by_root_id uuid NOT NULL,
+    approved_by_membership_id uuid,
+    status character varying(24) DEFAULT 'requested'::character varying NOT NULL,
+    business_justification text NOT NULL,
+    scope jsonb DEFAULT '{}'::jsonb NOT NULL,
+    read_only boolean DEFAULT true NOT NULL,
+    starts_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    approved_at timestamp(6) with time zone,
+    activated_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_support_access_positive_window CHECK ((expires_at > starts_at)),
+    CONSTRAINT platform_support_access_scope_object CHECK ((jsonb_typeof(scope) = 'object'::text)),
+    CONSTRAINT platform_support_access_status_allowed CHECK (((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('approved'::character varying)::text, ('active'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text, ('denied'::character varying)::text])))
 );
 
 
@@ -10010,23 +10880,26 @@ CREATE TABLE public.role_assignments (
     effective_from timestamp(6) with time zone NOT NULL,
     effective_until timestamp(6) with time zone,
     owner_approval_reference uuid NOT NULL,
-    approved_by_user_id uuid NOT NULL,
+    approved_by_user_id uuid,
     terminated_at timestamp(6) with time zone,
     termination_approval_reference uuid,
     terminated_by_user_id uuid,
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    approved_by_owner_membership_id uuid,
+    terminated_by_owner_membership_id uuid,
     CONSTRAINT role_assignments_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
     CONSTRAINT role_assignments_effective_interval CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT role_assignments_exactly_one_approver CHECK ((num_nonnulls(approved_by_user_id, approved_by_owner_membership_id) = 1)),
     CONSTRAINT role_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT role_assignments_no_self_approval CHECK ((approved_by_user_id <> user_id)),
+    CONSTRAINT role_assignments_no_self_approval CHECK (((approved_by_user_id IS NULL) OR (approved_by_user_id <> user_id))),
     CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
     CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
+    CONSTRAINT role_assignments_termination_actor_evidence CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND (((terminated_at IS NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 0)) OR ((terminated_at IS NOT NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 1))))),
     CONSTRAINT role_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
     CONSTRAINT role_assignments_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
-    CONSTRAINT role_assignments_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
-    CONSTRAINT role_assignments_termination_triplet CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND ((terminated_at IS NULL) = (terminated_by_user_id IS NULL))))
+    CONSTRAINT role_assignments_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)))
 );
 
 
@@ -10521,21 +11394,24 @@ CREATE TABLE public.user_employee_links (
     effective_from timestamp(6) with time zone NOT NULL,
     effective_until timestamp(6) with time zone,
     owner_approval_reference uuid NOT NULL,
-    approved_by_user_id uuid NOT NULL,
+    approved_by_user_id uuid,
     terminated_at timestamp(6) with time zone,
     termination_approval_reference uuid,
     terminated_by_user_id uuid,
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    approved_by_owner_membership_id uuid,
+    terminated_by_owner_membership_id uuid,
     CONSTRAINT user_employee_links_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
     CONSTRAINT user_employee_links_effective_interval CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
+    CONSTRAINT user_employee_links_exactly_one_approver CHECK ((num_nonnulls(approved_by_user_id, approved_by_owner_membership_id) = 1)),
     CONSTRAINT user_employee_links_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT user_employee_links_no_self_approval CHECK ((approved_by_user_id <> user_id)),
+    CONSTRAINT user_employee_links_no_self_approval CHECK (((approved_by_user_id IS NULL) OR (approved_by_user_id <> user_id))),
+    CONSTRAINT user_employee_links_termination_actor_evidence CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND (((terminated_at IS NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 0)) OR ((terminated_at IS NOT NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 1))))),
     CONSTRAINT user_employee_links_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
     CONSTRAINT user_employee_links_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
-    CONSTRAINT user_employee_links_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
-    CONSTRAINT user_employee_links_termination_triplet CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND ((terminated_at IS NULL) = (terminated_by_user_id IS NULL))))
+    CONSTRAINT user_employee_links_termination_reference_nonzero CHECK (((termination_approval_reference IS NULL) OR (termination_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)))
 );
 
 
@@ -10561,6 +11437,58 @@ CREATE TABLE public.users (
     CONSTRAINT users_failed_attempts_nonnegative CHECK ((failed_attempts >= 0)),
     CONSTRAINT users_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT users_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('deactivated'::character varying)::text])))
+);
+
+
+--
+-- Name: workforce_access_invitations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workforce_access_invitations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    invited_by_membership_id uuid NOT NULL,
+    role_code character varying(32) NOT NULL,
+    email character varying(254) NOT NULL,
+    username character varying(100) NOT NULL,
+    token_digest character varying(64) NOT NULL,
+    status character varying(24) DEFAULT 'pending'::character varying NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    accepted_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    created_user_id uuid,
+    created_role_assignment_id uuid,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    issued_by_user_id uuid,
+    invitation_delegation_id uuid,
+    CONSTRAINT workforce_invitation_delegated_actor_pair CHECK (((issued_by_user_id IS NULL) = (invitation_delegation_id IS NULL))),
+    CONSTRAINT workforce_invitations_role_allowed CHECK (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
+    CONSTRAINT workforce_invitations_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('accepted'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT workforce_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
+-- Name: workforce_invitation_delegations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.workforce_invitation_delegations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    brand_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    manager_user_id uuid NOT NULL,
+    granted_by_membership_id uuid CONSTRAINT workforce_invitation_delegati_granted_by_membership_id_not_null NOT NULL,
+    status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(160),
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT workforce_invitation_delegation_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('revoked'::character varying)::text, ('expired'::character varying)::text])))
 );
 
 
@@ -10685,6 +11613,14 @@ ALTER TABLE ONLY public.authentication_sessions
 
 ALTER TABLE ONLY public.branches
     ADD CONSTRAINT branches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: brand_owner_memberships brand_owner_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT brand_owner_memberships_pkey PRIMARY KEY (id);
 
 
 --
@@ -10920,6 +11856,78 @@ ALTER TABLE ONLY public.outbox_events
 
 
 --
+-- Name: owner_authentication_sessions owner_authentication_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_authentication_sessions
+    ADD CONSTRAINT owner_authentication_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_governance_policies owner_governance_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_governance_policies
+    ADD CONSTRAINT owner_governance_policies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_identities owner_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_identities
+    ADD CONSTRAINT owner_identities_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_invitations owner_invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_invitations
+    ADD CONSTRAINT owner_invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_membership_decisions owner_membership_decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_decisions
+    ADD CONSTRAINT owner_membership_decisions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_membership_proposals owner_membership_proposals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_proposals
+    ADD CONSTRAINT owner_membership_proposals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_recovery_grants owner_recovery_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_recovery_grants
+    ADD CONSTRAINT owner_recovery_grants_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_webauthn_ceremonies owner_webauthn_ceremonies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_ceremonies
+    ADD CONSTRAINT owner_webauthn_ceremonies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: owner_webauthn_credentials owner_webauthn_credentials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_credentials
+    ADD CONSTRAINT owner_webauthn_credentials_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: payment_attempts payment_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10997,6 +12005,126 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_administration_events platform_administration_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_administration_events
+    ADD CONSTRAINT platform_administration_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_notification_delivery_attempts platform_notification_delivery_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_delivery_attempts
+    ADD CONSTRAINT platform_notification_delivery_attempts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_notification_email_deliveries platform_notification_email_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_email_deliveries
+    ADD CONSTRAINT platform_notification_email_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_notification_provider_events platform_notification_provider_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_provider_events
+    ADD CONSTRAINT platform_notification_provider_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_notification_suppressions platform_notification_suppressions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_suppressions
+    ADD CONSTRAINT platform_notification_suppressions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_notifications platform_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notifications
+    ADD CONSTRAINT platform_notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_authentication_sessions platform_root_authentication_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_authentication_sessions
+    ADD CONSTRAINT platform_root_authentication_sessions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_identities platform_root_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_identities
+    ADD CONSTRAINT platform_root_identities_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_recovery_approvals platform_root_recovery_approvals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_approvals
+    ADD CONSTRAINT platform_root_recovery_approvals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_recovery_materials platform_root_recovery_materials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_materials
+    ADD CONSTRAINT platform_root_recovery_materials_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_recovery_requests platform_root_recovery_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_requests
+    ADD CONSTRAINT platform_root_recovery_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_step_up_assurances platform_root_step_up_assurances_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_step_up_assurances
+    ADD CONSTRAINT platform_root_step_up_assurances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_webauthn_ceremonies platform_root_webauthn_ceremonies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_ceremonies
+    ADD CONSTRAINT platform_root_webauthn_ceremonies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_webauthn_credentials platform_root_webauthn_credentials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_credentials
+    ADD CONSTRAINT platform_root_webauthn_credentials_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_support_access_grants platform_support_access_grants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_support_access_grants
+    ADD CONSTRAINT platform_support_access_grants_pkey PRIMARY KEY (id);
 
 
 --
@@ -11280,6 +12408,22 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: workforce_access_invitations workforce_access_invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT workforce_access_invitations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: workforce_invitation_delegations workforce_invitation_delegations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT workforce_invitation_delegations_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: idx_catalog_branch_assortments_effective; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11448,6 +12592,13 @@ CREATE INDEX index_outbox_events_on_status_and_available_at ON public.outbox_eve
 
 
 --
+-- Name: index_owner_webauthn_ceremonies_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_owner_webauthn_ceremonies_on_expires_at ON public.owner_webauthn_ceremonies USING btree (expires_at);
+
+
+--
 -- Name: index_payment_attempts_on_id_and_payment_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11571,6 +12722,20 @@ CREATE UNIQUE INDEX index_payments_on_id_and_order_id ON public.payments USING b
 --
 
 CREATE UNIQUE INDEX index_payments_on_order_id ON public.payments USING btree (order_id);
+
+
+--
+-- Name: index_platform_administration_events_on_correlation_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_platform_administration_events_on_correlation_id ON public.platform_administration_events USING btree (correlation_id);
+
+
+--
+-- Name: index_platform_root_webauthn_ceremonies_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_platform_root_webauthn_ceremonies_on_expires_at ON public.platform_root_webauthn_ceremonies USING btree (expires_at);
 
 
 --
@@ -11994,6 +13159,20 @@ CREATE UNIQUE INDEX index_users_on_unlock_token ON public.users USING btree (unl
 
 
 --
+-- Name: ix_branches_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_branches_organization ON public.branches USING btree (organization_id);
+
+
+--
+-- Name: ix_brand_owner_memberships_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_brand_owner_memberships_status ON public.brand_owner_memberships USING btree (brand_id, status);
+
+
+--
 -- Name: ix_employee_branch_assignments_branch_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12005,6 +13184,55 @@ CREATE INDEX ix_employee_branch_assignments_branch_time ON public.employee_branc
 --
 
 CREATE INDEX ix_employee_branch_assignments_scope_time ON public.employee_branch_assignments USING btree (organization_id, employee_id, branch_id, effective_from);
+
+
+--
+-- Name: ix_organizations_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_organizations_brand ON public.organizations USING btree (brand_id);
+
+
+--
+-- Name: ix_owner_credentials_recovery_grant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_credentials_recovery_grant ON public.owner_webauthn_credentials USING btree (owner_recovery_grant_id);
+
+
+--
+-- Name: ix_owner_governance_review_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_governance_review_due ON public.owner_membership_proposals USING btree (review_expires_at) WHERE ((status)::text = 'under_review'::text);
+
+
+--
+-- Name: ix_owner_governance_scheduled; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_governance_scheduled ON public.owner_membership_proposals USING btree (execution_due_at) WHERE ((status)::text = 'scheduled'::text);
+
+
+--
+-- Name: ix_owner_invitations_membership; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_invitations_membership ON public.owner_invitations USING btree (brand_id, owner_identity_id, status);
+
+
+--
+-- Name: ix_owner_membership_proposals_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_membership_proposals_status ON public.owner_membership_proposals USING btree (brand_id, status);
+
+
+--
+-- Name: ix_owner_sessions_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_sessions_active ON public.owner_authentication_sessions USING btree (owner_identity_id, revoked_at);
 
 
 --
@@ -12026,6 +13254,83 @@ CREATE INDEX ix_payment_reconciliation_external_reference ON public.payment_reco
 --
 
 CREATE INDEX ix_payment_refunds_payment_status ON public.payment_refunds USING btree (payment_id, status, requested_at);
+
+
+--
+-- Name: ix_platform_administration_events_action; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_administration_events_action ON public.platform_administration_events USING btree (action, occurred_at);
+
+
+--
+-- Name: ix_platform_administration_events_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_administration_events_time ON public.platform_administration_events USING btree (occurred_at, id);
+
+
+--
+-- Name: ix_platform_notification_email_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_notification_email_due ON public.platform_notification_email_deliveries USING btree (status, available_at, id);
+
+
+--
+-- Name: ix_platform_notification_email_provider_message; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_notification_email_provider_message ON public.platform_notification_email_deliveries USING btree (provider_message_id) WHERE (provider_message_id IS NOT NULL);
+
+
+--
+-- Name: ix_platform_notification_provider_message_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_notification_provider_message_event ON public.platform_notification_provider_events USING btree (provider_message_id, occurred_at);
+
+
+--
+-- Name: ix_platform_notifications_inbox; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_notifications_inbox ON public.platform_notifications USING btree (recipient_kind, recipient_reference, occurred_at DESC, id DESC);
+
+
+--
+-- Name: ix_platform_notifications_unread; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_notifications_unread ON public.platform_notifications USING btree (recipient_kind, recipient_reference, occurred_at) WHERE (read_at IS NULL);
+
+
+--
+-- Name: ix_platform_root_assurance_lookup; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_assurance_lookup ON public.platform_root_step_up_assurances USING btree (session_id, action_code, target_id, expires_at);
+
+
+--
+-- Name: ix_platform_root_credentials_recovery_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_credentials_recovery_request ON public.platform_root_webauthn_credentials USING btree (recovery_request_id);
+
+
+--
+-- Name: ix_platform_root_sessions_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_sessions_active ON public.platform_root_authentication_sessions USING btree (platform_root_identity_id, revoked_at);
+
+
+--
+-- Name: ix_platform_support_access_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_support_access_status ON public.platform_support_access_grants USING btree (brand_id, status, expires_at);
 
 
 --
@@ -12064,6 +13369,13 @@ CREATE INDEX ix_user_employee_links_user_effective ON public.user_employee_links
 
 
 --
+-- Name: ix_workforce_invitations_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_workforce_invitations_status ON public.workforce_access_invitations USING btree (organization_id, status);
+
+
+--
 -- Name: uq_authentication_sessions_id_user; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12085,6 +13397,27 @@ COMMENT ON INDEX public.uq_branches_id_brand IS 'POS-2A-B2:20261128121000:MIGRAT
 
 
 --
+-- Name: uq_branches_id_organization_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_branches_id_organization_brand ON public.branches USING btree (id, organization_id, brand_id);
+
+
+--
+-- Name: uq_brand_owner_current_membership; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_brand_owner_current_membership ON public.brand_owner_memberships USING btree (brand_id, owner_identity_id) WHERE ((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text]));
+
+
+--
+-- Name: uq_brand_owner_membership_generation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_brand_owner_membership_generation ON public.brand_owner_memberships USING btree (brand_id, owner_identity_id, generation);
+
+
+--
 -- Name: uq_brands_id_organization; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12096,6 +13429,13 @@ CREATE UNIQUE INDEX uq_brands_id_organization ON public.brands USING btree (id, 
 --
 
 COMMENT ON INDEX public.uq_brands_id_organization IS 'POS-2A-B2:20261128121000:MIGRATION_OWNED';
+
+
+--
+-- Name: uq_brands_normalized_slug; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_brands_normalized_slug ON public.brands USING btree (lower((slug)::text));
 
 
 --
@@ -12274,6 +13614,90 @@ CREATE UNIQUE INDEX uq_order_repricing_acceptances_transition ON public.order_re
 
 
 --
+-- Name: uq_organizations_id_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_organizations_id_brand ON public.organizations USING btree (id, brand_id);
+
+
+--
+-- Name: uq_owner_governance_active_target; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_governance_active_target ON public.owner_membership_proposals USING btree (brand_id, target_owner_identity_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('awaiting_root'::character varying)::text, ('scheduled'::character varying)::text, ('under_review'::character varying)::text]));
+
+
+--
+-- Name: uq_owner_governance_current_approved; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_governance_current_approved ON public.owner_governance_policies USING btree (status) WHERE ((status)::text = 'approved'::text);
+
+
+--
+-- Name: uq_owner_governance_policy_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_governance_policy_version ON public.owner_governance_policies USING btree (version);
+
+
+--
+-- Name: uq_owner_identities_normalized_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_identities_normalized_email ON public.owner_identities USING btree (lower((email)::text));
+
+
+--
+-- Name: uq_owner_identities_webauthn_handle; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_identities_webauthn_handle ON public.owner_identities USING btree (webauthn_user_handle);
+
+
+--
+-- Name: uq_owner_invitations_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_invitations_token_digest ON public.owner_invitations USING btree (token_digest);
+
+
+--
+-- Name: uq_owner_membership_decision_actor; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_membership_decision_actor ON public.owner_membership_decisions USING btree (proposal_id, decider_type, decider_id);
+
+
+--
+-- Name: uq_owner_membership_proposals_correlation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_membership_proposals_correlation ON public.owner_membership_proposals USING btree (correlation_id);
+
+
+--
+-- Name: uq_owner_recovery_grant_proposal; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_recovery_grant_proposal ON public.owner_recovery_grants USING btree (membership_proposal_id);
+
+
+--
+-- Name: uq_owner_recovery_grant_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_recovery_grant_token ON public.owner_recovery_grants USING btree (token_digest);
+
+
+--
+-- Name: uq_owner_webauthn_credential; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_owner_webauthn_credential ON public.owner_webauthn_credentials USING btree (credential_id);
+
+
+--
 -- Name: uq_payment_reconciliation_case_payment; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12358,6 +13782,90 @@ CREATE UNIQUE INDEX uq_payment_settlement_transition_current ON public.payment_s
 
 
 --
+-- Name: uq_platform_notification_active_suppression; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notification_active_suppression ON public.platform_notification_suppressions USING btree (recipient_address_digest) WHERE (cleared_at IS NULL);
+
+
+--
+-- Name: uq_platform_notification_delivery_attempt; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notification_delivery_attempt ON public.platform_notification_delivery_attempts USING btree (platform_notification_email_delivery_id, attempt_number);
+
+
+--
+-- Name: uq_platform_notification_email_delivery; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notification_email_delivery ON public.platform_notification_email_deliveries USING btree (platform_notification_id);
+
+
+--
+-- Name: uq_platform_notification_email_idempotency; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notification_email_idempotency ON public.platform_notification_email_deliveries USING btree (idempotency_key);
+
+
+--
+-- Name: uq_platform_notification_provider_event; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notification_provider_event ON public.platform_notification_provider_events USING btree (provider, provider_event_id);
+
+
+--
+-- Name: uq_platform_notifications_source_recipient; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_notifications_source_recipient ON public.platform_notifications USING btree (source_event_key, recipient_kind, recipient_reference);
+
+
+--
+-- Name: uq_platform_root_recovery_code_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_recovery_code_digest ON public.platform_root_recovery_materials USING btree (code_digest);
+
+
+--
+-- Name: uq_platform_root_recovery_custodian; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_recovery_custodian ON public.platform_root_recovery_approvals USING btree (recovery_request_id, custodian_label);
+
+
+--
+-- Name: uq_platform_root_recovery_request_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_recovery_request_identity ON public.platform_root_recovery_requests USING btree (id, platform_root_identity_id);
+
+
+--
+-- Name: uq_platform_root_singleton; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_singleton ON public.platform_root_identities USING btree (singleton_key);
+
+
+--
+-- Name: uq_platform_root_webauthn_credential; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_webauthn_credential ON public.platform_root_webauthn_credentials USING btree (credential_id);
+
+
+--
+-- Name: uq_platform_root_webauthn_handle; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_webauthn_handle ON public.platform_root_identities USING btree (webauthn_user_handle);
+
+
+--
 -- Name: uq_preparation_settlement_contexts_backend_transaction; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12435,6 +13943,20 @@ CREATE UNIQUE INDEX uq_users_id_organization ON public.users USING btree (id, or
 
 
 --
+-- Name: uq_workforce_active_manager_delegation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_workforce_active_manager_delegation ON public.workforce_invitation_delegations USING btree (manager_user_id, branch_id) WHERE ((status)::text = 'active'::text);
+
+
+--
+-- Name: uq_workforce_invitations_token_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_workforce_invitations_token_digest ON public.workforce_access_invitations USING btree (token_digest);
+
+
+--
 -- Name: audit_events audit_events_append_only; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -12446,6 +13968,27 @@ CREATE TRIGGER audit_events_append_only BEFORE DELETE OR UPDATE ON public.audit_
 --
 
 CREATE TRIGGER audit_events_reject_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.prevent_audit_event_mutation();
+
+
+--
+-- Name: brand_owner_memberships brand_owner_memberships_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER brand_owner_memberships_protect_history BEFORE DELETE OR UPDATE ON public.brand_owner_memberships FOR EACH ROW EXECUTE FUNCTION public.platform_protect_brand_owner_membership();
+
+
+--
+-- Name: brand_owner_memberships brand_owner_memberships_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER brand_owner_memberships_reject_truncate BEFORE TRUNCATE ON public.brand_owner_memberships FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: brands brands_validate_compatibility_anchor; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER brands_validate_compatibility_anchor AFTER INSERT OR UPDATE OF organization_id ON public.brands DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.platform_validate_brand_anchor();
 
 
 --
@@ -12960,6 +14503,55 @@ CREATE TRIGGER organization_audit_events_reject_update_delete BEFORE DELETE OR U
 
 
 --
+-- Name: organizations organizations_validate_compatibility_anchor; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER organizations_validate_compatibility_anchor AFTER INSERT OR UPDATE OF brand_id ON public.organizations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.platform_validate_brand_anchor();
+
+
+--
+-- Name: owner_governance_policies owner_governance_policies_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_governance_policies_protect_history BEFORE DELETE OR UPDATE ON public.owner_governance_policies FOR EACH ROW EXECUTE FUNCTION public.platform_protect_owner_governance_policy();
+
+
+--
+-- Name: owner_membership_decisions owner_membership_decisions_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_membership_decisions_immutable BEFORE DELETE OR UPDATE ON public.owner_membership_decisions FOR EACH ROW EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: owner_membership_decisions owner_membership_decisions_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_membership_decisions_reject_truncate BEFORE TRUNCATE ON public.owner_membership_decisions FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: owner_membership_decisions owner_membership_decisions_validate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_membership_decisions_validate BEFORE INSERT ON public.owner_membership_decisions FOR EACH ROW EXECUTE FUNCTION public.platform_validate_owner_decision();
+
+
+--
+-- Name: owner_membership_proposals owner_membership_proposals_protect_history; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_membership_proposals_protect_history BEFORE DELETE OR UPDATE ON public.owner_membership_proposals FOR EACH ROW EXECUTE FUNCTION public.platform_protect_owner_governance_proposal();
+
+
+--
+-- Name: owner_membership_proposals owner_membership_proposals_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_membership_proposals_reject_truncate BEFORE TRUNCATE ON public.owner_membership_proposals FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
 -- Name: payment_attempts payment_attempts_successful_total_consistent; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -13027,6 +14619,20 @@ CREATE CONSTRAINT TRIGGER payments_enforce_order_contract AFTER INSERT OR DELETE
 --
 
 CREATE CONSTRAINT TRIGGER payments_successful_total_consistent AFTER INSERT OR UPDATE ON public.payments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_payment_successful_total_from_payment();
+
+
+--
+-- Name: platform_administration_events platform_administration_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER platform_administration_events_immutable BEFORE DELETE OR UPDATE ON public.platform_administration_events FOR EACH ROW EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: platform_administration_events platform_administration_events_reject_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER platform_administration_events_reject_truncate BEFORE TRUNCATE ON public.platform_administration_events FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
 
 
 --
@@ -13269,11 +14875,35 @@ ALTER TABLE ONLY public.branches
 
 
 --
+-- Name: branches fk_branches_canonical_organization_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branches
+    ADD CONSTRAINT fk_branches_canonical_organization_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: brand_owner_memberships fk_brand_owner_memberships_predecessor; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT fk_brand_owner_memberships_predecessor FOREIGN KEY (predecessor_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: brand_owner_memberships fk_brand_owner_memberships_suspension_proposal; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT fk_brand_owner_memberships_suspension_proposal FOREIGN KEY (suspension_proposal_id) REFERENCES public.owner_membership_proposals(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: brands fk_brands_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.brands
-    ADD CONSTRAINT fk_brands_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_brands_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 
 --
@@ -13421,11 +15051,11 @@ ALTER TABLE ONLY public.employee_branch_assignments
 
 
 --
--- Name: employee_branch_assignments fk_employee_branch_assignments_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: employee_branch_assignments fk_employee_branch_assignments_canonical_organization_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.employee_branch_assignments
-    ADD CONSTRAINT fk_employee_branch_assignments_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_employee_branch_assignments_canonical_organization_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -13533,6 +15163,46 @@ ALTER TABLE ONLY public.orders
 
 
 --
+-- Name: organizations fk_organizations_canonical_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.organizations
+    ADD CONSTRAINT fk_organizations_canonical_brand FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: owner_webauthn_ceremonies fk_owner_ceremonies_session; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_ceremonies
+    ADD CONSTRAINT fk_owner_ceremonies_session FOREIGN KEY (session_id) REFERENCES public.owner_authentication_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_membership_proposals fk_owner_proposals_target_identity; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_proposals
+    ADD CONSTRAINT fk_owner_proposals_target_identity FOREIGN KEY (target_owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_membership_proposals fk_owner_proposals_target_membership; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_proposals
+    ADD CONSTRAINT fk_owner_proposals_target_membership FOREIGN KEY (target_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_authentication_sessions fk_owner_sessions_credential; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_authentication_sessions
+    ADD CONSTRAINT fk_owner_sessions_credential FOREIGN KEY (authenticated_credential_id) REFERENCES public.owner_webauthn_credentials(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_cases fk_payment_reconciliation_case_evidence; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13602,6 +15272,46 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 ALTER TABLE ONLY public.payment_settlement_transition_contexts
     ADD CONSTRAINT fk_payment_transition_reconciliation_case FOREIGN KEY (reconciliation_case_id, payment_id) REFERENCES public.payment_reconciliation_cases(id, payment_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_step_up_assurances fk_platform_root_assurances_credential; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_step_up_assurances
+    ADD CONSTRAINT fk_platform_root_assurances_credential FOREIGN KEY (credential_id) REFERENCES public.platform_root_webauthn_credentials(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_step_up_assurances fk_platform_root_assurances_session; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_step_up_assurances
+    ADD CONSTRAINT fk_platform_root_assurances_session FOREIGN KEY (session_id) REFERENCES public.platform_root_authentication_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_webauthn_ceremonies fk_platform_root_ceremonies_session; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_ceremonies
+    ADD CONSTRAINT fk_platform_root_ceremonies_session FOREIGN KEY (session_id) REFERENCES public.platform_root_authentication_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_webauthn_credentials fk_platform_root_credentials_recovery_request; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_credentials
+    ADD CONSTRAINT fk_platform_root_credentials_recovery_request FOREIGN KEY (recovery_request_id, platform_root_identity_id) REFERENCES public.platform_root_recovery_requests(id, platform_root_identity_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_authentication_sessions fk_platform_root_sessions_credential; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_authentication_sessions
+    ADD CONSTRAINT fk_platform_root_sessions_credential FOREIGN KEY (authenticated_credential_id) REFERENCES public.platform_root_webauthn_credentials(id) ON DELETE RESTRICT;
 
 
 --
@@ -13685,11 +15395,67 @@ ALTER TABLE ONLY public.preparation_dispatch_quarantines
 
 
 --
+-- Name: platform_support_access_grants fk_rails_06ff78bacc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_support_access_grants
+    ADD CONSTRAINT fk_rails_06ff78bacc FOREIGN KEY (approved_by_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_settlement_transition_contexts fk_rails_086179fb1b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_settlement_transition_contexts
     ADD CONSTRAINT fk_rails_086179fb1b FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_invitation_delegations fk_rails_09fbfc1d60; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT fk_rails_09fbfc1d60 FOREIGN KEY (granted_by_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_membership_proposals fk_rails_1005ccc711; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_proposals
+    ADD CONSTRAINT fk_rails_1005ccc711 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_invitations fk_rails_10b88d080b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_invitations
+    ADD CONSTRAINT fk_rails_10b88d080b FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_authentication_sessions fk_rails_1203a81eb2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_authentication_sessions
+    ADD CONSTRAINT fk_rails_1203a81eb2 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_membership_decisions fk_rails_1330a76ddd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_decisions
+    ADD CONSTRAINT fk_rails_1330a76ddd FOREIGN KEY (proposal_id) REFERENCES public.owner_membership_proposals(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_recovery_requests fk_rails_168dc3954d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_requests
+    ADD CONSTRAINT fk_rails_168dc3954d FOREIGN KEY (recovery_material_id) REFERENCES public.platform_root_recovery_materials(id) ON DELETE RESTRICT;
 
 
 --
@@ -13749,6 +15515,14 @@ ALTER TABLE ONLY public.preparation_transition_contexts
 
 
 --
+-- Name: workforce_access_invitations fk_rails_2d5be1d0c7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_2d5be1d0c7 FOREIGN KEY (invitation_delegation_id) REFERENCES public.workforce_invitation_delegations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_recurring_executions fk_rails_318a5533ed; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13762,6 +15536,14 @@ ALTER TABLE ONLY public.solid_queue_recurring_executions
 
 ALTER TABLE ONLY public.payment_refunds
     ADD CONSTRAINT fk_rails_32feb9d382 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: platform_root_step_up_assurances fk_rails_3334e09647; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_step_up_assurances
+    ADD CONSTRAINT fk_rails_3334e09647 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
 
 
 --
@@ -13813,6 +15595,14 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: workforce_access_invitations fk_rails_3e3c5e1219; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_3e3c5e1219 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_cases fk_rails_3e50ce3c3e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13834,6 +15624,14 @@ ALTER TABLE ONLY public.user_employee_links
 
 ALTER TABLE ONLY public.preparation_transition_contexts
     ADD CONSTRAINT fk_rails_47c1511a9e FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_notification_email_deliveries fk_rails_4a4a8c2233; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_email_deliveries
+    ADD CONSTRAINT fk_rails_4a4a8c2233 FOREIGN KEY (platform_notification_id) REFERENCES public.platform_notifications(id) ON DELETE RESTRICT;
 
 
 --
@@ -13869,6 +15667,14 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 
 --
+-- Name: owner_authentication_sessions fk_rails_53db9fdbdd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_authentication_sessions
+    ADD CONSTRAINT fk_rails_53db9fdbdd FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refund_execution_attempts fk_rails_5475a86f86; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13877,11 +15683,27 @@ ALTER TABLE ONLY public.payment_refund_execution_attempts
 
 
 --
+-- Name: platform_root_webauthn_credentials fk_rails_55a5a788de; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_credentials
+    ADD CONSTRAINT fk_rails_55a5a788de FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_settlement_transition_contexts fk_rails_5fa3b7a7ea; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_settlement_transition_contexts
     ADD CONSTRAINT fk_rails_5fa3b7a7ea FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_webauthn_ceremonies fk_rails_5fdce62b10; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_webauthn_ceremonies
+    ADD CONSTRAINT fk_rails_5fdce62b10 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
 
 
 --
@@ -13901,6 +15723,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: workforce_access_invitations fk_rails_66402b5d14; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_66402b5d14 FOREIGN KEY (invited_by_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_rails_6a3122d39f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13917,11 +15747,27 @@ ALTER TABLE ONLY public.payments
 
 
 --
+-- Name: workforce_access_invitations fk_rails_6dfce1c524; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_6dfce1c524 FOREIGN KEY (created_role_assignment_id) REFERENCES public.role_assignments(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatches fk_rails_6f77de6a4b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_dispatches
     ADD CONSTRAINT fk_rails_6f77de6a4b FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: brand_owner_memberships fk_rails_73b5259eee; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT fk_rails_73b5259eee FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
 
 
 --
@@ -13965,6 +15811,14 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: owner_invitations fk_rails_7ec9695a63; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_invitations
+    ADD CONSTRAINT fk_rails_7ec9695a63 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_ready_executions fk_rails_81fcbd66af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13973,11 +15827,43 @@ ALTER TABLE ONLY public.solid_queue_ready_executions
 
 
 --
+-- Name: owner_recovery_grants fk_rails_857b58135f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_recovery_grants
+    ADD CONSTRAINT fk_rails_857b58135f FOREIGN KEY (authorized_by_root_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_invitation_delegations fk_rails_89332f77da; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT fk_rails_89332f77da FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_execution_receipts fk_rails_8b1628a979; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_execution_receipts
     ADD CONSTRAINT fk_rails_8b1628a979 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_webauthn_ceremonies fk_rails_8bf7f61f9e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_ceremonies
+    ADD CONSTRAINT fk_rails_8bf7f61f9e FOREIGN KEY (owner_recovery_grant_id) REFERENCES public.owner_recovery_grants(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_access_invitations fk_rails_8ded2e3605; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_8ded2e3605 FOREIGN KEY (created_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -13994,6 +15880,22 @@ ALTER TABLE ONLY public.payment_refund_approvals
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT fk_rails_927fcbaed0 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: brand_owner_memberships fk_rails_95fb9e90a1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT fk_rails_95fb9e90a1 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_recovery_grants fk_rails_962c6c6e9d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_recovery_grants
+    ADD CONSTRAINT fk_rails_962c6c6e9d FOREIGN KEY (membership_proposal_id) REFERENCES public.owner_membership_proposals(id) ON DELETE RESTRICT;
 
 
 --
@@ -14021,6 +15923,14 @@ ALTER TABLE ONLY public.preparation_execution_receipts
 
 
 --
+-- Name: owner_webauthn_ceremonies fk_rails_9d579a3a81; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_ceremonies
+    ADD CONSTRAINT fk_rails_9d579a3a81 FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_attempts fk_rails_ad9ad25256; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14037,6 +15947,14 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: platform_support_access_grants fk_rails_b4f084c850; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_support_access_grants
+    ADD CONSTRAINT fk_rails_b4f084c850 FOREIGN KEY (requested_by_root_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_attempts fk_rails_b75e38e353; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14045,11 +15963,27 @@ ALTER TABLE ONLY public.payment_attempts
 
 
 --
+-- Name: owner_recovery_grants fk_rails_b8c39e3772; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_recovery_grants
+    ADD CONSTRAINT fk_rails_b8c39e3772 FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_quarantines fk_rails_b8f35bd8df; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_dispatch_quarantines
     ADD CONSTRAINT fk_rails_b8f35bd8df FOREIGN KEY (preparation_dispatch_id) REFERENCES public.preparation_dispatches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_invitations fk_rails_ba0b2cc25c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_invitations
+    ADD CONSTRAINT fk_rails_ba0b2cc25c FOREIGN KEY (membership_proposal_id) REFERENCES public.owner_membership_proposals(id) ON DELETE RESTRICT;
 
 
 --
@@ -14133,6 +16067,14 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: platform_notification_delivery_attempts fk_rails_caa179bf23; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_notification_delivery_attempts
+    ADD CONSTRAINT fk_rails_caa179bf23 FOREIGN KEY (platform_notification_email_delivery_id) REFERENCES public.platform_notification_email_deliveries(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refunds fk_rails_cb3902310d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14146,6 +16088,30 @@ ALTER TABLE ONLY public.payment_refunds
 
 ALTER TABLE ONLY public.preparation_delivery_contexts
     ADD CONSTRAINT fk_rails_ce652ed789 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: brand_owner_memberships fk_rails_d00867703a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.brand_owner_memberships
+    ADD CONSTRAINT fk_rails_d00867703a FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_access_invitations fk_rails_d104cdb381; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_rails_d104cdb381 FOREIGN KEY (issued_by_user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_recovery_materials fk_rails_d168fbbc16; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_materials
+    ADD CONSTRAINT fk_rails_d168fbbc16 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
 
 
 --
@@ -14173,6 +16139,14 @@ ALTER TABLE ONLY public.payment_reconciliation_cases
 
 
 --
+-- Name: owner_webauthn_credentials fk_rails_db2ae9ee23; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_credentials
+    ADD CONSTRAINT fk_rails_db2ae9ee23 FOREIGN KEY (owner_recovery_grant_id) REFERENCES public.owner_recovery_grants(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refunds fk_rails_dc9b845947; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14197,11 +16171,51 @@ ALTER TABLE ONLY public.order_items
 
 
 --
+-- Name: owner_membership_proposals fk_rails_e929c38e34; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_proposals
+    ADD CONSTRAINT fk_rails_e929c38e34 FOREIGN KEY (governance_policy_id) REFERENCES public.owner_governance_policies(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_recovery_approvals fk_rails_e999cb782b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_approvals
+    ADD CONSTRAINT fk_rails_e999cb782b FOREIGN KEY (recovery_request_id) REFERENCES public.platform_root_recovery_requests(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_webauthn_ceremonies fk_rails_ec8d536974; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_ceremonies
+    ADD CONSTRAINT fk_rails_ec8d536974 FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_webauthn_credentials fk_rails_f7726cfde1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_webauthn_credentials
+    ADD CONSTRAINT fk_rails_f7726cfde1 FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatches fk_rails_f784b3fb57; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_dispatches
     ADD CONSTRAINT fk_rails_f784b3fb57 FOREIGN KEY (order_id) REFERENCES public.orders(id);
+
+
+--
+-- Name: platform_root_recovery_requests fk_rails_f8728e5c2b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_recovery_requests
+    ADD CONSTRAINT fk_rails_f8728e5c2b FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
 
 
 --
@@ -14218,6 +16232,22 @@ ALTER TABLE ONLY public.preparation_transition_contexts
 
 ALTER TABLE ONLY public.preparation_execution_receipts
     ADD CONSTRAINT fk_rails_fb5fa60e74 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_support_access_grants fk_rails_fc4ea3ccdc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_support_access_grants
+    ADD CONSTRAINT fk_rails_fc4ea3ccdc FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: owner_membership_decisions fk_rails_fd1b83d84d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_membership_decisions
+    ADD CONSTRAINT fk_rails_fd1b83d84d FOREIGN KEY (decider_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
 
 
 --
@@ -14253,11 +16283,27 @@ ALTER TABLE ONLY public.role_assignments
 
 
 --
--- Name: role_assignments fk_role_assignments_brand_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: role_assignments fk_role_assignments_canonical_organization_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.role_assignments
-    ADD CONSTRAINT fk_role_assignments_brand_organization FOREIGN KEY (brand_id, organization_id) REFERENCES public.brands(id, organization_id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_role_assignments_canonical_organization_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_owner_approver; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_owner_approver FOREIGN KEY (approved_by_owner_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: role_assignments fk_role_assignments_owner_terminator; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.role_assignments
+    ADD CONSTRAINT fk_role_assignments_owner_terminator FOREIGN KEY (terminated_by_owner_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
 
 
 --
@@ -14309,6 +16355,22 @@ ALTER TABLE ONLY public.user_employee_links
 
 
 --
+-- Name: user_employee_links fk_user_employee_links_owner_approver; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_owner_approver FOREIGN KEY (approved_by_owner_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: user_employee_links fk_user_employee_links_owner_terminator; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_employee_links
+    ADD CONSTRAINT fk_user_employee_links_owner_terminator FOREIGN KEY (terminated_by_owner_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: user_employee_links fk_user_employee_links_terminator_organization; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14322,6 +16384,46 @@ ALTER TABLE ONLY public.user_employee_links
 
 ALTER TABLE ONLY public.user_employee_links
     ADD CONSTRAINT fk_user_employee_links_user_organization FOREIGN KEY (user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_invitation_delegations fk_workforce_delegations_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT fk_workforce_delegations_branch_scope FOREIGN KEY (branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_invitation_delegations fk_workforce_delegations_manager_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT fk_workforce_delegations_manager_scope FOREIGN KEY (manager_user_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_invitation_delegations fk_workforce_delegations_organization_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_invitation_delegations
+    ADD CONSTRAINT fk_workforce_delegations_organization_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_access_invitations fk_workforce_invitations_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_workforce_invitations_branch_scope FOREIGN KEY (branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: workforce_access_invitations fk_workforce_invitations_organization_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.workforce_access_invitations
+    ADD CONSTRAINT fk_workforce_invitations_organization_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -15027,6 +17129,38 @@ INSERT INTO public.organization_audit_event_catalog (
   65536, 'security_critical', 'POS_2E_PREPARATION_EXECUTION_2026-12-05', DATE '2026-12-05'
 );
 
+INSERT INTO public.owner_governance_policies (
+  id, version, status, addition_rule, removal_rule,
+  root_countersign_removal, protect_final_active_owner,
+  rules, effective_from, retired_at, created_at, updated_at
+)
+SELECT
+  gen_random_uuid(), 'provisional-v1', 'retired',
+  'unanimous_active_owners', 'unanimous_non_target_owners',
+  TRUE, TRUE,
+  '{"policy_version":"provisional-v1","addition_threshold":"unanimous_active_owners","removal_threshold":"unanimous_non_target_owners","root_countersign_removal":true,"protect_final_active_owner":true}'::jsonb,
+  statement_timestamp(), statement_timestamp(), statement_timestamp(), statement_timestamp()
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.owner_governance_policies
+  WHERE version = 'provisional-v1'
+);
+
+INSERT INTO public.owner_governance_policies (
+  id, version, status, addition_rule, removal_rule,
+  root_countersign_removal, protect_final_active_owner,
+  rules, effective_from, created_at, updated_at
+)
+SELECT
+  gen_random_uuid(), 'qualified-majority-v2', 'approved',
+  'two_thirds_active_owners', 'two_thirds_non_target_owners',
+  TRUE, TRUE,
+  '{"policy_version":"qualified-majority-v2","equal_owner_authority":true,"non_response":"abstention","proposal_expiry_hours":168,"actions":{"add":{"threshold":"ceil(2n/3)","notice_hours":48},"depart":{"threshold":"signed_self_request","notice_hours":72},"suspend":{"threshold":"floor(n/2)+1","notice_hours":24},"emergency_suspend":{"initial_threshold":"one_non_target_owner_plus_root","review_threshold":"floor(n/2)+1","review_hours":72},"remove":{"threshold":"ceil(2n/3)","root_countersign":true,"notice_hours":72},"restore":{"threshold":"floor(n/2)+1","root_countersign_if_root_suspended":true,"notice_hours":0}},"protect_final_active_owner":true,"root_is_owner":false}'::jsonb,
+  statement_timestamp(), statement_timestamp(), statement_timestamp()
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.owner_governance_policies
+  WHERE version = 'qualified-majority-v2'
+);
+
 --
 -- PostgreSQL database dump complete
 --
@@ -15034,6 +17168,13 @@ INSERT INTO public.organization_audit_event_catalog (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261206156000'),
+('20261206155000'),
+('20261206154000'),
+('20261206153000'),
+('20261206152000'),
+('20261206151000'),
+('20261206150000'),
 ('20261205116000'),
 ('20261205115000'),
 ('20261205114000'),

@@ -156,6 +156,11 @@ module Platform
         POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS = %w[
           payment_list_activity payment_review_authority_is_current
         ].freeze
+        PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS = %w[
+          platform_protect_brand_owner_membership platform_protect_immutable_history
+          platform_protect_owner_governance_policy platform_protect_owner_governance_proposal
+          platform_validate_brand_anchor platform_validate_owner_decision
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -170,7 +175,8 @@ module Platform
           POS2F_BANK_SETTLEMENT_APPLICATION_OWNER_FUNCTIONS +
           POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
           POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
-          POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS
+          POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS +
+          PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -192,6 +198,8 @@ module Platform
         POS2F_REFUND_FOUNDATION_MIGRATION_VERSION = "20261205113000".freeze
         POS2F_REFUND_AUTHORITY_MIGRATION_VERSION = "20261205114000".freeze
         POS2F_ACTIVITY_MIGRATION_VERSION = "20261205115000".freeze
+        PLATFORM_ADMINISTRATION_MIGRATION_VERSION = "20261206150000".freeze
+        PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION = "20261206152000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -239,6 +247,27 @@ module Platform
         BASE_RUNTIME_MUTABLE_TABLES = %w[
           employees orders outbox_events payment_attempts
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
+        ].freeze
+        PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES = %w[
+          brand_owner_memberships owner_authentication_sessions owner_governance_policies
+          owner_identities owner_invitations owner_membership_proposals owner_webauthn_ceremonies
+          owner_webauthn_credentials platform_root_authentication_sessions platform_root_identities
+          platform_root_recovery_approvals platform_root_recovery_materials
+          platform_root_recovery_requests platform_root_step_up_assurances
+          platform_root_webauthn_ceremonies platform_root_webauthn_credentials
+          platform_support_access_grants platform_notifications
+          platform_notification_delivery_attempts platform_notification_email_deliveries
+          platform_notification_provider_events platform_notification_suppressions
+          workforce_access_invitations
+        ].freeze
+        PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES = %w[
+          owner_recovery_grants workforce_invitation_delegations
+        ].freeze
+        PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES = %w[
+          owner_membership_decisions platform_administration_events
+        ].freeze
+        PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES = %w[
+          employee_branch_assignments role_assignments user_employee_links users
         ].freeze
         RUNTIME_MUTABLE_TABLES = (BASE_RUNTIME_MUTABLE_TABLES + %w[
           preparation_items preparation_tickets
@@ -744,6 +773,13 @@ module Platform
               GRANT INSERT ON #{relation_list("public", runtime_append_only_tables)} TO #{runtime}
             SQL
           end
+          if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT INSERT ON
+                #{relation_list("public", PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES)}
+                TO #{runtime}
+            SQL
+          end
           if CATALOG_RUNTIME_GUARDED_TABLES.any?
             connection.exec(<<~SQL)
               GRANT INSERT, UPDATE ON #{relation_list("public", CATALOG_RUNTIME_GUARDED_TABLES)} TO #{runtime}
@@ -1064,6 +1100,13 @@ module Platform
           if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables -= %w[payment_attempts payments]
           end
+          if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES)
+            tables.concat(%w[branches brands organizations])
+          end
+          if migration_applied?(PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -1096,15 +1139,19 @@ module Platform
         end
 
         def runtime_append_only_tables
-          return [] unless migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
-
-          tables = [ "order_operation_receipts" ]
-          if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
-              !migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
-            tables << "order_repricing_acceptances"
+          tables = []
+          if migration_applied?(POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION)
+            tables << "order_operation_receipts"
+            if migration_applied?(POS2D_REPRICING_EVIDENCE_MIGRATION_VERSION) &&
+                !migration_applied?(POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
+              tables << "order_repricing_acceptances"
+            end
+            if migration_applied?(POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
+              tables << "preparation_execution_receipts"
+            end
           end
-          if migration_applied?(POS2E_EXECUTION_EVIDENCE_MIGRATION_VERSION)
-            tables << "preparation_execution_receipts"
+          if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end
@@ -1119,6 +1166,9 @@ module Platform
           end
           if migration_applied?(POS2E_PAYMENT_AUTHORITY_MIGRATION_VERSION)
             tables.concat(%w[payment_attempts payments])
+          end
+          if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            tables -= %w[branches brands organizations]
           end
           tables
         end
@@ -1248,6 +1298,9 @@ module Platform
           end
           if migration_applied?(POS2F_ACTIVITY_MIGRATION_VERSION)
             functions.concat(POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
+            functions.concat(PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end

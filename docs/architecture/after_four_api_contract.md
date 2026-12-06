@@ -534,3 +534,7 @@ The existing `/pos` interaction areas map to Menu queries, Draft Order commands,
 
 The authentication-session subset, POS Milestone 2B reads, POS Milestone 2C Catalog surface, and POS 2D Order commands in §6.1 are implemented in source. `OPP-ARCH-15` is resolved by ADR-0014. Source implementation grants no deployment, Operational Acceptance, Production Authorization, production MFA ceremony, future Product lifecycle policy, or exact Price publication authority.
 
+## 17. Platform Administration contract amendment
+
+The Owner-authorized Platform Administration surface uses distinct Root and Owner identity/session channels, the canonical `Brand → Organization → Branch` hierarchy and approved `qualified-majority-v2` governance. Its implemented endpoints, assurance requirements, scope rules, and recorded gaps are canonical in [AF-PLATFORM-ADMIN-API-001](after_four_platform_administration_api.md) and [ADR-0021](adr/0021-qualified-majority-owner-governance.md). That contract supersedes this document's earlier generic Owner-authentication proposal only for the Platform Owner Identity surface; Organization User/POS authentication remains unchanged.
+

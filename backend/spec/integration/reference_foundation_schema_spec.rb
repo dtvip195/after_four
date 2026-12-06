@@ -19,6 +19,8 @@ constrained_fields = {
   "Branch timezone_name" => [ :branch, :timezone_name ]
 }.freeze
 
+unset_reference_parent = Object.new.freeze
+
 RSpec.describe "A1 reference foundation schema" do
   let(:organization_record_class) { Organization::Infrastructure::Persistence::OrganizationRecord }
   let(:brand_record_class) { Organization::Infrastructure::Persistence::BrandRecord }
@@ -27,6 +29,7 @@ RSpec.describe "A1 reference foundation schema" do
   it "defines the exact Organization, Brand, and Branch table shapes" do
     expect(table_shape("organizations")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
+      "brand_id" => [ :uuid, nil, false, nil ],
       "name" => [ :string, 200, false, nil ],
       "lock_version" => [ :integer, 4, false, nil ],
       "created_at" => [ :datetime, nil, false, nil ],
@@ -35,6 +38,7 @@ RSpec.describe "A1 reference foundation schema" do
     expect(table_shape("brands")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
       "organization_id" => [ :uuid, nil, false, nil ],
+      "slug" => [ :string, 100, false, nil ],
       "name" => [ :string, 200, false, nil ],
       "lock_version" => [ :integer, 4, false, nil ],
       "created_at" => [ :datetime, nil, false, nil ],
@@ -43,6 +47,7 @@ RSpec.describe "A1 reference foundation schema" do
     expect(table_shape("branches")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
       "brand_id" => [ :uuid, nil, false, nil ],
+      "organization_id" => [ :uuid, nil, false, nil ],
       "name" => [ :string, 200, false, nil ],
       "timezone_name" => [ :string, 100, false, nil ],
       "lock_version" => [ :integer, 4, false, nil ],
@@ -58,7 +63,7 @@ RSpec.describe "A1 reference foundation schema" do
     end
   end
 
-  it "uses the approved names and immediate restrictive foreign-key semantics" do
+  it "uses the approved names and canonical restrictive foreign-key semantics" do
     constraints = reference_constraints
 
     expect(constraints.fetch("organizations_pkey")).to include("contype" => "p")
@@ -66,7 +71,10 @@ RSpec.describe "A1 reference foundation schema" do
     expect(constraints.fetch("branches_pkey")).to include("contype" => "p")
 
     expect(constraints.fetch("fk_brands_organization")).to include(
-      "contype" => "f", "confdeltype" => "r", "confupdtype" => "a", "condeferrable" => false
+      "contype" => "f", "confdeltype" => "r", "confupdtype" => "a", "condeferrable" => true
+    )
+    expect(constraints.fetch("fk_organizations_canonical_brand")).to include(
+      "contype" => "f", "confdeltype" => "r", "condeferrable" => true
     )
     expect(constraints.fetch("fk_branches_brand")).to include(
       "contype" => "f", "confdeltype" => "r", "confupdtype" => "a", "condeferrable" => false
@@ -113,11 +121,18 @@ RSpec.describe "A1 reference foundation schema" do
   end
 
   it "accepts content with leading and trailing defined whitespace" do
-    organization_id = insert_organization(name: " \tTest Organization\n")
-    brand_id = insert_brand(organization_id: organization_id, name: "\rTest Brand\f")
+    pair = insert_pair(
+      organization_name: " \tTest Organization\n",
+      brand_name: "\rTest Brand\f"
+    )
 
     expect do
-      insert_branch(brand_id: brand_id, name: "\vTest Branch ", timezone_name: " UTC\t")
+      insert_branch(
+        brand_id: pair.fetch(:brand_id),
+        organization_id: pair.fetch(:organization_id),
+        name: "\vTest Branch ",
+        timezone_name: " UTC\t"
+      )
     end.not_to raise_error
   end
 
@@ -146,36 +161,81 @@ RSpec.describe "A1 reference foundation schema" do
 
   def expect_database_rejection(&)
     expect do
-      ApplicationRecord.transaction(requires_new: true, &)
+      ApplicationRecord.transaction(requires_new: true) do
+        yield
+        ApplicationRecord.connection.execute("SET CONSTRAINTS ALL IMMEDIATE")
+      end
     end.to raise_error(ActiveRecord::StatementInvalid)
   end
 
   def insert_reference(record_type, overrides)
     case record_type
-    when :organization then insert_organization(**overrides)
-    when :brand then insert_brand(**overrides)
+    when :organization then insert_pair(organization_name: overrides.fetch(:name))
+    when :brand then insert_pair(brand_name: overrides.fetch(:name))
     when :branch then insert_branch(**overrides)
     end
   end
 
   def insert_organization(name: "Test Organization")
+    insert_pair(organization_name: name).fetch(:organization_id)
+  end
+
+  def insert_brand(organization_id:, name: "Test Brand")
     id = SecureRandom.uuid
-    organization_record_class.insert_all!([ timestamped(id: id, name: name) ])
+    brand_record_class.insert_all!([ timestamped(
+      id:, organization_id:, name:,
+      slug: "schema-brand-#{id.delete('-')}",
+      platform_status: "active",
+      platform_metadata: {}
+    ) ])
     id
   end
 
-  def insert_brand(organization_id: insert_organization, name: "Test Brand")
-    id = SecureRandom.uuid
-    brand_record_class.insert_all!([ timestamped(id: id, organization_id: organization_id, name: name) ])
-    id
-  end
-
-  def insert_branch(brand_id: insert_brand, name: "Test Branch", timezone_name: "UTC")
+  define_method(:insert_branch) do |brand_id: unset_reference_parent,
+    organization_id: unset_reference_parent, name: "Test Branch", timezone_name: "UTC"|
+    if brand_id.equal?(unset_reference_parent) && organization_id.equal?(unset_reference_parent)
+      pair = insert_pair
+      brand_id = pair.fetch(:brand_id)
+      organization_id = pair.fetch(:organization_id)
+    else
+      brand_id = nil if brand_id.equal?(unset_reference_parent)
+      organization_id = if organization_id.equal?(unset_reference_parent)
+        brand_id && organization_record_class.find_by(brand_id: brand_id)&.id
+      else
+        organization_id
+      end
+    end
     id = SecureRandom.uuid
     branch_record_class.insert_all!([
-      timestamped(id: id, brand_id: brand_id, name: name, timezone_name: timezone_name)
+      timestamped(
+        id:, brand_id:, organization_id:, name:, timezone_name:,
+        platform_status: "active", platform_metadata: {}
+      )
     ])
     id
+  end
+
+  def insert_pair(organization_name: "Test Organization", brand_name: "Test Brand")
+    organization_id = SecureRandom.uuid
+    brand_id = SecureRandom.uuid
+    ApplicationRecord.transaction(requires_new: true) do
+      brand_record_class.insert_all!([ timestamped(
+        id: brand_id,
+        organization_id:,
+        name: brand_name,
+        slug: "schema-pair-#{brand_id.delete('-')}",
+        platform_status: "active",
+        platform_metadata: {}
+      ) ])
+      organization_record_class.insert_all!([ timestamped(
+        id: organization_id,
+        brand_id:,
+        name: organization_name,
+        platform_status: "active",
+        platform_metadata: {}
+      ) ])
+    end
+    { organization_id:, brand_id: }
   end
 
   def timestamped(attributes)

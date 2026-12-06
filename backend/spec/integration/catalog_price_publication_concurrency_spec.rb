@@ -277,11 +277,15 @@ RSpec.describe "Catalog Price publication concurrency" do
     Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
       .where(organization_id: @organization.id).delete_all
     @branch.delete
-    @brand.delete
     @other_actor.delete
     @actor.delete
-    @organization.delete
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    ActiveRecord::Base.transaction do
+      @organization.delete
+      @brand.delete
+    end
   ensure
+    connection&.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
     protected_triggers.reverse_each do |table, trigger|
       connection&.execute("ALTER TABLE #{table} ENABLE TRIGGER #{trigger}")
     end

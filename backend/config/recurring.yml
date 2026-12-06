@@ -18,6 +18,14 @@ development: &order_lifecycle
     class: SchedulePreparationDispatchIntakeJob
     queue: default
     schedule: every minute
+  schedule_platform_notification_emails:
+    class: SchedulePlatformNotificationEmailsJob
+    queue: default
+    schedule: every minute
+  reconcile_owner_governance:
+    class: ReconcileOwnerGovernanceJob
+    queue: default
+    schedule: every minute
 
 production:
   <<: *order_lifecycle

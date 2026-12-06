@@ -175,7 +175,8 @@ RSpec.describe "PostgreSQL security provisioning" do
           "UPDATE public.users SET status = 'active' WHERE false",
           "42501"
         )
-        expect_sqlstate(runtime, "INSERT INTO public.role_assignments DEFAULT VALUES", "42501")
+        expect_sqlstate(runtime, "INSERT INTO public.role_assignments DEFAULT VALUES", "23502")
+        expect_sqlstate(runtime, "DELETE FROM public.role_assignments WHERE false", "42501")
         expect_sqlstate(runtime, "INSERT INTO public.session_mfa_assurances DEFAULT VALUES", "42501")
         expect_sqlstate(
           runtime,
@@ -1134,10 +1135,25 @@ RSpec.describe "PostgreSQL security provisioning" do
     references = database.insert_reference_fixture
     organization_id = references.fetch(:organization_id)
     other_organization_id = SecureRandom.uuid
+    other_brand_id = SecureRandom.uuid
     registration_id = SecureRandom.uuid
     database.execute(<<~SQL)
-      INSERT INTO public.organizations (id, name, lock_version, created_at, updated_at)
-      VALUES ('#{other_organization_id}', 'Other Security Organization', 0, now(), now());
+      BEGIN;
+      INSERT INTO public.brands (
+        id, organization_id, name, slug, platform_status, platform_metadata,
+        lock_version, created_at, updated_at
+      ) VALUES (
+        '#{other_brand_id}', '#{other_organization_id}', 'Other Security Brand',
+        'other-security-#{other_brand_id.delete('-')}', 'active', '{}', 0, now(), now()
+      );
+      INSERT INTO public.organizations (
+        id, brand_id, name, platform_status, platform_metadata,
+        lock_version, created_at, updated_at
+      ) VALUES (
+        '#{other_organization_id}', '#{other_brand_id}', 'Other Security Organization',
+        'active', '{}', 0, now(), now()
+      );
+      COMMIT;
       INSERT INTO public.organization_audit_event_catalog (
         registration_id, producer_key, event_type, event_version, actor_type,
         session_reference_mode, target_reference_mode, correlation_mode, causation_mode,
@@ -3997,9 +4013,10 @@ RSpec.describe "PostgreSQL security provisioning" do
       );
 
       INSERT INTO public.branches (
-        id, brand_id, name, timezone_name, lock_version, created_at, updated_at
+        id, brand_id, organization_id, name, timezone_name, lock_version, created_at, updated_at
       ) VALUES (
         '#{second_branch_id}', '#{references.fetch(:brand_id)}',
+        '#{references.fetch(:organization_id)}',
         'POS 2D Security Branch', 'UTC', 0, now(), now()
       );
 

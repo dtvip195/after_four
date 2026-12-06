@@ -4,10 +4,20 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-12-05
+**Latest decision update:** 2026-12-06
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
+
+## Platform Administration authorization (2026-12-06)
+
+**Source:** Owner-issued `MASTER AUTHORIZATION — AFTER FOUR PLATFORM ADMINISTRATION` dated 2026-12-06. This source is direct Owner authority but does not allocate an `ODB-*` identifier.
+
+The Owner confirmed one distinct global Platform Root; a canonical `Brand → Organization → Branch` hierarchy; multiple equal active Owners per Brand with no primary, secondary, creator, seniority, or tie-breaking rank; independent Owner membership in multiple Brands; Owner administration of Brand Organizations, Branches, Managers, and Staff; and default denial of Root access to Brand business data. Exceptional Root support access must be explicit, scoped, time-limited, Owner-approved where applicable, and audited.
+
+On 2026-12-06 the Owner explicitly approved `qualified-majority-v2` as the permanent Owner Governance policy and authorized its backend, frontend, authorization, audit, persistence, migration, procedure, and verification implementation. New proposals use action-specific thresholds: two-thirds for additions and permanent removals; non-target simple majority for routine suspension and restoration; signed, cancellable 72-hour voluntary departure; and temporary emergency suspension by one non-target Owner plus Root security countersign, with non-target majority review within 72 hours. Permanent removal also requires Root countersign. Non-response is abstention, all active Owners remain equal, and the final active Owner is protected. [ADR-0021](adr/0021-qualified-majority-owner-governance.md) is the canonical exact policy. Existing `provisional-v1` proposals and evidence remain immutable and resolve only under v1.
+
+This authorization supersedes earlier hierarchy statements that describe Organization as the parent of Brand for Platform Administration. The retained `brands.organization_id` relationship is a compatibility anchor only; it is not current domain authority. Existing operational code that still depends on that anchor is not silently migrated or reinterpreted.
 
 **Provenance for decisions with an `ODB-` identifier:** Owner-confirmed project discussion supplied in the Owner Decision Baseline Reconciliation task, except where a later section records a more specific Owner approval source.
 

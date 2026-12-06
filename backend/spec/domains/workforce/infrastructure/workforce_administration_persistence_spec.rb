@@ -3,20 +3,13 @@ require "rails_helper"
 RSpec.describe "Workforce administration persistence" do
   let(:recorded_at) { Time.utc(2026, 12, 1, 10, 0, 0) }
   let(:organization) do
-    Organization::Infrastructure::Persistence::OrganizationRecord.create!(name: "Administration Org")
+    create(:organization_record, name: "Administration Org")
   end
   let(:brand) do
-    Organization::Infrastructure::Persistence::BrandRecord.create!(
-      organization: organization,
-      name: "Administration Brand"
-    )
+    organization.owning_brand.tap { |record| record.update!(name: "Administration Brand") }
   end
   let(:branch) do
-    Organization::Infrastructure::Persistence::BranchRecord.create!(
-      brand: brand,
-      name: "Administration Branch",
-      timezone_name: "UTC"
-    )
+    create(:branch_record, brand:, organization:, name: "Administration Branch", timezone_name: "UTC")
   end
   let(:employee_repository) do
     Workforce::Infrastructure::Persistence::ActiveRecordEmployeeRepository.new

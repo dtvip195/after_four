@@ -78,5 +78,29 @@ module Backend
     else
       "after_four_session"
     end
+
+    config.x.platform_auth.root_session_cookie_name = if Rails.env.production?
+      "__Host-after_four_platform_root"
+    else
+      "after_four_platform_root"
+    end
+    config.x.platform_auth.owner_session_cookie_name = if Rails.env.production?
+      "__Host-after_four_brand_owner"
+    else
+      "after_four_brand_owner"
+    end
+    config.x.platform_auth.session_idle_seconds = 15.minutes.to_i
+    config.x.platform_auth.session_absolute_seconds = 8.hours.to_i
+    config.x.platform_auth.ceremony_seconds = 5.minutes.to_i
+    config.x.platform_auth.step_up_seconds = 5.minutes.to_i
+    config.x.platform_auth.recovery_delay_seconds = ENV.fetch(
+      "PLATFORM_ROOT_RECOVERY_DELAY_SECONDS", 30.minutes.to_i
+    ).to_i
+    config.x.platform_auth.recovery_request_seconds = ENV.fetch(
+      "PLATFORM_ROOT_RECOVERY_REQUEST_SECONDS", 24.hours.to_i
+    ).to_i
+    config.x.platform_auth.recovery_enrollment_seconds = ENV.fetch(
+      "PLATFORM_ROOT_RECOVERY_ENROLLMENT_SECONDS", 30.minutes.to_i
+    ).to_i
   end
 end

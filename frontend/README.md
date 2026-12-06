@@ -21,7 +21,7 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run build
-npm run test:e2e
+cd ../backend && script/run_disposable_tests --command -- env CI=true npm --prefix ../frontend run test:e2e
 ```
 
 Run these commands from the `frontend/` directory.
