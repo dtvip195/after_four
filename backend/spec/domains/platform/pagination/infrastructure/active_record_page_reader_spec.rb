@@ -5,7 +5,7 @@ RSpec.describe Platform::Pagination::Infrastructure::ActiveRecordPageReader do
 
   it "returns a bounded application page from an explicitly ordered relation" do
     records = [ "Alpha", "Bravo", "Charlie" ].map do |name|
-      record_class.create!(name: "Pagination #{name}")
+      create(:organization_record, name: "Pagination #{name}")
     end
     relation = record_class.where(id: records.map(&:id)).order(:name)
     request = Platform::Pagination::Application::PageRequest.new(page: 2, per_page: 2)

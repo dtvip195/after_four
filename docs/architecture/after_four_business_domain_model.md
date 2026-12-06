@@ -10,6 +10,8 @@
 
 **Owner-decision source:** The [Owner Decision Baseline](after_four_owner_decision_baseline.md) is authoritative for later Owner-confirmed business policy and the 2026-11-26 Owner-approved Workforce/Identity/Organization architecture boundary. The [DDD Foundation](after_four_ddd_foundation.md) records that ownership boundary and retains proposal status for context details outside its exact scope; none of it authorizes implementation.
 
+**Platform Administration amendment:** The Owner's 2026-12-06 authorization supersedes the earlier Organization-parent hierarchy. The current canonical hierarchy is `Brand → Organization → Branch`; see [ADR-0020](adr/0020-platform-administration-identity-and-governance.md). The same date's later decision approved `qualified-majority-v2` for equal-Owner membership governance; see [ADR-0021](adr/0021-qualified-majority-owner-governance.md). References to Organization owning Brand or provisional governance in older retained evidence describe historical compatibility/evidence, not current domain authority.
+
 ## 1. Purpose, sources, and decision provenance
 
 This specification reconciles three sources:
@@ -37,7 +39,7 @@ Rules explicitly called Owner-confirmed in the supplied workshop outcomes use `O
 
 - `WORKSHOP_AGREED` AFTER FOUR is an internal cafe-chain management system.
 - `WORKSHOP_AGREED` The operational model supports Branches under a Brand.
-- `OWNER_CONFIRMED` Initial deployment has one Organization and one Brand. The Organization → Brand → Branch hierarchy remains explicit, the schema permits multiple Organizations and Brands, and no permanent single-row constraint is allowed (`ODB-CAT-14`). Maximum Brands per Organization and additional Branch cardinality remain unresolved.
+- `OWNER_CONFIRMED` Platform Administration uses `Brand → Organization → Branch`. A Brand may contain multiple Organizations, and an Organization may contain multiple Branches. The physical `brands.organization_id` reference is retained temporarily as a compatibility anchor and grants no authority.
 - `WORKSHOP_AGREED` The network has a Central Warehouse and Branch Warehouses.
 - `OWNER_CONFIRMED` Customer Profile may be shared across Branches within authorized Brand/Branch scope, while each transaction retains its originating Branch and Purchase History remains Branch-scoped. Cross-Brand access is default-deny (`MVP-CUST-SCOPE`, [`SDP-CUST-06`](after_four_customer_management_owner_decisions.md#sdp-cust-06), `MVP-LOY-SCOPE`; provisional references pending explicit canonical ID allocation and crosswalk).
 - `OWNER_CONFIRMED` Active roles are Owner, Branch Manager, and Staff. Regional Manager is reserved and inactive.
@@ -48,13 +50,13 @@ Rules explicitly called Owner-confirmed in the supplied workshop outcomes use `O
 
 ### Organization and access
 
-**Organization**: The legal or operating enterprise that owns Brands.  
+**Organization**: A legal or operating enterprise within one Brand.
 _Avoid:_ Tenant, account.
 
-**Brand**: The customer-facing cafe identity operated by the Organization.  
+**Brand**: The platform-managed business identity that contains Organizations and has equal Brand Owners.
 _Avoid:_ Store, company.
 
-**Branch**: A physical cafe location with its own operations, staff access, cash, inventory, and reporting scope.  
+**Branch**: A physical cafe location within one Organization, with its own operations, staff access, cash, inventory, and reporting scope.
 _Avoid:_ Floor, warehouse, tenant.
 
 **User**: A sign-in identity that authenticates a person and can be activated or deactivated.  
@@ -135,7 +137,7 @@ flowchart LR
 
 | Bounded context | Owns | Does not own |
 |---|---|---|
-| Organization & Branches | Organization, Brand, Branch | User permissions, Employee facts, stock balances |
+| Organization & Branches | Brand, Organization, Branch directory and ancestry | User permissions, Owner authentication, Employee facts, stock balances |
 | Identity & Authorization | User, authentication, Session, Role Assignment, capability, trusted authorization context, authorization resolution | Employee identity, Employee Branch Assignment, compensation, attendance |
 | Workforce & Payroll | Employee identity, employment facts, Employee Branch Assignment, availability, shift plan, attendance, leave, overtime, compensation, payroll | Login credentials, Role Assignment, authorization resolution, cash drawer |
 | Catalog & Recipes | Category, Product, Variant, Modifier, prices, availability, RecipeVersion | Historical Order Item values |
@@ -155,9 +157,14 @@ flowchart LR
 
 | Entity | Definition and essential history | Provenance |
 |---|---|---|
-| Organization | Organization-context enterprise identity that owns Brands and Branch reference ancestry. Initial deployment has one; schema supports multiple. | Structure `OWNER_CONFIRMED` `ODB-CAT-14`; context ownership `OWNER_CONFIRMED` architecture |
-| Brand | Organization-owned identity. Initial deployment has one; schema supports multiple. | Structure `OWNER_CONFIRMED` `ODB-CAT-14`; context ownership `OWNER_CONFIRMED` architecture; maximum cardinality unresolved |
-| Branch | Organization-owned physical cafe identity and immutable owner of operational records created there. | Concept `WORKSHOP_AGREED`; context ownership `OWNER_CONFIRMED` architecture |
+| Brand | Platform-managed business identity and parent of Organizations. It retains equal Owner Membership and administrative history. | Owner-authorized Platform Administration, 2026-12-06 |
+| Organization | Legal or operating enterprise belonging to exactly one Brand. | Owner-authorized Platform Administration, 2026-12-06 |
+| Branch | Physical cafe identity belonging to exactly one Organization and therefore one Brand; immutable owner of operational records created there. | Owner-authorized Platform Administration, 2026-12-06 |
+| Owner Identity | Platform-level person identity, separate from Organization User and Employee, that may hold independent memberships in multiple Brands. | Owner-authorized Platform Administration, 2026-12-06 |
+| Brand Owner Membership | Historical many-to-many authority relationship between an Owner Identity and Brand; every active membership has the same Brand permission set. | Owner-authorized Platform Administration, 2026-12-06 |
+| Owner Governance Policy | Immutable versioned rule set governing new membership proposals. `qualified-majority-v2` is approved; retired v1 remains historical resolver evidence. | Owner-approved ADR-0021, 2026-12-06 |
+| Owner Membership Proposal | Immutable policy/voter/threshold/timing snapshot for addition, departure, suspension, emergency suspension, removal or restoration; mutable lifecycle changes never rewrite its authority evidence. | Owner-approved ADR-0021, 2026-12-06 |
+| Owner Membership Decision | Append-only Owner or permitted Root countersign evidence bound to the exact proposal, identity, membership/session assurance, reason and decision time. | Owner-approved ADR-0021, 2026-12-06 |
 | User | Identity-owned sign-in identity; deactivated rather than deleted when referenced by history. | Concept `WORKSHOP_AGREED`; context ownership `OWNER_CONFIRMED` architecture |
 | Employee | Workforce-owned employment profile and history, separate from User. | Concept `WORKSHOP_AGREED`; context ownership `OWNER_CONFIRMED` architecture |
 | Branch Assignment | Workforce-owned, effective-dated primary or temporary work-eligibility relationship; history is retained and it grants no authorization alone. | Concept `WORKSHOP_AGREED`; context ownership `OWNER_CONFIRMED` architecture |

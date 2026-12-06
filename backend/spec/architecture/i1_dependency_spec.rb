@@ -33,6 +33,98 @@ RSpec.describe "I1 layered dependency boundaries" do
     expect(
       Identity::Infrastructure::Adapters::ActiveRecordSessionStore.ancestors
     ).to include(Identity::Application::Ports::SessionStore)
+    expect(
+      Organization::Infrastructure::Persistence::ActiveRecordPlatformDirectoryRepository.ancestors
+    ).to include(Organization::Application::Ports::PlatformDirectoryRepository)
+    expect(
+      Identity::Infrastructure::Persistence::ActiveRecordOwnerGovernanceRepository.ancestors
+    ).to include(Identity::Application::Ports::OwnerGovernanceRepository)
+    expect(
+      Identity::Infrastructure::Persistence::ActiveRecordPrivilegedIdentityAdministration.ancestors
+    ).to include(Identity::Application::Ports::PrivilegedIdentityAdministration)
+    expect(
+      Identity::Infrastructure::Persistence::ActiveRecordWorkforceIdentityAdministration.ancestors
+    ).to include(Identity::Application::Ports::WorkforceIdentityAdministration)
+    expect(
+      Workforce::Infrastructure::Persistence::ActiveRecordAccessAdministration.ancestors
+    ).to include(Workforce::Application::Ports::AccessAdministration)
+    expect(
+      Platform::Administration::Infrastructure::Persistence::ActiveRecordSupportAccessStore.ancestors
+    ).to include(Platform::Administration::Application::Ports::SupportAccessStore)
+    expect(
+      Platform::Administration::Infrastructure::Persistence::ActiveRecordAuditTrail.ancestors
+    ).to include(Platform::Administration::Application::Ports::AuditTrail)
+  end
+
+  it "keeps Platform Administration coordinators on context-owned Application contracts" do
+    coordinator_paths = %w[
+      platform_administration_repository.rb
+      brand_owner_administration_repository.rb
+      owner_governance_lifecycle.rb
+      delegated_workforce_invitation_provisioning.rb
+      workforce_access_invitation_acceptance.rb
+      workforce_account_recovery.rb
+      owner_security_notification_relay.rb
+      workforce_security_notification_relay.rb
+      platform_root_security_notification_relay.rb
+    ].map { |name| backend_root.join("app/composition", name) }
+
+    coordinator_paths.each do |path|
+      source = File.read(path)
+
+      expect(source).not_to match(/::Infrastructure/), path.to_s
+      expect(source).not_to match(
+        /\b(?:
+          Brand|Organization|Branch|OwnerIdentity|BrandOwnerMembership|
+          OwnerMembershipProposal|OwnerMembershipDecision|AccessInvitation|
+          InvitationDelegation|EmployeeBranchAssignment|SupportAccessGrant|Event
+        )Record\b/x
+      ), path.to_s
+    end
+  end
+
+  it "keeps the Owner governance lifecycle framework-independent" do
+    source = File.read(
+      backend_root.join("app/contexts/identity/application/use_cases/owner_governance_lifecycle.rb")
+    )
+
+    expect(source).not_to match(/\b(?:ActiveRecord|ApplicationRecord|Rails|PG::)/)
+    expect(source).not_to match(/::Infrastructure/)
+  end
+
+  it "keeps administration coordinators free of Active Record mechanisms" do
+    %w[
+      platform_administration_repository.rb
+      brand_owner_administration_repository.rb
+      delegated_workforce_invitation_provisioning.rb
+      workforce_access_invitation_acceptance.rb
+      workforce_account_recovery.rb
+    ].each do |name|
+      path = backend_root.join("app/composition", name)
+      expect(File.read(path)).not_to match(/\b(?:ActiveRecord|ApplicationRecord|PG::)/), path.to_s
+    end
+  end
+
+  it "shares only low-level secret verification across isolated Root and Owner WebAuthn adapters" do
+    adapters = [
+      Identity::Infrastructure::Adapters::WebauthnOwnerAuthentication,
+      Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentication
+    ]
+    adapter_paths = %w[
+      webauthn_owner_authentication.rb
+      webauthn_platform_root_authentication.rb
+    ].map do |name|
+      backend_root.join("app/contexts/identity/infrastructure/adapters", name)
+    end
+
+    adapters.each do |adapter|
+      expect(adapter.ancestors).to include(Identity::Infrastructure::Security::SecretVerifier)
+    end
+    adapter_paths.each do |path|
+      expect(File.read(path)).not_to match(
+        /^\s*def (?:split_cookie|secure_digest_match\?|digest)\b/
+      ), path.to_s
+    end
   end
 
   it "prevents cross-context persistence access" do
@@ -99,19 +191,25 @@ RSpec.describe "I1 layered dependency boundaries" do
     )
   end
 
-  it "adds no Membership and limits Employee write wiring to the audited composition" do
+  it "adds no generic Workforce Membership and limits Employee write wiring to audited compositions" do
     workforce_files = Dir[backend_root.join("app/contexts/workforce/**/*")].select { |path| File.file?(path) }
     migration_files = Dir[backend_root.join("db/migrate/*.rb")]
     composition_files = Dir[backend_root.join("app/composition/**/*.rb")]
-    audited_composition = backend_root.join("app/composition/create_audited_employee.rb").to_s
+    audited_compositions = [
+      backend_root.join("app/composition/create_audited_employee.rb").to_s,
+      backend_root.join("app/composition/workforce_access_invitation_acceptance.rb").to_s
+    ]
 
-    (workforce_files + migration_files).each do |path|
-      expect(File.read(path)).not_to match(/\bMembership\b|create_table\s+:memberships/), path
+    workforce_files.each do |path|
+      expect(File.read(path)).not_to match(/\b(?:Workforce)?Membership\b/), path
     end
-    (composition_files - [ audited_composition ]).each do |path|
+    migration_files.each do |path|
+      expect(File.read(path)).not_to match(/create_table\s+:memberships\b/), path
+    end
+    (composition_files - audited_compositions).each do |path|
       expect(File.read(path)).not_to match(/Workforce::.*(?:EmployeeRepository|EmployeeRecord)/), path
     end
-    source = File.read(audited_composition)
+    source = File.read(audited_compositions.first)
     expect(source).to include("Platform::AuditEvidence::Infrastructure::OwnedTransaction")
     expect(source).to include("Workforce::Application::UseCases::CreateEmployee")
     expect(source).not_to include("EmployeeRecord")

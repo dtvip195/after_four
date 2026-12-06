@@ -1,0 +1,60 @@
+# AFTER FOUR Production Deployment Checklist
+
+**Document status:** ACTIVE  
+**Release state:** Ready for authorized release preparation; not deployed  
+**Document ID:** `AF-PLATFORM-DEPLOY-001`  
+**Date:** 2026-12-06
+
+## Change approval and evidence
+
+- [ ] Explicit Production deployment and migration authorization recorded.
+- [x] Owner governance policy decision recorded: `qualified-majority-v2`, 2026-12-06, [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md); existing v1 evidence remains under v1.
+- [ ] Release commit/image digest immutable; complete diff and dependency review approved.
+- [ ] CI passes backend suite, frontend type/lint/build, migration/structure checks, Packwerk, RuboCop, Brakeman, Bundler Audit and npm audit.
+- [ ] Known 57 Price rows and provenance gate documented; no bypass or invented actor exists.
+- [ ] Rollback/forward-fix owner, incident commander and maintenance window named.
+
+## Infrastructure and secrets
+
+- [ ] TLS/HSTS, allowed hosts, forwarding headers, WAF/rate limits and private service/database networks verified.
+- [ ] Runtime, authentication, migration, provisioning, worker and backup credentials are distinct and least privilege.
+- [ ] Rails, notification key ring/digest key, Resend API/webhook secrets and database URLs provisioned through audited file-backed secrets; no value appears in image/logs.
+- [ ] Dedicated security rate-limit Redis is private, authenticated, isolated from cache/queue roles, monitored, and supplied to every Rails process through its audited URL secret.
+- [ ] Database connection budget includes all pools and operator/migration/backup reserve.
+- [ ] Structured logs, metrics, dashboards and paging routes tested with redaction.
+- [ ] Current backup, WAL continuity and isolated restore evidence meet approved RPO/RTO.
+
+## Pre-deploy
+
+- [ ] Record database engine/version, migration head, row/control counts and backup/PITR point.
+- [ ] Run migration impact/locking plan; confirm PostgreSQL 18 client compatibility and sufficient disk/connection capacity.
+- [ ] Keep email network delivery disabled for initial schema/application rollout.
+- [ ] Verify Root recovery custodians/channels and incident contacts; do not perform destructive recovery on live Root.
+- [ ] Provider/DNS activation runbook complete if email is in this release.
+
+## Ordered release
+
+1. [ ] Put release monitoring/change record in active state.
+2. [ ] Run one-shot migrations with the migration credential and object-owner role; capture output/timing.
+3. [ ] Run database privilege provisioning/check; runtime must not own/alter schema.
+4. [ ] Deploy authentication and runtime APIs with external dispatch disabled.
+5. [ ] Verify `/health/live`, `/health/ready`, exact host/TLS/security headers, database identity and a shared security rate-limit counter across runtime/authentication processes.
+6. [ ] Run Root/Owner/Workforce authentication, authorization, CSRF/origin and cross-tenant smoke tests.
+7. [ ] Verify Brand/Owner/Workforce/Support/Audit functions without changing Production business data beyond approved canaries.
+8. [ ] Start one Solid Queue worker/scheduler; verify queue freshness and no stale leases.
+9. [ ] Verify separate notification inboxes and pending exact-recipient deliveries.
+10. [ ] If separately authorized, execute provider canary and enable delivery in bounded batches.
+
+## Go/no-go and rollback
+
+No-go on migration error, schema/grant mismatch, Price provenance discrepancy, unknown data loss, authentication/authorization regression, cross-tenant access, recipient mismatch, invalid signature acceptance, missing backup/restore evidence, excessive queue age or absent incident ownership.
+
+Prefer forward repair after a committed migration. Do not run an unsafe down migration on Production. Application rollback must remain compatible with the migrated schema; otherwise stop writes and use the reviewed recovery plan. Disabling email dispatch is safe and preserves the outbox. Database restore requires the DR runbook and explicit restore approval.
+
+## Post-deploy
+
+- [ ] Record image/commit, migration head, privilege check, canary IDs and observed metrics.
+- [ ] Observe errors, authentication anomalies, DB saturation, queue age, stale leases, email terminal states/webhooks and backup continuity through the agreed window.
+- [ ] Reconcile provider/local delivery state without exposing addresses/content.
+- [ ] Confirm audit events and no default Root business-data access.
+- [ ] Close or escalate the change record; schedule remaining governance-drill/custodian/provider/hosting actions.

@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+require "pathname"
+
+begin
+abort "Usage: script/recover_disposable_test_environment RECOVERY_MANIFEST" unless ARGV.one?
+
+manifest_path = Pathname.new(ARGV.fetch(0)).expand_path
+stat = manifest_path.lstat
+abort "Recovery manifest must be a private regular file owned by this user" unless stat.file? &&
+  !stat.symlink? && stat.uid == Process.uid && (stat.mode & 0o777) == 0o600
+
+manifest = JSON.parse(manifest_path.read)
+invocation_id = manifest.fetch("invocation_id")
+abort "Invalid recovery invocation identifier" unless invocation_id.match?(/\A[0-9a-f]{24}\z/)
+
+resource_id = manifest.fetch("container_id")
+if resource_id.start_with?("local:")
+  data_directory = Pathname.new(resource_id.delete_prefix("local:")).realpath
+  expected_directory = manifest_path.dirname.realpath
+  abort "Recovery data directory is outside its invocation directory" unless data_directory.dirname == expected_directory &&
+    data_directory.basename.to_s == "postgres-data" && expected_directory.basename.to_s.start_with?("after-four-test-#{invocation_id}-")
+
+  output, status = Open3.capture2e("pg_controldata", data_directory.to_s)
+  abort "Unable to inspect isolated PostgreSQL cluster" unless status.success?
+  observed_id = output[/Database system identifier:\s*(\d+)/, 1]
+  abort "Cluster identity does not match recovery evidence" unless observed_id == manifest.fetch("cluster_id")
+
+  pid_path = data_directory.join("postmaster.pid")
+  if pid_path.exist?
+    pid = Integer(pid_path.each_line.first, 10)
+    begin
+      Process.kill(0, pid)
+      system("pg_ctl", "--pgdata", data_directory.to_s, "--mode", "fast", "--wait", "stop") ||
+        abort("Owned isolated cluster could not be stopped; evidence retained at #{manifest_path}")
+      puts "Stopped ownership-verified isolated cluster #{observed_id}."
+    rescue Errno::ESRCH
+      puts "Ownership-verified isolated cluster is already stopped."
+    end
+  else
+    puts "Ownership-verified isolated cluster is already stopped."
+  end
+elsif resource_id.match?(/\A[0-9a-f]{64}\z/)
+  id, label = Open3.capture2e(
+    "docker", "inspect", "--format",
+    "{{.Id}} {{index .Config.Labels \"com.afterfour.test.invocation\"}}", resource_id
+  )
+  abort "Unable to inspect isolated PostgreSQL container" unless label.success?
+  observed_id, observed_invocation = id.split
+  abort "Container identity does not match recovery evidence" unless observed_id == resource_id &&
+    observed_invocation == invocation_id
+  system("docker", "stop", "--time", "10", resource_id) ||
+    abort("Owned isolated container could not be stopped; evidence retained at #{manifest_path}")
+  puts "Stopped ownership-verified isolated container #{resource_id}."
+else
+  abort "Unsupported recovery resource identity"
+end
+
+puts "Recovery evidence retained at #{manifest_path}; this command never deletes resources."
+puts "Deletion requires a separate ownership review of the database OID, owner, marker, and cluster identity."
+rescue Errno::ENOENT, Errno::EACCES, JSON::ParserError, KeyError, ArgumentError => error
+  abort "Recovery refused: #{error.class}"
+end

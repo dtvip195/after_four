@@ -1,0 +1,172 @@
+require "rails_helper"
+
+RSpec.describe "Platform Administration authentication boundaries", type: :request do
+  it "rejects unauthenticated Root reads without caching the response" do
+    get "/api/v1/platform/administration/overview", as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+    expect(response.headers.fetch("Cache-Control")).to include("no-store")
+  end
+
+  it "rejects unauthenticated Root commands before accepting target input" do
+    post "/api/v1/platform/administration/brands",
+      params: { name: "Unauthorized Brand", slug: "unauthorized-brand",
+                organization_name: "Unauthorized Organization" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+    expect(Organization::Infrastructure::Persistence::BrandRecord
+      .where(slug: "unauthorized-brand")).to be_empty
+  end
+
+  it "does not expose a public Root registration route" do
+    post "/api/v1/platform/root/registration", params: {}, as: :json
+
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "keeps recovery enrollment token-gated and exact-origin constrained" do
+    post "/api/v1/platform/root/recovery/options",
+      params: { token: "invalid" },
+      headers: { "Origin" => "https://attacker.example" },
+      as: :json
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+
+    post "/api/v1/platform/root/recovery/options",
+      params: { token: "invalid" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "keeps recovery material rotation behind an authenticated Root session" do
+    post "/api/v1/platform/root/recovery-materials/rotation",
+      params: { reason: "Custodian handover" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "isolates every notification inbox behind its own authenticated identity boundary" do
+    get "/api/v1/platform/notifications", as: :json
+    expect(response).to have_http_status(:unauthorized)
+
+    get "/api/v1/owner/notifications", as: :json
+    expect(response).to have_http_status(:unauthorized)
+
+    get "/api/v1/workforce/notifications", as: :json
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "rejects unsigned provider webhooks without caching the response" do
+    post "/api/v1/webhooks/resend",
+      params: { type: "email.delivered", data: { email_id: "forged" } }.to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.headers.fetch("Cache-Control")).to include("no-store")
+  end
+
+  it "rejects unauthenticated Root factor revocation" do
+    delete "/api/v1/platform/root/factors/#{SecureRandom.uuid}",
+      params: { reason: "Unauthorized" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
+  it "rejects unauthenticated Owner administration independently of Root" do
+    get "/api/v1/owner/administration/dashboard", as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+    expect(response.headers.fetch("Cache-Control")).to include("no-store")
+  end
+
+  it "does not treat a valid Platform Root session as Brand business-data authority" do
+    root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord.create!(
+      singleton_key: 1,
+      email: "root-business-boundary@example.test",
+      display_name: "Root business boundary",
+      webauthn_user_handle: WebAuthn.generate_user_id,
+      status: "active",
+      activated_at: Time.current
+    )
+    credential = Identity::Infrastructure::Persistence::PlatformRootWebauthnCredentialRecord.create!(
+      platform_root_identity_id: root.id,
+      credential_id: "root-business-boundary-#{SecureRandom.hex(12)}",
+      public_key: "test-public-key",
+      sign_count: 0,
+      nickname: "Boundary credential",
+      transports: [],
+      backup_eligible: false,
+      backed_up: false
+    )
+    secret = SecureRandom.urlsafe_base64(32)
+    session = Identity::Infrastructure::Persistence::PlatformRootAuthenticationSessionRecord.create!(
+      platform_root_identity_id: root.id,
+      authenticated_credential_id: credential.id,
+      secret_verifier_digest: Digest::SHA256.hexdigest(secret),
+      csrf_verifier_digest: Digest::SHA256.hexdigest("csrf"),
+      authenticated_at: Time.current,
+      last_seen_at: Time.current,
+      idle_expires_at: 15.minutes.from_now,
+      absolute_expires_at: 8.hours.from_now,
+      security_version: root.security_version
+    )
+    cookie = "after_four_platform_root=#{session.id}.#{secret}"
+
+    get "/api/v1/platform/root/session", headers: { "Cookie" => cookie }, as: :json
+    expect(response).to have_http_status(:ok)
+
+    get "/api/v1/branches/#{SecureRandom.uuid}/orders/#{SecureRandom.uuid}",
+      headers: { "Cookie" => cookie },
+      as: :json
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
+  it "returns a specific fail-closed API outcome when final-Owner continuity would be lost" do
+    context = Object.new
+    authentication = double("Owner authentication")
+    administration = double("Owner administration")
+    allow(authentication).to receive(:call).and_return(
+      Identity::Application::Contracts::PrivilegedAuthenticationResult.success(context:)
+    )
+    allow(administration).to receive(:call).and_return(
+      Identity::Application::OwnerAdministrationResult.failure(
+        "final_owner_continuity_required"
+      )
+    )
+    allow(OwnerIdentityComposition).to receive(:authentication_use_case).and_return(authentication)
+    allow(OwnerAdministrationComposition).to receive(:use_case).and_return(administration)
+
+    post "/api/v1/owner/administration/governance-proposals",
+      params: {
+        brand_id: SecureRandom.uuid,
+        action_code: "depart",
+        target_membership_id: SecureRandom.uuid,
+        reason: "Voluntary departure"
+      },
+      headers: {
+        "Origin" => "http://localhost:5173",
+        "X-Owner-CSRF-Token" => "test-csrf"
+      },
+      as: :json
+
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code"))
+      .to eq("final_owner_continuity_required")
+    expect(response.parsed_body.dig("error", "message"))
+      .to include("appoint and activate another equal Owner")
+  end
+end

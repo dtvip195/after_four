@@ -4,9 +4,7 @@ RSpec.describe "Audited Workforce Employee creation" do
   self.use_transactional_tests = false
 
   before do
-    @organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Audited Employee Organization"
-    )
+    @organization = create(:organization_record, name: "Audited Employee Organization")
   end
 
   after do
@@ -20,7 +18,12 @@ RSpec.describe "Audited Workforce Employee creation" do
       "ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_update_delete"
     )
     Workforce::Infrastructure::Persistence::EmployeeRecord.where(organization_id: @organization.id).delete_all
-    @organization.destroy!
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    ActiveRecord::Base.transaction do
+      Organization::Infrastructure::Persistence::OrganizationRecord.where(id: @organization.id).delete_all
+      Organization::Infrastructure::Persistence::BrandRecord.where(id: @organization.brand_id).delete_all
+    end
+    connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
   end
 
   it "commits Employee state and trusted human evidence atomically and replays exactly" do

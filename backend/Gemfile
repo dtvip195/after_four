@@ -11,6 +11,10 @@ gem "puma", "~> 8.1.3"
 # Authentication primitives; AFTER FOUR owns opaque server sessions and authorization.
 gem "devise", "5.0.4"
 
+# Phishing-resistant Platform Root and Brand Owner authentication ceremonies.
+# AFTER FOUR retains its own opaque sessions and authorization contexts.
+gem "webauthn", "~> 3.5.2"
+
 # HTTP authorization adapter; Identity Application remains the authorization source of truth.
 gem "pundit", "2.5.2"
 
@@ -25,6 +29,10 @@ gem "rails-i18n", "~> 8.1.0"
 
 # Database-backed Active Job adapter; remains the default and production adapter.
 gem "solid_queue", "~> 1.7.2"
+
+# Transactional email provider SDK. Notifications owns delivery policy and
+# persistence; this adapter supplies Resend idempotency and webhook primitives.
+gem "resend", "~> 1.19"
 
 # Staged Active Job backend; production activation requires a separate cutover approval.
 gem "sidekiq", "~> 8.1.7"

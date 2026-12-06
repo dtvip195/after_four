@@ -1,0 +1,164 @@
+module Api
+  module V1
+    class OwnerAuthenticationController < BaseController
+      include OwnerSessionAuthentication
+
+      SECURITY_RATE_LIMIT_STORE = ::Platform::SecurityRateLimitStore.build
+
+      before_action { response.headers["Cache-Control"] = "no-store" }
+      before_action :require_owner_same_origin!, except: :show
+      before_action :authenticate_owner!,
+        only: %i[show destroy step_up_options step_up_verify factor_options factor_verify factor_revoke]
+      before_action :verify_owner_csrf!,
+        only: %i[destroy step_up_options step_up_verify factor_options factor_verify factor_revoke]
+
+      rate_limit to: 10, within: 1.minute,
+        only: %i[invitation_options authentication_options recovery_options],
+        by: -> { "#{request.remote_ip}:owner-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
+        with: -> { render_rate_limit_failure }
+      rate_limit to: 5, within: 5.minutes,
+        only: %i[invitation_verify authentication_verify factor_verify recovery_verify],
+        by: -> { "#{request.remote_ip}:owner-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
+        with: -> { render_rate_limit_failure }
+      rate_limit to: 10, within: 5.minutes,
+        only: :step_up_verify,
+        by: -> { "#{request.remote_ip}:owner-step-up-verification" },
+        store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
+
+      def invitation_options
+        render_result(owner_authentication.call(operation: :invitation_options, token: params[:token]))
+      end
+
+      def invitation_verify
+        render_result(
+          owner_authentication.call(
+            operation: :invitation_verify, token: params[:token],
+            ceremony_id: params[:ceremony_id], credential: credential_parameter,
+            nickname: params[:nickname], transports: params[:transports],
+            authenticator_attachment: params[:authenticator_attachment]
+          ),
+          success_status: :created
+        )
+      end
+
+      def authentication_options
+        render_result(owner_authentication.call(operation: :authentication_options, email: params[:email]))
+      end
+
+      def authentication_verify
+        result = owner_authentication.call(
+          operation: :authentication_verify,
+          ceremony_id: params[:ceremony_id], credential: credential_parameter
+        )
+        return render_result(result) unless result.success?
+
+        cookies[owner_cookie_name] = owner_cookie_options.merge(value: result.payload.fetch(:cookie_value))
+        render json: {
+          session: { owner_identity_id: result.payload.fetch(:owner_identity_id),
+                     csrf_token: result.payload.fetch(:csrf_token) }
+        }, status: :created
+      end
+
+      def show
+        render json: {
+          session: { owner_identity_id: current_owner_context.owner_identity_id,
+                     session_id: current_owner_context.session_id }
+        }
+      end
+
+      def destroy
+        owner_authentication.call(operation: :sign_out, cookie_value: cookies[owner_cookie_name])
+        cookies.delete(owner_cookie_name, owner_cookie_options.except(:value, :expires))
+        head :no_content
+      end
+
+      def step_up_options
+        render_result(owner_authentication.call(
+          operation: :step_up_options,
+          context: current_owner_context,
+          action_code: params[:action_code],
+          target_id: params[:target_id]
+        ))
+      end
+
+      def step_up_verify
+        render_result(owner_authentication.call(
+          operation: :step_up_verify,
+          context: current_owner_context,
+          ceremony_id: params[:ceremony_id],
+          credential: credential_parameter,
+          target_id: params[:target_id]
+        ))
+      end
+
+      def factor_options
+        render_result(owner_authentication.call(
+          operation: :factor_options,
+          context: current_owner_context
+        ))
+      end
+
+      def factor_verify
+        render_result(owner_authentication.call(
+          operation: :factor_verify,
+          context: current_owner_context,
+          ceremony_id: params[:ceremony_id],
+          credential: credential_parameter,
+          nickname: params[:nickname],
+          transports: params[:transports],
+          authenticator_attachment: params[:authenticator_attachment]
+        ), success_status: :created)
+      end
+
+      def factor_revoke
+        render_result(owner_authentication.call(
+          operation: :factor_revoke,
+          context: current_owner_context,
+          credential_id: params[:id],
+          reason: params[:reason]
+        ))
+      end
+
+      def recovery_options
+        render_result(owner_authentication.call(operation: :recovery_options, token: params[:token]))
+      end
+
+      def recovery_verify
+        render_result(owner_authentication.call(
+          operation: :recovery_verify,
+          token: params[:token],
+          ceremony_id: params[:ceremony_id],
+          credential: credential_parameter,
+          nickname: params[:nickname],
+          transports: params[:transports],
+          authenticator_attachment: params[:authenticator_attachment]
+        ), success_status: :created)
+      end
+
+      private
+
+      def credential_parameter
+        value = params.require(:credential)
+        value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
+      end
+
+      def require_owner_same_origin!
+        return if request.origin == Rails.configuration.x.identity.browser_origin
+
+        render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
+          status: :unprocessable_content)
+      end
+
+      def render_result(result, success_status: :ok)
+        return render(json: result.payload, status: success_status) if result.success?
+
+        render_owner_authentication_failure
+      end
+
+      def render_rate_limit_failure
+        render_api_error(code: "rate_limited", message: "Too many Owner authentication attempts.",
+          status: :too_many_requests, retryable: true)
+      end
+    end
+  end
+end

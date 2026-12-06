@@ -22,6 +22,16 @@ RSpec.describe "Migration and structure.sql semantic equivalence" do
         expect(structure_database.catalog_objects).to eq(
           DisposableMigrationDatabase::EXPECTED_CATALOG_OBJECTS_WITH_2C
         )
+        expect(structure_database.query_value(<<~SQL)).to eq("qualified-majority-v2")
+          SELECT version
+          FROM owner_governance_policies
+          WHERE status = 'approved'
+        SQL
+        expect(structure_database.query_value(<<~SQL)).to eq("retired")
+          SELECT status
+          FROM owner_governance_policies
+          WHERE version = 'provisional-v1'
+        SQL
       end
     end
   end

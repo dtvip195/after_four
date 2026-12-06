@@ -1,0 +1,31 @@
+module Identity
+  module Application
+    module UseCases
+      class PlatformRootAuthentication
+        OPERATIONS = %i[
+          issue_bootstrap bootstrap_options bootstrap_verify authentication_options authentication_verify
+          authenticate_session verify_csrf sign_out step_up_options step_up_verify
+          factor_options factor_verify factor_revoke assurance_valid rotate_recovery_materials
+          initiate_recovery approve_recovery authorize_recovery cancel_recovery
+          recovery_options recovery_verify
+        ].freeze
+
+        def initialize(adapter:)
+          @adapter = adapter
+        end
+
+        def call(operation:, **input)
+          raise ArgumentError, "unsupported Platform Root authentication operation" unless OPERATIONS.include?(operation)
+
+          adapter.call(operation:, input: input.freeze)
+        rescue ArgumentError, KeyError, TypeError
+          Contracts::PrivilegedAuthenticationResult.failure
+        end
+
+        private
+
+        attr_reader :adapter
+      end
+    end
+  end
+end

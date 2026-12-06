@@ -32,12 +32,14 @@ database_password="after-four-local-proof-only"
 migration_password="after-four-migration-proof-only"
 runtime_password="after-four-runtime-proof-only"
 identity_authentication_password="after-four-identity-authentication-proof-only"
+security_redis_password="after_four_security_proof_0123456789abcdef"
 database_name="after_four_proof"
 database_user="after_four_proof"
 provisioning_url="postgresql://${database_user}:${database_password}@database:5432/${database_name}?application_name=after_four_provisioning"
 migration_url="postgresql://after_four_migration:${migration_password}@database:5432/${database_name}?application_name=after_four_migration"
 runtime_url="postgresql://after_four_runtime:${runtime_password}@database:5432/${database_name}?application_name=after_four_runtime"
 identity_authentication_url="postgresql://after_four_identity_authentication_executor:${identity_authentication_password}@database:5432/${database_name}?application_name=after_four_identity_authentication_executor"
+security_redis_url="redis://:${security_redis_password}@security_rate_limit:6379/0"
 
 printf '%s\n' "$database_password" > "$proof_directory/database_bootstrap_password"
 printf '%s\n' "$identity_authentication_url" > "$proof_directory/database_url_identity_authentication"
@@ -45,6 +47,10 @@ printf '%s\n' "$migration_url" > "$proof_directory/database_url_migration"
 printf '%s\n' "$provisioning_url" > "$proof_directory/database_url_provisioning"
 printf '%s\n' "$runtime_url" > "$proof_directory/database_url_runtime"
 printf '%s\n' "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" > "$proof_directory/secret_key_base"
+printf '%s\n' '{"proof-v1":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}' > "$proof_directory/platform_notification_encryption_keys"
+printf '%s\n' 'YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=' > "$proof_directory/platform_notification_digest_key"
+printf '%s\n' "$security_redis_password" > "$proof_directory/security_redis_password"
+printf '%s\n' "$security_redis_url" > "$proof_directory/security_redis_url"
 chmod 0600 "$proof_directory"/*
 
 export AF_DATABASE_BOOTSTRAP_PASSWORD_FILE="$proof_directory/database_bootstrap_password"
@@ -53,10 +59,14 @@ export AF_MIGRATION_DATABASE_URL_FILE="$proof_directory/database_url_migration"
 export AF_PROVISIONING_DATABASE_URL_FILE="$proof_directory/database_url_provisioning"
 export AF_RUNTIME_DATABASE_URL_FILE="$proof_directory/database_url_runtime"
 export AF_SECRET_KEY_BASE_FILE="$proof_directory/secret_key_base"
+export AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE="$proof_directory/platform_notification_encryption_keys"
+export AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE="$proof_directory/platform_notification_digest_key"
+export AF_SECURITY_REDIS_PASSWORD_FILE="$proof_directory/security_redis_password"
+export AF_SECURITY_REDIS_URL_FILE="$proof_directory/security_redis_url"
 export AF_PROOF_DATABASE="$database_name"
 export AF_PROOF_DATABASE_USER="$database_user"
 export AF_PROOF_PORT="$proof_port"
-export BROWSER_ORIGIN="http://127.0.0.1:${proof_port}"
+export BROWSER_ORIGIN="https://after-four.invalid"
 
 "${compose[@]}" config --quiet
 "${compose[@]}" build backend
@@ -66,14 +76,15 @@ docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
   --mount "type=bind,source=${proof_directory},target=/proof" \
   after-four-backend:security-proof -euc '
     chown 999:999 /proof/database_bootstrap_password
-    chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
-    chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base
+    chown 999:1000 /proof/security_redis_password
+    chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/security_redis_url
+    chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/security_redis_password /proof/security_redis_url
   '
 docker run --rm --entrypoint sh --user 10001:10001 --read-only --network none \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --mount "type=bind,source=${proof_directory},target=/proof,readonly" \
   after-four-backend:security-proof -euc '
-    for secret in database_url_identity_authentication database_url_migration database_url_provisioning database_url_runtime secret_key_base; do
+    for secret in database_url_identity_authentication database_url_migration database_url_provisioning database_url_runtime secret_key_base platform_notification_encryption_keys platform_notification_digest_key security_redis_url; do
       test -f "/proof/${secret}"
       test -r "/proof/${secret}"
     done
@@ -85,10 +96,18 @@ docker run --rm --entrypoint sh --user 999:999 --read-only --network none \
     test -f /proof/database_bootstrap_password
     test -r /proof/database_bootstrap_password
   '
+docker run --rm --entrypoint sh --user 999:1000 --read-only --network none \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --mount "type=bind,source=${proof_directory},target=/proof,readonly" \
+  redis:8.10.4-alpine3.23 -euc '
+    test -f /proof/security_redis_password
+    test -r /proof/security_redis_password
+  '
 chmod 0700 "$proof_directory"
-"${compose[@]}" up --detach database
+"${compose[@]}" up --detach database security_rate_limit
 
 database_container="$("${compose[@]}" ps --quiet database)"
+security_redis_container="$("${compose[@]}" ps --quiet security_rate_limit)"
 for _attempt in $(seq 1 60); do
   database_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$database_container")"
   [[ "$database_health" == "healthy" ]] && break
@@ -101,6 +120,21 @@ done
 [[ "${database_health:-missing}" == "healthy" ]] || {
   "${compose[@]}" logs database >&2
   echo "database did not become healthy" >&2
+  exit 1
+}
+
+for _attempt in $(seq 1 60); do
+  security_redis_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$security_redis_container")"
+  [[ "$security_redis_health" == "healthy" ]] && break
+  [[ "$security_redis_health" == "unhealthy" ]] && {
+    "${compose[@]}" logs security_rate_limit >&2
+    exit 1
+  }
+  sleep 2
+done
+[[ "${security_redis_health:-missing}" == "healthy" ]] || {
+  "${compose[@]}" logs security_rate_limit >&2
+  echo "security rate-limit Redis did not become healthy" >&2
   exit 1
 }
 
@@ -122,12 +156,11 @@ migration_identity="$("${compose[@]}" run --rm migration bin/rails runner \
 "${compose[@]}" run --rm migration script/restore_control_schema_install
 "${compose[@]}" run --rm provisioning script/postgresql_security_provision apply
 "${compose[@]}" run --rm provisioning script/postgresql_security_provision check >/dev/null
-"${compose[@]}" up --detach backend authentication worker edge
+"${compose[@]}" up --detach backend authentication worker
 
 backend_container="$("${compose[@]}" ps --quiet backend)"
 authentication_container="$("${compose[@]}" ps --quiet authentication)"
 worker_container="$("${compose[@]}" ps --quiet worker)"
-edge_container="$("${compose[@]}" ps --quiet edge)"
 for _attempt in $(seq 1 60); do
   backend_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$backend_container")"
   [[ "$backend_health" == "healthy" ]] && break
@@ -158,7 +191,20 @@ done
   exit 1
 }
 
-curl --fail --silent --show-error "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
+"${compose[@]}" up --detach edge
+edge_container="$("${compose[@]}" ps --quiet edge)"
+
+backend_security_count="$(docker exec "$backend_container" bin/container-entrypoint bin/rails runner \
+  'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
+authentication_security_count="$(docker exec "$authentication_container" bin/container-entrypoint bin/rails runner \
+  'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
+[[ "$backend_security_count" == "1" && "$authentication_security_count" == "2" ]] || {
+  echo "shared security rate-limit counter mismatch: backend=${backend_security_count} authentication=${authentication_security_count}" >&2
+  exit 1
+}
+
+curl --fail --silent --show-error --header "Host: after-four.invalid" \
+  "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
 
 runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
   psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
@@ -181,6 +227,7 @@ docker inspect "$authentication_container" > "$proof_directory/authentication-in
 docker inspect "$worker_container" > "$proof_directory/worker-inspect.json"
 docker inspect "$edge_container" > "$proof_directory/edge-inspect.json"
 docker inspect "$database_container" > "$proof_directory/database-inspect.json"
+docker inspect "$security_redis_container" > "$proof_directory/security-redis-inspect.json"
 
 ruby -rjson - "$proof_directory" "$project_name" "$proof_port" <<'RUBY'
 directory, project_name, proof_port = ARGV
@@ -190,6 +237,7 @@ authentication = load_inspect.call("authentication")
 worker = load_inspect.call("worker")
 edge = load_inspect.call("edge")
 database = load_inspect.call("database")
+security_redis = load_inspect.call("security-redis")
 
 raise "backend user mismatch" unless backend.dig("Config", "User") == "10001:10001"
 raise "authentication user mismatch" unless authentication.dig("Config", "User") == "10001:10001"
@@ -214,6 +262,16 @@ raise "database publishes a host port" if database_ports.values.compact.any?
 raise "database root is writable" unless database.dig("HostConfig", "ReadonlyRootfs")
 raise "database is privileged" if database.dig("HostConfig", "Privileged")
 
+security_redis_ports = security_redis.dig("NetworkSettings", "Ports") || {}
+raise "security Redis publishes a host port" if security_redis_ports.values.compact.any?
+raise "security Redis user mismatch" unless security_redis.dig("Config", "User") == "999:1000"
+raise "security Redis root is writable" unless security_redis.dig("HostConfig", "ReadonlyRootfs")
+raise "security Redis is privileged" if security_redis.dig("HostConfig", "Privileged")
+raise "security Redis capabilities are not dropped" unless
+  Array(security_redis.dig("HostConfig", "CapDrop")).include?("ALL")
+raise "security Redis no-new-privileges missing" unless
+  Array(security_redis.dig("HostConfig", "SecurityOpt")).any? { |entry| entry.include?("no-new-privileges") }
+
 raise "backend publishes a host port" if (backend.dig("NetworkSettings", "Ports") || {}).values.compact.any?
 raise "authentication publishes a host port" if
   (authentication.dig("NetworkSettings", "Ports") || {}).values.compact.any?
@@ -229,6 +287,8 @@ raise "authentication network mismatch" unless
 raise "worker network mismatch" unless worker.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
 raise "edge network mismatch" unless edge.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_edge" ]
 raise "database network mismatch" unless database.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
+raise "security Redis network mismatch" unless
+  security_redis.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
 
 secret_targets = ->(container) {
   Array(container.fetch("Mounts")).map do |mount|
@@ -237,13 +297,21 @@ secret_targets = ->(container) {
   end.compact.sort
 }
 raise "backend secret mounts differ" unless secret_targets.call(backend) == %w[
-  /run/secrets/database_url_runtime /run/secrets/secret_key_base
+  /run/secrets/database_url_runtime /run/secrets/platform_notification_digest_key
+  /run/secrets/platform_notification_encryption_keys /run/secrets/secret_key_base
+  /run/secrets/security_redis_url
 ]
 raise "authentication secret mounts differ" unless secret_targets.call(authentication) == %w[
   /run/secrets/database_url_identity_authentication /run/secrets/secret_key_base
+  /run/secrets/security_redis_url
 ]
 raise "worker secret mounts differ" unless secret_targets.call(worker) == %w[
-  /run/secrets/database_url_runtime /run/secrets/secret_key_base
+  /run/secrets/database_url_runtime /run/secrets/platform_notification_digest_key
+  /run/secrets/platform_notification_encryption_keys /run/secrets/secret_key_base
+  /run/secrets/security_redis_url
+]
+raise "security Redis secret mounts differ" unless secret_targets.call(security_redis) == %w[
+  /run/secrets/security_redis_password
 ]
 
 readiness = JSON.parse(File.read(File.join(directory, "readiness.json")))
@@ -256,6 +324,8 @@ echo "project=${project_name}"
 echo "image_id=${image_id}"
 echo "published_endpoint=127.0.0.1:${proof_port}"
 echo "database_published_ports=none"
+echo "security_redis_published_ports=none"
+echo "security_rate_limit_shared_counter=verified"
 echo "migration_identity=after_four_migration:set-role:after_four_object_owner"
 echo "runtime_identity=after_four_runtime"
 echo "authentication_identity=after_four_identity_authentication_executor"

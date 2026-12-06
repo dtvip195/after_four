@@ -22,11 +22,18 @@ RSpec.describe "Audited Catalog administration", type: :integration do
     Catalog::Infrastructure::Persistence::CategoryRecord.where(brand_id: brand.id).delete_all
     connection.execute("ALTER TABLE categories ENABLE TRIGGER categories_purge_forbidden")
     Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: brand.id).delete_all
-    Organization::Infrastructure::Persistence::BrandRecord.where(id: brand.id).delete_all
-    Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization.id).delete_all
     Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: @other_brand_id).delete_all if @other_brand_id
-    Organization::Infrastructure::Persistence::BrandRecord.where(id: @other_brand_id).delete_all if @other_brand_id
-    Organization::Infrastructure::Persistence::OrganizationRecord.where(id: @other_organization_id).delete_all if @other_organization_id
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    begin
+      ActiveRecord::Base.transaction do
+        Organization::Infrastructure::Persistence::OrganizationRecord
+          .where(id: [ organization.id, @other_organization_id ].compact).delete_all
+        Organization::Infrastructure::Persistence::BrandRecord
+          .where(id: [ brand.id, @other_brand_id ].compact).delete_all
+      end
+    ensure
+      connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
+    end
   end
 
   def identity_authorization(capability)

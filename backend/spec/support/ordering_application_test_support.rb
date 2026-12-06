@@ -90,8 +90,16 @@ module OrderingApplicationTestSupport
     brand = branch.brand
     organization = brand.organization
     branch.delete
-    brand.delete unless brand.branches.exists?
-    organization.delete unless organization.brands.exists?
+    return if brand.branches.exists?
+
+    connection = ActiveRecord::Base.connection
+    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    ActiveRecord::Base.transaction do
+      organization.delete
+      brand.delete
+    end
+  ensure
+    connection&.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
   end
 
   def delete_order_organization_audit_events(organization_id)

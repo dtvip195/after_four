@@ -3,9 +3,7 @@ require "rails_helper"
 RSpec.describe "Workforce Employee foundation persistence" do
   let(:employee_id) { SecureRandom.uuid }
   let(:organization) do
-    Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Workforce Test Organization"
-    )
+    create(:organization_record, name: "Workforce Test Organization")
   end
   let(:organization_reference) do
     Workforce::Domain::ValueObjects::OrganizationReference.new(organization.id)
@@ -72,9 +70,7 @@ RSpec.describe "Workforce Employee foundation persistence" do
 
   it "makes wrong-Organization and unknown-Employee lookups indistinguishable" do
     employee = build_employee
-    other_organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Other Workforce Test Organization"
-    )
+    other_organization = create(:organization_record, name: "Other Workforce Test Organization")
     repository.add(employee)
 
     wrong_organization = repository.find(
@@ -92,9 +88,7 @@ RSpec.describe "Workforce Employee foundation persistence" do
 
   it "isolates Employees with known identifiers across Organizations" do
     employee = build_employee
-    other_organization = Organization::Infrastructure::Persistence::OrganizationRecord.create!(
-      name: "Isolated Workforce Test Organization"
-    )
+    other_organization = create(:organization_record, name: "Isolated Workforce Test Organization")
     repository.add(employee)
 
     expect(
@@ -120,7 +114,7 @@ RSpec.describe "Workforce Employee foundation persistence" do
       .to raise_error(ActiveRecord::InvalidForeignKey)
 
     repository.add(build_employee)
-    expect { organization.destroy! }.to raise_error(ActiveRecord::StatementInvalid) { |error|
+    expect { organization.delete }.to raise_error(ActiveRecord::StatementInvalid) { |error|
       expect(error.cause).to be_a(PG::RestrictViolation)
     }
   end

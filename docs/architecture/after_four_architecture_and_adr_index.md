@@ -24,6 +24,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | Security boundaries | [Security Threat Model](after_four_security_threat_model.md) plus context-specific accepted reviews |
 | Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
 | Internal frontend visual and interaction system | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md) |
+| Platform Administration | [Domain/security/governance](after_four_platform_administration.md), [API](after_four_platform_administration_api.md), [UI](after_four_platform_administration_ui.md), [Root operational recovery](after_four_platform_root_operational_recovery.md), [notification delivery](after_four_email_delivery_architecture.md), [event catalog](after_four_notification_event_catalog.md), [recipient routing](after_four_notification_recipient_routing_policy.md), [Production infrastructure](after_four_production_infrastructure_architecture.md), [Production security assessment](after_four_production_security_assessment.md), [ADR-0020](adr/0020-platform-administration-identity-and-governance.md), [ADR-0021](adr/0021-qualified-majority-owner-governance.md) |
 
 ## ADR register
 
@@ -48,6 +49,8 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0017](adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) | POS 2F settlement, reconciliation, and financial corrections |
 | [0018](adr/0018-pos-frontend-ux-integration.md) | POS 2B–2F frontend and UX integration |
 | [0019](adr/0019-pos-frontend-design-system-and-operational-ux.md) | POS frontend Design System and operational UX safeguards |
+| [0020](adr/0020-platform-administration-identity-and-governance.md) | Platform Administration identity separation, equal Owner governance, and coordination |
+| [0021](adr/0021-qualified-majority-owner-governance.md) | Qualified-majority v2 equal Owner governance policy |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

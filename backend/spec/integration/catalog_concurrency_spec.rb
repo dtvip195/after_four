@@ -13,6 +13,9 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
   def cleanup_database!
     ActiveRecord::Base.connection.execute(<<~SQL)
       ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE brand_owner_memberships DISABLE TRIGGER brand_owner_memberships_reject_truncate;
+      ALTER TABLE owner_membership_decisions DISABLE TRIGGER owner_membership_decisions_reject_truncate;
+      ALTER TABLE owner_membership_proposals DISABLE TRIGGER owner_membership_proposals_reject_truncate;
       ALTER TABLE role_assignments DISABLE TRIGGER role_assignments_reject_truncate;
       ALTER TABLE user_employee_links DISABLE TRIGGER user_employee_links_reject_truncate;
       ALTER TABLE session_mfa_assurances DISABLE TRIGGER session_mfa_assurances_reject_truncate;
@@ -35,13 +38,16 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
         outbox_events, orders, catalog_branch_menus,
         catalog_price_versions, catalog_branch_assortments, catalog_modifier_applications,
         catalog_modifier_options, catalog_modifier_groups, product_variants, products,
-        categories, branches, brands, organizations;
+        categories, branches, brands, organizations CASCADE;
       ALTER TABLE session_mfa_assurances ENABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE user_employee_links ENABLE TRIGGER user_employee_links_reject_truncate;
       ALTER TABLE role_assignments ENABLE TRIGGER role_assignments_reject_truncate;
       ALTER TABLE employee_branch_assignments ENABLE TRIGGER employee_branch_assignments_reject_truncate;
       ALTER TABLE employees ENABLE TRIGGER employees_reject_truncate;
       ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE owner_membership_decisions ENABLE TRIGGER owner_membership_decisions_reject_truncate;
+      ALTER TABLE owner_membership_proposals ENABLE TRIGGER owner_membership_proposals_reject_truncate;
+      ALTER TABLE brand_owner_memberships ENABLE TRIGGER brand_owner_memberships_reject_truncate;
     SQL
   end
 

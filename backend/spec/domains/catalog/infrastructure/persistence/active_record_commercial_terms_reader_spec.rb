@@ -96,7 +96,7 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordCommercialTerms
   end
 
   it "does not resolve a Variant from another Brand" do
-    other_brand = create(:brand_record, organization:)
+    other_brand = create(:brand_record)
     other_category = create(:category_record, brand_record: other_brand)
     other_product = create(:product_record, category: other_category)
     other_variant = create(:product_variant_record, product: other_product)

@@ -7,6 +7,8 @@
 **Canonical source:** [Business Domain Model v1.0](after_four_business_domain_model.md)  
 **Companion documents:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Data Dictionary](after_four_data_dictionary.md) · [Data Integrity Rules](after_four_data_integrity_rules.md) · [Payment Model](after_four_payment_model.md) · [UUID ADR](adr/0004-uuid-primary-keys.md)
 
+**Platform Administration amendment (2026-12-06):** the Owner-authorized hierarchy is `Brand → Organization → Branch`. Earlier Organization-parent diagrams are superseded. `brands.organization_id` remains only as the explicitly documented compatibility anchor in [ADR-0020](adr/0020-platform-administration-identity-and-governance.md). The Owner also approved the implemented equal-Owner governance records and relationships in [ADR-0021](adr/0021-qualified-majority-owner-governance.md).
+
 ## 1. Modeling stance and provenance
 
 This ERD maps the canonical business model into logical records and relationships. It is PostgreSQL-compatible but independent of Rails, physical table partitioning, deployment topology, and migration order.
@@ -86,8 +88,10 @@ The requested entity list is expanded only where a canonical invariant needs an 
 
 ```mermaid
 erDiagram
-  ORGANIZATIONS ||--o{ BRANDS : owns
-  BRANDS ||--o{ BRANCHES : operates
+  BRANDS ||--o{ ORGANIZATIONS : contains
+  ORGANIZATIONS ||--o{ BRANCHES : operates
+  OWNER_IDENTITIES ||--o{ BRAND_OWNER_MEMBERSHIPS : holds
+  BRANDS ||--o{ BRAND_OWNER_MEMBERSHIPS : governed_by
   ORGANIZATIONS ||--o{ USERS : authenticates
   ORGANIZATIONS ||--o{ EMPLOYEES : employs
   USERS o|--o| EMPLOYEES : represents
@@ -360,6 +364,22 @@ erDiagram
 - `LEGAL_VALIDATION` Expense, budget, COGS, and payable classifications are operational data here, not a substitute for professional accounting design.
 
 ## 11. Service, operations, governance, and integrations
+
+The implemented Platform Administration governance relationship is:
+
+```mermaid
+erDiagram
+  BRANDS ||--o{ BRAND_OWNER_MEMBERSHIPS : has
+  OWNER_IDENTITIES ||--o{ BRAND_OWNER_MEMBERSHIPS : holds
+  OWNER_GOVERNANCE_POLICIES ||--o{ OWNER_MEMBERSHIP_PROPOSALS : governs
+  BRANDS ||--o{ OWNER_MEMBERSHIP_PROPOSALS : scopes
+  OWNER_IDENTITIES ||--o{ OWNER_MEMBERSHIP_PROPOSALS : targets
+  BRAND_OWNER_MEMBERSHIPS o|--o{ OWNER_MEMBERSHIP_PROPOSALS : affected_by
+  OWNER_MEMBERSHIP_PROPOSALS ||--o{ OWNER_MEMBERSHIP_DECISIONS : receives
+  BRAND_OWNER_MEMBERSHIPS o|--o{ OWNER_MEMBERSHIP_DECISIONS : casts
+```
+
+The policy, eligible membership snapshot, threshold, timing and proposal authority evidence are immutable. Membership state changes remain on the membership record with their proposal linkage. Root countersign is a permitted decision type only for the exact v2 security/permanence states and does not make Root an Owner.
 
 ```mermaid
 erDiagram

@@ -1,4 +1,5 @@
 require "active_support/core_ext/integer/time"
+require "uri"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
@@ -23,6 +24,20 @@ Rails.application.configure do
 
   # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
   config.force_ssl = true
+
+  browser_host = URI.parse(Rails.configuration.x.identity.browser_origin).host
+  allowed_hosts = ENV.fetch("APPLICATION_HOSTS", browser_host).split(",").map(&:strip).reject(&:empty?)
+  raise "APPLICATION_HOSTS must contain at least one hostname" if allowed_hosts.empty?
+  config.hosts = allowed_hosts
+
+  config.action_dispatch.default_headers.merge!(
+    "Referrer-Policy" => "no-referrer",
+    "Permissions-Policy" =>
+      "camera=(), microphone=(), geolocation=(), payment=(), " \
+      "publickey-credentials-create=(self), publickey-credentials-get=(self)",
+    "X-Content-Type-Options" => "nosniff",
+    "X-Frame-Options" => "DENY"
+  )
 
   # Skip http-to-https redirect for the default health check endpoint.
   # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
@@ -53,12 +68,5 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # Host authorization remains active for health endpoints as well as API requests.
 end

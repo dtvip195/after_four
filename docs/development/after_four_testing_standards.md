@@ -55,24 +55,26 @@ If future browser, multi-process, or worker tests cannot share the example trans
 
 ## Running specs
 
-From `backend/`, using the reproducible Docker environment:
+From `backend/`, with Docker available, use the invocation-owned isolated runner:
 
 ```bash
-docker compose up -d database
-docker compose run --rm backend bin/rails db:prepare
-docker compose run --rm backend bundle exec rspec
-docker compose run --rm backend bundle exec rspec spec/requests/health_endpoints_spec.rb
-docker compose run --rm backend bundle exec rspec spec/requests/health_endpoints_spec.rb:4
+script/run_disposable_tests
+script/run_disposable_tests spec/requests/health_endpoints_spec.rb
+script/run_disposable_tests spec/requests/health_endpoints_spec.rb:4
 ```
 
-With the repository's exact Ruby and PostgreSQL client installed locally, remove the `docker compose run --rm backend` prefix.
+The runner creates a new PostgreSQL 18.7 container on tmpfs for every invocation. If the Docker daemon is unavailable, it creates a new invocation-private local PostgreSQL 18 data directory instead; it never falls back to an existing service. Cleanup requires matching resource, cluster and database ownership evidence. A mismatch leaves the isolated resource and private recovery manifest intact.
+
+After interruption, use `script/recover_disposable_test_environment /absolute/path/to/recovery.json`. Recovery verifies the recorded resource and PostgreSQL system identifier and stops the isolated resource if it is still running. It intentionally retains both the resource and private manifest and never deletes them; deletion requires a separate review of the database OID, owner, marker and cluster evidence. Never recover or delete by a database/container name alone. `SIGKILL` cannot trigger automatic cleanup, so this fail-closed orphan path is part of the design.
+
+The original `after_four_test` database is preserved forensic evidence. Direct RSpec, Rails test servers/runners, and manual `RAILS_ENV=test bin/rails db:*` commands are unsupported and fail closed before Rails loads. `rails_helper` is not the safety boundary because database tasks do not load it. CI uses a separate explicit mode bound to each GitHub Actions job-local PostgreSQL service.
 
 Before the RSpec suite, validate the package manifests and enforce the declared Bounded Context dependency graph:
 
 ```bash
-docker compose run --rm backend bin/packwerk validate
-docker compose run --rm backend bin/packwerk check
-docker compose run --rm backend bundle exec rspec spec/architecture
+bin/packwerk validate
+bin/packwerk check
+script/run_disposable_tests spec/architecture
 ```
 
 Packwerk checks package-level dependency direction. The architecture specs remain required because they enforce finer-grained namespace, layer, contract, and composition rules that a permitted package edge cannot express. Do not generate or accept a dependency TODO as a substitute for classifying and correcting a violation.

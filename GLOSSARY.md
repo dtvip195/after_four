@@ -29,12 +29,42 @@ _Avoid_: deletion, temporary lock
 Time-limited Owner-granted authority for an active Branch Manager to invite Staff to that manager's assigned Branches. It is distinct from Role Assignment and Branch Assignment and grants neither assignment approval nor onward delegation.  
 _Avoid_: role, Role Assignment, Branch Assignment
 
-**Organization**:  
-The chain-level enterprise identity. The Organization context owns Organization, Brand, and Branch reference ancestry; Identity and Workforce separately own their User and Employee facts within that Organization. Initial deployment has one Organization, but the domain permits more than one.
+**Platform Root**:
+The single global platform identity responsible for AFTER FOUR platform administration. Platform Root is neither a Brand Owner nor an Organization User and has no automatic access to Brand business data.
+_Avoid_: Super Owner, Root User, Organization Owner
 
-**Brand**: A customer-facing business identity belonging to an Organization. Initial deployment has one Brand, but the domain permits more than one.
+**Owner Identity**:
+A platform-level human identity that may hold Brand Owner Memberships in one or more Brands. It is distinct from Platform Root, an Organization-scoped User, and a Workforce Employee.
+_Avoid_: User, Employee, Primary Owner
 
-**Branch**: A physical cafe location belonging to a Brand.
+**Brand Owner Membership**:
+The historical, lifecycle-managed relationship granting an active Owner Identity equal Brand-level administrative authority in one Brand. It carries no seniority, primary designation, or Platform Root authority.
+_Avoid_: Primary Owner, Co-Owner, owner role flag
+
+**Notification**:
+A purpose-specific message addressed to exactly one Platform Root, Owner Identity, or Organization User, retained in that recipient's isolated history. A Notification informs; it does not grant authority or prove that an email was received.
+_Avoid_: Audit Event, permission, broadcast fallback
+
+**Email Delivery**:
+The provider-facing lifecycle for sending one Notification to its server-resolved recipient address. It is evidence of submission and delivery state, not proof that the intended person read or acted on the Notification.
+_Avoid_: Notification, invitation authority, recovery proof
+
+**Owner Governance Proposal**:
+An expiring, policy-versioned request to change one Brand Owner Membership, with an immutable eligible-voter snapshot, threshold, timing, and decision history. It grants no Primary Owner status and cannot change another Brand. Existing proposals retain the policy version under which they were created.
+_Avoid_: Owner command, Root override, informal vote
+
+**Qualified-Majority Owner Governance**:
+The approved equal-Owner policy for additions, departures, suspensions, removals, and restorations of Brand Owner Memberships. It uses action-specific thresholds, treats silence as abstention, excludes the affected Owner from voting, protects the final active Owner, and limits Platform Root to explicitly defined security or permanence countersigns.
+_Avoid_: Primary Owner approval, Root vote, silent consent, business tie-break
+
+**Brand**:
+A customer-facing business identity administered by one or more equal active Owners. A Brand may contain multiple Organizations.
+
+**Organization**:
+A legal or operating entity belonging to one Brand at a time. Identity and Workforce separately own their Organization-scoped User and Employee facts.
+
+**Branch**:
+A physical cafe location belonging to one Organization at a time and therefore to that Organization's Brand.
 
 **Operating Day**:  
 The business reporting and limit period used for daily cash, Expense, and reporting rules. Each Branch uses its explicitly configured timezone and cutoff. The initial cutoff is `00:00` local time; the first Hoi An Branch uses `Asia/Ho_Chi_Minh`. Future per-Branch cutoff configurability is an approved product direction, not implementation authorization.

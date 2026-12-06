@@ -1,0 +1,10 @@
+AFTER FOUR
+
+<%= @headline %>
+
+<% @body_lines.each do |line| %><%= line %>
+
+<% end %><% if @action_url && @action_label %><%= @action_label %>: <%= @action_url %>
+
+<% end %>Event reference: <%= @event_reference %>
+Recorded at: <%= @occurred_at.utc.iso8601 %>
