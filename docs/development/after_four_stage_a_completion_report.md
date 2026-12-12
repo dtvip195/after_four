@@ -36,6 +36,19 @@ The controlling product sequence is the protected, untracked First-Branch Launch
 
 Evidence used by this report comes from current source, current Development read-only queries, fresh disposable PostgreSQL 18.7 test runs, fresh browser runs, official-source research, and the canonical Owner Decision Baseline. Prior reports were treated as leads, not proof of current state.
 
+### 2.1 Interrupted-execution recovery and reconciliation
+
+Recovery began from `577bf8ad02e9af6afbe83f6fb090be0324897027`, which exactly matched the remote head of Draft PR #202. The working tree contained no staged or modified tracked implementation. Classification against `development` found:
+
+- 49 paths already committed as Stage A work;
+- zero complete or incomplete uncommitted Stage A paths left by the interrupted execution;
+- zero unrelated or unknown-ownership paths;
+- two protected, untracked research documents, preserved byte-for-byte and excluded from every commit.
+
+The protected documents retained SHA-256 values `69b4fe5ac57f956594b6ed26011a5e5b55e76dbfbf5f718aaed472a79a613eb4` and `ae14c0519985c5a6dfe766f97d989dbe3761c4735c5aeb62aada060f62af86b0` respectively.
+
+Two-axis recovery review then identified two hard implementation findings in the already committed LR-A04 slice: recovery lifecycle/action rules were duplicated in the Payments Application layer rather than owned by Domain policies, and the frontend accepted closed Case/Refund vocabulary as arbitrary strings. Both were corrected in commit `47ac98511907f82f8caf8107eabff5dd2dbdd2d5`. The same commit added a separate-process Rails boot proof for authoritative recovery. It contains nine source/test paths and no migration, schema, policy, or unrelated workstream change. Final review reported zero hard standards findings and zero blocking specification/security findings. A remaining low-severity maintainability smell is that TypeScript unions and runtime allowlists repeat the same closed vocabulary; removing that duplication was not necessary for safe Stage A recovery.
+
 ## 3. Workstream-by-workstream result
 
 | Workstream | Prior state | Delivered result | Current status |
@@ -52,6 +65,8 @@ Orders remains the authority for Order detail. `GET /api/v1/branches/:branch_id/
 
 Payments remains the authority for financial recovery. `GET /api/v1/branches/:branch_id/orders/:order_id/payment-recovery` reconstructs protected Reconciliation Case and Refund state from the existing append-only activity contract. It returns redacted evidence and only actions valid for the persisted state.
 
+Reconciliation transition/action/intervention rules and Refund recovery action/intervention rules are owned by Payments Domain policies. The Application query validates and replays history through those policies, and the frontend rejects unknown Case status/classification/source/action and Refund status/method/outcome/action values rather than treating them as display strings.
+
 The previous single-page defect was reproduced in a query spec: 100 irrelevant recent Payment Attempts hid an older Refund. The correction traverses every stable keyset page at the existing 100-event page size and retains only Reconciliation/Refund facts between pages. `ListPaymentActivity` enforces strict ordering and that every returned fact is after the supplied cursor, so inconsistent pagination fails closed.
 
 Frontend behavior now:
@@ -65,6 +80,8 @@ Frontend behavior now:
 - exposes no evidence digest, external reference, idempotency key, or secret.
 
 Fresh E2E evidence covered Draft deep-link reload, timeout after Refund acceptance, duplicate replay, stale mutation rejection, Branch/role denial, responsive layouts, and existing Payment/Preparation flows. Detailed operator behavior and limits are recorded in [LR-A04 authoritative recovery](after_four_lr_a04_authoritative_recovery.md).
+
+A focused request proof also boots a separate Rails OS process, supplies only the existing Session cookie and recovery path through child-process environment variables, calls the public recovery endpoint against the invocation-owned disposable database, and compares the recovered Order, Case, and Refund snapshot. The raw cookie is not placed in argv or emitted in stdout/stderr. This proves recovery across an application restart rather than only an Active Record reconnect.
 
 ## 5. Catalog and Price publication implementation
 
@@ -147,6 +164,7 @@ The change follows ADR-0011 dependency direction:
 
 - Orders Domain/Application contracts own authoritative Order detail; the Orders Infrastructure reader maps persistence into those contracts; the presenter adapts them to HTTP.
 - Payments Domain/Application owns Case/Refund recovery and validates existing financial state transitions; the existing Payment Activity port supplies protected facts; the controller/presenter only adapt requests and responses.
+- Payments Domain policies own closed recovery transitions, permitted actions, and intervention state; the Application query orchestrates history replay without redefining those business rules.
 - Catalog Infrastructure maps persisted Price provenance already governed by Catalog lifecycle rules; the frontend only renders the returned evidence.
 - React routes, hooks, API decoders, and components remain Presentation concerns and do not become business authority.
 
@@ -175,8 +193,11 @@ The only dependency-lock change is `websocket-driver` `0.9.1` → `0.9.2`. A fre
 
 | Check | Fresh result |
 |---|---|
-| Complete backend RSpec, disposable PostgreSQL 18.7 | 1,235 examples, 0 failures; seed `59752`; 89.11% line / 66.22% branch |
+| Complete backend RSpec, disposable PostgreSQL 18.7 | 1,237 examples, 0 failures; seed `3735`; 89.14% line / 66.32% branch |
 | Focused Stage A backend suite | 158 examples, 0 failures |
+| Recovery Domain/Application focused suite | 12 examples, 0 failures |
+| Separate-process application restart recovery proof | 1 example, 0 failures; seed `3735` |
+| POS critical-invariant frontend decoder suite | 5 passed |
 | POS/Catalog real-API Playwright set | 18 passed, 1 Platform test intentionally skipped in that run |
 | Platform Administration real-API lifecycle, separately enabled | 1 passed in 26.2s |
 | TypeScript | passed |
@@ -184,6 +205,8 @@ The only dependency-lock change is `websocket-driver` `0.9.1` → `0.9.2`. A fre
 | Vite production build | passed; 2,384 modules transformed |
 
 The first complete RSpec attempt exposed a harness mismatch: disposable PostgreSQL was 18.7 while a nested subprocess resolved `pg_dump 14.9`, causing 72 migration/restore integration failures. Re-running the same suite with `/opt/homebrew/opt/postgresql@18/bin` first in `PATH` produced the authoritative 1,235/0 result. No application fix was made for the client-path issue.
+
+During interrupted-work recovery, the first complete suite at seed `3735` produced three Payment activity/recovery authority failures out of 1,235 examples. Each failing example and the entire request file passed in isolation. A temporary diagnostic probe was added locally, never committed, and removed; the instrumented same-seed suite and the final uninstrumented same-seed suite passed. The probe observed only an expected cross-Branch denial and did not establish a root cause. This event is therefore retained as a nondeterministic authority-test flake, not claimed as fixed. The final 1,237-example result includes the Domain-policy regression coverage; the later replacement of a reconnect-only assertion with the separate-process restart assertion was verified by the focused request example shown above.
 
 ## 12. Security and regression evidence
 
@@ -200,6 +223,8 @@ The first complete RSpec attempt exposed a harness mismatch: disposable PostgreS
 | Frontend typecheck/lint/build | passed |
 
 The initial Bundler Audit failure and the PostgreSQL client mismatch are retained here because a passing rerun must not erase material diagnostic evidence.
+
+The old PR head and its exact `development` base both showed the same three CI job failures: SQL structure-dump representation drift under PostgreSQL 18.7, pre-existing documentation metadata errors, and a deployment-proof `POSTGRES_HOST` configuration error. Frontend and frontend-browser jobs passed on both. These are base-equivalent failures, not Stage A regressions; this recovery did not expand scope to rewrite unrelated baseline files or deployment configuration.
 
 ## 13. Owner decision register
 
@@ -234,6 +259,7 @@ The initial Bundler Audit failure and the PostgreSQL client mismatch are retaine
 - No provider-backed invoice, bank confirmation, printing, Cash Session, outage ledger, backup/restore, representative load, or target-device full-shift acceptance has occurred.
 - Hardware prices and product availability can change; all observations require current supplier and installer confirmation.
 - Current legal sources can change before opening and must be rechecked by a qualified professional.
+- The seed-`3735` authority-test failure was not reproduced after isolated diagnosis or in two subsequent same-seed full-suite runs; because its cause was not proven, it remains a test-reliability risk rather than a resolved defect.
 
 ## 16. Explicit Stage B exclusions
 
