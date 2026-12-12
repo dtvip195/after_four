@@ -10,6 +10,8 @@ class PaymentRefundExecutionAdapter
 
     case refund.refund_method
     when "cash_manual"
+      return manual_intent if evidence_digest.nil? && external_reference.nil?
+
       validate_digest!(evidence_digest)
       invalid! unless external_reference.nil?
       Decision.new(
@@ -19,6 +21,8 @@ class PaymentRefundExecutionAdapter
         failure_code: nil
       )
     when "bank_transfer_manual"
+      return manual_intent if evidence_digest.nil? && external_reference.nil?
+
       validate_digest!(evidence_digest)
       invalid! unless external_reference.is_a?(String) && external_reference.length.between?(1, 200)
       Decision.new(
@@ -41,6 +45,15 @@ class PaymentRefundExecutionAdapter
   end
 
   private
+
+  def manual_intent
+    Decision.new(
+      outcome: "pending",
+      evidence_digest: nil,
+      external_reference_digest: nil,
+      failure_code: "manual_execution_pending"
+    )
+  end
 
   def failure(reason, evidence_digest, external_reference)
     unless Payments::Domain::Policies::RefundPolicy::FAILURE_REASONS.include?(reason) &&

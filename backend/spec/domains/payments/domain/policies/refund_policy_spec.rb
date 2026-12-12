@@ -40,6 +40,7 @@ RSpec.describe Payments::Domain::Policies::RefundPolicy do
     expect(described_class.recovery_actions(status: "succeeded", authority_kind: :owner))
       .to be_empty
     expect(described_class.intervention_required?("approved")).to be(true)
+    expect(described_class.intervention_required?("execution_pending")).to be(true)
     expect(described_class.intervention_required?("succeeded")).to be(false)
   end
 end

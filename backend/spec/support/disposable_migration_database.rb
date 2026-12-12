@@ -80,6 +80,7 @@ class DisposableMigrationDatabase
     20261207001000
     20261207002000
     20261207003000
+    20261212010000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 

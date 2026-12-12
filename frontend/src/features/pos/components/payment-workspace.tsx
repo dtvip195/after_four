@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { PaymentActivityCard } from "@/features/pos/components/payment-activity-card"
+import { BankTransferInstructionsCard } from "@/features/pos/components/bank-transfer-instructions-card"
 import { PaymentEvidenceCard } from "@/features/pos/components/payment-evidence-card"
 import { PaymentReconciliationCard } from "@/features/pos/components/payment-reconciliation-card"
 import { PaymentRefundCard } from "@/features/pos/components/payment-refund-card"
@@ -43,6 +44,8 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
       onConfirm={() => void model.confirmCashPayment()}
     ><Banknote />Xác nhận đủ tiền mặt</ConfirmCommandButton>}
 
+    <BankTransferInstructionsCard instructions={model.bankTransferInstructions} />
+
     {model.dispatch && <Alert role="status"><FileCheck2 aria-hidden="true" /><AlertTitle className="flex flex-wrap items-center gap-2">Bàn giao pha chế <OperationalStatusBadge status={model.dispatch.status} /></AlertTitle><AlertDescription>Mã bàn giao {model.dispatch.id} · tạo từ quyết toán thành công.</AlertDescription></Alert>}
 
     <div className="grid gap-4 xl:grid-cols-2">
@@ -79,15 +82,18 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
     <PaymentRefundCard
       busy={model.busy}
       commandReady={model.commandReady}
-      evidenceDigest={model.evidenceDigest}
-      externalReference={model.externalReference}
+      evidenceReference={model.refundEvidenceReference}
+      externalReference={model.refundExternalReference}
       failureReason={model.failureReason}
       recoveryUnavailable={model.recoveryUnavailable}
       refunds={model.refunds}
       refundAmount={model.refundAmount}
       selectedRefundId={model.selectedRefundId}
       onApprove={() => void model.approveRefund()}
-      onExecute={() => void model.executeRefund()}
+      onBeginExecution={() => void model.beginRefundExecution()}
+      onConfirmExecution={() => void model.executeRefund()}
+      onEvidenceReference={model.setRefundEvidenceReference}
+      onExternalReference={model.setRefundExternalReference}
       onFail={() => void model.failRefund()}
       onFailureReason={model.setFailureReason}
       onRefundAmount={model.setRefundAmount}

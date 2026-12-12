@@ -22,7 +22,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the thirty approved Branch-scoped POS routes" do
+  it "exposes only the thirty-one approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -48,6 +48,8 @@ RSpec.describe "POS API dependency boundary" do
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/confirmations(.:format)",
         "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/bank-transfer-instructions(.:format)",
+        "api/v1/payments", "bank_transfer_instructions" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-attempts/cash-confirmations(.:format)",
         "api/v1/payment_operations", "confirm_cash" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-evidence/customer-claims(.:format)",
@@ -107,6 +109,7 @@ RSpec.describe "POS API dependency boundary" do
       "ListOrders" => "ordering_composition.rb",
       "GetOrder" => "ordering_composition.rb",
       "GetPaymentStatus" => "payment_composition.rb",
+      "GetBankTransferInstructions" => "payment_composition.rb",
       "RecoverPaymentOperations" => "payment_composition.rb",
       "GetPreparationStatus" => "preparation_composition.rb",
       "ListPreparationTickets" => "preparation_composition.rb",
@@ -146,7 +149,10 @@ RSpec.describe "POS API dependency boundary" do
         "OrderingComposition.order_read_query",
         "OrderingComposition.orders_read_query"
       ],
-      "payments_controller.rb" => [ "PaymentComposition.payment_status_query" ],
+      "payments_controller.rb" => [
+        "PaymentComposition.bank_transfer_instructions_query",
+        "PaymentComposition.payment_status_query"
+      ],
       "preparation_dispatches_controller.rb" => [ "PreparationComposition.preparation_status_query" ],
       "preparation_tickets_controller.rb" => [
         "PreparationComposition.preparation_ticket_query",
@@ -173,6 +179,7 @@ RSpec.describe "POS API dependency boundary" do
 
   it "keeps Payment and Preparation scope resolution on Orders Application contracts" do
     adapter_paths = [
+      "app/contexts/payments/infrastructure/adapters/orders_bank_transfer_order_reader.rb",
       "app/contexts/payments/infrastructure/adapters/orders_order_scope_resolver.rb",
       "app/composition/preparation_orders_order_scope_resolver.rb"
     ]

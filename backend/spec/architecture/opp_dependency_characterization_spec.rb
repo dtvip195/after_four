@@ -168,6 +168,8 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
       "orders" => {
         "app/contexts/payments/infrastructure/adapters/ordering_payment_gateway.rb" =>
           %w[Orders::Application::Ports],
+        "app/contexts/payments/infrastructure/adapters/orders_bank_transfer_order_reader.rb" =>
+          %w[Orders::Application::Contracts],
         "app/contexts/payments/infrastructure/adapters/orders_order_scope_resolver.rb" =>
           %w[Orders::Application::Contracts]
       },

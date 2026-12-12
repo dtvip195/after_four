@@ -324,6 +324,92 @@ RSpec.describe "POS Order read API", type: :request do
     expect(dispatch.reload.updated_at).to eq(now - 3.minutes)
   end
 
+  it "returns Owner-configured bank instructions without treating them as settlement evidence" do
+    payment = Payments::Infrastructure::Persistence::PaymentRecord.create!(
+      order_id: order.id,
+      funding_status: "unpaid",
+      attempt_activity: "idle",
+      target_amount: 85_000,
+      successful_amount: 0,
+      refunded_amount: 0,
+      currency_code: "VND",
+      created_at: now - 5.minutes,
+      updated_at: now - 4.minutes
+    )
+    configuration_key = Payments::Infrastructure::Adapters::
+      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
+    original_configuration = ENV[configuration_key]
+    ENV[configuration_key] = {
+      branch.id => {
+        bank_name: "Test Bank",
+        account_holder: "TEST BENEFICIARY",
+        account_number: "000011112222"
+      }
+    }.to_json
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.payments.read")
+
+    get "/api/v1/branches/#{branch.id}/orders/#{order.id}/bank-transfer-instructions",
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data")).to eq(
+      "type" => "bank_transfer_instructions",
+      "id" => order.id,
+      "attributes" => {
+        "state" => "ready",
+        "order_id" => order.id,
+        "order_number" => "AF-READ-0001",
+        "amount" => { "amount" => "85000", "currency" => "VND" },
+        "transfer_reference" => "AF-READ-0001",
+        "beneficiary" => {
+          "bank_name" => "Test Bank",
+          "account_holder" => "TEST BENEFICIARY",
+          "account_number" => "000011112222"
+        },
+        "qr" => nil
+      }
+    )
+    expect(payment.reload).to have_attributes(
+      funding_status: "unpaid",
+      successful_amount: 0,
+      updated_at: now - 4.minutes
+    )
+    expect(response.body).not_to include("configuration_digest")
+  ensure
+    original_configuration.nil? ? ENV.delete(configuration_key) :
+      ENV[configuration_key] = original_configuration
+  end
+
+  it "reports missing bank configuration without exposing invented beneficiary data" do
+    Payments::Infrastructure::Persistence::PaymentRecord.create!(
+      order_id: order.id,
+      funding_status: "unpaid",
+      attempt_activity: "idle",
+      target_amount: 85_000,
+      successful_amount: 0,
+      refunded_amount: 0,
+      currency_code: "VND"
+    )
+    configuration_key = Payments::Infrastructure::Adapters::
+      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
+    original_configuration = ENV.delete(configuration_key)
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.payments.read")
+
+    get "/api/v1/branches/#{branch.id}/orders/#{order.id}/bank-transfer-instructions",
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.dig("data", "attributes")).to include(
+      "state" => "configuration_required",
+      "beneficiary" => nil,
+      "qr" => nil
+    )
+  ensure
+    ENV[configuration_key] = original_configuration if original_configuration
+  end
+
   it "does not substitute another read capability for Payment or Preparation authorization" do
     cookie = sign_in_owner
     grant_owner_mfa("pos.orders.read")

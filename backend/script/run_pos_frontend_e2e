@@ -1,0 +1,70 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "net/http"
+require "socket"
+require "timeout"
+require_relative "../lib/after_four/test_database_safety"
+
+def available_loopback_port
+  server = TCPServer.new("127.0.0.1", 0)
+  server.local_address.ip_port
+ensure
+  server&.close
+end
+
+def wait_for_health!(uri, process_id)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
+  loop do
+    waited = Process.waitpid(process_id, Process::WNOHANG)
+    raise "Rails E2E server exited before becoming healthy" if waited
+
+    response = Net::HTTP.get_response(uri)
+    return if response.is_a?(Net::HTTPSuccess)
+  rescue Errno::ECONNREFUSED, Errno::ECONNRESET
+    raise "Rails E2E server did not become healthy" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+    sleep 0.1
+  end
+end
+
+def terminate_process_group(process_id)
+  Process.kill("TERM", -process_id)
+  Timeout.timeout(10) { Process.wait(process_id) }
+rescue Errno::ESRCH, Errno::ECHILD
+  nil
+rescue Timeout::Error
+  Process.kill("KILL", -process_id)
+  Process.wait(process_id)
+end
+
+AfterFour::TestDatabaseSafety.verify_boot!(arguments: [])
+
+backend_root = File.expand_path("..", __dir__)
+frontend_root = File.expand_path("../../frontend", __dir__)
+backend_port = available_loopback_port
+frontend_port = available_loopback_port while frontend_port.nil? || frontend_port == backend_port
+backend_origin = "http://127.0.0.1:#{backend_port}"
+frontend_origin = "http://localhost:#{frontend_port}"
+backend_environment = ENV.to_h.merge("BROWSER_ORIGIN" => frontend_origin)
+backend_pid = Process.spawn(
+  backend_environment,
+  File.join(backend_root, "bin/rails"), "server", "-b", "127.0.0.1", "-p", backend_port.to_s,
+  chdir: backend_root,
+  pgroup: true
+)
+
+begin
+  wait_for_health!(URI("#{backend_origin}/health/live"), backend_pid)
+  playwright_environment = ENV.to_h.merge(
+    "CI" => "true",
+    "PLAYWRIGHT_EXTERNAL_BACKEND_URL" => backend_origin,
+    "PLAYWRIGHT_FRONTEND_PORT" => frontend_port.to_s,
+    "VITE_BACKEND_ORIGIN" => backend_origin
+  )
+  command = [ "npm", "exec", "--", "playwright", "test", *ARGV ]
+  success = system(playwright_environment, *command, chdir: frontend_root)
+  exit(success ? 0 : 1)
+ensure
+  terminate_process_group(backend_pid)
+end

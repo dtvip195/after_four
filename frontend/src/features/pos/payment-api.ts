@@ -3,6 +3,7 @@ import { array, boolean, envelope, optionalString, pageMeta, record, resource, s
 import { decodeMoney } from "@/features/pos/lib/decode-money"
 
 import type {
+  BankTransferInstructions,
   Page,
   PaymentActivity,
   PaymentRecovery,
@@ -25,6 +26,9 @@ const refundMethods = ["cash_manual", "bank_transfer_manual", "provider"] as con
 const refundStatuses = ["requested", "approved", "execution_pending", "failed", "succeeded"] as const
 const refundExecutionOutcomes = ["pending", "failed", "succeeded"] as const
 const refundActions = ["approve", "execute"] as const
+const bankTransferInstructionStates = [
+  "ready", "configuration_required", "payment_already_settled", "order_not_eligible",
+] as const
 
 function commandHeaders(options: CommandOptions) {
   return { "Idempotency-Key": options.idempotencyKey }
@@ -51,6 +55,36 @@ function decodePaymentStatus(value: unknown): PaymentStatus {
 
 async function readPaymentStatus(branchId: string, orderId: string) {
   return decodePaymentStatus(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/payment`))
+}
+
+function decodeBankTransferInstructions(value: unknown): BankTransferInstructions {
+  const item = resource(envelope(value).data, "bank_transfer_instructions")
+  const attributes = item.attributes
+  const beneficiaryValue = attributes.beneficiary
+  const beneficiary = beneficiaryValue === null ? null : record(beneficiaryValue)
+  const state = recoveryValue(attributes.state, bankTransferInstructionStates)
+  if (state === "ready" && beneficiary === null) throw new ApiRepresentationError()
+  if (state !== "ready" && beneficiary !== null) throw new ApiRepresentationError()
+  if (attributes.qr !== null) throw new ApiRepresentationError()
+
+  return {
+    orderId: string(attributes.order_id),
+    orderNumber: string(attributes.order_number),
+    state,
+    amount: decodeMoney(attributes.amount),
+    transferReference: string(attributes.transfer_reference),
+    beneficiary: beneficiary && {
+      bankName: string(beneficiary.bank_name),
+      accountHolder: string(beneficiary.account_holder),
+      accountNumber: string(beneficiary.account_number),
+    },
+  }
+}
+
+async function readBankTransferInstructions(branchId: string, orderId: string) {
+  return decodeBankTransferInstructions(await apiRequest(
+    `/api/v1/branches/${branchId}/orders/${orderId}/bank-transfer-instructions`
+  ))
 }
 
 function decodeSettlement(value: unknown): Settlement {
@@ -189,6 +223,12 @@ function executeRefund(branchId: string, orderId: string, refundId: string, inpu
   }, options)
 }
 
+function beginRefundExecution(branchId: string, orderId: string, refundId: string, options: CommandOptions) {
+  return refundCommand(`/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/executions`, {
+    data: {},
+  }, options)
+}
+
 function failRefund(branchId: string, orderId: string, refundId: string, reasonCode: string, options: CommandOptions) {
   return refundCommand(`/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/execution-failures`, {
     data: { reason_code: reasonCode },
@@ -308,11 +348,13 @@ async function readPaymentRecovery(branchId: string, orderId: string) {
 
 export {
   approveRefund,
+  beginRefundExecution,
   confirmCash,
   decideReconciliation,
   decodePaymentRecovery,
   executeRefund,
   failRefund,
+  readBankTransferInstructions,
   readPaymentActivity,
   readPaymentRecovery,
   readPaymentStatus,

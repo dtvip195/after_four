@@ -183,6 +183,8 @@ Rails.application.routes.draw do
           post "orders/:order_id/pricing", to: "order_operations#reprice"
           post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
+          get "orders/:order_id/bank-transfer-instructions",
+            to: "payments#bank_transfer_instructions"
           post "orders/:order_id/payment-attempts/cash-confirmations",
             to: "payment_operations#confirm_cash"
           post "orders/:order_id/payment-evidence/customer-claims",

@@ -55,6 +55,17 @@ module PaymentComposition
     )
   end
 
+  def bank_transfer_instructions_query
+    Payments::Application::Queries::GetBankTransferInstructions.new(
+      order_reader: Payments::Infrastructure::Adapters::OrdersBankTransferOrderReader.new(
+        order_query: OrderingComposition.order_read_query
+      ),
+      payment_status_query: payment_status_query,
+      beneficiary_configuration:
+        Payments::Infrastructure::Adapters::EnvironmentBankTransferBeneficiaryConfiguration.new
+    )
+  end
+
   def record_reconciliation_evidence(
     source_type:, order_id:, amount:, currency_code:, external_reference:,
     evidence_digest:, observed_at:, idempotency_key:, authorization:, session_secret: nil,

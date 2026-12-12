@@ -510,6 +510,30 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("approved")
 
     grant_owner_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: {} },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "partial-refund-intent-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("execution_pending")
+    expect(payment_for(order)).to have_attributes(funding_status: "fully_paid", refunded_amount: 0)
+
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: {} },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "partial-refund-second-intent-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("refund_transition_invalid")
+    expect(
+      Payments::Infrastructure::Persistence::RefundExecutionAttemptRecord.where(
+        payment_refund_id: refund_id
+      ).count
+    ).to eq(1)
+
     post refund_action_path(order, refund_id, "execution-failures"),
       params: { data: { reason_code: "manual_payout_interrupted" } },
       headers: mutation_headers(cookie, csrf).merge(
@@ -553,6 +577,7 @@ RSpec.describe "POS Payment operations API", type: :request do
     ).to contain_exactly(
       "payments.refund.requested",
       "payments.refund.approved",
+      "payments.refund.execution_pending",
       "payments.refund.execution_failed",
       "payments.refund.execution_succeeded"
     )

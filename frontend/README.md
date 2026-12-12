@@ -21,7 +21,7 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run build
-cd ../backend && script/run_disposable_tests --command -- env CI=true npm --prefix ../frontend run test:e2e
+cd ../backend && script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
 ```
 
 Run these commands from the `frontend/` directory.
@@ -35,7 +35,8 @@ variables; those variables are public browser configuration.
 
 - `/dashboard` — bounded operational snapshot
 - `/pos` — commercial menu, quote validation, authoritative Draft recovery, confirmation, and exact cash settlement
-- `/orders` — authoritative Order detail, Payment state, recoverable reconciliation/Refund workflows, and redacted activity
+- `/orders` — authoritative Order detail, Payment state, Branch-scoped bank instructions,
+  recoverable two-step Refund execution, reconciliation workflows, and redacted activity
 - `/kitchen` — Preparation queue and versioned Item/Ticket execution
 - `/menu` — Catalog administration
 
@@ -46,14 +47,13 @@ selected Branch as authorization.
 
 ## Browser tests
 
-The Playwright suite uses real Rails endpoints and disposable test data. Local runs can point
-at an already-running isolated backend:
+The Playwright suite uses real Rails endpoints and disposable test data. The repository runner
+starts Rails and Vite on invocation-specific loopback ports and refuses to run outside the
+authorized disposable test environment:
 
 ```bash
-PLAYWRIGHT_EXTERNAL_BACKEND_URL=http://127.0.0.1:3100 \
-VITE_BACKEND_ORIGIN=http://127.0.0.1:3100 \
-E2E_DOCKER_COMPOSE_PROJECT=after-four-posfrontend-e2e \
-npm run test:e2e
+cd ../backend
+script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
 ```
 
 Test-only assurance and Preparation drain scripts reject Production. They exist to exercise
@@ -64,8 +64,10 @@ Role, Branch, state-transition, or database checks.
 
 - There is no browser production MFA/step-up initiation ceremony.
 - Financial recovery traverses the protected activity ledger in stable 100-event keyset pages and retains only Reconciliation/Refund facts between pages; it does not silently truncate an older Case or Refund.
-- Provider automation, split tender, Cash Management, cancellation, remake, stations,
-  printing, handover, deployment, and Production Authorization remain outside this frontend.
+- Real bank beneficiary values and any QR artifact remain inactive until separately approved and
+  supplied to the backend. A customer claim never settles a Payment.
+- Provider automation, split tender, Cash Management, cancellation, remake, stations, printing,
+  handover, deployment, and Production Authorization remain outside this frontend.
 
 See [ADR-0018](../docs/architecture/adr/0018-pos-frontend-ux-integration.md) and the
 [integration architecture](../docs/architecture/after_four_pos_frontend_ux_integration.md).
