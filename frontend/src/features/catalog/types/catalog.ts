@@ -91,7 +91,12 @@ type PriceVersionRecord = {
   brand_id: string
   branch_id: string
   variant_id: string
+  created_by_actor_id: string | null
   creation_request_id: string
+  creation_provenance_status:
+    | "historical_creator_unverified"
+    | "historical_actor_verified"
+    | "future_actor_bound"
   amount_minor: string
   currency_code: "VND"
   lifecycle_status: "draft" | "submitted" | "published" | "cancelled"
