@@ -1,0 +1,84 @@
+import { apiRequest } from "@/lib/api-client"
+import { array, envelope, optionalString, resource, string } from "@/lib/contract-decoder"
+import { decodeMoney } from "@/features/pos/lib/decode-money"
+
+import type { OrderCancellationCase, PreparationRemake } from "@/features/pos/types/operational-recovery"
+
+type CommandOptions = { idempotencyKey: string }
+
+function headers(options: CommandOptions) { return { "Idempotency-Key": options.idempotencyKey } }
+
+function decodeCancellation(value: unknown): OrderCancellationCase {
+  const item = resource(value, "order_cancellation_case")
+  const attributes = item.attributes
+  return {
+    id: item.id,
+    orderId: string(attributes.order_id),
+    status: string(attributes.status) as OrderCancellationCase["status"],
+    orderStatusSnapshot: string(attributes.order_status_snapshot),
+    paymentStateSnapshot: string(attributes.payment_state_snapshot) as OrderCancellationCase["paymentStateSnapshot"],
+    preparationStateSnapshot: string(attributes.preparation_state_snapshot) as OrderCancellationCase["preparationStateSnapshot"],
+    refundRequired: decodeMoney(attributes.refund_required),
+    reason: string(attributes.reason),
+    requestedAt: string(attributes.requested_at),
+    approvedAt: optionalString(attributes.approved_at),
+    executedAt: optionalString(attributes.executed_at),
+    closedAt: optionalString(attributes.closed_at),
+  }
+}
+
+function decodeRemake(value: unknown): PreparationRemake {
+  const item = resource(value, "preparation_remake")
+  const attributes = item.attributes
+  return {
+    id: item.id,
+    originalPreparationItemId: string(attributes.original_preparation_item_id),
+    status: string(attributes.status) as PreparationRemake["status"],
+    reason: string(attributes.reason),
+    requestedAt: string(attributes.requested_at),
+    approvedAt: optionalString(attributes.approved_at),
+    queuedAt: optionalString(attributes.queued_at),
+    completedAt: optionalString(attributes.completed_at),
+  }
+}
+
+async function readCancellation(branchId: string, orderId: string) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellation`))
+  return root.data === null ? null : decodeCancellation(root.data)
+}
+
+async function requestCancellation(branchId: string, orderId: string, reason: string, options: CommandOptions) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations`, {
+    method: "POST", csrf: true, headers: headers(options), body: { data: { reason } },
+  }))
+  return decodeCancellation(root.data)
+}
+
+async function cancellationTransition(branchId: string, orderId: string, caseId: string, transition: "approvals" | "closures", options: CommandOptions) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/${transition}`, {
+    method: "POST", csrf: true, headers: headers(options),
+  }))
+  return decodeCancellation(root.data)
+}
+
+async function readRemakes(branchId: string, orderId: string, caseId: string) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/remakes`))
+  return array(root.data).map(decodeRemake)
+}
+
+async function requestRemake(branchId: string, orderId: string, caseId: string, itemId: string, reason: string, options: CommandOptions) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/remakes`, {
+    method: "POST", csrf: true, headers: headers(options),
+    body: { data: { original_preparation_item_id: itemId, reason } },
+  }))
+  return decodeRemake(root.data)
+}
+
+async function remakeTransition(branchId: string, orderId: string, caseId: string, remakeId: string, transition: "approvals" | "queues" | "completions", options: CommandOptions) {
+  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/remakes/${remakeId}/${transition}`, {
+    method: "POST", csrf: true, headers: headers(options),
+  }))
+  return decodeRemake(root.data)
+}
+
+export { cancellationTransition, readCancellation, readRemakes, remakeTransition, requestCancellation, requestRemake }

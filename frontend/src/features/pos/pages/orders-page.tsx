@@ -10,6 +10,7 @@ import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { operationalStatusLabel } from "@/features/pos/lib/operational-status"
 import { PaymentWorkspace } from "@/features/pos/components/payment-workspace"
+import { OperationalRecoveryCard } from "@/features/pos/components/operational-recovery-card"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { readOrder, readOrders } from "@/features/pos/order-api"
 
@@ -118,6 +119,7 @@ function OrdersPage() {
         {detailLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang tải chi tiết đơn authoritative…</p> : selected ? <>
           <OrderDetailCard order={selected} />
           {selected.status === "draft" ? <Link className="inline-flex min-h-target items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/pos?order=${selected.id}`}>Tiếp tục trong POS</Link> : <PaymentWorkspace key={`${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />}
+          <OperationalRecoveryCard key={`recovery:${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />
         </> : !detailError && <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ClipboardList className="mx-auto mb-3 size-8" /><p>Chọn một đơn để xem chi tiết authoritative.</p><p className="mt-1 text-xs">URL của đơn có thể được lưu và mở lại sau.</p></div></CardContent></Card>}
       </section>
     </div>

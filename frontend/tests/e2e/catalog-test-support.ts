@@ -9,6 +9,7 @@ type CatalogFixture = {
   branch_id: string
   other_branch_id: string
   username: string
+  reviewer_username: string
   staff_username: string
   unassigned_username: string
   last_product_name: string

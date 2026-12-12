@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { ChefHat, CircleDollarSign, ClipboardList, RefreshCw, ShoppingBag } from "lucide-react"
+import { CalendarCheck2, ChefHat, CircleDollarSign, ClipboardList, RefreshCw, ShoppingBag, WalletCards } from "lucide-react"
 import { Link } from "react-router"
 
 import { Button } from "@/components/ui/button"
@@ -49,6 +49,8 @@ function OperationsDashboardPage() {
       <ActionCard to="/pos" icon={ShoppingBag} title="Mở POS" description="Tạo draft, thêm món, xác nhận và thu tiền." />
       <ActionCard to="/orders" icon={CircleDollarSign} title="Orders & Payment" description="Kiểm tra settlement, evidence, refund và activity." />
       <ActionCard to="/kitchen" icon={ChefHat} title="Preparation" description="Thực hiện item và hoàn tất ticket." />
+      <ActionCard to="/cash" icon={WalletCards} title="Cash Session" description="Quản lý drawer custody, count và variance." />
+      <ActionCard to="/daily-closing" icon={CalendarCheck2} title="Daily Closing" description="Đối soát nguồn, blocker và immutable revisions." />
     </div>
   </div>
 }

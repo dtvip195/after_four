@@ -84,16 +84,16 @@ RSpec.describe "Daily Closing API", type: :request do
       "blockers" => []
     )
     expect(report.fetch("totals")).to include(
-      "gross_settled_sales" => 130_000,
-      "successful_refunds" => 10_000,
-      "net_settled_sales" => 120_000,
-      "cash_receipts" => 50_000,
-      "verified_bank_receipts" => 80_000,
-      "bank_refund_payouts" => 10_000,
-      "cash_movement_receipts" => 50_000,
-      "drawer_closing_expected" => 2_050_000,
-      "drawer_closing_actual" => 2_050_000,
-      "drawer_variance" => 0
+      "gross_settled_sales" => money(130_000),
+      "successful_refunds" => money(10_000),
+      "net_settled_sales" => money(120_000),
+      "cash_receipts" => money(50_000),
+      "verified_bank_receipts" => money(80_000),
+      "bank_refund_payouts" => money(10_000),
+      "cash_movement_receipts" => money(50_000),
+      "drawer_closing_expected" => money(2_050_000),
+      "drawer_closing_actual" => money(2_050_000),
+      "drawer_variance" => money(0)
     )
     expect(report.fetch("source_references")).to include(
       "successful_payment_attempt_ids" => contain_exactly(cash_attempt.id, bank_attempt.id),
@@ -213,7 +213,7 @@ RSpec.describe "Daily Closing API", type: :request do
       "report_kind" => "correction",
       "supersedes_report_id" => final_id
     )
-    expect(correction.dig("totals", "gross_settled_sales")).to eq(80_000)
+    expect(correction.dig("totals", "gross_settled_sales")).to eq(money(80_000))
     expect(response.parsed_body.dig("data", "attributes", "history").map { |item| item["id"] })
       .to eq([ final_id, correction.fetch("id") ])
     expect(Reporting::Infrastructure::Persistence::DailyClosingReportRecord.count).to eq(2)
@@ -450,6 +450,10 @@ RSpec.describe "Daily Closing API", type: :request do
       "Origin" => "http://localhost:5173",
       "X-CSRF-Token" => csrf
     }
+  end
+
+  def money(amount)
+    { "amount" => amount.to_s, "currency" => "VND" }
   end
 
   def closing_path

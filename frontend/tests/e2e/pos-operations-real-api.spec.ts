@@ -8,11 +8,31 @@ import {
   signInAs,
 } from "./catalog-test-support"
 
+test("Owner persists a Cash Session lifecycle across a browser reload", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+
+  await page.goto("/cash")
+  await page.getByRole("button", { name: "Mở Session" }).click()
+  await expect(page.getByText("Cash Session đã mở.")).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByText("open", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Ghi count" }).click()
+  await page.getByRole("button", { name: "Đóng Session" }).click()
+  await expect(page.getByText("Session đã đóng.")).toBeVisible()
+  await expect(page.getByText("closed", { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText("Chưa mở", { exact: true })).toBeVisible()
+})
+
 test("Owner completes cash settlement, Preparation execution, refund, and bank reconciliation", async ({ page }) => {
   test.setTimeout(180_000)
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   grantPosAssurances(fixture.username)
+  await ensureCashSessionOpen(page)
 
   const cashOrderNumber = await createAndConfirmOrder(page)
   const cashConfirmation = page.getByRole("button", { name: "Xác nhận đủ tiền mặt" })
@@ -41,8 +61,12 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
   await page.reload()
   await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
+  await switchUser(page, fixture, fixture.reviewer_username)
+  await openOrder(page, cashOrderNumber)
   await refundCard.getByRole("button", { name: "Phê duyệt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt hoàn tiền" }).click()
+  await switchUser(page, fixture, fixture.username)
+  await openOrder(page, cashOrderNumber)
   await refundCard.getByRole("button", { name: "Bắt đầu thực thi" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Bắt đầu thực thi" }).click()
   await expect(refundCard.getByText("Chờ thực thi", { exact: true })).toBeVisible()
@@ -62,10 +86,31 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await page.reload()
   const reconciliationCard = page.getByTestId("payment-reconciliation-card")
   await expect(reconciliationCard.getByText(/Hồ sơ/)).toBeVisible()
+  await switchUser(page, fixture, fixture.reviewer_username)
+  await openOrder(page, bankOrderNumber)
   await reconciliationCard.getByRole("button", { name: "Phê duyệt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt đối soát" }).click()
   await expect(page.getByText("Đã thanh toán", { exact: true }).first()).toBeVisible()
   await expect(page.getByText("Quyết định đối soát", { exact: true }).first()).toBeVisible()
+})
+
+test("an unpaid cancellation executes without a Refund and survives reload", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  const draft = await createDraftWithItem(page)
+
+  await page.goto(`/orders?order=${draft.orderId}`)
+  const recovery = page.getByTestId("operational-recovery-card")
+  await recovery.getByLabel("Operational reason").fill("Customer changed the order before preparation")
+  await recovery.getByRole("button", { name: "Request cancellation" }).click()
+  await expect(recovery.getByText("executed", { exact: true })).toBeVisible()
+  await expect(recovery.getByText("0 ₫", { exact: true })).toBeVisible()
+
+  await page.reload()
+  await expect(recovery.getByText("executed", { exact: true })).toBeVisible()
+  await recovery.getByRole("button", { name: "Close resolved case" }).click()
+  await expect(recovery.getByText("closed", { exact: true })).toBeVisible()
 })
 
 test("Branch Staff cannot elevate into owner financial authority", async ({ page }) => {
@@ -93,6 +138,32 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
   expect(otherBranchStatus).toBe(404)
 })
 
+test("Owner prepares, finalizes, and reloads an immutable Daily Closing", async ({ context, page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+
+  await page.goto("/daily-closing")
+  await expect(page.getByRole("heading", { name: "Đối soát Operating Day" })).toBeVisible()
+  await page.getByRole("button", { name: "Tạo provisional" }).click()
+  await expect(page.getByRole("heading", { name: "Revision 1 · provisional" })).toBeVisible()
+  await expect(page.getByText("Authoritative guards không phát hiện blocker.")).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Revision 1 · provisional" })).toBeVisible()
+  await page.getByRole("button", { name: "Owner finalize" }).click()
+  await expect(page.getByRole("heading", { name: "Revision 2 · final" })).toBeVisible()
+  await expect(page.getByText("Sẵn sàng theo nguồn tại cutoff này.")).toBeVisible()
+
+  const url = page.url()
+  await page.close()
+  const reopened = await context.newPage()
+  await reopened.goto(url)
+  await expect(reopened.getByRole("heading", { name: "Revision 2 · final" })).toBeVisible()
+  await expect(reopened.getByText("Revision 1", { exact: true })).toBeVisible()
+  await expect(reopened.getByText("Revision 2", { exact: true })).toBeVisible()
+})
+
 test("operational workspaces fit phone, tablet, and desktop viewports", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
@@ -103,6 +174,8 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
     ["/pos", "Bán hàng tại quầy"],
     ["/orders", "Đơn hàng & tài chính"],
     ["/kitchen", "Hàng đợi pha chế"],
+    ["/cash", "Cash Session & drawer custody"],
+    ["/daily-closing", "Đối soát Operating Day"],
   ] as const
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
@@ -175,6 +248,7 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   grantPosAssurances(fixture.username)
+  await ensureCashSessionOpen(page)
   const orderNumber = await createAndConfirmOrder(page)
   await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
@@ -351,6 +425,27 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Xác nhận đơn" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
   return orderNumber
+}
+
+async function ensureCashSessionOpen(page: import("@playwright/test").Page) {
+  await page.goto("/cash")
+  const open = page.getByRole("button", { name: "Mở Session" })
+  const count = page.getByRole("button", { name: "Ghi count" })
+  await expect(open.or(count)).toBeEnabled()
+  if (!(await count.isVisible().catch(() => false))) await open.click()
+  await expect(count).toBeVisible()
+}
+
+async function switchUser(
+  page: import("@playwright/test").Page,
+  fixture: ReturnType<typeof seedCatalogFixture>,
+  username: string,
+) {
+  await page.getByRole("button", { name: "Mở menu người dùng" }).click()
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
+  await signInAs(page, fixture, username)
+  grantPosAssurances(username)
+  await page.reload()
 }
 
 async function createDraftWithItem(page: import("@playwright/test").Page) {

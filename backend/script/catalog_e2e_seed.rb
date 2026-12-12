@@ -56,8 +56,27 @@ owner.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
 owner.password = password
 owner.password_confirmation = password
 owner.save!
+reviewer = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
+  organization_id: organization.id,
+  username: "catalog-e2e-reviewer"
+)
+reviewer.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
+reviewer.password = password
+reviewer.password_confirmation = password
+reviewer.save!
 Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
   user_id: owner.id,
+  organization_id: organization.id,
+  role_code: "owner",
+  branch_id: nil,
+  terminated_at: nil
+) do |record|
+  record.effective_from = 1.hour.ago
+  record.owner_approval_reference = SecureRandom.uuid
+  record.approved_by_user_id = approver.id
+end
+Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
+  user_id: reviewer.id,
   organization_id: organization.id,
   role_code: "owner",
   branch_id: nil,
@@ -256,6 +275,7 @@ puts "E2E_FIXTURE=#{JSON.generate(
   branch_id: branch.id,
   other_branch_id: other_branch.id,
   username: owner.username,
+  reviewer_username: reviewer.username,
   staff_username: staff.username,
   unassigned_username: unassigned_staff.username,
   last_product_name:,
