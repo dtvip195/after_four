@@ -1,12 +1,14 @@
 # AFTER FOUR Stage B Completion Report
 
-**Status:** `STAGE_B_PARTIALLY_COMPLETE`
+**Status:** `STAGE_B_PARTIALLY_COMPLETE_AND_DRAFT_PR_CREATED`
 
 **Date:** 2026-12-12 (Asia/Tokyo)
 
 **Branch:** `feat/stage-b-financial-operations`
 
 **Base:** `development` at `ce5fc52d09a170251c7df6d7724011aa01473773`
+
+**Draft PR:** [#204](https://github.com/dtvip195/after_four/pull/204)
 
 ## 1. Executive verdict
 
@@ -22,6 +24,7 @@ B-01, B-02 and B-05 remain inactive because the canonical Launch Readiness Plan 
 - Verified PR #202 and #203 merge history at the base.
 - Dedicated worktree: `/Users/tad/project/after_four-stage-b`
 - Dedicated branch: `feat/stage-b-financial-operations`
+- Draft PR: `#204`, targeting `development` without merge or deployment.
 - Worktree started clean. No user changes were copied from another worktree.
 - No merge, deploy, Production access or shared Development database mutation occurred.
 
