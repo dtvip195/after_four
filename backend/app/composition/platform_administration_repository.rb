@@ -9,6 +9,7 @@ class PlatformAdministrationRepository
 
   def initialize(notification_publisher: PlatformNotificationPublisher.new,
     notification_health: PlatformNotificationsComposition.delivery_health,
+    notification_store: PlatformNotificationsComposition.store,
     governance_lifecycle: nil,
     directory: OrganizationPlatformDirectoryComposition.use_case,
     identity_gateway: IdentityAdministrationComposition.gateway,
@@ -19,6 +20,7 @@ class PlatformAdministrationRepository
     transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary)
     @notification_publisher = notification_publisher
     @notification_health = notification_health
+    @notification_store = notification_store
     @governance_lifecycle = governance_lifecycle || OwnerGovernanceLifecycle.new(
       notification_publisher:
     )
@@ -320,6 +322,55 @@ class PlatformAdministrationRepository
     }
   end
 
+  def reissue_owner_invitation_token(context:, id:, brand_id:, owner_identity_id:, reason:,
+    step_up_assurance_reference:)
+    token = SecureRandom.urlsafe_base64(32)
+    rotated = transaction_boundary.call do
+      now = Time.current
+      result = identity_gateway.reissue_owner_invitation_token(
+        invitation_id: id,
+        expected_brand_id: brand_id,
+        expected_owner_identity_id: owner_identity_id,
+        token_digest: digest(token),
+        now:
+      )
+      raise Error::Conflict unless result
+
+      delivery_id = notification_store.supersede_pending_owner_invitation_delivery(
+        event_reference: id,
+        now:
+      )
+      raise Error::Conflict unless delivery_id
+
+      invitation = result.fetch(:invitation)
+      append_event!(
+        context:,
+        action: "platform.owner.invitation_token_reissued",
+        target_type: "owner_invitation",
+        target_id: invitation.id,
+        metadata: {
+          invitation_id: invitation.id,
+          brand_id: invitation.brand_id,
+          owner_identity_id: invitation.owner_identity_id,
+          membership_id: result.fetch(:membership_id),
+          membership_generation: result.fetch(:membership_generation),
+          previous_token_generation: result.fetch(:previous_token_generation),
+          new_token_generation: invitation.token_generation,
+          original_expires_at: invitation.expires_at.iso8601,
+          root_actor_id: context.root_identity_id,
+          step_up_assurance_reference:,
+          superseded_email_delivery_id: delivery_id,
+          reason: required_text(reason, 2_000)
+        }
+      )
+      result
+    end
+    {
+      invitation: serialize_owner_invitation(rotated.fetch(:invitation)),
+      delivery_token: token
+    }
+  end
+
   def list_organizations(context:, brand_id: nil)
     { organizations: directory.list_organizations(brand_id:, limit: 300)
       .map { |organization| serialize_organization(organization) } }
@@ -552,7 +603,7 @@ class PlatformAdministrationRepository
 
   private
 
-  attr_reader :notification_publisher, :notification_health, :governance_lifecycle,
+  attr_reader :notification_publisher, :notification_health, :notification_store, :governance_lifecycle,
     :directory, :identity_gateway, :invitation_reconciliation, :governance_repository, :support_access,
     :audit_trail, :transaction_boundary
 
@@ -681,6 +732,7 @@ class PlatformAdministrationRepository
       status: membership.status, generation: membership.generation,
       effective_from: membership.effective_from, ended_at: membership.ended_at,
       governance_policy_version: membership.governance_policy_version,
+      invitation: membership.invitation && serialize_owner_invitation(membership.invitation),
       created_at: membership.created_at
     }
   end
@@ -696,7 +748,9 @@ class PlatformAdministrationRepository
     {
       id: invitation.id, brand_id: invitation.brand_id,
       owner_identity_id: invitation.owner_identity_id, email: invitation.email,
-      status: invitation.status, expires_at: invitation.expires_at, created_at: invitation.created_at
+      status: invitation.status, token_generation: invitation.token_generation,
+      expires_at: invitation.expires_at, created_at: invitation.created_at,
+      reissue_eligible: invitation.status == "pending" && invitation.expires_at > Time.current
     }
   end
 

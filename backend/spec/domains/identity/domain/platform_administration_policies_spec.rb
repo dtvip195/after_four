@@ -15,6 +15,19 @@ RSpec.describe "Platform Administration identity policies" do
     end
   end
 
+  describe Identity::Domain::Policies::DevelopmentPlatformRootFactorPolicy do
+    subject(:policy) { described_class.new }
+
+    it "accepts one active verified platform credential without backup or attachment restrictions" do
+      platform = { revoked: false, authenticator_attachment: "platform", backup_eligible: true }
+
+      expect(policy.version).to eq("root-webauthn-dev-single-factor-v1")
+      expect(policy.activation_allowed?([ platform ])).to be(true)
+      expect(policy.activation_allowed?([ platform.merge(revoked: true) ])).to be(false)
+      expect(policy.activation_allowed?([])).to be(false)
+    end
+  end
+
   describe Identity::Domain::Policies::EqualOwnerGovernancePolicy do
     subject(:policy) { described_class.new }
 

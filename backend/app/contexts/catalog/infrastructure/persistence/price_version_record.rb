@@ -6,8 +6,9 @@ module Catalog
 
         LIFECYCLE_STATUSES = %w[draft submitted published cancelled].freeze
 
-        validates :organization_id, :brand_id, :branch_id, :variant_id, :created_by_actor_id,
+        validates :organization_id, :brand_id, :branch_id, :variant_id,
           :creation_request_id, presence: true
+        validates :created_by_actor_id, presence: true, on: :create
         validates :creation_request_id, length: { in: 16..200 }, format: { with: /\A[\x21-\x7E]+\z/ }
         validates :creation_request_fingerprint, format: { with: /\A[0-9a-f]{64}\z/ }
         validates :creation_result, presence: true
@@ -16,6 +17,15 @@ module Catalog
         validates :lifecycle_status, inclusion: { in: LIFECYCLE_STATUSES }
         validates :effective_from, presence: true
         validate :effective_interval_is_valid
+
+        def creation_provenance_status
+          return "historical_creator_unverified" if created_by_actor_id.nil?
+
+          result_actor = creation_result.is_a?(Hash) && creation_result["created_by_actor_id"]
+          return "future_actor_bound" if result_actor == created_by_actor_id
+
+          "historical_actor_verified"
+        end
 
         def to_domain
           Domain::Entities::PriceVersion.new(

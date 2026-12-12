@@ -3,8 +3,10 @@ module Api
     class PlatformAdministrationController < BaseController
       include PlatformRootSessionAuthentication
 
+      SECURITY_RATE_LIMIT_STORE = ::Platform::SecurityRateLimitStore.build
+
       COMMAND_ACTIONS = %i[
-        create_brand update_brand transition_brand invite_initial_owner decide_owner_governance
+        create_brand update_brand transition_brand invite_initial_owner reissue_owner_invitation_token decide_owner_governance
         update_owner_identity issue_owner_recovery create_organization
         transition_organization create_branch transition_branch revoke_root_session
         request_support_access activate_support_access revoke_support_access
@@ -14,6 +16,12 @@ module Api
       before_action :authenticate_platform_root!
       before_action :require_platform_same_origin!, only: COMMAND_ACTIONS
       before_action :verify_platform_root_csrf!, only: COMMAND_ACTIONS
+
+      rate_limit to: 3, within: 15.minutes,
+        only: :reissue_owner_invitation_token,
+        by: -> { "#{request.remote_ip}:owner-invitation-token-reissue" },
+        store: SECURITY_RATE_LIMIT_STORE,
+        with: -> { render_reissue_rate_limit_failure }
 
       def overview
         render_console(:overview)
@@ -52,6 +60,16 @@ module Api
           :invite_initial_owner,
           { brand_id: params[:brand_id], email: params[:email], display_name: params[:display_name] },
           success_status: :created
+        )
+      end
+
+      def reissue_owner_invitation_token
+        render_console(
+          :reissue_owner_invitation_token,
+          id: params[:id],
+          brand_id: params[:brand_id],
+          owner_identity_id: params[:owner_identity_id],
+          reason: params[:reason]
         )
       end
 
@@ -191,6 +209,15 @@ module Api
             "The Platform Administration request could not be completed.",
           status:,
           retryable: code == "dependency_unavailable"
+        )
+      end
+
+      def render_reissue_rate_limit_failure
+        render_api_error(
+          code: "rate_limited",
+          message: "Too many Owner invitation token reissue attempts.",
+          status: :too_many_requests,
+          retryable: true
         )
       end
 

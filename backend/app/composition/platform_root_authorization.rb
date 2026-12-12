@@ -6,11 +6,16 @@ class PlatformRootAuthorization
   end
 
   def step_up_satisfied?(context:, action_code:, target_id: nil)
-    PlatformRootIdentityComposition.authentication_use_case.call(
+    step_up_reference(context:, action_code:, target_id:).present?
+  end
+
+  def step_up_reference(context:, action_code:, target_id: nil)
+    result = PlatformRootIdentityComposition.authentication_use_case.call(
       operation: :assurance_valid,
       context:,
       action_code:,
       target_id:
-    ).success?
+    )
+    result.success? ? result.payload[:assurance_reference] : nil
   end
 end

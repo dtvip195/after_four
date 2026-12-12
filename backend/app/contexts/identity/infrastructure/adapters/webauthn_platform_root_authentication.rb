@@ -17,6 +17,10 @@ module Identity
         RecoveryRequestRecord = Persistence::PlatformRootRecoveryRequestRecord
         RecoveryApprovalRecord = Persistence::PlatformRootRecoveryApprovalRecord
         POLICY_VERSION = "root-webauthn-v1"
+        DEVELOPMENT_POLICY_VERSION = "root-webauthn-dev-single-factor-v1"
+        LEGACY_INITIAL_BOOTSTRAP_PURPOSE = "legacy_initial_bootstrap"
+        INITIAL_BOOTSTRAP_PURPOSE = "initial_bootstrap"
+        BOOTSTRAP_RESUME_PURPOSE = "bootstrap_resume"
         RECOVERY_CUSTODIAN_LABELS = %w[offline-custodian-a offline-custodian-b].freeze
 
         def initialize(audit_log:, clock: -> { Time.now.utc },
@@ -35,14 +39,24 @@ module Identity
 
         def issue_bootstrap(email:, display_name:, lifetime_seconds: 30.minutes.to_i)
           raw_token = SecureRandom.urlsafe_base64(32)
+          root_id = SecureRandom.uuid
+          generation = 1
           root = RootRecord.create!(
+            id: root_id,
             singleton_key: 1,
             email: email.to_s.strip.downcase,
             display_name: display_name.to_s.strip,
             webauthn_user_handle: WebAuthn.generate_user_id,
             status: "pending_bootstrap",
-            bootstrap_token_digest: digest(raw_token),
-            bootstrap_expires_at: now + Integer(lifetime_seconds)
+            bootstrap_token_digest: digest(bootstrap_token_binding(
+              root_id:,
+              purpose: INITIAL_BOOTSTRAP_PURPOSE,
+              generation:,
+              token: raw_token
+            )),
+            bootstrap_expires_at: now + Integer(lifetime_seconds),
+            bootstrap_token_purpose: INITIAL_BOOTSTRAP_PURPOSE,
+            bootstrap_token_generation: generation
           )
           append_event!(
             actor_type: "system",
@@ -56,19 +70,243 @@ module Identity
             expires_at: root.bootstrap_expires_at)
         end
 
-        def bootstrap_options(token:)
+        def resume_bootstrap(root_identity_id:, expected_active_factor_count:,
+          expected_qualifying_factor_count:, reason:, authorization_reference:,
+          lifetime_seconds: 15.minutes.to_i)
+          lifetime = Integer(lifetime_seconds)
+          expected_active = Integer(expected_active_factor_count)
+          expected_qualifying = Integer(expected_qualifying_factor_count)
+          normalized_resume_reason = reason.to_s.strip.first(160).presence
+          normalized_authorization_reference = authorization_reference.to_s.strip.first(160).presence
+          return Result.failure unless lifetime.between?(1, 30.minutes.to_i)
+          return Result.failure unless normalized_resume_reason && normalized_authorization_reference
+
+          raw_token = SecureRandom.urlsafe_base64(32)
+          payload = RootRecord.transaction do
+            root = RootRecord.lock.find_by(
+              id: root_identity_id,
+              singleton_key: 1,
+              status: "pending_bootstrap"
+            )
+            break nil unless root
+            if root.bootstrap_expires_at && root.bootstrap_expires_at > now
+              append_event!(
+                actor_type: "system",
+                action: "platform.root.bootstrap.resume_denied",
+                target_type: "platform_root_identity",
+                target_id: root.id,
+                outcome: "denied",
+                metadata: {
+                  authorization_reference: normalized_authorization_reference,
+                  reason_code: "live_token_exists"
+                }
+              )
+              break nil
+            end
+
+            active_credentials = root.credentials.where(revoked_at: nil)
+            qualifying_count = active_credentials.where(
+              authenticator_attachment: "cross-platform",
+              backup_eligible: false
+            ).count
+            unless active_credentials.count == expected_active && qualifying_count == expected_qualifying
+              append_event!(
+                actor_type: "system",
+                action: "platform.root.bootstrap.resume_denied",
+                target_type: "platform_root_identity",
+                target_id: root.id,
+                outcome: "denied",
+                metadata: {
+                  authorization_reference: normalized_authorization_reference,
+                  reason_code: "factor_state_mismatch"
+                }
+              )
+              break nil
+            end
+
+            invalidated_ceremony_count = invalidate_bootstrap_ceremonies!(root.id)
+            expires_at = now + lifetime
+            generation = root.bootstrap_token_generation + 1
+            root.update!(
+              bootstrap_token_digest: digest(bootstrap_token_binding(
+                root_id: root.id,
+                purpose: BOOTSTRAP_RESUME_PURPOSE,
+                generation:,
+                token: raw_token
+              )),
+              bootstrap_expires_at: expires_at,
+              bootstrap_token_purpose: BOOTSTRAP_RESUME_PURPOSE,
+              bootstrap_token_generation: generation
+            )
+            append_event!(
+              actor_type: "system",
+              action: "platform.root.bootstrap.resume_issued",
+              target_type: "platform_root_identity",
+              target_id: root.id,
+              outcome: "succeeded",
+              metadata: {
+                authorization_reference: normalized_authorization_reference,
+                reason: normalized_resume_reason,
+                expires_at: expires_at.iso8601,
+                factor_count: expected_active,
+                next_factor_ordinal: expected_active + 1,
+                invalidated_ceremony_count:
+              }
+            )
+            {
+              root_identity_id: root.id,
+              bootstrap_token: raw_token,
+              expires_at:,
+              factor_count: expected_active,
+              next_factor_ordinal: expected_active + 1
+            }
+          end
+
+          payload ? Result.success(payload) : Result.failure
+        end
+
+        def bootstrap_status(token:)
           root = root_for_bootstrap(token)
           return Result.failure unless root
 
-          options = registration_options(root)
-          ceremony = CeremonyRecord.create!(
-            platform_root_identity_id: root.id,
-            purpose: "bootstrap_registration",
-            challenge: options.challenge,
-            policy_version: POLICY_VERSION,
-            expires_at: now + ceremony_seconds
+          factor_status_payload(root)
+            .merge(
+              root_identity_id: root.id,
+              root_status: root.status,
+              token_expires_at: root.bootstrap_expires_at,
+              policy_version:,
+              existing_credential_assertion_available: existing_credential_bootstrap_available?(root)
+            )
+            .then { |payload| Result.success(payload) }
+        end
+
+        def bootstrap_options(token:)
+          payload = RootRecord.transaction do
+            root = root_for_bootstrap(token, lock: true)
+            break nil unless root
+            break nil if existing_credential_bootstrap_available?(root)
+
+            authenticator_attachment = if root.bootstrap_token_purpose == BOOTSTRAP_RESUME_PURPOSE
+              "cross-platform"
+            end
+            options = registration_options(root, authenticator_attachment:)
+            ceremony = CeremonyRecord.create!(
+              platform_root_identity_id: root.id,
+              purpose: "bootstrap_registration",
+              challenge: options.challenge,
+              policy_version:,
+              expires_at: now + ceremony_seconds,
+              bootstrap_token_generation: root.bootstrap_token_generation
+            )
+            factor_status_payload(root).merge(
+              ceremony_id: ceremony.id,
+              public_key: options.as_json
+            )
+          end
+
+          payload ? Result.success(payload) : Result.failure
+        end
+
+        def bootstrap_existing_credential_options(token:)
+          payload = RootRecord.transaction do
+            root = root_for_bootstrap(token, lock: true)
+            break nil unless existing_credential_bootstrap_available?(root)
+
+            options = WebAuthn::Credential.options_for_get(
+              allow: root.credentials.where(revoked_at: nil).pluck(:credential_id),
+              user_verification: "required"
+            )
+            ceremony = CeremonyRecord.create!(
+              platform_root_identity_id: root.id,
+              purpose: "bootstrap_assertion",
+              challenge: options.challenge,
+              policy_version:,
+              expires_at: now + ceremony_seconds,
+              bootstrap_token_generation: root.bootstrap_token_generation
+            )
+            factor_status_payload(root).merge(
+              ceremony_id: ceremony.id,
+              policy_version:,
+              public_key: options.as_json
+            )
+          end
+
+          payload ? Result.success(payload) : Result.failure
+        end
+
+        def bootstrap_existing_credential_verify(token:, ceremony_id:, credential:)
+          recovery_materials = nil
+          root = root_for_bootstrap(token)
+          return Result.failure unless existing_credential_bootstrap_available?(root)
+          ceremony = claim_ceremony(
+            root_id: root.id,
+            ceremony_id:,
+            purpose: "bootstrap_assertion",
+            bootstrap_token_generation: root.bootstrap_token_generation,
+            policy_version:
           )
-          Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
+          return Result.failure unless ceremony
+
+          payload = RootRecord.transaction do
+            root = root_for_bootstrap(token, lock: true)
+            break nil unless existing_credential_bootstrap_available?(root)
+            stored, verified = verify_assertion(root:, ceremony:, credential:)
+            break nil unless stored
+
+            active_credentials = root.credentials.where(revoked_at: nil).map do |item|
+              credential_policy_attributes(item)
+            end
+            break nil unless factor_policy.activation_allowed?(active_credentials)
+
+            stored.update!(sign_count: verified.sign_count, last_used_at: now)
+            recovery_materials = create_recovery_materials!(root)
+            root.update!(
+              status: "active",
+              activated_at: now,
+              bootstrap_token_digest: nil,
+              bootstrap_expires_at: nil,
+              bootstrap_token_purpose: nil
+            )
+            ceremony.update!(outcome: "succeeded")
+            append_event!(
+              actor_type: "platform_root",
+              actor_id: root.id,
+              action: "platform.root.bootstrap.existing_credential_verified",
+              target_type: "platform_root_webauthn_credential",
+              target_id: stored.id,
+              outcome: "succeeded",
+              metadata: {
+                activated: true,
+                factor_count: active_credentials.length,
+                policy_version:
+              }
+            )
+            append_event!(
+              actor_type: "platform_root",
+              actor_id: root.id,
+              action: "platform.root.bootstrap.resume_consumed",
+              target_type: "platform_root_identity",
+              target_id: root.id,
+              outcome: "succeeded",
+              metadata: {
+                activated: true,
+                factor_count: active_credentials.length,
+                existing_credential: true,
+                policy_version:
+              }
+            )
+            {
+              activated: true,
+              factor_count: active_credentials.length,
+              policy_version:
+            }
+          end
+          unless payload
+            mark_claimed_ceremony_failed(ceremony.id)
+            return Result.failure
+          end
+
+          Result.success(payload.merge(recovery_materials:))
         end
 
         def bootstrap_verify(token:, ceremony_id:, credential:, nickname:, transports: [], authenticator_attachment: nil)
@@ -76,7 +314,11 @@ module Identity
           root = root_for_bootstrap(token)
           return Result.failure unless root
           ceremony = claim_ceremony(
-            root_id: root.id, ceremony_id:, purpose: "bootstrap_registration"
+            root_id: root.id,
+            ceremony_id:,
+            purpose: "bootstrap_registration",
+            bootstrap_token_generation: root.bootstrap_token_generation,
+            policy_version:
           )
           return Result.failure unless ceremony
 
@@ -102,13 +344,21 @@ module Identity
               }
             end
             activated = factor_policy.activation_allowed?(active_credentials)
+            resumed = root.bootstrap_token_purpose == BOOTSTRAP_RESUME_PURPOSE
             if activated
               recovery_materials = create_recovery_materials!(root)
               root.update!(
                 status: "active",
                 activated_at: now,
                 bootstrap_token_digest: nil,
-                bootstrap_expires_at: nil
+                bootstrap_expires_at: nil,
+                bootstrap_token_purpose: nil
+              )
+            elsif resumed
+              root.update!(
+                bootstrap_token_digest: nil,
+                bootstrap_expires_at: nil,
+                bootstrap_token_purpose: nil
               )
             end
             append_event!(
@@ -118,8 +368,28 @@ module Identity
               target_type: "platform_root_webauthn_credential",
               target_id: created.id,
               outcome: "succeeded",
-              metadata: { activated: activated, factor_count: active_credentials.length }
+              metadata: {
+                activated:,
+                resumed:,
+                factor_count: active_credentials.length,
+                factor_ordinal: active_credentials.length
+              }
             )
+            if resumed
+              append_event!(
+                actor_type: "platform_root",
+                actor_id: root.id,
+                action: "platform.root.bootstrap.resume_consumed",
+                target_type: "platform_root_identity",
+                target_id: root.id,
+                outcome: "succeeded",
+                metadata: {
+                  activated:,
+                  factor_count: active_credentials.length,
+                  factor_ordinal: active_credentials.length
+                }
+              )
+            end
             { activated:, factor_count: active_credentials.length }
           end
           unless payload
@@ -134,6 +404,10 @@ module Identity
         def authentication_options
           root = RootRecord.find_by(singleton_key: 1, status: "active")
           return Result.failure unless root
+          active_credentials = root.credentials.where(revoked_at: nil).map do |credential|
+            credential_policy_attributes(credential)
+          end
+          return Result.failure unless factor_policy.activation_allowed?(active_credentials)
 
           options = WebAuthn::Credential.options_for_get(
             allow: root.credentials.where(revoked_at: nil).pluck(:credential_id),
@@ -143,7 +417,7 @@ module Identity
             platform_root_identity_id: root.id,
             purpose: "authentication",
             challenge: options.challenge,
-            policy_version: POLICY_VERSION,
+            policy_version:,
             expires_at: now + ceremony_seconds
           )
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
@@ -154,7 +428,12 @@ module Identity
           raw_csrf = nil
           root = RootRecord.find_by(singleton_key: 1, status: "active")
           return Result.failure unless root
-          ceremony = claim_ceremony(root_id: root.id, ceremony_id:, purpose: "authentication")
+          ceremony = claim_ceremony(
+            root_id: root.id,
+            ceremony_id:,
+            purpose: "authentication",
+            policy_version:
+          )
           return Result.failure unless ceremony
 
           payload = RootRecord.transaction do
@@ -258,7 +537,7 @@ module Identity
             action_code: action_code,
             target_id: target_id.presence,
             challenge: options.challenge,
-            policy_version: POLICY_VERSION,
+            policy_version:,
             expires_at: now + ceremony_seconds
           )
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json, target_id: target_id)
@@ -269,7 +548,8 @@ module Identity
           root = RootRecord.find_by(id: context.root_identity_id, status: "active")
           return Result.failure unless root
           ceremony = claim_ceremony(
-            root_id: root.id, ceremony_id:, purpose: "step_up", session_id: context.session_id
+            root_id: root.id, ceremony_id:, purpose: "step_up", session_id: context.session_id,
+            policy_version:
           )
           return Result.failure unless ceremony
 
@@ -288,7 +568,7 @@ module Identity
               target_id: ceremony.target_id,
               verified_at: now,
               expires_at: now + step_up_seconds,
-              policy_version: POLICY_VERSION
+              policy_version:
             )
             stored.update!(sign_count: verified.sign_count, last_used_at: now)
             ceremony.update!(outcome: "succeeded")
@@ -316,7 +596,7 @@ module Identity
             purpose: "factor_registration",
             action_code: "platform.root.factor.manage",
             challenge: options.challenge,
-            policy_version: POLICY_VERSION,
+            policy_version:,
             expires_at: now + ceremony_seconds
           )
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
@@ -327,7 +607,8 @@ module Identity
           root = RootRecord.find_by(id: context.root_identity_id, status: "active")
           return Result.failure unless root
           ceremony = claim_ceremony(
-            root_id: root.id, ceremony_id:, purpose: "factor_registration", session_id: context.session_id
+            root_id: root.id, ceremony_id:, purpose: "factor_registration", session_id: context.session_id,
+            policy_version:
           )
           return Result.failure unless ceremony
 
@@ -584,7 +865,7 @@ module Identity
             purpose: "recovery_registration",
             action_code: request.id,
             challenge: options.challenge,
-            policy_version: POLICY_VERSION,
+            policy_version:,
             expires_at: now + ceremony_seconds
           )
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
@@ -599,7 +880,8 @@ module Identity
             root_id: request.platform_root_identity_id,
             ceremony_id:,
             purpose: "recovery_registration",
-            action_code: request.id
+            action_code: request.id,
+            policy_version:
           )
           return Result.failure unless ceremony
 
@@ -666,12 +948,24 @@ module Identity
         end
 
         def assurance_valid(context:, action_code:, target_id: nil)
-          assurance_valid_value?(context:, action_code:, target_id:) ? Result.success : Result.failure("step_up_required")
+          assurance = valid_assurance(context:, action_code:, target_id:)
+          assurance ? Result.success(assurance_reference: assurance.id) : Result.failure("step_up_required")
         end
 
         private
 
         attr_reader :audit_log, :clock, :factor_policy
+
+        def policy_version
+          factor_policy.version
+        end
+
+        def existing_credential_bootstrap_available?(root)
+          root &&
+            policy_version == DEVELOPMENT_POLICY_VERSION &&
+            root.bootstrap_token_purpose == BOOTSTRAP_RESUME_PURPOSE &&
+            root.credentials.where(revoked_at: nil).exists?
+        end
 
         def now
           clock.call.utc
@@ -696,13 +990,73 @@ module Identity
         def root_for_bootstrap(token, lock: false)
           scope = lock ? RootRecord.lock : RootRecord
           root = scope.find_by(singleton_key: 1, status: "pending_bootstrap")
-          return unless root&.bootstrap_expires_at&.future?
-          return unless secure_digest_match?(root.bootstrap_token_digest, token)
+          return unless root&.bootstrap_expires_at && root.bootstrap_expires_at > now
+          purpose = root.bootstrap_token_purpose
+          generation = root.bootstrap_token_generation
+          allowed_purposes = [
+            LEGACY_INITIAL_BOOTSTRAP_PURPOSE,
+            INITIAL_BOOTSTRAP_PURPOSE,
+            BOOTSTRAP_RESUME_PURPOSE
+          ]
+          return unless allowed_purposes.include?(purpose)
+          token_value = if purpose == LEGACY_INITIAL_BOOTSTRAP_PURPOSE
+            return unless policy_version == POLICY_VERSION
+
+            token
+          else
+            bootstrap_token_binding(root_id: root.id, purpose:, generation:, token:)
+          end
+          return unless secure_digest_match?(root.bootstrap_token_digest, token_value)
 
           root
         end
 
-        def registration_options(root)
+        def invalidate_bootstrap_ceremonies!(root_id)
+          scope = CeremonyRecord.where(
+            platform_root_identity_id: root_id,
+            purpose: "bootstrap_registration",
+            consumed_at: nil
+          )
+          expired_count = scope.where(expires_at: ..now).update_all(
+            consumed_at: now,
+            outcome: "expired",
+            updated_at: now
+          )
+          superseded_count = scope.where(expires_at: now..).update_all(
+            consumed_at: now,
+            outcome: "superseded",
+            updated_at: now
+          )
+          expired_count + superseded_count
+        end
+
+        def bootstrap_token_binding(root_id:, purpose:, generation:, token:)
+          [ policy_version, root_id, purpose, generation, token ].join(":")
+        end
+
+        def factor_status_payload(root)
+          active_credentials = root.credentials.where(revoked_at: nil)
+          factor_count = active_credentials.count
+          credentials = active_credentials.map do |credential|
+            {
+              revoked: false,
+              authenticator_attachment: credential.authenticator_attachment,
+              backup_eligible: credential.backup_eligible
+            }
+          end
+          {
+            factor_count:,
+            next_factor_ordinal: factor_count + 1,
+            policy_satisfied: factor_policy.activation_allowed?(credentials)
+          }
+        end
+
+        def registration_options(root, authenticator_attachment: nil)
+          authenticator_selection = {
+            resident_key: "required",
+            user_verification: "required"
+          }
+          authenticator_selection[:authenticator_attachment] = authenticator_attachment if authenticator_attachment
           WebAuthn::Credential.options_for_create(
             user: {
               id: root.webauthn_user_handle,
@@ -710,10 +1064,7 @@ module Identity
               display_name: root.display_name
             },
             exclude: root.credentials.pluck(:credential_id),
-            authenticator_selection: {
-              resident_key: "required",
-              user_verification: "required"
-            }
+            authenticator_selection:
           )
         end
 
@@ -753,7 +1104,8 @@ module Identity
           [ stored, verified ]
         end
 
-        def claim_ceremony(root_id:, ceremony_id:, purpose:, session_id: nil, action_code: nil)
+        def claim_ceremony(root_id:, ceremony_id:, purpose:, session_id: nil, action_code: nil,
+          bootstrap_token_generation: nil, policy_version: nil)
           attributes = {
             id: ceremony_id,
             platform_root_identity_id: root_id,
@@ -763,6 +1115,8 @@ module Identity
             expires_at: now..
           }
           attributes[:action_code] = action_code if action_code
+          attributes[:bootstrap_token_generation] = bootstrap_token_generation if bootstrap_token_generation
+          attributes[:policy_version] = policy_version if policy_version
           claimed_at = now
           updated = CeremonyRecord.where(attributes).update_all(
             consumed_at: claimed_at,
@@ -795,8 +1149,12 @@ module Identity
         end
 
         def assurance_valid_value?(context:, action_code:, target_id: nil)
-          return false unless Application::Contracts::TrustedPlatformContext.trusted?(context)
-          return false unless valid_action_code?(action_code)
+          valid_assurance(context:, action_code:, target_id:).present?
+        end
+
+        def valid_assurance(context:, action_code:, target_id: nil)
+          return unless Application::Contracts::TrustedPlatformContext.trusted?(context)
+          return unless valid_action_code?(action_code)
 
           AssuranceRecord.where(
             platform_root_identity_id: context.root_identity_id,
@@ -805,7 +1163,7 @@ module Identity
             target_id: target_id.presence,
             invalidated_at: nil,
             expires_at: now..
-          ).exists?
+          ).order(expires_at: :desc).first
         end
 
         def valid_action_code?(value)
@@ -887,7 +1245,7 @@ module Identity
         end
 
         def recovery_approval_digest(request:, material:, decision:)
-          digest([ POLICY_VERSION, request.id, material.code_digest, decision ].join(":"))
+          digest([ policy_version, request.id, material.code_digest, decision ].join(":"))
         end
 
         def valid_recovery_approval?(request:, material:, decision:)
@@ -955,7 +1313,7 @@ module Identity
             target_id:,
             outcome:,
             correlation_id: SecureRandom.uuid,
-            policy_version: POLICY_VERSION,
+            policy_version:,
             metadata:,
             occurred_at: now,
             recorded_at: now

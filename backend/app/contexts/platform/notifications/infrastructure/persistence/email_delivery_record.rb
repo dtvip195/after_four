@@ -20,7 +20,7 @@ module Platform
             presence: true
           validates :status, inclusion: { in: %w[
             pending processing retryable_failure uncertain submitted delivered delayed
-            bounced complained suppressed permanent_failure
+            bounced complained suppressed permanent_failure superseded
           ] }
         end
       end

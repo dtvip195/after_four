@@ -2,6 +2,14 @@
 
 **Document status:** ACTIVE
 
+> **2026-12-07 superseding Development note.** The Owner subsequently authorized the
+> historical Price reconciliation described in
+> [Price Provenance Reconciliation](after_four_price_provenance_reconciliation.md). The
+> PR #187 fail-closed behavior recorded below remains accurate for that earlier candidate,
+> but it is no longer the current `1050` Development migration policy. Current behavior keeps
+> unprovable creators explicitly `NULL`, verifies an actor only from a strict contemporaneous
+> Session/assurance/role/Audit envelope, and keeps all future creation actor-bound.
+
 **Implementation state:** IMPLEMENTED CANDIDATE — INDEPENDENT REVIEW REQUIRED
 
 **Document date:** 2026-12-04

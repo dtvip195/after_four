@@ -52,6 +52,11 @@ module Identity
           raise NotImplementedError
         end
 
+        def reissue_owner_invitation_token(invitation_id:, expected_brand_id:,
+          expected_owner_identity_id:, token_digest:, now:)
+          raise NotImplementedError
+        end
+
         def expire_owner_invitations(now:, limit: 200, brand_id: nil, owner_identity_id: nil)
           raise NotImplementedError
         end

@@ -12,7 +12,103 @@ RSpec.describe "Catalog Price actor migration" do
   FINAL_POS_2C_MIGRATION_VERSION = "20261204106000"
   PRICE_REGISTRATION_ID = "b4000000-0000-4000-8000-000000000107"
 
-  it "fails closed for a complete post-041010 envelope without durable actor provenance" do
+  it "repairs a database that recorded 1040 before the request-bound replay contract existed" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: "20261204103000")
+      database.execute(<<~SQL)
+        INSERT INTO public.schema_migrations (version) VALUES ('20261204104000')
+      SQL
+      fixture = install_retained_price(database, append_audit: false)
+
+      database.migrate!(target: "20261204105000")
+
+      expect(database.query_value(<<~SQL)).to eq("1")
+        SELECT count(*)
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'catalog_runtime_mutation_contexts'
+          AND column_name = 'replay_key'
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("true")
+        SELECT (
+          to_regprocedure(
+            'public.catalog_open_runtime_mutation(varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar)'
+          ) IS NOT NULL
+        )::text
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("true")
+        SELECT (
+          position(
+            'SET failed_attempts = CASE' IN pg_get_functiondef(
+              'public.identity_authenticate_credentials(uuid,varchar,varchar)'::regprocedure
+            )
+          ) > 0
+        )::text
+      SQL
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
+    end
+  end
+
+  it "reconciles exact historical evidence while retaining unverified creators without attribution" do
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
+      verified = install_retained_price(database, append_audit: false, create_price: false)
+      authorization = install_runtime_authorizations(database, retained: verified)
+      runtime_role = install_pre_1060_runtime_role(database)
+      grant_legacy_catalog_runtime(database, runtime_role:)
+      create_price_through_pre_1050_supported_runtime(
+        database,
+        fixture: verified,
+        authorization:,
+        runtime_role:
+      )
+      unverified = install_retained_price(database, append_audit: false)
+      prices_before = database.query_rows(<<~SQL)
+        SELECT id::text, amount_minor::text, lifecycle_status, effective_from::text,
+               effective_until::text, submitted_at::text, published_at::text,
+               cancelled_at::text, publication_decision_reference::text,
+               created_at::text, updated_at::text, creation_request_fingerprint,
+               creation_result::text
+        FROM public.catalog_price_versions
+        ORDER BY id
+      SQL
+
+      database.migrate!(target: "20261204105000")
+
+      expect(database.query_rows(<<~SQL)).to eq(prices_before)
+        SELECT id::text, amount_minor::text, lifecycle_status, effective_from::text,
+               effective_until::text, submitted_at::text, published_at::text,
+               cancelled_at::text, publication_decision_reference::text,
+               created_at::text, updated_at::text, creation_request_fingerprint,
+               creation_result::text
+        FROM public.catalog_price_versions
+        ORDER BY id
+      SQL
+      expect(database.query_value(<<~SQL)).to eq(verified.fetch(:actor_id))
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{verified.fetch(:price_id)}'::uuid
+      SQL
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{unverified.fetch(:price_id)}'::uuid
+      SQL
+      expect(database.query_value(<<~SQL)).to eq("YES")
+        SELECT is_nullable
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'catalog_price_versions'
+          AND column_name = 'created_by_actor_id'
+      SQL
+    end
+  end
+
+  it "verifies a complete post-041010 envelope with durable actor provenance" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database, append_audit: false, create_price: false)
@@ -32,12 +128,6 @@ RSpec.describe "Catalog Price actor migration" do
         "creation_request_fingerprint",
         "creation_result"
       )
-      versions_before = database.migration_versions
-      price_before = database.query_rows(
-        "SELECT * FROM public.catalog_price_versions WHERE id = " \
-          "'#{fixture.fetch(:price_id)}'::uuid"
-      )
-
       expect(database.query_value(<<~SQL)).to eq("O")
         SELECT tgenabled
         FROM pg_trigger
@@ -45,24 +135,12 @@ RSpec.describe "Catalog Price actor migration" do
           AND tgname = 'catalog_price_versions_history_protected'
       SQL
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect(result).not_to be_success
-      expect("#{result.stdout}\n#{result.stderr}").to include(
-        "Price 1050 cannot prove historical actor provenance for retained Price " \
-          "#{fixture.fetch(:price_id)}; Owner-approved reconciliation is required"
-      )
-      expect(database.migration_versions).to eq(versions_before)
-      expect(database.query_rows(
-        "SELECT * FROM public.catalog_price_versions WHERE id = " \
-          "'#{fixture.fetch(:price_id)}'::uuid"
-      )).to eq(price_before)
-      expect(database.query_value(<<~SQL)).to eq("0")
-        SELECT count(*)
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'catalog_price_versions'
-          AND column_name = 'created_by_actor_id'
+      expect(database.query_value(<<~SQL)).to eq(fixture.fetch(:actor_id))
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
       SQL
       expect(database.query_value(<<~SQL)).to eq("O")
         SELECT tgenabled
@@ -73,7 +151,7 @@ RSpec.describe "Catalog Price actor migration" do
     end
   end
 
-  it "preserves the genuine 031110 object envelope and fails closed for its unprovable actor" do
+  it "preserves and verifies the genuine 031110 object envelope" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: "20261203111000")
       fixture = install_retained_price(database, append_audit: false, create_price: false)
@@ -98,31 +176,43 @@ RSpec.describe "Catalog Price actor migration" do
       )
 
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
-      versions_before = database.migration_versions
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect_provenance_failure(result, fixture)
-      expect(database.migration_versions).to eq(versions_before)
       expect(creation_event_metadata(database, fixture)).to eq(event_before)
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq(fixture.fetch(:actor_id))
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
     end
   end
 
-  it "fails closed when historical creation evidence is absent" do
+  it "retains an unverified historical creator as NULL when creation evidence is absent" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database, append_audit: false)
-      price_before = retained_price_row(database, fixture)
+      price_before = database.query_value(<<~SQL)
+        SELECT (to_jsonb(prices) - 'created_by_actor_id')::text
+        FROM public.catalog_price_versions AS prices
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect_provenance_failure(result, fixture)
-      expect(retained_price_row(database, fixture)).to eq(price_before)
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq(price_before)
+        SELECT (to_jsonb(prices) - 'created_by_actor_id')::text
+        FROM public.catalog_price_versions AS prices
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
     end
   end
 
-  it "preserves an edited retained Price's current values and original replay evidence on failure" do
+  it "preserves an edited retained Price's current values and original replay evidence" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database, edited: true)
@@ -133,16 +223,19 @@ RSpec.describe "Catalog Price actor migration" do
         WHERE id = '#{fixture.fetch(:price_id)}'::uuid
       SQL
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect_provenance_failure(result, fixture)
       expect(database.query_rows(<<~SQL)).to eq(price_before)
         SELECT amount_minor::text, effective_from::text,
                creation_request_fingerprint, creation_result::text
         FROM public.catalog_price_versions
         WHERE id = '#{fixture.fetch(:price_id)}'::uuid
       SQL
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
     end
   end
 
@@ -192,10 +285,13 @@ RSpec.describe "Catalog Price actor migration" do
           AND user_id = '#{fabricated_actor_id}'::uuid
       SQL
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect_provenance_failure(result, fixture)
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
     end
   end
 
@@ -235,14 +331,17 @@ RSpec.describe "Catalog Price actor migration" do
           FROM public.organization_audit_events
           WHERE target_id = '#{fixture.fetch(:price_id)}'::uuid
         SQL
-        result = historical_database.migrate!(target: "20261204105000", allow_failure: true)
-        expect_provenance_failure(result, fixture)
-        expect(actor_column_count(historical_database)).to eq("0")
+        historical_database.migrate!(target: "20261204105000")
+        expect(historical_database.query_value(<<~SQL)).to be_nil
+          SELECT created_by_actor_id::text
+          FROM public.catalog_price_versions
+          WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+        SQL
       end
     end
   end
 
-  it "fails closed for conflicting and duplicate candidate events without partial backfill" do
+  it "does not attribute conflicting or inexact candidate events" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database)
@@ -266,52 +365,40 @@ RSpec.describe "Catalog Price actor migration" do
         request_id: fixture.fetch(:request_id),
         stable_key: "catalog.price.create/#{fixture.fetch(:price_id)}/duplicate-candidate"
       )
-      price_before = retained_price_row(database, fixture)
       events_before = retained_price_events(database, fixture)
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect_provenance_failure(result, fixture)
-      expect(retained_price_row(database, fixture)).to eq(price_before)
       expect(retained_price_events(database, fixture)).to eq(events_before)
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to be_nil
+        SELECT created_by_actor_id::text
+        FROM public.catalog_price_versions
+        WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+      SQL
     end
   end
 
-  it "identifies retained Prices deterministically and rolls back the complete relevant schema" do
+  it "classifies multiple inexact retained Prices deterministically without changing evidence" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       first = install_retained_price(database)
       second = install_retained_price(database)
-      expected_price_id = [ first.fetch(:price_id), second.fetch(:price_id) ].min
-      schema_before = database.semantic_schema
-      versions_before = database.migration_versions
-      prices_before = database.query_rows(
-        "SELECT * FROM public.catalog_price_versions ORDER BY id"
-      )
       events_before = database.query_rows(
         "SELECT * FROM public.organization_audit_events ORDER BY id"
       )
-      trigger_before = price_history_trigger_definition(database)
-      security_state_before = price_migration_security_state(database)
 
-      result = database.migrate!(target: "20261204105000", allow_failure: true)
+      database.migrate!(target: "20261204105000")
 
-      expect("#{result.stdout}\n#{result.stderr}").to include(
-        "Price 1050 cannot prove historical actor provenance for retained Price " \
-          "#{expected_price_id}; Owner-approved reconciliation is required"
-      )
-      expect(database.semantic_schema).to eq(schema_before)
-      expect(database.migration_versions).to eq(versions_before)
-      expect(database.query_rows(
-        "SELECT * FROM public.catalog_price_versions ORDER BY id"
-      )).to eq(prices_before)
       expect(database.query_rows(
         "SELECT * FROM public.organization_audit_events ORDER BY id"
       )).to eq(events_before)
-      expect(price_history_trigger_definition(database)).to eq(trigger_before)
-      expect(price_migration_security_state(database)).to eq(security_state_before)
-      expect(actor_column_count(database)).to eq("0")
+      expect(database.query_value(<<~SQL)).to eq("2")
+        SELECT count(*)
+        FROM public.catalog_price_versions
+        WHERE id IN ('#{first.fetch(:price_id)}'::uuid, '#{second.fetch(:price_id)}'::uuid)
+          AND created_by_actor_id IS NULL
+      SQL
+      expect(actor_column_count(database)).to eq("1")
       expect(database.query_value(
         "SELECT to_regclass('pg_temp.catalog_price_creation_backfill_1050')::text"
       )).to be_nil
@@ -325,7 +412,7 @@ RSpec.describe "Catalog Price actor migration" do
     end
   end
 
-  it "uses a bounded Price-only provenance gate on a synthetic populated dataset" do
+  it "uses a bounded reconciliation query on a synthetic populated dataset" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database, append_audit: false, create_price: false)
@@ -348,11 +435,16 @@ RSpec.describe "Catalog Price actor migration" do
       started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       result = database.migrate!(target: "20261204105000", allow_failure: true)
       elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
-      expect(result).not_to be_success
-      expect(actor_column_count(database)).to eq("0")
+      expect(result).to be_success
+      expect(actor_column_count(database)).to eq("1")
+      expect(database.query_value(<<~SQL)).to eq("500")
+        SELECT count(*)
+        FROM public.catalog_price_versions
+        WHERE created_by_actor_id IS NULL
+      SQL
       RSpec.configuration.reporter.message(
         format(
-          "PR187 migration gate: 500 Prices, 2000 Audit events, 1 bounded query, " \
+          "Price provenance reconciliation: 500 Prices, 2000 Audit events, " \
             "%s -> %s, %s shared hits/%s reads, %.3fs migration transaction",
           plan_root.fetch("Node Type"),
           plan_scan.fetch("Node Type"),
@@ -364,7 +456,7 @@ RSpec.describe "Catalog Price actor migration" do
     end
   end
 
-  it "holds the Audit evidence lock through a failed populated migration and releases writers on rollback" do
+  it "holds the Audit evidence lock through populated reconciliation and releases writers on commit" do
     DisposableMigrationDatabase.open do |database|
       database.migrate!(target: PRE_ACTOR_MIGRATION_VERSION)
       fixture = install_retained_price(database, append_audit: false)
@@ -386,9 +478,14 @@ RSpec.describe "Catalog Price actor migration" do
 
         migration_result = join_thread(migration_thread)
         join_thread(writer_thread)
-        expect_provenance_failure(migration_result, fixture)
+        expect(migration_result).to be_success
         expect(retained_price_events(database, fixture).length).to eq(1)
-        expect(actor_column_count(database)).to eq("0")
+        expect(actor_column_count(database)).to eq("1")
+        expect(database.query_value(<<~SQL)).to be_nil
+          SELECT created_by_actor_id::text
+          FROM public.catalog_price_versions
+          WHERE id = '#{fixture.fetch(:price_id)}'::uuid
+        SQL
       end
     end
   end

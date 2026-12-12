@@ -482,6 +482,158 @@ RSpec.describe "Owner and workforce lifecycle completion" do
     expect(appointment.fetch(:delivery_token)).to be_present
   end
 
+  it "atomically rotates a pending Owner invitation token and supersedes its unsent email" do
+    brand = create(:brand_record)
+    issued = platform_repository.invite_initial_owner(
+      context: platform_context,
+      brand_id: brand.id,
+      email: "rotated-owner@example.test",
+      display_name: "Rotated Owner"
+    )
+    invitation = Identity::Infrastructure::Persistence::OwnerInvitationRecord.find(
+      issued.dig(:invitation, :id)
+    )
+    membership = Identity::Infrastructure::Persistence::BrandOwnerMembershipRecord.find_by!(
+      owner_invitation_id: invitation.id
+    )
+    original_expiry = invitation.expires_at
+    old_digest = invitation.token_digest
+
+    result = platform_repository.reissue_owner_invitation_token(
+      context: platform_context,
+      id: invitation.id,
+      brand_id: brand.id,
+      owner_identity_id: invitation.owner_identity_id,
+      reason: "Original one-time token was not retained",
+      step_up_assurance_reference: SecureRandom.uuid
+    )
+
+    expect(result.fetch(:delivery_token)).to be_present
+    expect(result.fetch(:delivery_token)).not_to eq(issued.fetch(:delivery_token))
+    expect(invitation.reload).to have_attributes(
+      id: invitation.id,
+      token_generation: 2,
+      expires_at: original_expiry,
+      status: "pending"
+    )
+    expect(invitation.token_digest).not_to eq(old_digest)
+    expect(membership.reload).to have_attributes(id: membership.id, generation: 1, status: "invited")
+    notification = Platform::Notifications::Infrastructure::Persistence::NotificationRecord.find_by!(
+      event_type: "owner.invitation.issued", metadata: { "event_reference" => invitation.id }
+    )
+    delivery = Platform::Notifications::Infrastructure::Persistence::EmailDeliveryRecord.find_by!(
+      platform_notification_id: notification.id
+    )
+    expect(delivery).to have_attributes(status: "superseded", attempt_count: 0)
+    expect(delivery.terminal_at).to be_present
+
+    event = Platform::Administration::Infrastructure::Persistence::EventRecord.find_by!(
+      action: "platform.owner.invitation_token_reissued", target_id: invitation.id
+    )
+    expect(event.metadata).to include(
+      "invitation_id" => invitation.id,
+      "membership_generation" => 1,
+      "previous_token_generation" => 1,
+      "new_token_generation" => 2,
+      "original_expires_at" => original_expiry.iso8601
+    )
+    expect(event.metadata.to_json).not_to include(result.fetch(:delivery_token))
+
+    expect(owner_authentication.call(
+      operation: :invitation_options, token: issued.fetch(:delivery_token)
+    )).not_to be_success
+    expect(owner_authentication.call(
+      operation: :invitation_options, token: result.fetch(:delivery_token)
+    )).to be_success
+
+    digest_after_first_reissue = invitation.reload.token_digest
+    expect do
+      platform_repository.reissue_owner_invitation_token(
+        context: platform_context,
+        id: invitation.id,
+        brand_id: brand.id,
+        owner_identity_id: invitation.owner_identity_id,
+        reason: "Duplicate request",
+        step_up_assurance_reference: SecureRandom.uuid
+      )
+    end.to raise_error(Platform::Administration::Application::Errors::Conflict)
+    expect(invitation.reload).to have_attributes(
+      token_generation: 2,
+      token_digest: digest_after_first_reissue
+    )
+    expect(Platform::Administration::Infrastructure::Persistence::EventRecord.where(
+      action: "platform.owner.invitation_token_reissued", target_id: invitation.id
+    ).count).to eq(1)
+  end
+
+  it "rolls back token rotation when notification delivery safety storage fails" do
+    brand = create(:brand_record)
+    issued = platform_repository.invite_initial_owner(
+      context: platform_context,
+      brand_id: brand.id,
+      email: "delivery-failure-owner@example.test",
+      display_name: "Delivery failure Owner"
+    )
+    invitation = Identity::Infrastructure::Persistence::OwnerInvitationRecord.find(
+      issued.dig(:invitation, :id)
+    )
+    original_digest = invitation.token_digest
+    failing_store = instance_double(Platform::Notifications::Application::Ports::NotificationStore)
+    allow(failing_store).to receive(:supersede_pending_owner_invitation_delivery)
+      .and_raise(Platform::Notifications::Application::Errors::DeliveryUnavailable)
+    repository = PlatformAdministrationRepository.new(notification_store: failing_store)
+
+    expect do
+      repository.reissue_owner_invitation_token(
+        context: platform_context,
+        id: invitation.id,
+        brand_id: brand.id,
+        owner_identity_id: invitation.owner_identity_id,
+        reason: "Original token unavailable",
+        step_up_assurance_reference: SecureRandom.uuid
+      )
+    end.to raise_error(Platform::Notifications::Application::Errors::DeliveryUnavailable)
+
+    expect(invitation.reload).to have_attributes(token_digest: original_digest, token_generation: 1)
+    expect(Platform::Administration::Infrastructure::Persistence::EventRecord.where(
+      action: "platform.owner.invitation_token_reissued", target_id: invitation.id
+    )).to be_empty
+  end
+
+  it "rejects wrong scope, expired, accepted, and revoked invitation reissue targets" do
+    gateway = IdentityAdministrationComposition.gateway
+    cases = %i[wrong_brand wrong_owner expired accepted revoked]
+
+    cases.each do |state|
+      brand = create(:brand_record)
+      issued = platform_repository.invite_initial_owner(
+        context: platform_context,
+        brand_id: brand.id,
+        email: "#{state}-reissue@example.test",
+        display_name: "#{state} reissue"
+      )
+      invitation = Identity::Infrastructure::Persistence::OwnerInvitationRecord.find(
+        issued.dig(:invitation, :id)
+      )
+      original_digest = invitation.token_digest
+      now = Time.current
+      invitation.update!(status: "accepted", accepted_at: now) if state == :accepted
+      invitation.update!(status: "revoked", revoked_at: now) if state == :revoked
+      check_at = state == :expired ? invitation.expires_at : now
+
+      result = gateway.reissue_owner_invitation_token(
+        invitation_id: invitation.id,
+        expected_brand_id: state == :wrong_brand ? SecureRandom.uuid : brand.id,
+        expected_owner_identity_id: state == :wrong_owner ? SecureRandom.uuid : invitation.owner_identity_id,
+        token_digest: Digest::SHA256.hexdigest("replacement-#{state}"),
+        now: check_at
+      )
+
+      expect(result).to be_nil
+      expect(invitation.reload).to have_attributes(token_digest: original_digest, token_generation: 1)
+    end
+  end
+
   it "rejects an initial Owner token exactly at expiry and safely re-invites the same identity" do
     brand = create(:brand_record)
     email = "reinvited-initial-owner@example.test"

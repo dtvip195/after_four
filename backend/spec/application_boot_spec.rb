@@ -28,6 +28,23 @@ RSpec.describe "Application boot" do
     )
   end
 
+  it "fails process boot when the Development Root policy is enabled outside its exact boundary" do
+    _output, error, status = Open3.capture3(
+      {
+        "RAILS_ENV" => "test",
+        "PLATFORM_ROOT_DEV_SINGLE_FACTOR_ENABLED" => "true"
+      },
+      "bin/rails",
+      "runner",
+      "puts Rails.configuration.x.platform_auth.root_factor_policy.version"
+    )
+
+    expect(status).not_to be_success
+    expect(error).to include(
+      "Development Platform Root policy requires development/after_four_development"
+    )
+  end
+
   def rails_runner_with_payment_window(value)
     Open3.capture3(
       { "RAILS_ENV" => "test", "ORDER_PAYMENT_WINDOW_SECONDS" => value },

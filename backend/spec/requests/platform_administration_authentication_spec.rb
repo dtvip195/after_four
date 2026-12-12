@@ -1,6 +1,96 @@
 require "rails_helper"
 
 RSpec.describe "Platform Administration authentication boundaries", type: :request do
+  it "hydrates bootstrap progress from persisted active Root factors without creating a ceremony" do
+    issued = PlatformRootIdentityComposition.authentication_use_case.call(
+      operation: :issue_bootstrap,
+      email: "bootstrap-status@example.test",
+      display_name: "Bootstrap status"
+    )
+    root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord.find(
+      issued.payload.fetch(:root_identity_id)
+    )
+    4.times do |index|
+      Identity::Infrastructure::Persistence::PlatformRootWebauthnCredentialRecord.create!(
+        platform_root_identity_id: root.id,
+        credential_id: "bootstrap-status-credential-#{index}",
+        public_key: "test-public-key-#{index}",
+        sign_count: 0,
+        nickname: "Existing factor #{index + 1}",
+        authenticator_attachment: index == 3 ? "cross-platform" : "platform",
+        transports: [],
+        backup_eligible: index != 2,
+        backed_up: index != 2
+      )
+    end
+
+    expect do
+      post "/api/v1/platform/root/bootstrap/status",
+        params: { token: issued.payload.fetch(:bootstrap_token) },
+        headers: { "Origin" => "http://localhost:5173" },
+        as: :json
+    end.not_to change(Identity::Infrastructure::Persistence::PlatformRootWebauthnCeremonyRecord, :count)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.headers.fetch("Cache-Control")).to include("no-store")
+    expect(response.parsed_body).to include(
+      "root_status" => "pending_bootstrap",
+      "factor_count" => 4,
+      "next_factor_ordinal" => 5,
+      "policy_satisfied" => false,
+      "policy_version" => "root-webauthn-v1",
+      "existing_credential_assertion_available" => false
+    )
+  end
+
+  it "keeps existing-credential bootstrap assertion token-gated" do
+    post "/api/v1/platform/root/bootstrap/existing-credential/options",
+      params: { token: "invalid" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+    expect(response).to have_http_status(:unauthorized)
+
+    post "/api/v1/platform/root/bootstrap/existing-credential/verification",
+      params: {
+        token: "invalid",
+        ceremony_id: SecureRandom.uuid,
+        credential: { id: "invalid", type: "public-key", response: {} }
+      },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "rejects invalid bootstrap status evidence without exposing Root state" do
+    post "/api/v1/platform/root/bootstrap/status",
+      params: { token: "invalid" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.headers.fetch("Cache-Control")).to include("no-store")
+    expect(response.parsed_body).to include(
+      "error" => {
+        "code" => "authentication_required",
+        "message" => "Platform Root authentication is required.",
+        "retryable" => false,
+        "request_id" => response.request.request_id,
+        "details" => {},
+        "field_errors" => []
+      }
+    )
+  end
+
+  it "keeps ordinary factor management unavailable before Root activation" do
+    post "/api/v1/platform/root/factors/options",
+      params: {},
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
   it "rejects unauthenticated Root reads without caching the response" do
     get "/api/v1/platform/administration/overview", as: :json
 
@@ -20,6 +110,21 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
     expect(Organization::Infrastructure::Persistence::BrandRecord
       .where(slug: "unauthorized-brand")).to be_empty
+  end
+
+  it "keeps Owner invitation token reissue behind Root authentication" do
+    invitation_id = SecureRandom.uuid
+    post "/api/v1/platform/administration/owner-invitations/#{invitation_id}/token-reissue",
+      params: {
+        brand_id: SecureRandom.uuid,
+        owner_identity_id: SecureRandom.uuid,
+        reason: "Original token unavailable"
+      },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
   end
 
   it "does not expose a public Root registration route" do

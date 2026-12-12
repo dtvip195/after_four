@@ -19,7 +19,12 @@ Rails.application.routes.draw do
         end
 
         post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
+        post "platform/root/bootstrap/status", to: "platform_root_authentication#bootstrap_status"
         post "platform/root/bootstrap/verification", to: "platform_root_authentication#bootstrap_verify"
+        post "platform/root/bootstrap/existing-credential/options",
+          to: "platform_root_authentication#bootstrap_existing_credential_options"
+        post "platform/root/bootstrap/existing-credential/verification",
+          to: "platform_root_authentication#bootstrap_existing_credential_verify"
         post "platform/root/authentication/options", to: "platform_root_authentication#authentication_options"
         post "platform/root/authentication/verification", to: "platform_root_authentication#authentication_verify"
         post "platform/root/recovery/options", to: "platform_root_authentication#recovery_options"
@@ -110,6 +115,8 @@ Rails.application.routes.draw do
         get "platform/administration/owners", to: "platform_administration#list_owners"
         post "platform/administration/brands/:brand_id/initial-owner-invitations",
           to: "platform_administration#invite_initial_owner"
+        post "platform/administration/owner-invitations/:id/token-reissue",
+          to: "platform_administration#reissue_owner_invitation_token"
         post "platform/administration/owner-governance-proposals/:id/decision",
           to: "platform_administration#decide_owner_governance"
         patch "platform/administration/owners/:id",

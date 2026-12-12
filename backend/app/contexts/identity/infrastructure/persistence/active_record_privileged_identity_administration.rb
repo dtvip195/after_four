@@ -15,7 +15,7 @@ module Identity
         end
 
         def owner_memberships(brand_id: nil, owner_identity_id: nil, statuses: nil, limit: 300)
-          scope = BrandOwnerMembershipRecord.includes(:owner_identity).order(created_at: :desc)
+          scope = BrandOwnerMembershipRecord.includes(:owner_identity, :owner_invitation).order(created_at: :desc)
           scope = scope.where(brand_id:) if brand_id
           scope = scope.where(owner_identity_id:) if owner_identity_id
           scope = scope.where(status: statuses) if statuses
@@ -130,6 +130,37 @@ module Identity
             transition_actor_id: root_identity_id
           )
           invitation_snapshot(invitation)
+        end
+
+        def reissue_owner_invitation_token(invitation_id:, expected_brand_id:,
+          expected_owner_identity_id:, token_digest:, now:)
+          invitation = OwnerInvitationRecord.lock.find_by(id: invitation_id)
+          return unless invitation
+          return unless invitation.brand_id == expected_brand_id
+          return unless invitation.owner_identity_id == expected_owner_identity_id
+          return unless invitation.status == "pending" && invitation.accepted_at.nil? &&
+            invitation.revoked_at.nil? && invitation.expires_at > now
+
+          membership = BrandOwnerMembershipRecord.lock.find_by(
+            owner_invitation_id: invitation.id,
+            brand_id: invitation.brand_id,
+            owner_identity_id: invitation.owner_identity_id,
+            status: "invited"
+          )
+          return unless membership
+
+          previous_generation = invitation.token_generation
+          invitation.update!(
+            token_digest:,
+            token_generation: previous_generation + 1,
+            updated_at: now
+          )
+          {
+            invitation: invitation_snapshot(invitation),
+            membership_id: membership.id,
+            membership_generation: membership.generation,
+            previous_token_generation: previous_generation
+          }.freeze
         end
 
         def expire_owner_invitations(now:, limit: 200, brand_id: nil, owner_identity_id: nil)
@@ -255,6 +286,7 @@ module Identity
             effective_from: record.effective_from,
             ended_at: record.ended_at,
             governance_policy_version: record.governance_policy_version,
+            invitation: record.owner_invitation && invitation_snapshot(record.owner_invitation),
             created_at: record.created_at
           )
         end
@@ -266,6 +298,7 @@ module Identity
             owner_identity_id: record.owner_identity_id,
             email: record.email,
             status: record.status,
+            token_generation: record.token_generation,
             expires_at: record.expires_at,
             created_at: record.created_at
           )

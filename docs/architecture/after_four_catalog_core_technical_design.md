@@ -56,6 +56,17 @@ The runtime database boundary derives a canonical row-set envelope from the DML 
 
 Price creation validates the normalized request fingerprint and the exact-key canonical creation result before insert. The result has one exact key set: identifiers, idempotency key, monetary minor units, currency and lifecycle are JSON strings; `lock_version` is JSON numeric zero; optional lifecycle evidence is JSON null; and timestamps are canonical UTC strings with six fractional digits. PostgreSQL derives the expected values from the Price row and rejects missing, extra, mistyped, malformed, or timestamp-equivalent-but-noncanonical values. Both replay fields and creation scope are immutable. The database evidence envelope includes these fields, so a runtime insert cannot poison later replay metadata.
 
+Retained pre-cutover Prices use a deliberately three-way provenance classification. A
+`NULL created_by_actor_id` with no actor member in the immutable creation result means
+`historical_creator_unverified`; absence of evidence is never converted into an actor. A
+non-`NULL` actor whose immutable legacy creation result has no actor member means
+`historical_actor_verified` and is accepted only when migration `041050` finds one exact,
+contemporaneous protected creation event bound to the same Organization, target, request key,
+Session, MFA assurance, effective role assignment, state, and digests. A non-`NULL` actor that
+also matches the immutable creation-result actor member means `future_actor_bound`. PostgreSQL
+rejects every new Price with a missing actor, and the Application record requires the trusted
+actor on create while allowing lifecycle operations on retained unverified history.
+
 Optimistic versions and `If-Match` prevent silent overwrite. Price creation additionally requires `Idempotency-Key`, whose identity is Organization + initiating actor + key. The actor is taken from trusted authorization and persisted under an Organization-scoped User foreign key. For one actor, the same key and payload returns that actor's existing semantic record and exact Audit receipt; a changed payload conflicts. Another actor may independently use the same key but creates and replays only that actor's own Price and receipt, never the first actor's evidence. Same-actor and cross-actor concurrency are serialized by the actor-scoped unique identity and row locking. Organization and Branch scope remain mandatory. Administration reads are bounded and expose `collection_bounds`; they do not silently claim a complete unbounded export.
 
 Price lifecycle eligibility, Assortment-driven Branch Menu invalidation, and Branch Menu commercial completeness are pure Catalog Domain policies. Application use cases invoke those policies and pass typed immutable fact/transition objects; Infrastructure loads facts, locks rows, and persists the explicit transition but does not independently decide business eligibility. Product lifecycle remains excluded, and Price publication plus Published Price cancellation remain fail-closed pending the recorded Owner authority decision.
