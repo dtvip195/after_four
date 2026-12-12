@@ -98,7 +98,7 @@ Additional rules:
 2. A cancellation request is durable and idempotent. Concurrent Preparation start and pre-start cancellation use one database fence; exactly one wins.
 3. A paid cancellation creates a Refund obligation for the refundable amount but does not auto-approve, auto-execute, or mark the Payment refunded. Existing Owner-only Refund approval remains unchanged.
 4. Queued Preparation work may be cancelled. In-progress/completed items are preserved and receive an append-only `waste` or `customer_exception` consequence selected by the Owner decision. They are never reset to queued or deleted.
-5. Staff/Manager may request a remake. A remake before original work starts is unnecessary and rejected. A remake after start/completion requires Owner approval, creates a replacement Preparation Item linked to the original item and exception, and never creates a new Order or customer charge.
+5. Staff/Manager may request a remake. A remake before original work starts is unnecessary and rejected. A remake after start/completion requires Owner approval and creates an explicit `PreparationRemake` replacement-work record linked to the original Preparation Item and exception. It does not reopen or duplicate the original ticket/item, and it never creates a new Order or customer charge. This bounded replacement record is the safer first-Branch choice because a completed Preparation Ticket remains immutable while remake queue/completion evidence stays independently attributable.
 6. An operational exception closes only when all required Preparation consequences and customer outcome are recorded and there is no unresolved Payment Attempt, Reconciliation Case, Refund, cash payout, or required remake. Closing does not rewrite source statuses.
 7. Loyalty, Promotion, Inventory/waste valuation, statutory invoice correction, and customer compensation automation remain deferred. Stable source IDs are retained for those later consumers.
 
@@ -106,7 +106,7 @@ Additional rules:
 
 - Auto-Refund on cancellation was rejected because approval and execution are independent financial controls.
 - Reopening completed Preparation or mutating its items was rejected because it falsifies work history.
-- Creating a replacement Order for a courtesy remake was rejected because it risks a duplicate charge and distorts sales.
+- Creating a replacement Order for a courtesy remake was rejected because it risks a duplicate charge and distorts sales. Reopening a completed ticket or duplicating its source Order Item was also rejected because it would weaken immutable Preparation history; the linked `PreparationRemake` record is the selected replacement work unit.
 - Requiring Owner approval for every unpaid/pre-start cancellation was rejected as unnecessary delay without proportional risk.
 
 ### Rationale, risks, and impact
@@ -193,4 +193,6 @@ The provisional/final split lets operations inspect the day without concealing b
 
 ## 9. Implementation and acceptance evidence
 
-The selected policies require implementation and tests before their implementation status can be marked complete. The Stage B completion report is the evidence register for migrations, domain/application/request/browser coverage, concurrency, Branch isolation, restart/reload recovery, migration safety, and PR status. An absent real beneficiary, external Refund provider, qualified tax determination, Production configuration, or physical operating rehearsal remains an external or operational gate and must not be represented as implemented evidence.
+The selected policies have been implemented for B-01 through B-05 in the Stage B source branch. The [Stage B Completion Report](../development/after_four_stage_b_completion_report.md) is the evidence register for migrations, domain/application/request/browser coverage, concurrency controls, Branch isolation, restart/reload recovery, migration safety, residual Identity activation work and PR status.
+
+Source completion does not grant operational or Production acceptance. An absent real beneficiary/QR artifact, external Refund provider, normal workforce MFA activation path, qualified tax determination, Production configuration, physical operating rehearsal or Final Operational Acceptance remains an external, cross-program or operational gate and must not be represented as implemented evidence.
