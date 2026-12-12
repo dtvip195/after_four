@@ -29,4 +29,17 @@ RSpec.describe Payments::Domain::Policies::RefundPolicy do
     expect(described_class.payment_status(refunded_amount: 80_000, successful_amount: 80_000))
       .to eq("fully_refunded")
   end
+
+  it "owns recovery actions and intervention state" do
+    expect(described_class.recovery_actions(status: "requested", authority_kind: :owner))
+      .to eq([ "approve" ])
+    expect(described_class.recovery_actions(status: "requested", authority_kind: :branch_manager))
+      .to be_empty
+    expect(described_class.recovery_actions(status: "failed", authority_kind: :branch_manager))
+      .to eq([ "execute" ])
+    expect(described_class.recovery_actions(status: "succeeded", authority_kind: :owner))
+      .to be_empty
+    expect(described_class.intervention_required?("approved")).to be(true)
+    expect(described_class.intervention_required?("succeeded")).to be(false)
+  end
 end

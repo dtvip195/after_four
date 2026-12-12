@@ -101,16 +101,20 @@ module Payments
 
           evidence.map do |fact|
             case_decisions = decisions.fetch(fact.related_id, []).sort_by(&:occurred_at).reverse
-            validate_reconciliation_history!(fact, case_decisions)
-            status = reconciliation_status(case_decisions.first&.status)
+            status = validate_reconciliation_history!(fact, case_decisions)
             Contracts::ReconciliationCaseRecovery.new(
               id: fact.related_id,
               status: status,
               classification: fact.status,
               evidence: reconciliation_evidence(fact),
               decisions: case_decisions.map { |decision| reconciliation_decision(decision) }.freeze,
-              available_actions: reconciliation_actions(status, fact.status, fact.method).freeze,
-              intervention_required: status == "open" || status == "rejected"
+              available_actions: Domain::Policies::ReconciliationPolicy.recovery_actions(
+                status: status,
+                source_type: fact.method,
+                classification: fact.status
+              ).freeze,
+              intervention_required:
+                Domain::Policies::ReconciliationPolicy.intervention_required?(status)
             )
           end.sort_by { |item| item.evidence.recorded_at }.reverse
         end
@@ -134,8 +138,7 @@ module Payments
           requests.map do |request|
             approval = approvals.fetch(request.related_id, []).first
             attempts = executions.fetch(request.related_id, []).sort_by(&:occurred_at).reverse
-            validate_refund_history!(request, approval, attempts)
-            status = refund_status(approval, attempts.first)
+            status = validate_refund_history!(request, approval, attempts)
             Contracts::RefundRecovery.new(
               id: request.related_id,
               requested_at: request.occurred_at,
@@ -148,8 +151,11 @@ module Payments
               approved_by_actor_id: approval&.actor_id,
               execution_attempts: attempts.map { |attempt| refund_execution(attempt) }.freeze,
               latest_failure_code: attempts.first&.failure_code,
-              available_actions: refund_actions(status, authorization).freeze,
-              intervention_required: %w[requested approved failed].include?(status)
+              available_actions: Domain::Policies::RefundPolicy.recovery_actions(
+                status: status,
+                authority_kind: authorization.authority_kind
+              ).freeze,
+              intervention_required: Domain::Policies::RefundPolicy.intervention_required?(status)
             )
           end.sort_by(&:requested_at).reverse
         end
@@ -192,38 +198,6 @@ module Payments
           )
         end
 
-        def reconciliation_status(decision)
-          return "open" if decision.nil? || decision == "reopened"
-          return decision if %w[approved rejected].include?(decision)
-
-          fail_closed!("Payment recovery evidence is inconsistent")
-        end
-
-        def reconciliation_actions(status, classification, source_type)
-          return [ "reopen" ] if status == "rejected"
-          return [] if status == "approved"
-          return [ "approve", "reject" ] if
-            classification == "exact" && source_type == "bank_observation"
-
-          [ "reject" ]
-        end
-
-        def refund_status(approval, latest_execution)
-          return "requested" unless approval
-          return "approved" unless latest_execution
-          return "execution_pending" if latest_execution.status == "pending"
-          return latest_execution.status if %w[failed succeeded].include?(latest_execution.status)
-
-          fail_closed!("Payment recovery evidence is inconsistent")
-        end
-
-        def refund_actions(status, authorization)
-          return [ "approve" ] if status == "requested" && authorization.authority_kind == :owner
-          return [ "execute" ] if %w[approved execution_pending failed].include?(status)
-
-          []
-        end
-
         def invalid_related_id?(value)
           !value.is_a?(String) || !Domain::Aggregates::Payment::UUID_FORMAT.match?(value)
         end
@@ -247,14 +221,17 @@ module Payments
           decisions.reverse_each do |decision|
             invalid = invalid_related_id?(decision.related_id) ||
               !valid_actor?(decision.actor_id) || decision.occurred_at < evidence.occurred_at
-            next_state = case [ state, decision.status ]
-            when [ "open", "approved" ] then "approved"
-            when [ "open", "rejected" ] then "rejected"
-            when [ "rejected", "reopened" ] then "open"
+            begin
+              state = Domain::Policies::ReconciliationPolicy.transition(
+                status: state,
+                decision: decision.status
+              )
+            rescue Domain::Errors::RuleViolation
+              invalid = true
             end
-            fail_closed!("Payment recovery evidence is inconsistent") if invalid || !next_state
-            state = next_state
+            fail_closed!("Payment recovery evidence is inconsistent") if invalid
           end
+          state
         end
 
         def validate_refund_history!(request, approval, attempts)
@@ -263,7 +240,8 @@ module Payments
                 approval.occurred_at < request.occurred_at)
             fail_closed!("Payment recovery evidence is inconsistent")
           end
-          state = approval ? "approved" : "requested"
+          state = "requested"
+          state = Domain::Policies::RefundPolicy.transition(status: state, operation: "approve") if approval
           attempts.reverse_each do |attempt|
             invalid = !valid_actor?(attempt.actor_id) ||
               attempt.method != request.method || attempt.occurred_at < approval.occurred_at
@@ -275,6 +253,7 @@ module Payments
             end
             fail_closed!("Payment recovery evidence is inconsistent") if invalid
           end
+          state
         end
 
         def valid_actor?(value)

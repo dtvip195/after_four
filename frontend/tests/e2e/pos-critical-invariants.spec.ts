@@ -63,6 +63,25 @@ test("payment recovery decodes persisted Case and Refund actions fail closed", (
   const incomplete = structuredClone(snapshot)
   readRecord(readRecord(incomplete.data).attributes).complete = false
   expect(() => decodePaymentRecovery(incomplete)).toThrow(ApiRepresentationError)
+
+  const unknownCaseStatus = structuredClone(snapshot)
+  const caseAttributes = readRecord(readRecord(unknownCaseStatus.data).attributes)
+  readRecord((caseAttributes.reconciliation_cases as unknown[])[0]).status = "unknown"
+  expect(() => decodePaymentRecovery(unknownCaseStatus)).toThrow(ApiRepresentationError)
+
+  const unknownRefundAction = structuredClone(snapshot)
+  const refundAttributes = readRecord(readRecord(unknownRefundAction.data).attributes)
+  readRecord((refundAttributes.refunds as unknown[])[0]).available_actions = ["delete"]
+  expect(() => decodePaymentRecovery(unknownRefundAction)).toThrow(ApiRepresentationError)
+
+  const unknownExecutionOutcome = structuredClone(snapshot)
+  const executionAttributes = readRecord(readRecord(unknownExecutionOutcome.data).attributes)
+  const refund = readRecord((executionAttributes.refunds as unknown[])[0])
+  refund.execution_attempts = [{
+    id: "attempt-1", executed_at: "2026-12-12T00:02:00Z", outcome: "unknown",
+    method: "cash_manual", failure_code: null, actor_id: "actor-1",
+  }]
+  expect(() => decodePaymentRecovery(unknownExecutionOutcome)).toThrow(ApiRepresentationError)
 })
 
 function orderDetailRepresentation() {

@@ -1,4 +1,5 @@
 require "rails_helper"
+require "open3"
 
 RSpec.describe "POS Payment operations API", type: :request do
   self.use_transactional_tests = false
@@ -754,6 +755,17 @@ RSpec.describe "POS Payment operations API", type: :request do
       "recovery-customer-claim-001",
       "recovery-refund-request-001"
     )
+
+    first_snapshot = response.parsed_body.dig("data", "attributes")
+    rebuilt_snapshot = fresh_application_recovery_snapshot(
+      cookie: cookie,
+      path: payment_recovery_path(order)
+    )
+    expect(rebuilt_snapshot).to include(
+      "order_id" => first_snapshot.fetch("order_id"),
+      "reconciliation_cases" => first_snapshot.fetch("reconciliation_cases"),
+      "refunds" => first_snapshot.fetch("refunds")
+    )
   end
 
   it "requires fresh review authority and conceals another Branch from payment recovery" do
@@ -775,6 +787,36 @@ RSpec.describe "POS Payment operations API", type: :request do
   end
 
   private
+
+  def fresh_application_recovery_snapshot(cookie:, path:)
+    script = <<~'RUBY'
+      require "action_dispatch/testing/integration"
+      require "json"
+      request = ActionDispatch::Integration::Session.new(Rails.application)
+      request.get(
+        ENV.fetch("PAYMENT_RECOVERY_PATH"),
+        headers: { "Cookie" => ENV.fetch("PAYMENT_RECOVERY_COOKIE") }
+      )
+      abort("fresh application recovery returned #{request.response.status}") unless
+        request.response.status == 200
+      puts "PAYMENT_RECOVERY_RESTART=#{JSON.generate(request.response.parsed_body)}"
+    RUBY
+    stdout, stderr, status = Open3.capture3(
+      {
+        "RAILS_ENV" => "test",
+        "PAYMENT_RECOVERY_COOKIE" => cookie,
+        "PAYMENT_RECOVERY_PATH" => path
+      },
+      RbConfig.ruby,
+      Rails.root.join("bin/rails").to_s,
+      "runner",
+      script
+    )
+    expect(status).to be_success, stderr
+    evidence = stdout.lines.find { |line| line.start_with?("PAYMENT_RECOVERY_RESTART=") }
+    expect(evidence).to be_present, stdout
+    JSON.parse(evidence.delete_prefix("PAYMENT_RECOVERY_RESTART=")).dig("data", "attributes")
+  end
 
   def create_confirmed_order(branch_record: branch, key_suffix: SecureRandom.hex(8))
     order = create_order_draft_record(

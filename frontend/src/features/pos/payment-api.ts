@@ -14,6 +14,18 @@ import type {
 
 type CommandOptions = { idempotencyKey: string }
 
+const reconciliationStatuses = ["open", "approved", "rejected"] as const
+const reconciliationClassifications = [
+  "claim_only", "unmatched", "underpayment", "exact", "overpayment", "duplicate", "conflict",
+] as const
+const reconciliationSourceTypes = ["customer_claim", "bank_observation"] as const
+const reconciliationDecisionOutcomes = ["approved", "rejected", "reopened"] as const
+const reconciliationActions = ["approve", "reject", "reopen"] as const
+const refundMethods = ["cash_manual", "bank_transfer_manual", "provider"] as const
+const refundStatuses = ["requested", "approved", "execution_pending", "failed", "succeeded"] as const
+const refundExecutionOutcomes = ["pending", "failed", "succeeded"] as const
+const refundActions = ["approve", "execute"] as const
+
 function commandHeaders(options: CommandOptions) {
   return { "Idempotency-Key": options.idempotencyKey }
 }
@@ -220,13 +232,13 @@ function decodePaymentRecovery(value: unknown): PaymentRecovery {
       const evidence = record(recoveryCase.evidence)
       return {
         id: string(recoveryCase.id),
-        status: string(recoveryCase.status),
-        classification: string(recoveryCase.classification),
+        status: recoveryValue(recoveryCase.status, reconciliationStatuses),
+        classification: recoveryValue(recoveryCase.classification, reconciliationClassifications),
         evidence: {
           id: string(evidence.id),
           recordedAt: string(evidence.recorded_at),
-          sourceType: string(evidence.source_type),
-          classification: string(evidence.classification),
+          sourceType: recoveryValue(evidence.source_type, reconciliationSourceTypes),
+          classification: recoveryValue(evidence.classification, reconciliationClassifications),
           amount: decodeMoney(evidence.amount),
           actorId: string(evidence.actor_id),
         },
@@ -235,11 +247,13 @@ function decodePaymentRecovery(value: unknown): PaymentRecovery {
           return {
             id: string(decision.id),
             decidedAt: string(decision.decided_at),
-            outcome: string(decision.outcome),
+            outcome: recoveryValue(decision.outcome, reconciliationDecisionOutcomes),
             actorId: string(decision.actor_id),
           }
         }),
-        availableActions: array(recoveryCase.available_actions).map(string),
+        availableActions: array(recoveryCase.available_actions).map((action) =>
+          recoveryValue(action, reconciliationActions)
+        ),
         interventionRequired: boolean(recoveryCase.intervention_required),
       }
     }),
@@ -250,8 +264,8 @@ function decodePaymentRecovery(value: unknown): PaymentRecovery {
         requestedAt: string(refund.requested_at),
         requestedByActorId: string(refund.requested_by_actor_id),
         amount: decodeMoney(refund.amount),
-        method: string(refund.method),
-        status: string(refund.status),
+        method: recoveryValue(refund.method, refundMethods),
+        status: recoveryValue(refund.status, refundStatuses),
         approvedAt: optionalString(refund.approved_at),
         approvedByActorId: optionalString(refund.approved_by_actor_id),
         executionAttempts: array(refund.execution_attempts).map((attemptValue) => {
@@ -259,18 +273,31 @@ function decodePaymentRecovery(value: unknown): PaymentRecovery {
           return {
             id: string(attempt.id),
             executedAt: string(attempt.executed_at),
-            outcome: string(attempt.outcome),
-            method: string(attempt.method),
+            outcome: recoveryValue(attempt.outcome, refundExecutionOutcomes),
+            method: recoveryValue(attempt.method, refundMethods),
             failureCode: optionalString(attempt.failure_code),
             actorId: string(attempt.actor_id),
           }
         }),
         latestFailureCode: optionalString(refund.latest_failure_code),
-        availableActions: array(refund.available_actions).map(string),
+        availableActions: array(refund.available_actions).map((action) =>
+          recoveryValue(action, refundActions)
+        ),
         interventionRequired: boolean(refund.intervention_required),
       }
     }),
   }
+}
+
+function recoveryValue<const Values extends readonly string[]>(
+  value: unknown,
+  allowed: Values,
+): Values[number] {
+  const candidate = string(value)
+  if (!allowed.some((allowedValue) => allowedValue === candidate)) {
+    throw new ApiRepresentationError()
+  }
+  return candidate as Values[number]
 }
 
 async function readPaymentRecovery(branchId: string, orderId: string) {

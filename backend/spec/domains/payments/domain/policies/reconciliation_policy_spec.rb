@@ -52,4 +52,29 @@ RSpec.describe Payments::Domain::Policies::ReconciliationPolicy do
       )
     ).to be(false)
   end
+
+  it "owns recovery transitions, actions, and intervention state" do
+    expect(described_class.transition(status: "open", decision: "rejected")).to eq("rejected")
+    expect(described_class.transition(status: "rejected", decision: "reopened")).to eq("open")
+    expect(
+      described_class.recovery_actions(
+        status: "open", source_type: "bank_observation", classification: "exact"
+      )
+    ).to eq(%w[approve reject])
+    expect(
+      described_class.recovery_actions(
+        status: "open", source_type: "customer_claim", classification: "claim_only"
+      )
+    ).to eq([ "reject" ])
+    expect(described_class.recovery_actions(
+      status: "rejected", source_type: "customer_claim", classification: "claim_only"
+    )).to eq([ "reopen" ])
+    expect(described_class.intervention_required?("approved")).to be(false)
+
+    expect do
+      described_class.transition(status: "approved", decision: "reopened")
+    end.to raise_error(Payments::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("reconciliation_transition_invalid")
+    }
+  end
 end
