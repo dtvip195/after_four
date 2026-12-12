@@ -132,9 +132,11 @@ async function readOrders(branchId: string, input: { after?: string | null; stat
   return { items: array(root.data).map(decodeOrderSummaryResource), ...pageMeta(root.meta) }
 }
 
-async function readOrder(branchId: string, orderId: string) {
-  const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}`))
-  return decodeOrderSummaryResource(root.data)
+async function readOrder(branchId: string, orderId: string, signal?: AbortSignal) {
+  return decodeOrderOperation(await apiRequest(
+    `/api/v1/branches/${branchId}/orders/${orderId}`,
+    { signal }
+  ))
 }
 
 export {
@@ -142,6 +144,7 @@ export {
   changeItemQuantity,
   confirmOrder,
   createDraft,
+  decodeOrderOperation,
   readOrder,
   readOrders,
   removeOrderItem,

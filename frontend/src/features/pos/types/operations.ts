@@ -77,6 +77,64 @@ type Refund = {
   latestFailureCode: string | null
 }
 
+type PaymentRecoveryEvidence = {
+  id: string
+  recordedAt: string
+  sourceType: string
+  classification: string
+  amount: Money
+  actorId: string
+}
+
+type PaymentRecoveryDecision = {
+  id: string
+  decidedAt: string
+  outcome: string
+  actorId: string
+}
+
+type ReconciliationCaseRecovery = {
+  id: string
+  status: string
+  classification: string
+  evidence: PaymentRecoveryEvidence
+  decisions: PaymentRecoveryDecision[]
+  availableActions: string[]
+  interventionRequired: boolean
+}
+
+type RefundExecutionRecovery = {
+  id: string
+  executedAt: string
+  outcome: string
+  method: string
+  failureCode: string | null
+  actorId: string
+}
+
+type RefundRecovery = {
+  id: string
+  requestedAt: string
+  requestedByActorId: string
+  amount: Money
+  method: string
+  status: string
+  approvedAt: string | null
+  approvedByActorId: string | null
+  executionAttempts: RefundExecutionRecovery[]
+  latestFailureCode: string | null
+  availableActions: string[]
+  interventionRequired: boolean
+}
+
+type PaymentRecovery = {
+  orderId: string
+  recoveredAt: string
+  complete: boolean
+  reconciliationCases: ReconciliationCaseRecovery[]
+  refunds: RefundRecovery[]
+}
+
 type PaymentActivity = {
   id: string
   type: string
@@ -139,12 +197,18 @@ export type {
   OrderSummary,
   Page,
   PaymentActivity,
+  PaymentRecovery,
+  PaymentRecoveryDecision,
+  PaymentRecoveryEvidence,
   PaymentStatus,
   PreparationDispatch,
   PreparationItem,
   PreparationTicket,
   PreparationTicketSummary,
   ReconciliationCase,
+  ReconciliationCaseRecovery,
   Refund,
+  RefundExecutionRecovery,
+  RefundRecovery,
   Settlement,
 }

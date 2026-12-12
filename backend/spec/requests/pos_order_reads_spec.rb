@@ -54,19 +54,23 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.parsed_body.fetch("data")).to eq(
       "type" => "order",
       "id" => order.id,
+      "version" => order.lock_version,
       "attributes" => {
         "branch_id" => branch.id,
         "order_number" => "AF-READ-0001",
         "channel" => "takeaway",
         "status" => "confirmed",
         "total" => { "amount" => "85000", "currency" => "VND" },
+        "items" => [],
+        "confirmed_at" => nil,
+        "payment_expires_at" => nil,
         "created_at" => order.created_at.iso8601(6),
         "updated_at" => order.updated_at.iso8601(6)
       }
     )
     expect(response.parsed_body.dig("meta", "request_id")).to be_present
     expect(response.body).not_to include(
-      "created_by_actor_id", "creation_idempotency_key", "creation_request_fingerprint", "lock_version"
+      "created_by_actor_id", "creation_idempotency_key", "creation_request_fingerprint"
     )
   end
 

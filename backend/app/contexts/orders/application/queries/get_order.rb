@@ -35,7 +35,7 @@ module Orders
           return Result.inconsistent unless read_result.found?
           return Result.inconsistent unless valid_fact?(read_result.fact, branch_reference, order_reference)
 
-          Result.found(Contracts::OrderView.new(**read_result.fact.to_h))
+          Result.found(detail_view(read_result.fact))
         end
 
         def unavailable(reference)
@@ -45,7 +45,7 @@ module Orders
         end
 
         def valid_fact?(fact, branch_reference, order_reference)
-          fact.is_a?(Port::Fact) && fact.id == order_reference.value &&
+          fact.is_a?(Port::DetailFact) && fact.id == order_reference.value &&
             fact.branch_id == branch_reference.value &&
             Domain::Aggregates::Order::STATUSES.include?(fact.status) &&
             Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
@@ -53,12 +53,43 @@ module Orders
             valid_total?(fact) &&
             fact.currency_code.is_a?(String) && fact.currency_code.match?(/\A[A-Z]{3}\z/) &&
             fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
+            valid_optional_time?(fact.confirmed_at) && valid_optional_time?(fact.payment_expires_at) &&
+            fact.items.is_a?(Array) && fact.items.all? { |item| valid_item?(item, fact.currency_code) } &&
             fact.created_at.respond_to?(:iso8601) && fact.updated_at.respond_to?(:iso8601)
         end
 
         def valid_total?(fact)
           fact.total_amount.is_a?(Integer) &&
             (fact.status == "draft" ? fact.total_amount >= 0 : fact.total_amount.positive?)
+        end
+
+        def valid_item?(item, order_currency)
+          item.is_a?(Port::ItemFact) &&
+            item.id.is_a?(String) && !item.id.empty? &&
+            [ item.category_id, item.product_id, item.variant_id, item.price_version_id ]
+              .all? { |value| value.is_a?(String) && !value.empty? } &&
+            [ item.category_name, item.product_name, item.variant_name,
+              item.publication_decision_reference ].all? { |value| value.is_a?(String) && !value.empty? } &&
+            item.quantity.is_a?(Integer) && item.quantity.between?(1, 99) &&
+            item.unit_price_amount.is_a?(Integer) && item.unit_price_amount.positive? &&
+            item.line_total_amount == item.unit_price_amount * item.quantity &&
+            item.currency_code == order_currency && item.menu_revision.is_a?(Integer) &&
+            item.menu_revision >= 0 && item.quote_evidence_fingerprint.is_a?(String) &&
+            item.quote_evidence_fingerprint.match?(/\A[0-9a-f]{64}\z/) &&
+            item.quote_evaluated_at.respond_to?(:iso8601) &&
+            item.quote_accepted_at.respond_to?(:iso8601) && valid_optional_time?(item.confirmed_at)
+        end
+
+        def valid_optional_time?(value)
+          value.nil? || value.respond_to?(:iso8601)
+        end
+
+        def detail_view(fact)
+          Contracts::OrderDetailView.new(
+            **fact.to_h.merge(
+              items: fact.items.map { |item| Contracts::OrderItemView.new(**item.to_h) }.freeze
+            )
+          )
         end
       end
     end

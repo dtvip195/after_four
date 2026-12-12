@@ -34,8 +34,8 @@ variables; those variables are public browser configuration.
 ## Supported workspaces
 
 - `/dashboard` — bounded operational snapshot
-- `/pos` — commercial menu, quote validation, Draft Order, confirmation, and exact cash settlement
-- `/orders` — Order selection, Payment state, evidence, reconciliation, Refunds, and redacted activity
+- `/pos` — commercial menu, quote validation, authoritative Draft recovery, confirmation, and exact cash settlement
+- `/orders` — authoritative Order detail, Payment state, recoverable reconciliation/Refund workflows, and redacted activity
 - `/kitchen` — Preparation queue and versioned Item/Ticket execution
 - `/menu` — Catalog administration
 
@@ -63,8 +63,7 @@ Role, Branch, state-transition, or database checks.
 ## Recorded limitations
 
 - There is no browser production MFA/step-up initiation ceremony.
-- The Order read model cannot restore full mutable Draft items/version after reload.
-- Reconciliation Case and Refund detail do not have standalone read endpoints.
+- Financial recovery traverses the protected activity ledger in stable 100-event keyset pages and retains only Reconciliation/Refund facts between pages; it does not silently truncate an older Case or Refund.
 - Provider automation, split tender, Cash Management, cancellation, remake, stations,
   printing, handover, deployment, and Production Authorization remain outside this frontend.
 

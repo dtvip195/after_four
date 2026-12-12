@@ -10,6 +10,8 @@ module Orders
         Result = Port::ListResult
         FindResult = Port::FindResult
         Fact = Port::Fact
+        DetailFact = Port::DetailFact
+        ItemFact = Port::ItemFact
         BranchReference = Application::Contracts::BranchReference
         OrderReference = Application::Contracts::OrderReference
         SafeFailureReference = Application::Contracts::SafeFailureReference
@@ -57,11 +59,10 @@ module Orders
             raise ArgumentError, "order_reference must be typed"
           end
 
-          row = record_class.where(id: order_reference.value, branch_id: branch_reference.value).pick(
-            :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
-            :lock_version, :created_at, :updated_at
-          )
-          row ? FindResult.found(Fact.new(*row)) : FindResult.not_found
+          record = record_class
+            .includes(:order_item_records)
+            .find_by(id: order_reference.value, branch_id: branch_reference.value)
+          record ? FindResult.found(detail_fact(record)) : FindResult.not_found
         rescue ActiveRecord::ConnectionTimeoutError,
           ActiveRecord::ConnectionFailed,
           ActiveRecord::AdapterTimeout,
@@ -72,6 +73,50 @@ module Orders
         private
 
         attr_reader :record_class, :failure_reference_generator
+
+        def detail_fact(record)
+          DetailFact.new(
+            id: record.id.to_s,
+            branch_id: record.branch_id.to_s,
+            order_number: record.order_number,
+            channel: record.channel,
+            status: record.status,
+            total_amount: record.total_amount,
+            currency_code: record.currency_code,
+            lock_version: record.lock_version,
+            confirmed_at: record.confirmed_at,
+            payment_expires_at: record.payment_expires_at,
+            items: record.order_item_records.sort_by { |item| [ item.created_at, item.id ] }
+              .map { |item| item_fact(item) }.freeze,
+            created_at: record.created_at,
+            updated_at: record.updated_at
+          )
+        end
+
+        def item_fact(item)
+          ItemFact.new(
+            id: item.id.to_s,
+            category_id: item.category_id.to_s,
+            category_name: item.category_name_snapshot,
+            product_id: item.product_id.to_s,
+            product_name: item.product_name_snapshot,
+            variant_id: item.variant_id.to_s,
+            variant_name: item.variant_name_snapshot,
+            modifier_snapshot: item.modifier_snapshot,
+            price_version_id: item.price_version_id.to_s,
+            publication_decision_reference: item.publication_decision_reference,
+            unit_price_amount: item.unit_price_amount,
+            quantity: item.quantity,
+            line_total_amount: item.line_total_amount,
+            currency_code: item.currency_code,
+            menu_revision: item.menu_revision,
+            quote_evaluated_at: item.quote_evaluated_at,
+            quote_accepted_at: item.quote_accepted_at,
+            quote_evidence_fingerprint: item.quote_evidence_fingerprint,
+            note: item.note,
+            confirmed_at: item.confirmed_at
+          )
+        end
 
         def validate_input!(branch_reference, status, cursor, limit)
           unless branch_reference.instance_of?(BranchReference)

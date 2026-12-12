@@ -22,7 +22,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the twenty-nine approved Branch-scoped POS routes" do
+  it "exposes only the thirty approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -70,6 +70,8 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/payment_operations", "fail_refund_execution" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment-activity(.:format)",
         "api/v1/payment_operations", "activity" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment-recovery(.:format)",
+        "api/v1/payment_operations", "recovery" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
         "api/v1/preparation_dispatches", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",
@@ -105,6 +107,7 @@ RSpec.describe "POS API dependency boundary" do
       "ListOrders" => "ordering_composition.rb",
       "GetOrder" => "ordering_composition.rb",
       "GetPaymentStatus" => "payment_composition.rb",
+      "RecoverPaymentOperations" => "payment_composition.rb",
       "GetPreparationStatus" => "preparation_composition.rb",
       "ListPreparationTickets" => "preparation_composition.rb",
       "GetPreparationTicket" => "preparation_composition.rb"
