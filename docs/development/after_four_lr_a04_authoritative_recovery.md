@@ -1,5 +1,7 @@
 # LR-A04 authoritative recovery
 
+**Document status:** ACTIVE
+
 ## Delivered scope
 
 LR-A04 restores persisted work after a browser or application interruption without treating React state as a source of truth.

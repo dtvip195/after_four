@@ -4,7 +4,9 @@
 
 **Target:** AFTER FOUR Hội An, one initial approximately 50-seat café Branch
 
-**Document status:** Decision package; no purchase, installation, or Operational Acceptance
+**Document status:** ACTIVE
+
+**Research state:** Decision package; no purchase, installation, or Operational Acceptance
 
 **Stage:** Stage A / `LR-A05`
 **Overall status:** `PARTIALLY_COMPLETE — OWNER PROCUREMENT AND PHYSICAL ACCEPTANCE REQUIRED`

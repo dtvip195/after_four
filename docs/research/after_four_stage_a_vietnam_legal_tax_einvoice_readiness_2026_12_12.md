@@ -28,7 +28,7 @@
 
 ## 2. Facts currently established for AFTER FOUR
 
-The [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md#first-branch-fact-and-planning-intake--owner-confirmed-2026-11-25-no-new-odb-allocation) records only the following relevant facts/plans:
+The [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md) records only the following relevant facts/plans:
 
 - the intended seller form is a Vietnamese household business;
 - it is not registered and the First Branch is not operating;

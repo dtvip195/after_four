@@ -1,5 +1,7 @@
 # AFTER FOUR — Stage A First-Branch Launch Readiness Completion Report
 
+**Document status:** ACTIVE
+
 **Prepared:** 2026-12-12 (Asia/Tokyo)
 
 **Implementation branch:** `feat/stage-a-launch-readiness`
