@@ -175,7 +175,9 @@ jobs:
         run: bin/rails db:prepare
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Run real API browser acceptance
+        working-directory: backend
+        run: script/run_pos_frontend_e2e
 
   deployment-proof:
     runs-on: ubuntu-latest
