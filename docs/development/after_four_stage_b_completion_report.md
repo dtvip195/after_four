@@ -1,6 +1,8 @@
 # AFTER FOUR Stage B Completion Report
 
-**Status:** `STAGE_B_PARTIALLY_COMPLETE_AND_DRAFT_PR_CREATED`
+**Document status:** ACTIVE
+
+**Implementation state:** `STAGE_B_PARTIALLY_COMPLETE_AND_DRAFT_PR_CREATED`
 
 **Date:** 2026-12-12 (Asia/Tokyo)
 
