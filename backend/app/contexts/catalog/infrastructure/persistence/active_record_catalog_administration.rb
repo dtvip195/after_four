@@ -481,7 +481,7 @@ module Catalog
         def price_versions(scope, truncated)
           return [] unless scope.branch_id
 
-          serialized_collection(
+          bounded_records(
             PriceVersionRecord.where(
               organization_id: scope.organization_id,
               brand_id: scope.brand_id,
@@ -489,7 +489,11 @@ module Catalog
             ).order(effective_from: :desc, id: :desc),
             :price_versions,
             truncated
-          )
+          ).map do |record|
+            serialize(record).merge(
+              creation_provenance_status: record.creation_provenance_status
+            ).freeze
+          end
         end
 
         def branch_assortment(scope, truncated)

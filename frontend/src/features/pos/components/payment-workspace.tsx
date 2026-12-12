@@ -26,7 +26,7 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
     </div>
     <OperationFeedback error={model.readError} />
     <OperationFeedback error={model.commandError} unknownOutcome={model.unknownOutcome} />
-    {model.unknownOutcome && <Alert><AlertTitle>Không gửi một ý định mới</AlertTitle><AlertDescription>Thử lại đúng nút để tái sử dụng Idempotency-Key, hoặc làm mới trạng thái trước.</AlertDescription></Alert>}
+    {model.unknownOutcome && <Alert><AlertTitle>Không gửi một ý định mới</AlertTitle><AlertDescription>Hệ thống đã thử đọc lại trạng thái authoritative. Chỉ thử lại đúng nút với cùng Idempotency-Key nếu trạng thái vẫn chưa thay đổi; nếu Case hoặc Refund đã xuất hiện, hãy tiếp tục từ trạng thái đó.</AlertDescription></Alert>}
 
     {model.payment && <div className="grid gap-3 sm:grid-cols-3">
       <Metric label="Trạng thái" value={<OperationalStatusBadge status={model.payment.fundingStatus} />} />
@@ -64,12 +64,15 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
       <PaymentReconciliationCard
         busy={model.busy}
         commandReady={model.commandReady}
-        reconciliation={model.reconciliation}
+        reconciliationCases={model.reconciliationCases}
+        recoveryUnavailable={model.recoveryUnavailable}
         reasonCode={model.reasonCode}
+        selectedCaseId={model.selectedCaseId}
         onApprove={() => void model.decideReview("approvals")}
         onReasonCode={model.setReasonCode}
         onReject={() => void model.decideReview("rejections")}
         onReopen={() => void model.decideReview("reopenings")}
+        onSelectCase={model.setSelectedCaseId}
       />
     </div>
 
@@ -79,15 +82,16 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
       evidenceDigest={model.evidenceDigest}
       externalReference={model.externalReference}
       failureReason={model.failureReason}
-      refund={model.refund}
+      recoveryUnavailable={model.recoveryUnavailable}
+      refunds={model.refunds}
       refundAmount={model.refundAmount}
-      refundId={model.refundId}
+      selectedRefundId={model.selectedRefundId}
       onApprove={() => void model.approveRefund()}
       onExecute={() => void model.executeRefund()}
       onFail={() => void model.failRefund()}
       onFailureReason={model.setFailureReason}
       onRefundAmount={model.setRefundAmount}
-      onRefundId={model.setRefundId}
+      onSelectRefund={model.setSelectedRefundId}
       onRequest={() => void model.requestRefund()}
     />
 

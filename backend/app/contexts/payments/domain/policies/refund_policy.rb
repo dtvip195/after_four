@@ -48,6 +48,21 @@ module Payments
 
           refunded == successful ? "fully_refunded" : "partially_refunded"
         end
+
+        def recovery_actions(status:, authority_kind:)
+          raise ArgumentError, "Refund status is invalid" unless STATUSES.include?(status)
+
+          return [ "approve" ] if status == "requested" && authority_kind == :owner
+          return [ "execute" ] if %w[approved execution_pending failed].include?(status)
+
+          []
+        end
+
+        def intervention_required?(status)
+          raise ArgumentError, "Refund status is invalid" unless STATUSES.include?(status)
+
+          %w[requested approved failed].include?(status)
+        end
       end
     end
   end

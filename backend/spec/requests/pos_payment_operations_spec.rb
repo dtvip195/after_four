@@ -1,4 +1,5 @@
 require "rails_helper"
+require "open3"
 
 RSpec.describe "POS Payment operations API", type: :request do
   self.use_transactional_tests = false
@@ -256,6 +257,16 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
+
+    post reconciliation_decision_path(order, case_id, "rejections"),
+      params: { data: { reason_code: "operator_review_completed" } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "stale-reconciliation-rejection-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("reconciliation_transition_invalid")
+    expect(payment_for(order)).to have_attributes(funding_status: "fully_paid", successful_amount: 120_000)
 
     grant_owner_mfa("pos.payments.refund.request")
     post refund_collection_path(order),
@@ -677,7 +688,135 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
   end
 
+  it "recovers authoritative reconciliation and refund state without exposing secrets" do
+    order = create_confirmed_order
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.evidence.submit")
+    post evidence_path(order, "customer-claims"),
+      params: {
+        data: {
+          amount: 120_000,
+          currency_code: "VND",
+          external_reference: "recovery-customer-reference",
+          evidence_digest: Digest::SHA256.hexdigest("recovery claim"),
+          observed_at: now.iso8601(6)
+        }
+      },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "recovery-customer-claim-001"
+      ),
+      as: :json
+    case_id = response.parsed_body.dig("data", "id")
+
+    grant_owner_mfa("pos.payments.reconciliation.approve")
+    post reconciliation_decision_path(order, case_id, "rejections"),
+      params: { data: { reason_code: "evidence_unverified" } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "recovery-case-rejection-001"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    grant_owner_mfa("pos.payments.cash.confirm")
+    post cash_confirmation_path(order), params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "recovery-cash-confirmation-001"
+      ), as: :json
+    grant_owner_mfa("pos.payments.refund.request")
+    post refund_collection_path(order), params: { data: { amount: 20_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "recovery-refund-request-001"
+      ), as: :json
+    refund_id = response.parsed_body.dig("data", "id")
+
+    grant_owner_mfa("pos.payments.review.read")
+    get payment_recovery_path(order), headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "type")).to eq("payment_recovery")
+    attributes = response.parsed_body.dig("data", "attributes")
+    expect(attributes).to include("order_id" => order.id, "complete" => true)
+    expect(attributes.fetch("reconciliation_cases")).to contain_exactly(include(
+      "id" => case_id,
+      "status" => "rejected",
+      "classification" => "claim_only",
+      "available_actions" => [ "reopen" ],
+      "intervention_required" => true
+    ))
+    expect(attributes.fetch("refunds")).to contain_exactly(include(
+      "id" => refund_id,
+      "status" => "requested",
+      "available_actions" => [ "approve" ],
+      "intervention_required" => true
+    ))
+    expect(response.body).not_to include(
+      "recovery-customer-reference",
+      Digest::SHA256.hexdigest("recovery claim"),
+      "recovery-customer-claim-001",
+      "recovery-refund-request-001"
+    )
+
+    first_snapshot = response.parsed_body.dig("data", "attributes")
+    rebuilt_snapshot = fresh_application_recovery_snapshot(
+      cookie: cookie,
+      path: payment_recovery_path(order)
+    )
+    expect(rebuilt_snapshot).to include(
+      "order_id" => first_snapshot.fetch("order_id"),
+      "reconciliation_cases" => first_snapshot.fetch("reconciliation_cases"),
+      "refunds" => first_snapshot.fetch("refunds")
+    )
+  end
+
+  it "requires fresh review authority and conceals another Branch from payment recovery" do
+    order = create_confirmed_order
+    cookie, = sign_in_owner
+
+    get payment_recovery_path(order), headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:forbidden)
+    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+
+    grant_owner_mfa("pos.payments.review.read")
+    other_branch = create(:branch_record, brand: brand)
+    other_order = create_confirmed_order(branch_record: other_branch)
+    get payment_recovery_path(other_order), headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
   private
+
+  def fresh_application_recovery_snapshot(cookie:, path:)
+    script = <<~'RUBY'
+      require "action_dispatch/testing/integration"
+      require "json"
+      request = ActionDispatch::Integration::Session.new(Rails.application)
+      request.get(
+        ENV.fetch("PAYMENT_RECOVERY_PATH"),
+        headers: { "Cookie" => ENV.fetch("PAYMENT_RECOVERY_COOKIE") }
+      )
+      abort("fresh application recovery returned #{request.response.status}") unless
+        request.response.status == 200
+      puts "PAYMENT_RECOVERY_RESTART=#{JSON.generate(request.response.parsed_body)}"
+    RUBY
+    stdout, stderr, status = Open3.capture3(
+      {
+        "RAILS_ENV" => "test",
+        "PAYMENT_RECOVERY_COOKIE" => cookie,
+        "PAYMENT_RECOVERY_PATH" => path
+      },
+      RbConfig.ruby,
+      Rails.root.join("bin/rails").to_s,
+      "runner",
+      script
+    )
+    expect(status).to be_success, stderr
+    evidence = stdout.lines.find { |line| line.start_with?("PAYMENT_RECOVERY_RESTART=") }
+    expect(evidence).to be_present, stdout
+    JSON.parse(evidence.delete_prefix("PAYMENT_RECOVERY_RESTART=")).dig("data", "attributes")
+  end
 
   def create_confirmed_order(branch_record: branch, key_suffix: SecureRandom.hex(8))
     order = create_order_draft_record(
@@ -759,6 +898,10 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   def payment_activity_path(order)
     "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-activity"
+  end
+
+  def payment_recovery_path(order)
+    "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-recovery"
   end
 
   def submit_bank_observation(

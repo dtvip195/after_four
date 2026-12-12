@@ -20,7 +20,9 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   const cdp = await enableVirtualWebAuthn(page)
 
   const bootstrapPlatform = await addAuthenticator(cdp, "internal")
-  await page.goto(`/platform/bootstrap?token=${encodeURIComponent(fixture.bootstrap_token)}`)
+  await page.goto("/platform/bootstrap")
+  await page.getByLabel("One-time bootstrap token").fill(fixture.bootstrap_token)
+  await page.getByRole("button", { name: "Validate bootstrap token" }).click()
   await page.getByRole("button", { name: "Register factor 1" }).click()
   await expect(page.getByText(/Factor registered\. Register a distinct/)).toBeVisible()
 

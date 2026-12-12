@@ -39,6 +39,7 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   const refundCard = page.getByTestId("payment-refund-card")
   await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
+  await page.reload()
   await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
   await refundCard.getByRole("button", { name: "Phê duyệt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt hoàn tiền" }).click()
@@ -55,6 +56,7 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await page.getByLabel("Tham chiếu ngoài").fill(`BANK-${Date.now()}`)
   await page.getByLabel("Evidence digest (SHA-256 hex)").fill("b".repeat(64))
   await page.getByRole("button", { name: "Ghi nhận bằng chứng" }).click()
+  await page.reload()
   const reconciliationCard = page.getByTestId("payment-reconciliation-card")
   await expect(reconciliationCard.getByText(/Hồ sơ/)).toBeVisible()
   await reconciliationCard.getByRole("button", { name: "Phê duyệt" }).click()
@@ -141,6 +143,60 @@ test("a connection failure preserves the create intent for a safe retry", async 
 
   await page.goto("/orders")
   await expect(page.getByRole("button").filter({ hasText: orderNumber })).toHaveCount(1)
+})
+
+test("a Draft and its deep links recover authoritative detail after reload", async ({ context, page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  const draft = await createDraftWithItem(page)
+
+  await expect(page).toHaveURL(new RegExp(`[?&]order=${draft.orderId}(?:&|$)`))
+  await page.reload()
+  await expect(page.getByText("Paginated Product 001", { exact: false }).last()).toBeVisible()
+
+  const draftUrl = page.url()
+  await page.close()
+  const reopened = await context.newPage()
+  await reopened.goto(draftUrl)
+  await expect(reopened.getByText("Paginated Product 001", { exact: false }).last()).toBeVisible()
+
+  await reopened.goto(`/orders?order=${draft.orderId}`)
+  await expect(reopened.getByRole("heading", { name: "Chi tiết đơn" })).toBeVisible()
+  await expect(reopened.getByText("Paginated Product 001", { exact: false })).toBeVisible()
+  await expect(reopened.getByRole("link", { name: "Tiếp tục trong POS" }))
+    .toHaveAttribute("href", `/pos?order=${draft.orderId}`)
+})
+
+test("a timeout after Refund acceptance recovers status without duplicating the command", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  grantPosAssurances(fixture.username)
+  const orderNumber = await createAndConfirmOrder(page)
+  await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
+  await openOrder(page, orderNumber)
+
+  let submittedRefunds = 0
+  await page.route(/\/api\/v1\/branches\/[^/]+\/orders\/[^/]+\/refunds$/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedRefunds += 1
+    const accepted = await route.fetch()
+    expect(accepted.status()).toBe(201)
+    await route.abort("failed")
+  })
+
+  const refundCard = page.getByTestId("payment-refund-card")
+  await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
+  await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
+
+  await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
+  await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
+  expect(submittedRefunds).toBe(1)
+
+  await page.reload()
+  await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
+  expect(submittedRefunds).toBe(1)
 })
 
 test("duplicate repricing replays consistently while a stale mutation is rejected", async ({ page }) => {

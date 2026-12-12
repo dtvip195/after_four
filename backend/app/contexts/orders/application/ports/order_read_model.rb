@@ -6,6 +6,17 @@ module Orders
           :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
           :lock_version, :created_at, :updated_at
         )
+        ItemFact = Data.define(
+          :id, :category_id, :category_name, :product_id, :product_name, :variant_id,
+          :variant_name, :modifier_snapshot, :price_version_id,
+          :publication_decision_reference, :unit_price_amount, :quantity,
+          :line_total_amount, :currency_code, :menu_revision, :quote_evaluated_at,
+          :quote_accepted_at, :quote_evidence_fingerprint, :note, :confirmed_at
+        )
+        DetailFact = Data.define(
+          :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
+          :lock_version, :confirmed_at, :payment_expires_at, :items, :created_at, :updated_at
+        )
 
         class ListResult
           STATUSES = %i[found inconsistent unavailable].freeze

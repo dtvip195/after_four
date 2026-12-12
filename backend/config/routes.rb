@@ -203,6 +203,7 @@ Rails.application.routes.draw do
           post "orders/:order_id/refunds/:refund_id/execution-failures",
             to: "payment_operations#fail_refund_execution"
           get "orders/:order_id/payment-activity", to: "payment_operations#activity"
+          get "orders/:order_id/payment-recovery", to: "payment_operations#recovery"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
           resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
           post "preparation-tickets/:ticket_id/items/:id/starts",

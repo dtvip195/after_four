@@ -9,6 +9,7 @@ import {
   executeRefund as executeRefundCommand,
   failRefund as failRefundCommand,
   readPaymentActivity,
+  readPaymentRecovery,
   readPaymentStatus,
   recordPaymentEvidence,
   requestRefund as requestRefundCommand,
@@ -19,10 +20,9 @@ import { ApiError } from "@/lib/api-client"
 import type {
   OrderSummary,
   PaymentActivity,
+  PaymentRecovery,
   PaymentStatus,
   PreparationDispatch,
-  ReconciliationCase,
-  Refund,
 } from "@/features/pos/types/operations"
 
 type EvidenceSource = "customer-claims" | "bank-observations"
@@ -38,28 +38,31 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   const [loading, setLoading] = useState(false)
   const [readError, setReadError] = useState<unknown>(null)
   const [reviewUnavailable, setReviewUnavailable] = useState(false)
+  const [recoveryUnavailable, setRecoveryUnavailable] = useState(false)
+  const [recovery, setRecovery] = useState<PaymentRecovery | null>(null)
   const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
   const [evidenceSource, setEvidenceSource] = useState<EvidenceSource>("customer-claims")
   const [amount, setAmount] = useState(order.total.amount)
   const [externalReference, setExternalReference] = useState("")
   const [evidenceDigest, setEvidenceDigest] = useState("")
   const [observedAt, setObservedAt] = useState(() => localDateTimeValue(new Date()))
-  const [reconciliation, setReconciliation] = useState<ReconciliationCase | null>(null)
-  const [reasonCode, setReasonCode] = useState("operator_review")
-  const [refund, setRefund] = useState<Refund | null>(null)
-  const [refundId, setRefundId] = useState("")
+  const [selectedCaseId, setSelectedCaseId] = useState("")
+  const [reasonCode, setReasonCode] = useState("evidence_unverified")
+  const [selectedRefundId, setSelectedRefundId] = useState("")
   const [refundAmount, setRefundAmount] = useState(order.total.amount)
-  const [failureReason, setFailureReason] = useState("manual_execution_failed")
+  const [failureReason, setFailureReason] = useState("manual_payout_interrupted")
 
   const reload = useCallback(async () => {
     setLoading(true)
     setReadError(null)
     setReviewUnavailable(false)
+    setRecoveryUnavailable(false)
     try {
       setPayment(await readPaymentStatus(branchId, order.id))
-      const [dispatchResult, activityResult] = await Promise.allSettled([
+      const [dispatchResult, activityResult, recoveryResult] = await Promise.allSettled([
         readPreparationDispatch(branchId, order.id),
         readPaymentActivity(branchId, order.id),
+        readPaymentRecovery(branchId, order.id),
       ])
       if (dispatchResult.status === "fulfilled") setDispatch(dispatchResult.value)
       else {
@@ -78,6 +81,28 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
         const forbidden = activityResult.reason instanceof ApiError && activityResult.reason.status === 403
         setReviewUnavailable(forbidden)
         if (!forbidden) setReadError(activityResult.reason)
+      }
+      if (recoveryResult.status === "fulfilled") {
+        setRecovery(recoveryResult.value)
+        setSelectedCaseId((current) => selectCurrent(
+          current,
+          recoveryResult.value.reconciliationCases.map((item) => ({
+            id: item.id,
+            interventionRequired: item.interventionRequired,
+          }))
+        ))
+        setSelectedRefundId((current) => selectCurrent(
+          current,
+          recoveryResult.value.refunds.map((item) => ({
+            id: item.id,
+            interventionRequired: item.interventionRequired,
+          }))
+        ))
+      } else {
+        setRecovery(null)
+        const forbidden = recoveryResult.reason instanceof ApiError && recoveryResult.reason.status === 403
+        setRecoveryUnavailable(forbidden)
+        if (!forbidden) setReadError(recoveryResult.reason)
       }
     } catch (caught: unknown) {
       setPayment(null)
@@ -110,9 +135,11 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   }, [reload])
 
   const command = useCallback(async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
-    const result = await runCommand(slot, fingerprint, operation)
-    await reload()
-    return result
+    try {
+      return await runCommand(slot, fingerprint, operation)
+    } finally {
+      await reload()
+    }
   }, [reload, runCommand])
 
   async function confirmCashPayment() {
@@ -134,20 +161,20 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
           observedAt: new Date(observedAt).toISOString(),
         }, { idempotencyKey: key })
       )
-      setReconciliation(next)
+      setSelectedCaseId(next.id)
     } catch { return }
   }
 
   async function decideReview(decision: ReconciliationDecision) {
+    const reconciliation = recovery?.reconciliationCases.find((item) => item.id === selectedCaseId)
     if (!reconciliation) return
     try {
       const reason = decision === "approvals" ? null : reasonCode
-      const next = await command(
-        `reconcile-${decision}`,
+      await command(
+        `reconcile-${decision}:${reconciliation.id}`,
         `${reconciliation.id}:${reason ?? "approved"}`,
         (key) => decideReconciliation(decision, branchId, order.id, reconciliation.id, reason, { idempotencyKey: key })
       )
-      setReconciliation(next)
     } catch { return }
   }
 
@@ -158,44 +185,45 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
         `${order.id}:${refundAmount}`,
         (key) => requestRefundCommand(branchId, order.id, refundAmount, { idempotencyKey: key })
       )
-      setRefund(next)
-      setRefundId(next.id)
+      setSelectedRefundId(next.id)
     } catch { return }
   }
 
   async function approveRefund() {
-    if (!refundId) return
+    if (!selectedRefundId) return
     try {
-      setRefund(await command(
-        "refund-approve",
-        refundId,
-        (key) => approveRefundCommand(branchId, order.id, refundId, { idempotencyKey: key })
-      ))
+      await command(
+        `refund-approve:${selectedRefundId}`,
+        selectedRefundId,
+        (key) => approveRefundCommand(branchId, order.id, selectedRefundId, { idempotencyKey: key })
+      )
     } catch { return }
   }
 
   async function executeRefund() {
-    if (!refundId) return
+    if (!selectedRefundId) return
     try {
-      setRefund(await command(
-        "refund-execute",
-        `${refundId}:${evidenceDigest}:${externalReference}`,
-        (key) => executeRefundCommand(branchId, order.id, refundId, {
+      await command(
+        `refund-execute:${selectedRefundId}`,
+        `${selectedRefundId}:${evidenceDigest}:${externalReference}`,
+        (key) => executeRefundCommand(branchId, order.id, selectedRefundId, {
           evidenceDigest: evidenceDigest || undefined,
           externalReference: externalReference || undefined,
         }, { idempotencyKey: key })
-      ))
+      )
     } catch { return }
   }
 
   async function failRefund() {
-    if (!refundId) return
+    if (!selectedRefundId) return
     try {
-      setRefund(await command(
-        "refund-fail",
-        `${refundId}:${failureReason}`,
-        (key) => failRefundCommand(branchId, order.id, refundId, failureReason, { idempotencyKey: key })
-      ))
+      await command(
+        `refund-fail:${selectedRefundId}`,
+        `${selectedRefundId}:${failureReason}`,
+        (key) => failRefundCommand(
+          branchId, order.id, selectedRefundId, failureReason, { idempotencyKey: key }
+        )
+      )
     } catch { return }
   }
 
@@ -216,14 +244,16 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     observedAt,
     payment,
     readError,
-    reconciliation,
+    reconciliationCases: recovery?.reconciliationCases ?? [],
     reasonCode,
-    refund,
+    refunds: recovery?.refunds ?? [],
     refundAmount,
-    refundId,
+    selectedCaseId,
+    selectedRefundId,
     reload,
     loadMoreActivity,
     reviewUnavailable,
+    recoveryUnavailable,
     unknownOutcome,
     approveRefund,
     confirmCashPayment,
@@ -239,9 +269,18 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     setObservedAt,
     setReasonCode,
     setRefundAmount,
-    setRefundId,
+    setSelectedCaseId,
+    setSelectedRefundId,
     submitEvidence,
   }
+}
+
+function selectCurrent(
+  current: string,
+  items: Array<{ id: string; interventionRequired: boolean }>
+) {
+  if (items.some((item) => item.id === current)) return current
+  return items.find((item) => item.interventionRequired)?.id ?? items[0]?.id ?? ""
 }
 
 function localDateTimeValue(date: Date) {

@@ -8,7 +8,7 @@ import { OperationalStatusBadge } from "@/features/pos/components/operational-st
 import { PaymentField } from "@/features/pos/components/payment-field"
 import { validAmount, validExecutionEvidence } from "@/features/pos/lib/payment-input"
 
-import type { Refund } from "@/features/pos/types/operations"
+import type { RefundRecovery } from "@/features/pos/types/operations"
 
 type PaymentRefundCardProps = {
   busy: boolean
@@ -16,20 +16,22 @@ type PaymentRefundCardProps = {
   evidenceDigest: string
   externalReference: string
   failureReason: string
+  recoveryUnavailable: boolean
   onApprove: () => void
   onExecute: () => void
   onFail: () => void
   onFailureReason: (value: string) => void
   onRefundAmount: (value: string) => void
-  onRefundId: (value: string) => void
+  onSelectRefund: (value: string) => void
   onRequest: () => void
-  refund: Refund | null
+  refunds: RefundRecovery[]
   refundAmount: string
-  refundId: string
+  selectedRefundId: string
 }
 
 function PaymentRefundCard(props: PaymentRefundCardProps) {
   const refundAmountError = props.refundAmount.length > 0 && !validAmount(props.refundAmount) ? "Nhập số nguyên minor units lớn hơn 0." : null
+  const refund = props.refunds.find((item) => item.id === props.selectedRefundId) ?? null
   return <Card data-testid="payment-refund-card">
     <CardHeader><CardTitle>Hoàn tiền</CardTitle><CardDescription>Yêu cầu → phê duyệt → thực thi; mọi bước đều do backend phân quyền và ghi audit.</CardDescription></CardHeader>
     <CardContent className="grid gap-3 lg:grid-cols-2">
@@ -38,34 +40,45 @@ function PaymentRefundCard(props: PaymentRefundCardProps) {
         <Button className="min-h-target" disabled={!props.commandReady || props.busy || !validAmount(props.refundAmount)} onClick={props.onRequest}>Yêu cầu hoàn tiền</Button>
       </div>
       <div className="space-y-3">
-        <PaymentField label="Mã hoàn tiền (Refund ID)" id="refund-id"><Input id="refund-id" className="min-h-target" value={props.refundId} onChange={(event) => props.onRefundId(event.target.value)} placeholder="Từ hoạt động hoặc yêu cầu hiện tại" /></PaymentField>
+        {props.recoveryUnavailable ? <p className="text-sm text-muted-foreground">Backend không cấp quyền đọc hồ sơ hoàn tiền cho phiên này.</p> : props.refunds.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có yêu cầu hoàn tiền.</p> : <div className="grid gap-2" role="list" aria-label="Yêu cầu hoàn tiền đã lưu">
+          {props.refunds.map((item) => <div key={item.id} role="listitem"><Button
+            type="button"
+            variant={item.id === props.selectedRefundId ? "secondary" : "outline"}
+            className="min-h-target h-auto w-full justify-between gap-3 py-2 text-left"
+            onClick={() => props.onSelectRefund(item.id)}
+            aria-pressed={item.id === props.selectedRefundId}
+          >
+            <span><span className="block font-mono text-xs">{item.id}</span><span className="text-xs">{paymentMethodLabel(item.method)}</span></span>
+            <span className="flex items-center gap-2"><OperationalStatusBadge status={item.status} />{item.interventionRequired && <span className="text-xs text-destructive">Cần xử lý</span>}</span>
+          </Button></div>)}
+        </div>}
         <PaymentField label="Mã lỗi thực thi" id="refund-failure"><Input id="refund-failure" className="min-h-target" value={props.failureReason} onChange={(event) => props.onFailureReason(event.target.value)} /></PaymentField>
         <div className="flex flex-wrap gap-2">
           <ConfirmCommandButton
             variant="outline"
-            disabled={!props.commandReady || props.busy || !props.refundId}
+            disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("approve")}
             title="Phê duyệt yêu cầu hoàn tiền?"
-            description={`Refund ${props.refundId} sẽ được chuyển sang bước có thể thực thi. Backend vẫn kiểm tra quyền và MFA.`}
+            description={`Refund ${refund?.id ?? ""} sẽ được chuyển sang bước có thể thực thi. Backend vẫn kiểm tra quyền và MFA.`}
             confirmLabel="Phê duyệt hoàn tiền"
             onConfirm={props.onApprove}
           ><Check />Phê duyệt</ConfirmCommandButton>
           <ConfirmCommandButton
-            disabled={!props.commandReady || props.busy || !props.refundId || !validExecutionEvidence(props.refund, props.evidenceDigest, props.externalReference)}
+            disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("execute") || !validExecutionEvidence(refund, props.evidenceDigest, props.externalReference)}
             title="Thực thi hoàn tiền?"
-            description={`Thực thi Refund ${props.refundId}. Đây là lệnh tài chính riêng biệt và không hủy hoặc mở lại Order.`}
+            description={`Thực thi Refund ${refund?.id ?? ""}. Đây là lệnh tài chính riêng biệt và không hủy hoặc mở lại Order.`}
             confirmLabel="Thực thi hoàn tiền"
             onConfirm={props.onExecute}
           >Thực thi</ConfirmCommandButton>
           <ConfirmCommandButton
             variant="destructive"
-            disabled={!props.commandReady || props.busy || !props.refundId || !props.failureReason}
+            disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("execute") || !props.failureReason}
             title="Ghi nhận thực thi thất bại?"
-            description={`Refund ${props.refundId} sẽ ghi failure code “${props.failureReason}”.`}
+            description={`Refund ${refund?.id ?? ""} sẽ ghi failure code “${props.failureReason}”.`}
             confirmLabel="Ghi nhận thất bại"
             onConfirm={props.onFail}
           >Ghi nhận thất bại</ConfirmCommandButton>
         </div>
-        {props.refund && <div className="flex flex-wrap items-center gap-2 text-sm">Hoàn tiền <span className="font-mono text-xs">{props.refund.id}</span><OperationalStatusBadge status={props.refund.status} /><span>{paymentMethodLabel(props.refund.method)}</span></div>}
+        {refund && <div className="space-y-1 text-sm"><div className="flex flex-wrap items-center gap-2">Chi tiết Refund <span className="font-mono text-xs">{refund.id}</span><span>{paymentMethodLabel(refund.method)}</span></div>{refund.latestFailureCode && <p className="text-destructive">Lỗi gần nhất: {refund.latestFailureCode}</p>}<p className="text-xs text-muted-foreground">{refund.executionAttempts.length} lần thực thi đã ghi nhận.</p></div>}
       </div>
     </CardContent>
   </Card>

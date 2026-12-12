@@ -247,9 +247,12 @@ function decodePriceVersion(value: unknown): PriceVersionRecord {
   const currency = string(item.currency_code)
   if (currency !== "VND") throw new ApiRepresentationError()
   const status = priceLifecycleStatus(item.lifecycle_status)
+  const provenance = priceProvenanceStatus(item.creation_provenance_status)
   return {
     id: string(item.id), organization_id: string(item.organization_id), brand_id: string(item.brand_id),
-    branch_id: string(item.branch_id), variant_id: string(item.variant_id), creation_request_id: string(item.creation_request_id),
+    branch_id: string(item.branch_id), variant_id: string(item.variant_id),
+    created_by_actor_id: item.created_by_actor_id === null ? null : string(item.created_by_actor_id),
+    creation_request_id: string(item.creation_request_id), creation_provenance_status: provenance,
     amount_minor: string(item.amount_minor), currency_code: currency,
     lifecycle_status: status, effective_from: string(item.effective_from),
     effective_until: item.effective_until === null ? null : string(item.effective_until),
@@ -259,6 +262,16 @@ function decodePriceVersion(value: unknown): PriceVersionRecord {
     publication_decision_reference: item.publication_decision_reference === null ? null : string(item.publication_decision_reference),
     lock_version: integer(item.lock_version),
   }
+}
+
+function priceProvenanceStatus(value: unknown): PriceVersionRecord["creation_provenance_status"] {
+  const status = string(value)
+  if (
+    status === "historical_creator_unverified" ||
+    status === "historical_actor_verified" ||
+    status === "future_actor_bound"
+  ) return status
+  throw new ApiRepresentationError()
 }
 
 function priceLifecycleStatus(value: unknown): PriceVersionRecord["lifecycle_status"] {

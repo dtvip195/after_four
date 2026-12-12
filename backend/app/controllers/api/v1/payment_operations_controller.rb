@@ -5,8 +5,8 @@ module Api
       include PosBusinessAuthorization
 
       before_action :authenticate_identity_session!
-      before_action :require_same_origin!, except: :activity
-      before_action :verify_identity_csrf!, except: :activity
+      before_action :require_same_origin!, except: %i[activity recovery]
+      before_action :verify_identity_csrf!, except: %i[activity recovery]
 
       rescue_from Orders::Application::Ports::OrderRepository::NotFound, with: :render_resource_not_found
       rescue_from DomainError, with: :render_domain_error
@@ -148,6 +148,20 @@ module Api
             }
           }
         )
+      end
+
+      def recovery
+        authorization = financial_authorization(
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REVIEW_READ
+        )
+        return unless authorization
+
+        snapshot = PaymentComposition.recover_operations(
+          order_id: params[:order_id],
+          authorization: authorization,
+          session_secret: identity_session_database_secret
+        )
+        render_api_success(data: PaymentRecoveryPresenter.render(snapshot))
       end
 
       private

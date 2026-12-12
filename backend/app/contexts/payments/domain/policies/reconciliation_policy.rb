@@ -13,6 +13,12 @@ module Payments
           ].freeze,
           "reopened" => %w[new_evidence_expected review_correction].freeze
         }.freeze
+        STATUSES = %w[open approved rejected].freeze
+        TRANSITIONS = {
+          [ "open", "approved" ] => "approved",
+          [ "open", "rejected" ] => "rejected",
+          [ "rejected", "reopened" ] => "open"
+        }.freeze
 
         module_function
 
@@ -37,6 +43,39 @@ module Payments
         def valid_decision_reason?(decision:, reason_code:)
           DECISION_REASONS.fetch(decision, []).include?(reason_code)
         end
+
+        def transition(status:, decision:)
+          TRANSITIONS.fetch([ status, decision ])
+        rescue KeyError
+          raise Errors::RuleViolation.new(
+            "reconciliation_transition_invalid", "Reconciliation Case cannot transition"
+          )
+        end
+
+        def recovery_actions(status:, source_type:, classification:)
+          validate_recovery_state!(status, source_type, classification)
+          return [ "reopen" ] if status == "rejected"
+          return [] if status == "approved"
+          return %w[approve reject] if settlement_eligible?(
+            source_type: source_type,
+            classification: classification
+          )
+
+          [ "reject" ]
+        end
+
+        def intervention_required?(status)
+          raise ArgumentError, "Reconciliation status is invalid" unless STATUSES.include?(status)
+
+          status == "open" || status == "rejected"
+        end
+
+        def validate_recovery_state!(status, source_type, classification)
+          valid = STATUSES.include?(status) && SOURCES.include?(source_type) &&
+            CLASSIFICATIONS.include?(classification)
+          raise ArgumentError, "Reconciliation recovery state is invalid" unless valid
+        end
+        private_class_method :validate_recovery_state!
       end
     end
   end

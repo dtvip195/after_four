@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Check, Coffee, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
+import { useSearchParams } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -23,6 +24,7 @@ import {
   changeItemQuantity,
   confirmOrder,
   createDraft,
+  readOrder,
   removeOrderItem,
   repriceOrder,
 } from "@/features/pos/order-api"
@@ -32,6 +34,7 @@ import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalo
 import type { OrderOperation, Settlement } from "@/features/pos/types/operations"
 
 function PosPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
   const { commandReady } = useAuth()
   const [menu, setMenu] = useState<BranchCommercialMenu | null>(null)
@@ -40,18 +43,20 @@ function PosPage() {
   const [query, setQuery] = useState("")
   const [channel, setChannel] = useState("takeaway")
   const [order, setOrder] = useState<OrderOperation | null>(null)
+  const [orderLoading, setOrderLoading] = useState(false)
+  const [orderError, setOrderError] = useState<unknown>(null)
   const [selected, setSelected] = useState<CommercialMenuItem | null>(null)
   const [selections, setSelections] = useState<Record<string, string[]>>({})
   const [note, setNote] = useState("")
   const { busySlot: busy, clearCommandState, commandError, runCommand, unknownOutcome } = useCommandIntent()
   const [settlement, setSettlement] = useState<Settlement | null>(null)
   const branchId = branch?.id
+  const orderId = searchParams.get("order")
 
   useEffect(() => {
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      setOrder(null)
       setSettlement(null)
       setSelected(null)
       setMenu(null)
@@ -66,6 +71,32 @@ function PosPage() {
     })
     return () => { active = false }
   }, [branchId, clearCommandState])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => {
+      setOrder(null)
+      setSettlement(null)
+      setOrderError(null)
+      if (!branchId || !orderId) {
+        setOrderLoading(false)
+        return
+      }
+      setOrderLoading(true)
+      void readOrder(branchId, orderId, controller.signal)
+        .then((next) => { if (!controller.signal.aborted) setOrder(next) })
+        .catch((caught: unknown) => {
+          if (!(caught instanceof DOMException && caught.name === "AbortError")) setOrderError(caught)
+        })
+        .finally(() => { if (!controller.signal.aborted) setOrderLoading(false) })
+    })
+    return () => controller.abort()
+  }, [branchId, orderId])
+
+  function selectOrder(next: OrderOperation) {
+    setOrder(next)
+    setSearchParams({ order: next.id }, { replace: true })
+  }
 
   const items = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi")
@@ -87,15 +118,15 @@ function PosPage() {
           <p className="mt-1 text-sm text-muted-foreground">Menu published, đơn nháp và thanh toán authoritative theo Branch.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={channel} onValueChange={setChannel} disabled={Boolean(order)}>
+          <Select value={channel} onValueChange={setChannel} disabled={Boolean(orderId)}>
             <SelectTrigger className="min-h-target w-40" aria-label="Kênh phục vụ"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="takeaway">Mang đi</SelectItem><SelectItem value="dine_in">Tại quán</SelectItem></SelectContent>
           </Select>
           <Button
             className="min-h-target"
-            disabled={!commandReady || Boolean(order) || busy !== null}
+            disabled={!commandReady || Boolean(orderId) || busy !== null}
             onClick={() => void runCommand("create", `${branch.id}:${channel}`, (key) => createDraft(branch.id, channel, { idempotencyKey: key }))
-              .then(setOrder).catch(() => undefined)}
+              .then(selectOrder).catch(() => undefined)}
           >
             <ShoppingBag aria-hidden="true" />Tạo đơn nháp
           </Button>
@@ -106,7 +137,10 @@ function PosPage() {
         <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
       )}
       <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
-      {unknownOutcome && <p className="text-sm text-muted-foreground">Giữ nguyên thao tác và thử lại sẽ dùng cùng Idempotency-Key. Có thể kiểm tra danh sách Orders trước.</p>}
+      {unknownOutcome && <p className="text-sm text-muted-foreground">Làm mới đơn authoritative trước. Chỉ thử lại đúng nút nếu trạng thái chưa thay đổi; hệ thống sẽ giữ cùng Idempotency-Key cho ý định này.</p>}
+      {orderLoading && <PageStatus label="Đang khôi phục đơn authoritative…" />}
+      <OperationFeedback error={orderError} />
+      {Boolean(orderError) && <Button variant="outline" className="min-h-target" onClick={() => setSearchParams({}, { replace: true })}>Bỏ liên kết đơn lỗi</Button>}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section className="space-y-4" aria-label="Menu thương mại">

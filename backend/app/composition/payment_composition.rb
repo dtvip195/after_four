@@ -194,4 +194,15 @@ module PaymentComposition
       session_secret: session_secret
     )
   end
+
+  def recover_operations(order_id:, authorization:, session_secret:, clock: -> { Time.current })
+    Payments::Application::Queries::RecoverPaymentOperations.new(
+      reader: Payments::Infrastructure::Persistence::ActiveRecordPaymentActivityReadModel.new,
+      clock: clock
+    ).call(
+      order_id: order_id,
+      authorization: authorization,
+      session_secret: session_secret
+    )
+  end
 end

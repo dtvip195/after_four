@@ -96,6 +96,9 @@ function CatalogCommercialPanel({
                       {" · "}
                       {new Date(price.effective_from).toLocaleString("vi-VN", { timeZone: "UTC" })} UTC
                     </p>
+                    <p className="mt-1 text-xs font-medium">
+                      {priceProvenanceLabel(price.creation_provenance_status)}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={price.lifecycle_status === "published" ? "default" : "secondary"}>
@@ -136,6 +139,20 @@ function CatalogCommercialPanel({
                       <Button type="submit" size="sm" variant="outline" disabled={busy}>Cancel</Button>
                     </form>
                   )}
+                  <details className="w-full rounded-md border border-border px-3 py-2 text-xs">
+                    <summary className="cursor-pointer font-medium">Provenance &amp; publication evidence</summary>
+                    <dl className="mt-2 grid gap-1.5 text-muted-foreground sm:grid-cols-[10rem_minmax(0,1fr)]">
+                      <dt>Price Version</dt><dd className="break-all font-mono">{price.id}</dd>
+                      <dt>Creation request</dt><dd className="break-all font-mono">{price.creation_request_id}</dd>
+                      <dt>Creator actor</dt>
+                      <dd className="break-all font-mono">{price.created_by_actor_id ?? "Historical creator unverified"}</dd>
+                      <dt>Submitted</dt><dd>{formatEvidenceTime(price.submitted_at)}</dd>
+                      <dt>Published</dt><dd>{formatEvidenceTime(price.published_at)}</dd>
+                      <dt>Cancelled</dt><dd>{formatEvidenceTime(price.cancelled_at)}</dd>
+                      <dt>Publication decision</dt>
+                      <dd className="break-all font-mono">{price.publication_decision_reference ?? "Not recorded"}</dd>
+                    </dl>
+                  </details>
                 </CardContent>
               </Card>
             ))}
@@ -189,6 +206,17 @@ function CatalogCommercialPanel({
       {menu && <MenuPreview menu={menu} />}
     </div>
   )
+}
+
+function priceProvenanceLabel(status: CatalogAdministrationSnapshot["price_versions"][number]["creation_provenance_status"]) {
+  if (status === "future_actor_bound") return "Creator verified · actor-bound"
+  if (status === "historical_actor_verified") return "Creator verified · historical"
+  return "Creator unverified · historical"
+}
+
+function formatEvidenceTime(value: string | null) {
+  if (!value) return "Not recorded"
+  return new Date(value).toLocaleString("vi-VN", { timeZone: "UTC" }) + " UTC"
 }
 
 function AssortmentRow({

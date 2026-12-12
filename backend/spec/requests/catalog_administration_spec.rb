@@ -103,6 +103,32 @@ RSpec.describe "Catalog administration API", type: :request do
     ])
   end
 
+  it "exposes immutable Price provenance for Owner publication review" do
+    category = create(:category_record, brand_record: @brand)
+    product = create(:product_record, category: category)
+    variant = create(:product_variant_record, product: product)
+    price = create(
+      :catalog_price_version_record,
+      branch_record: @branch,
+      variant_record: variant,
+      actor_record: @owner
+    )
+    grant_mfa("catalog.read")
+
+    get "/api/v1/brands/#{@brand.id}/catalog-administration",
+      params: { branch_id: @branch.id },
+      headers: { "Cookie" => @cookie }
+
+    expect(response).to have_http_status(:ok)
+    represented = response.parsed_body.dig("data", "attributes", "price_versions").sole
+    expect(represented).to include(
+      "id" => price.id,
+      "created_by_actor_id" => @owner.id,
+      "creation_request_id" => price.creation_request_id,
+      "creation_provenance_status" => "future_actor_bound"
+    )
+  end
+
   it "creates an idempotent draft Price and blocks unresolved publication" do
     category = create(:category_record, brand_record: @brand)
     product = create(:product_record, category: category)

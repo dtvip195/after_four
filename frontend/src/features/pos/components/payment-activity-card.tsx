@@ -30,9 +30,12 @@ function activityTypeLabel(value: string) {
   const labels: Record<string, string> = {
     payment_attempt: "Lần thử thanh toán",
     payment_evidence: "Bằng chứng thanh toán",
+    payment_reconciliation_evidence: "Bằng chứng đối soát",
     payment_reconciliation_case: "Đối soát thanh toán",
     payment_reconciliation_decision: "Quyết định đối soát",
     payment_refund: "Hoàn tiền",
+    payment_refund_requested: "Yêu cầu hoàn tiền",
+    payment_refund_approval: "Phê duyệt hoàn tiền",
     payment_refund_execution: "Thực thi hoàn tiền",
   }
   return labels[value] ?? value.replaceAll("_", " ")

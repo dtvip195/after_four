@@ -77,6 +77,81 @@ type Refund = {
   latestFailureCode: string | null
 }
 
+type ReconciliationSourceType = "customer_claim" | "bank_observation"
+type ReconciliationClassification =
+  | "claim_only"
+  | "unmatched"
+  | "underpayment"
+  | "exact"
+  | "overpayment"
+  | "duplicate"
+  | "conflict"
+type ReconciliationRecoveryStatus = "open" | "approved" | "rejected"
+type ReconciliationDecisionOutcome = "approved" | "rejected" | "reopened"
+type ReconciliationRecoveryAction = "approve" | "reject" | "reopen"
+type RefundMethod = "cash_manual" | "bank_transfer_manual" | "provider"
+type RefundRecoveryStatus = "requested" | "approved" | "execution_pending" | "failed" | "succeeded"
+type RefundExecutionOutcome = "pending" | "failed" | "succeeded"
+type RefundRecoveryAction = "approve" | "execute"
+
+type PaymentRecoveryEvidence = {
+  id: string
+  recordedAt: string
+  sourceType: ReconciliationSourceType
+  classification: ReconciliationClassification
+  amount: Money
+  actorId: string
+}
+
+type PaymentRecoveryDecision = {
+  id: string
+  decidedAt: string
+  outcome: ReconciliationDecisionOutcome
+  actorId: string
+}
+
+type ReconciliationCaseRecovery = {
+  id: string
+  status: ReconciliationRecoveryStatus
+  classification: ReconciliationClassification
+  evidence: PaymentRecoveryEvidence
+  decisions: PaymentRecoveryDecision[]
+  availableActions: ReconciliationRecoveryAction[]
+  interventionRequired: boolean
+}
+
+type RefundExecutionRecovery = {
+  id: string
+  executedAt: string
+  outcome: RefundExecutionOutcome
+  method: RefundMethod
+  failureCode: string | null
+  actorId: string
+}
+
+type RefundRecovery = {
+  id: string
+  requestedAt: string
+  requestedByActorId: string
+  amount: Money
+  method: RefundMethod
+  status: RefundRecoveryStatus
+  approvedAt: string | null
+  approvedByActorId: string | null
+  executionAttempts: RefundExecutionRecovery[]
+  latestFailureCode: string | null
+  availableActions: RefundRecoveryAction[]
+  interventionRequired: boolean
+}
+
+type PaymentRecovery = {
+  orderId: string
+  recoveredAt: string
+  complete: boolean
+  reconciliationCases: ReconciliationCaseRecovery[]
+  refunds: RefundRecovery[]
+}
+
 type PaymentActivity = {
   id: string
   type: string
@@ -139,12 +214,18 @@ export type {
   OrderSummary,
   Page,
   PaymentActivity,
+  PaymentRecovery,
+  PaymentRecoveryDecision,
+  PaymentRecoveryEvidence,
   PaymentStatus,
   PreparationDispatch,
   PreparationItem,
   PreparationTicket,
   PreparationTicketSummary,
   ReconciliationCase,
+  ReconciliationCaseRecovery,
   Refund,
+  RefundExecutionRecovery,
+  RefundRecovery,
   Settlement,
 }

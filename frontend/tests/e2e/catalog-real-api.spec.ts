@@ -85,6 +85,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   await page.getByLabel("Hiệu lực từ (UTC)").fill("2030-01-01T08:00")
   await page.getByRole("button", { name: "Tạo Draft Price" }).click()
   await expect(page.getByText("Đã tạo Draft Price; giá chưa được bán.")).toBeVisible()
+  await expect(page.getByText("Creator verified · actor-bound").last()).toBeVisible()
   await page.getByRole("button", { name: "Submit" }).last().click()
   await expect(page.getByText("Đã submit Price; vẫn chưa phải giá bán.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Publish bị khóa" }).last()).toBeDisabled()
