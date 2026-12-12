@@ -123,6 +123,63 @@ async function registerRootBootstrapFactor(token: string, nickname: string) {
   }))
 }
 
+type RootBootstrapStatus = {
+  rootIdentityId: string
+  rootStatus: "pending_bootstrap"
+  factorCount: number
+  nextFactorOrdinal: number
+  policySatisfied: boolean
+  policyVersion: string
+  existingCredentialAssertionAvailable: boolean
+  tokenExpiresAt: string
+}
+
+async function readRootBootstrapStatus(token: string): Promise<RootBootstrapStatus> {
+  const payload = asRecord(await platformRequest("/api/v1/platform/root/bootstrap/status", {
+    method: "POST", body: { token },
+  }))
+  if (
+    typeof payload.root_identity_id !== "string"
+    || payload.root_status !== "pending_bootstrap"
+    || typeof payload.factor_count !== "number"
+    || !Number.isInteger(payload.factor_count)
+    || payload.factor_count < 0
+    || typeof payload.next_factor_ordinal !== "number"
+    || payload.next_factor_ordinal !== payload.factor_count + 1
+    || typeof payload.policy_satisfied !== "boolean"
+    || typeof payload.policy_version !== "string"
+    || typeof payload.existing_credential_assertion_available !== "boolean"
+    || typeof payload.token_expires_at !== "string"
+  ) {
+    throw new PlatformApiError(502, "invalid_response", "Invalid Root bootstrap status response.")
+  }
+  return {
+    rootIdentityId: payload.root_identity_id,
+    rootStatus: payload.root_status,
+    factorCount: payload.factor_count,
+    nextFactorOrdinal: payload.next_factor_ordinal,
+    policySatisfied: payload.policy_satisfied,
+    policyVersion: payload.policy_version,
+    existingCredentialAssertionAvailable: payload.existing_credential_assertion_available,
+    tokenExpiresAt: payload.token_expires_at,
+  }
+}
+
+async function verifyExistingRootBootstrapCredential(token: string) {
+  const options = asRecord(await platformRequest(
+    "/api/v1/platform/root/bootstrap/existing-credential/options",
+    { method: "POST", body: { token } },
+  ))
+  const assertion = await getAssertion(options.public_key)
+  return asRecord(await platformRequest(
+    "/api/v1/platform/root/bootstrap/existing-credential/verification",
+    {
+      method: "POST",
+      body: { token, ceremony_id: options.ceremony_id, credential: assertion },
+    },
+  ))
+}
+
 async function registerRootRecoveryFactor(token: string, nickname: string) {
   const options = asRecord(await platformRequest("/api/v1/platform/root/recovery/options", {
     method: "POST", body: { token },
@@ -210,6 +267,7 @@ export {
   hasPlatformCsrf,
   platformRequest,
   readAdministration,
+  readRootBootstrapStatus,
   readPlatformSession,
   registerRootFactor,
   registerRootBootstrapFactor,
@@ -218,4 +276,5 @@ export {
   revokeRootFactor,
   signInPlatformRoot,
   signOutPlatformRoot,
+  verifyExistingRootBootstrapCredential,
 }

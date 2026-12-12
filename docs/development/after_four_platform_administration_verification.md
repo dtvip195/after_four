@@ -184,6 +184,7 @@ The passing scenario used the real Vite UI, Rails endpoints, PostgreSQL records,
 - two-factor Root bootstrap, recovery-code capture, sign-in, and command step-up;
 - Brand creation and first Organization;
 - initial Owner invitation/activation and second equal Owner appointment/activation;
+- pending Owner invitation token reissue on the same invitation and membership, with exact-target Root step-up, generation rotation, old-token rejection, terminal superseding of the unsubmitted email, one-time UI delivery and redacted immutable audit metadata;
 - equal access from the second Owner;
 - Owner-created Organization and Branch;
 - Manager invitation, activation, and workforce sign-in;

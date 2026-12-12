@@ -4,7 +4,7 @@ module Platform
       class Console
         OPERATIONS = %i[
           overview list_brands show_brand create_brand update_brand transition_brand
-          list_owners invite_initial_owner decide_owner_governance update_owner_identity
+          list_owners invite_initial_owner reissue_owner_invitation_token decide_owner_governance update_owner_identity
           issue_owner_recovery list_organizations create_organization
           transition_organization list_branches create_branch transition_branch
           list_accounts security_center revoke_root_session list_audit_events
@@ -17,6 +17,7 @@ module Platform
           update_brand: "platform.brand.update",
           transition_brand: "platform.brand.status",
           invite_initial_owner: "platform.owner.invite",
+          reissue_owner_invitation_token: "platform.owner.invitation.reissue",
           decide_owner_governance: "platform.owner.governance.countersign",
           update_owner_identity: "platform.owner.identity.manage",
           issue_owner_recovery: "platform.owner.recovery.issue",
@@ -40,12 +41,16 @@ module Platform
           return ConsoleResult.failure("authentication_required") unless root_authorization.trusted?(context)
 
           action_code = STEP_UP_ACTIONS[operation]
-          if action_code && !root_authorization.step_up_satisfied?(
-            context:,
-            action_code:,
-            target_id: assurance_target(operation, input)
-          )
-            return ConsoleResult.failure("step_up_required")
+          if action_code
+            target_id = assurance_target(operation, input)
+            if operation == :reissue_owner_invitation_token
+              reference = root_authorization.step_up_reference(context:, action_code:, target_id:)
+              return ConsoleResult.failure("step_up_required") unless reference
+
+              input = input.merge(step_up_assurance_reference: reference)
+            elsif !root_authorization.step_up_satisfied?(context:, action_code:, target_id:)
+              return ConsoleResult.failure("step_up_required")
+            end
           end
 
           ConsoleResult.success(repository.call(operation:, context:, input: input.freeze))
@@ -64,7 +69,7 @@ module Platform
         attr_reader :repository, :root_authorization
 
         def assurance_target(operation, input)
-          return input[:id] if %i[update_brand transition_brand decide_owner_governance
+          return input[:id] if %i[update_brand transition_brand reissue_owner_invitation_token decide_owner_governance
             update_owner_identity issue_owner_recovery
             transition_organization transition_branch revoke_root_session activate_support_access
             revoke_support_access].include?(operation)

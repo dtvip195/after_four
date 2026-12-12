@@ -10,6 +10,10 @@ module Platform
           def step_up_satisfied?(context:, action_code:, target_id: nil)
             raise NotImplementedError
           end
+
+          def step_up_reference(context:, action_code:, target_id: nil)
+            raise NotImplementedError
+          end
         end
       end
     end

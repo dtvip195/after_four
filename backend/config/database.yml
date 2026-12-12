@@ -20,7 +20,7 @@ test:
   port: <%= ENV.fetch("POSTGRES_PORT") %>
   username: <%= ENV.fetch("POSTGRES_USER") %>
   password: <%= ENV.fetch("POSTGRES_PASSWORD") %>
-  database: <%= ENV.fetch("POSTGRES_TEST_DATABASE") %>
+  database: <%= ENV["POSTGRES_TEST_DATABASE"] %>
   max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
   variables:
     timezone: UTC

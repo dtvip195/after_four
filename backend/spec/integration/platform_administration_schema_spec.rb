@@ -45,6 +45,70 @@ RSpec.describe "Platform Administration database integrity" do
     expect { event.delete }.to raise_error(ActiveRecord::StatementInvalid)
   end
 
+  it "enforces bounded bootstrap token purpose and generation metadata" do
+    root = root_class.create!(
+      singleton_key: 1,
+      email: "pending-root@example.test",
+      display_name: "Pending Root",
+      webauthn_user_handle: WebAuthn.generate_user_id,
+      status: "pending_bootstrap",
+      bootstrap_token_digest: Digest::SHA256.hexdigest("bound-token"),
+      bootstrap_expires_at: 15.minutes.from_now,
+      bootstrap_token_purpose: "bootstrap_resume",
+      bootstrap_token_generation: 2
+    )
+
+    expect(root).to have_attributes(
+      bootstrap_token_purpose: "bootstrap_resume",
+      bootstrap_token_generation: 2
+    )
+    expect do
+      root_class.transaction(requires_new: true) do
+        root.update_columns(bootstrap_token_purpose: "wrong-purpose")
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /platform_root_bootstrap_purpose_allowed/)
+    expect do
+      root_class.transaction(requires_new: true) do
+        root.update_columns(bootstrap_token_generation: -1)
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /platform_root_bootstrap_generation_nonnegative/)
+  end
+
+  it "persists the Development policy version and bootstrap assertion ceremony purpose" do
+    root = root_class.create!(
+      singleton_key: 1,
+      email: "development-bootstrap@example.test",
+      display_name: "Development Bootstrap",
+      webauthn_user_handle: WebAuthn.generate_user_id,
+      status: "pending_bootstrap"
+    )
+    policy_version = "root-webauthn-dev-single-factor-v1"
+    ceremony = Identity::Infrastructure::Persistence::PlatformRootWebauthnCeremonyRecord.create!(
+      platform_root_identity_id: root.id,
+      purpose: "bootstrap_assertion",
+      challenge: "test-challenge",
+      policy_version:,
+      expires_at: 5.minutes.from_now,
+      bootstrap_token_generation: 2
+    )
+    event = event_class.create!(
+      actor_type: "platform_root",
+      actor_id: root.id,
+      action: "platform.root.bootstrap.existing_credential_verified",
+      target_type: "platform_root_identity",
+      target_id: root.id,
+      outcome: "succeeded",
+      correlation_id: SecureRandom.uuid,
+      policy_version:,
+      metadata: {},
+      occurred_at: Time.current,
+      recorded_at: Time.current
+    )
+
+    expect(ceremony).to have_attributes(purpose: "bootstrap_assertion", policy_version:)
+    expect(event.policy_version).to eq(policy_version)
+  end
+
   it "prevents every Brand, including a closed Brand, from losing its final active Owner" do
     root = create_root
     brand = create(:brand_record)

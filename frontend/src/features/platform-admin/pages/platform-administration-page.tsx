@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowUpRight, CheckCircle2, KeyRound, LoaderCircle, Plus, RefreshCw, ShieldAlert } from "lucide-react"
-import { useState } from "react"
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Copy, KeyRound, LoaderCircle, Plus, RefreshCw, ShieldAlert } from "lucide-react"
+import { useEffect, useState } from "react"
 import { Navigate, useParams } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -20,6 +20,7 @@ import type { PlatformSection } from "@/features/platform-admin/platform-navigat
 
 type Row = Record<string, unknown>
 type RecoveryMaterial = { custodianLabel: string; recoveryCode: string }
+type ReissuedInvitationToken = { token: string; email: string; brandName: string; expiresAt: string }
 
 function parseRecoveryMaterials(value: unknown): RecoveryMaterial[] {
   if (!Array.isArray(value)) return []
@@ -127,6 +128,21 @@ function OwnerIdentityActions({ owner, busy, onUpdate, onRecovery }: {
   return <div className="flex flex-wrap gap-2"><AlertDialog><AlertDialogTrigger asChild><Button size="xs" variant="outline" disabled={busy}>Manage</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Manage Owner identity</AlertDialogTitle><AlertDialogDescription>Identity suspension and revocation invalidate all Owner sessions. Brand membership history is preserved and governed separately.</AlertDialogDescription></AlertDialogHeader><div className="space-y-4"><div className="space-y-2"><Label htmlFor={`owner-name-${id}`}>Display name</Label><Input id={`owner-name-${id}`} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></div><div className="space-y-2"><Label htmlFor={`owner-status-${id}`}>Identity status</Label><select id={`owner-status-${id}`} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}><option value="active">Active</option><option value="suspended">Suspended</option><option value="revoked">Revoked</option></select></div></div><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={!displayName.trim()} onClick={() => onUpdate(id, displayName, status)}>Verify & update</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog><AlertDialog><AlertDialogTrigger asChild><Button size="xs" variant="outline" disabled={busy || owner.status !== "active"}>Issue recovery</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Issue Owner recovery?</AlertDialogTitle><AlertDialogDescription>This immediately invalidates every Owner session. The short-lived token is shown once and replaces all existing factors when redeemed.</AlertDialogDescription></AlertDialogHeader><div className="space-y-2"><Label htmlFor={`owner-recovery-${id}`}>Security reason</Label><Textarea id={`owner-recovery-${id}`} value={recoveryReason} onChange={(event) => setRecoveryReason(event.target.value)} /></div><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={!recoveryReason.trim()} onClick={() => onRecovery(id, recoveryReason)}>Verify & issue</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
 }
 
+function InvitationReissueAction({ membership, brandName, busy, onReissue }: {
+  membership: Row
+  brandName: string
+  busy: boolean
+  onReissue: (input: { invitationId: string; brandId: string; ownerIdentityId: string; reason: string }) => void
+}) {
+  const invitation = typeof membership.invitation === "object" && membership.invitation !== null ? membership.invitation as Row : null
+  const owner = typeof membership.owner_identity === "object" && membership.owner_identity !== null ? membership.owner_identity as Row : null
+  const [reason, setReason] = useState("")
+  if (membership.status !== "invited" || invitation?.status !== "pending" || invitation.reissue_eligible !== true || typeof invitation.id !== "string" || typeof invitation.expires_at !== "string" || typeof membership.brand_id !== "string" || typeof owner?.id !== "string") return null
+
+  const email = typeof invitation.email === "string" ? invitation.email : "this Owner"
+  return <AlertDialog><AlertDialogTrigger asChild><Button size="xs" variant="outline" disabled={busy}>Reissue token</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Reissue this invitation token?</AlertDialogTitle><AlertDialogDescription>The previous token stops working immediately. The invitation, membership generation, and original expiry stay unchanged. The replacement is shown once and email delivery stays disabled.</AlertDialogDescription></AlertDialogHeader><dl className="grid gap-2 rounded-md border p-3 text-sm"><div><dt className="text-muted-foreground">Owner email</dt><dd className="font-medium">{email}</dd></div><div><dt className="text-muted-foreground">Brand</dt><dd className="font-medium">{brandName}</dd></div><div><dt className="text-muted-foreground">Original expiry</dt><dd className="font-medium">{dateOrText(invitation.expires_at)}</dd></div></dl><div className="space-y-2"><Label htmlFor={`invitation-reissue-${invitation.id}`}>Reason</Label><Textarea id={`invitation-reissue-${invitation.id}`} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why the original one-time token is unavailable" /></div><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy || !reason.trim()} onClick={() => onReissue({ invitationId: invitation.id as string, brandId: membership.brand_id as string, ownerIdentityId: owner.id as string, reason })}>{busy ? "Verifying…" : "Verify & reissue"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+}
+
 function PlatformAdministrationPage() {
   const params = useParams<{ section: string }>()
   const section = platformNavigation.some((item) => item.id === params.section) ? params.section as PlatformSection : null
@@ -141,11 +157,18 @@ function PlatformAdministrationPage() {
   const [factorNickname, setFactorNickname] = useState("Backup Root credential")
   const [recoveryMaterialReason, setRecoveryMaterialReason] = useState("")
   const [recoveryMaterials, setRecoveryMaterials] = useState<RecoveryMaterial[]>([])
+  const [reissuedInvitationToken, setReissuedInvitationToken] = useState<ReissuedInvitationToken | null>(null)
+  const [tokenCopied, setTokenCopied] = useState(false)
   const {
     data, brands, organizations, loading, loadError, brandId, setBrandId,
     organizationId, setOrganizationId, load,
   } = usePlatformAdministrationData(section)
   const error = commandError ?? loadError
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- clear one-time secret on scope navigation
+    setReissuedInvitationToken(null)
+  }, [section, brandId])
 
   async function run(command: () => Promise<Row>, successMessage: string) {
     const commandSection = section
@@ -166,6 +189,25 @@ function PlatformAdministrationPage() {
     if (section === "owners") await run(() => commandAdministration(`brands/${brandId}/initial-owner-invitations`, "platform.owner.invite", { email, display_name: name }, { targetId: brandId }), "Initial Owner invited." )
     if (section === "organizations") await run(() => commandAdministration("organizations", "platform.organization.create", { brand_id: brandId, name }, { targetId: brandId }), "Organization created." )
     if (section === "support") await run(() => commandAdministration("support-access", "platform.support.request", { brand_id: brandId, business_justification: reason, duration_minutes: 60, scope: {} }, { targetId: brandId }), "Support access requested. An active Owner must approve it." )
+  }
+
+  async function reissueInvitation(input: { invitationId: string; brandId: string; ownerIdentityId: string; reason: string }) {
+    setBusy(true); setCommandError(null); setNotice(null); setReissuedInvitationToken(null); setTokenCopied(false)
+    try {
+      const result = await commandAdministration(`owner-invitations/${input.invitationId}/token-reissue`, "platform.owner.invitation.reissue", { brand_id: input.brandId, owner_identity_id: input.ownerIdentityId, reason: input.reason }, { targetId: input.invitationId })
+      const invitation = asRecord(result.invitation)
+      if (typeof result.delivery_token !== "string" || typeof invitation.email !== "string" || typeof invitation.expires_at !== "string") throw new Error("The server returned an invalid one-time token response.")
+      const brand = brands.find((item) => item.id === input.brandId)
+      setReissuedInvitationToken({ token: result.delivery_token, email: invitation.email, brandName: String(brand?.name ?? input.brandId), expiresAt: invitation.expires_at })
+      await load(section)
+    } catch (reasonValue: unknown) { setCommandError(reasonValue instanceof Error ? reasonValue.message : "Invitation token reissue failed.") }
+    finally { setBusy(false) }
+  }
+
+  async function copyReissuedToken() {
+    if (!reissuedInvitationToken) return
+    await navigator.clipboard.writeText(reissuedInvitationToken.token)
+    setTokenCopied(true)
   }
 
   async function createBranch(event: FormEvent) {
@@ -221,6 +263,7 @@ function PlatformAdministrationPage() {
     <div className="flex flex-col gap-4 border-b border-white/8 pb-6 sm:flex-row sm:items-end sm:justify-between"><div><p className="mb-2 font-mono text-xs tracking-[0.18em] text-emerald-400 uppercase">{copy.eyebrow}</p><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">{copy.description}</p></div><Button variant="outline" className="border-white/10 bg-transparent text-slate-200 hover:bg-white/5" onClick={() => void load()} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} />Refresh</Button></div>
     {error && <Alert variant="destructive"><AlertTriangle /><AlertTitle>Request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
     {notice && <Alert className="border-emerald-400/25 bg-emerald-400/8 text-emerald-100"><CheckCircle2 /><AlertTitle>Command completed</AlertTitle><AlertDescription className="break-all">{notice}</AlertDescription></Alert>}
+    {reissuedInvitationToken && <Alert className="border-amber-300/30 bg-amber-300/10 text-amber-50"><KeyRound /><AlertTitle>Replacement invitation token — shown once</AlertTitle><AlertDescription className="space-y-3"><p>Save this token now. It is for <strong>{reissuedInvitationToken.email}</strong> at <strong>{reissuedInvitationToken.brandName}</strong> and retains the original expiry {dateOrText(reissuedInvitationToken.expiresAt)}. It is not stored in browser storage and disappears when you leave this scope.</p><code className="block overflow-wrap-anywhere rounded-md border border-amber-200/20 bg-black/25 p-3 font-mono text-sm">{reissuedInvitationToken.token}</code><Button type="button" variant="outline" onClick={() => void copyReissuedToken()}><Copy />{tokenCopied ? "Copied" : "Copy token"}</Button></AlertDescription></Alert>}
     {(["brands", "owners", "organizations", "support"] as string[]).includes(section) && <Card className="border-emerald-400/15 bg-[#151e22] text-slate-100 ring-0"><CardHeader><CardTitle className="flex items-center gap-2"><Plus className="size-4 text-emerald-300" />{section === "brands" ? "Create Brand" : section === "owners" ? "Appoint initial Owner" : section === "organizations" ? "Create Organization" : "Request controlled support"}</CardTitle><CardDescription className="text-slate-400">A security-key verification is required immediately before this command.</CardDescription></CardHeader><CardContent><form className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(event) => void submitPrimary(event)}>
       {section !== "brands" && <div className="space-y-2"><Label htmlFor="brand-select">Brand</Label><select id="brand-select" className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={brandId} onChange={(event) => setBrandId(event.target.value)}>{brands.map((brand) => <option className="bg-[#151e22]" key={String(brand.id)} value={String(brand.id)}>{text(brand.name)}</option>)}</select></div>}
       {section === "brands" && <><Field label="Brand name" name="brand-name" value={name} onChange={setName} /><Field label="URL slug" name="brand-slug" value={slug} onChange={setSlug} /><Field label="First Organization" name="brand-organization" value={secondary} onChange={setSecondary} /></>}
@@ -230,6 +273,7 @@ function PlatformAdministrationPage() {
       <div className="flex items-end"><Button className="w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || (section !== "brands" && !brandId)}>{busy ? <LoaderCircle className="animate-spin" /> : <ShieldAlert />}{busy ? "Verifying…" : "Verify & submit"}</Button></div>
     </form></CardContent></Card>}
     {section === "organizations" && <Card className="border-white/8 bg-[#151e22] text-slate-100 ring-0"><CardHeader><CardTitle>Create Branch</CardTitle></CardHeader><CardContent><form className="grid gap-4 md:grid-cols-2 xl:grid-cols-5" onSubmit={(event) => void createBranch(event)}><div className="space-y-2"><Label htmlFor="branch-brand">Brand</Label><select id="branch-brand" className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={brandId} onChange={(event) => setBrandId(event.target.value)}>{brands.map((brand) => <option className="bg-[#151e22]" key={String(brand.id)} value={String(brand.id)}>{text(brand.name)}</option>)}</select></div><div className="space-y-2"><Label htmlFor="branch-organization">Organization</Label><select id="branch-organization" className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>{organizations.filter((item) => item.brand_id === brandId).map((item) => <option className="bg-[#151e22]" key={String(item.id)} value={String(item.id)}>{text(item.name)}</option>)}</select></div><Field label="Branch name" name="branch-name" value={name} onChange={setName} /><Field label="IANA timezone" name="branch-timezone" value={secondary} onChange={setSecondary} /><div className="flex items-end"><Button className="w-full" disabled={busy || !brandId || !organizationId}><ArrowUpRight />Create Branch</Button></div></form></CardContent></Card>}
+    {!loading && section === "owners" && <DataTable title="Pending invitation token controls" description="Only pending, unexpired invited memberships can be reissued. Reissue preserves the invitation and membership while invalidating the previous token." rows={Array.isArray(data.owners) ? data.owners.map(asRecord).filter((row) => row.status === "invited") : []} columns={[{ key: "owner_identity", label: "Owner" }, { key: "brand_id", label: "Brand" }, { key: "invitation", label: "Invitation" }]} actions={(row) => <InvitationReissueAction membership={row} brandName={String(brands.find((brand) => brand.id === row.brand_id)?.name ?? row.brand_id)} busy={busy} onReissue={(input) => void reissueInvitation(input)} />} />}
     {loading ? <div role="status" className="grid min-h-72 place-items-center text-slate-400"><div className="flex items-center gap-3"><LoaderCircle className="size-5 animate-spin text-emerald-400" />Loading privileged data…</div></div> : content}
   </div>
 }

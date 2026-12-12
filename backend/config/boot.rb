@@ -1,5 +1,7 @@
 ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
 
+require "bundler/setup" # Set up gems listed in the Gemfile.
+
 require_relative "../lib/after_four/test_database_safety"
 
 begin
@@ -9,5 +11,4 @@ rescue AfterFour::TestDatabaseSafety::UnsafeConfigurationError => error
   exit 78
 end
 
-require "bundler/setup" # Set up gems listed in the Gemfile.
 require "bootsnap/setup" # Speed up boot time by caching expensive operations.

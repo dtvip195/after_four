@@ -2,6 +2,20 @@
 
 **Document status:** ACTIVE
 
+> **2026-12-07 Development reconciliation notice.** The Owner has now authorized the
+> populated-Development reconciliation that the original PR #187 candidate deliberately
+> left blocked. Migration `20261204105000` now classifies retained Prices without rewriting
+> their commercial values, timestamps, lifecycle, publication evidence, replay result, or
+> fingerprint: exact contemporaneous protected evidence may establish a historical actor;
+> otherwise `created_by_actor_id` remains `NULL` and explicitly means
+> `historical_creator_unverified`. Every post-cutover insert still requires an actor from the
+> trusted server-side authorization context and exact actor-bound replay/audit evidence. The
+> migration also repairs the known Development ledger drift where `041040` was recorded before
+> its request-bound replay contract existed; partially applied variants fail closed. See
+> [Price Provenance Reconciliation](after_four_price_provenance_reconciliation.md). The older
+> no-populated-database path below remains historical evidence for the pre-authorization
+> candidate and is not Production authorization.
+
 **Operational state:** review candidate; production execution is not authorized
 
 **Applies to:** the merged PR #186 lineage and the PR #187 migration `1050` fail-closed correction candidate based on `development` `43aea56891c8b6e6871dc9ca52b6824abb7796a3`

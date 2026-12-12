@@ -12,7 +12,7 @@ module Platform
         ProviderEventRecord = Persistence::ProviderEventRecord
         SuppressionRecord = Persistence::SuppressionRecord
         CLAIMABLE_STATUSES = %w[pending retryable_failure uncertain].freeze
-        TERMINAL_STATUSES = %w[delivered bounced complained suppressed permanent_failure].freeze
+        TERMINAL_STATUSES = %w[delivered bounced complained suppressed permanent_failure superseded].freeze
         PROVIDER_EVENT_STATUSES = {
           "email.sent" => "submitted",
           "email.delivered" => "delivered",
@@ -305,6 +305,23 @@ module Platform
           scope = scope.where(recipient_kind:) if recipient_kind
           scope = scope.where(recipient_reference:) if recipient_reference
           scope.exists?
+        rescue ActiveRecord::ActiveRecordError
+          raise Application::Errors::DeliveryUnavailable
+        end
+
+        def supersede_pending_owner_invitation_delivery(event_reference:, now:)
+          notification = NotificationRecord.lock.find_by(
+            event_type: "owner.invitation.issued",
+            metadata: { "event_reference" => event_reference.to_s }
+          )
+          return unless notification
+
+          delivery = EmailDeliveryRecord.lock.find_by(platform_notification_id: notification.id)
+          return unless delivery&.status == "pending" && delivery.attempt_count.zero? &&
+            delivery.provider_message_id.nil? && delivery.submitted_at.nil?
+
+          delivery.update!(status: "superseded", terminal_at: now, updated_at: now)
+          delivery.id
         rescue ActiveRecord::ActiveRecordError
           raise Application::Errors::DeliveryUnavailable
         end

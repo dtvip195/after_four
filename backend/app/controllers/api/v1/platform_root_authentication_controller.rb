@@ -19,11 +19,17 @@ module Api
         ]
 
       rate_limit to: 10, within: 1.minute,
-        only: %i[bootstrap_options authentication_options recovery_options],
+        only: %i[
+          bootstrap_status bootstrap_options bootstrap_existing_credential_options
+          authentication_options recovery_options
+        ],
         by: -> { "#{request.remote_ip}:platform-root-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
       rate_limit to: 5, within: 5.minutes,
-        only: %i[bootstrap_verify authentication_verify factor_verify recovery_verify],
+        only: %i[
+          bootstrap_verify bootstrap_existing_credential_verify
+          authentication_verify factor_verify recovery_verify
+        ],
         by: -> { "#{request.remote_ip}:platform-root-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
       rate_limit to: 10, within: 5.minutes,
@@ -37,6 +43,12 @@ module Api
         )
       end
 
+      def bootstrap_status
+        render_authentication_result(
+          platform_root_authentication.call(operation: :bootstrap_status, token: params[:token])
+        )
+      end
+
       def bootstrap_verify
         result = platform_root_authentication.call(
           operation: :bootstrap_verify,
@@ -46,6 +58,25 @@ module Api
           nickname: params[:nickname],
           transports: params[:transports],
           authenticator_attachment: params[:authenticator_attachment]
+        )
+        render_authentication_result(result, success_status: :created)
+      end
+
+      def bootstrap_existing_credential_options
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :bootstrap_existing_credential_options,
+            token: params[:token]
+          )
+        )
+      end
+
+      def bootstrap_existing_credential_verify
+        result = platform_root_authentication.call(
+          operation: :bootstrap_existing_credential_verify,
+          token: params[:token],
+          ceremony_id: params[:ceremony_id],
+          credential: credential_parameter
         )
         render_authentication_result(result, success_status: :created)
       end

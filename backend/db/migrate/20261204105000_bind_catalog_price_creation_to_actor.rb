@@ -1,13 +1,33 @@
+require_relative "20261204104000_prove_catalog_price_replay_across_owner_boundary"
+
 class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
   def up
+    repair_stale_identity_lockout_expiry!
+    repair_missing_request_bound_replay_boundary!
     add_column :catalog_price_versions, :created_by_actor_id, :uuid
-    stabilize_and_reject_unprovable_history!
-    change_column_null :catalog_price_versions, :created_by_actor_id, false
+    reconcile_retained_price_provenance!
     add_foreign_key :catalog_price_versions, :users,
       column: [ :created_by_actor_id, :organization_id ],
       primary_key: [ :id, :organization_id ],
       on_delete: :restrict,
       name: "fk_catalog_price_versions_actor_organization"
+    provenance_shape = <<~SQL.squish
+      (
+        created_by_actor_id IS NULL
+        AND NOT (creation_result ? 'created_by_actor_id')
+      ) OR (
+        created_by_actor_id IS NOT NULL
+        AND (
+          NOT (creation_result ? 'created_by_actor_id')
+          OR (
+            jsonb_typeof(creation_result->'created_by_actor_id') = 'string'
+            AND creation_result->>'created_by_actor_id' = created_by_actor_id::text
+          )
+        )
+      )
+    SQL
+    add_check_constraint :catalog_price_versions, provenance_shape,
+      name: "catalog_price_versions_provenance_shape"
     remove_index :catalog_price_versions, name: "uq_catalog_price_versions_creation_request"
     add_index :catalog_price_versions,
       [ :organization_id, :created_by_actor_id, :creation_request_id ],
@@ -33,32 +53,226 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
 
   private
 
-  def stabilize_and_reject_unprovable_history!
+  def repair_stale_identity_lockout_expiry!
+    execute <<~SQL
+      DO $migration$
+      DECLARE
+        definition text;
+        stale_increment constant text := 'SET failed_attempts = failed_attempts + 1,';
+        current_increment constant text :=
+          'WHEN locked_at IS NOT NULL AND locked_at <= v_now - interval ''15 minutes'' THEN 1';
+        stale_lock constant text :=
+          'WHEN failed_attempts + 1 >= 5 THEN COALESCE(locked_at, v_now)';
+        current_lock constant text :=
+          'WHEN locked_at IS NOT NULL AND locked_at <= v_now - interval ''15 minutes'' THEN NULL';
+      BEGIN
+        definition := pg_get_functiondef(
+          'public.identity_authenticate_credentials(uuid,varchar,varchar)'::regprocedure
+        );
+        IF position(current_increment IN definition) > 0
+          AND position(current_lock IN definition) > 0 THEN
+          RETURN;
+        END IF;
+        IF position(stale_increment IN definition) = 0
+          OR position(stale_lock IN definition) = 0 THEN
+          RAISE EXCEPTION
+            'Identity authentication function has an unknown lockout-expiry definition';
+        END IF;
+        definition := replace(
+          definition,
+          stale_increment,
+          E'SET failed_attempts = CASE\n' ||
+            E'          WHEN locked_at IS NOT NULL AND locked_at <= v_now - interval ''15 minutes'' THEN 1\n' ||
+            E'          ELSE failed_attempts + 1\n' ||
+            E'        END,'
+        );
+        definition := replace(
+          definition,
+          stale_lock,
+          current_lock || E'\n          ' || stale_lock
+        );
+        EXECUTE definition;
+      END;
+      $migration$;
+    SQL
+  end
+
+  def repair_missing_request_bound_replay_boundary!
+    replay_column = column_exists?(:catalog_runtime_mutation_contexts, :replay_key)
+    request_bound_open = select_value(<<~SQL) == true
+      SELECT to_regprocedure(
+        'public.catalog_open_runtime_mutation(varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar)'
+      ) IS NOT NULL
+    SQL
+    legacy_open = select_value(<<~SQL) == true
+      SELECT to_regprocedure(
+        'public.catalog_open_runtime_mutation(varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid)'
+      ) IS NOT NULL
+    SQL
+
+    return if replay_column && request_bound_open && !legacy_open
+
+    unless !replay_column && !request_bound_open && legacy_open
+      raise ActiveRecord::IrreversibleMigration,
+        "Price replay boundary is partially applied; automatic compatibility repair is unsafe"
+    end
+
+    say "repairing pre-1050 database that recorded 1040 before its request-bound contract existed"
+    ProveCatalogPriceReplayAcrossOwnerBoundary.new.up
+  end
+
+  def reconcile_retained_price_provenance!
     execute <<~SQL
       LOCK TABLE public.catalog_price_versions IN ACCESS EXCLUSIVE MODE;
       LOCK TABLE public.organization_audit_event_catalog IN SHARE MODE;
       LOCK TABLE public.organization_audit_events IN SHARE MODE;
 
       COMMENT ON COLUMN public.catalog_price_versions.created_by_actor_id IS
-        'Immutable creator identity; migration 1050 required zero preexisting Prices';
+        'Immutable creator identity. NULL means historical creator unverified; a non-NULL actor without an actor member in creation_result means historical actor verified; actor-bound creation_result identifies post-cutover creation.';
 
-      DO $migration$
-      DECLARE
-        retained_price_id uuid;
-      BEGIN
-        SELECT prices.id INTO retained_price_id
+      CREATE TEMPORARY TABLE catalog_price_creation_backfill_1050
+      ON COMMIT DROP
+      AS
+      WITH evidence AS (
+        SELECT
+          prices.id AS price_id,
+          events.actor_user_id,
+          CASE
+            WHEN pg_input_is_valid(events.metadata->>'after_state', 'jsonb')
+            THEN (events.metadata->>'after_state')::jsonb
+          END AS after_state
         FROM public.catalog_price_versions AS prices
-        ORDER BY prices.id
-        LIMIT 1;
+        JOIN public.organization_audit_events AS events
+          ON events.organization_id = prices.organization_id
+         AND events.target_type = 'catalog.price_version'
+         AND events.target_id = prices.id
+        JOIN public.organization_audit_event_catalog AS registrations
+          ON registrations.registration_id = events.registration_id
+         AND registrations.producer_key = events.producer_key
+         AND registrations.event_type = events.event_type
+         AND registrations.event_version = events.event_version
+        JOIN public.users AS actors
+          ON actors.id = events.actor_user_id
+         AND actors.organization_id = prices.organization_id
+        JOIN public.authentication_sessions AS sessions
+          ON sessions.id = events.actor_session_id
+         AND sessions.user_id = events.actor_user_id
+        JOIN public.session_mfa_assurances AS assurances
+          ON assurances.id = CASE
+            WHEN events.metadata->>'assurance_reference' ~
+              '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+            THEN (events.metadata->>'assurance_reference')::uuid
+          END
+         AND assurances.session_id = events.actor_session_id
+         AND assurances.user_id = events.actor_user_id
+         AND assurances.organization_id = prices.organization_id
+        JOIN public.role_assignments AS assignments
+          ON assignments.id = CASE
+            WHEN events.metadata->>'role_assignment_reference' ~
+              '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+            THEN (events.metadata->>'role_assignment_reference')::uuid
+          END
+         AND assignments.user_id = events.actor_user_id
+         AND assignments.organization_id = prices.organization_id
+        WHERE events.producer_key = 'catalog.commercial_administration'
+          AND events.event_type = 'catalog.price_version.changed'
+          AND events.event_version = 2
+          AND events.outcome = 'succeeded'
+          AND events.actor_type = 'human'
+          AND events.metadata->>'operation' = 'price_create'
+          AND events.metadata->>'capability' = 'catalog.price.manage'
+          AND events.metadata->>'brand_reference' = prices.brand_id::text
+          AND events.metadata->>'branch_reference' = prices.branch_id::text
+          AND events.idempotency_key =
+            'catalog.price.create/' || prices.id || '/' || prices.creation_request_id
+          AND registrations.target_type = 'catalog.price_version'
+          AND 'succeeded' = ANY(registrations.allowed_outcomes)
+          AND events.recorded_at >= events.occurred_at
+          AND abs(extract(epoch FROM events.occurred_at - prices.created_at)) <= 1
+          AND events.metadata->>'before_state_digest' = encode(
+            sha256(convert_to(events.metadata->>'before_state', 'UTF8')), 'hex'
+          )
+          AND events.metadata->>'after_state_digest' = encode(
+            sha256(convert_to(events.metadata->>'after_state', 'UTF8')), 'hex'
+          )
+          AND sessions.authenticated_at <= events.occurred_at
+          AND sessions.idle_expires_at > events.occurred_at
+          AND sessions.absolute_expires_at > events.occurred_at
+          AND (sessions.revoked_at IS NULL OR sessions.revoked_at > events.occurred_at)
+          AND assurances.action_code = 'catalog.price.manage'
+          AND assurances.verified_at <= events.occurred_at
+          AND assurances.expires_at > events.occurred_at
+          AND (assurances.invalidated_at IS NULL OR assurances.invalidated_at > events.occurred_at)
+          AND (assurances.branch_id IS NULL OR assurances.branch_id = prices.branch_id)
+          AND assignments.effective_from <= events.occurred_at
+          AND (assignments.effective_until IS NULL OR assignments.effective_until > events.occurred_at)
+          AND (assignments.terminated_at IS NULL OR assignments.terminated_at > events.occurred_at)
+          AND (
+            (assignments.role_code = 'owner'
+              AND assignments.brand_id IS NULL AND assignments.branch_id IS NULL)
+            OR
+            (assignments.role_code = 'branch_manager'
+              AND assignments.brand_id = prices.brand_id
+              AND assignments.branch_id = prices.branch_id)
+          )
+      ), exact_evidence AS (
+        SELECT evidence.price_id, evidence.actor_user_id
+        FROM evidence
+        JOIN public.catalog_price_versions AS prices ON prices.id = evidence.price_id
+        WHERE evidence.after_state = prices.creation_result
+           OR (
+             jsonb_typeof(evidence.after_state) = 'object'
+             AND evidence.after_state - ARRAY[
+               'amount_minor', 'effective_from', 'effective_until'
+             ] = prices.creation_result - ARRAY[
+               'amount_minor', 'effective_from', 'effective_until'
+             ]
+             AND evidence.after_state->>'amount_minor' =
+               prices.creation_result->>'amount_minor'
+             AND CASE WHEN pg_input_is_valid(
+               evidence.after_state->>'effective_from', 'timestamp with time zone'
+             ) THEN (evidence.after_state->>'effective_from')::timestamptz END =
+               (prices.creation_result->>'effective_from')::timestamptz
+             AND (
+               (
+                 evidence.after_state->'effective_until' = 'null'::jsonb
+                 AND prices.creation_result->'effective_until' = 'null'::jsonb
+               )
+               OR (
+                 CASE WHEN pg_input_is_valid(
+                   evidence.after_state->>'effective_until', 'timestamp with time zone'
+                 ) THEN (evidence.after_state->>'effective_until')::timestamptz END =
+                   (prices.creation_result->>'effective_until')::timestamptz
+               )
+             )
+           )
+           OR (
+             jsonb_typeof(evidence.after_state) = 'array'
+             AND jsonb_array_length(evidence.after_state) = 1
+             AND evidence.after_state->0->>'table_name' = 'catalog_price_versions'
+             AND evidence.after_state->0->>'target_type' = 'catalog.price_version'
+             AND evidence.after_state->0->>'target_id' = prices.id::text
+             AND evidence.after_state->0->'state'->>'id' = prices.id::text
+             AND evidence.after_state->0->'state'->>'organization_id' = prices.organization_id::text
+             AND evidence.after_state->0->'state'->>'brand_id' = prices.brand_id::text
+             AND evidence.after_state->0->'state'->>'branch_id' = prices.branch_id::text
+             AND evidence.after_state->0->'state'->>'variant_id' = prices.variant_id::text
+             AND evidence.after_state->0->'state'->>'creation_request_id' = prices.creation_request_id
+             AND evidence.after_state->0->'state'->>'creation_request_fingerprint' =
+               prices.creation_request_fingerprint
+             AND evidence.after_state->0->'state'->'creation_result' = prices.creation_result
+           )
+      )
+      SELECT price_id, (array_agg(actor_user_id))[1] AS actor_user_id
+      FROM exact_evidence
+      GROUP BY price_id
+      HAVING count(*) = 1 AND count(DISTINCT actor_user_id) = 1;
 
-        IF FOUND THEN
-          RAISE EXCEPTION
-            'Price 1050 cannot prove historical actor provenance for retained Price %; Owner-approved reconciliation is required',
-            retained_price_id
-            USING ERRCODE = '23514';
-        END IF;
-      END;
-      $migration$;
+      UPDATE public.catalog_price_versions AS prices
+      SET created_by_actor_id = evidence.actor_user_id
+      FROM catalog_price_creation_backfill_1050 AS evidence
+      WHERE prices.id = evidence.price_id;
+
     SQL
   end
 
@@ -81,6 +295,11 @@ class BindCatalogPriceCreationToActor < ActiveRecord::Migration[8.1]
         canonical_effective_from varchar;
         canonical_effective_until varchar;
       BEGIN
+        IF NEW.created_by_actor_id IS NULL THEN
+          RAISE EXCEPTION 'New Price creation requires an actor from trusted authorization context'
+            USING ERRCODE = '23514', CONSTRAINT = 'catalog_price_versions_creation_actor_required';
+        END IF;
+
         canonical_effective_from := to_char(
           NEW.effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
         );

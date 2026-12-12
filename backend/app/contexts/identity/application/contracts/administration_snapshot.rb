@@ -53,6 +53,7 @@ module Identity
           :effective_from,
           :ended_at,
           :governance_policy_version,
+          :invitation,
           :created_at
         )
 
@@ -62,6 +63,7 @@ module Identity
           :owner_identity_id,
           :email,
           :status,
+          :token_generation,
           :expires_at,
           :created_at
         )

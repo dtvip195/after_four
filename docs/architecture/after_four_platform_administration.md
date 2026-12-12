@@ -116,6 +116,8 @@ See [Root bootstrap and recovery runbook](../development/after_four_platform_roo
 
 Owner invitations are single-use, digest-stored, expiring, and Brand-scoped. Acceptance registers an Owner WebAuthn credential and activates only the membership named by the invitation. An Owner Identity may accept memberships in multiple Brands without gaining any unlisted Brand.
 
+A lost initial-invitation token can be reissued without replacing the invitation, identity or membership. The operation requires an exact-invitation Root step-up, rotates the digest and positive token generation under row locks, retains the original expiry, makes the previous pending email terminal and non-dispatchable, and records immutable safe audit evidence. Only the command response may contain the new raw token.
+
 Manager/Staff invitations are Organization- and Branch-scoped. Acceptance creates or activates only the Organization User and exact Role Assignment proposed by the invitation. A Manager may invite Staff only when an explicit delegated capability and Branch scope are present. Workforce Branch Assignment and Identity Role Assignment remain separate facts; both are required where existing authorization policy requires both.
 
 The implemented Owner workflow supports addition, voluntary departure and cancellation, routine/emergency suspension, restoration, permanent removal, metadata/status administration, WebAuthn factor lifecycle, and Root-issued account recovery without changing Brand memberships. Suspension, removal, departure, factor revocation, identity suspension/revocation, and recovery issuance invalidate affected sessions while retaining history. Emergency review expiry restores only the membership; previously revoked sessions remain revoked.

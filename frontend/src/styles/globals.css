@@ -110,6 +110,10 @@
   --shadow-lg: 0 16px 40px rgb(37 33 30 / 0.14);
 }
 
+.overflow-wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
 :root {
   /* Delegated POS frontend baseline; see docs/architecture/after_four_design_system.md. */
   --brand-coffee: #5b3a29;

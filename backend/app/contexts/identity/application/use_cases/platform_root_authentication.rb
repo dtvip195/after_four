@@ -3,7 +3,9 @@ module Identity
     module UseCases
       class PlatformRootAuthentication
         OPERATIONS = %i[
-          issue_bootstrap bootstrap_options bootstrap_verify authentication_options authentication_verify
+          issue_bootstrap resume_bootstrap bootstrap_status bootstrap_options bootstrap_verify
+          bootstrap_existing_credential_options bootstrap_existing_credential_verify
+          authentication_options authentication_verify
           authenticate_session verify_csrf sign_out step_up_options step_up_verify
           factor_options factor_verify factor_revoke assurance_valid rotate_recovery_materials
           initiate_recovery approve_recovery authorize_recovery cancel_recovery

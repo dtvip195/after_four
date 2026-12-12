@@ -56,6 +56,29 @@ RSpec.describe Platform::Administration::Application::Console do
     expect(repository).not_to have_received(:call)
   end
 
+  it "binds Owner invitation token reissue to the exact invitation and passes assurance evidence" do
+    input = {
+      id: "invitation-id", brand_id: "brand-id", owner_identity_id: "owner-id",
+      reason: "Owner no longer has the original one-time token"
+    }
+    allow(root_authorization).to receive(:trusted?).with(context).and_return(true)
+    allow(root_authorization).to receive(:step_up_reference).with(
+      context:,
+      action_code: "platform.owner.invitation.reissue",
+      target_id: "invitation-id"
+    ).and_return("assurance-id")
+    allow(repository).to receive(:call).with(
+      operation: :reissue_owner_invitation_token,
+      context:,
+      input: input.merge(step_up_assurance_reference: "assurance-id").freeze
+    ).and_return(invitation: { id: "invitation-id", token_generation: 2 }, delivery_token: "raw-once")
+
+    result = console.call(operation: :reissue_owner_invitation_token, context:, input:)
+
+    expect(result).to be_success
+    expect(result.data.fetch(:delivery_token)).to eq("raw-once")
+  end
+
   it "dispatches an authorized command through the single deep repository interface" do
     input = { id: "brand-id", status: "suspended" }
     allow(root_authorization).to receive(:trusted?).with(context).and_return(true)

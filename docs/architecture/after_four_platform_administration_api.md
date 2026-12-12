@@ -3,7 +3,7 @@
 **Document status:** ACTIVE  
 **Contract state:** Implemented  
 **Document ID:** `AF-PLATFORM-ADMIN-API-001`  
-**Date:** 2026-12-06  
+**Date:** 2026-12-07  
 **Authority:** [AF-PLATFORM-ADMIN-001](after_four_platform_administration.md) · [ADR-0020](adr/0020-platform-administration-identity-and-governance.md) · [ADR-0021](adr/0021-qualified-majority-owner-governance.md)
 
 ## 1. Trust boundaries
@@ -16,8 +16,11 @@ Root endpoints use `/api/v1/platform`; Owner endpoints use `/api/v1/owner`; work
 
 | Method and path | Purpose | Public exposure rule |
 |---|---|---|
+| `POST /api/v1/platform/root/bootstrap/status` | Hydrate persisted Root factor count and next enrollment ordinal | Valid current bootstrap grant; no ceremony or state mutation; rate-limited |
 | `POST /api/v1/platform/root/bootstrap/options` | Begin one-time Root factor enrollment | Requires a valid short-lived offline-issued bootstrap grant |
 | `POST /api/v1/platform/root/bootstrap/verification` | Verify a Root factor registration | Challenge-bound; activation requires the factor policy |
+| `POST /api/v1/platform/root/bootstrap/existing-credential/options` | Begin pending-Root assertion with an existing active credential | Valid resume grant; Development single-factor policy only; allow-list restricted |
+| `POST /api/v1/platform/root/bootstrap/existing-credential/verification` | Verify pending-Root assertion and activate through the selected policy | Token/Root/purpose/generation/policy/challenge bound; creates recovery material but no session |
 | `POST /api/v1/platform/root/authentication/options` | Begin Root WebAuthn authentication | Generic failure; rate-limited |
 | `POST /api/v1/platform/root/authentication/verification` | Verify assertion and issue Root session | Exact RP/origin, UV required, ceremony single-use |
 | `GET/DELETE /api/v1/platform/root/session` | Inspect or revoke current Root session | Root cookie channel only |
@@ -29,6 +32,7 @@ Root endpoints use `/api/v1/platform`; Owner endpoints use `/api/v1/owner`; work
 | `POST /api/v1/platform/root/recovery/options` | Begin replacement-factor enrollment | Short-lived token from delayed dual-custodian control-plane authorization |
 | `POST /api/v1/platform/root/recovery/verification` | Register a replacement factor | Root remains locked until the complete two-factor policy is satisfied |
 | `POST /api/v1/owner/invitation/options` | Begin Owner invitation acceptance | Valid digest-stored, pending, unexpired invitation |
+| `POST /api/v1/platform/administration/owner-invitations/:id/token-reissue` | Rotate an existing pending Owner invitation token | Active Root session, fresh `platform.owner.invitation.reissue` step-up bound to the invitation UUID, exact Brand/Owner association, invited membership, unexpired invitation and unsubmitted pending email delivery |
 | `POST /api/v1/owner/invitation/verification` | Register Owner credential and activate membership | Invitation and ceremony single-use |
 | `POST /api/v1/owner/authentication/options` | Begin Owner WebAuthn authentication | Generic failure; rate-limited |
 | `POST /api/v1/owner/authentication/verification` | Verify assertion and issue Owner session | Exact RP/origin and UV required |
@@ -37,6 +41,10 @@ Root endpoints use `/api/v1/platform`; Owner endpoints use `/api/v1/owner`; work
 | `POST /api/v1/owner/factors/options` and `/verification` | Add an Owner factor | Fresh Owner step-up and single-use ceremony |
 | `DELETE /api/v1/owner/factors/{id}` | Revoke an Owner factor | Target-bound step-up; at least one factor remains; all sessions revoked |
 | `POST /api/v1/owner/recovery/options` and `/verification` | Replace all Owner factors | Short-lived Root-issued token; memberships remain unchanged |
+
+An expired bootstrap for an existing `pending_bootstrap` singleton is continued only through the non-Production `platform_root:resume_bootstrap` control-plane task after separate Owner authorization. The resumed grant is bound to the existing Root, `bootstrap_resume` purpose and a monotonically increasing generation. Issuance invalidates outstanding bootstrap ceremonies; subsequent status/options/verification requests accept only the current token binding. The status response derives `factor_count`, `next_factor_ordinal` and policy satisfaction from persisted active credentials, so a browser refresh cannot reset the enrollment ordinal. Resume issuance never creates a second Root, Root session, recovery material, or credential.
+
+The separate `root-webauthn-dev-single-factor-v1` exception is documented only in the Development runbook. Runtime selection requires an explicit flag plus exact `development`/`after_four_development` process and database facts; invalid selection prevents boot. Canonical `root-webauthn-v1` and ADR-0020 are unchanged.
 
 ## 3. Root Administration resources
 
