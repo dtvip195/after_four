@@ -4,10 +4,18 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { OperationFeedback } from "../../src/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "../../src/features/pos/components/operational-status-badge"
 import { PaymentActivityCard } from "../../src/features/pos/components/payment-activity-card"
-import { validAmount, validDigest, validExecutionEvidence } from "../../src/features/pos/lib/payment-input"
+import { BankTransferInstructionsCard } from "../../src/features/pos/components/bank-transfer-instructions-card"
+import { PaymentRefundCard } from "../../src/features/pos/components/payment-refund-card"
+import {
+  validAmount,
+  validDigest,
+  validEvidenceReference,
+  validRefundExecutionEvidence,
+} from "../../src/features/pos/lib/payment-input"
+import { sha256Hex } from "../../src/features/pos/lib/sha256"
 import { ApiError, ApiTransportError } from "../../src/lib/api-client"
 
-import type { Refund } from "../../src/features/pos/types/operations"
+import type { Refund, RefundRecovery } from "../../src/features/pos/types/operations"
 
 function refund(method: string): Refund {
   return {
@@ -81,15 +89,110 @@ test("exposes financial activity continuation without revealing raw evidence", (
   expect(markup).not.toContain("evidence_digest")
 })
 
-test("validates amounts, digests, and method-specific refund evidence", () => {
+test("validates amounts, digests, and operator-facing refund evidence references", async () => {
   const digest = "a".repeat(64)
   expect(validAmount("1000")).toBe(true)
   expect(validAmount("0")).toBe(false)
   expect(validAmount("1.5")).toBe(false)
   expect(validDigest(digest)).toBe(true)
   expect(validDigest("not-a-digest")).toBe(false)
-  expect(validExecutionEvidence(refund("cash_manual"), digest, "")).toBe(true)
-  expect(validExecutionEvidence(refund("bank_transfer_manual"), digest, "  ")).toBe(false)
-  expect(validExecutionEvidence(refund("bank_transfer_manual"), digest, "bank-ref")).toBe(true)
-  expect(validExecutionEvidence(null, digest, "bank-ref")).toBe(false)
+  expect(validEvidenceReference("cash receipt 123")).toBe(true)
+  expect(validEvidenceReference("  ")).toBe(false)
+  expect(validRefundExecutionEvidence(refund("cash_manual"), "cash receipt 123", "")).toBe(true)
+  expect(validRefundExecutionEvidence(refund("bank_transfer_manual"), "bank proof", "  ")).toBe(false)
+  expect(validRefundExecutionEvidence(refund("bank_transfer_manual"), "bank proof", "bank-ref")).toBe(true)
+  expect(validRefundExecutionEvidence(null, "bank proof", "bank-ref")).toBe(false)
+  expect(await sha256Hex("refund evidence")).toBe(
+    "55e9a503070822b1d7ffbf9485e16d873f3bff3cf4de6a348ad191dc470073aa"
+  )
 })
+
+test("separates manual refund intent from evidence-backed payout confirmation", () => {
+  const approved = refundRecovery("approved")
+  const approvedMarkup = renderToStaticMarkup(<PaymentRefundCard
+    {...refundCardProps(approved)}
+  />)
+  expect(approvedMarkup).toContain("Bắt đầu thực thi")
+  expect(approvedMarkup).not.toContain("Xác nhận đã hoàn tiền")
+
+  const pending = refundRecovery("execution_pending")
+  const pendingMarkup = renderToStaticMarkup(<PaymentRefundCard
+    {...refundCardProps(pending)}
+    evidenceReference="cash receipt 123"
+  />)
+  expect(pendingMarkup).toContain("Xác nhận đã hoàn tiền")
+  expect(pendingMarkup).toContain("Chỉ xác nhận sau khi tiền đã thực sự được hoàn")
+  expect(pendingMarkup).toContain("Tham chiếu bằng chứng đã hoàn")
+  expect(pendingMarkup).not.toContain("SHA-256")
+  expect(pendingMarkup).not.toContain(">Bắt đầu thực thi<")
+})
+
+test("shows only server-authorized bank instructions and never presents a claim as settlement", () => {
+  const readyMarkup = renderToStaticMarkup(<BankTransferInstructionsCard instructions={{
+    orderId: "order-1",
+    orderNumber: "AF-000123",
+    state: "ready",
+    amount: { amount: "85000", currency: "VND" },
+    transferReference: "AF-000123",
+    beneficiary: {
+      bankName: "Test Bank",
+      accountHolder: "TEST BENEFICIARY",
+      accountNumber: "000011112222",
+    },
+  }} />)
+  expect(readyMarkup).toContain("TEST BENEFICIARY")
+  expect(readyMarkup).toContain("AF-000123")
+  expect(readyMarkup).toContain("không xác nhận rằng tiền đã vào tài khoản")
+
+  const missingMarkup = renderToStaticMarkup(<BankTransferInstructionsCard instructions={{
+    orderId: "order-1",
+    orderNumber: "AF-000123",
+    state: "configuration_required",
+    amount: { amount: "85000", currency: "VND" },
+    transferReference: "AF-000123",
+    beneficiary: null,
+  }} />)
+  expect(missingMarkup).toContain("Chưa có cấu hình thụ hưởng được phê duyệt")
+  expect(missingMarkup).not.toContain("000011112222")
+})
+
+function refundRecovery(status: RefundRecovery["status"]): RefundRecovery {
+  return {
+    id: "refund-recovery-1",
+    requestedAt: "2026-12-06T00:00:00Z",
+    requestedByActorId: "actor-1",
+    amount: { amount: "1000", currency: "VND" },
+    method: "cash_manual",
+    status,
+    approvedAt: "2026-12-06T00:01:00Z",
+    approvedByActorId: "owner-1",
+    executionAttempts: [],
+    latestFailureCode: null,
+    availableActions: ["execute"],
+    interventionRequired: status !== "succeeded",
+  }
+}
+
+function refundCardProps(refundItem: RefundRecovery) {
+  return {
+    busy: false,
+    commandReady: true,
+    evidenceReference: "",
+    externalReference: "",
+    failureReason: "manual_payout_interrupted",
+    recoveryUnavailable: false,
+    onApprove: () => undefined,
+    onBeginExecution: () => undefined,
+    onConfirmExecution: () => undefined,
+    onEvidenceReference: () => undefined,
+    onExternalReference: () => undefined,
+    onFail: () => undefined,
+    onFailureReason: () => undefined,
+    onRefundAmount: () => undefined,
+    onSelectRefund: () => undefined,
+    onRequest: () => undefined,
+    refunds: [refundItem],
+    refundAmount: "1000",
+    selectedRefundId: refundItem.id,
+  }
+}

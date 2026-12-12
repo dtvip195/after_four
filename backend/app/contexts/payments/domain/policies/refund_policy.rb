@@ -61,7 +61,7 @@ module Payments
         def intervention_required?(status)
           raise ArgumentError, "Refund status is invalid" unless STATUSES.include?(status)
 
-          %w[requested approved failed].include?(status)
+          %w[requested approved execution_pending failed].include?(status)
         end
       end
     end
