@@ -161,6 +161,23 @@ module Platform
           platform_protect_owner_governance_policy platform_protect_owner_governance_proposal
           platform_validate_brand_anchor platform_validate_owner_decision
         ].freeze
+        CASH_MANAGEMENT_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_cash_immutable_history protect_cash_record_deletion
+        ].freeze
+        OPERATIONAL_RECOVERY_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_operational_recovery_history guard_cancelled_order_mutation
+          guard_cancelled_payment_success guard_fenced_preparation_start
+        ].freeze
+        STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_stage_b_financial_control_history
+          payment_bind_reconciliation_beneficiary_context
+          enforce_bank_observer_reviewer_separation
+          enforce_refund_approver_executor_separation enforce_cash_refund_custody
+        ].freeze
+        DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_daily_closing_history reporting_daily_close_authority_is_current
+          reporting_daily_close_projection
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -176,7 +193,11 @@ module Platform
           POS2F_REFUND_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
           POS2F_REFUND_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
           POS2F_ACTIVITY_APPLICATION_OWNER_FUNCTIONS +
-          PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS
+          PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS +
+          CASH_MANAGEMENT_APPLICATION_OWNER_FUNCTIONS +
+          OPERATIONAL_RECOVERY_APPLICATION_OWNER_FUNCTIONS +
+          STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS +
+          DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -200,6 +221,11 @@ module Platform
         POS2F_ACTIVITY_MIGRATION_VERSION = "20261205115000".freeze
         PLATFORM_ADMINISTRATION_MIGRATION_VERSION = "20261206150000".freeze
         PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION = "20261206152000".freeze
+        CASH_MANAGEMENT_MIGRATION_VERSION = "20261212011000".freeze
+        CASH_MANAGEMENT_CONTROLS_MIGRATION_VERSION = "20261212011100".freeze
+        OPERATIONAL_RECOVERY_MIGRATION_VERSION = "20261212012000".freeze
+        STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION = "20261212013000".freeze
+        DAILY_CLOSING_MIGRATION_VERSION = "20261212014000".freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -431,6 +457,18 @@ module Platform
               "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
               "timestamptz, uuid, timestamptz, varchar, uuid, integer)"
           ]
+        ).freeze
+        STAGE_B_PAYMENT_RUNTIME_FUNCTION_SIGNATURES = (
+          POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES + [
+            "public.payment_bind_reconciliation_beneficiary_context(" \
+              "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, uuid, integer, varchar, timestamptz)"
+          ]
+        ).freeze
+        DAILY_CLOSING_RUNTIME_FUNCTION_SIGNATURE = (
+          "public.reporting_daily_close_projection(" \
+            "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+              "timestamptz, integer, date, timestamptz)"
         ).freeze
         MIGRATION_METADATA_TABLES = %w[ar_internal_metadata schema_migrations].freeze
         RESTORE_TABLE_PRIVILEGES = {
@@ -806,6 +844,12 @@ module Platform
                 TO #{runtime}
             SQL
           end
+          if migration_applied?(DAILY_CLOSING_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION #{DAILY_CLOSING_RUNTIME_FUNCTION_SIGNATURE}
+                TO #{runtime}
+            SQL
+          end
         end
 
         def grant_preparation_worker_privileges!
@@ -1107,6 +1151,15 @@ module Platform
           if migration_applied?(PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
           end
+          if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
+          end
+          if migration_applied?(CASH_MANAGEMENT_CONTROLS_MIGRATION_VERSION)
+            tables << "cash_movement_authorizations"
+          end
+          if migration_applied?(OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[order_cancellation_cases preparation_remakes])
+          end
           tables
         end
 
@@ -1152,6 +1205,18 @@ module Platform
           end
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
+          end
+          if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_movements cash_counts])
+          end
+          if migration_applied?(OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[
+              order_operational_case_events preparation_cancellation_fences
+              preparation_cancellation_consequences
+            ])
+          end
+          if migration_applied?(DAILY_CLOSING_MIGRATION_VERSION)
+            tables << "daily_closing_reports"
           end
           tables
         end
@@ -1205,6 +1270,9 @@ module Platform
             tables.concat(%w[
               payment_refund_approvals payment_refund_execution_attempts payment_refunds
             ])
+          end
+          if migration_applied?(STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
+            tables << "payment_reconciliation_beneficiary_contexts"
           end
           tables
         end
@@ -1302,10 +1370,24 @@ module Platform
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             functions.concat(PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
+            functions.concat(CASH_MANAGEMENT_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            functions.concat(OPERATIONAL_RECOVERY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
+            functions.concat(STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(DAILY_CLOSING_MIGRATION_VERSION)
+            functions.concat(DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS)
+          end
           functions
         end
 
         def payment_runtime_function_signatures
+          return STAGE_B_PAYMENT_RUNTIME_FUNCTION_SIGNATURES if
+            migration_applied?(STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
           return POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES if
             migration_applied?(POS2F_ACTIVITY_MIGRATION_VERSION)
           return POS2F_REFUND_RUNTIME_FUNCTION_SIGNATURES if

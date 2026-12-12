@@ -204,6 +204,36 @@ Rails.application.routes.draw do
             to: "payment_operations#execute_refund"
           post "orders/:order_id/refunds/:refund_id/execution-failures",
             to: "payment_operations#fail_refund_execution"
+          get "orders/:order_id/cancellation", to: "order_cancellations#show"
+          post "orders/:order_id/cancellations", to: "order_cancellations#create"
+          post "orders/:order_id/cancellations/:case_id/approvals",
+            to: "order_cancellations#approve"
+          post "orders/:order_id/cancellations/:case_id/closures",
+            to: "order_cancellations#close"
+          get "orders/:order_id/cancellations/:case_id/remakes",
+            to: "preparation_remakes#index"
+          post "orders/:order_id/cancellations/:case_id/remakes",
+            to: "preparation_remakes#create"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/approvals",
+            to: "preparation_remakes#approve"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/queues",
+            to: "preparation_remakes#queue"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/completions",
+            to: "preparation_remakes#complete"
+          get "cash-session", to: "cash_sessions#show"
+          post "cash-sessions", to: "cash_sessions#create"
+          post "cash-session/counts", to: "cash_sessions#count"
+          post "cash-session/closes", to: "cash_sessions#close"
+          post "cash-session/forced-closes", to: "cash_sessions#force_close"
+          post "cash-session/discrepancy-dispositions", to: "cash_sessions#dispose"
+          post "cash-session/handovers", to: "cash_sessions#request_handover"
+          post "cash-handovers/:handover_id/acceptances", to: "cash_sessions#accept_handover"
+          post "cash-session/movement-authorizations", to: "cash_sessions#authorize_movement"
+          post "cash-movement-authorizations/:authorization_id/executions",
+            to: "cash_sessions#execute_movement"
+          get "daily-closing", to: "daily_closings#show"
+          post "daily-closing/provisional", to: "daily_closings#prepare"
+          post "daily-closing/finalization", to: "daily_closings#finalize"
           get "orders/:order_id/payment-activity", to: "payment_operations#activity"
           get "orders/:order_id/payment-recovery", to: "payment_operations#recovery"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"

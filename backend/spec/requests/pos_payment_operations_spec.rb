@@ -18,6 +18,15 @@ RSpec.describe "POS Payment operations API", type: :request do
       password_confirmation: password
     )
   end
+  let(:reviewer) do
+    create(
+      :identity_user_record,
+      organization_id: organization.id,
+      username: "pos-payment-operations-reviewer",
+      password: password,
+      password_confirmation: password
+    )
+  end
   let(:now) { Time.now.utc.change(usec: 0) }
   let!(:role_assignment) do
     Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
@@ -29,8 +38,60 @@ RSpec.describe "POS Payment operations API", type: :request do
       approved_by_user_id: approver.id
     )
   end
+  let!(:reviewer_role_assignment) do
+    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
+      user_id: reviewer.id,
+      organization_id: organization.id,
+      role_code: "owner",
+      effective_from: now - 1.hour,
+      owner_approval_reference: SecureRandom.uuid,
+      approved_by_user_id: approver.id
+    )
+  end
+  let!(:cash_drawer) do
+    CashManagement::Infrastructure::Persistence::CashDrawerRecord.create!(
+      id: SecureRandom.uuid,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      code: "SHARED",
+      currency_code: "VND",
+      status: "active"
+    )
+  end
+  let!(:cash_session) do
+    CashManagement::Infrastructure::Persistence::CashSessionRecord.create!(
+      id: SecureRandom.uuid,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      cash_drawer_id: cash_drawer.id,
+      operating_day: now.in_time_zone(branch.timezone_name).to_date,
+      sequence: 1,
+      status: "open",
+      custodian_actor_id: owner.id,
+      opening_expected_amount: 2_000_000,
+      opening_counted_amount: 2_000_000,
+      opened_at: now - 1.hour,
+      open_idempotency_key: "payment-spec-cash-session-open"
+    )
+  end
+
+  before do
+    key = Payments::Infrastructure::Adapters::
+      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
+    @original_bank_configuration = ENV[key]
+    ENV[key] = {
+      branch.id => {
+        bank_name: "Disposable Test Bank",
+        account_holder: "DISPOSABLE TEST BENEFICIARY",
+        account_number: "000011112222"
+      }
+    }.to_json
+  end
 
   after do
+    key = Payments::Infrastructure::Adapters::
+      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
+    @original_bank_configuration.nil? ? ENV.delete(key) : ENV[key] = @original_bank_configuration
     connection = ActiveRecord::Base.connection
     truncate_guards.each do |table, trigger|
       connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}")
@@ -98,6 +159,13 @@ RSpec.describe "POS Payment operations API", type: :request do
       Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(
         payment_id: payment_for(order).id,
         idempotency_key: "cash-confirmation-request-001"
+      ).count
+    ).to eq(1)
+    expect(
+      CashManagement::Infrastructure::Persistence::CashMovementRecord.where(
+        source_type: "payment_attempt",
+        source_id: attempt_id,
+        cash_session_id: cash_session.id
       ).count
     ).to eq(1)
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
@@ -173,11 +241,13 @@ RSpec.describe "POS Payment operations API", type: :request do
       ).count
     ).to eq(1)
 
-    grant_owner_mfa("pos.payments.reconciliation.approve")
-    approval_headers = mutation_headers(cookie, csrf).merge(
+    case_id = response.parsed_body.dig("data", "id")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.reconciliation.approve")
+    approval_headers = mutation_headers(reviewer_cookie, reviewer_csrf).merge(
       "Idempotency-Key" => "customer-claim-approval-denied"
     )
-    post reconciliation_approval_path(order, response.parsed_body.dig("data", "id")),
+    post reconciliation_approval_path(order, case_id),
       params: {}, headers: approval_headers, as: :json
 
     expect(response).to have_http_status(:conflict)
@@ -226,7 +296,19 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id)).to be_empty
 
     grant_owner_mfa("pos.payments.reconciliation.approve")
-    approval_headers = mutation_headers(cookie, csrf).merge(
+    post reconciliation_approval_path(order, case_id),
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "bank-same-actor-approval-denied"
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code"))
+      .to eq("reconciliation_reviewer_separation_required")
+
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.reconciliation.approve")
+    approval_headers = mutation_headers(reviewer_cookie, reviewer_csrf).merge(
       "Idempotency-Key" => "bank-reconciliation-approval-001"
     )
     post reconciliation_approval_path(order, case_id),
@@ -258,6 +340,8 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count).to eq(1)
 
+    cookie, csrf = sign_in_owner
+    grant_owner_mfa("pos.payments.reconciliation.approve")
     post reconciliation_decision_path(order, case_id, "rejections"),
       params: { data: { reason_code: "operator_review_completed" } },
       headers: mutation_headers(cookie, csrf).merge(
@@ -280,13 +364,15 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "method"))
       .to eq("bank_transfer_manual")
 
-    grant_owner_mfa("pos.payments.refund.approve")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.refund.approve")
     post refund_action_path(order, refund_id, "approvals"),
       params: {},
-      headers: mutation_headers(cookie, csrf).merge(
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
         "Idempotency-Key" => "bank-refund-approval-001"
       ),
       as: :json
+    cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.payments.refund.execute")
     post refund_action_path(order, refund_id, "executions"),
       params: {
@@ -403,10 +489,11 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "classification")).to eq("exact")
 
-    grant_owner_mfa("pos.payments.reconciliation.approve")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.reconciliation.approve")
     post reconciliation_approval_path(delayed_order, delayed_case_id),
       params: {},
-      headers: mutation_headers(cookie, csrf).merge(
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
         "Idempotency-Key" => "delayed-bank-approval-001"
       ),
       as: :json
@@ -416,6 +503,7 @@ RSpec.describe "POS Payment operations API", type: :request do
       order_id: delayed_order.id
     ).count).to eq(1)
 
+    cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.payments.bank.observe")
     submit_bank_observation(
       underpaid_order,
@@ -499,16 +587,29 @@ RSpec.describe "POS Payment operations API", type: :request do
       "amount" => { "amount" => "20000", "currency" => "VND" }
     )
 
-    grant_owner_mfa("pos.payments.refund.approve")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.refund.approve")
     post refund_action_path(order, refund_id, "approvals"),
       params: {},
-      headers: mutation_headers(cookie, csrf).merge(
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
         "Idempotency-Key" => "partial-refund-approval-001"
       ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("approved")
 
+    grant_reviewer_mfa("pos.payments.refund.execute")
+    post refund_action_path(order, refund_id, "executions"),
+      params: { data: {} },
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
+        "Idempotency-Key" => "partial-refund-same-actor-denied"
+      ),
+      as: :json
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code"))
+      .to eq("refund_executor_separation_required")
+
+    cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.payments.refund.execute")
     post refund_action_path(order, refund_id, "executions"),
       params: { data: {} },
@@ -604,13 +705,15 @@ RSpec.describe "POS Payment operations API", type: :request do
     refund_id = response.parsed_body.dig("data", "id")
     expect(response).to have_http_status(:created), response.body
 
-    grant_owner_mfa("pos.payments.refund.approve")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.refund.approve")
     post refund_action_path(order, refund_id, "approvals"),
       params: {},
-      headers: mutation_headers(cookie, csrf).merge(
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
         "Idempotency-Key" => "full-refund-approval-001"
       ),
       as: :json
+    cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.payments.refund.execute")
     post refund_action_path(order, refund_id, "executions"),
       params: { data: { evidence_digest: Digest::SHA256.hexdigest("full cash refund") } },
@@ -628,6 +731,7 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.where(order_id: order.id).count)
       .to eq(1)
 
+    grant_owner_mfa("pos.payments.refund.request")
     post refund_collection_path(order),
       params: { data: { amount: 1 } },
       headers: mutation_headers(cookie, csrf).merge(
@@ -657,13 +761,15 @@ RSpec.describe "POS Payment operations API", type: :request do
       ),
       as: :json
     refund_id = response.parsed_body.dig("data", "id")
-    grant_owner_mfa("pos.payments.refund.approve")
+    reviewer_cookie, reviewer_csrf = sign_in_reviewer
+    grant_reviewer_mfa("pos.payments.refund.approve")
     post refund_action_path(order, refund_id, "approvals"),
       params: {},
-      headers: mutation_headers(cookie, csrf).merge(
+      headers: mutation_headers(reviewer_cookie, reviewer_csrf).merge(
         "Idempotency-Key" => "activity-refund-approval-001"
       ),
       as: :json
+    cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.payments.refund.execute")
     post refund_action_path(order, refund_id, "executions"),
       params: { data: { evidence_digest: Digest::SHA256.hexdigest("activity cash receipt") } },
@@ -863,8 +969,16 @@ RSpec.describe "POS Payment operations API", type: :request do
   end
 
   def sign_in_owner
+    sign_in_user(owner)
+  end
+
+  def sign_in_reviewer
+    sign_in_user(reviewer)
+  end
+
+  def sign_in_user(user)
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { organization_id: organization.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
     [
@@ -874,10 +988,19 @@ RSpec.describe "POS Payment operations API", type: :request do
   end
 
   def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
+    grant_mfa(owner, action_code)
+  end
+
+  def grant_reviewer_mfa(action_code)
+    grant_mfa(reviewer, action_code)
+  end
+
+  def grant_mfa(user, action_code)
+    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord
+      .where(user_id: user.id).order(created_at: :desc).first!
     Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
       session_id: session.id,
-      user_id: owner.id,
+      user_id: user.id,
       organization_id: organization.id,
       branch_id: nil,
       action_code: action_code,

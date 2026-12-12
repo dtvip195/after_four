@@ -38,6 +38,8 @@ module Api
               id: evidence.id,
               source_type: evidence.source_type,
               amount: { amount: evidence.amount.to_s, currency: evidence.currency_code },
+              beneficiary_configuration_version: evidence.beneficiary_configuration_version,
+              beneficiary_configuration_digest: evidence.beneficiary_configuration_digest,
               observed_at: evidence.observed_at.iso8601(6)
             },
             opened_at: reconciliation_case.opened_at.iso8601(6),

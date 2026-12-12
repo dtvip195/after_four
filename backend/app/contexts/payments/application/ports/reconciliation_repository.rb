@@ -5,7 +5,8 @@ module Payments
         Evidence = Data.define(
           :id, :organization_id, :branch_id, :order_id, :payment_id, :source_type,
           :classification, :amount, :currency_code, :external_reference_digest,
-          :evidence_digest, :recorded_by_actor_id, :observed_at
+          :evidence_digest, :recorded_by_actor_id, :observed_at,
+          :beneficiary_configuration_version, :beneficiary_configuration_digest
         )
         Case = Data.define(
           :id, :organization_id, :branch_id, :order_id, :payment_id, :evidence,

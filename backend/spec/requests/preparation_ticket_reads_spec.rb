@@ -99,6 +99,39 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     )
   end
 
+  it "removes fenced cancelled work from the active KDS while retaining its source records" do
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.orders.cancel")
+
+    post "/api/v1/branches/#{branch.id}/orders/#{first_ticket.order_id}/cancellations",
+      params: { data: { reason: "Customer cancelled before preparation started" } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "preparation-kds-cancellation-fence",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("executed")
+    expect(
+      Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by!(
+        order_id: first_ticket.order_id
+      )
+    ).to be_present
+
+    grant_owner_mfa("pos.preparation.work.read")
+    get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
+      .to contain_exactly(second_ticket.id, third_ticket.id)
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(first_ticket.reload.status).to eq("queued")
+    expect(first_ticket.preparation_item_records.first.reload.status).to eq("queued")
+  end
+
   it "returns immutable instructions, lifecycle state, and a version ETag from an allowlisted DTO" do
     cookie = sign_in_owner
     grant_owner_mfa("pos.preparation.work.read")

@@ -170,6 +170,13 @@ module Payments
           end
 
           record = scoped_refund(refund_id, organization_id, branch_id, order_id)
+          approval = RefundApprovalRecord.find_by!(payment_refund_id: record.id)
+          if approval.actor_id == authorization.actor_id
+            raise Domain::Errors::RuleViolation.new(
+              "refund_executor_separation_required",
+              "Refund approver and executor must be different actors"
+            )
+          end
           existing = RefundExecutionAttemptRecord.find_by(
             payment_refund_id: record.id,
             idempotency_key: idempotency_key
@@ -360,6 +367,11 @@ module Payments
             [ "refund_transition_invalid", "Refund cannot transition from its current status" ]
           when "Refund execution evidence is invalid"
             [ "refund_execution_evidence_invalid", "Refund execution evidence is invalid" ]
+          when "Refund approver and executor must be different actors"
+            [
+              "refund_executor_separation_required",
+              "Refund approver and executor must be different actors"
+            ]
           else
             [ "forbidden", "Refund operation was rejected by database authority" ]
           end

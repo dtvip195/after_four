@@ -6,7 +6,7 @@ require_relative "../../../../app/contexts/identity/domain/policies/pos_capabili
 
 RSpec.describe Identity::Domain::ValueObjects::PosCapability do
   describe ".all" do
-    it "contains exactly the twenty approved POS capabilities" do
+    it "contains exactly the approved POS capabilities" do
       expect(described_class.all.map(&:value)).to eq(
         [
           "pos.catalog.menu.read",
@@ -15,6 +15,10 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.orders.update",
           "pos.orders.confirm",
           "pos.orders.hold",
+          "pos.orders.exceptions.read",
+          "pos.orders.cancel",
+          "pos.orders.cancel.approve",
+          "pos.orders.exceptions.close",
           "pos.payments.read",
           "pos.payments.cash.confirm",
           "pos.payments.evidence.submit",
@@ -24,11 +28,27 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.payments.refund.request",
           "pos.payments.refund.approve",
           "pos.payments.refund.execute",
+          "pos.cash.sessions.read",
+          "pos.cash.sessions.open",
+          "pos.cash.sessions.count",
+          "pos.cash.sessions.handover",
+          "pos.cash.sessions.close",
+          "pos.cash.sessions.force_close",
+          "pos.cash.discrepancies.dispose",
+          "pos.cash.movements.authorize",
+          "pos.cash.movements.execute",
           "pos.preparation.dispatch.read",
           "pos.preparation.dispatch.recover",
           "pos.preparation.dispatch.retry",
           "pos.preparation.work.read",
-          "pos.preparation.work.execute"
+          "pos.preparation.work.execute",
+          "pos.preparation.remakes.read",
+          "pos.preparation.remakes.request",
+          "pos.preparation.remakes.approve",
+          "pos.preparation.remakes.execute",
+          "pos.reporting.daily_close.read",
+          "pos.reporting.daily_close.prepare",
+          "pos.reporting.daily_close.finalize"
         ]
       )
     end
@@ -101,6 +121,10 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.orders.update" => described_class::ALLOW_IN_POLICY,
       "pos.orders.confirm" => described_class::ALLOW_IN_POLICY,
       "pos.orders.hold" => described_class::ALLOW_IN_POLICY,
+      "pos.orders.exceptions.read" => described_class::ALLOW_IN_POLICY,
+      "pos.orders.cancel" => described_class::ALLOW_IN_POLICY,
+      "pos.orders.cancel.approve" => described_class::DENY,
+      "pos.orders.exceptions.close" => described_class::DENY,
       "pos.payments.read" => described_class::ALLOW_IN_POLICY,
       "pos.payments.cash.confirm" => described_class::ALLOW_IN_POLICY,
       "pos.payments.evidence.submit" => described_class::ALLOW_IN_POLICY,
@@ -110,11 +134,27 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.payments.refund.request" => described_class::DENY,
       "pos.payments.refund.approve" => described_class::DENY,
       "pos.payments.refund.execute" => described_class::DENY,
+      "pos.cash.sessions.read" => described_class::ALLOW_IN_POLICY,
+      "pos.cash.sessions.open" => described_class::ALLOW_IN_POLICY,
+      "pos.cash.sessions.count" => described_class::ALLOW_IN_POLICY,
+      "pos.cash.sessions.handover" => described_class::ALLOW_IN_POLICY,
+      "pos.cash.sessions.close" => described_class::DENY,
+      "pos.cash.sessions.force_close" => described_class::DENY,
+      "pos.cash.discrepancies.dispose" => described_class::DENY,
+      "pos.cash.movements.authorize" => described_class::DENY,
+      "pos.cash.movements.execute" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.dispatch.read" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.dispatch.recover" => described_class::DENY,
       "pos.preparation.dispatch.retry" => described_class::DENY,
       "pos.preparation.work.read" => described_class::ALLOW_IN_POLICY,
-      "pos.preparation.work.execute" => described_class::ALLOW_IN_POLICY
+      "pos.preparation.work.execute" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.remakes.read" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.remakes.request" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.remakes.approve" => described_class::DENY,
+      "pos.preparation.remakes.execute" => described_class::ALLOW_IN_POLICY,
+      "pos.reporting.daily_close.read" => described_class::DENY,
+      "pos.reporting.daily_close.prepare" => described_class::DENY,
+      "pos.reporting.daily_close.finalize" => described_class::DENY
     }
     scenarios = [
       [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :none ],

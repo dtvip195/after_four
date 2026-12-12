@@ -28,7 +28,9 @@ RSpec.describe Payments::Infrastructure::Adapters::EnvironmentBankTransferBenefi
     expect(result.configuration).to have_attributes(
       bank_name: "Test Bank",
       account_holder: "TEST BENEFICIARY",
-      account_number: "000011112222"
+      account_number: "000011112222",
+      configuration_version: 1,
+      configuration_digest: match(/\A[0-9a-f]{64}\z/)
     )
   end
 

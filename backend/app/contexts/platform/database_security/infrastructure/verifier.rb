@@ -554,6 +554,11 @@ module Platform
 
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
+          if Provisioner::DAILY_CLOSING_RUNTIME_FUNCTION_SIGNATURE.start_with?("public.#{name}(")
+            return {} unless migration_applied?(Provisioner::DAILY_CLOSING_MIGRATION_VERSION)
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           worker_signatures = if migration_applied?(
             Provisioner::POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION
           )
@@ -580,6 +585,9 @@ module Platform
         end
 
         def payment_runtime_function_signatures
+          return Provisioner::STAGE_B_PAYMENT_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
+            Provisioner::STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION
+          )
           return Provisioner::POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
             Provisioner::POS2F_ACTIVITY_MIGRATION_VERSION
           )
@@ -619,6 +627,15 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_CONTROLS_MIGRATION_VERSION)
+            tables << "cash_movement_authorizations"
+          end
+          if migration_applied?(Provisioner::OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[order_cancellation_cases preparation_remakes])
           end
           tables
         end
@@ -660,6 +677,18 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_movements cash_counts])
+          end
+          if migration_applied?(Provisioner::OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[
+              order_operational_case_events preparation_cancellation_fences
+              preparation_cancellation_consequences
+            ])
+          end
+          if migration_applied?(Provisioner::DAILY_CLOSING_MIGRATION_VERSION)
+            tables << "daily_closing_reports"
           end
           tables
         end
@@ -713,6 +742,9 @@ module Platform
             tables.concat(%w[
               payment_refund_approvals payment_refund_execution_attempts payment_refunds
             ])
+          end
+          if migration_applied?(Provisioner::STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
+            tables << "payment_reconciliation_beneficiary_contexts"
           end
           tables
         end

@@ -24,7 +24,9 @@ module PaymentComposition
       settlement_transition_boundary:
         Payments::Infrastructure::Persistence::PostgresqlSettlementTransitionBoundary.new,
       id_generator: -> { SecureRandom.uuid },
-      clock: clock
+      clock: clock,
+      cash_ledger: authorization ? CashManagementPaymentLedgerAdapter.new :
+        Payments::Application::Ports::CashLedger::Null.new
     ).call(
       method: method,
       order_id: order_id,
@@ -78,7 +80,9 @@ module PaymentComposition
         Payments::Infrastructure::Persistence::ActiveRecordReconciliationRepository.new,
       audit_log: PaymentReconciliationAuditAdapter.new,
       unit_of_work: PaymentTransactionAdapter.new,
-      clock: clock
+      clock: clock,
+      beneficiary_configuration:
+        Payments::Infrastructure::Adapters::EnvironmentBankTransferBeneficiaryConfiguration.new
     ).call(
       source_type: source_type,
       order_id: order_id,
@@ -182,7 +186,8 @@ module PaymentComposition
       execution_gateway: PaymentRefundExecutionAdapter.new,
       audit_log: PaymentRefundAuditAdapter.new,
       unit_of_work: PaymentTransactionAdapter.new,
-      clock: clock
+      clock: clock,
+      cash_ledger: CashManagementPaymentLedgerAdapter.new
     ).call(
       refund_id: refund_id,
       order_id: order_id,

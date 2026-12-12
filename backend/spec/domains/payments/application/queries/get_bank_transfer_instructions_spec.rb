@@ -43,7 +43,9 @@ RSpec.describe Payments::Application::Queries::GetBankTransferInstructions do
     configuration_port::Configuration.new(
       bank_name: "Test Bank",
       account_holder: "TEST BENEFICIARY",
-      account_number: "000011112222"
+      account_number: "000011112222",
+      configuration_version: 1,
+      configuration_digest: "a" * 64
     )
   end
 

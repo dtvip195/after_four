@@ -1,4 +1,5 @@
 require "json"
+require "digest"
 
 module Payments
   module Infrastructure
@@ -31,11 +32,19 @@ module Payments
           values = REQUIRED_KEYS.to_h { |key| [ key, canonical_text(entry[key], maximum_for(key)) ] }
           return Result.invalid if values.value?(nil)
 
+          canonical = JSON.generate(
+            "branch_reference" => branch_reference.value,
+            "bank_name" => values.fetch("bank_name"),
+            "account_holder" => values.fetch("account_holder"),
+            "account_number" => values.fetch("account_number")
+          )
           Result.configured(
             Configuration.new(
               bank_name: values.fetch("bank_name"),
               account_holder: values.fetch("account_holder"),
-              account_number: values.fetch("account_number")
+              account_number: values.fetch("account_number"),
+              configuration_version: 1,
+              configuration_digest: Digest::SHA256.hexdigest(canonical)
             )
           )
         rescue JSON::ParserError, EncodingError

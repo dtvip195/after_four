@@ -27,12 +27,22 @@ module Identity
           ValueObjects::PosCapability::ORDERS_UPDATE,
           ValueObjects::PosCapability::ORDERS_CONFIRM,
           ValueObjects::PosCapability::ORDERS_HOLD,
+          ValueObjects::PosCapability::ORDERS_EXCEPTIONS_READ,
+          ValueObjects::PosCapability::ORDERS_CANCEL,
           ValueObjects::PosCapability::PAYMENTS_READ,
           ValueObjects::PosCapability::PAYMENTS_CASH_CONFIRM,
           ValueObjects::PosCapability::PAYMENTS_EVIDENCE_SUBMIT,
+          ValueObjects::PosCapability::CASH_SESSIONS_READ,
+          ValueObjects::PosCapability::CASH_SESSIONS_OPEN,
+          ValueObjects::PosCapability::CASH_SESSIONS_COUNT,
+          ValueObjects::PosCapability::CASH_SESSIONS_HANDOVER,
+          ValueObjects::PosCapability::CASH_MOVEMENTS_EXECUTE,
           ValueObjects::PosCapability::PREPARATION_DISPATCH_READ,
           ValueObjects::PosCapability::PREPARATION_WORK_READ,
-          ValueObjects::PosCapability::PREPARATION_WORK_EXECUTE
+          ValueObjects::PosCapability::PREPARATION_WORK_EXECUTE,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_READ,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_REQUEST,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE
         ].freeze
 
         def evaluate(

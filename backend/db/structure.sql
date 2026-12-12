@@ -2857,6 +2857,60 @@ $$;
 
 
 --
+-- Name: enforce_bank_observer_reviewer_separation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_bank_observer_reviewer_separation() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.decision = 'approved' AND EXISTS (
+    SELECT 1 FROM public.payment_reconciliation_evidence AS evidence
+     WHERE evidence.id = NEW.evidence_id
+       AND evidence.source_type = 'bank_observation'
+       AND evidence.recorded_by_actor_id = NEW.actor_id
+  ) THEN
+    RAISE EXCEPTION 'Bank observer and reconciliation reviewer must be different actors'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: enforce_cash_refund_custody(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_cash_refund_custody() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.movement_type = 'cash_refund'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.cash_sessions AS sessions
+        WHERE sessions.id = NEW.cash_session_id
+          AND sessions.status = 'open'
+          AND sessions.custodian_actor_id = NEW.actor_id
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM public.payment_refund_execution_attempts AS attempts
+        WHERE attempts.id = NEW.source_id
+          AND NEW.source_type = 'refund_execution'
+          AND attempts.actor_id = NEW.actor_id
+          AND attempts.authority_kind = 'owner'
+     ) THEN
+    RAISE EXCEPTION 'Cash Refund executor must be custodian or Owner recovery actor'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: enforce_order_item_contract(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2924,8 +2978,20 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
 
-  IF order_status <> 'draft' AND unconfirmed_count > 0 THEN
+  IF order_status NOT IN ('draft', 'cancelled') AND unconfirmed_count > 0 THEN
     RAISE EXCEPTION 'order_item_contract requires sold evidence after Draft'
+      USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
+  END IF;
+
+  IF order_status = 'cancelled' AND unconfirmed_count > 0 AND (
+    confirmed_count > 0 OR NOT EXISTS (
+      SELECT 1
+        FROM public.order_cancellation_cases
+       WHERE order_id = contract_order_id
+         AND status IN ('executed', 'closed')
+    )
+  ) THEN
+    RAISE EXCEPTION 'order_item_contract requires one executed cancellation case for unsold evidence'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
 
@@ -3046,6 +3112,98 @@ CREATE FUNCTION public.enforce_payment_successful_total_from_payment() RETURNS t
     AS $$
 BEGIN
   PERFORM assert_payment_successful_total_consistent(NEW.id);
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: enforce_refund_approver_executor_separation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_refund_approver_executor_separation() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.payment_refund_approvals AS approvals
+     WHERE approvals.payment_refund_id = NEW.payment_refund_id
+       AND approvals.actor_id = NEW.actor_id
+  ) THEN
+    RAISE EXCEPTION 'Refund approver and executor must be different actors'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: guard_cancelled_order_mutation(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_cancelled_order_mutation() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE v_order_id uuid;
+BEGIN
+  IF TG_TABLE_NAME = 'orders' THEN
+    v_order_id := OLD.id;
+  ELSIF TG_OP = 'INSERT' THEN
+    v_order_id := NEW.order_id;
+  ELSE
+    v_order_id := COALESCE(NEW.order_id, OLD.order_id);
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.order_cancellation_cases
+     WHERE order_id = v_order_id AND status IN ('executed', 'closed')
+  ) THEN
+    RAISE EXCEPTION 'Operationally cancelled Order is immutable' USING ERRCODE = '42501';
+  END IF;
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+
+--
+-- Name: guard_cancelled_payment_success(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_cancelled_payment_success() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF NEW.status = 'succeeded' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM NEW.status)
+    AND EXISTS (
+      SELECT 1 FROM public.payments AS payments
+      JOIN public.order_cancellation_cases AS cases ON cases.order_id = payments.order_id
+      WHERE payments.id = NEW.payment_id AND cases.status IN ('executed', 'closed')
+    ) THEN
+    RAISE EXCEPTION 'Cancelled Order cannot receive a new successful Payment'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: guard_fenced_preparation_start(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_fenced_preparation_start() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF OLD.status = 'queued' AND NEW.status = 'in_progress' AND EXISTS (
+    SELECT 1 FROM public.preparation_cancellation_fences WHERE order_id = NEW.order_id
+  ) THEN
+    RAISE EXCEPTION 'Cancelled Order Preparation is fenced' USING ERRCODE = '42501';
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -4914,6 +5072,76 @@ EXCEPTION WHEN no_data_found OR too_many_rows THEN
   RAISE EXCEPTION 'One exact Refund is required' USING ERRCODE = '42501';
 END;
 $$;
+
+
+--
+-- Name: payment_bind_reconciliation_beneficiary_context(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid, integer, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_bind_reconciliation_beneficiary_context(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_evidence_id uuid, p_configuration_version integer, p_configuration_digest character varying, p_now timestamp with time zone) RETURNS TABLE(configuration_version integer, configuration_digest character varying, replayed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+  v_evidence public.payment_reconciliation_evidence%ROWTYPE;
+  v_existing public.payment_reconciliation_beneficiary_contexts%ROWTYPE;
+BEGIN
+  IF p_capability <> 'pos.payments.bank.observe'
+     OR NOT public.payment_financial_authority_is_current(
+       p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+       p_session_id, p_correlation_id, p_capability, p_authority_kind,
+       p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+       p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Bank beneficiary context authority is invalid'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO STRICT v_evidence
+    FROM public.payment_reconciliation_evidence AS evidence
+   WHERE evidence.id = p_evidence_id
+     AND evidence.organization_id = p_organization_id
+     AND evidence.branch_id = p_branch_id
+     AND evidence.recorded_by_actor_id = p_actor_id
+     AND evidence.source_type = 'bank_observation'
+   FOR SHARE;
+
+  IF p_configuration_version <= 0
+     OR p_configuration_digest !~ '^[0-9a-f]{64}$' THEN
+    RAISE EXCEPTION 'Bank beneficiary context is invalid'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_existing
+    FROM public.payment_reconciliation_beneficiary_contexts AS contexts
+   WHERE contexts.payment_reconciliation_evidence_id = p_evidence_id;
+  IF FOUND THEN
+    IF v_existing.organization_id <> p_organization_id
+       OR v_existing.branch_id <> p_branch_id
+       OR v_existing.recorded_by_actor_id <> p_actor_id
+       OR v_existing.configuration_version <> p_configuration_version
+       OR v_existing.configuration_digest <> p_configuration_digest THEN
+      RAISE EXCEPTION 'Bank beneficiary context conflict'
+        USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT v_existing.configuration_version,
+      v_existing.configuration_digest, true;
+    RETURN;
+  END IF;
+
+  INSERT INTO public.payment_reconciliation_beneficiary_contexts (
+    payment_reconciliation_evidence_id, organization_id, branch_id,
+    recorded_by_actor_id, configuration_version, configuration_digest, created_at
+  ) VALUES (
+    p_evidence_id, p_organization_id, p_branch_id, p_actor_id,
+    p_configuration_version, p_configuration_digest, p_now
+  );
+  RETURN QUERY SELECT p_configuration_version, p_configuration_digest, false;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact bank observation is required'
+    USING ERRCODE = '42501';
+END;
+$_$;
 
 
 --
@@ -7843,6 +8071,34 @@ $$;
 
 
 --
+-- Name: protect_cash_immutable_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_cash_immutable_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Cash financial history is immutable' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: protect_cash_record_deletion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_cash_record_deletion() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Cash custody history cannot be deleted' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: protect_confirmed_order_item_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7859,6 +8115,35 @@ BEGIN
     RETURN OLD;
   END IF;
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: protect_daily_closing_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_daily_closing_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Daily Closing history is immutable' USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
+-- Name: protect_operational_recovery_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_operational_recovery_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Operational recovery history cannot be deleted'
+    USING ERRCODE = '42501';
 END;
 $$;
 
@@ -8168,6 +8453,21 @@ $$;
 
 
 --
+-- Name: protect_stage_b_financial_control_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_stage_b_financial_control_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Stage B financial control history is immutable'
+    USING ERRCODE = '23514';
+END;
+$$;
+
+
+--
 -- Name: protect_terminal_payment_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8192,6 +8492,346 @@ BEGIN
   END IF;
 
   RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: reporting_daily_close_authority_is_current(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reporting_daily_close_authority_is_current(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_now timestamptz := clock_timestamp();
+  v_role public.role_assignments%ROWTYPE;
+BEGIN
+  IF p_correlation_id IS NULL
+     OR p_capability NOT IN (
+       'pos.reporting.daily_close.read',
+       'pos.reporting.daily_close.prepare',
+       'pos.reporting.daily_close.finalize'
+     )
+     OR p_authority_kind NOT IN ('owner', 'branch_manager')
+     OR (p_capability = 'pos.reporting.daily_close.finalize'
+       AND p_authority_kind <> 'owner')
+     OR p_authorized_at > v_now
+     OR p_authorized_at < v_now - interval '5 minutes' THEN
+    RETURN false;
+  END IF;
+
+  PERFORM 1
+    FROM public.authentication_sessions AS sessions
+    JOIN public.users AS users ON users.id = sessions.user_id
+   WHERE sessions.id = p_session_id
+     AND sessions.user_id = p_actor_id
+     AND sessions.secret_verifier_digest = encode(
+       sha256(convert_to(p_session_secret, 'UTF8')), 'hex'
+     )
+     AND sessions.revoked_at IS NULL
+     AND v_now < sessions.idle_expires_at
+     AND v_now < sessions.absolute_expires_at
+     AND users.organization_id = p_organization_id
+     AND users.status = 'active'
+   FOR SHARE OF sessions, users;
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  SELECT roles.* INTO STRICT v_role
+    FROM public.role_assignments AS roles
+   WHERE roles.id = p_role_assignment_reference
+     AND roles.user_id = p_actor_id
+     AND roles.organization_id = p_organization_id
+     AND roles.role_code = p_authority_kind
+     AND roles.effective_from <= v_now
+     AND (roles.effective_until IS NULL OR roles.effective_until > v_now)
+     AND (roles.terminated_at IS NULL OR roles.terminated_at > v_now)
+   FOR SHARE;
+  IF (p_authority_kind = 'owner'
+        AND (v_role.brand_id IS NOT NULL OR v_role.branch_id IS NOT NULL))
+     OR (p_authority_kind = 'branch_manager'
+        AND v_role.branch_id IS DISTINCT FROM p_branch_id) THEN
+    RETURN false;
+  END IF;
+
+  PERFORM 1 FROM public.session_mfa_assurances AS assurances
+   WHERE assurances.id = p_assurance_reference
+     AND assurances.session_id = p_session_id
+     AND assurances.user_id = p_actor_id
+     AND assurances.organization_id = p_organization_id
+     AND assurances.action_code = p_capability
+     AND assurances.branch_id IS NOT DISTINCT FROM
+       CASE WHEN p_authority_kind = 'owner' THEN NULL ELSE p_branch_id END
+     AND assurances.verified_at <= v_now
+     AND assurances.expires_at > v_now
+     AND assurances.invalidated_at IS NULL
+   FOR SHARE;
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  IF p_authority_kind = 'owner' THEN
+    RETURN p_employee_reference IS NULL;
+  END IF;
+  PERFORM 1
+    FROM public.user_employee_links AS links
+    JOIN public.employees AS employees
+      ON employees.id = links.employee_id
+     AND employees.organization_id = links.organization_id
+    JOIN public.employee_branch_assignments AS assignments
+      ON assignments.employee_id = employees.id
+     AND assignments.organization_id = employees.organization_id
+   WHERE links.user_id = p_actor_id
+     AND links.employee_id = p_employee_reference
+     AND links.organization_id = p_organization_id
+     AND links.effective_from <= v_now
+     AND (links.effective_until IS NULL OR links.effective_until > v_now)
+     AND (links.terminated_at IS NULL OR links.terminated_at > v_now)
+     AND assignments.branch_id = p_branch_id
+     AND assignments.effective_from <= v_now
+     AND (assignments.effective_until IS NULL OR assignments.effective_until > v_now)
+     AND (assignments.terminated_at IS NULL OR assignments.terminated_at > v_now)
+   FOR SHARE OF links, employees, assignments;
+  RETURN FOUND;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RETURN false;
+END;
+$$;
+
+
+--
+-- Name: reporting_daily_close_projection(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, integer, date, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reporting_daily_close_projection(p_session_secret character varying, p_actor_id uuid, p_organization_id uuid, p_branch_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_role_assignment_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_cutoff_minutes integer, p_operating_day date, p_source_cutoff timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_timezone varchar;
+  v_start timestamptz;
+  v_end timestamptz;
+  v_range_end timestamptz;
+  v_result jsonb;
+BEGIN
+  IF NOT public.reporting_daily_close_authority_is_current(
+    p_session_secret, p_actor_id, p_organization_id, p_branch_id,
+    p_session_id, p_correlation_id, p_capability, p_authority_kind,
+    p_role_assignment_reference, p_employee_reference, p_assurance_reference,
+    p_authorized_at
+  ) THEN
+    RAISE EXCEPTION 'Daily Closing authority is invalid' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT branches.timezone_name INTO STRICT v_timezone
+    FROM public.branches AS branches
+   WHERE branches.id = p_branch_id
+     AND branches.organization_id = p_organization_id
+     AND branches.platform_status = 'active'
+   FOR SHARE;
+  IF p_cutoff_minutes NOT BETWEEN 0 AND 1439 THEN
+    RAISE EXCEPTION 'Daily Closing cutoff configuration is invalid'
+      USING ERRCODE = '22023';
+  END IF;
+  v_start := (p_operating_day::timestamp + make_interval(mins => p_cutoff_minutes))
+    AT TIME ZONE v_timezone;
+  v_end := ((p_operating_day + 1)::timestamp + make_interval(mins => p_cutoff_minutes))
+    AT TIME ZONE v_timezone;
+  IF p_source_cutoff < v_start OR p_source_cutoff > clock_timestamp() + interval '1 minute' THEN
+    RAISE EXCEPTION 'Daily Closing source cutoff is invalid' USING ERRCODE = '22023';
+  END IF;
+  v_range_end := LEAST(p_source_cutoff, v_end);
+
+  WITH
+  successful_attempts AS (
+    SELECT attempts.*
+      FROM public.payment_attempts AS attempts
+      JOIN public.payments AS payments ON payments.id = attempts.payment_id
+      JOIN public.orders AS orders ON orders.id = payments.order_id
+     WHERE orders.branch_id = p_branch_id
+       AND attempts.status = 'succeeded'
+       AND attempts.confirmed_at >= v_start AND attempts.confirmed_at < v_range_end
+  ),
+  successful_refunds AS (
+    SELECT refunds.* FROM public.payment_refunds AS refunds
+     WHERE refunds.organization_id = p_organization_id
+       AND refunds.branch_id = p_branch_id
+       AND refunds.status = 'succeeded'
+       AND refunds.succeeded_at >= v_start AND refunds.succeeded_at < v_range_end
+  ),
+  day_sessions AS (
+    SELECT sessions.* FROM public.cash_sessions AS sessions
+     WHERE sessions.organization_id = p_organization_id
+       AND sessions.branch_id = p_branch_id
+       AND sessions.operating_day = p_operating_day
+  ),
+  final_day_session AS (
+    SELECT sessions.* FROM day_sessions AS sessions
+     ORDER BY sessions.sequence DESC, sessions.id DESC
+     LIMIT 1
+  ),
+  day_movements AS (
+    SELECT movements.* FROM public.cash_movements AS movements
+     WHERE movements.organization_id = p_organization_id
+       AND movements.branch_id = p_branch_id
+       AND movements.occurred_at >= v_start AND movements.occurred_at < v_range_end
+  ),
+  day_cancellations AS (
+    SELECT cases.* FROM public.order_cancellation_cases AS cases
+     WHERE cases.organization_id = p_organization_id
+       AND cases.branch_id = p_branch_id
+       AND cases.requested_at >= v_start AND cases.requested_at < v_range_end
+  ),
+  day_remakes AS (
+    SELECT remakes.* FROM public.preparation_remakes AS remakes
+     WHERE remakes.organization_id = p_organization_id
+       AND remakes.branch_id = p_branch_id
+       AND remakes.requested_at >= v_start AND remakes.requested_at < v_range_end
+  ),
+  outstanding AS (
+    SELECT
+      (SELECT count(*) FROM public.cash_sessions AS sessions
+        WHERE sessions.organization_id = p_organization_id
+          AND sessions.branch_id = p_branch_id
+          AND sessions.operating_day = p_operating_day
+          AND sessions.status <> 'closed') AS cash_sessions,
+      (SELECT count(*) FROM public.cash_discrepancies AS discrepancies
+        JOIN public.cash_sessions AS sessions ON sessions.id = discrepancies.cash_session_id
+        WHERE discrepancies.organization_id = p_organization_id
+          AND discrepancies.branch_id = p_branch_id
+          AND sessions.operating_day = p_operating_day
+          AND discrepancies.status = 'open') AS cash_discrepancies,
+      (SELECT count(*) FROM public.cash_handovers AS handovers
+        JOIN public.cash_sessions AS sessions ON sessions.id = handovers.outgoing_cash_session_id
+        WHERE handovers.organization_id = p_organization_id
+          AND handovers.branch_id = p_branch_id
+          AND sessions.operating_day = p_operating_day
+          AND handovers.status = 'pending') AS cash_handovers,
+      (SELECT count(*) FROM public.payment_attempts AS attempts
+        JOIN public.payments AS payments ON payments.id = attempts.payment_id
+        JOIN public.orders AS orders ON orders.id = payments.order_id
+        WHERE orders.branch_id = p_branch_id
+          AND attempts.created_at >= v_start AND attempts.created_at < v_end
+          AND attempts.status IN ('initiated', 'pending', 'unknown')) AS payment_attempts,
+      (SELECT count(*) FROM public.payment_reconciliation_cases AS cases
+        WHERE cases.organization_id = p_organization_id
+          AND cases.branch_id = p_branch_id AND cases.status = 'open'
+          AND (
+            cases.opened_at >= v_start AND cases.opened_at < v_end
+            OR EXISTS (
+              SELECT 1 FROM public.payment_attempts AS attempts
+               WHERE attempts.payment_id = cases.payment_id
+                 AND attempts.created_at >= v_start AND attempts.created_at < v_end
+            )
+          )) AS reconciliations,
+      (SELECT count(*) FROM public.payment_refunds AS refunds
+        WHERE refunds.organization_id = p_organization_id
+          AND refunds.branch_id = p_branch_id
+          AND refunds.requested_at >= v_start AND refunds.requested_at < v_end
+          AND refunds.status <> 'succeeded') AS refunds,
+      (SELECT count(*) FROM public.order_cancellation_cases AS cases
+        WHERE cases.organization_id = p_organization_id
+          AND cases.branch_id = p_branch_id
+          AND cases.requested_at >= v_start AND cases.requested_at < v_end
+          AND cases.status <> 'closed') AS cancellations,
+      (SELECT count(*) FROM public.preparation_remakes AS remakes
+        WHERE remakes.organization_id = p_organization_id
+          AND remakes.branch_id = p_branch_id
+          AND remakes.requested_at >= v_start AND remakes.requested_at < v_end
+          AND remakes.status NOT IN ('completed', 'cancelled')) AS remakes
+  ),
+  totals AS (
+    SELECT jsonb_build_object(
+      'gross_settled_sales', COALESCE((SELECT sum(confirmed_amount) FROM successful_attempts), 0),
+      'successful_refunds', COALESCE((SELECT sum(amount) FROM successful_refunds), 0),
+      'net_settled_sales',
+        COALESCE((SELECT sum(confirmed_amount) FROM successful_attempts), 0) -
+        COALESCE((SELECT sum(amount) FROM successful_refunds), 0),
+      'cash_receipts', COALESCE((SELECT sum(confirmed_amount) FROM successful_attempts WHERE method = 'cash'), 0),
+      'verified_bank_receipts', COALESCE((SELECT sum(confirmed_amount) FROM successful_attempts WHERE method = 'bank_transfer'), 0),
+      'cash_refund_payouts', COALESCE((SELECT sum(amount) FROM successful_refunds WHERE refund_method = 'cash_manual'), 0),
+      'bank_refund_payouts', COALESCE((SELECT sum(amount) FROM successful_refunds WHERE refund_method = 'bank_transfer_manual'), 0),
+      'cash_movement_receipts', COALESCE((SELECT sum(amount) FROM day_movements WHERE movement_type = 'customer_receipt'), 0),
+      'cash_movement_refunds', COALESCE((SELECT sum(amount) FROM day_movements WHERE movement_type = 'cash_refund'), 0),
+      'cash_top_ups', COALESCE((SELECT sum(amount) FROM day_movements WHERE movement_type = 'top_up'), 0),
+      'drawer_closing_expected', COALESCE((SELECT closing_expected_amount FROM final_day_session WHERE status = 'closed'), 0),
+      'drawer_closing_actual', COALESCE((SELECT closing_counted_amount FROM final_day_session WHERE status = 'closed'), 0),
+      'drawer_variance', COALESCE((SELECT variance_amount FROM final_day_session WHERE status = 'closed'), 0),
+      'unpaid_cancellations', (SELECT count(*) FROM day_cancellations WHERE refund_required_amount = 0),
+      'paid_cancellations', (SELECT count(*) FROM day_cancellations WHERE refund_required_amount > 0),
+      'remakes', (SELECT count(*) FROM day_remakes),
+      'completed_remakes', (SELECT count(*) FROM day_remakes WHERE status = 'completed')
+    ) AS value
+  ),
+  source_counts AS (
+    SELECT jsonb_build_object(
+      'successful_payment_attempts', (SELECT count(*) FROM successful_attempts),
+      'successful_refunds', (SELECT count(*) FROM successful_refunds),
+      'cash_sessions', (SELECT count(*) FROM day_sessions),
+      'cash_movements', (SELECT count(*) FROM day_movements),
+      'cancellation_cases', (SELECT count(*) FROM day_cancellations),
+      'remakes', (SELECT count(*) FROM day_remakes)
+    ) AS value
+  ),
+  source_references AS (
+    SELECT jsonb_build_object(
+      'successful_payment_attempt_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY id) FROM successful_attempts), '[]'::jsonb),
+      'successful_refund_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY id) FROM successful_refunds), '[]'::jsonb),
+      'cash_session_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY sequence, id) FROM day_sessions), '[]'::jsonb),
+      'cash_movement_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY occurred_at, id) FROM day_movements), '[]'::jsonb),
+      'cancellation_case_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY requested_at, id) FROM day_cancellations), '[]'::jsonb),
+      'remake_ids', COALESCE((SELECT jsonb_agg(id::text ORDER BY requested_at, id) FROM day_remakes), '[]'::jsonb)
+    ) AS value
+  ),
+  blockers AS (
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('code', code, 'count', count_value)
+      ORDER BY code) FILTER (WHERE count_value > 0), '[]'::jsonb) AS value
+    FROM outstanding, totals, LATERAL (VALUES
+      ('cash_session_open', cash_sessions),
+      ('cash_discrepancy_open', cash_discrepancies),
+      ('cash_handover_open', cash_handovers),
+      ('payment_outcome_unknown', payment_attempts),
+      ('reconciliation_open', reconciliations),
+      ('refund_outstanding', refunds),
+      ('cancellation_open', cancellations),
+      ('remake_open', remakes),
+      ('cash_receipt_ledger_mismatch', CASE
+        WHEN (totals.value->>'cash_receipts')::bigint <>
+          (totals.value->>'cash_movement_receipts')::bigint THEN 1 ELSE 0 END),
+      ('cash_refund_ledger_mismatch', CASE
+        WHEN (totals.value->>'cash_refund_payouts')::bigint <>
+          (totals.value->>'cash_movement_refunds')::bigint THEN 1 ELSE 0 END),
+      ('operating_day_incomplete', CASE WHEN p_source_cutoff < v_end THEN 1 ELSE 0 END)
+    ) AS values_table(code, count_value)
+  ),
+  source_revision AS (
+    SELECT encode(sha256(convert_to(concat_ws('|',
+      COALESCE((SELECT string_agg(id::text || ':' || status || ':' || confirmed_amount::text, ',' ORDER BY id) FROM successful_attempts), ''),
+      COALESCE((SELECT string_agg(id::text || ':' || status || ':' || amount::text, ',' ORDER BY id) FROM successful_refunds), ''),
+      COALESCE((SELECT string_agg(id::text || ':' || status || ':' || COALESCE(variance_amount::text, 'none'), ',' ORDER BY id) FROM day_sessions), ''),
+      COALESCE((SELECT string_agg(id::text || ':' || movement_type || ':' || amount::text || ':' || direction::text, ',' ORDER BY id) FROM day_movements), ''),
+      COALESCE((SELECT string_agg(id::text || ':' || status || ':' || refund_required_amount::text, ',' ORDER BY id) FROM day_cancellations), ''),
+      COALESCE((SELECT string_agg(id::text || ':' || status, ',' ORDER BY id) FROM day_remakes), ''),
+      (SELECT row_to_json(outstanding)::text FROM outstanding)
+    ), 'UTF8')), 'hex') AS value
+  )
+  SELECT jsonb_build_object(
+    'timezone_name', v_timezone,
+    'cutoff_minutes', p_cutoff_minutes,
+    'window_start', v_start,
+    'window_end', v_end,
+    'source_cutoff', p_source_cutoff,
+    'source_references', source_references.value,
+    'source_counts', source_counts.value,
+    'totals', totals.value,
+    'blockers', blockers.value,
+    'source_revision_digest', source_revision.value
+  ) INTO STRICT v_result
+  FROM totals, source_references, source_counts, blockers, source_revision;
+
+  RETURN v_result;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Daily Closing Branch scope is required'
+    USING ERRCODE = '42501';
 END;
 $$;
 
@@ -8944,7 +9584,7 @@ CREATE TABLE public.audit_events (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     occurred_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY (ARRAY[('user'::character varying)::text, ('system'::character varying)::text])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
+    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY ((ARRAY['user'::character varying, 'system'::character varying])::text[])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
 );
 
 
@@ -9047,6 +9687,210 @@ CREATE TABLE public.brands (
 
 
 --
+-- Name: cash_counts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_counts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    cash_session_id uuid NOT NULL,
+    count_type character varying(24) NOT NULL,
+    expected_amount bigint NOT NULL,
+    actual_amount bigint NOT NULL,
+    variance_amount bigint NOT NULL,
+    actor_id uuid NOT NULL,
+    reason character varying(500),
+    idempotency_key character varying(200) NOT NULL,
+    counted_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT cash_counts_amounts_valid CHECK (((expected_amount >= 0) AND (actual_amount >= 0) AND (variance_amount = (actual_amount - expected_amount)))),
+    CONSTRAINT cash_counts_type_allowed CHECK (((count_type)::text = ANY ((ARRAY['opening'::character varying, 'closing'::character varying, 'handover'::character varying, 'forced_close'::character varying])::text[]))),
+    CONSTRAINT cash_counts_variance_reason_required CHECK (((variance_amount = 0) OR ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))
+);
+
+
+--
+-- Name: cash_discrepancies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_discrepancies (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    cash_session_id uuid NOT NULL,
+    cash_count_id uuid,
+    kind character varying(32) NOT NULL,
+    variance_amount bigint NOT NULL,
+    reason character varying(500) NOT NULL,
+    status character varying(16) DEFAULT 'open'::character varying NOT NULL,
+    disposition character varying(64),
+    disposition_reason character varying(500),
+    disposed_by_actor_id uuid,
+    disposition_idempotency_key character varying(200),
+    opened_at timestamp(6) without time zone NOT NULL,
+    disposed_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT cash_discrepancies_kind_variance_valid CHECK ((((kind)::text = ANY ((ARRAY['opening'::character varying, 'closing'::character varying, 'handover'::character varying, 'forced_close'::character varying])::text[])) AND (variance_amount <> 0))),
+    CONSTRAINT cash_discrepancies_status_shape CHECK (((((status)::text = 'open'::text) AND (disposition IS NULL) AND (disposition_reason IS NULL) AND (disposed_by_actor_id IS NULL) AND (disposition_idempotency_key IS NULL) AND (disposed_at IS NULL)) OR (((status)::text = 'disposed'::text) AND ((disposition)::text = ANY ((ARRAY['count_confirmed'::character varying, 'custody_exception'::character varying, 'source_evidence_missing'::character varying, 'linked_correction_required'::character varying])::text[])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposed_by_actor_id IS NOT NULL) AND (disposition_idempotency_key IS NOT NULL) AND (disposed_at IS NOT NULL))))
+);
+
+
+--
+-- Name: cash_drawers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_drawers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    code character varying(32) DEFAULT 'SHARED'::character varying NOT NULL,
+    currency_code character varying(3) DEFAULT 'VND'::character varying NOT NULL,
+    status character varying(16) DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT cash_drawers_active_only CHECK (((status)::text = 'active'::text)),
+    CONSTRAINT cash_drawers_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
+    CONSTRAINT cash_drawers_single_code CHECK (((code)::text = 'SHARED'::text))
+);
+
+
+--
+-- Name: cash_handovers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_handovers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    outgoing_cash_session_id uuid NOT NULL,
+    incoming_cash_session_id uuid,
+    outgoing_actor_id uuid NOT NULL,
+    incoming_actor_id uuid NOT NULL,
+    expected_amount bigint NOT NULL,
+    actual_amount bigint NOT NULL,
+    variance_amount bigint NOT NULL,
+    reason character varying(500),
+    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
+    request_idempotency_key character varying(200) NOT NULL,
+    acceptance_idempotency_key character varying(200),
+    requested_at timestamp(6) without time zone NOT NULL,
+    accepted_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT cash_handovers_amounts_valid CHECK (((expected_amount >= 0) AND (actual_amount >= 0) AND (variance_amount = (actual_amount - expected_amount)))),
+    CONSTRAINT cash_handovers_distinct_actors CHECK ((outgoing_actor_id <> incoming_actor_id)),
+    CONSTRAINT cash_handovers_status_shape CHECK (((((status)::text = 'pending'::text) AND (incoming_cash_session_id IS NULL) AND (acceptance_idempotency_key IS NULL) AND (accepted_at IS NULL)) OR (((status)::text = 'accepted'::text) AND (incoming_cash_session_id IS NOT NULL) AND (acceptance_idempotency_key IS NOT NULL) AND (accepted_at IS NOT NULL)))),
+    CONSTRAINT cash_handovers_variance_reason_required CHECK (((variance_amount = 0) OR ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))
+);
+
+
+--
+-- Name: cash_movement_authorizations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_movement_authorizations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    cash_session_id uuid NOT NULL,
+    cash_discrepancy_id uuid,
+    movement_type character varying(32) NOT NULL,
+    direction smallint NOT NULL,
+    amount bigint NOT NULL,
+    source_classification character varying(64) NOT NULL,
+    reason character varying(500) NOT NULL,
+    approval_evidence_digest character varying(64) NOT NULL,
+    execution_evidence_digest character varying(64),
+    status character varying(16) DEFAULT 'approved'::character varying NOT NULL,
+    approved_by_actor_id uuid NOT NULL,
+    executed_by_actor_id uuid,
+    approval_idempotency_key character varying(200) NOT NULL,
+    execution_idempotency_key character varying(200),
+    approved_at timestamp(6) without time zone NOT NULL,
+    executed_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT cash_movement_authorizations_approval_evidence CHECK ((((length(btrim((source_classification)::text)) >= 1) AND (length(btrim((source_classification)::text)) <= 64)) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)) AND ((approval_evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT cash_movement_authorizations_direction_link CHECK (((((movement_type)::text = 'top_up'::text) AND (direction = 1) AND (cash_discrepancy_id IS NULL)) OR (((movement_type)::text = 'correction'::text) AND (direction = ANY (ARRAY['-1'::integer, 1])) AND (cash_discrepancy_id IS NOT NULL)))),
+    CONSTRAINT cash_movement_authorizations_execution_shape CHECK (((((status)::text = 'approved'::text) AND (executed_by_actor_id IS NULL) AND (execution_idempotency_key IS NULL) AND (execution_evidence_digest IS NULL) AND (executed_at IS NULL)) OR (((status)::text = 'executed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_by_actor_id <> approved_by_actor_id) AND (execution_idempotency_key IS NOT NULL) AND ((execution_evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (executed_at IS NOT NULL)))),
+    CONSTRAINT cash_movement_authorizations_kind_amount CHECK ((((movement_type)::text = ANY ((ARRAY['top_up'::character varying, 'correction'::character varying])::text[])) AND (amount > 0)))
+);
+
+
+--
+-- Name: cash_movements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_movements (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    cash_session_id uuid NOT NULL,
+    movement_type character varying(32) NOT NULL,
+    direction smallint NOT NULL,
+    amount bigint NOT NULL,
+    currency_code character varying(3) DEFAULT 'VND'::character varying NOT NULL,
+    source_type character varying(64) NOT NULL,
+    source_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    evidence_digest character varying(64),
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT cash_movements_digest_valid CHECK (((evidence_digest IS NULL) OR ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT cash_movements_direction_valid CHECK (((((movement_type)::text = ANY ((ARRAY['customer_receipt'::character varying, 'top_up'::character varying])::text[])) AND (direction = 1)) OR (((movement_type)::text = 'cash_refund'::text) AND (direction = '-1'::integer)) OR (((movement_type)::text = 'correction'::text) AND (direction = ANY (ARRAY['-1'::integer, 1]))))),
+    CONSTRAINT cash_movements_money_valid CHECK (((amount > 0) AND ((currency_code)::text = 'VND'::text))),
+    CONSTRAINT cash_movements_type_allowed CHECK (((movement_type)::text = ANY ((ARRAY['customer_receipt'::character varying, 'cash_refund'::character varying, 'top_up'::character varying, 'correction'::character varying])::text[])))
+);
+
+
+--
+-- Name: cash_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cash_sessions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    cash_drawer_id uuid NOT NULL,
+    previous_cash_session_id uuid,
+    operating_day date NOT NULL,
+    sequence integer NOT NULL,
+    status character varying(32) NOT NULL,
+    custodian_actor_id uuid NOT NULL,
+    opening_expected_amount bigint NOT NULL,
+    opening_counted_amount bigint NOT NULL,
+    closing_expected_amount bigint,
+    closing_counted_amount bigint,
+    variance_amount bigint,
+    count_reason character varying(500),
+    discrepancy_disposition character varying(64),
+    disposition_reason character varying(500),
+    disposition_actor_id uuid,
+    opened_at timestamp(6) without time zone NOT NULL,
+    counted_at timestamp(6) without time zone,
+    disposed_at timestamp(6) without time zone,
+    closed_by_actor_id uuid,
+    closed_at timestamp(6) without time zone,
+    open_idempotency_key character varying(200) NOT NULL,
+    close_idempotency_key character varying(200),
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    forced_close boolean DEFAULT false NOT NULL,
+    forced_close_reason character varying(500),
+    CONSTRAINT cash_sessions_close_shape CHECK (((((status)::text = 'closed'::text) AND (closed_by_actor_id IS NOT NULL) AND (closed_at IS NOT NULL) AND (closing_counted_amount IS NOT NULL) AND ((variance_amount = 0) OR (discrepancy_disposition IS NOT NULL) OR forced_close)) OR (((status)::text <> 'closed'::text) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)))),
+    CONSTRAINT cash_sessions_count_shape CHECK ((((closing_counted_amount IS NULL) AND (closing_expected_amount IS NULL) AND (variance_amount IS NULL) AND (counted_at IS NULL)) OR ((closing_counted_amount >= 0) AND (closing_expected_amount >= 0) AND (variance_amount = (closing_counted_amount - closing_expected_amount)) AND (counted_at IS NOT NULL)))),
+    CONSTRAINT cash_sessions_disposition_shape CHECK ((((discrepancy_disposition IS NULL) AND (disposition_reason IS NULL) AND (disposition_actor_id IS NULL) AND (disposed_at IS NULL)) OR ((variance_amount <> 0) AND ((discrepancy_disposition)::text = ANY ((ARRAY['count_confirmed'::character varying, 'custody_exception'::character varying, 'source_evidence_missing'::character varying, 'linked_correction_required'::character varying])::text[])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposition_actor_id IS NOT NULL) AND (disposed_at IS NOT NULL)))),
+    CONSTRAINT cash_sessions_forced_close_shape CHECK ((((NOT forced_close) AND (forced_close_reason IS NULL)) OR (forced_close AND ((status)::text = 'closed'::text) AND ((length(btrim((forced_close_reason)::text)) >= 1) AND (length(btrim((forced_close_reason)::text)) <= 500))))),
+    CONSTRAINT cash_sessions_opening_valid CHECK (((sequence > 0) AND (opening_expected_amount >= 0) AND (opening_counted_amount >= 0))),
+    CONSTRAINT cash_sessions_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'counting'::character varying, 'discrepancy_review'::character varying, 'handover_pending'::character varying, 'closed'::character varying])::text[]))),
+    CONSTRAINT cash_sessions_variance_reason_required CHECK (((variance_amount IS NULL) OR (variance_amount = 0) OR ((length(btrim((count_reason)::text)) >= 1) AND (length(btrim((count_reason)::text)) <= 500))))
+);
+
+
+--
 -- Name: catalog_branch_assortments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9083,7 +9927,7 @@ CREATE TABLE public.catalog_branch_menus (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_branch_menus_publication_evidence_valid CHECK (((((publication_status)::text = 'draft'::text) AND (published_at IS NULL)) OR (((publication_status)::text = 'published'::text) AND (published_at IS NOT NULL)))),
-    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text]))),
+    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying])::text[]))),
     CONSTRAINT catalog_branch_menus_versions_nonnegative CHECK (((publication_revision >= 0) AND (lock_version >= 0)))
 );
 
@@ -9126,7 +9970,7 @@ CREATE TABLE public.catalog_modifier_groups (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_groups_cardinality_valid CHECK (((minimum_selections >= 0) AND (maximum_selections > 0) AND (maximum_selections >= minimum_selections))),
     CONSTRAINT catalog_modifier_groups_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_groups_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_groups_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_groups_position_nonnegative CHECK (("position" >= 0))
@@ -9149,7 +9993,7 @@ CREATE TABLE public.catalog_modifier_options (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_options_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_options_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_options_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_options_position_nonnegative CHECK (("position" >= 0))
@@ -9184,11 +10028,11 @@ CREATE TABLE public.catalog_price_versions (
     created_by_actor_id uuid,
     CONSTRAINT catalog_price_versions_amount_positive CHECK ((amount_minor > 0)),
     CONSTRAINT catalog_price_versions_creation_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK (((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
+    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK ((((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200)) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
     CONSTRAINT catalog_price_versions_creation_result_object CHECK ((jsonb_typeof(creation_result) = 'object'::text)),
     CONSTRAINT catalog_price_versions_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
     CONSTRAINT catalog_price_versions_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
-    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('published'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'published'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT catalog_price_versions_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_price_versions_provenance_shape CHECK ((((created_by_actor_id IS NULL) AND (NOT (creation_result ? 'created_by_actor_id'::text))) OR ((created_by_actor_id IS NOT NULL) AND ((NOT (creation_result ? 'created_by_actor_id'::text)) OR ((jsonb_typeof((creation_result -> 'created_by_actor_id'::text)) = 'string'::text) AND ((creation_result ->> 'created_by_actor_id'::text) = (created_by_actor_id)::text)))))),
     CONSTRAINT catalog_price_versions_state_evidence_valid CHECK (((((lifecycle_status)::text = 'draft'::text) AND (submitted_at IS NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'submitted'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'published'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NOT NULL) AND (cancelled_at IS NULL) AND (publication_decision_reference IS NOT NULL)) OR (((lifecycle_status)::text = 'cancelled'::text) AND (cancelled_at IS NOT NULL))))
@@ -9273,10 +10117,46 @@ CREATE TABLE public.categories (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT categories_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT categories_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT categories_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT categories_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: daily_closing_reports; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daily_closing_reports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    operating_day date NOT NULL,
+    revision integer NOT NULL,
+    report_kind character varying(16) NOT NULL,
+    timezone_name character varying(100) NOT NULL,
+    cutoff_minutes integer DEFAULT 0 NOT NULL,
+    window_start timestamp(6) without time zone NOT NULL,
+    window_end timestamp(6) without time zone NOT NULL,
+    source_cutoff timestamp(6) without time zone NOT NULL,
+    source_references jsonb DEFAULT '{}'::jsonb NOT NULL,
+    source_counts jsonb DEFAULT '{}'::jsonb NOT NULL,
+    totals jsonb DEFAULT '{}'::jsonb NOT NULL,
+    blockers jsonb DEFAULT '[]'::jsonb NOT NULL,
+    source_revision_digest character varying(64) NOT NULL,
+    source_fingerprint character varying(64) NOT NULL,
+    prepared_by_actor_id uuid NOT NULL,
+    finalized_by_actor_id uuid,
+    supersedes_report_id uuid,
+    idempotency_key character varying(200) NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT daily_closing_reports_authority_shape CHECK (((((report_kind)::text = 'provisional'::text) AND (finalized_by_actor_id IS NULL) AND (supersedes_report_id IS NULL)) OR (((report_kind)::text = 'final'::text) AND (finalized_by_actor_id IS NOT NULL) AND (supersedes_report_id IS NULL) AND (blockers = '[]'::jsonb)) OR (((report_kind)::text = 'correction'::text) AND (finalized_by_actor_id IS NOT NULL) AND (supersedes_report_id IS NOT NULL) AND (blockers = '[]'::jsonb)))),
+    CONSTRAINT daily_closing_reports_cutoff_valid CHECK (((cutoff_minutes >= 0) AND (cutoff_minutes <= 1439))),
+    CONSTRAINT daily_closing_reports_digests_valid CHECK ((((source_revision_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((source_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT daily_closing_reports_payload_shape CHECK (((jsonb_typeof(source_references) = 'object'::text) AND (jsonb_typeof(source_counts) = 'object'::text) AND (jsonb_typeof(totals) = 'object'::text) AND (jsonb_typeof(blockers) = 'array'::text))),
+    CONSTRAINT daily_closing_reports_revision_kind_valid CHECK (((revision > 0) AND ((report_kind)::text = ANY ((ARRAY['provisional'::character varying, 'final'::character varying, 'correction'::character varying])::text[])))),
+    CONSTRAINT daily_closing_reports_window_valid CHECK (((window_start < window_end) AND (source_cutoff >= window_start)))
 );
 
 
@@ -9309,7 +10189,7 @@ CREATE TABLE public.employee_branch_assignments (
     CONSTRAINT employee_branch_assignments_effective_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
     CONSTRAINT employee_branch_assignments_ended_by_actor_reference_nonzero CHECK (((ended_by_actor_reference IS NULL) OR (ended_by_actor_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
     CONSTRAINT employee_branch_assignments_generation_nonnegative CHECK ((supersession_generation >= 0)),
-    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY (ARRAY[('primary'::character varying)::text, ('temporary'::character varying)::text]))),
+    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY ((ARRAY['primary'::character varying, 'temporary'::character varying])::text[]))),
     CONSTRAINT employee_branch_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT employee_branch_assignments_not_self_superseded CHECK (((superseded_by_assignment_id IS NULL) OR (superseded_by_assignment_id <> id))),
     CONSTRAINT employee_branch_assignments_owner_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
@@ -9338,6 +10218,43 @@ CREATE TABLE public.employees (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT employees_lock_version_nonnegative CHECK ((lock_version >= 0))
+);
+
+
+--
+-- Name: order_cancellation_cases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_cancellation_cases (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    status character varying(32) NOT NULL,
+    order_status_snapshot character varying(24) NOT NULL,
+    payment_state_snapshot character varying(32) NOT NULL,
+    preparation_state_snapshot character varying(32) NOT NULL,
+    refund_required_amount bigint DEFAULT 0 NOT NULL,
+    currency_code character varying(3) DEFAULT 'VND'::character varying NOT NULL,
+    reason character varying(500) NOT NULL,
+    requested_by_actor_id uuid NOT NULL,
+    approved_by_actor_id uuid,
+    executed_by_actor_id uuid,
+    closed_by_actor_id uuid,
+    request_idempotency_key character varying(200) NOT NULL,
+    approval_idempotency_key character varying(200),
+    closure_idempotency_key character varying(200),
+    requested_at timestamp(6) without time zone NOT NULL,
+    approved_at timestamp(6) without time zone,
+    executed_at timestamp(6) without time zone,
+    closed_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT order_cancellation_cases_business_shape CHECK (((refund_required_amount >= 0) AND ((currency_code)::text = 'VND'::text) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))),
+    CONSTRAINT order_cancellation_cases_lifecycle_shape CHECK (((((status)::text = 'awaiting_owner'::text) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (executed_by_actor_id IS NULL) AND (executed_at IS NULL) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)) OR (((status)::text = 'executed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_at IS NOT NULL) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)) OR (((status)::text = 'closed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_at IS NOT NULL) AND (closed_by_actor_id IS NOT NULL) AND (closed_at IS NOT NULL)))),
+    CONSTRAINT order_cancellation_cases_snapshots_allowed CHECK ((((order_status_snapshot)::text = ANY ((ARRAY['draft'::character varying, 'confirmed'::character varying, 'held'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'closed'::character varying])::text[])) AND ((payment_state_snapshot)::text = ANY ((ARRAY['unpaid'::character varying, 'paid'::character varying, 'unknown'::character varying])::text[])) AND ((preparation_state_snapshot)::text = ANY ((ARRAY['none'::character varying, 'queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[])))),
+    CONSTRAINT order_cancellation_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['awaiting_owner'::character varying, 'executed'::character varying, 'closed'::character varying])::text[])))
 );
 
 
@@ -9471,6 +10388,24 @@ CREATE TABLE public.order_operation_receipts (
 
 
 --
+-- Name: order_operational_case_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_operational_case_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_cancellation_case_id uuid CONSTRAINT order_operational_case_even_order_cancellation_case_id_not_null NOT NULL,
+    event_type character varying(64) NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: order_repricing_acceptances; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9555,12 +10490,12 @@ CREATE TABLE public.orders (
     creation_request_fingerprint character varying(64) NOT NULL,
     commercial_schema_version smallint DEFAULT 2 NOT NULL,
     confirmation_request_fingerprint character varying(64),
-    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text]))),
+    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY ((ARRAY['dine_in'::character varying, 'takeaway'::character varying])::text[]))),
     CONSTRAINT orders_commercial_schema_version_valid CHECK ((commercial_schema_version = ANY (ARRAY[1, 2]))),
     CONSTRAINT orders_confirmation_request_fingerprint_format CHECK (((confirmation_request_fingerprint IS NULL) OR ((confirmation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT orders_creation_request_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'confirmed'::character varying, 'held'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT orders_total_valid_for_lifecycle CHECK (((((status)::text = 'draft'::text) AND (total_amount >= 0)) OR (((status)::text <> 'draft'::text) AND (total_amount > 0))))
 );
 
@@ -9600,7 +10535,7 @@ CREATE TABLE public.organization_audit_event_catalog (
     CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
     CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_system_shape CHECK (((((actor_type)::text = 'human'::text) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND ((system_invocation_mode)::text = 'forbidden'::text)) OR (((actor_type)::text = 'system'::text) AND (system_producer_key IS NOT NULL) AND (((system_producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (system_producer_version > 0) AND ((system_invocation_mode)::text = 'required'::text) AND ((session_reference_mode)::text = 'forbidden'::text)))),
-    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY (ARRAY[('optional'::character varying)::text, ('required'::character varying)::text])) AND (target_type IS NOT NULL)))),
+    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY ((ARRAY['optional'::character varying, 'required'::character varying])::text[])) AND (target_type IS NOT NULL)))),
     CONSTRAINT organization_audit_event_catalog_version_positive CHECK ((event_version > 0))
 );
 
@@ -9678,7 +10613,7 @@ CREATE TABLE public.outbox_events (
     published_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('published'::character varying)::text])))
+    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'published'::character varying])::text[])))
 );
 
 
@@ -9773,8 +10708,8 @@ CREATE TABLE public.owner_invitations (
     token_generation integer DEFAULT 1 NOT NULL,
     CONSTRAINT owner_invitations_actor_type CHECK (((invited_by_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying])::text[]))),
     CONSTRAINT owner_invitations_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'accepted'::character varying, 'expired'::character varying, 'revoked'::character varying])::text[]))),
-    CONSTRAINT owner_invitations_token_generation_positive CHECK ((token_generation > 0)),
-    CONSTRAINT owner_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text))
+    CONSTRAINT owner_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT owner_invitations_token_generation_positive CHECK ((token_generation > 0))
 );
 
 
@@ -9938,9 +10873,26 @@ CREATE TABLE public.payment_attempts (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_attempts_amounts_positive CHECK (((requested_amount > 0) AND ((confirmed_amount IS NULL) OR (confirmed_amount > 0)))),
     CONSTRAINT payment_attempts_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY (ARRAY[('cash'::character varying)::text, ('bank_transfer'::character varying)::text]))),
-    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('initiated'::character varying)::text, ('pending'::character varying)::text, ('unknown'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY ((ARRAY['cash'::character varying, 'bank_transfer'::character varying])::text[]))),
+    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['initiated'::character varying, 'pending'::character varying, 'unknown'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT payment_attempts_succeeded_evidence_complete CHECK ((((status)::text <> 'succeeded'::text) OR ((confirmed_by_actor_id IS NOT NULL) AND (confirmed_at IS NOT NULL) AND (confirmed_amount IS NOT NULL) AND (confirmed_amount = requested_amount) AND (failure_code IS NULL))))
+);
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.payment_reconciliation_beneficiary_contexts (
+    payment_reconciliation_evidence_id uuid CONSTRAINT payment_reconciliation_bene_payment_reconciliation_evi_not_null NOT NULL,
+    organization_id uuid CONSTRAINT payment_reconciliation_beneficiary_con_organization_id_not_null NOT NULL,
+    branch_id uuid NOT NULL,
+    recorded_by_actor_id uuid CONSTRAINT payment_reconciliation_beneficiar_recorded_by_actor_id_not_null NOT NULL,
+    configuration_version integer CONSTRAINT payment_reconciliation_beneficia_configuration_version_not_null NOT NULL,
+    configuration_digest character varying(64) CONSTRAINT payment_reconciliation_beneficiar_configuration_digest_not_null NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT payment_beneficiary_context_digest_valid CHECK (((configuration_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT payment_beneficiary_context_version_positive CHECK ((configuration_version > 0))
 );
 
 
@@ -10131,7 +11083,7 @@ CREATE TABLE public.payment_review_cases (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_review_cases_kind_allowed CHECK (((kind)::text = 'late_success'::text)),
-    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('resolved'::character varying)::text])))
+    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'resolved'::character varying])::text[])))
 );
 
 
@@ -10195,11 +11147,11 @@ CREATE TABLE public.payments (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payments_amounts_valid CHECK (((target_amount > 0) AND (successful_amount >= 0) AND (refunded_amount >= 0) AND (successful_amount <= target_amount) AND (refunded_amount <= successful_amount))),
-    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))),
+    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))),
     CONSTRAINT payments_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text, ('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text]))),
+    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying, 'fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[]))),
     CONSTRAINT payments_refund_state_consistent CHECK (((((funding_status)::text = 'unpaid'::text) AND (successful_amount = 0) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_paid'::text) AND (successful_amount > 0) AND (successful_amount < target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'fully_paid'::text) AND (successful_amount = target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount > 0) AND (refunded_amount < successful_amount)) OR (((funding_status)::text = 'fully_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount = successful_amount)))),
-    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text])) AND ((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))) OR (((funding_status)::text = ANY (ARRAY[('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text])) AND ((attempt_activity)::text = 'idle'::text))))
+    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying])::text[])) AND ((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))) OR (((funding_status)::text = ANY ((ARRAY['fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[])) AND ((attempt_activity)::text = 'idle'::text))))
 );
 
 
@@ -10571,6 +11523,42 @@ CREATE TABLE public.platform_support_access_grants (
 
 
 --
+-- Name: preparation_cancellation_consequences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_cancellation_consequences (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    order_cancellation_case_id uuid CONSTRAINT preparation_cancellation_co_order_cancellation_case_id_not_null NOT NULL,
+    preparation_ticket_id uuid CONSTRAINT preparation_cancellation_consequ_preparation_ticket_id_not_null NOT NULL,
+    preparation_item_id uuid CONSTRAINT preparation_cancellation_consequen_preparation_item_id_not_null NOT NULL,
+    consequence_type character varying(32) NOT NULL,
+    source_status character varying(24) NOT NULL,
+    recorded_by_actor_id uuid CONSTRAINT preparation_cancellation_conseque_recorded_by_actor_id_not_null NOT NULL,
+    recorded_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT preparation_cancellation_consequences_allowed CHECK ((((consequence_type)::text = ANY ((ARRAY['queued_cancelled'::character varying, 'waste'::character varying, 'customer_exception'::character varying])::text[])) AND ((source_status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[]))))
+);
+
+
+--
+-- Name: preparation_cancellation_fences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_cancellation_fences (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    order_cancellation_case_id uuid CONSTRAINT preparation_cancellation_fe_order_cancellation_case_id_not_null NOT NULL,
+    fenced_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: preparation_delivery_contexts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -10615,7 +11603,7 @@ CREATE TABLE public.preparation_dispatch_attempts (
     CONSTRAINT preparation_dispatch_attempts_actor_type_allowed CHECK (((actor_type)::text = ANY ((ARRAY['human'::character varying, 'system'::character varying])::text[]))),
     CONSTRAINT preparation_dispatch_attempts_lease_shape CHECK (((((actor_type)::text = 'human'::text) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR (((actor_type)::text = 'system'::text) AND ((((status)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying])::text[])) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR ((lease_token IS NOT NULL) AND ((char_length(btrim((lease_owner)::text)) >= 1) AND (char_length(btrim((lease_owner)::text)) <= 200)) AND (lease_expires_at IS NOT NULL) AND (heartbeat_at IS NOT NULL) AND (lease_expires_at > started_at) AND (heartbeat_at >= started_at)))))),
     CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY ((ARRAY['transient'::character varying, 'unsupported'::character varying, 'evidence_integrity'::character varying, 'permanent'::character varying])::text[])) AND (failure_reference IS NOT NULL)))),
-    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['started'::character varying, 'succeeded'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -10679,7 +11667,7 @@ CREATE TABLE public.preparation_dispatches (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('dispatched'::character varying)::text])))
+    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'dispatched'::character varying])::text[])))
 );
 
 
@@ -10746,6 +11734,38 @@ CREATE TABLE public.preparation_items (
     CONSTRAINT preparation_items_source_quote_fingerprint_format CHECK (((source_quote_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT preparation_items_status_allowed CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[]))),
     CONSTRAINT preparation_items_variant_name_present CHECK (((char_length(btrim((variant_name_snapshot)::text)) >= 1) AND (char_length(btrim((variant_name_snapshot)::text)) <= 150)))
+);
+
+
+--
+-- Name: preparation_remakes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_remakes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    order_cancellation_case_id uuid NOT NULL,
+    original_preparation_item_id uuid NOT NULL,
+    status character varying(24) NOT NULL,
+    reason character varying(500) NOT NULL,
+    requested_by_actor_id uuid NOT NULL,
+    approved_by_actor_id uuid,
+    queued_by_actor_id uuid,
+    request_idempotency_key character varying(200) NOT NULL,
+    approval_idempotency_key character varying(200),
+    queue_idempotency_key character varying(200),
+    requested_at timestamp(6) without time zone NOT NULL,
+    approved_at timestamp(6) without time zone,
+    queued_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    completed_by_actor_id uuid,
+    completion_idempotency_key character varying(200),
+    completed_at timestamp(6) without time zone,
+    CONSTRAINT preparation_remakes_business_shape CHECK ((((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'queued'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))),
+    CONSTRAINT preparation_remakes_lifecycle_shape CHECK (((((status)::text = 'requested'::text) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'approved'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = ANY ((ARRAY['queued'::character varying, 'cancelled'::character varying])::text[])) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completion_idempotency_key IS NOT NULL) AND (completed_at IS NOT NULL))))
 );
 
 
@@ -10860,7 +11880,7 @@ CREATE TABLE public.product_variants (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT product_variants_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT product_variants_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT product_variants_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT product_variants_position_nonnegative CHECK (("position" >= 0))
@@ -10883,7 +11903,7 @@ CREATE TABLE public.products (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT products_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT products_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT products_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
 );
@@ -10917,8 +11937,8 @@ CREATE TABLE public.role_assignments (
     CONSTRAINT role_assignments_exactly_one_approver CHECK ((num_nonnulls(approved_by_user_id, approved_by_owner_membership_id) = 1)),
     CONSTRAINT role_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT role_assignments_no_self_approval CHECK (((approved_by_user_id IS NULL) OR (approved_by_user_id <> user_id))),
-    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
-    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
+    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[]))),
+    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY ((ARRAY['branch_manager'::character varying, 'staff'::character varying])::text[])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
     CONSTRAINT role_assignments_termination_actor_evidence CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND (((terminated_at IS NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 0)) OR ((terminated_at IS NOT NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 1))))),
     CONSTRAINT role_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
     CONSTRAINT role_assignments_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
@@ -10954,7 +11974,7 @@ CREATE TABLE public.session_mfa_assurances (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT session_mfa_assurances_action_code_format CHECK (((action_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
-    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY (ARRAY[('totp'::character varying)::text, ('webauthn'::character varying)::text, ('hardware_key'::character varying)::text, ('recovery_dual_control'::character varying)::text, ('test'::character varying)::text]))),
+    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY ((ARRAY['totp'::character varying, 'webauthn'::character varying, 'hardware_key'::character varying, 'recovery_dual_control'::character varying, 'test'::character varying])::text[]))),
     CONSTRAINT session_mfa_assurances_invalidation_after_verification CHECK (((invalidated_at IS NULL) OR (invalidated_at >= verified_at))),
     CONSTRAINT session_mfa_assurances_invalidation_pair CHECK (((invalidated_at IS NULL) = (invalidation_reference IS NULL))),
     CONSTRAINT session_mfa_assurances_positive_window CHECK ((expires_at > verified_at)),
@@ -11459,7 +12479,7 @@ CREATE TABLE public.users (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT users_failed_attempts_nonnegative CHECK ((failed_attempts >= 0)),
     CONSTRAINT users_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('deactivated'::character varying)::text])))
+    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'deactivated'::character varying])::text[])))
 );
 
 
@@ -11655,6 +12675,62 @@ ALTER TABLE ONLY public.brands
 
 
 --
+-- Name: cash_counts cash_counts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_counts
+    ADD CONSTRAINT cash_counts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_discrepancies cash_discrepancies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT cash_discrepancies_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_drawers cash_drawers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_drawers
+    ADD CONSTRAINT cash_drawers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_handovers cash_handovers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT cash_handovers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_movement_authorizations cash_movement_authorizations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT cash_movement_authorizations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_movements cash_movements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movements
+    ADD CONSTRAINT cash_movements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: cash_sessions cash_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT cash_sessions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: catalog_branch_assortments catalog_branch_assortments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11735,6 +12811,14 @@ ALTER TABLE ONLY public.categories
 
 
 --
+-- Name: daily_closing_reports daily_closing_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT daily_closing_reports_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: employee_branch_assignments employee_branch_assignments_no_overlapping_employee_branch; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11764,6 +12848,14 @@ ALTER TABLE ONLY public.employee_branch_assignments
 
 ALTER TABLE ONLY public.employees
     ADD CONSTRAINT employees_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_cancellation_cases order_cancellation_cases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT order_cancellation_cases_pkey PRIMARY KEY (id);
 
 
 --
@@ -11804,6 +12896,14 @@ ALTER TABLE ONLY public.order_items
 
 ALTER TABLE ONLY public.order_operation_receipts
     ADD CONSTRAINT order_operation_receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_operational_case_events order_operational_case_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operational_case_events
+    ADD CONSTRAINT order_operational_case_events_pkey PRIMARY KEY (id);
 
 
 --
@@ -11956,6 +13056,14 @@ ALTER TABLE ONLY public.owner_webauthn_credentials
 
 ALTER TABLE ONLY public.payment_attempts
     ADD CONSTRAINT payment_attempts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts payment_reconciliation_beneficiary_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
+    ADD CONSTRAINT payment_reconciliation_beneficiary_contexts_pkey PRIMARY KEY (payment_reconciliation_evidence_id);
 
 
 --
@@ -12151,6 +13259,22 @@ ALTER TABLE ONLY public.platform_support_access_grants
 
 
 --
+-- Name: preparation_cancellation_consequences preparation_cancellation_consequences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT preparation_cancellation_consequences_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_cancellation_fences preparation_cancellation_fences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_fences
+    ADD CONSTRAINT preparation_cancellation_fences_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: preparation_delivery_contexts preparation_delivery_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12220,6 +13344,14 @@ ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
 
 ALTER TABLE ONLY public.preparation_items
     ADD CONSTRAINT preparation_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_remakes preparation_remakes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT preparation_remakes_pkey PRIMARY KEY (id);
 
 
 --
@@ -12468,6 +13600,41 @@ CREATE INDEX idx_catalog_price_versions_resolution ON public.catalog_price_versi
 
 
 --
+-- Name: idx_on_order_cancellation_case_id_7045c3bb34; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_order_cancellation_case_id_7045c3bb34 ON public.preparation_cancellation_consequences USING btree (order_cancellation_case_id);
+
+
+--
+-- Name: idx_on_order_cancellation_case_id_b2c3710b9a; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_order_cancellation_case_id_b2c3710b9a ON public.preparation_cancellation_fences USING btree (order_cancellation_case_id);
+
+
+--
+-- Name: idx_on_organization_id_f00f53a757; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_organization_id_f00f53a757 ON public.payment_reconciliation_beneficiary_contexts USING btree (organization_id);
+
+
+--
+-- Name: idx_on_preparation_item_id_e6e9dabd69; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_preparation_item_id_e6e9dabd69 ON public.preparation_cancellation_consequences USING btree (preparation_item_id);
+
+
+--
+-- Name: idx_on_preparation_ticket_id_87f786bec2; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_preparation_ticket_id_87f786bec2 ON public.preparation_cancellation_consequences USING btree (preparation_ticket_id);
+
+
+--
 -- Name: idx_on_subject_type_subject_id_occurred_at_92d4f006a6; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12517,10 +13684,199 @@ CREATE INDEX index_brands_on_organization_id ON public.brands USING btree (organ
 
 
 --
+-- Name: index_cash_counts_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_counts_on_branch_id ON public.cash_counts USING btree (branch_id);
+
+
+--
+-- Name: index_cash_counts_on_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_counts_on_cash_session_id ON public.cash_counts USING btree (cash_session_id);
+
+
+--
+-- Name: index_cash_counts_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_counts_on_organization_id ON public.cash_counts USING btree (organization_id);
+
+
+--
+-- Name: index_cash_discrepancies_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_discrepancies_on_branch_id ON public.cash_discrepancies USING btree (branch_id);
+
+
+--
+-- Name: index_cash_discrepancies_on_cash_count_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_discrepancies_on_cash_count_id ON public.cash_discrepancies USING btree (cash_count_id);
+
+
+--
+-- Name: index_cash_discrepancies_on_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_discrepancies_on_cash_session_id ON public.cash_discrepancies USING btree (cash_session_id);
+
+
+--
+-- Name: index_cash_discrepancies_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_discrepancies_on_organization_id ON public.cash_discrepancies USING btree (organization_id);
+
+
+--
+-- Name: index_cash_drawers_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_drawers_on_branch_id ON public.cash_drawers USING btree (branch_id);
+
+
+--
+-- Name: index_cash_drawers_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_drawers_on_organization_id ON public.cash_drawers USING btree (organization_id);
+
+
+--
+-- Name: index_cash_handovers_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_handovers_on_branch_id ON public.cash_handovers USING btree (branch_id);
+
+
+--
+-- Name: index_cash_handovers_on_incoming_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_handovers_on_incoming_cash_session_id ON public.cash_handovers USING btree (incoming_cash_session_id);
+
+
+--
+-- Name: index_cash_handovers_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_handovers_on_organization_id ON public.cash_handovers USING btree (organization_id);
+
+
+--
+-- Name: index_cash_handovers_on_outgoing_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_handovers_on_outgoing_cash_session_id ON public.cash_handovers USING btree (outgoing_cash_session_id);
+
+
+--
+-- Name: index_cash_movement_authorizations_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movement_authorizations_on_branch_id ON public.cash_movement_authorizations USING btree (branch_id);
+
+
+--
+-- Name: index_cash_movement_authorizations_on_cash_discrepancy_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movement_authorizations_on_cash_discrepancy_id ON public.cash_movement_authorizations USING btree (cash_discrepancy_id);
+
+
+--
+-- Name: index_cash_movement_authorizations_on_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movement_authorizations_on_cash_session_id ON public.cash_movement_authorizations USING btree (cash_session_id);
+
+
+--
+-- Name: index_cash_movement_authorizations_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movement_authorizations_on_organization_id ON public.cash_movement_authorizations USING btree (organization_id);
+
+
+--
+-- Name: index_cash_movements_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movements_on_branch_id ON public.cash_movements USING btree (branch_id);
+
+
+--
+-- Name: index_cash_movements_on_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movements_on_cash_session_id ON public.cash_movements USING btree (cash_session_id);
+
+
+--
+-- Name: index_cash_movements_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_movements_on_organization_id ON public.cash_movements USING btree (organization_id);
+
+
+--
+-- Name: index_cash_sessions_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_sessions_on_branch_id ON public.cash_sessions USING btree (branch_id);
+
+
+--
+-- Name: index_cash_sessions_on_cash_drawer_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_sessions_on_cash_drawer_id ON public.cash_sessions USING btree (cash_drawer_id);
+
+
+--
+-- Name: index_cash_sessions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_sessions_on_organization_id ON public.cash_sessions USING btree (organization_id);
+
+
+--
+-- Name: index_cash_sessions_on_previous_cash_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_cash_sessions_on_previous_cash_session_id ON public.cash_sessions USING btree (previous_cash_session_id);
+
+
+--
 -- Name: index_categories_on_brand_status_position; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_categories_on_brand_status_position ON public.categories USING btree (brand_id, lifecycle_status, "position", id);
+
+
+--
+-- Name: index_daily_closing_reports_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_daily_closing_reports_on_branch_id ON public.daily_closing_reports USING btree (branch_id);
+
+
+--
+-- Name: index_daily_closing_reports_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_daily_closing_reports_on_organization_id ON public.daily_closing_reports USING btree (organization_id);
+
+
+--
+-- Name: index_daily_closing_reports_on_supersedes_report_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_daily_closing_reports_on_supersedes_report_id ON public.daily_closing_reports USING btree (supersedes_report_id);
 
 
 --
@@ -12545,6 +13901,27 @@ CREATE INDEX index_employees_on_organization_id ON public.employees USING btree 
 
 
 --
+-- Name: index_order_cancellation_cases_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_cases_on_branch_id ON public.order_cancellation_cases USING btree (branch_id);
+
+
+--
+-- Name: index_order_cancellation_cases_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_cases_on_order_id ON public.order_cancellation_cases USING btree (order_id);
+
+
+--
+-- Name: index_order_cancellation_cases_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_cases_on_organization_id ON public.order_cancellation_cases USING btree (organization_id);
+
+
+--
 -- Name: index_order_items_on_order_sequence; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12556,6 +13933,20 @@ CREATE INDEX index_order_items_on_order_sequence ON public.order_items USING btr
 --
 
 CREATE UNIQUE INDEX index_order_operation_receipts_on_semantic_key ON public.order_operation_receipts USING btree (order_id, operation_type, idempotency_key);
+
+
+--
+-- Name: index_order_operational_case_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_operational_case_events_on_branch_id ON public.order_operational_case_events USING btree (branch_id);
+
+
+--
+-- Name: index_order_operational_case_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_operational_case_events_on_organization_id ON public.order_operational_case_events USING btree (organization_id);
 
 
 --
@@ -12647,6 +14038,13 @@ CREATE INDEX index_payment_attempts_on_payment_id ON public.payment_attempts USI
 --
 
 CREATE INDEX index_payment_attempts_on_payment_id_and_status ON public.payment_attempts USING btree (payment_id, status);
+
+
+--
+-- Name: index_payment_reconciliation_beneficiary_contexts_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_payment_reconciliation_beneficiary_contexts_on_branch_id ON public.payment_reconciliation_beneficiary_contexts USING btree (branch_id);
 
 
 --
@@ -12762,6 +14160,48 @@ CREATE INDEX index_platform_root_webauthn_ceremonies_on_expires_at ON public.pla
 
 
 --
+-- Name: index_preparation_cancellation_consequences_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_consequences_on_branch_id ON public.preparation_cancellation_consequences USING btree (branch_id);
+
+
+--
+-- Name: index_preparation_cancellation_consequences_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_consequences_on_order_id ON public.preparation_cancellation_consequences USING btree (order_id);
+
+
+--
+-- Name: index_preparation_cancellation_consequences_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_consequences_on_organization_id ON public.preparation_cancellation_consequences USING btree (organization_id);
+
+
+--
+-- Name: index_preparation_cancellation_fences_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_fences_on_branch_id ON public.preparation_cancellation_fences USING btree (branch_id);
+
+
+--
+-- Name: index_preparation_cancellation_fences_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_fences_on_order_id ON public.preparation_cancellation_fences USING btree (order_id);
+
+
+--
+-- Name: index_preparation_cancellation_fences_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_cancellation_fences_on_organization_id ON public.preparation_cancellation_fences USING btree (organization_id);
+
+
+--
 -- Name: index_preparation_delivery_contexts_on_backend_transaction; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12871,6 +14311,41 @@ CREATE UNIQUE INDEX index_preparation_items_on_ticket_and_source_item ON public.
 --
 
 CREATE INDEX index_preparation_items_on_ticket_queue ON public.preparation_items USING btree (preparation_ticket_id, status, created_at, id);
+
+
+--
+-- Name: index_preparation_remakes_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_remakes_on_branch_id ON public.preparation_remakes USING btree (branch_id);
+
+
+--
+-- Name: index_preparation_remakes_on_order_cancellation_case_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_remakes_on_order_cancellation_case_id ON public.preparation_remakes USING btree (order_cancellation_case_id);
+
+
+--
+-- Name: index_preparation_remakes_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_remakes_on_order_id ON public.preparation_remakes USING btree (order_id);
+
+
+--
+-- Name: index_preparation_remakes_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_remakes_on_organization_id ON public.preparation_remakes USING btree (organization_id);
+
+
+--
+-- Name: index_preparation_remakes_on_original_preparation_item_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_remakes_on_original_preparation_item_id ON public.preparation_remakes USING btree (original_preparation_item_id);
 
 
 --
@@ -13196,6 +14671,27 @@ CREATE INDEX ix_brand_owner_memberships_status ON public.brand_owner_memberships
 
 
 --
+-- Name: ix_cash_movements_session_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_cash_movements_session_time ON public.cash_movements USING btree (cash_session_id, occurred_at, id);
+
+
+--
+-- Name: ix_cash_sessions_branch_day_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_cash_sessions_branch_day_status ON public.cash_sessions USING btree (branch_id, operating_day, status);
+
+
+--
+-- Name: ix_daily_closing_reports_day_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_daily_closing_reports_day_kind ON public.daily_closing_reports USING btree (branch_id, operating_day, report_kind);
+
+
+--
 -- Name: ix_employee_branch_assignments_branch_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13462,6 +14958,146 @@ CREATE UNIQUE INDEX uq_brands_normalized_slug ON public.brands USING btree (lowe
 
 
 --
+-- Name: uq_cash_counts_branch_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_counts_branch_request ON public.cash_counts USING btree (branch_id, count_type, idempotency_key);
+
+
+--
+-- Name: uq_cash_counts_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_counts_request ON public.cash_counts USING btree (cash_session_id, count_type, idempotency_key);
+
+
+--
+-- Name: uq_cash_discrepancies_branch_disposition; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_discrepancies_branch_disposition ON public.cash_discrepancies USING btree (branch_id, disposition_idempotency_key) WHERE (disposition_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_discrepancies_disposition_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_discrepancies_disposition_request ON public.cash_discrepancies USING btree (cash_session_id, disposition_idempotency_key) WHERE (disposition_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_discrepancies_one_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_discrepancies_one_open ON public.cash_discrepancies USING btree (cash_session_id) WHERE ((status)::text = 'open'::text);
+
+
+--
+-- Name: uq_cash_drawers_branch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_drawers_branch ON public.cash_drawers USING btree (branch_id);
+
+
+--
+-- Name: uq_cash_drawers_id_branch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_drawers_id_branch ON public.cash_drawers USING btree (id, branch_id);
+
+
+--
+-- Name: uq_cash_handovers_acceptance_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_handovers_acceptance_request ON public.cash_handovers USING btree (branch_id, acceptance_idempotency_key) WHERE (acceptance_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_handovers_branch_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_handovers_branch_request ON public.cash_handovers USING btree (branch_id, request_idempotency_key);
+
+
+--
+-- Name: uq_cash_handovers_incoming_session; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_handovers_incoming_session ON public.cash_handovers USING btree (incoming_cash_session_id) WHERE (incoming_cash_session_id IS NOT NULL);
+
+
+--
+-- Name: uq_cash_handovers_one_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_handovers_one_pending ON public.cash_handovers USING btree (outgoing_cash_session_id) WHERE ((status)::text = 'pending'::text);
+
+
+--
+-- Name: uq_cash_handovers_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_handovers_request ON public.cash_handovers USING btree (outgoing_cash_session_id, request_idempotency_key);
+
+
+--
+-- Name: uq_cash_movement_authorizations_approval; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_movement_authorizations_approval ON public.cash_movement_authorizations USING btree (branch_id, approval_idempotency_key);
+
+
+--
+-- Name: uq_cash_movement_authorizations_branch_execution; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_movement_authorizations_branch_execution ON public.cash_movement_authorizations USING btree (branch_id, execution_idempotency_key) WHERE (execution_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_movement_authorizations_execution; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_movement_authorizations_execution ON public.cash_movement_authorizations USING btree (id, execution_idempotency_key) WHERE (execution_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_movements_source; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_movements_source ON public.cash_movements USING btree (source_type, source_id);
+
+
+--
+-- Name: uq_cash_sessions_close_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_sessions_close_request ON public.cash_sessions USING btree (branch_id, close_idempotency_key) WHERE (close_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_cash_sessions_drawer_day_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_sessions_drawer_day_sequence ON public.cash_sessions USING btree (cash_drawer_id, operating_day, sequence);
+
+
+--
+-- Name: uq_cash_sessions_one_active_per_drawer; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_sessions_one_active_per_drawer ON public.cash_sessions USING btree (cash_drawer_id) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'counting'::character varying, 'discrepancy_review'::character varying, 'handover_pending'::character varying])::text[]));
+
+
+--
+-- Name: uq_cash_sessions_open_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_cash_sessions_open_request ON public.cash_sessions USING btree (branch_id, open_idempotency_key);
+
+
+--
 -- Name: uq_catalog_branch_assortments_branch_variant; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13546,6 +15182,20 @@ CREATE UNIQUE INDEX uq_categories_id_brand ON public.categories USING btree (id,
 
 
 --
+-- Name: uq_daily_closing_reports_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_daily_closing_reports_request ON public.daily_closing_reports USING btree (branch_id, idempotency_key);
+
+
+--
+-- Name: uq_daily_closing_reports_revision; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_daily_closing_reports_revision ON public.daily_closing_reports USING btree (branch_id, operating_day, revision);
+
+
+--
 -- Name: uq_employee_branch_assignments_id_organization_employee; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13588,6 +15238,20 @@ COMMENT ON INDEX public.uq_employees_id_organization IS 'POS-2A-B2:2026112812100
 
 
 --
+-- Name: uq_order_cancellation_cases_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_cancellation_cases_active ON public.order_cancellation_cases USING btree (order_id) WHERE ((status)::text = ANY ((ARRAY['awaiting_owner'::character varying, 'executed'::character varying])::text[]));
+
+
+--
+-- Name: uq_order_cancellation_cases_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_cancellation_cases_request ON public.order_cancellation_cases USING btree (branch_id, request_idempotency_key);
+
+
+--
 -- Name: uq_order_commercial_transition_context_item; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13606,6 +15270,13 @@ CREATE UNIQUE INDEX uq_order_commercial_transition_item_sequence ON public.order
 --
 
 CREATE UNIQUE INDEX uq_order_commercial_transition_transaction ON public.order_commercial_transition_contexts USING btree (backend_pid, transaction_id);
+
+
+--
+-- Name: uq_order_operational_case_events_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_operational_case_events_request ON public.order_operational_case_events USING btree (order_cancellation_case_id, event_type, idempotency_key);
 
 
 --
@@ -13889,6 +15560,41 @@ CREATE UNIQUE INDEX uq_platform_root_webauthn_handle ON public.platform_root_ide
 
 
 --
+-- Name: uq_preparation_cancellation_consequences_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_cancellation_consequences_item ON public.preparation_cancellation_consequences USING btree (order_cancellation_case_id, preparation_item_id);
+
+
+--
+-- Name: uq_preparation_cancellation_fences_case; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_cancellation_fences_case ON public.preparation_cancellation_fences USING btree (order_cancellation_case_id);
+
+
+--
+-- Name: uq_preparation_cancellation_fences_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_cancellation_fences_order ON public.preparation_cancellation_fences USING btree (order_id);
+
+
+--
+-- Name: uq_preparation_remakes_active_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_remakes_active_item ON public.preparation_remakes USING btree (order_cancellation_case_id, original_preparation_item_id) WHERE ((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'queued'::character varying])::text[]));
+
+
+--
+-- Name: uq_preparation_remakes_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_remakes_request ON public.preparation_remakes USING btree (branch_id, request_idempotency_key);
+
+
+--
 -- Name: uq_preparation_settlement_contexts_backend_transaction; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -14012,6 +15718,62 @@ CREATE TRIGGER brand_owner_memberships_reject_truncate BEFORE TRUNCATE ON public
 --
 
 CREATE CONSTRAINT TRIGGER brands_validate_compatibility_anchor AFTER INSERT OR UPDATE OF organization_id ON public.brands DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.platform_validate_brand_anchor();
+
+
+--
+-- Name: cash_counts cash_counts_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_counts_immutable BEFORE DELETE OR UPDATE ON public.cash_counts FOR EACH ROW EXECUTE FUNCTION public.protect_cash_immutable_history();
+
+
+--
+-- Name: cash_discrepancies cash_discrepancies_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_discrepancies_reject_delete BEFORE DELETE ON public.cash_discrepancies FOR EACH ROW EXECUTE FUNCTION public.protect_cash_record_deletion();
+
+
+--
+-- Name: cash_drawers cash_drawers_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_drawers_reject_delete BEFORE DELETE ON public.cash_drawers FOR EACH ROW EXECUTE FUNCTION public.protect_cash_record_deletion();
+
+
+--
+-- Name: cash_handovers cash_handovers_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_handovers_reject_delete BEFORE DELETE ON public.cash_handovers FOR EACH ROW EXECUTE FUNCTION public.protect_cash_record_deletion();
+
+
+--
+-- Name: cash_movement_authorizations cash_movement_authorizations_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_movement_authorizations_reject_delete BEFORE DELETE ON public.cash_movement_authorizations FOR EACH ROW EXECUTE FUNCTION public.protect_cash_record_deletion();
+
+
+--
+-- Name: cash_movements cash_movements_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_movements_immutable BEFORE DELETE OR UPDATE ON public.cash_movements FOR EACH ROW EXECUTE FUNCTION public.protect_cash_immutable_history();
+
+
+--
+-- Name: cash_movements cash_refund_custody_required; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_refund_custody_required BEFORE INSERT ON public.cash_movements FOR EACH ROW EXECUTE FUNCTION public.enforce_cash_refund_custody();
+
+
+--
+-- Name: cash_sessions cash_sessions_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cash_sessions_reject_delete BEFORE DELETE ON public.cash_sessions FOR EACH ROW EXECUTE FUNCTION public.protect_cash_record_deletion();
 
 
 --
@@ -14323,6 +16085,13 @@ CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.ca
 
 
 --
+-- Name: daily_closing_reports daily_closing_reports_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER daily_closing_reports_immutable BEFORE DELETE OR UPDATE ON public.daily_closing_reports FOR EACH ROW EXECUTE FUNCTION public.protect_daily_closing_history();
+
+
+--
 -- Name: employee_branch_assignments employee_branch_assignments_protect_history; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -14351,10 +16120,24 @@ CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR
 
 
 --
+-- Name: order_cancellation_cases order_cancellation_cases_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_cancellation_cases_reject_delete BEFORE DELETE ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
+
+
+--
 -- Name: order_commercial_transition_attempts order_commercial_transition_requires_completion; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE CONSTRAINT TRIGGER order_commercial_transition_requires_completion AFTER INSERT ON public.order_commercial_transition_attempts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_order_commercial_transition_completion();
+
+
+--
+-- Name: order_items order_items_cancelled_mutation_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_items_cancelled_mutation_guard BEFORE INSERT OR DELETE OR UPDATE ON public.order_items FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_order_mutation();
 
 
 --
@@ -14428,6 +16211,13 @@ CREATE TRIGGER order_operation_receipts_validate_insert BEFORE INSERT ON public.
 
 
 --
+-- Name: order_operational_case_events order_operational_case_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_operational_case_events_immutable BEFORE DELETE OR UPDATE ON public.order_operational_case_events FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
+
+
+--
 -- Name: order_repricing_acceptances order_repricing_acceptances_reject_mutation; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -14446,6 +16236,13 @@ CREATE TRIGGER order_repricing_acceptances_validate_insert BEFORE INSERT ON publ
 --
 
 CREATE CONSTRAINT TRIGGER order_transition_context_requires_completion AFTER INSERT ON public.order_commercial_transition_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_order_transition_context_completion();
+
+
+--
+-- Name: orders orders_cancelled_mutation_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER orders_cancelled_mutation_guard BEFORE DELETE OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_order_mutation();
 
 
 --
@@ -14575,6 +16372,13 @@ CREATE TRIGGER owner_membership_proposals_reject_truncate BEFORE TRUNCATE ON pub
 
 
 --
+-- Name: payment_attempts payment_attempts_cancelled_success_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_attempts_cancelled_success_guard BEFORE INSERT OR UPDATE ON public.payment_attempts FOR EACH ROW EXECUTE FUNCTION public.guard_cancelled_payment_success();
+
+
+--
 -- Name: payment_attempts payment_attempts_successful_total_consistent; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -14586,6 +16390,13 @@ CREATE CONSTRAINT TRIGGER payment_attempts_successful_total_consistent AFTER INS
 --
 
 CREATE TRIGGER payment_attempts_terminal_evidence_immutable BEFORE UPDATE ON public.payment_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_terminal_payment_attempt_evidence();
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts payment_reconciliation_beneficiary_contexts_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_reconciliation_beneficiary_contexts_immutable BEFORE DELETE OR UPDATE ON public.payment_reconciliation_beneficiary_contexts FOR EACH ROW EXECUTE FUNCTION public.protect_stage_b_financial_control_history();
 
 
 --
@@ -14603,6 +16414,13 @@ CREATE TRIGGER payment_reconciliation_evidence_immutable BEFORE DELETE OR UPDATE
 
 
 --
+-- Name: payment_reconciliation_decisions payment_reconciliation_reviewer_separation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_reconciliation_reviewer_separation BEFORE INSERT ON public.payment_reconciliation_decisions FOR EACH ROW EXECUTE FUNCTION public.enforce_bank_observer_reviewer_separation();
+
+
+--
 -- Name: payment_refund_approvals payment_refund_approvals_immutable; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -14614,6 +16432,13 @@ CREATE TRIGGER payment_refund_approvals_immutable BEFORE DELETE OR UPDATE ON pub
 --
 
 CREATE TRIGGER payment_refund_execution_attempts_immutable BEFORE DELETE OR UPDATE ON public.payment_refund_execution_attempts FOR EACH ROW EXECUTE FUNCTION public.protect_payment_refund_history();
+
+
+--
+-- Name: payment_refund_execution_attempts payment_refund_executor_separation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER payment_refund_executor_separation BEFORE INSERT ON public.payment_refund_execution_attempts FOR EACH ROW EXECUTE FUNCTION public.enforce_refund_approver_executor_separation();
 
 
 --
@@ -14656,6 +16481,20 @@ CREATE TRIGGER platform_administration_events_immutable BEFORE DELETE OR UPDATE 
 --
 
 CREATE TRIGGER platform_administration_events_reject_truncate BEFORE TRUNCATE ON public.platform_administration_events FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: preparation_cancellation_consequences preparation_cancellation_consequences_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_cancellation_consequences_immutable BEFORE DELETE OR UPDATE ON public.preparation_cancellation_consequences FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
+
+
+--
+-- Name: preparation_cancellation_fences preparation_cancellation_fences_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_cancellation_fences_reject_delete BEFORE DELETE ON public.preparation_cancellation_fences FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
 
 
 --
@@ -14722,6 +16561,13 @@ CREATE TRIGGER preparation_execution_receipts_validate_insert BEFORE INSERT ON p
 
 
 --
+-- Name: preparation_items preparation_items_cancellation_fence; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_items_cancellation_fence BEFORE UPDATE ON public.preparation_items FOR EACH ROW EXECUTE FUNCTION public.guard_fenced_preparation_start();
+
+
+--
 -- Name: preparation_items preparation_items_protect_source_evidence; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -14754,6 +16600,13 @@ CREATE TRIGGER preparation_outbox_runtime_transition_guard BEFORE UPDATE ON publ
 --
 
 CREATE TRIGGER preparation_outbox_settlement_insert_guard BEFORE INSERT ON public.outbox_events FOR EACH ROW WHEN (((new.event_type)::text = 'preparation.dispatch_requested'::text)) EXECUTE FUNCTION public.guard_preparation_settlement_handoff_insert();
+
+
+--
+-- Name: preparation_remakes preparation_remakes_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_remakes_reject_delete BEFORE DELETE ON public.preparation_remakes FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
 
 
 --
@@ -14927,6 +16780,14 @@ ALTER TABLE ONLY public.brand_owner_memberships
 
 ALTER TABLE ONLY public.brands
     ADD CONSTRAINT fk_brands_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: cash_sessions fk_cash_sessions_drawer_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_cash_sessions_drawer_branch FOREIGN KEY (cash_drawer_id, branch_id) REFERENCES public.cash_drawers(id, branch_id) ON DELETE RESTRICT;
 
 
 --
@@ -15226,6 +17087,14 @@ ALTER TABLE ONLY public.owner_authentication_sessions
 
 
 --
+-- Name: payment_reconciliation_beneficiary_contexts fk_payment_beneficiary_context_evidence; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
+    ADD CONSTRAINT fk_payment_beneficiary_context_evidence FOREIGN KEY (payment_reconciliation_evidence_id) REFERENCES public.payment_reconciliation_evidence(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_cases fk_payment_reconciliation_case_evidence; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15434,6 +17303,30 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 
 --
+-- Name: preparation_cancellation_consequences fk_rails_08da7c1061; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_08da7c1061 FOREIGN KEY (preparation_ticket_id) REFERENCES public.preparation_tickets(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: daily_closing_reports fk_rails_091d6c7c99; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT fk_rails_091d6c7c99 FOREIGN KEY (finalized_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_remakes fk_rails_09d5067989; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_09d5067989 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: workforce_invitation_delegations fk_rails_09fbfc1d60; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15442,11 +17335,51 @@ ALTER TABLE ONLY public.workforce_invitation_delegations
 
 
 --
+-- Name: cash_movements fk_rails_0c29c4f257; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movements
+    ADD CONSTRAINT fk_rails_0c29c4f257 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_operational_case_events fk_rails_0eb70f7431; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operational_case_events
+    ADD CONSTRAINT fk_rails_0eb70f7431 FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_0ecdc848de; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_0ecdc848de FOREIGN KEY (closed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_movement_authorizations fk_rails_0f52b296c1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_0f52b296c1 FOREIGN KEY (cash_discrepancy_id) REFERENCES public.cash_discrepancies(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: owner_membership_proposals fk_rails_1005ccc711; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.owner_membership_proposals
     ADD CONSTRAINT fk_rails_1005ccc711 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_1051a576fa; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_1051a576fa FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15490,11 +17423,67 @@ ALTER TABLE ONLY public.session_mfa_assurances
 
 
 --
+-- Name: cash_sessions fk_rails_17fa784d42; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_17fa784d42 FOREIGN KEY (disposition_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts fk_rails_1d019d3a56; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
+    ADD CONSTRAINT fk_rails_1d019d3a56 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_rails_1d02628c9b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT fk_rails_1d02628c9b FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_movement_authorizations fk_rails_1f4443fd5e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_1f4443fd5e FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: daily_closing_reports fk_rails_208f9a2cc3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT fk_rails_208f9a2cc3 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_sessions fk_rails_2093317d17; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_2093317d17 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_fences fk_rails_213265e17d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_fences
+    ADD CONSTRAINT fk_rails_213265e17d FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_remakes fk_rails_227e0a5c57; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_227e0a5c57 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15546,11 +17535,43 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 
 --
+-- Name: preparation_remakes fk_rails_2e97e6b558; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_2e97e6b558 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_consequences fk_rails_3017dcb5e1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_3017dcb5e1 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_consequences fk_rails_313be2e186; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_313be2e186 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_recurring_executions fk_rails_318a5533ed; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.solid_queue_recurring_executions
     ADD CONSTRAINT fk_rails_318a5533ed FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_32e30e65fb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_32e30e65fb FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -15570,11 +17591,35 @@ ALTER TABLE ONLY public.platform_root_step_up_assurances
 
 
 --
+-- Name: preparation_remakes fk_rails_3351f21d37; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_3351f21d37 FOREIGN KEY (queued_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_review_cases fk_rails_33755b5180; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_review_cases
     ADD CONSTRAINT fk_rails_33755b5180 FOREIGN KEY (payment_attempt_id) REFERENCES public.payment_attempts(id);
+
+
+--
+-- Name: cash_sessions fk_rails_361c6ab211; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_361c6ab211 FOREIGN KEY (custodian_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_consequences fk_rails_37e23614f9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_37e23614f9 FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
 
 
 --
@@ -15586,11 +17631,27 @@ ALTER TABLE ONLY public.preparation_tickets
 
 
 --
+-- Name: cash_discrepancies fk_rails_39afaf791d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT fk_rails_39afaf791d FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_failed_executions fk_rails_39bbc7a631; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.solid_queue_failed_executions
     ADD CONSTRAINT fk_rails_39bbc7a631 FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: daily_closing_reports fk_rails_39e61971ca; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT fk_rails_39e61971ca FOREIGN KEY (prepared_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15607,6 +17668,14 @@ ALTER TABLE ONLY public.payment_reconciliation_cases
 
 ALTER TABLE ONLY public.preparation_settlement_contexts
     ADD CONSTRAINT fk_rails_3b7fb5d2cf FOREIGN KEY (payment_attempt_id) REFERENCES public.payment_attempts(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_fences fk_rails_3b82a92d3b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_fences
+    ADD CONSTRAINT fk_rails_3b82a92d3b FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
 
 
 --
@@ -15639,6 +17708,22 @@ ALTER TABLE ONLY public.payment_reconciliation_cases
 
 ALTER TABLE ONLY public.user_employee_links
     ADD CONSTRAINT fk_rails_3fbc788a78 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_handovers fk_rails_465dd84f75; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_465dd84f75 FOREIGN KEY (outgoing_cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_46f46995f5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_46f46995f5 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
 
 
 --
@@ -15682,6 +17767,22 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: cash_counts fk_rails_502e641448; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_counts
+    ADD CONSTRAINT fk_rails_502e641448 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_handovers fk_rails_50421d0ef4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_50421d0ef4 FOREIGN KEY (incoming_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_decisions fk_rails_5352921c01; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15714,6 +17815,14 @@ ALTER TABLE ONLY public.platform_root_webauthn_credentials
 
 
 --
+-- Name: cash_handovers fk_rails_58da2025f1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_58da2025f1 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_settlement_transition_contexts fk_rails_5fa3b7a7ea; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15727,6 +17836,30 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 ALTER TABLE ONLY public.platform_root_webauthn_ceremonies
     ADD CONSTRAINT fk_rails_5fdce62b10 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_consequences fk_rails_60dc56dced; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_60dc56dced FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_operational_case_events fk_rails_6102efefef; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operational_case_events
+    ADD CONSTRAINT fk_rails_6102efefef FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_handovers fk_rails_61e6e20071; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_61e6e20071 FOREIGN KEY (outgoing_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15754,6 +17887,14 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 
 --
+-- Name: preparation_cancellation_fences fk_rails_67bb40550f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_fences
+    ADD CONSTRAINT fk_rails_67bb40550f FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_rails_6a3122d39f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15767,6 +17908,14 @@ ALTER TABLE ONLY public.preparation_tickets
 
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT fk_rails_6af949464b FOREIGN KEY (order_id) REFERENCES public.orders(id);
+
+
+--
+-- Name: cash_movement_authorizations fk_rails_6cff40fa24; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_6cff40fa24 FOREIGN KEY (executed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15786,11 +17935,43 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 
 --
+-- Name: cash_movements fk_rails_710cb06806; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movements
+    ADD CONSTRAINT fk_rails_710cb06806 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_operational_case_events fk_rails_72cdc3da91; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operational_case_events
+    ADD CONSTRAINT fk_rails_72cdc3da91 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: brand_owner_memberships fk_rails_73b5259eee; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.brand_owner_memberships
     ADD CONSTRAINT fk_rails_73b5259eee FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_drawers fk_rails_770e478c5e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_drawers
+    ADD CONSTRAINT fk_rails_770e478c5e FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_discrepancies fk_rails_7733c20253; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT fk_rails_7733c20253 FOREIGN KEY (cash_count_id) REFERENCES public.cash_counts(id) ON DELETE RESTRICT;
 
 
 --
@@ -15818,11 +17999,27 @@ ALTER TABLE ONLY public.payment_refund_execution_attempts
 
 
 --
+-- Name: cash_counts fk_rails_7b6bd572dd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_counts
+    ADD CONSTRAINT fk_rails_7b6bd572dd FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_7c5e073422; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.solid_queue_batch_executions
     ADD CONSTRAINT fk_rails_7c5e073422 FOREIGN KEY (batch_id) REFERENCES public.solid_queue_batches(id) ON DELETE CASCADE;
+
+
+--
+-- Name: cash_sessions fk_rails_7c62b3a871; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_7c62b3a871 FOREIGN KEY (closed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -15850,11 +18047,27 @@ ALTER TABLE ONLY public.solid_queue_ready_executions
 
 
 --
+-- Name: cash_handovers fk_rails_8487f8545c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_8487f8545c FOREIGN KEY (incoming_cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: owner_recovery_grants fk_rails_857b58135f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.owner_recovery_grants
     ADD CONSTRAINT fk_rails_857b58135f FOREIGN KEY (authorized_by_root_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_discrepancies fk_rails_87923e7ed3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT fk_rails_87923e7ed3 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -15890,11 +18103,27 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 
 --
+-- Name: preparation_cancellation_consequences fk_rails_8dee633f46; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_8dee633f46 FOREIGN KEY (preparation_item_id) REFERENCES public.preparation_items(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refund_approvals fk_rails_8df72f5a39; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_refund_approvals
     ADD CONSTRAINT fk_rails_8df72f5a39 FOREIGN KEY (payment_refund_id) REFERENCES public.payment_refunds(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_counts fk_rails_8eee0c59b1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_counts
+    ADD CONSTRAINT fk_rails_8eee0c59b1 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -15954,6 +18183,46 @@ ALTER TABLE ONLY public.owner_webauthn_ceremonies
 
 
 --
+-- Name: cash_movements fk_rails_a075d2085d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movements
+    ADD CONSTRAINT fk_rails_a075d2085d FOREIGN KEY (cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_discrepancies fk_rails_a63d813ff6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT fk_rails_a63d813ff6 FOREIGN KEY (disposed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_remakes fk_rails_aa92cdbae4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_aa92cdbae4 FOREIGN KEY (original_preparation_item_id) REFERENCES public.preparation_items(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_remakes fk_rails_abd23d42ab; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_abd23d42ab FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: daily_closing_reports fk_rails_ad32553fbe; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT fk_rails_ad32553fbe FOREIGN KEY (supersedes_report_id) REFERENCES public.daily_closing_reports(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_attempts fk_rails_ad9ad25256; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15970,11 +18239,27 @@ ALTER TABLE ONLY public.preparation_items
 
 
 --
+-- Name: cash_movement_authorizations fk_rails_b37fabb482; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_b37fabb482 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_support_access_grants fk_rails_b4f084c850; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.platform_support_access_grants
     ADD CONSTRAINT fk_rails_b4f084c850 FOREIGN KEY (requested_by_root_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts fk_rails_b6d97cd8b4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
+    ADD CONSTRAINT fk_rails_b6d97cd8b4 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -16010,6 +18295,14 @@ ALTER TABLE ONLY public.owner_invitations
 
 
 --
+-- Name: preparation_remakes fk_rails_bb0035a573; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_bb0035a573 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_bc9f981155; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16023,6 +18316,14 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 ALTER TABLE ONLY public.payment_refund_approvals
     ADD CONSTRAINT fk_rails_bd5fa51541 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: preparation_cancellation_fences fk_rails_c018833922; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_fences
+    ADD CONSTRAINT fk_rails_c018833922 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -16058,11 +18359,27 @@ ALTER TABLE ONLY public.payment_reconciliation_evidence
 
 
 --
+-- Name: cash_counts fk_rails_c5a0932f31; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_counts
+    ADD CONSTRAINT fk_rails_c5a0932f31 FOREIGN KEY (cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_evidence fk_rails_c62a9cb2a6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_reconciliation_evidence
     ADD CONSTRAINT fk_rails_c62a9cb2a6 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: order_operational_case_events fk_rails_c633b4e19c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_operational_case_events
+    ADD CONSTRAINT fk_rails_c633b4e19c FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -16074,11 +18391,27 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 
 --
+-- Name: cash_sessions fk_rails_c94b826b9d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_c94b826b9d FOREIGN KEY (previous_cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_evidence fk_rails_c983222a85; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_reconciliation_evidence
     ADD CONSTRAINT fk_rails_c983222a85 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_c99dda685c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_c99dda685c FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -16122,6 +18455,14 @@ ALTER TABLE ONLY public.brand_owner_memberships
 
 
 --
+-- Name: order_cancellation_cases fk_rails_d01c4b744a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_d01c4b744a FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: workforce_access_invitations fk_rails_d104cdb381; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16135,6 +18476,30 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 ALTER TABLE ONLY public.platform_root_recovery_materials
     ADD CONSTRAINT fk_rails_d168fbbc16 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_movement_authorizations fk_rails_d2cb1f3e80; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_d2cb1f3e80 FOREIGN KEY (cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_cases fk_rails_d34c5da6bb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_cases
+    ADD CONSTRAINT fk_rails_d34c5da6bb FOREIGN KEY (executed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_sessions fk_rails_d407cbbc4d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_d407cbbc4d FOREIGN KEY (cash_drawer_id) REFERENCES public.cash_drawers(id) ON DELETE RESTRICT;
 
 
 --
@@ -16170,6 +18535,14 @@ ALTER TABLE ONLY public.owner_webauthn_credentials
 
 
 --
+-- Name: daily_closing_reports fk_rails_dc5baea5b1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_closing_reports
+    ADD CONSTRAINT fk_rails_dc5baea5b1 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refunds fk_rails_dc9b845947; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16186,11 +18559,43 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: cash_handovers fk_rails_de6c511ff9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_handovers
+    ADD CONSTRAINT fk_rails_de6c511ff9 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_remakes fk_rails_e08a790d10; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_e08a790d10 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_items fk_rails_e3cb28f071; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.order_items
     ADD CONSTRAINT fk_rails_e3cb28f071 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_movements fk_rails_e594bee8ad; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movements
+    ADD CONSTRAINT fk_rails_e594bee8ad FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_cancellation_consequences fk_rails_e8b8ced80e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_cancellation_consequences
+    ADD CONSTRAINT fk_rails_e8b8ced80e FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -16210,11 +18615,27 @@ ALTER TABLE ONLY public.platform_root_recovery_approvals
 
 
 --
+-- Name: cash_sessions fk_rails_ea2df8e183; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_sessions
+    ADD CONSTRAINT fk_rails_ea2df8e183 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: owner_webauthn_ceremonies fk_rails_ec8d536974; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.owner_webauthn_ceremonies
     ADD CONSTRAINT fk_rails_ec8d536974 FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_movement_authorizations fk_rails_f57e86d180; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_movement_authorizations
+    ADD CONSTRAINT fk_rails_f57e86d180 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -16242,11 +18663,27 @@ ALTER TABLE ONLY public.platform_root_recovery_requests
 
 
 --
+-- Name: preparation_remakes fk_rails_f95bd80a67; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_remakes
+    ADD CONSTRAINT fk_rails_f95bd80a67 FOREIGN KEY (completed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_transition_contexts fk_rails_f9beddc07a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_transition_contexts
     ADD CONSTRAINT fk_rails_f9beddc07a FOREIGN KEY (preparation_item_id) REFERENCES public.preparation_items(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_discrepancies fk_rails_fa7c0af398; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_discrepancies
+    ADD CONSTRAINT fk_rails_fa7c0af398 FOREIGN KEY (cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
 
 
 --
@@ -16271,6 +18708,22 @@ ALTER TABLE ONLY public.platform_support_access_grants
 
 ALTER TABLE ONLY public.owner_membership_decisions
     ADD CONSTRAINT fk_rails_fd1b83d84d FOREIGN KEY (decider_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: cash_drawers fk_rails_ff173157fc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_drawers
+    ADD CONSTRAINT fk_rails_ff173157fc FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: payment_reconciliation_beneficiary_contexts fk_rails_ff965fa04a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
+    ADD CONSTRAINT fk_rails_ff965fa04a FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -17191,6 +19644,13 @@ WHERE NOT EXISTS (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261212014000'),
+('20261212013000'),
+('20261212012200'),
+('20261212012100'),
+('20261212012000'),
+('20261212011100'),
+('20261212011000'),
 ('20261212010000'),
 ('20261207003000'),
 ('20261207002000'),

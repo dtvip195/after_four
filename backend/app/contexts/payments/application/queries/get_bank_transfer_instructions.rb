@@ -94,12 +94,19 @@ module Payments
         def valid_configuration?(configuration)
           configuration.is_a?(ConfigurationPort::Configuration) &&
             nonempty?(configuration.bank_name, 160) && nonempty?(configuration.account_holder, 160) &&
-            nonempty?(configuration.account_number, 64)
+            nonempty?(configuration.account_number, 64) &&
+            configuration.configuration_version.is_a?(Integer) &&
+            configuration.configuration_version.positive? &&
+            configuration.configuration_digest.to_s.match?(/\A[0-9a-f]{64}\z/)
         end
 
         def found_instructions(order_fact, payment, state, configuration = nil)
           beneficiary = if configuration
-            Contracts::BankTransferBeneficiary.new(**configuration.to_h)
+            Contracts::BankTransferBeneficiary.new(
+              bank_name: configuration.bank_name,
+              account_holder: configuration.account_holder,
+              account_number: configuration.account_number
+            )
           end
           Result.found(
             Contracts::BankTransferInstructions.new(

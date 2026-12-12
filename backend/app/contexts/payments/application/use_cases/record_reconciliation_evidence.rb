@@ -6,7 +6,8 @@ module Payments
       class RecordReconciliationEvidence
         def initialize(
           order_gateway:, payment_repository:, reconciliation_repository:, audit_log:,
-          unit_of_work:, clock:
+          unit_of_work:, clock:,
+          beneficiary_configuration: Application::Ports::BankTransferBeneficiaryConfiguration
         )
           @order_gateway = order_gateway
           @payment_repository = payment_repository
@@ -14,6 +15,7 @@ module Payments
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @clock = clock
+          @beneficiary_configuration = beneficiary_configuration
         end
 
         def call(
@@ -45,6 +47,7 @@ module Payments
               duplicate_reference: reference_state.fetch(:duplicate),
               conflicting_reference: reference_state.fetch(:conflicting)
             )
+            beneficiary_context = beneficiary_context!(source_type, authorization.branch_id)
             now = clock.call
             result = reconciliation_repository.record_evidence(
               transaction: transaction,
@@ -63,6 +66,8 @@ module Payments
               authorization: authorization,
               session_secret: session_secret,
               observed_at: observed_at.to_time.utc,
+              beneficiary_configuration_version: beneficiary_context&.configuration_version,
+              beneficiary_configuration_digest: beneficiary_context&.configuration_digest,
               now: now
             )
             unless result.replayed || result.audit_recorded
@@ -85,6 +90,33 @@ module Payments
 
         attr_reader :order_gateway, :payment_repository, :reconciliation_repository,
           :audit_log, :unit_of_work, :clock
+        attr_reader :beneficiary_configuration
+
+        def beneficiary_context!(source_type, branch_id)
+          return unless source_type == "bank_observation"
+
+          result = beneficiary_configuration.fetch(
+            branch_reference: Contracts::BranchReference.new(branch_id)
+          )
+          unless result.is_a?(Application::Ports::BankTransferBeneficiaryConfiguration::Result) &&
+              result.configured?
+            raise Domain::Errors::RuleViolation.new(
+              "bank_transfer_configuration_required",
+              "Authorized beneficiary configuration is required before bank observation"
+            )
+          end
+          configuration = result.configuration
+          unless configuration.configuration_version.is_a?(Integer) &&
+              configuration.configuration_version.positive? &&
+              configuration.configuration_digest.to_s.match?(/\A[0-9a-f]{64}\z/)
+            raise Domain::Errors::RuleViolation.new(
+              "bank_transfer_configuration_invalid",
+              "Authorized beneficiary configuration is invalid"
+            )
+          end
+
+          configuration
+        end
 
         def validate!(
           source_type:, amount:, currency_code:, external_reference:, evidence_digest:,

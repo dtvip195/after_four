@@ -3,7 +3,8 @@ module Payments
     module Ports
       module BankTransferBeneficiaryConfiguration
         Configuration = Data.define(
-          :bank_name, :account_holder, :account_number
+          :bank_name, :account_holder, :account_number,
+          :configuration_version, :configuration_digest
         )
 
         class Result

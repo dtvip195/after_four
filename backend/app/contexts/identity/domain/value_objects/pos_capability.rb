@@ -37,6 +37,10 @@ module Identity
         ORDERS_UPDATE = new("pos.orders.update")
         ORDERS_CONFIRM = new("pos.orders.confirm")
         ORDERS_HOLD = new("pos.orders.hold")
+        ORDERS_EXCEPTIONS_READ = new("pos.orders.exceptions.read")
+        ORDERS_CANCEL = new("pos.orders.cancel")
+        ORDERS_CANCEL_APPROVE = new("pos.orders.cancel.approve")
+        ORDERS_EXCEPTIONS_CLOSE = new("pos.orders.exceptions.close")
         PAYMENTS_READ = new("pos.payments.read")
         PAYMENTS_CASH_CONFIRM = new("pos.payments.cash.confirm")
         PAYMENTS_EVIDENCE_SUBMIT = new("pos.payments.evidence.submit")
@@ -46,11 +50,27 @@ module Identity
         PAYMENTS_REFUND_REQUEST = new("pos.payments.refund.request")
         PAYMENTS_REFUND_APPROVE = new("pos.payments.refund.approve")
         PAYMENTS_REFUND_EXECUTE = new("pos.payments.refund.execute")
+        CASH_SESSIONS_READ = new("pos.cash.sessions.read")
+        CASH_SESSIONS_OPEN = new("pos.cash.sessions.open")
+        CASH_SESSIONS_COUNT = new("pos.cash.sessions.count")
+        CASH_SESSIONS_HANDOVER = new("pos.cash.sessions.handover")
+        CASH_SESSIONS_CLOSE = new("pos.cash.sessions.close")
+        CASH_SESSIONS_FORCE_CLOSE = new("pos.cash.sessions.force_close")
+        CASH_DISCREPANCIES_DISPOSE = new("pos.cash.discrepancies.dispose")
+        CASH_MOVEMENTS_AUTHORIZE = new("pos.cash.movements.authorize")
+        CASH_MOVEMENTS_EXECUTE = new("pos.cash.movements.execute")
         PREPARATION_DISPATCH_READ = new("pos.preparation.dispatch.read")
         PREPARATION_DISPATCH_RECOVER = new("pos.preparation.dispatch.recover")
         PREPARATION_DISPATCH_RETRY = new("pos.preparation.dispatch.retry")
         PREPARATION_WORK_READ = new("pos.preparation.work.read")
         PREPARATION_WORK_EXECUTE = new("pos.preparation.work.execute")
+        PREPARATION_REMAKES_READ = new("pos.preparation.remakes.read")
+        PREPARATION_REMAKES_REQUEST = new("pos.preparation.remakes.request")
+        PREPARATION_REMAKES_APPROVE = new("pos.preparation.remakes.approve")
+        PREPARATION_REMAKES_EXECUTE = new("pos.preparation.remakes.execute")
+        REPORTING_DAILY_CLOSE_READ = new("pos.reporting.daily_close.read")
+        REPORTING_DAILY_CLOSE_PREPARE = new("pos.reporting.daily_close.prepare")
+        REPORTING_DAILY_CLOSE_FINALIZE = new("pos.reporting.daily_close.finalize")
 
         ALL = [
           CATALOG_MENU_READ,
@@ -59,6 +79,10 @@ module Identity
           ORDERS_UPDATE,
           ORDERS_CONFIRM,
           ORDERS_HOLD,
+          ORDERS_EXCEPTIONS_READ,
+          ORDERS_CANCEL,
+          ORDERS_CANCEL_APPROVE,
+          ORDERS_EXCEPTIONS_CLOSE,
           PAYMENTS_READ,
           PAYMENTS_CASH_CONFIRM,
           PAYMENTS_EVIDENCE_SUBMIT,
@@ -68,11 +92,27 @@ module Identity
           PAYMENTS_REFUND_REQUEST,
           PAYMENTS_REFUND_APPROVE,
           PAYMENTS_REFUND_EXECUTE,
+          CASH_SESSIONS_READ,
+          CASH_SESSIONS_OPEN,
+          CASH_SESSIONS_COUNT,
+          CASH_SESSIONS_HANDOVER,
+          CASH_SESSIONS_CLOSE,
+          CASH_SESSIONS_FORCE_CLOSE,
+          CASH_DISCREPANCIES_DISPOSE,
+          CASH_MOVEMENTS_AUTHORIZE,
+          CASH_MOVEMENTS_EXECUTE,
           PREPARATION_DISPATCH_READ,
           PREPARATION_DISPATCH_RECOVER,
           PREPARATION_DISPATCH_RETRY,
           PREPARATION_WORK_READ,
-          PREPARATION_WORK_EXECUTE
+          PREPARATION_WORK_EXECUTE,
+          PREPARATION_REMAKES_READ,
+          PREPARATION_REMAKES_REQUEST,
+          PREPARATION_REMAKES_APPROVE,
+          PREPARATION_REMAKES_EXECUTE,
+          REPORTING_DAILY_CLOSE_READ,
+          REPORTING_DAILY_CLOSE_PREPARE,
+          REPORTING_DAILY_CLOSE_FINALIZE
         ].freeze
 
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze
