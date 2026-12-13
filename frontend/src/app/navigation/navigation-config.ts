@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Bell, CalendarCheck2, ChefHat, ClipboardList, Coffee, LayoutDashboard, ReceiptText, WalletCards } from "lucide-react"
+import { Bell, CalendarCheck2, ChefHat, ClipboardList, Coffee, LayoutDashboard, ReceiptText, ShieldCheck, WalletCards } from "lucide-react"
 
 type NavigationItem = {
   title: string
@@ -21,6 +21,7 @@ const navigationGroups: NavigationGroup[] = [
       { title: "Tiền mặt", path: "/cash", description: "Cash Session, custody, count và variance.", icon: WalletCards },
       { title: "Daily Closing", path: "/daily-closing", description: "Provisional, blockers, final và correction history.", icon: CalendarCheck2 },
       { title: "Thông báo", path: "/notifications", description: "Sự kiện bảo mật, tài khoản và quản trị.", icon: Bell },
+      { title: "Bảo mật", path: "/security", description: "Passkey, Session MFA và xác minh thao tác.", icon: ShieldCheck },
     ],
   },
   {

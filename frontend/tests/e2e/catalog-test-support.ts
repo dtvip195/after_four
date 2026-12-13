@@ -18,6 +18,8 @@ type CatalogFixture = {
 
 const backendDirectory = path.resolve(import.meta.dirname, "../../../backend")
 const projectDirectory = path.resolve(backendDirectory, "..")
+const webauthnEnabledPages = new WeakSet<Page>()
+const registeredPasskeyUsers = new WeakMap<Page, Set<string>>()
 
 function railsRunner(script: string, ...arguments_: string[]) {
   if (!process.env.CI) {
@@ -60,8 +62,37 @@ function grantCatalogAssurances(username: string) {
   railsRunner("script/catalog_e2e_grant_assurances.rb", username)
 }
 
-function grantPosAssurances(username: string) {
+async function grantPosAssurances(page: Page, username: string) {
   railsRunner("script/pos_frontend_e2e_grant_assurances.rb", username)
+  if (!webauthnEnabledPages.has(page)) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("WebAuthn.enable")
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        automaticPresenceSimulation: true,
+        isUserVerified: true,
+      },
+    })
+    webauthnEnabledPages.add(page)
+  }
+  await page.goto("/security")
+  const registeredUsers = registeredPasskeyUsers.get(page) ?? new Set<string>()
+  registeredPasskeyUsers.set(page, registeredUsers)
+  if (registeredUsers.has(username)) {
+    await page.getByRole("button", { name: "Xác minh Session MFA" }).click()
+    await expect(page.getByText(/^Session MFA có hiệu lực đến /)).toBeVisible()
+    return
+  }
+  await page.getByLabel("Tên thiết bị").fill(`Playwright ${username}`)
+  await page.getByRole("button", { name: "Đăng ký passkey" }).click()
+  await expect(page.getByText(
+    "Passkey đã được đăng ký và Session MFA cho phiên hiện tại đã được thiết lập."
+  )).toBeVisible()
+  registeredUsers.add(username)
 }
 
 function drainPreparationDispatches(orderNumber: string) {
@@ -77,7 +108,7 @@ async function signInAs(page: Page, fixture: CatalogFixture, username: string) {
   await page.getByLabel("Organization ID").fill(fixture.organization_id)
   await page.getByLabel("Tên đăng nhập").fill(username)
   await page.getByLabel("Mật khẩu").fill(fixture.password)
-  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page).toHaveURL(/\/menu$/)
 }
 

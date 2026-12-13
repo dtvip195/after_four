@@ -6,6 +6,7 @@ import { AppShell } from "@/app/layout/app-shell"
 import { NotFoundPage } from "@/app/pages/not-found-page"
 import { ProtectedRoute } from "@/features/auth/components/protected-route"
 import { SignInPage } from "@/features/auth/pages/sign-in-page"
+import { SecurityPage } from "@/features/auth/pages/security-page"
 import { PlatformAdminShell } from "@/features/platform-admin/components/platform-admin-shell"
 import { PlatformProtectedRoute } from "@/features/platform-admin/components/platform-protected-route"
 import { PlatformBootstrapPage } from "@/features/platform-admin/pages/platform-bootstrap-page"
@@ -69,6 +70,7 @@ function App() {
         <Route path="/cash" element={suspended(<CashSessionPage />)} />
         <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
         <Route path="/notifications" element={<WorkforceNotificationsPage />} />
+        <Route path="/security" element={<SecurityPage />} />
         <Route path="/menu" element={suspended(<CatalogAdminPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

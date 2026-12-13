@@ -11,7 +11,7 @@ import {
 test("Owner persists a Cash Session lifecycle across a browser reload", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
 
   await page.goto("/cash")
   await page.getByRole("button", { name: "Mở Session" }).click()
@@ -31,7 +31,7 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   test.setTimeout(180_000)
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   await ensureCashSessionOpen(page)
 
   const cashOrderNumber = await createAndConfirmOrder(page)
@@ -59,12 +59,14 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   const refundCard = page.getByTestId("payment-refund-card")
   await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
+  await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
   await page.reload()
   await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
   await switchUser(page, fixture, fixture.reviewer_username)
   await openOrder(page, cashOrderNumber)
   await refundCard.getByRole("button", { name: "Phê duyệt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt hoàn tiền" }).click()
+  await expect(refundCard.getByText("Đã phê duyệt", { exact: true })).toBeVisible()
   await switchUser(page, fixture, fixture.username)
   await openOrder(page, cashOrderNumber)
   await refundCard.getByRole("button", { name: "Bắt đầu thực thi" }).click()
@@ -82,10 +84,11 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
   await page.getByRole("option", { name: "Quan sát ngân hàng" }).click()
   await page.getByLabel("Tham chiếu ngoài").fill(`BANK-${Date.now()}`)
   await page.getByLabel("Evidence digest (SHA-256 hex)").fill("b".repeat(64))
-  await page.getByRole("button", { name: "Ghi nhận bằng chứng" }).click()
-  await page.reload()
   const reconciliationCard = page.getByTestId("payment-reconciliation-card")
-  await expect(reconciliationCard.getByText(/Hồ sơ/)).toBeVisible()
+  await page.getByRole("button", { name: "Ghi nhận bằng chứng" }).click()
+  await expect(reconciliationCard.getByRole("list", { name: "Hồ sơ đối soát đã lưu" })).toBeVisible()
+  await page.reload()
+  await expect(reconciliationCard.getByRole("listitem")).toHaveCount(1)
   await switchUser(page, fixture, fixture.reviewer_username)
   await openOrder(page, bankOrderNumber)
   await reconciliationCard.getByRole("button", { name: "Phê duyệt" }).click()
@@ -97,7 +100,7 @@ test("Owner completes cash settlement, Preparation execution, refund, and bank r
 test("an unpaid cancellation executes without a Refund and survives reload", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   const draft = await createDraftWithItem(page)
 
   await page.goto(`/orders?order=${draft.orderId}`)
@@ -116,14 +119,14 @@ test("an unpaid cancellation executes without a Refund and survives reload", asy
 test("Branch Staff cannot elevate into owner financial authority", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   const orderNumber = await createAndConfirmOrder(page)
 
   await page.getByRole("button", { name: "Mở menu người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
 
   await signInAs(page, fixture, fixture.staff_username)
-  grantPosAssurances(fixture.staff_username)
+  await grantPosAssurances(page, fixture.staff_username)
   await page.reload()
   await openOrder(page, orderNumber)
   const refundCard = page.getByTestId("payment-refund-card")
@@ -141,7 +144,7 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
 test("Owner prepares, finalizes, and reloads an immutable Daily Closing", async ({ context, page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
 
   await page.goto("/daily-closing")
   await expect(page.getByRole("heading", { name: "Đối soát Operating Day" })).toBeVisible()
@@ -167,7 +170,7 @@ test("Owner prepares, finalizes, and reloads an immutable Daily Closing", async 
 test("operational workspaces fit phone, tablet, and desktop viewports", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
 
   const workspaces = [
     ["/dashboard", "Tổng quan ca vận hành"],
@@ -199,7 +202,7 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
 test("a connection failure preserves the create intent for a safe retry", async ({ context, page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
 
@@ -221,10 +224,54 @@ test("a connection failure preserves the create intent for a safe retry", async 
   await expect(page.getByRole("button").filter({ hasText: orderNumber })).toHaveCount(1)
 })
 
+test("a gateway timeout before request acceptance creates no Order and permits one clean retry", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await grantPosAssurances(page, fixture.username)
+  await page.goto("/pos")
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
+
+  let rejectedBeforeAcceptance = true
+  let submittedCreates = 0
+  await page.route(new RegExp(`/api/v1/branches/${fixture.branch_id}/orders$`), async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedCreates += 1
+    if (!rejectedBeforeAcceptance) return route.continue()
+    rejectedBeforeAcceptance = false
+    await route.fulfill({
+      status: 504,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: {
+          code: "request_timeout_before_acceptance",
+          message: "Request timed out before server acceptance.",
+          retryable: true,
+        },
+      }),
+    })
+  })
+
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await expect(page.getByText("Request timed out before server acceptance.")).toBeVisible()
+  await page.goto("/orders")
+  await expect(page.getByRole("button").filter({ hasText: /^AF-/ })).toHaveCount(0)
+
+  await page.goto("/pos")
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  const orderTitle = page.getByText(/^Đơn AF-/)
+  await expect(orderTitle).toBeVisible()
+  const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
+  if (!orderNumber) throw new Error("Order number was not rendered after a pre-acceptance timeout retry")
+
+  await page.goto("/orders")
+  await expect(page.getByRole("button").filter({ hasText: orderNumber })).toHaveCount(1)
+  expect(submittedCreates).toBe(2)
+})
+
 test("a Draft and its deep links recover authoritative detail after reload", async ({ context, page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   const draft = await createDraftWithItem(page)
 
   await expect(page).toHaveURL(new RegExp(`[?&]order=${draft.orderId}(?:&|$)`))
@@ -247,7 +294,7 @@ test("a Draft and its deep links recover authoritative detail after reload", asy
 test("a timeout after Refund acceptance recovers status without duplicating the command", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   await ensureCashSessionOpen(page)
   const orderNumber = await createAndConfirmOrder(page)
   await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
@@ -279,7 +326,7 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
 test("duplicate repricing replays consistently while a stale mutation is rejected", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   const order = await createDraftWithItem(page)
 
   const result = await page.evaluate(async ({ branchId, orderId, itemId, version }) => {
@@ -330,7 +377,7 @@ test("duplicate repricing replays consistently while a stale mutation is rejecte
 test("POS renders loading, empty, and failed read states without inventing data", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   let releaseMenu: (() => void) | null = null
   let firstMenu = true
   let failMenu = false
@@ -372,7 +419,7 @@ test("Preparation polling preserves the loaded cursor window and selected later-
   test.setTimeout(90_000)
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  grantPosAssurances(fixture.username)
+  await grantPosAssurances(page, fixture.username)
   let secondPageReads = 0
 
   await page.route(`**/api/v1/branches/${fixture.branch_id}/preparation-tickets**`, async (route) => {
@@ -444,7 +491,7 @@ async function switchUser(
   await page.getByRole("button", { name: "Mở menu người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
   await signInAs(page, fixture, username)
-  grantPosAssurances(username)
+  await grantPosAssurances(page, username)
   await page.reload()
 }
 

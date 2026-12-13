@@ -1,12 +1,13 @@
 import { createContext, useContext } from "react"
 
-import type { AuthSession, SignInInput } from "@/features/auth/types/auth"
+import type { AuthSession, PasskeySignInInput, SignInInput } from "@/features/auth/types/auth"
 
 type AuthContextValue = {
   session: AuthSession | null
   loading: boolean
   commandReady: boolean
   signIn: (input: SignInInput) => Promise<void>
+  signInWithPasskey: (input: PasskeySignInInput) => Promise<void>
   signOut: () => Promise<void>
 }
 

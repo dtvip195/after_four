@@ -41,6 +41,7 @@ function BankTransferInstructionsCard({
           <Detail label="Nội dung chuyển khoản" value={instructions.transferReference} />
           <Detail label="Order" value={instructions.orderNumber} />
         </dl>
+        {instructions.qrPayload && <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">An approved, checksum-validated QR payload is stored, but this UI does not render a scannable QR. Keep QR collection disabled until a separately reviewed renderer is available and its destination is verified during the physical launch rehearsal.</p>}
         <Alert>
           <CircleAlert aria-hidden="true" />
           <AlertTitle>Chờ xác minh tiền vào</AlertTitle>

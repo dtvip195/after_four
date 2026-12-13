@@ -1,6 +1,7 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
 import { boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
+import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
 import type { CashMovementAuthorization, CashSession } from "@/features/pos/types/cash-management"
 
@@ -94,15 +95,28 @@ async function closeCashSession(branchId: string, options: CommandOptions) {
 }
 
 async function forceCloseCashSession(branchId: string, actualAmount: string, reason: string, options: CommandOptions) {
-  return decodeCashSession(await command(`/api/v1/branches/${branchId}/cash-session/forced-closes`, {
-    data: { actual_amount: actualAmount, reason },
-  }, options))
+  const data = { actual_amount: actualAmount, reason }
+  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.sessions.force_close", {
+    resource_type: "cash_drawer",
+    resource_reference: branchId,
+    approval_decision: "force_close",
+    attributes: data,
+  }, options.idempotencyKey)
+  return decodeCashSession(await apiRequest(`/api/v1/branches/${branchId}/cash-session/forced-closes`, {
+    method: "POST", body: { data }, csrf: true, headers,
+  }))
 }
 
 async function disposeCashDiscrepancy(branchId: string, classification: string, reason: string, options: CommandOptions) {
-  return decodeCashSession(await command(`/api/v1/branches/${branchId}/cash-session/discrepancy-dispositions`, {
-    data: { classification, reason },
-  }, options))
+  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.discrepancies.dispose", {
+    resource_type: "cash_drawer",
+    resource_reference: branchId,
+    approval_decision: classification,
+    attributes: { reason },
+  }, options.idempotencyKey)
+  return decodeCashSession(await apiRequest(`/api/v1/branches/${branchId}/cash-session/discrepancy-dispositions`, {
+    method: "POST", body: { data: { classification, reason } }, csrf: true, headers,
+  }))
 }
 
 async function requestCashHandover(branchId: string, incomingActorId: string, actualAmount: string, reason: string | null, options: CommandOptions) {
@@ -124,17 +138,25 @@ async function authorizeCashMovement(branchId: string, input: {
   evidenceDigest: string
   discrepancyId?: string
 }, options: CommandOptions) {
-  return decodeMovementAuthorization(await command(`/api/v1/branches/${branchId}/cash-session/movement-authorizations`, {
-    data: {
-      movement_type: input.movementType,
-      direction: input.direction,
-      amount: input.amount,
-      source_classification: input.sourceClassification,
-      reason: input.reason,
-      evidence_digest: input.evidenceDigest,
-      ...(input.discrepancyId ? { discrepancy_id: input.discrepancyId } : {}),
-    },
-  }, options))
+  const data = {
+    movement_type: input.movementType,
+    direction: input.direction,
+    amount: input.amount,
+    source_classification: input.sourceClassification,
+    reason: input.reason,
+    evidence_digest: input.evidenceDigest,
+    ...(input.discrepancyId ? { discrepancy_id: input.discrepancyId } : {}),
+  }
+  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.movements.authorize", {
+    resource_type: "cash_drawer",
+    resource_reference: branchId,
+    approval_decision: "authorize",
+    attributes: data,
+  }, options.idempotencyKey)
+  return decodeMovementAuthorization(await apiRequest(
+    `/api/v1/branches/${branchId}/cash-session/movement-authorizations`,
+    { method: "POST", body: { data }, csrf: true, headers },
+  ))
 }
 
 async function executeCashMovement(branchId: string, authorizationId: string, evidenceDigest: string, options: CommandOptions) {

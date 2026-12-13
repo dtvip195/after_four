@@ -1,4 +1,7 @@
-import { asRecord, createCredential, getAssertion, PlatformApiError } from "@/features/platform-admin/platform-api"
+import { asRecord, PlatformApiError } from "@/features/platform-admin/platform-api"
+import { createCredential, getAssertion } from "@/lib/webauthn"
+
+import type { BusinessActionIntent } from "@/features/auth/business-webauthn-api"
 
 const ownerCsrfKey = "after-four.owner-csrf-token"
 
@@ -54,14 +57,20 @@ async function acceptOwnerInvitation(token: string, nickname: string) {
   }))
 }
 
-async function ownerStepUp(actionCode: string, targetId?: string) {
+async function ownerStepUp(actionCode: string, targetId?: string, intent?: BusinessActionIntent) {
   const options = asRecord(await ownerRequest("/api/v1/owner/step-up/options", {
-    method: "POST", csrf: true, body: { action_code: actionCode, target_id: targetId },
+    method: "POST", csrf: true,
+    body: { action_code: actionCode, target_id: targetId, ...(intent ? { intent } : {}) },
   }))
   const assertion = await getAssertion(options.public_key)
   await ownerRequest("/api/v1/owner/step-up/verification", {
     method: "POST", csrf: true,
-    body: { ceremony_id: options.ceremony_id, credential: assertion, target_id: targetId },
+    body: {
+      ceremony_id: options.ceremony_id,
+      credential: assertion,
+      target_id: targetId,
+      ...(intent ? { intent } : {}),
+    },
   })
 }
 
@@ -105,6 +114,18 @@ async function commandOwnerAdministration(path: string, body: unknown, method: "
   return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`, { method, body, csrf: true })).data)
 }
 
+async function commandOwnerAdministrationWithStepUp(
+  path: string,
+  body: unknown,
+  actionCode: string,
+  targetId: string,
+  intent: BusinessActionIntent,
+  method: "POST" | "DELETE" = "POST",
+) {
+  await ownerStepUp(actionCode, targetId, intent)
+  return commandOwnerAdministration(path, body, method)
+}
+
 async function acceptWorkforceInvitation(token: string, password: string, passwordConfirmation: string) {
   return asRecord(asRecord(await ownerRequest("/api/v1/workforce-invitations/acceptance", {
     method: "POST", body: { token, password, password_confirmation: passwordConfirmation },
@@ -121,5 +142,6 @@ function clearOwnerCsrf() { sessionStorage.removeItem(ownerCsrfKey) }
 function hasOwnerCsrf() { return Boolean(sessionStorage.getItem(ownerCsrfKey)) }
 
 export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, commandOwnerAdministration,
+  commandOwnerAdministrationWithStepUp,
   hasOwnerCsrf, readOwnerAdministration, readOwnerSession, recoverOwnerIdentity,
   recoverWorkforceAccount, registerOwnerFactor, revokeOwnerFactor, signInOwner, signOutOwner, ownerRequest }

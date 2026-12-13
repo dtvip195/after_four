@@ -1,4 +1,4 @@
-import { Building2, Clock3, GitPullRequest, KeyRound, LogOut, Network, Plus, RefreshCw, ShieldCheck, UserPlus, UsersRound } from "lucide-react"
+import { Banknote, Building2, Clock3, GitPullRequest, KeyRound, LogOut, Network, Plus, RefreshCw, ShieldCheck, UserPlus, UsersRound } from "lucide-react"
 import { useId, useState } from "react"
 import { useNavigate } from "react-router"
 
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { NotificationCenter } from "@/features/notifications/notification-center"
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
-import { commandOwnerAdministration, registerOwnerFactor, revokeOwnerFactor } from "@/features/owner-admin/owner-api"
+import { commandOwnerAdministration, commandOwnerAdministrationWithStepUp, registerOwnerFactor, revokeOwnerFactor } from "@/features/owner-admin/owner-api"
 import { asRecord } from "@/features/platform-admin/platform-api"
 import { useOwnerAdministrationController } from "@/features/owner-admin/use-owner-administration-controller"
 
@@ -50,6 +50,122 @@ function hasManagerRole(item: Row) {
   return rows(item.roles).some((role) => role.role_code === "branch_manager")
 }
 
+function StageBAccessAndBankConfiguration({
+  brandId, branchId, setBranchId, branches, configurations, busy, run,
+}: {
+  brandId: string
+  branchId: string
+  setBranchId: (value: string) => void
+  branches: Row[]
+  configurations: Row[]
+  busy: boolean
+  run: (command: () => Promise<Row>, success: string) => Promise<void>
+}) {
+  const [ownerUsername, setOwnerUsername] = useState("")
+  const [bankName, setBankName] = useState("")
+  const [accountHolder, setAccountHolder] = useState("")
+  const [accountNumber, setAccountNumber] = useState("")
+  const [qrPayload, setQrPayload] = useState("")
+  const selectedBranch = branches.find((item) => item.id === branchId)
+  const organizationId = typeof selectedBranch?.organization_id === "string"
+    ? selectedBranch.organization_id
+    : ""
+
+  return <section aria-labelledby="stage-b-access-heading" className="space-y-5">
+    <div>
+      <h2 id="stage-b-access-heading" className="text-xl font-semibold">Stage B access and bank controls</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Privileged changes require a fresh Owner passkey assertion. Account and QR values are encrypted; read views expose only masked identifiers and digests.</p>
+    </div>
+    <div className="grid gap-5 xl:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Activate my business access</CardTitle><CardDescription>This provisions the signed-in Brand Owner as a business User assigned to one Branch. It never creates another Owner identity.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2"><Label htmlFor="owner-business-branch">Initial Branch</Label><select id="owner-business-branch" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select></div>
+          <div className="space-y-2"><Label htmlFor="owner-business-username">Business username</Label><Input id="owner-business-username" value={ownerUsername} onChange={(event) => setOwnerUsername(event.target.value)} autoComplete="off" /></div>
+          <Button disabled={busy || !brandId || !organizationId || !branchId || !ownerUsername.trim()} onClick={() => void run(async () => {
+            const input = {
+              brand_id: brandId,
+              organization_id: organizationId,
+              branch_id: branchId,
+              username: ownerUsername,
+            }
+            const result = await commandOwnerAdministrationWithStepUp(
+              "owner-business-access-invitations",
+              input,
+              "platform.owner.business_access.invite",
+              brandId,
+              {
+                resource_type: "owner_business_access_invitation",
+                resource_reference: brandId,
+                approval_decision: "invite",
+                attributes: input,
+              },
+            )
+            setOwnerUsername("")
+            return result
+          }, "Owner business-access invitation created. The delivery token is shown once below and sent through the configured delivery channel.")}><ShieldCheck />Verify & create access invitation</Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Banknote className="size-4" />Activate bank beneficiary configuration</CardTitle><CardDescription>A replacement creates a new immutable version and revokes the previous active version. Leave QR blank until an approved, scan-tested EMVCo payload is available.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2"><Label htmlFor="bank-beneficiary-branch">Branch</Label><select id="bank-beneficiary-branch" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select></div>
+          <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="bank-name">Bank name</Label><Input id="bank-name" value={bankName} onChange={(event) => setBankName(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="account-holder">Account holder</Label><Input id="account-holder" value={accountHolder} onChange={(event) => setAccountHolder(event.target.value)} /></div></div>
+          <div className="space-y-2"><Label htmlFor="account-number">Account identifier</Label><Input id="account-number" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} autoComplete="off" aria-describedby="account-number-description" /><p id="account-number-description" className="text-xs text-muted-foreground">Never paste passwords, online-banking credentials, API keys, or OTPs here.</p></div>
+          <div className="space-y-2"><Label htmlFor="bank-qr-payload">Approved EMVCo QR payload (optional)</Label><Textarea id="bank-qr-payload" value={qrPayload} onChange={(event) => setQrPayload(event.target.value)} className="font-mono text-xs" aria-describedby="bank-qr-description" /><p id="bank-qr-description" className="text-xs text-muted-foreground">The server validates TLV structure and CRC. A physical scan-and-destination rehearsal remains required before launch.</p></div>
+          <Button disabled={busy || !brandId || !organizationId || !branchId || !bankName.trim() || !accountHolder.trim() || !accountNumber.trim()} onClick={() => void run(async () => {
+            const input = {
+              brand_id: brandId,
+              organization_id: organizationId,
+              branch_id: branchId,
+              bank_name: bankName,
+              account_holder: accountHolder,
+              account_number: accountNumber,
+              qr_payload: qrPayload.trim() || null,
+            }
+            const result = await commandOwnerAdministrationWithStepUp(
+              "bank-beneficiary-configurations",
+              input,
+              "platform.owner.bank_beneficiary.configure",
+              branchId,
+              {
+                resource_type: "bank_beneficiary_configuration",
+                resource_reference: branchId,
+                approval_decision: "configure",
+                attributes: input,
+              },
+            )
+            setAccountNumber("")
+            setQrPayload("")
+            return result
+          }, "Bank beneficiary configuration activated.")}><ShieldCheck />Verify & activate configuration</Button>
+        </CardContent>
+      </Card>
+    </div>
+    <RecordList title="Bank beneficiary configuration history" icon={<Banknote className="size-4" />} items={configurations} empty="No persisted beneficiary configuration. Bank transfer remains fail closed unless the legacy authorized environment source is supplied." render={(item) => <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="font-medium">{valueText(item.bank_name)} · {valueText(item.masked_account_number)}</p><p className="break-all text-xs text-muted-foreground">Branch {valueText(item.branch_id)} · version {valueText(item.version)} · digest {valueText(item.configuration_digest)}</p></div><Badge variant={item.status === "active" ? "default" : "secondary"}>{valueText(item.status)}</Badge>{item.status === "active" && <ReasonAction trigger="Revoke" title="Revoke this bank beneficiary?" description="Bank transfer instructions will fail closed until a replacement is activated. Historical versions remain immutable." busy={busy} destructive onConfirm={(revokeReason) => {
+      const itemId = String(item.id)
+      const input = { brand_id: brandId, reason: revokeReason }
+      const intent = {
+        resource_type: "bank_beneficiary_configuration",
+        resource_reference: itemId,
+        approval_decision: "revoke",
+        attributes: input,
+      }
+      void run(
+        () => commandOwnerAdministrationWithStepUp(
+          `bank-beneficiary-configurations/${itemId}`,
+          input,
+          "platform.owner.bank_beneficiary.revoke",
+          itemId,
+          intent,
+          "DELETE",
+        ),
+        "Bank beneficiary configuration revoked.",
+      )
+    }} />}</div>} />
+  </section>
+}
+
 function OwnerAdministrationPage() {
   const { commandReady, signOut } = useOwnerAuth()
   const navigate = useNavigate()
@@ -62,6 +178,7 @@ function OwnerAdministrationPage() {
   const [delegationHours, setDelegationHours] = useState("720")
   const {
     dashboard, brandId, organizations, branches, workforce, proposals, support,
+    bankBeneficiaryConfigurations,
     organizationId, setOrganizationId, branchId, setBranchId,
     busy, message, error, loadBrand, run, changeBrand,
   } = useOwnerAdministrationController(() => {
@@ -107,8 +224,9 @@ function OwnerAdministrationPage() {
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><Network className="size-4" />Create Branch</CardTitle></CardHeader><CardContent className="space-y-3"><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>{organizations.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select><Input placeholder="Branch name" value={name} onChange={(event) => setName(event.target.value)} /><Input placeholder="Asia/Tokyo" value={secondary} onChange={(event) => setSecondary(event.target.value)} /><Button disabled={busy || !organizationId || !name} onClick={() => void run(() => commandOwnerAdministration("branches", { brand_id: brandId, organization_id: organizationId, name, timezone_name: secondary || "Asia/Tokyo" }), "Branch created." )}><Plus />Create</Button></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Invite Manager or Staff</CardTitle></CardHeader><CardContent className="space-y-3"><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select><Input placeholder="Username" value={name} onChange={(event) => setName(event.target.value)} /><Input type="email" placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} /><select className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={secondary || "staff"} onChange={(event) => setSecondary(event.target.value)}><option value="staff">Staff</option><option value="branch_manager">Branch manager</option></select><Button disabled={busy || !branchId || !name || !email} onClick={() => { const branch = branches.find((item) => item.id === branchId); void run(() => commandOwnerAdministration("workforce-invitations", { brand_id: brandId, organization_id: branch?.organization_id, branch_id: branchId, username: name, email, role_code: secondary || "staff" }), "Workforce invitation created." ) }}><UserPlus />Invite</Button></CardContent></Card></div>
       <div className="grid gap-5 lg:grid-cols-2"><RecordList title="Organizations" icon={<Building2 className="size-4" />} items={organizations} render={(item) => <div className="flex items-center justify-between"><div><p className="font-medium">{valueText(item.name)}</p><p className="text-xs text-muted-foreground">{valueText(item.id)}</p></div><Badge variant="outline">{valueText(item.status)}</Badge></div>} /><RecordList title="Branches" icon={<Network className="size-4" />} items={branches} render={(item) => <div className="flex items-center justify-between"><div><p className="font-medium">{valueText(item.name)}</p><p className="text-xs text-muted-foreground">{valueText(item.timezone_name)}</p></div><Badge variant="outline">{valueText(item.status)}</Badge></div>} /></div>
-      <RecordList title="Workforce accounts" icon={<UsersRound className="size-4" />} items={workforceUsers} render={(item) => <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="font-medium">{valueText(item.username)}</p><p className="text-xs text-muted-foreground">{valueText(item.email)} · {valueText(item.organization_id)}</p></div><Badge>{valueText(item.status)}</Badge>{item.status === "active" && <div className="flex flex-wrap gap-2"><ReasonAction trigger="Recover account" title="Issue workforce recovery?" description="This immediately revokes every active session and returns a one-time recovery token." busy={busy} onConfirm={(workforceReason) => void run(() => commandOwnerAdministration(`workforce/${String(item.id)}/recovery`, { brand_id: brandId, reason: workforceReason }), "Recovery issued. Open /workforce/recovery to redeem it.")} /><ReasonAction trigger="Suspend account" title="Suspend workforce access?" description="Every effective role, employee link, Branch assignment, and session will be terminated or revoked." busy={busy} onConfirm={(workforceReason) => void run(() => commandOwnerAdministration(`workforce/${String(item.id)}/status`, { brand_id: brandId, status: "suspended", reason: workforceReason }), "Workforce account suspended.")} /><ReasonAction trigger="Deactivate account" title="Deactivate workforce account?" description="This terminal workflow transition revokes all effective access and sessions." busy={busy} destructive onConfirm={(workforceReason) => void run(() => commandOwnerAdministration(`workforce/${String(item.id)}/status`, { brand_id: brandId, status: "deactivated", reason: workforceReason }), "Workforce account deactivated.")} /></div>}</div>} />
+      <RecordList title="Workforce accounts" icon={<UsersRound className="size-4" />} items={workforceUsers} render={(item) => <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="font-medium">{valueText(item.username)}</p><p className="text-xs text-muted-foreground">{valueText(item.email)} · {valueText(item.organization_id)}</p></div><Badge>{valueText(item.status)}</Badge>{item.status === "active" && <div className="flex flex-wrap gap-2"><ReasonAction trigger="Recover account" title="Issue workforce recovery?" description="A fresh Owner passkey assertion is required. Issuance immediately revokes every active session and authenticator, then returns a one-time recovery token." busy={busy} onConfirm={(workforceReason) => { const userId = String(item.id); const input = { brand_id: brandId, user_id: userId, reason: workforceReason }; void run(() => commandOwnerAdministrationWithStepUp(`workforce/${userId}/recovery`, input, "platform.owner.workforce.recovery.issue", userId, { resource_type: "workforce_account_recovery", resource_reference: userId, approval_decision: "issue", attributes: input }), "Recovery issued. Open /workforce/recovery to redeem it." ) }} /><ReasonAction trigger="Suspend account" title="Suspend workforce access?" description="Every effective role, employee link, Branch assignment, and session will be terminated or revoked." busy={busy} onConfirm={(workforceReason) => void run(() => commandOwnerAdministration(`workforce/${String(item.id)}/status`, { brand_id: brandId, status: "suspended", reason: workforceReason }), "Workforce account suspended.")} /><ReasonAction trigger="Deactivate account" title="Deactivate workforce account?" description="This terminal workflow transition revokes all effective access and sessions." busy={busy} destructive onConfirm={(workforceReason) => void run(() => commandOwnerAdministration(`workforce/${String(item.id)}/status`, { brand_id: brandId, status: "deactivated", reason: workforceReason }), "Workforce account deactivated.")} /></div>}</div>} />
       <RecordList title="Workforce invitations" icon={<UserPlus className="size-4" />} items={workforceInvites} render={(item) => <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="font-medium">{valueText(item.email)}</p><p className="text-xs text-muted-foreground">{valueText(item.role_code)} · expires {valueText(item.expires_at)}</p></div><Badge variant="secondary">{valueText(item.status)}</Badge>{item.status === "pending" && <ReasonAction trigger="Cancel invitation" title="Cancel workforce invitation?" description="The token becomes unusable while durable invitation history remains." busy={busy} destructive onConfirm={(cancelReason) => void run(() => commandOwnerAdministration(`workforce-invitations/${String(item.id)}`, { brand_id: brandId, reason: cancelReason }, "DELETE"), "Workforce invitation cancelled.")} />}</div>} />
+      <StageBAccessAndBankConfiguration brandId={brandId} branchId={branchId} setBranchId={setBranchId} branches={branches} configurations={bankBeneficiaryConfigurations} busy={busy} run={run} />
       <Card><CardHeader><CardTitle>Delegate Staff invitations to a Branch Manager</CardTitle><CardDescription>The grant is bound to one active Manager and Branch. It never permits inviting another Manager.</CardDescription></CardHeader><CardContent className="grid gap-3 md:grid-cols-4"><div className="space-y-2"><Label htmlFor="delegation-manager">Manager</Label><select id="delegation-manager" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={managerUserId} onChange={(event) => setManagerUserId(event.target.value)}><option value="">Select a Manager</option>{managers.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.username)}</option>)}</select></div><div className="space-y-2"><Label htmlFor="delegation-branch">Branch</Label><select id="delegation-branch" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select></div><div className="space-y-2"><Label htmlFor="delegation-hours">Duration in hours</Label><Input id="delegation-hours" type="number" min="1" max="2160" value={delegationHours} onChange={(event) => setDelegationHours(event.target.value)} /></div><div className="flex items-end"><Button disabled={busy || !managerUserId || !branchId} onClick={() => { const branch = branches.find((item) => item.id === branchId); void run(() => commandOwnerAdministration("workforce-delegations", { brand_id: brandId, organization_id: branch?.organization_id, branch_id: branchId, manager_user_id: managerUserId, duration_hours: Number(delegationHours) }), "Manager delegation created; provide its ID to the Manager.") }}><Plus />Create delegation</Button></div></CardContent></Card>
       <RecordList title="Manager invitation delegations" icon={<ShieldCheck className="size-4" />} items={workforceDelegations} render={(item) => <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1"><p className="break-all font-mono text-xs">{valueText(item.id)}</p><p className="text-xs text-muted-foreground">Manager {valueText(item.manager_user_id)} · Branch {valueText(item.branch_id)} · expires {valueText(item.expires_at)}</p></div><Badge variant="secondary">{valueText(item.status)}</Badge>{item.status === "active" && <ReasonAction trigger="Revoke delegation" title="Revoke Manager delegation?" description="Delegated invitation authority ends immediately. Existing invitation history remains." busy={busy} destructive onConfirm={(delegationReason) => void run(() => commandOwnerAdministration(`workforce-delegations/${String(item.id)}`, { brand_id: brandId, reason: delegationReason }, "DELETE"), "Manager delegation revoked.")} />}</div>} />
       <Alert><ShieldCheck /><AlertTitle>Qualified-majority governance is active</AlertTitle><AlertDescription>`qualified-majority-v2` keeps every active Owner equal. Silence is an abstention, affected Owners cannot vote on themselves, and Platform Root is only an independent security/permanence countersign—not a Brand Owner or business tie-break.</AlertDescription></Alert>

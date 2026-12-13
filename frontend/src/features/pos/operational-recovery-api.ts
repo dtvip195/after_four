@@ -1,6 +1,7 @@
 import { apiRequest } from "@/lib/api-client"
 import { array, envelope, optionalString, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
+import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
 import type { OrderCancellationCase, PreparationRemake } from "@/features/pos/types/operational-recovery"
 
@@ -55,8 +56,17 @@ async function requestCancellation(branchId: string, orderId: string, reason: st
 }
 
 async function cancellationTransition(branchId: string, orderId: string, caseId: string, transition: "approvals" | "closures", options: CommandOptions) {
+  const actionCode = transition === "approvals"
+    ? "pos.orders.cancel.approve"
+    : "pos.orders.exceptions.close"
+  const commandHeaders = await sensitiveCommandHeaders(branchId, actionCode, {
+    resource_type: "order_cancellation_case",
+    resource_reference: caseId,
+    approval_decision: transition === "approvals" ? "approve" : "close",
+    attributes: { order_id: orderId },
+  }, options.idempotencyKey)
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/${transition}`, {
-    method: "POST", csrf: true, headers: headers(options),
+    method: "POST", csrf: true, headers: commandHeaders,
   }))
   return decodeCancellation(root.data)
 }
@@ -75,8 +85,16 @@ async function requestRemake(branchId: string, orderId: string, caseId: string, 
 }
 
 async function remakeTransition(branchId: string, orderId: string, caseId: string, remakeId: string, transition: "approvals" | "queues" | "completions", options: CommandOptions) {
+  const commandHeaders = transition === "approvals"
+    ? await sensitiveCommandHeaders(branchId, "pos.preparation.remakes.approve", {
+      resource_type: "preparation_remake",
+      resource_reference: remakeId,
+      approval_decision: "approve",
+      attributes: { order_id: orderId, case_id: caseId },
+    }, options.idempotencyKey)
+    : headers(options)
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations/${caseId}/remakes/${remakeId}/${transition}`, {
-    method: "POST", csrf: true, headers: headers(options),
+    method: "POST", csrf: true, headers: commandHeaders,
   }))
   return decodeRemake(root.data)
 }

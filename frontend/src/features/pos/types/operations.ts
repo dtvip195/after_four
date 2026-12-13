@@ -46,6 +46,7 @@ type BankTransferInstructions = {
   state: "ready" | "configuration_required" | "payment_already_settled" | "order_not_eligible"
   amount: Money
   transferReference: string
+  qrPayload: string | null
   beneficiary: {
     bankName: string
     accountHolder: string

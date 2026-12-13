@@ -14,8 +14,23 @@ function deliveryToken(text: string) {
   return match[1]
 }
 
+async function signOutBusinessSession(page: import("@playwright/test").Page) {
+  const status = await page.evaluate(async () => {
+    const token = sessionStorage.getItem("after-four.csrf-token")
+    const response = await fetch("/api/v1/auth/session", {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "X-CSRF-Token": token ?? "" },
+    })
+    sessionStorage.removeItem("after-four.csrf-token")
+    window.dispatchEvent(new Event("after-four:session-expired"))
+    return response.status
+  })
+  expect(status).toBe(204)
+}
+
 test("Platform Root and equal Owner complete the real administration lifecycle", async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   const fixture = seedPlatformFixture()
   const cdp = await enableVirtualWebAuthn(page)
 
@@ -134,6 +149,40 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   await branchCard.getByRole("button", { name: "Create", exact: true }).click()
   await expect(page.getByRole("alert").filter({ hasText: "Branch created" })).toBeVisible()
 
+  const ownerBusinessAccessCard = page.getByText("Activate my business access", { exact: true })
+    .locator("xpath=ancestor::*[@data-slot='card']")
+  await ownerBusinessAccessCard.getByLabel("Initial Branch").selectOption({ label: "E2E Delegated Branch" })
+  await ownerBusinessAccessCard.getByLabel("Business username").fill("owner-business-e2e")
+  await ownerBusinessAccessCard.getByRole("button", { name: "Verify & create access invitation" }).click()
+  const ownerBusinessInvitationAlert = await page.getByRole("alert")
+    .filter({ hasText: "Delivery token" }).textContent()
+  const ownerBusinessInvitationToken = deliveryToken(ownerBusinessInvitationAlert ?? "")
+
+  const ownerBusinessPassword = "E2E Owner business password 2026!"
+  await page.goto(`/workforce/invitation?token=${encodeURIComponent(ownerBusinessInvitationToken)}`)
+  await page.getByLabel("Password", { exact: true }).fill(ownerBusinessPassword)
+  await page.getByLabel("Confirm password").fill(ownerBusinessPassword)
+  await page.getByRole("button", { name: "Activate account" }).click()
+  await expect(page.getByText("Account activated")).toBeVisible()
+  await page.goto("/sign-in")
+  await page.getByLabel("Organization ID").fill(workforceOrganizationId)
+  await page.getByLabel("Tên đăng nhập").fill("owner-business-e2e")
+  await page.getByLabel("Mật khẩu").fill(ownerBusinessPassword)
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
+  await expect(page).toHaveURL(/\/menu$/)
+
+  await page.goto("/owner/administration")
+  const bankConfigurationCard = page.getByText("Activate bank beneficiary configuration", { exact: true })
+    .locator("xpath=ancestor::*[@data-slot='card']")
+  await bankConfigurationCard.getByLabel("Branch").selectOption({ label: "E2E Delegated Branch" })
+  await bankConfigurationCard.getByLabel("Bank name").fill("Disposable E2E Bank")
+  await bankConfigurationCard.getByLabel("Account holder").fill("DISPOSABLE E2E BENEFICIARY")
+  await bankConfigurationCard.getByLabel("Account identifier").fill("000011112222")
+  await bankConfigurationCard.getByRole("button", { name: "Verify & activate configuration" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: "Bank beneficiary configuration activated" }))
+    .toBeVisible()
+  await expect(page.getByText("Disposable E2E Bank · ••••2222", { exact: true })).toBeVisible()
+
   const workforceUsername = page.getByPlaceholder("Username")
   const workforceInvitationCard = workforceUsername.locator("xpath=ancestor::*[@data-slot='card']")
   await workforceInvitationCard.locator("select").first().selectOption({ label: "E2E Delegated Branch" })
@@ -152,6 +201,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   await page.getByRole("button", { name: "Activate account" }).click()
   await expect(page.getByText("Account activated")).toBeVisible()
 
+  await signOutBusinessSession(page)
   await page.goto("/sign-in")
   await page.getByLabel("Organization ID").fill(workforceOrganizationId)
   await page.getByLabel("Tên đăng nhập").fill("manager-e2e")
@@ -179,14 +229,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
     .filter({ hasText: "Delivery token" }).textContent()
   const staffInvitationToken = deliveryToken(staffInvitationAlert ?? "")
 
-  await page.evaluate(async () => {
-    const token = sessionStorage.getItem("after-four.csrf-token")
-    await fetch("/api/v1/auth/session", {
-      method: "DELETE", credentials: "include", headers: { "X-CSRF-Token": token ?? "" },
-    })
-    sessionStorage.removeItem("after-four.csrf-token")
-    window.dispatchEvent(new Event("after-four:session-expired"))
-  })
+  await signOutBusinessSession(page)
   await page.goto(`/workforce/invitation?token=${encodeURIComponent(staffInvitationToken)}`)
   await page.getByLabel("Password", { exact: true }).fill(workforcePassword)
   await page.getByLabel("Confirm password").fill(workforcePassword)
