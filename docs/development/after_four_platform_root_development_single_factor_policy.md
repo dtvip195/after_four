@@ -1,6 +1,7 @@
 # AFTER FOUR Platform Root Development Single-Factor Policy
 
-**Document status:** ACTIVE DEVELOPMENT EXCEPTION  
+**Document status:** ACTIVE
+**Policy scope:** DEVELOPMENT EXCEPTION
 **Policy version:** `root-webauthn-dev-single-factor-v1`  
 **Date:** 2026-12-07  
 **Production authority:** None

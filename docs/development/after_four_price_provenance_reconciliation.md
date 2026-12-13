@@ -1,6 +1,8 @@
 # AFTER FOUR — Price Provenance Reconciliation
 
-**Document status:** ACTIVE — DEVELOPMENT ONLY
+**Document status:** ACTIVE
+
+**Environment scope:** DEVELOPMENT ONLY
 
 **Owner authorization date:** 2026-12-07
 

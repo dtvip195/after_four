@@ -1,6 +1,8 @@
 # AFTER FOUR — First-Branch Launch Readiness Plan
 
-**Document status:** `RESEARCH COMPLETE — PLANNING ONLY`
+**Document status:** ACTIVE
+
+**Research status:** `RESEARCH COMPLETE — PLANNING ONLY`
 
 **Assessment date:** 2026-12-11 (Asia/Tokyo)
 

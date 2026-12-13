@@ -5,6 +5,8 @@
 **Document ID:** `AF-PLATFORM-BACKUP-DR-001`  
 **Date:** 2026-12-06
 
+**Last verified:** 2026-12-13 (Asia/Tokyo)
+
 ## 1. Recovery design
 
 Use managed PostgreSQL encrypted storage plus continuous WAL archiving/PITR as the primary recovery path. Add daily provider-native snapshots and a portable `pg_dump --format=custom --no-owner --no-acl` backup before high-risk migrations and at the approved daily interval. Store backups in a different failure domain/account with KMS encryption, object versioning/immutability, checksum inventory and deletion restricted to a separate backup role.
@@ -63,3 +65,19 @@ Dump checksums were `bb3e795f…e258` (historical-data snapshot) and `8b5330c3�
 - **Credential/key compromise:** isolate, rotate credentials, select recovery point based on forensic evidence, and assume notification ciphertext is exposed if both DB and encryption keys were compromised.
 - **Provider outage:** keep email disabled/pending; do not restore the database merely to retry mail.
 - **Audit/Price evidence concern:** freeze mutation, retain original storage/logs, and require security/Owner review before any reconciliation.
+
+## 7. Verified Stage B logical rehearsal — 2026-12-13
+
+`stage_b_backup_restore_rehearsal_spec.rb` created a representative financial dataset in disposable source database `after_four_migration_evidence_test_95623_d5dd8e5c544b`, wrote one custom archive with `--no-owner --no-acl`, and restored it with `--exit-on-error` into separate disposable target `after_four_migration_evidence_test_95623_beecb5ea3469`. Both databases and the temporary archive were removed by the harness after verification.
+
+- Backup identity: `64009c1d-aede-4f2d-8dd4-6a752eae8536`; generation `1`.
+- Restore attempt identity: `420d2327-dd5c-4e2c-ab61-eebf596250d6`.
+- PostgreSQL source/target: `18.7 (Homebrew)`.
+- Archive SHA-256: `0c7adfa02c0643b20ed4bbdba657519227611d0ef9635f7563acd1adf0b9d5ee`; size `1,191,624` bytes.
+- Local dump duration: `145.66 ms`; restore duration: `503.69 ms`; both exit status `0`.
+- Representative rows: 1 Cash Session, 2 counts, 3 movements, 4 Orders/Payments/Attempts, 1 unmatched bank evidence/case, 2 successful Refunds with approval/execution history, 1 cancellation/fence/consequence/completed remake, 2 Daily Closing revisions, and 6 audit events.
+- Control totals before and after restore: succeeded receipts `170,000` VND; successful Refunds `50,000` VND; signed cash movement `50,000` VND; latest closing net sales `120,000` VND.
+- Selected exact row-set SHA-256 values: cash sessions `3d616c2a797f8edbddea400fd374a073e8ac82a229abb45e42b017398f227d3a`; cash movements `dfbf67c977211d34fed271032ac6de43b184933e5de27443b24cd5915b822d60`; payment attempts `ac9b7e4cdee2ea8cd1d47e0bf8c800ba8acd709625d4e86e0eae0ec472d86d19`; unmatched bank evidence `469d8ca1f303b474ed3c55850577f6fbb7ee3846dd18bfd4799677cb01f2761b`; Refunds `37e2d59abd74051668ff99050ee86fa69a601ef24954af4e332efb7ab90166af`; cancellation case `77f95f6084afdb2a1f51b343182fa9cb390e7ccebe554f163c24fdc31beee872`; remake `79ef9c8d7848da3c00a85c579f6572adbcc0b32566d92341f7ecf4f00d680b73`; Daily Closing revisions `6d457325a6eecf1b3fef8b6d2ec8482cc0abc013e2da325280a7e09647262311`; audit events `4c14b85ad53f4987972643c1ae90c0c56af04b31ad8e2264bec6368907e9c34b`.
+- All 27 recorded table counts and row-set hashes were identical after restore; explicit orphan counts were zero; all foreign keys were validated; four immutable-history mutation probes were rejected; one duplicate-idempotency probe was rejected; and the second Branch retained zero Stage B rows.
+
+This proves one reproducible local logical restore of representative Stage B records. It does not prove managed-provider backup, encrypted off-site custody, WAL/PITR, KMS/key recovery, Production RPO/RTO, failover, or an operator-led incident restore.
