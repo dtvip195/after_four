@@ -1,6 +1,8 @@
 # AFTER FOUR Stage C First-Branch Operational Test Pack
 
-**Document status:** READY FOR OWNER-LED NON-PRODUCTION REHEARSAL
+**Document status:** ACTIVE
+
+**Operational readiness:** READY FOR OWNER-LED NON-PRODUCTION REHEARSAL
 
 **Prepared:** 2026-12-13 (Asia/Tokyo)
 

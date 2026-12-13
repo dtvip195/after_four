@@ -1,5 +1,7 @@
 # AFTER FOUR Stage C Completion Report
 
+**Document status:** ACTIVE
+
 **Report date:** 2026-12-13 (Asia/Tokyo)
 
 **Software verdict:** `STAGE_C_COMPLETE`
