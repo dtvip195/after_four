@@ -3,7 +3,7 @@
 **Document status:** CANONICAL
 
 **Governance state:** Canonical logical HTTP contract; authentication and POS Milestones 2B–2F are implemented on `development` within their recorded boundaries. No source milestone is thereby deployed or Production authorized.
-**Date:** 2026-12-06
+**Date:** 2026-12-14
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Integrity Rules](after_four_data_integrity_rules.md) · [State Machines](after_four_state_machines.md) · [Error Catalog](after_four_api_error_catalog.md) · [Payment Model](after_four_payment_model.md) · [API ADR](adr/0009-api-conventions-versioning.md)
 
 ## 1. Contract stance and provenance
@@ -446,7 +446,7 @@ Operating Expenses use configurable control thresholds of 200,000 VND per Expens
 |---|---|---|
 | Approvals | `GET /approval-requests`, `POST /approval-requests/{id}/decisions` | Contract stable; threshold/self-approval policies `OPEN_DECISION` |
 | Reservations/tables | `POST /branches/{id}/reservations`, `POST /reservations/{id}/confirmations`, `/arrivals`, `/cancellations`; `POST /table-sessions`, `/table-assignments` | Resource shape stable; deposits/move/merge/split `OPEN_DECISION` |
-| Customer/loyalty | `POST /customers`, `POST /customers/{id}/consents`, `GET /customers/{id}/loyalty`, `POST /loyalty-adjustment-requests` | `SUPERSEDED_OR_UNAPPROVED_ILLUSTRATIONS`: Production MVP scope and [`SDP-CUST-03` through `SDP-CUST-22` and `SDP-CUST-A2`](after_four_customer_management_owner_decisions.md) are `OWNER_CONFIRMED`, but no endpoint, payload, response, error, or authorization contract is approved. `SDP-CUST-19` permits anonymous Orders without inferred Customer identity; later optional association, exact verification/capabilities, consent/legal details, and Loyalty rules remain unresolved. |
+| Customer/loyalty | Branch-scoped routes in §18 | `IMPLEMENTED_STAGE_E`: the 2026-12-14 delegation implements the bounded Customer, consent/privacy, optional Order association, Loyalty ledger/redemption/adjustment, and Purchase History contracts. Anonymous Orders remain valid; automatic merge, cross-Brand sharing, Promotion automation, and Production activation remain excluded. |
 | Feedback | `POST /branches/{id}/customer-feedback`, `POST /customer-feedback/{id}/triage`, `/resolutions`, `/reopenings` | State machine stable; retention `LEGAL_VALIDATION` |
 | Printing | `POST /print-jobs`, `GET /print-jobs/{id}`, `POST /print-jobs/{id}/retries` | Stable and independent from Payment/Preparation; hardware `OPEN_DECISION` |
 | Reporting | Owner Dashboard read models for daily/weekly/monthly/custom ranges and comparisons; daily Telegram delivery history/retries | Direction and first-Hoi-An-Branch cutoff `00:00 Asia/Ho_Chi_Minh` are `OWNER_CONFIRMED`; exact metrics, cross-midnight allocation, Branch scope, schedule, recipients, privacy, and failure escalation remain `UNRESOLVED`; no endpoint or Telegram implementation authorized |
@@ -501,7 +501,7 @@ External adapters are injected behind internal ports only where production and t
 | Operating-day definition and cash representation | Cash Session, daily float, delegated-expense accumulation, reports | Cutoff/timezone boundary and physical/API representation | Documentation/model design only; implementation blocked |
 | Reporting details | Owner Dashboard and daily Telegram report | Schedule, recipients, formulas, cross-midnight allocation, Branch scope, privacy, and failure escalation; the first-Branch cutoff itself is confirmed | Read-model design can proceed; production delivery blocked |
 | Transfer cost timing | Transfer receipt valuation | Cost snapshot at dispatch or receipt and rounding | Quantity flow yes; production valuation blocked |
-| Customer Profile and association | Customer association/search/create | Approved policy requires Vietnam-only mobile validation, Organization-wide phone admission control, scoped non-disclosing visibility, controlled changes/anonymization, and no automatic merge. [WP-T1](after_four_customer_technical_design.md) proposes logical Application inputs/outcomes, fail-closed authorization dependency, and non-disclosure semantics; no public endpoint, DTO, error mapping, runtime authorization contract, or implementation is approved. | SDP-CUST-19 permits Orders to be created and completed without a Customer Profile as context outside Candidate E. Optional later Customer association, exact verification/capabilities, consent/legal detail, and replacement endpoint/error contracts remain unresolved; no Customer API implementation is authorized. |
+| Customer Profile and association | Customer association/search/create | Stage E implements Vietnam-only mobile validation, Organization-wide admission, scoped views, controlled correction/anonymization, and optional Draft association. No automatic merge or identity inference. | Implemented on the Stage E branch; Production privacy/legal and key-management acceptance remain gated. |
 | Payment provider | Attempt fields, webhook/reconciliation adapter | Provider/methods and authoritative result contract | Cash slice yes; electronic integration blocked |
 | Offline operations | Idempotency lifetime, device auth, queued commands | Which commands may work offline | Online-authoritative API yes; offline queue blocked |
 | Tax/accounting | Totals, invoices, payroll, payable/expense/report contracts | Current legal/accounting/provider obligations | Non-tax prototype/foundation only; production finance acceptance blocked |
@@ -537,4 +537,35 @@ The authentication-session subset, POS Milestone 2B reads, POS Milestone 2C Cata
 ## 17. Platform Administration contract amendment
 
 The Owner-authorized Platform Administration surface uses distinct Root and Owner identity/session channels, the canonical `Brand → Organization → Branch` hierarchy and approved `qualified-majority-v2` governance. Its implemented endpoints, assurance requirements, scope rules, and recorded gaps are canonical in [AF-PLATFORM-ADMIN-API-001](after_four_platform_administration_api.md) and [ADR-0021](adr/0021-qualified-majority-owner-governance.md). That contract supersedes this document's earlier generic Owner-authentication proposal only for the Platform Owner Identity surface; Organization User/POS authentication remains unchanged.
+
+## 18. Stage E Customer, Loyalty, and growth contract amendment
+
+All Customer and Loyalty routes are nested below an authorized Branch and use the existing business
+Session, CSRF, Branch authorization, idempotency, optimistic version, and action-bound step-up rules.
+
+| Method and path | Purpose | Principal controls |
+|---|---|---|
+| `GET /api/v1/branches/{branch_id}/customers?q=...` | Search by canonical mobile or opaque Customer UUID | Organization/Branch-scoped read; safe minimal result; access evidence |
+| `POST /api/v1/branches/{branch_id}/customers` | Register active Customer | Customer-register capability; `Idempotency-Key`; phone admission transaction |
+| `GET /api/v1/branches/{branch_id}/customers/{id}` | Profile, consent, cases, and Loyalty snapshot | Scoped read; ordinary response does not reveal full contact fields |
+| `PATCH /api/v1/branches/{branch_id}/customers/{id}` | Controlled Profile correction | Manage capability; action-bound step-up; `If-Match` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/consent-events` | Append grant/withdrawal evidence | Service capability; `Idempotency-Key` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/service-notes` | Append encrypted service note | Service capability; `Idempotency-Key` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/privacy-cases` | Open privacy-rights case | Service capability; `Idempotency-Key` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/privacy-cases/{case_id}/decisions` | Verify and decide case | Manage capability; action-bound step-up; `If-Match` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/anonymization` | Execute approved anonymization | Manage capability; action-bound step-up; `If-Match` |
+| `GET /api/v1/branches/{branch_id}/customers/{id}/purchase-history` | Branch-scoped Order/Payment/Refund history | Scoped read; no duplicated history table |
+| `POST /api/v1/branches/{branch_id}/orders/{order_id}/customer-association` | Associate active Customer to mutable Order | Associate capability; `If-Match` |
+| `GET /api/v1/branches/{branch_id}/customers/{id}/loyalty` | Account and last 100 ledger entries | Loyalty-read capability |
+| `POST /api/v1/branches/{branch_id}/orders/{order_id}/loyalty-redemptions` | Atomically redeem against Order | Redeem capability; `Idempotency-Key`; `If-Match` |
+| `POST /api/v1/branches/{branch_id}/customers/{id}/loyalty-adjustment-requests` | Request reasoned adjustment | Adjustment-request capability; `Idempotency-Key` |
+| `POST /api/v1/branches/{branch_id}/loyalty-adjustment-requests/{id}/decisions` | Owner approve/reject | Owner action-bound step-up; `If-Match`; no self-approval |
+
+Owner control-plane additions are `GET /api/v1/owner/administration/branch-onboarding`, `PATCH
+/api/v1/owner/administration/branches/{id}/onboarding`, `POST
+/api/v1/owner/administration/branches/{id}/activation`, `POST
+/api/v1/owner/administration/branches/{id}/suspension`, `GET
+/api/v1/owner/administration/integrations`, and `GET
+/api/v1/owner/administration/growth-overview`. Exact route declarations in
+`backend/config/routes.rb` remain the executable contract.
 

@@ -3,7 +3,7 @@
 **Document status:** CANONICAL
 
 **Governance state:** Canonical enforcement contract; POS 2C Catalog candidate enforcement is implemented as recorded in §5.0, while other rows retain their stated proposal status
-**Date:** 2026-12-03
+**Date:** 2026-12-14
 **Sources:** [Owner Decision Baseline](after_four_owner_decision_baseline.md) · [DDD Foundation](after_four_ddd_foundation.md) · [Business Domain Model](after_four_business_domain_model.md) · [Logical ERD](after_four_erd.md) · [Data Dictionary](after_four_data_dictionary.md) · [Payment Model](after_four_payment_model.md) · [Schema ADR](adr/0010-database-migrations-and-schema.md) · [Background Job ADR](adr/0007-background-jobs-and-outbox.md)
 
 ## 1. Enforcement model and provenance
@@ -477,4 +477,27 @@ Before Rails/PostgreSQL foundation work, reviewers should confirm:
 - API contracts and state machines can express unknown, pending, failed, retryable, and corrected states without overloading one status.
 
 The next phase is an **API Contract and State Machine review**. Rails/PostgreSQL implementation begins only after these three documents are accepted.
+
+## 18. Stage E implemented integrity amendment
+
+The 2026-12-14 Stage E delegation implements these additional PostgreSQL and transaction invariants:
+
+- one current/restricted phone admission per canonical phone digest and Organization; registration and
+  correction lock admission state and reject conflicting concurrent writes;
+- encrypted Customer payload with keyed lookup digests; append-only consent, service-note, and data-access
+  evidence; approved anonymization restricts the phone and freezes Loyalty without deleting history;
+- one Loyalty Account per Customer; append-only ledger with unique account sequence, command key, and
+  source/movement identity; cached balance/sequence update in the same locked transaction;
+- one Loyalty redemption per Order; Order arithmetic enforces
+  `payable = gross - loyalty_redemption`, positive payable, and immutable financial fields after Draft;
+- Payment earning and Refund reversal are source-idempotent and run only after successful financial state;
+- privacy cases and adjustment requests use Organization-scoped command keys, optimistic versions, and
+  same-key/different-input conflict behavior;
+- Owner-created Branches begin suspended and activate only after a locked recheck of settings, active
+  Manager assignment, published menu, and local assortment; no synthetic legacy onboarding evidence;
+- Stage E evidence tables reject `UPDATE`/`DELETE` through PostgreSQL triggers. Runtime provisioning grants
+  append-only or mutable access according to table purpose and does not grant DDL/trigger ownership.
+
+Fresh PostgreSQL 18.7 migration-chain and structure-load equivalence are required verification. These
+rules authorize no migration against `after_four_development` or Production.
 
