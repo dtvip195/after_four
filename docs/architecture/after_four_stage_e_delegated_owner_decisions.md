@@ -1,8 +1,9 @@
 # AFTER FOUR — Stage E Delegated Owner Decisions
 
-**Document status:** `DELEGATED_OWNER_DECISION_APPROVED`
+**Document status:** ACTIVE
 **Decision date:** 2026-12-14 (Asia/Tokyo)
 **Authority:** Owner-delegated Stage E product, business-policy, and technical authority
+**Decision classification:** `DELEGATED_OWNER_DECISION_APPROVED`
 **Scope:** Stage E — Growth & Platform Maturity only
 
 This register records decisions made under the Owner's explicit Stage E delegation. It does not

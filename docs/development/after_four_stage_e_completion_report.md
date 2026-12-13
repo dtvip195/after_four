@@ -1,5 +1,6 @@
 # AFTER FOUR — Stage E Completion Report
 
+**Document status:** ACTIVE
 **Report date:** 2026-12-14 (Asia/Tokyo)
 **Stage:** E — Growth & Platform Maturity
 **Branch:** `feat/stage-e-growth-platform-maturity`
