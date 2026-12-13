@@ -1,9 +1,14 @@
 # ADR-0022: Stage D Inventory context and append-only stock ledger
 
-- **Status:** Accepted under Owner-delegated Stage D authority
-- **Date:** 2026-12-13
-- **Authority:** `DELEGATED_OWNER_DECISION_APPROVED`
-- **Supersedes:** proposed Recipe ownership in Catalog where it would create operational Recipe or stock authority
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
+
+**Decision date:** 2026-12-13
+
+**Authority:** `DELEGATED_OWNER_DECISION_APPROVED`
+
+**Supersedes:** proposed Recipe ownership in Catalog where it would create operational Recipe or stock authority
 
 ## Context
 

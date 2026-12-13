@@ -1,7 +1,11 @@
 # AFTER FOUR Stage D First-Branch Operational Test Pack
 
-**Status:** READY FOR OWNER-LED NON-PRODUCTION REHEARSAL
+**Document status:** ACTIVE
+
+**Operational status:** READY FOR OWNER-LED NON-PRODUCTION REHEARSAL
+
 **Date:** 2026-12-13 (Asia/Tokyo)
+
 **Database rule:** use an invocation-owned disposable database or an explicitly authorized non-Production rehearsal database; never Production.
 
 ## 1. Purpose and evidence classes
