@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from "react"
+import { AlertTriangle, Check, PackageX, RefreshCw } from "lucide-react"
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { useAuth } from "@/features/auth/auth-context"
+import { useBranchScope } from "@/features/pos/branch-scope-context"
+import { OperationFeedback } from "@/features/pos/components/operation-feedback"
+import { changeBranchAvailability, readBranchAvailability } from "@/features/pos/frontline-api"
+import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+
+import type { BranchAvailability } from "@/features/pos/types/operations"
+
+function AvailabilityPage() {
+  const { branch, loading: branchLoading, error: branchError } = useBranchScope()
+  const { commandReady } = useAuth()
+  const [items, setItems] = useState<BranchAvailability[]>([])
+  const [selected, setSelected] = useState<BranchAvailability | null>(null)
+  const [reason, setReason] = useState("")
+  const [expectedRestoredAt, setExpectedRestoredAt] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [readError, setReadError] = useState<unknown>(null)
+  const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
+  const branchId = branch?.id
+
+  const reload = useCallback(async (signal?: AbortSignal) => {
+    if (!branchId) return
+    setLoading(true)
+    setReadError(null)
+    try {
+      const next = await readBranchAvailability(branchId, signal)
+      setItems(next)
+      setSelected((current) => current ? next.find((item) => item.variantId === current.variantId) ?? null : null)
+    } catch (caught: unknown) {
+      if (!(caught instanceof DOMException && caught.name === "AbortError")) setReadError(caught)
+    } finally {
+      if (!signal?.aborted) setLoading(false)
+    }
+  }, [branchId])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => { void reload(controller.signal) })
+    return () => controller.abort()
+  }, [reload])
+
+  async function transition(available: boolean) {
+    if (!branchId || !selected) return
+    try {
+      const next = await runCommand(
+        `availability:${selected.variantId}`,
+        `${selected.variantId}:${selected.version}:${available}:${reason}:${expectedRestoredAt}`,
+        (key) => changeBranchAvailability(branchId, selected, {
+          available,
+          reason: reason.trim() || null,
+          expectedRestoredAt: available || !expectedRestoredAt ? null : new Date(expectedRestoredAt).toISOString(),
+        }, { idempotencyKey: key })
+      )
+      setItems((current) => current.map((item) => item.variantId === next.variantId ? next : item))
+      setSelected(next)
+      setReason("")
+      setExpectedRestoredAt("")
+    } catch { /* The shared command hook keeps unknown outcomes recoverable. */ }
+  }
+
+  if (branchLoading) return <p role="status">Đang xác minh Branch…</p>
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+
+  return <div className="space-y-5">
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div><p className="text-meta font-bold tracking-label text-brand-clay">AVAILABILITY · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tạm hết món nhanh</h1><p className="mt-1 text-sm text-muted-foreground">Trạng thái Branch authoritative; không gỡ menu published và không thay đổi các Order đã nhận.</p></div>
+      <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
+    </header>
+    {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để gửi lệnh. Staff vẫn có thể xem trạng thái; chỉ Owner/Manager được thay đổi.</AlertDescription></Alert>}
+    <OperationFeedback error={readError} />
+    <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
+    {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải availability authoritative của Branch…</p>}
+    {unknownOutcome && <Alert role="status"><AlertTriangle /><AlertTitle>Kết quả chưa xác định</AlertTitle><AlertDescription>Làm mới danh sách trước khi thử lại; menu và backend confirmation vẫn là nguồn authoritative.</AlertDescription></Alert>}
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Trạng thái món theo Branch">
+        {items.length === 0 && !loading ? <Card className="sm:col-span-2"><CardContent className="py-10 text-center text-muted-foreground">Không có món trong Branch assortment.</CardContent></Card> : items.map((item) => <button key={item.variantId} type="button" className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setSelected(item); setReason(""); setExpectedRestoredAt("") }}>
+          <Card className={selected?.variantId === item.variantId ? "h-full ring-2 ring-primary" : "h-full hover:bg-accent/40"}><CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{item.productName}</CardTitle><CardDescription>{item.variantName} · v{item.version}</CardDescription></div><Badge variant={item.available ? "default" : "destructive"}>{item.available ? "Đang bán" : "Tạm hết"}</Badge></div></CardHeader><CardContent className="text-sm text-muted-foreground">{item.reason ?? "Chưa có sự kiện stockout"}{item.expectedRestoredAt ? ` · dự kiến ${new Date(item.expectedRestoredAt).toLocaleString("vi-VN")}` : ""}</CardContent></Card>
+        </button>)}
+      </section>
+      <aside aria-label="Thay đổi availability">
+        {!selected ? <Card><CardContent className="py-10 text-center text-muted-foreground"><PackageX className="mx-auto mb-3 size-8" />Chọn món để xem quyền thao tác.</CardContent></Card> : <Card><CardHeader><CardTitle>{selected.productName}</CardTitle><CardDescription>{selected.variantName} · thay đổi có hiệu lực ngay sau xác nhận backend</CardDescription></CardHeader><CardContent className="space-y-4">
+          {!selected.available && <Alert><AlertTitle>Món đang tạm hết</AlertTitle><AlertDescription>POS mới sẽ hiển thị không khả dụng. Order đã được chấp nhận không bị thay đổi.</AlertDescription></Alert>}
+          {selected.available && <div className="space-y-2"><Label htmlFor="stockout-reason">Lý do bắt buộc</Label><Textarea id="stockout-reason" maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ví dụ: hết nguyên liệu trong ca" /></div>}
+          {selected.available && <div className="space-y-2"><Label htmlFor="stockout-expected">Dự kiến bán lại (tùy chọn)</Label><Input id="stockout-expected" type="datetime-local" className="min-h-target" value={expectedRestoredAt} onChange={(event) => setExpectedRestoredAt(event.target.value)} /></div>}
+          {selected.available ? <Button variant="destructive" className="min-h-target w-full" disabled={!commandReady || busySlot !== null || !reason.trim()} onClick={() => void transition(false)}><PackageX />Đánh dấu tạm hết</Button> : <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void transition(true)}><Check />Khôi phục bán</Button>}
+          <p className="text-xs text-muted-foreground">Quyền thay đổi: Branch Manager hoặc Owner có Session MFA. Staff chỉ xem.</p>
+        </CardContent></Card>}
+      </aside>
+    </div>
+  </div>
+}
+
+export { AvailabilityPage }

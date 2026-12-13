@@ -130,6 +130,12 @@ module Catalog
               scope:,
               attributes: arguments.fetch(:attributes)
             )
+          when :availability_transition
+            branch_menu.change_availability(
+              authorization:,
+              scope:,
+              attributes: arguments.fetch(:attributes)
+            )
           when :menu_publish
             branch_menu.publish_menu(authorization:, scope:, **arguments)
           else

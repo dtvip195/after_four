@@ -1860,7 +1860,14 @@ BEGIN
         END IF;
         target_type := 'catalog.branch_assortment';
       END IF;
-    WHEN 'menu_publish' THEN
+    WHEN 'availability_transition' THEN
+    allowed_keys := ARRAY['available', 'lock_version', 'updated_at'];
+    IF TG_TABLE_NAME <> 'catalog_branch_assortments' OR TG_OP <> 'UPDATE'
+      OR NOT changed_keys <@ allowed_keys THEN
+      RAISE EXCEPTION 'Invalid Branch availability boundary' USING ERRCODE = '42501';
+    END IF;
+    target_type := 'catalog.branch_assortment';
+  WHEN 'menu_publish' THEN
       allowed_keys := ARRAY['publication_status', 'published_at', 'publication_revision', 'lock_version', 'updated_at'];
       IF TG_TABLE_NAME <> 'catalog_branch_menus'
         OR (TG_OP = 'UPDATE' AND NOT changed_keys <@ allowed_keys)
@@ -1944,9 +1951,16 @@ BEGIN
   WHERE roles.id = context_record.role_assignment_reference
     AND roles.user_id = context_record.actor_id
     AND roles.organization_id = context_record.organization_id
-    AND roles.role_code = 'owner'
-    AND roles.brand_id IS NULL
-    AND roles.branch_id IS NULL
+    AND (
+    (context_record.operation = 'availability_transition' AND (
+      (roles.role_code = 'owner' AND roles.brand_id IS NULL AND roles.branch_id IS NULL)
+      OR (roles.role_code = 'branch_manager'
+        AND roles.brand_id = context_record.brand_id
+        AND roles.branch_id = context_record.branch_id)
+    ))
+    OR (context_record.operation <> 'availability_transition'
+      AND roles.role_code = 'owner' AND roles.brand_id IS NULL AND roles.branch_id IS NULL)
+  )
     AND roles.effective_from <= statement_timestamp()
     AND (roles.effective_until IS NULL OR roles.effective_until > statement_timestamp())
     AND roles.terminated_at IS NULL
@@ -1961,7 +1975,11 @@ BEGIN
     AND assurances.session_id = context_record.session_id
     AND assurances.user_id = context_record.actor_id
     AND assurances.organization_id = context_record.organization_id
-    AND assurances.branch_id IS NULL
+    AND (
+    (context_record.operation = 'availability_transition'
+      AND (assurances.branch_id IS NULL OR assurances.branch_id = context_record.branch_id))
+    OR (context_record.operation <> 'availability_transition' AND assurances.branch_id IS NULL)
+  )
     AND assurances.action_code = context_record.capability
     AND assurances.verified_at <= statement_timestamp()
     AND assurances.expires_at > statement_timestamp()
@@ -2017,6 +2035,7 @@ BEGIN
     WHEN 'price_submit' THEN 'catalog.price.manage'
     WHEN 'price_cancel' THEN 'catalog.price.manage'
     WHEN 'assortment_upsert' THEN 'catalog.branch_assortment.manage'
+    WHEN 'availability_transition' THEN 'pos.catalog.availability.manage'
     WHEN 'menu_publish' THEN 'catalog.branch_menu.publish'
     ELSE NULL
   END;
@@ -2075,9 +2094,14 @@ BEGIN
     WHERE id = p_role_assignment_reference
       AND user_id = p_actor_id
       AND organization_id = p_organization_id
-      AND role_code = 'owner'
-      AND brand_id IS NULL
-      AND branch_id IS NULL
+      AND (
+        (p_operation = 'availability_transition' AND (
+          (role_code = 'owner' AND brand_id IS NULL AND branch_id IS NULL)
+          OR (role_code = 'branch_manager' AND brand_id = p_brand_id AND branch_id = p_branch_id)
+        ))
+        OR (p_operation <> 'availability_transition'
+          AND role_code = 'owner' AND brand_id IS NULL AND branch_id IS NULL)
+      )
       AND effective_from <= statement_timestamp()
       AND (effective_until IS NULL OR effective_until > statement_timestamp())
       AND terminated_at IS NULL
@@ -2093,7 +2117,10 @@ BEGIN
       AND session_id = p_session_id
       AND user_id = p_actor_id
       AND organization_id = p_organization_id
-      AND branch_id IS NULL
+      AND (
+        (p_operation = 'availability_transition' AND (branch_id IS NULL OR branch_id = p_branch_id))
+        OR (p_operation <> 'availability_transition' AND branch_id IS NULL)
+      )
       AND action_code = required_capability
       AND verified_at <= statement_timestamp()
       AND expires_at > statement_timestamp()
@@ -2408,13 +2435,23 @@ CREATE FUNCTION public.catalog_runtime_authorization_is_current(p_context_id uui
       AND users.status = 'active'
       AND (users.locked_at IS NULL
         OR users.locked_at <= statement_timestamp() - interval '15 minutes')
-      AND roles.role_code = 'owner'
-      AND roles.brand_id IS NULL
-      AND roles.branch_id IS NULL
+      AND (
+        (contexts.operation = 'availability_transition' AND (
+          (roles.role_code = 'owner' AND roles.brand_id IS NULL AND roles.branch_id IS NULL)
+          OR (roles.role_code = 'branch_manager'
+            AND roles.brand_id = contexts.brand_id AND roles.branch_id = contexts.branch_id)
+        ))
+        OR (contexts.operation <> 'availability_transition'
+          AND roles.role_code = 'owner' AND roles.brand_id IS NULL AND roles.branch_id IS NULL)
+      )
       AND roles.effective_from <= statement_timestamp()
       AND (roles.effective_until IS NULL OR roles.effective_until > statement_timestamp())
       AND roles.terminated_at IS NULL
-      AND assurances.branch_id IS NULL
+      AND (
+        (contexts.operation = 'availability_transition'
+          AND (assurances.branch_id IS NULL OR assurances.branch_id = contexts.branch_id))
+        OR (contexts.operation <> 'availability_transition' AND assurances.branch_id IS NULL)
+      )
       AND assurances.action_code = contexts.capability
       AND assurances.verified_at <= statement_timestamp()
       AND assurances.expires_at > statement_timestamp()
@@ -9408,6 +9445,21 @@ $$;
 
 
 --
+-- Name: protect_stage_c_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_stage_c_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Stage C historical evidence is append-only'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: protect_terminal_payment_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11008,6 +11060,28 @@ CREATE TABLE public.catalog_branch_assortments (
 
 
 --
+-- Name: catalog_branch_availability_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.catalog_branch_availability_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    catalog_branch_assortment_id uuid CONSTRAINT catalog_branch_availability_catalog_branch_assortment__not_null NOT NULL,
+    catalog_variant_id uuid NOT NULL,
+    previous_available boolean NOT NULL,
+    available boolean NOT NULL,
+    reason character varying(500),
+    expected_restored_at timestamp(6) without time zone,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT catalog_branch_availability_events_shape CHECK (((previous_available IS DISTINCT FROM available) AND (available OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))) AND ((available = false) OR (expected_restored_at IS NULL))))
+);
+
+
+--
 -- Name: catalog_branch_menus; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11318,6 +11392,54 @@ CREATE TABLE public.employees (
 
 
 --
+-- Name: operations_print_job_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operations_print_job_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    operations_print_job_id uuid NOT NULL,
+    event_type character varying(32) NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    reason character varying(500),
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT operations_print_job_events_shape CHECK ((((event_type)::text = ANY (ARRAY[('requested'::character varying)::text, ('submitted_to_browser'::character varying)::text, ('operator_confirmed'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text])) AND (((event_type)::text <> ALL (ARRAY[('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text])) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+);
+
+
+--
+-- Name: operations_print_jobs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operations_print_jobs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    original_print_job_id uuid,
+    source_kind character varying(32) NOT NULL,
+    source_id uuid NOT NULL,
+    source_number character varying(64) NOT NULL,
+    intended_destination character varying(32) NOT NULL,
+    document_snapshot jsonb NOT NULL,
+    document_fingerprint character varying(64) NOT NULL,
+    reprint_reason character varying(500),
+    status character varying(32) NOT NULL,
+    requested_by_actor_id uuid NOT NULL,
+    request_idempotency_key character varying(200) NOT NULL,
+    requested_at timestamp(6) without time zone NOT NULL,
+    submitted_at timestamp(6) without time zone,
+    completed_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT operations_print_jobs_shape CHECK ((((source_kind)::text = ANY (ARRAY[('customer_receipt'::character varying)::text, ('preparation_ticket'::character varying)::text])) AND ((intended_destination)::text = ANY (ARRAY[('receipt_counter'::character varying)::text, ('preparation_bar'::character varying)::text])) AND ((document_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(document_snapshot) = 'object'::text) AND (((original_print_job_id IS NULL) AND (reprint_reason IS NULL)) OR ((original_print_job_id IS NOT NULL) AND (reprint_reason IS NOT NULL) AND ((length(btrim((reprint_reason)::text)) >= 1) AND (length(btrim((reprint_reason)::text)) <= 500)))) AND ((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('submitted_to_browser'::character varying)::text, ('operator_confirmed'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text]))))
+);
+
+
+--
 -- Name: order_cancellation_cases; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11560,6 +11682,26 @@ CREATE TABLE public.order_repricing_acceptances (
 
 
 --
+-- Name: order_table_reference_changes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_table_reference_changes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    previous_reference character varying(32),
+    new_reference character varying(32),
+    reason character varying(500),
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT order_table_reference_changes_shape CHECK ((((previous_reference)::text IS DISTINCT FROM (new_reference)::text) AND ((previous_reference IS NULL) OR ((length(btrim((previous_reference)::text)) >= 1) AND (length(btrim((previous_reference)::text)) <= 32))) AND ((new_reference IS NULL) OR ((length(btrim((new_reference)::text)) >= 1) AND (length(btrim((new_reference)::text)) <= 32))) AND (((previous_reference IS NULL) AND (reason IS NULL)) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+);
+
+
+--
 -- Name: orders; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11586,12 +11728,14 @@ CREATE TABLE public.orders (
     creation_request_fingerprint character varying(64) NOT NULL,
     commercial_schema_version smallint DEFAULT 2 NOT NULL,
     confirmation_request_fingerprint character varying(64),
+    table_reference character varying(32),
     CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text]))),
     CONSTRAINT orders_commercial_schema_version_valid CHECK ((commercial_schema_version = ANY (ARRAY[1, 2]))),
     CONSTRAINT orders_confirmation_request_fingerprint_format CHECK (((confirmation_request_fingerprint IS NULL) OR ((confirmation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT orders_creation_request_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
     CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT orders_table_reference_shape CHECK (((table_reference IS NULL) OR (((channel)::text = 'dine_in'::text) AND ((length(btrim((table_reference)::text)) >= 1) AND (length(btrim((table_reference)::text)) <= 32))))),
     CONSTRAINT orders_total_valid_for_lifecycle CHECK (((((status)::text = 'draft'::text) AND (total_amount >= 0)) OR (((status)::text <> 'draft'::text) AND (total_amount > 0))))
 );
 
@@ -12802,6 +12946,52 @@ CREATE TABLE public.preparation_execution_receipts (
 
 
 --
+-- Name: preparation_handoff_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_handoff_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    preparation_handoff_id uuid NOT NULL,
+    event_type character varying(32) NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    reason character varying(500),
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT preparation_handoff_events_shape CHECK ((((event_type)::text = ANY (ARRAY[('ready_confirmed'::character varying)::text, ('handed_over'::character varying)::text, ('issue_reported'::character varying)::text])) AND (((event_type)::text <> 'issue_reported'::text) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+);
+
+
+--
+-- Name: preparation_handoffs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.preparation_handoffs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    preparation_ticket_id uuid NOT NULL,
+    status character varying(24) NOT NULL,
+    ready_by_actor_id uuid NOT NULL,
+    ready_at timestamp(6) without time zone NOT NULL,
+    handed_over_by_actor_id uuid,
+    handed_over_at timestamp(6) without time zone,
+    linkage_basis character varying(32),
+    confirmation_method character varying(32),
+    ready_idempotency_key character varying(200) NOT NULL,
+    handoff_idempotency_key character varying(200),
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT preparation_handoffs_lifecycle_shape CHECK (((((status)::text = 'ready'::text) AND (handed_over_by_actor_id IS NULL) AND (handed_over_at IS NULL) AND (linkage_basis IS NULL) AND (confirmation_method IS NULL) AND (handoff_idempotency_key IS NULL) AND (lock_version = 0)) OR (((status)::text = 'handed_over'::text) AND (handed_over_by_actor_id IS NOT NULL) AND (handed_over_at IS NOT NULL) AND (handoff_idempotency_key IS NOT NULL) AND (lock_version = 1) AND ((((linkage_basis)::text = 'order_reference'::text) AND ((confirmation_method)::text = 'verbal_order_match'::text)) OR (((linkage_basis)::text = 'table_reference'::text) AND ((confirmation_method)::text = 'table_presence'::text))))))
+);
+
+
+--
 -- Name: preparation_items; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12916,9 +13106,12 @@ CREATE TABLE public.preparation_tickets (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    service_channel character varying(16) NOT NULL,
+    table_reference_snapshot character varying(32),
     CONSTRAINT preparation_tickets_lifecycle_shape CHECK (((((status)::text = 'queued'::text) AND (started_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'in_progress'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completed_at IS NOT NULL)))),
     CONSTRAINT preparation_tickets_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
+    CONSTRAINT preparation_tickets_service_location_shape CHECK ((((service_channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text])) AND ((table_reference_snapshot IS NULL) OR (((service_channel)::text = 'dine_in'::text) AND ((length(btrim((table_reference_snapshot)::text)) >= 1) AND (length(btrim((table_reference_snapshot)::text)) <= 32)))))),
     CONSTRAINT preparation_tickets_source_fingerprint_format CHECK (((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text])))
 );
@@ -13889,6 +14082,14 @@ ALTER TABLE ONLY public.catalog_branch_assortments
 
 
 --
+-- Name: catalog_branch_availability_events catalog_branch_availability_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT catalog_branch_availability_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: catalog_branch_menus catalog_branch_menus_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14001,6 +14202,22 @@ ALTER TABLE ONLY public.employees
 
 
 --
+-- Name: operations_print_job_events operations_print_job_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_job_events
+    ADD CONSTRAINT operations_print_job_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: operations_print_jobs operations_print_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_jobs
+    ADD CONSTRAINT operations_print_jobs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: order_cancellation_cases order_cancellation_cases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14062,6 +14279,14 @@ ALTER TABLE ONLY public.order_operational_case_events
 
 ALTER TABLE ONLY public.order_repricing_acceptances
     ADD CONSTRAINT order_repricing_acceptances_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_table_reference_changes order_table_reference_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_table_reference_changes
+    ADD CONSTRAINT order_table_reference_changes_pkey PRIMARY KEY (id);
 
 
 --
@@ -14486,6 +14711,22 @@ ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
 
 ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
     ADD CONSTRAINT preparation_failure_evidence_reference_unique UNIQUE (failure_reference);
+
+
+--
+-- Name: preparation_handoff_events preparation_handoff_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoff_events
+    ADD CONSTRAINT preparation_handoff_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_handoffs preparation_handoffs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT preparation_handoffs_pkey PRIMARY KEY (id);
 
 
 --
@@ -15002,6 +15243,20 @@ CREATE INDEX index_cash_sessions_on_previous_cash_session_id ON public.cash_sess
 
 
 --
+-- Name: index_catalog_branch_availability_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_catalog_branch_availability_events_on_branch_id ON public.catalog_branch_availability_events USING btree (branch_id);
+
+
+--
+-- Name: index_catalog_branch_availability_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_catalog_branch_availability_events_on_organization_id ON public.catalog_branch_availability_events USING btree (organization_id);
+
+
+--
 -- Name: index_categories_on_brand_status_position; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15051,6 +15306,41 @@ CREATE INDEX index_employees_on_organization_id ON public.employees USING btree 
 
 
 --
+-- Name: index_operations_print_job_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operations_print_job_events_on_branch_id ON public.operations_print_job_events USING btree (branch_id);
+
+
+--
+-- Name: index_operations_print_job_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operations_print_job_events_on_organization_id ON public.operations_print_job_events USING btree (organization_id);
+
+
+--
+-- Name: index_operations_print_jobs_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operations_print_jobs_on_branch_id ON public.operations_print_jobs USING btree (branch_id);
+
+
+--
+-- Name: index_operations_print_jobs_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operations_print_jobs_on_organization_id ON public.operations_print_jobs USING btree (organization_id);
+
+
+--
+-- Name: index_operations_print_jobs_on_original_print_job_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operations_print_jobs_on_original_print_job_id ON public.operations_print_jobs USING btree (original_print_job_id);
+
+
+--
 -- Name: index_order_cancellation_cases_on_branch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15097,6 +15387,27 @@ CREATE INDEX index_order_operational_case_events_on_branch_id ON public.order_op
 --
 
 CREATE INDEX index_order_operational_case_events_on_organization_id ON public.order_operational_case_events USING btree (organization_id);
+
+
+--
+-- Name: index_order_table_reference_changes_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_table_reference_changes_on_branch_id ON public.order_table_reference_changes USING btree (branch_id);
+
+
+--
+-- Name: index_order_table_reference_changes_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_table_reference_changes_on_order_id ON public.order_table_reference_changes USING btree (order_id);
+
+
+--
+-- Name: index_order_table_reference_changes_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_table_reference_changes_on_organization_id ON public.order_table_reference_changes USING btree (organization_id);
 
 
 --
@@ -15440,6 +15751,48 @@ CREATE UNIQUE INDEX index_preparation_execution_receipts_on_semantic_key ON publ
 --
 
 CREATE INDEX index_preparation_failure_evidence_on_event ON public.preparation_dispatch_failure_evidence USING btree (outbox_event_id, decided_at);
+
+
+--
+-- Name: index_preparation_handoff_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoff_events_on_branch_id ON public.preparation_handoff_events USING btree (branch_id);
+
+
+--
+-- Name: index_preparation_handoff_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoff_events_on_organization_id ON public.preparation_handoff_events USING btree (organization_id);
+
+
+--
+-- Name: index_preparation_handoffs_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoffs_on_branch_id ON public.preparation_handoffs USING btree (branch_id);
+
+
+--
+-- Name: index_preparation_handoffs_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoffs_on_order_id ON public.preparation_handoffs USING btree (order_id);
+
+
+--
+-- Name: index_preparation_handoffs_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoffs_on_organization_id ON public.preparation_handoffs USING btree (organization_id);
+
+
+--
+-- Name: index_preparation_handoffs_on_preparation_ticket_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_handoffs_on_preparation_ticket_id ON public.preparation_handoffs USING btree (preparation_ticket_id);
 
 
 --
@@ -15863,6 +16216,13 @@ CREATE INDEX ix_cash_sessions_branch_day_status ON public.cash_sessions USING bt
 
 
 --
+-- Name: ix_catalog_branch_availability_events_variant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_catalog_branch_availability_events_variant ON public.catalog_branch_availability_events USING btree (branch_id, catalog_variant_id, occurred_at);
+
+
+--
 -- Name: ix_daily_closing_reports_day_kind; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15881,6 +16241,13 @@ CREATE INDEX ix_employee_branch_assignments_branch_time ON public.employee_branc
 --
 
 CREATE INDEX ix_employee_branch_assignments_scope_time ON public.employee_branch_assignments USING btree (organization_id, employee_id, branch_id, effective_from);
+
+
+--
+-- Name: ix_operations_print_jobs_source; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_operations_print_jobs_source ON public.operations_print_jobs USING btree (branch_id, source_kind, source_id, requested_at);
 
 
 --
@@ -16332,6 +16699,13 @@ CREATE UNIQUE INDEX uq_catalog_branch_assortments_branch_variant ON public.catal
 
 
 --
+-- Name: uq_catalog_branch_availability_event_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_catalog_branch_availability_event_request ON public.catalog_branch_availability_events USING btree (branch_id, idempotency_key);
+
+
+--
 -- Name: uq_catalog_branch_menus_branch; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16465,6 +16839,20 @@ COMMENT ON INDEX public.uq_employees_id_organization IS 'POS-2A-B2:2026112812100
 
 
 --
+-- Name: uq_operations_print_job_events_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_operations_print_job_events_request ON public.operations_print_job_events USING btree (branch_id, event_type, idempotency_key);
+
+
+--
+-- Name: uq_operations_print_jobs_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_operations_print_jobs_request ON public.operations_print_jobs USING btree (branch_id, request_idempotency_key);
+
+
+--
 -- Name: uq_order_cancellation_cases_active; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16532,6 +16920,13 @@ CREATE UNIQUE INDEX uq_order_repricing_acceptances_operation_item ON public.orde
 --
 
 CREATE UNIQUE INDEX uq_order_repricing_acceptances_transition ON public.order_repricing_acceptances USING btree (transition_id);
+
+
+--
+-- Name: uq_order_table_reference_change_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_table_reference_change_request ON public.order_table_reference_changes USING btree (branch_id, idempotency_key);
 
 
 --
@@ -16808,6 +17203,34 @@ CREATE UNIQUE INDEX uq_preparation_cancellation_fences_order ON public.preparati
 
 
 --
+-- Name: uq_preparation_handoff_events_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_handoff_events_request ON public.preparation_handoff_events USING btree (branch_id, event_type, idempotency_key);
+
+
+--
+-- Name: uq_preparation_handoffs_handoff_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_handoffs_handoff_request ON public.preparation_handoffs USING btree (branch_id, handoff_idempotency_key) WHERE (handoff_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_preparation_handoffs_ready_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_handoffs_ready_request ON public.preparation_handoffs USING btree (branch_id, ready_idempotency_key);
+
+
+--
+-- Name: uq_preparation_handoffs_ticket; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_preparation_handoffs_ticket ON public.preparation_handoffs USING btree (preparation_ticket_id);
+
+
+--
 -- Name: uq_preparation_remakes_active_item; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17057,6 +17480,13 @@ CREATE TRIGGER cash_sessions_reject_delete BEFORE DELETE ON public.cash_sessions
 --
 
 CREATE TRIGGER catalog_branch_assortments_purge_forbidden BEFORE DELETE ON public.catalog_branch_assortments FOR EACH ROW EXECUTE FUNCTION public.catalog_reject_commercial_purge();
+
+
+--
+-- Name: catalog_branch_availability_events catalog_branch_availability_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER catalog_branch_availability_events_immutable BEFORE DELETE OR UPDATE ON public.catalog_branch_availability_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_c_history();
 
 
 --
@@ -17396,6 +17826,13 @@ CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR
 
 
 --
+-- Name: operations_print_job_events operations_print_job_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER operations_print_job_events_immutable BEFORE DELETE OR UPDATE ON public.operations_print_job_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_c_history();
+
+
+--
 -- Name: order_cancellation_cases order_cancellation_cases_reject_delete; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -17505,6 +17942,13 @@ CREATE TRIGGER order_repricing_acceptances_reject_mutation BEFORE DELETE OR UPDA
 --
 
 CREATE TRIGGER order_repricing_acceptances_validate_insert BEFORE INSERT ON public.order_repricing_acceptances FOR EACH ROW EXECUTE FUNCTION public.validate_order_repricing_acceptance_insert();
+
+
+--
+-- Name: order_table_reference_changes order_table_reference_changes_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_table_reference_changes_immutable BEFORE DELETE OR UPDATE ON public.order_table_reference_changes FOR EACH ROW EXECUTE FUNCTION public.protect_stage_c_history();
 
 
 --
@@ -17841,6 +18285,13 @@ CREATE TRIGGER preparation_execution_receipts_runtime_transition_guard BEFORE IN
 --
 
 CREATE TRIGGER preparation_execution_receipts_validate_insert BEFORE INSERT ON public.preparation_execution_receipts FOR EACH ROW EXECUTE FUNCTION public.validate_preparation_execution_receipt_insert();
+
+
+--
+-- Name: preparation_handoff_events preparation_handoff_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_handoff_events_immutable BEFORE DELETE OR UPDATE ON public.preparation_handoff_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_c_history();
 
 
 --
@@ -18602,6 +19053,14 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: order_table_reference_changes fk_rails_003a35d9e4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_table_reference_changes
+    ADD CONSTRAINT fk_rails_003a35d9e4 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_quarantines fk_rails_04b3a15bc4; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18634,6 +19093,14 @@ ALTER TABLE ONLY public.preparation_cancellation_consequences
 
 
 --
+-- Name: preparation_handoffs fk_rails_09036b289a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_09036b289a FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: daily_closing_reports fk_rails_091d6c7c99; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18655,6 +19122,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 ALTER TABLE ONLY public.workforce_invitation_delegations
     ADD CONSTRAINT fk_rails_09fbfc1d60 FOREIGN KEY (granted_by_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoffs fk_rails_0af604c6e7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_0af604c6e7 FOREIGN KEY (handed_over_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -18754,6 +19229,14 @@ ALTER TABLE ONLY public.cash_sessions
 
 
 --
+-- Name: operations_print_job_events fk_rails_1adec3979c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_job_events
+    ADD CONSTRAINT fk_rails_1adec3979c FOREIGN KEY (operations_print_job_id) REFERENCES public.operations_print_jobs(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_beneficiary_contexts fk_rails_1d019d3a56; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18807,6 +19290,14 @@ ALTER TABLE ONLY public.preparation_cancellation_fences
 
 ALTER TABLE ONLY public.preparation_remakes
     ADD CONSTRAINT fk_rails_227e0a5c57 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoff_events fk_rails_232121ce74; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoff_events
+    ADD CONSTRAINT fk_rails_232121ce74 FOREIGN KEY (preparation_handoff_id) REFERENCES public.preparation_handoffs(id) ON DELETE RESTRICT;
 
 
 --
@@ -18930,6 +19421,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 
 --
+-- Name: catalog_branch_availability_events fk_rails_3439d5e303; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT fk_rails_3439d5e303 FOREIGN KEY (catalog_branch_assortment_id) REFERENCES public.catalog_branch_assortments(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_sessions fk_rails_361c6ab211; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19034,6 +19533,14 @@ ALTER TABLE ONLY public.user_employee_links
 
 
 --
+-- Name: operations_print_jobs fk_rails_41dd71ee86; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_jobs
+    ADD CONSTRAINT fk_rails_41dd71ee86 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: business_webauthn_credentials fk_rails_4227828592; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19082,6 +19589,14 @@ ALTER TABLE ONLY public.business_action_assurances
 
 
 --
+-- Name: operations_print_jobs fk_rails_49d0c8da29; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_jobs
+    ADD CONSTRAINT fk_rails_49d0c8da29 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_notification_email_deliveries fk_rails_4a4a8c2233; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19127,6 +19642,22 @@ ALTER TABLE ONLY public.cash_counts
 
 ALTER TABLE ONLY public.cash_handovers
     ADD CONSTRAINT fk_rails_50421d0ef4 FOREIGN KEY (incoming_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_table_reference_changes fk_rails_51acc7ee86; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_table_reference_changes
+    ADD CONSTRAINT fk_rails_51acc7ee86 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_availability_events fk_rails_529ac4c8b9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT fk_rails_529ac4c8b9 FOREIGN KEY (catalog_variant_id) REFERENCES public.product_variants(id) ON DELETE RESTRICT;
 
 
 --
@@ -19234,6 +19765,14 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 
 --
+-- Name: operations_print_jobs fk_rails_66c3bee5a8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_jobs
+    ADD CONSTRAINT fk_rails_66c3bee5a8 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_cancellation_fences fk_rails_67bb40550f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19282,6 +19821,14 @@ ALTER TABLE ONLY public.preparation_dispatches
 
 
 --
+-- Name: catalog_branch_availability_events fk_rails_709d05796e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT fk_rails_709d05796e FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_movements fk_rails_710cb06806; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19303,6 +19850,14 @@ ALTER TABLE ONLY public.order_operational_case_events
 
 ALTER TABLE ONLY public.brand_owner_memberships
     ADD CONSTRAINT fk_rails_73b5259eee FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoffs fk_rails_74ce774dc2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_74ce774dc2 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -19391,6 +19946,14 @@ ALTER TABLE ONLY public.preparation_items
 
 ALTER TABLE ONLY public.owner_invitations
     ADD CONSTRAINT fk_rails_7ec9695a63 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operations_print_jobs fk_rails_7fa7d68496; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_jobs
+    ADD CONSTRAINT fk_rails_7fa7d68496 FOREIGN KEY (original_print_job_id) REFERENCES public.operations_print_jobs(id) ON DELETE RESTRICT;
 
 
 --
@@ -19503,6 +20066,30 @@ ALTER TABLE ONLY public.brand_owner_memberships
 
 ALTER TABLE ONLY public.owner_recovery_grants
     ADD CONSTRAINT fk_rails_962c6c6e9d FOREIGN KEY (membership_proposal_id) REFERENCES public.owner_membership_proposals(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_table_reference_changes fk_rails_97141eb33b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_table_reference_changes
+    ADD CONSTRAINT fk_rails_97141eb33b FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoffs fk_rails_9bfe69c1cb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_9bfe69c1cb FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: catalog_branch_availability_events fk_rails_9c0f10f8ac; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT fk_rails_9c0f10f8ac FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -19698,6 +20285,14 @@ ALTER TABLE ONLY public.payment_attempts
 
 
 --
+-- Name: order_table_reference_changes fk_rails_b7ce809cf3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_table_reference_changes
+    ADD CONSTRAINT fk_rails_b7ce809cf3 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: owner_recovery_grants fk_rails_b8c39e3772; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19818,6 +20413,14 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 
 --
+-- Name: preparation_handoffs fk_rails_c7abcba86a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_c7abcba86a FOREIGN KEY (ready_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_sessions fk_rails_c94b826b9d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19858,11 +20461,27 @@ ALTER TABLE ONLY public.platform_notification_delivery_attempts
 
 
 --
+-- Name: preparation_handoff_events fk_rails_cab5b98608; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoff_events
+    ADD CONSTRAINT fk_rails_cab5b98608 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_refunds fk_rails_cb3902310d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.payment_refunds
     ADD CONSTRAINT fk_rails_cb3902310d FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operations_print_job_events fk_rails_cc0d6c22fb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_job_events
+    ADD CONSTRAINT fk_rails_cc0d6c22fb FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -19898,6 +20517,14 @@ ALTER TABLE ONLY public.workforce_access_invitations
 
 
 --
+-- Name: preparation_handoffs fk_rails_d1564ab3ba; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoffs
+    ADD CONSTRAINT fk_rails_d1564ab3ba FOREIGN KEY (preparation_ticket_id) REFERENCES public.preparation_tickets(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_root_recovery_materials fk_rails_d168fbbc16; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19930,11 +20557,35 @@ ALTER TABLE ONLY public.cash_sessions
 
 
 --
+-- Name: catalog_branch_availability_events fk_rails_d443d8be54; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_branch_availability_events
+    ADD CONSTRAINT fk_rails_d443d8be54 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operations_print_job_events fk_rails_d4d2f2f38d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_job_events
+    ADD CONSTRAINT fk_rails_d4d2f2f38d FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: role_assignments fk_rails_d5d049f535; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.role_assignments
     ADD CONSTRAINT fk_rails_d5d049f535 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoff_events fk_rails_d6117ca6fd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoff_events
+    ADD CONSTRAINT fk_rails_d6117ca6fd FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20018,6 +20669,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 
 --
+-- Name: operations_print_job_events fk_rails_e1074b804a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operations_print_job_events
+    ADD CONSTRAINT fk_rails_e1074b804a FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_items fk_rails_e3cb28f071; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20063,6 +20722,14 @@ ALTER TABLE ONLY public.platform_root_recovery_approvals
 
 ALTER TABLE ONLY public.cash_sessions
     ADD CONSTRAINT fk_rails_ea2df8e183 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: preparation_handoff_events fk_rails_eaf970db56; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.preparation_handoff_events
+    ADD CONSTRAINT fk_rails_eaf970db56 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -21103,6 +21770,7 @@ WHERE NOT EXISTS (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213020000'),
 ('20261213015000'),
 ('20261213014000'),
 ('20261213013000'),

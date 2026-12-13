@@ -9,6 +9,7 @@ module Orders
             created_by_actor_id: record.created_by_actor_id,
             order_number: record.order_number,
             channel: record.channel,
+            table_reference: record.table_reference,
             status: record.status,
             total: Domain::ValueObjects::OrderTotal.new(
               amount: record.total_amount,
@@ -119,6 +120,7 @@ module Orders
             created_by_actor_id: order.created_by_actor_id,
             order_number: order.order_number,
             channel: order.channel.to_s,
+            table_reference: order.table_reference,
             status: order.status,
             total_amount: order.total.amount,
             currency_code: order.total.currency_code,

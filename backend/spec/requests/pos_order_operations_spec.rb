@@ -204,6 +204,66 @@ RSpec.describe "POS Order operations API", type: :request do
     end
   end
 
+  it "keeps an optional dine-in table reference across reloads and records attributable corrections" do
+    cookie, csrf = sign_in_owner
+    %w[pos.orders.create pos.orders.update pos.orders.read].each { |capability| grant_owner_mfa(capability) }
+    headers = mutation_headers(cookie, csrf)
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "dine_in", table_reference: "  Bàn   12  " } },
+      headers: headers.merge("Idempotency-Key" => "stage-c-table-order-create-0001"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    order_id = response.parsed_body.dig("data", "id")
+    expect(response.parsed_body.dig("data", "attributes", "table_reference")).to eq("Bàn 12")
+
+    correction_headers = headers.merge(
+      "Idempotency-Key" => "stage-c-table-correction-0001",
+      "If-Match" => %Q("v0")
+    )
+    post "/api/v1/branches/#{branch.id}/orders/#{order_id}/table-reference-changes",
+      params: { data: { table_reference: "Sân 2", reason: "Khách chuyển chỗ" } },
+      headers: correction_headers,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "table_reference")).to eq("Sân 2")
+
+    post "/api/v1/branches/#{branch.id}/orders/#{order_id}/table-reference-changes",
+      params: { data: { table_reference: "Sân 2", reason: "Khách chuyển chỗ" } },
+      headers: correction_headers,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+
+    post "/api/v1/branches/#{branch.id}/orders/#{order_id}/table-reference-changes",
+      params: { data: { table_reference: "Sân 2", reason: "Lý do khác" } },
+      headers: correction_headers,
+      as: :json
+    expect(response).to have_http_status(:conflict), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
+    expect(Orders::Infrastructure::Persistence::OrderTableReferenceChangeRecord
+      .where(order_id: order_id).pluck(:previous_reference, :new_reference, :reason))
+      .to eq([ [ "Bàn 12", "Sân 2", "Khách chuyển chỗ" ] ])
+
+    get "/api/v1/branches/#{branch.id}/orders/#{order_id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "table_reference")).to eq("Sân 2")
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "dine_in" } },
+      headers: headers.merge("Idempotency-Key" => "stage-c-no-table-order-0001"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "table_reference")).to be_nil
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway", table_reference: "Bàn 9" } },
+      headers: headers.merge("Idempotency-Key" => "stage-c-takeaway-table-invalid-0001"),
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_table_reference")
+  end
+
   private
 
   def sign_in_owner

@@ -15,6 +15,11 @@ ensure
   server&.close
 end
 
+def configured_loopback_port(name)
+  value = ENV[name]
+  value.nil? ? available_loopback_port : Integer(value, 10)
+end
+
 def wait_for_health!(uri, process_id)
   deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
   loop do
@@ -23,7 +28,7 @@ def wait_for_health!(uri, process_id)
 
     response = Net::HTTP.get_response(uri)
     return if response.is_a?(Net::HTTPSuccess)
-  rescue Errno::ECONNREFUSED, Errno::ECONNRESET
+  rescue EOFError, Errno::ECONNREFUSED, Errno::ECONNRESET
     raise "Rails E2E server did not become healthy" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
     sleep 0.1
@@ -64,8 +69,9 @@ test_beneficiaries = JSON.generate(
     "account_number" => "000011112222"
   }
 )
-backend_port = available_loopback_port
-frontend_port = available_loopback_port while frontend_port.nil? || frontend_port == backend_port
+backend_port = configured_loopback_port("PLAYWRIGHT_BACKEND_PORT")
+frontend_port = configured_loopback_port("PLAYWRIGHT_FRONTEND_PORT")
+frontend_port = available_loopback_port while frontend_port == backend_port
 backend_origin = "http://127.0.0.1:#{backend_port}"
 frontend_origin = "http://localhost:#{frontend_port}"
 backend_environment = ENV.to_h.merge(

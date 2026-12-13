@@ -13,6 +13,7 @@ module Preparation
 
         validates :preparation_dispatch_id, :order_id, :organization_id, :branch_id,
           :order_number_snapshot, :source_snapshot_fingerprint, :accepted_at,
+          :service_channel,
           presence: true
         validates :status, inclusion: { in: Domain::Aggregates::PreparationTicket::STATUSES }
         validates :source_snapshot_fingerprint, format: { with: /\A[0-9a-f]{64}\z/ }

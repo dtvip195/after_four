@@ -449,7 +449,186 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     remove_preparation_audit_failure!
   end
 
+  it "shows partial work, records explicit readiness, and completes one whole-ticket handoff idempotently" do
+    complete_ticket!(first_ticket)
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.preparation.handoff.read")
+
+    get "/api/v1/branches/#{branch.id}/preparation-handoffs", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    resources = response.parsed_body.fetch("data")
+    partial = resources.find { |resource| resource.dig("attributes", "ticket_id") == second_ticket.id }
+    completed = resources.find { |resource| resource.dig("attributes", "ticket_id") == first_ticket.id }
+    expect(partial.dig("attributes", "status")).to eq("preparing")
+    expect(partial.dig("attributes", "completed_item_count")).to eq(0)
+    expect(completed.dig("attributes", "status")).to eq("awaiting_ready")
+    expect(completed.dig("attributes", "items", 0)).to include(
+      "product_name" => "Cold Brew", "quantity" => 2, "status" => "completed"
+    )
+
+    grant_owner_mfa("pos.preparation.handoff.execute")
+    headers = mutation_headers(
+      cookie,
+      idempotency_key: "stage-c-handoff-ready-0001",
+      etag: %Q("v0")
+    )
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/readiness-confirmations",
+      params: {}, headers: headers, as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("false")
+    handoff_id = response.parsed_body.dig("data", "id")
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/readiness-confirmations",
+      params: {}, headers: headers, as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+
+    post "/api/v1/branches/#{branch.id}/preparation-handoffs/#{handoff_id}/completions",
+      params: { data: { linkage_basis: "order_reference", confirmation_method: "verbal_order_match" } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-handoff-complete-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("handed_over")
+
+    completion_headers = mutation_headers(
+      cookie,
+      idempotency_key: "stage-c-handoff-complete-0001",
+      etag: %Q("v0")
+    )
+    post "/api/v1/branches/#{branch.id}/preparation-handoffs/#{handoff_id}/completions",
+      params: { data: { linkage_basis: "order_reference", confirmation_method: "verbal_order_match" } },
+      headers: completion_headers,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+
+    post "/api/v1/branches/#{branch.id}/preparation-handoffs/#{handoff_id}/completions",
+      params: { data: { linkage_basis: "order_reference", confirmation_method: "table_presence" } },
+      headers: completion_headers,
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(Preparation::Infrastructure::Persistence::PreparationHandoffEventRecord
+      .where(preparation_handoff_id: handoff_id).pluck(:event_type))
+      .to contain_exactly("ready_confirmed", "handed_over")
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{second_ticket.id}/readiness-confirmations",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-handoff-unprepared-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found)
+
+    other_branch = create(:branch_record, brand: brand)
+    post "/api/v1/branches/#{other_branch.id}/preparation-handoffs/#{handoff_id}/completions",
+      params: { data: { linkage_basis: "order_reference", confirmation_method: "verbal_order_match" } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-handoff-wrong-branch-0001",
+        etag: %Q("v1")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "tracks browser printing, unknown outcomes, and exact-snapshot reprints without redispatch" do
+    complete_ticket!(first_ticket)
+    dispatch_count = Preparation::Infrastructure::Persistence::DispatchRecord.count
+    cookie = sign_in_owner
+    grant_owner_mfa("pos.print_jobs.execute")
+
+    post "/api/v1/branches/#{branch.id}/print-jobs",
+      params: { data: { source_kind: "preparation_ticket", source_id: first_ticket.id } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-print-create-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    job_id = response.parsed_body.dig("data", "id")
+    original_document = response.parsed_body.dig("data", "attributes", "document")
+    original_fingerprint = response.parsed_body.dig("data", "attributes", "document_fingerprint")
+
+    post "/api/v1/branches/#{branch.id}/print-jobs/#{job_id}/submissions",
+      params: {},
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-print-submit-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("submitted_to_browser")
+
+    post "/api/v1/branches/#{branch.id}/print-jobs/#{job_id}/unknown-outcomes",
+      params: { data: { reason: "Hộp thoại đóng nhưng chưa xác minh được giấy in" } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-print-unknown-0001",
+        etag: %Q("v1")
+      ),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("unknown")
+
+    post "/api/v1/branches/#{branch.id}/print-jobs",
+      params: {
+        data: {
+          source_kind: "preparation_ticket",
+          source_id: first_ticket.id,
+          original_print_job_id: job_id,
+          reprint_reason: "Bản đầu chưa xác định kết quả"
+        }
+      },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-print-reprint-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "document")).to eq(original_document)
+    expect(response.parsed_body.dig("data", "attributes", "document_fingerprint"))
+      .to eq(original_fingerprint)
+
+    post "/api/v1/branches/#{branch.id}/print-jobs",
+      params: {
+        data: {
+          source_kind: "preparation_ticket",
+          source_id: first_ticket.id,
+          original_print_job_id: job_id,
+          reprint_reason: "Lý do khác"
+        }
+      },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "stage-c-print-reprint-0001",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(Preparation::Infrastructure::Persistence::DispatchRecord.count).to eq(dispatch_count)
+  end
+
   private
+
+  def complete_ticket!(record)
+    repository = Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new
+    ticket = repository.lock(record.id)
+    item_id = ticket.items.first.id
+    ticket.start_item(item_id: item_id, actor_id: owner.id, expected_version: 0, now: now - 3.seconds)
+    ticket.complete_item(item_id: item_id, actor_id: owner.id, expected_version: 1, now: now - 2.seconds)
+    ticket.complete(actor_id: owner.id, expected_version: 2, now: now - 1.second)
+    repository.save(ticket)
+    record.reload
+  end
 
   def sign_in_owner
     post "/api/v1/auth/session",

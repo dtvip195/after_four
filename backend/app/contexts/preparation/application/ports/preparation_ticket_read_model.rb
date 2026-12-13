@@ -3,20 +3,27 @@ module Preparation
     module Ports
       module PreparationTicketReadModel
         TicketFact = Data.define(
-          :id, :branch_id, :order_id, :order_number, :status, :item_count,
+          :id, :branch_id, :order_id, :order_number, :service_channel, :table_reference, :status, :item_count,
           :completed_item_count, :accepted_at, :started_at, :completed_at,
           :lock_version, :created_at, :updated_at
-        )
+        ) do
+          def initialize(service_channel: "takeaway", table_reference: nil, **attributes)
+            super(service_channel: service_channel, table_reference: table_reference, **attributes)
+          end
+        end
         ItemFact = Data.define(
           :id, :product_name, :variant_name, :modifier_snapshot, :quantity, :note,
           :status, :started_at, :completed_at, :created_at, :updated_at
         )
         DetailFact = Data.define(
-          :id, :branch_id, :order_id, :order_number, :status, :accepted_at,
+          :id, :branch_id, :order_id, :order_number, :service_channel, :table_reference, :status, :accepted_at,
           :started_at, :completed_at, :lock_version, :created_at, :updated_at, :items
         ) do
-          def initialize(items:, **attributes)
-            super(items: items.dup.freeze, **attributes)
+          def initialize(items:, service_channel: "takeaway", table_reference: nil, **attributes)
+            super(
+              items: items.dup.freeze, service_channel: service_channel,
+              table_reference: table_reference, **attributes
+            )
           end
         end
 

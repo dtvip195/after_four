@@ -18,6 +18,11 @@ module Catalog
           )
         end
 
+        def change_availability(authorization:, scope:, attributes:)
+          require_authorization!(authorization, :availability_transition)
+          repository.transition_availability(scope:, attributes:)
+        end
+
         def publish_menu(authorization:, scope:, expected_version:)
           require_authorization!(authorization, :menu_publish)
           evaluated_at = clock.call

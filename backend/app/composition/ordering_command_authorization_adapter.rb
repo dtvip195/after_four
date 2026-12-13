@@ -6,6 +6,7 @@ class OrderingCommandAuthorizationAdapter
     item_update: Capability::ORDERS_UPDATE,
     item_remove: Capability::ORDERS_UPDATE,
     draft_reprice: Capability::ORDERS_UPDATE,
+    table_reference_change: Capability::ORDERS_UPDATE,
     confirm: Capability::ORDERS_CONFIRM
   }.freeze
 

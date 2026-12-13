@@ -112,6 +112,17 @@ module OrderingComposition
     )
   end
 
+  def change_table_reference_use_case(clock: -> { Time.current })
+    current = dependencies
+    Orders::Application::UseCases::ChangeTableReference.new(
+      order_repository: current.order_repository,
+      change_repository: Orders::Infrastructure::Persistence::ActiveRecordTableReferenceChangeRepository.new,
+      unit_of_work: current.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: clock
+    )
+  end
+
   def hold_use_case
     current = dependencies
     Orders::Application::UseCases::Hold.new(

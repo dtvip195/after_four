@@ -10,6 +10,8 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
       expect(described_class.all.map(&:value)).to eq(
         [
           "pos.catalog.menu.read",
+          "pos.catalog.availability.read",
+          "pos.catalog.availability.manage",
           "pos.orders.read",
           "pos.orders.create",
           "pos.orders.update",
@@ -42,6 +44,10 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.preparation.dispatch.retry",
           "pos.preparation.work.read",
           "pos.preparation.work.execute",
+          "pos.preparation.handoff.read",
+          "pos.preparation.handoff.execute",
+          "pos.print_jobs.read",
+          "pos.print_jobs.execute",
           "pos.preparation.remakes.read",
           "pos.preparation.remakes.request",
           "pos.preparation.remakes.approve",
@@ -116,6 +122,8 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
   it "matches every approved role, capability, scope, and Session-MFA matrix scenario" do
     staff_expected = {
       "pos.catalog.menu.read" => described_class::ALLOW_IN_POLICY,
+      "pos.catalog.availability.read" => described_class::ALLOW_IN_POLICY,
+      "pos.catalog.availability.manage" => described_class::DENY,
       "pos.orders.read" => described_class::ALLOW_IN_POLICY,
       "pos.orders.create" => described_class::ALLOW_IN_POLICY,
       "pos.orders.update" => described_class::ALLOW_IN_POLICY,
@@ -148,6 +156,10 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.preparation.dispatch.retry" => described_class::DENY,
       "pos.preparation.work.read" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.work.execute" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.handoff.read" => described_class::ALLOW_IN_POLICY,
+      "pos.preparation.handoff.execute" => described_class::ALLOW_IN_POLICY,
+      "pos.print_jobs.read" => described_class::ALLOW_IN_POLICY,
+      "pos.print_jobs.execute" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.remakes.read" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.remakes.request" => described_class::ALLOW_IN_POLICY,
       "pos.preparation.remakes.approve" => described_class::DENY,

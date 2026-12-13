@@ -2,13 +2,16 @@ module Orders
   module Application
     module Contracts
       class CommandAuthorization
-        OPERATIONS = %i[draft_create item_add item_update item_remove draft_reprice confirm].freeze
+        OPERATIONS = %i[
+          draft_create item_add item_update item_remove draft_reprice table_reference_change confirm
+        ].freeze
         OPERATION_CAPABILITIES = {
           draft_create: "pos.orders.create",
           item_add: "pos.orders.update",
           item_update: "pos.orders.update",
           item_remove: "pos.orders.update",
           draft_reprice: "pos.orders.update",
+          table_reference_change: "pos.orders.update",
           confirm: "pos.orders.confirm"
         }.freeze
         AUTHORITY_KINDS = %i[owner branch_manager staff].freeze

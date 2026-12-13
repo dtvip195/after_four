@@ -47,6 +47,8 @@ module Orders
               order_id: record.id.to_s,
               branch_id: record.branch_id.to_s,
               order_number: record.order_number,
+              channel: record.channel,
+              table_reference: record.table_reference,
               status: record.status,
               commercial_schema_version: record.commercial_schema_version,
               confirmed_at: record.confirmed_at,

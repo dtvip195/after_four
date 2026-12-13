@@ -22,6 +22,8 @@ module Orders
           format: { with: /\A[0-9a-f]{64}\z/ },
           allow_nil: true
         validates :commercial_schema_version, inclusion: { in: [ 1, 2 ] }
+        validates :table_reference, length: { maximum: 32 }, allow_nil: true
+        validate :table_reference_requires_dine_in
 
         private
 
@@ -29,6 +31,12 @@ module Orders
           return if status == "draft" || total_amount.to_i.positive?
 
           errors.add(:total_amount, "must be positive after Draft")
+        end
+
+        def table_reference_requires_dine_in
+          return if table_reference.nil? || channel == "dine_in"
+
+          errors.add(:table_reference, "is available only for dine-in Orders")
         end
       end
     end

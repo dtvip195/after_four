@@ -410,6 +410,57 @@ module Catalog
           raise_record_validation(error)
         end
 
+        def transition_availability(scope:, attributes:)
+          validate_branch_scope!(scope)
+          record = BranchAssortmentRecord.lock.find_by!(
+            id: canonical_uuid(attributes.fetch(:id)),
+            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
+            branch_id: scope.branch_id,
+            variant_id: canonical_uuid(attributes.fetch(:variant_id)),
+            included: true
+          )
+          enforce_version!(record, integer(attributes.fetch(:expected_version)))
+          decision = Domain::Services::BranchAvailabilityTransition.new.evaluate(
+            current_available: record.available,
+            requested_available: boolean(attributes.fetch(:available)),
+            reason: attributes[:reason]
+          )
+          before = serialize(record)
+          previous = record.available
+          record.update!(available: attributes.fetch(:available))
+          BranchAvailabilityEventRecord.create!(
+            id: canonical_uuid(attributes.fetch(:event_id)),
+            organization_id: scope.organization_id,
+            branch_id: scope.branch_id,
+            catalog_branch_assortment_id: record.id,
+            catalog_variant_id: record.variant_id,
+            previous_available: previous,
+            available: record.available,
+            reason: decision.fetch(:reason),
+            expected_restored_at: record.available ? nil : optional_time(attributes[:expected_restored_at]),
+            actor_id: canonical_uuid(attributes.fetch(:actor_id)),
+            idempotency_key: opaque_idempotency_key(attributes.fetch(:idempotency_key)),
+            occurred_at: time(attributes.fetch(:occurred_at)),
+            created_at: time(attributes.fetch(:occurred_at))
+          )
+          changed(
+            record,
+            "catalog.branch_assortment",
+            operation(:availability_transition),
+            before:,
+            reason: decision.fetch(:reason) || "availability restored"
+          )
+        rescue ActiveRecord::RecordNotFound
+          raise Errors::ResourceNotFound
+        rescue KeyError, ArgumentError => error
+          raise_validation(error)
+        rescue ActiveRecord::RecordInvalid => error
+          raise_record_validation(error)
+        rescue ActiveRecord::RecordNotUnique
+          raise Errors::Conflict
+        end
+
         def publish_menu(scope:, expected_version:, at:)
           validate_branch_scope!(scope)
           record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)

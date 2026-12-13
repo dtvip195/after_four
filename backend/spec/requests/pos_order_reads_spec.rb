@@ -59,6 +59,7 @@ RSpec.describe "POS Order read API", type: :request do
         "branch_id" => branch.id,
         "order_number" => "AF-READ-0001",
         "channel" => "takeaway",
+        "table_reference" => nil,
         "status" => "confirmed",
         "total" => { "amount" => "85000", "currency" => "VND" },
         "items" => [],

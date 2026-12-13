@@ -16,6 +16,8 @@ function lifecycle(attributes: Record<string, unknown>) {
     branchId: string(attributes.branch_id),
     orderId: string(attributes.order_id),
     orderNumber: string(attributes.order_number),
+    serviceChannel: string(attributes.service_channel),
+    tableReference: optionalString(attributes.table_reference),
     status: string(attributes.status),
     version: integer(attributes.version),
     acceptedAt: optionalString(attributes.accepted_at),

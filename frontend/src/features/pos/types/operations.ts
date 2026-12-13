@@ -19,6 +19,7 @@ type OrderOperation = {
   branchId: string
   orderNumber: string
   channel: string
+  tableReference: string | null
   status: string
   total: Money
   items: OrderItem[]
@@ -193,6 +194,8 @@ type PreparationTicketSummary = {
   branchId: string
   orderId: string
   orderNumber: string
+  serviceChannel: string
+  tableReference: string | null
   status: string
   version: number
   itemCount: number
@@ -222,8 +225,71 @@ type PreparationTicket = Omit<PreparationTicketSummary, "itemCount" | "completed
 
 type Page<T> = { items: T[]; nextCursor: string | null; hasMore: boolean }
 
+type BranchAvailability = {
+  variantId: string
+  version: number
+  branchId: string
+  productName: string
+  variantName: string
+  available: boolean
+  reason: string | null
+  expectedRestoredAt: string | null
+  changedAt: string | null
+}
+
+type PreparationHandoff = {
+  id: string
+  version: number | null
+  branchId: string
+  ticketId: string
+  orderId: string
+  orderNumber: string
+  serviceChannel: string
+  tableReference: string | null
+  status: "preparing" | "awaiting_ready" | "ready" | "handed_over"
+  unclaimed: boolean
+  readyAt: string | null
+  handedOverAt: string | null
+  linkageBasis: string | null
+  confirmationMethod: string | null
+  issueCount: number
+  latestIssueReason: string | null
+  itemCount: number
+  completedItemCount: number
+  items: Array<{
+    productName: string
+    variantName: string
+    modifiers: unknown
+    quantity: number
+    note: string | null
+    status: string
+  }>
+}
+
+type PrintJobStatus = "requested" | "submitted_to_browser" | "operator_confirmed" | "failed" | "unknown" | "fallback_used"
+
+type PrintJob = {
+  id: string
+  version: number
+  branchId: string
+  originalPrintJobId: string | null
+  sourceKind: "customer_receipt" | "preparation_ticket"
+  sourceId: string
+  sourceNumber: string
+  intendedDestination: string
+  document: Record<string, unknown>
+  documentFingerprint: string
+  reprintReason: string | null
+  status: PrintJobStatus
+  latestReason: string | null
+  requestedAt: string
+  submittedAt: string | null
+  completedAt: string | null
+}
+
 export type {
   BankTransferInstructions,
+  BranchAvailability,
   Money,
   OrderOperation,
   OrderSummary,
@@ -233,6 +299,7 @@ export type {
   PaymentRecoveryDecision,
   PaymentRecoveryEvidence,
   PaymentStatus,
+  PreparationHandoff,
   PreparationDispatch,
   PreparationItem,
   PreparationTicket,
@@ -242,5 +309,7 @@ export type {
   Refund,
   RefundExecutionRecovery,
   RefundRecovery,
+  PrintJob,
+  PrintJobStatus,
   Settlement,
 }

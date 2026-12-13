@@ -272,6 +272,8 @@ module Platform
         BUSINESS_WEBAUTHN_MIGRATION_VERSION = "20261213010000".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
+        STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
+        STAGE_C_APPLICATION_OWNER_FUNCTIONS = %w[protect_stage_c_history].freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -346,6 +348,13 @@ module Platform
         ]).freeze
         RUNTIME_DELETABLE_TABLES = %w[order_items].freeze
         RUNTIME_APPEND_ONLY_TABLES = %w[order_operation_receipts order_repricing_acceptances].freeze
+        STAGE_C_RUNTIME_MUTABLE_TABLES = %w[
+          operations_print_jobs preparation_handoffs
+        ].freeze
+        STAGE_C_RUNTIME_APPEND_ONLY_TABLES = %w[
+          catalog_branch_availability_events operations_print_job_events
+          order_table_reference_changes preparation_handoff_events
+        ].freeze
         CATALOG_RUNTIME_GUARDED_TABLES = %w[
           catalog_branch_assortments catalog_branch_menus catalog_modifier_applications
           catalog_modifier_groups catalog_modifier_options catalog_price_versions categories
@@ -1224,6 +1233,9 @@ module Platform
           if migration_applied?(BANK_BENEFICIARY_MIGRATION_VERSION)
             tables << "bank_transfer_beneficiary_configurations"
           end
+          if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            tables.concat(STAGE_C_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -1281,6 +1293,9 @@ module Platform
           end
           if migration_applied?(DAILY_CLOSING_MIGRATION_VERSION)
             tables << "daily_closing_reports"
+          end
+          if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            tables.concat(STAGE_C_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end
@@ -1372,7 +1387,9 @@ module Platform
             *AUDIT_PREPARATION_RECEIPT_FUNCTIONS
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
-          return :application_owner if (APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
+          application_functions = APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS +
+            STAGE_C_APPLICATION_OWNER_FUNCTIONS
+          return :application_owner if application_functions.include?(name)
 
           raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
         end
@@ -1461,6 +1478,9 @@ module Platform
           end
           if migration_applied?(OWNER_STEP_UP_BINDING_MIGRATION_VERSION)
             functions.concat(OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            functions.concat(STAGE_C_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end

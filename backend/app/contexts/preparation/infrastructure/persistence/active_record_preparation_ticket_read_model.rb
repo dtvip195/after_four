@@ -26,7 +26,8 @@ module Preparation
               AND completed_items.status = 'completed')
         SQL
         TICKET_COLUMNS = %i[
-          id branch_id order_id order_number_snapshot status accepted_at started_at completed_at
+          id branch_id order_id order_number_snapshot service_channel table_reference_snapshot
+          status accepted_at started_at completed_at
           lock_version created_at updated_at
         ].freeze
         ITEM_COLUMNS = %i[
@@ -94,13 +95,15 @@ module Preparation
               branch_id: ticket_values[1],
               order_id: ticket_values[2],
               order_number: ticket_values[3],
-              status: ticket_values[4],
-              accepted_at: ticket_values[5],
-              started_at: ticket_values[6],
-              completed_at: ticket_values[7],
-              lock_version: ticket_values[8],
-              created_at: ticket_values[9],
-              updated_at: ticket_values[10],
+              service_channel: ticket_values[4],
+              table_reference: ticket_values[5],
+              status: ticket_values[6],
+              accepted_at: ticket_values[7],
+              started_at: ticket_values[8],
+              completed_at: ticket_values[9],
+              lock_version: ticket_values[10],
+              created_at: ticket_values[11],
+              updated_at: ticket_values[12],
               items: items
             )
           )
@@ -122,15 +125,17 @@ module Preparation
             branch_id: row[1],
             order_id: row[2],
             order_number: row[3],
-            status: row[4],
-            accepted_at: row[5],
-            started_at: row[6],
-            completed_at: row[7],
-            lock_version: row[8],
-            created_at: row[9],
-            updated_at: row[10],
-            item_count: row[11],
-            completed_item_count: row[12]
+            service_channel: row[4],
+            table_reference: row[5],
+            status: row[6],
+            accepted_at: row[7],
+            started_at: row[8],
+            completed_at: row[9],
+            lock_version: row[10],
+            created_at: row[11],
+            updated_at: row[12],
+            item_count: row[13],
+            completed_item_count: row[14]
           )
         end
 

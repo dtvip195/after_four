@@ -103,7 +103,8 @@ test("Daily Closing decoder retains exact source evidence and rejects an unknown
 
 function orderDetailRepresentation() {
   return { data: { type: "order", id: "order-1", version: 4, attributes: {
-    branch_id: "branch-1", order_number: "AF-001", channel: "takeaway", status: "draft",
+    branch_id: "branch-1", order_number: "AF-001", channel: "takeaway", table_reference: null,
+    status: "draft",
     total: { amount: "40000", currency: "VND" }, confirmed_at: null,
     payment_expires_at: null, created_at: "2026-12-12T00:00:00Z",
     updated_at: "2026-12-12T00:01:00Z", items: [{

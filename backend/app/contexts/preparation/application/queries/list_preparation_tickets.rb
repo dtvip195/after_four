@@ -72,6 +72,7 @@ module Preparation
         def valid_fact?(fact, branch_reference, request)
           uuid?(fact.id) && fact.branch_id == branch_reference.value && uuid?(fact.order_id) &&
             nonempty?(fact.order_number) && ticket_status?(fact.status) &&
+            valid_service_location?(fact) &&
             (request.status.nil? || fact.status == request.status) && valid_counts?(fact) &&
             valid_ticket_lifecycle?(fact) && fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             time?(fact.accepted_at) && time?(fact.created_at) && time?(fact.updated_at) &&
@@ -120,6 +121,13 @@ module Preparation
         def ticket_status?(value) = Domain::Aggregates::PreparationTicket::STATUSES.include?(value)
         def nonempty?(value) = value.is_a?(String) && !value.strip.empty?
         def time?(value) = value.respond_to?(:iso8601)
+
+        def valid_service_location?(fact)
+          Domain::ValueObjects::ServiceLocation.valid?(
+            channel: fact.service_channel,
+            table_reference: fact.table_reference
+          )
+        end
       end
     end
   end

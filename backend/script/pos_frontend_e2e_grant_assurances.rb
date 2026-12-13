@@ -10,6 +10,8 @@ now = Time.now.utc
 action_codes = %w[
   identity.session.mfa
   pos.catalog.menu.read
+  pos.catalog.availability.read
+  pos.catalog.availability.manage
   pos.orders.read
   pos.orders.create
   pos.orders.update
@@ -35,6 +37,10 @@ action_codes = %w[
   pos.preparation.dispatch.read
   pos.preparation.work.read
   pos.preparation.work.execute
+  pos.preparation.handoff.read
+  pos.preparation.handoff.execute
+  pos.print_jobs.read
+  pos.print_jobs.execute
   pos.orders.exceptions.read
   pos.orders.cancel
   pos.orders.cancel.approve
