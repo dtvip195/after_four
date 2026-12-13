@@ -35,6 +35,7 @@ function decodeOrderOperation(value: unknown): OrderOperation {
     branchId: string(attributes.branch_id),
     orderNumber: string(attributes.order_number),
     channel: string(attributes.channel),
+    tableReference: optionalString(attributes.table_reference),
     status: string(attributes.status),
     total: decodeMoney(attributes.total),
     items: array(attributes.items).map(decodeOrderItem),
@@ -53,6 +54,7 @@ function decodeOrderSummaryResource(value: unknown): OrderSummary {
     branchId: string(attributes.branch_id),
     orderNumber: string(attributes.order_number),
     channel: string(attributes.channel),
+    tableReference: optionalString(attributes.table_reference),
     status: string(attributes.status),
     total: decodeMoney(attributes.total),
     createdAt: string(attributes.created_at),
@@ -75,10 +77,25 @@ async function orderCommand(path: string, method: "POST" | "PATCH", body: unknow
   }))
 }
 
-function createDraft(branchId: string, channel: string, options: CommandOptions) {
+function createDraft(branchId: string, channel: string, tableReference: string | null, options: CommandOptions) {
   return orderCommand(`/api/v1/branches/${branchId}/orders`, "POST", {
-    data: { channel, currency_code: "VND" },
+    data: { channel, currency_code: "VND", table_reference: tableReference },
   }, options)
+}
+
+function changeTableReference(
+  branchId: string,
+  order: OrderOperation,
+  tableReference: string | null,
+  reason: string | null,
+  options: CommandOptions
+) {
+  return orderCommand(
+    `/api/v1/branches/${branchId}/orders/${order.id}/table-reference-changes`,
+    "POST",
+    { data: { table_reference: tableReference, reason } },
+    { ...options, version: order.version }
+  )
 }
 
 function addOrderItem(
@@ -142,6 +159,7 @@ async function readOrder(branchId: string, orderId: string, signal?: AbortSignal
 export {
   addOrderItem,
   changeItemQuantity,
+  changeTableReference,
   confirmOrder,
   createDraft,
   decodeOrderOperation,

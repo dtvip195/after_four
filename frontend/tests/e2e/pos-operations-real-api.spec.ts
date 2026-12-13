@@ -177,6 +177,8 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
     ["/pos", "Bán hàng tại quầy"],
     ["/orders", "Đơn hàng & tài chính"],
     ["/kitchen", "Hàng đợi pha chế"],
+    ["/service", "Bàn giao & in vận hành"],
+    ["/availability", "Tạm hết món nhanh"],
     ["/cash", "Cash Session & drawer custody"],
     ["/daily-closing", "Đối soát Operating Day"],
   ] as const
@@ -540,6 +542,8 @@ function preparationTicketResource(branchId: string, ticketNumber: number, detai
     branch_id: branchId,
     order_id: `order-${ticketNumber}`,
     order_number: `AF-PAGE-${String(ticketNumber).padStart(3, "0")}`,
+    service_channel: "takeaway",
+    table_reference: null,
     status: "queued",
     version: 0,
     accepted_at: null,

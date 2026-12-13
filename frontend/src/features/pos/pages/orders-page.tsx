@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { ClipboardList, RefreshCw } from "lucide-react"
+import { ClipboardList, Printer, RefreshCw } from "lucide-react"
 import { Link, useSearchParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
@@ -118,6 +118,7 @@ function OrdersPage() {
       <section aria-label="Chi tiết đơn và tài chính" className="space-y-4">
         {detailLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang tải chi tiết đơn authoritative…</p> : selected ? <>
           <OrderDetailCard order={selected} />
+          {selected.status !== "draft" && <Link className="inline-flex min-h-target items-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" to={`/service?source_kind=customer_receipt&source_id=${selected.id}`}><Printer className="size-4" />Mở preview biên nhận</Link>}
           {selected.status === "draft" ? <Link className="inline-flex min-h-target items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/pos?order=${selected.id}`}>Tiếp tục trong POS</Link> : <PaymentWorkspace key={`${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />}
           <OperationalRecoveryCard key={`recovery:${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />
         </> : !detailError && <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ClipboardList className="mx-auto mb-3 size-8" /><p>Chọn một đơn để xem chi tiết authoritative.</p><p className="mt-1 text-xs">URL của đơn có thể được lưu và mở lại sau.</p></div></CardContent></Card>}
@@ -128,7 +129,7 @@ function OrdersPage() {
 
 function OrderDetailCard({ order }: { order: OrderOperation }) {
   return <Card>
-    <CardHeader><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle><h2>Chi tiết đơn</h2></CardTitle><CardDescription>{order.orderNumber} · version {order.version} · {order.channel}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle><h2>Chi tiết đơn</h2></CardTitle><CardDescription>{order.orderNumber} · version {order.version} · {order.channel}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-3">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y" aria-label="Món trong đơn">
         {order.items.map((item) => <li key={item.id} className="flex justify-between gap-3 py-3 first:pt-0"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></li>)}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Check, Coffee, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
+import { Check, Coffee, MapPin, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 import { useSearchParams } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -21,6 +21,7 @@ import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import {
   addOrderItem,
+  changeTableReference,
   changeItemQuantity,
   confirmOrder,
   createDraft,
@@ -42,6 +43,7 @@ function PosPage() {
   const [menuLoading, setMenuLoading] = useState(false)
   const [query, setQuery] = useState("")
   const [channel, setChannel] = useState("takeaway")
+  const [tableReference, setTableReference] = useState("")
   const [order, setOrder] = useState<OrderOperation | null>(null)
   const [orderLoading, setOrderLoading] = useState(false)
   const [orderError, setOrderError] = useState<unknown>(null)
@@ -118,14 +120,19 @@ function PosPage() {
           <p className="mt-1 text-sm text-muted-foreground">Menu published, đơn nháp và thanh toán authoritative theo Branch.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={channel} onValueChange={setChannel} disabled={Boolean(orderId)}>
+          <Select value={channel} onValueChange={(value) => { setChannel(value); if (value !== "dine_in") setTableReference("") }} disabled={Boolean(orderId)}>
             <SelectTrigger className="min-h-target w-40" aria-label="Kênh phục vụ"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="takeaway">Mang đi</SelectItem><SelectItem value="dine_in">Tại quán</SelectItem></SelectContent>
           </Select>
+          {channel === "dine_in" && !orderId && <div className="relative">
+            <MapPin aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Label htmlFor="pos-table-reference" className="sr-only">Vị trí bàn tùy chọn</Label>
+            <Input id="pos-table-reference" className="min-h-target w-40 pl-9" maxLength={32} value={tableReference} onChange={(event) => setTableReference(event.target.value)} placeholder="Bàn / vị trí" />
+          </div>}
           <Button
             className="min-h-target"
             disabled={!commandReady || Boolean(orderId) || busy !== null}
-            onClick={() => void runCommand("create", `${branch.id}:${channel}`, (key) => createDraft(branch.id, channel, { idempotencyKey: key }))
+            onClick={() => void runCommand("create", `${branch.id}:${channel}:${tableReference.trim()}`, (key) => createDraft(branch.id, channel, tableReference.trim() || null, { idempotencyKey: key }))
               .then(selectOrder).catch(() => undefined)}
           >
             <ShoppingBag aria-hidden="true" />Tạo đơn nháp
@@ -184,7 +191,8 @@ function PosPage() {
                 return addOrderItem(branch.id, order, { variantId: selected.variant_id, selections, quantity: 1, note: note.trim() || null }, { idempotencyKey: key })
               }).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
           )}
-          <OrderPanel order={order} settlement={settlement} busy={busy} commandReady={commandReady}
+          <OrderPanel key={`${order?.id ?? "none"}:${order?.tableReference ?? "none"}`} order={order} settlement={settlement} busy={busy} commandReady={commandReady}
+            onTableReference={(next, reason) => order && void runCommand("table-reference", `${order.id}:${order.version}:${next}:${reason}`, (key) => changeTableReference(branch.id, order, next, reason, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
             onQuantity={(itemId, quantity) => order && void runCommand(`quantity:${itemId}`, `${order.id}:${itemId}:${quantity}`, (key) => changeItemQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
             onRemove={(itemId) => order && void runCommand(`remove:${itemId}`, `${order.id}:${itemId}`, (key) => removeOrderItem(branch.id, order, itemId, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
             onReprice={() => order && void runCommand("reprice", `${order.id}:${order.version}`, (key) => repriceOrder(branch.id, order, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
@@ -228,22 +236,30 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ order, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onCash }: {
+function OrderPanel({ order, settlement, busy, commandReady, onTableReference, onQuantity, onRemove, onReprice, onConfirm, onCash }: {
   order: OrderOperation | null
   settlement: Settlement | null
   busy: string | null
   commandReady: boolean
+  onTableReference: (reference: string | null, reason: string | null) => void
   onQuantity: (itemId: string, quantity: number) => void
   onRemove: (itemId: string) => void
   onReprice: () => void
   onConfirm: () => void
   onCash: () => void
 }) {
+  const [nextTableReference, setNextTableReference] = useState(order?.tableReference ?? "")
+  const [tableReferenceReason, setTableReferenceReason] = useState("")
   if (!order) return <EmptyState label="Tạo một đơn nháp để bắt đầu." />
   const editable = order.status === "draft"
   return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
+      {editable && order.channel === "dine_in" && <div className="space-y-3 rounded-lg border p-3">
+        <div className="space-y-2"><Label htmlFor="draft-table-reference">Bàn / vị trí tùy chọn</Label><Input id="draft-table-reference" className="min-h-target" maxLength={32} value={nextTableReference} onChange={(event) => setNextTableReference(event.target.value)} /></div>
+        {order.tableReference && <div className="space-y-2"><Label htmlFor="table-reference-reason">Lý do sửa / xóa</Label><Input id="table-reference-reason" className="min-h-target" maxLength={500} value={tableReferenceReason} onChange={(event) => setTableReferenceReason(event.target.value)} /></div>}
+        <Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busy !== null || (nextTableReference.trim() || null) === order.tableReference || (Boolean(order.tableReference) && !tableReferenceReason.trim())} onClick={() => onTableReference(nextTableReference.trim() || null, tableReferenceReason.trim() || null)}><MapPin />Lưu vị trí</Button>
+      </div>}
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => <li key={item.id} className="space-y-2 py-3 first:pt-0">
           <div className="flex justify-between gap-3"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></div>

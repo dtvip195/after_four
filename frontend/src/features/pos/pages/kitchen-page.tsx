@@ -11,6 +11,7 @@ import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { operationalStatusLabel } from "@/features/pos/lib/operational-status"
 import {
   completePreparationItem,
@@ -146,16 +147,16 @@ function KitchenPage() {
     <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
       <section className="space-y-2" aria-label="Preparation tickets">
         {tickets.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có ticket phù hợp.</CardContent></Card> : tickets.map((item) => <button key={item.id} type="button" onClick={() => void openTicket(item.id)} className="block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Card size="sm" className={ticket?.id === item.id ? "ring-2 ring-primary" : "hover:bg-accent/40"}><CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{item.orderNumber}</CardTitle><CardDescription>{item.completedItemCount}/{item.itemCount} món · v{item.version}</CardDescription></div><OperationalStatusBadge status={item.status} /></div></CardHeader></Card>
+          <Card size="sm" className={ticket?.id === item.id ? "ring-2 ring-primary" : "hover:bg-accent/40"}><CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{item.orderNumber}</CardTitle><CardDescription>{item.completedItemCount}/{item.itemCount} món · v{item.version}{item.tableReference ? ` · ${item.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={item.status} /></div></CardHeader></Card>
         </button>)}
         {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} aria-busy={loading} onClick={() => void loadMore()}>Tải thêm ticket</Button>}
       </section>
       <section aria-label="Thực hiện ticket">
         {!ticket ? <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ChefHat className="mx-auto mb-3 size-8" /><p>Chọn ticket để bắt đầu thực hiện.</p></div></CardContent></Card> : <Card>
-          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Ticket {ticket.id} · version {ticket.version}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
+          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Ticket {ticket.id} · version {ticket.version} · {ticket.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{ticket.tableReference ? ` · ${ticket.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
           <CardContent className="space-y-4">
             <ol className="divide-y">{ticket.items.map((item) => <li key={item.id} className="grid gap-3 py-4 first:pt-0 sm:grid-cols-[1fr_auto] sm:items-center">
-              <div><p className="font-medium">{item.quantity} × {item.productName} · {item.variantName}</p><p className="mt-1 text-xs text-muted-foreground">{item.note || "Không có ghi chú"}</p><OperationalStatusBadge status={item.status} className="mt-2" /></div>
+              <div><p className="font-medium">{item.quantity} × {item.productName} · {item.variantName}</p><p className="mt-1 text-xs text-muted-foreground">{[modifierSummary(item.modifiers), item.note].filter(Boolean).join(" · ") || "Không có modifier / ghi chú"}</p><OperationalStatusBadge status={item.status} className="mt-2" /></div>
               <div>
                 {item.status === "queued" && <Button className="min-h-target" disabled={!commandReady || busy} onClick={() => void command(`start:${item.id}`, `${ticket.id}:${item.id}:${ticket.version}`, (key) => startPreparationItem(branch.id, ticket, item.id, { idempotencyKey: key }))}><Play />Bắt đầu</Button>}
                 {item.status === "in_progress" && <Button className="min-h-target" disabled={!commandReady || busy} onClick={() => void command(`complete:${item.id}`, `${ticket.id}:${item.id}:${ticket.version}`, (key) => completePreparationItem(branch.id, ticket, item.id, { idempotencyKey: key }))}><Check />Hoàn tất món</Button>}
