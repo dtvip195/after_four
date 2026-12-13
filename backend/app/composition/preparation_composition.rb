@@ -142,7 +142,8 @@ module PreparationComposition
       receipt_repository: Preparation::Infrastructure::Persistence::ActiveRecordExecutionReceiptRepository.new,
       audit_log: PreparationExecutionAuditAdapter.new,
       unit_of_work: PreparationExecutionTransactionAdapter.new,
-      transition_boundary: Preparation::Infrastructure::Persistence::PostgresqlTransitionBoundary.new
+      transition_boundary: Preparation::Infrastructure::Persistence::PostgresqlTransitionBoundary.new,
+      inventory_consumption_gateway: PreparationInventoryConsumptionAdapter.new
     }
   end
 

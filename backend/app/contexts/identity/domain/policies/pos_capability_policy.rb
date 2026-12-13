@@ -47,7 +47,9 @@ module Identity
           ValueObjects::PosCapability::PRINT_JOBS_EXECUTE,
           ValueObjects::PosCapability::PREPARATION_REMAKES_READ,
           ValueObjects::PosCapability::PREPARATION_REMAKES_REQUEST,
-          ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE
+          ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE,
+          ValueObjects::PosCapability::INVENTORY_READ,
+          ValueObjects::PosCapability::INVENTORY_RECORD
         ].freeze
 
         SENSITIVE_CAPABILITIES = [
@@ -61,7 +63,8 @@ module Identity
           ValueObjects::PosCapability::CASH_DISCREPANCIES_DISPOSE,
           ValueObjects::PosCapability::CASH_MOVEMENTS_AUTHORIZE,
           ValueObjects::PosCapability::PREPARATION_REMAKES_APPROVE,
-          ValueObjects::PosCapability::REPORTING_DAILY_CLOSE_FINALIZE
+          ValueObjects::PosCapability::REPORTING_DAILY_CLOSE_FINALIZE,
+          ValueObjects::PosCapability::INVENTORY_APPROVE
         ].freeze
 
         def evaluate(

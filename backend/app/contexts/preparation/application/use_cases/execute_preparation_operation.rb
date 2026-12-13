@@ -22,7 +22,7 @@ module Preparation
 
         def initialize(
           operation:, ticket_repository:, receipt_repository:, audit_log:, unit_of_work:, clock:,
-          transition_boundary:
+          transition_boundary:, inventory_consumption_gateway: nil
         )
           raise ArgumentError, "Preparation operation is invalid" unless OPERATION_TYPES.key?(operation)
 
@@ -33,6 +33,7 @@ module Preparation
           @unit_of_work = unit_of_work
           @clock = clock
           @transition_boundary = transition_boundary
+          @inventory_consumption_gateway = inventory_consumption_gateway
         end
 
         def call(
@@ -76,7 +77,9 @@ module Preparation
               before_state: before_state,
               session_secret: session_secret
             )
+            item = item_for_consumption(ticket, input)
             apply(ticket, authorization, input, occurred_at)
+            consume_inventory(ticket, item, authorization, input, occurred_at)
             ticket_repository.save(ticket)
             snapshot = PreparationExecutionEvidence.snapshot(ticket)
             receipt_repository.add(
@@ -117,7 +120,25 @@ module Preparation
         private
 
         attr_reader :operation, :ticket_repository, :receipt_repository, :audit_log,
-          :unit_of_work, :clock, :transition_boundary
+          :unit_of_work, :clock, :transition_boundary, :inventory_consumption_gateway
+
+        def item_for_consumption(ticket, input)
+          return unless operation == :item_start
+
+          ticket.items.find { |item| item.id == input.fetch(:item_id) }
+        end
+
+        def consume_inventory(ticket, item, authorization, input, occurred_at)
+          return unless operation == :item_start && item && inventory_consumption_gateway
+
+          inventory_consumption_gateway.consume(
+            ticket: ticket,
+            item: item,
+            actor_id: authorization.actor_id,
+            idempotency_key: input.fetch(:idempotency_key),
+            recognized_at: occurred_at
+          )
+        end
 
         def ensure_authorized!(authorization)
           return if Contracts::CommandAuthorization.trusted?(authorization, operation: operation)

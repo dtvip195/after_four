@@ -54,7 +54,12 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.preparation.remakes.execute",
           "pos.reporting.daily_close.read",
           "pos.reporting.daily_close.prepare",
-          "pos.reporting.daily_close.finalize"
+          "pos.reporting.daily_close.finalize",
+          "pos.inventory.read",
+          "pos.inventory.record",
+          "pos.inventory.manage",
+          "pos.inventory.approve",
+          "pos.inventory.cost.read"
         ]
       )
     end
@@ -166,7 +171,12 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.preparation.remakes.execute" => described_class::ALLOW_IN_POLICY,
       "pos.reporting.daily_close.read" => described_class::DENY,
       "pos.reporting.daily_close.prepare" => described_class::DENY,
-      "pos.reporting.daily_close.finalize" => described_class::DENY
+      "pos.reporting.daily_close.finalize" => described_class::DENY,
+      "pos.inventory.read" => described_class::ALLOW_IN_POLICY,
+      "pos.inventory.record" => described_class::ALLOW_IN_POLICY,
+      "pos.inventory.manage" => described_class::DENY,
+      "pos.inventory.approve" => described_class::DENY,
+      "pos.inventory.cost.read" => described_class::DENY
     }
     scenarios = [
       [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :none ],
@@ -229,7 +239,7 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.payments.refund.approve", "pos.payments.refund.execute",
       "pos.cash.sessions.force_close", "pos.cash.discrepancies.dispose",
       "pos.cash.movements.authorize", "pos.preparation.remakes.approve",
-      "pos.reporting.daily_close.finalize"
+      "pos.reporting.daily_close.finalize", "pos.inventory.approve"
     )
 
     sensitive.each do |capability|
