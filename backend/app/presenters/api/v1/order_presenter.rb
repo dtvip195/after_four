@@ -23,6 +23,9 @@ module Api
               amount: order.total_amount.to_s,
               currency: order.currency_code
             },
+            gross_total: money(order.gross_total_amount, order.currency_code),
+            loyalty_redemption: money(order.loyalty_redemption_amount, order.currency_code),
+            customer_id: order.customer_profile_id,
             created_at: order.created_at.iso8601(6),
             updated_at: order.updated_at.iso8601(6)
           }

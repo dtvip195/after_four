@@ -82,6 +82,15 @@ module Identity
         INVENTORY_MANAGE = new("pos.inventory.manage")
         INVENTORY_APPROVE = new("pos.inventory.approve")
         INVENTORY_COST_READ = new("pos.inventory.cost.read")
+        CUSTOMERS_READ = new("pos.customers.read")
+        CUSTOMERS_REGISTER = new("pos.customers.register")
+        CUSTOMERS_ASSOCIATE = new("pos.customers.associate")
+        CUSTOMERS_SERVICE = new("pos.customers.service")
+        CUSTOMERS_MANAGE = new("pos.customers.manage")
+        LOYALTY_READ = new("pos.loyalty.read")
+        LOYALTY_REDEEM = new("pos.loyalty.redeem")
+        LOYALTY_ADJUST_REQUEST = new("pos.loyalty.adjust.request")
+        LOYALTY_ADJUST_APPROVE = new("pos.loyalty.adjust.approve")
 
         ALL = [
           CATALOG_MENU_READ,
@@ -134,7 +143,16 @@ module Identity
           INVENTORY_RECORD,
           INVENTORY_MANAGE,
           INVENTORY_APPROVE,
-          INVENTORY_COST_READ
+          INVENTORY_COST_READ,
+          CUSTOMERS_READ,
+          CUSTOMERS_REGISTER,
+          CUSTOMERS_ASSOCIATE,
+          CUSTOMERS_SERVICE,
+          CUSTOMERS_MANAGE,
+          LOYALTY_READ,
+          LOYALTY_REDEEM,
+          LOYALTY_ADJUST_REQUEST,
+          LOYALTY_ADJUST_APPROVE
         ].freeze
 
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze

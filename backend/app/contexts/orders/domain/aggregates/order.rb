@@ -11,6 +11,7 @@ module Orders
           :confirmation_idempotency_key, :confirmation_request_fingerprint, :confirmed_at,
           :payment_expires_at, :expired_at,
           :held_at, :hold_reason, :hold_idempotency_key, :commercial_schema_version,
+          :customer_profile_id, :gross_total_amount, :loyalty_redemption_amount,
           :lock_version, :created_at, :updated_at
         attr_reader :items
 
@@ -38,6 +39,9 @@ module Orders
             creation_idempotency_key: creation_idempotency_key,
             creation_request_fingerprint: creation_request_fingerprint,
             commercial_schema_version: 2,
+            customer_profile_id: nil,
+            gross_total_amount: 0,
+            loyalty_redemption_amount: 0,
             lock_version: 0,
             created_at: created_at,
             updated_at: created_at
@@ -67,7 +71,10 @@ module Orders
           expired_at: nil,
           held_at: nil,
           hold_reason: nil,
-          hold_idempotency_key: nil
+          hold_idempotency_key: nil,
+          customer_profile_id: nil,
+          gross_total_amount: nil,
+          loyalty_redemption_amount: 0
         )
           @id = id.is_a?(ValueObjects::OrderId) ? id : ValueObjects::OrderId.new(id)
           @branch_id = canonical_uuid(branch_id, "Branch identity")
@@ -103,6 +110,12 @@ module Orders
           @held_at = held_at
           @hold_reason = hold_reason
           @hold_idempotency_key = hold_idempotency_key
+          @customer_profile_id = customer_profile_id && canonical_uuid(customer_profile_id, "Customer identity")
+          @gross_total_amount = Integer(gross_total_amount || total.amount)
+          @loyalty_redemption_amount = Integer(loyalty_redemption_amount)
+          if @gross_total_amount.negative? || @loyalty_redemption_amount.negative?
+            raise ArgumentError, "Order commercial totals must be nonnegative"
+          end
           @lock_version = Integer(lock_version)
           raise ArgumentError, "Order lock version must be nonnegative" if @lock_version.negative?
 
@@ -194,6 +207,54 @@ module Orders
           )
         end
 
+        def associate_customer(customer_id:, expected_version:, now:)
+          unless status == "draft"
+            raise Errors::RuleViolation.new(
+              "order_not_editable", "Only a Draft Order can identify a Customer"
+            )
+          end
+          ensure_version!(expected_version, include_current_version: true)
+          normalized = canonical_uuid(customer_id, "Customer identity")
+          return :replayed if customer_profile_id == normalized
+          if customer_profile_id
+            raise Errors::RuleViolation.new(
+              "customer_already_associated", "The Order already identifies a different Customer"
+            )
+          end
+          @customer_profile_id = normalized
+          @lock_version += 1
+          @updated_at = now
+          :applied
+        rescue ArgumentError
+          raise Errors::RuleViolation.new("invalid_request", "Customer identity is invalid")
+        end
+
+        def apply_loyalty_redemption(amount:, expected_version:, now:)
+          unless status == "draft" && customer_profile_id && loyalty_redemption_amount.zero?
+            raise Errors::RuleViolation.new(
+              "loyalty_redemption_invalid",
+              "Loyalty redemption requires an identified Draft Order without a prior redemption"
+            )
+          end
+          ensure_version!(expected_version, include_current_version: true)
+          value = Integer(amount)
+          unless value.positive? && value < gross_total_amount
+            raise Errors::RuleViolation.new(
+              "loyalty_redemption_invalid", "Loyalty redemption must leave a payable Order balance"
+            )
+          end
+          @loyalty_redemption_amount = value
+          @total = ValueObjects::OrderTotal.new(
+            amount: gross_total_amount - value,
+            currency_code: total.currency_code
+          )
+          @lock_version += 1
+          @updated_at = now
+          :applied
+        rescue ArgumentError, TypeError
+          raise Errors::RuleViolation.new("loyalty_redemption_invalid", "Loyalty redemption is invalid")
+        end
+
         def confirm(idempotency_key:, expected_version:, now:, payment_window:, request_fingerprint: nil)
           if confirmation_idempotency_key == idempotency_key
             if confirmation_request_fingerprint && confirmation_request_fingerprint != request_fingerprint
@@ -283,6 +344,11 @@ module Orders
           unless status == "draft"
             raise Errors::RuleViolation.new("order_not_editable", "Only a Draft Order can be edited")
           end
+          if loyalty_redemption_amount.positive?
+            raise Errors::RuleViolation.new(
+              "order_not_editable", "Reverse the Loyalty redemption before editing Order Items"
+            )
+          end
           ensure_version!(expected_version, include_current_version: true)
         end
 
@@ -302,7 +368,11 @@ module Orders
             raise Errors::RuleViolation.new("currency_mismatch", "Order Item currency does not match Order")
           end
 
-          @total = ValueObjects::OrderTotal.new(amount: total_amount, currency_code: total.currency_code)
+          @gross_total_amount = total_amount
+          @total = ValueObjects::OrderTotal.new(
+            amount: total_amount - loyalty_redemption_amount,
+            currency_code: total.currency_code
+          )
           @lock_version += 1
           @updated_at = now
         end
@@ -316,7 +386,11 @@ module Orders
           end
 
           expected = items.sum(&:line_total_amount)
-          raise ArgumentError, "Order total does not equal its items" unless expected == total.amount
+          raise ArgumentError, "Order gross total does not equal its items" unless expected == gross_total_amount
+          unless total.amount == gross_total_amount - loyalty_redemption_amount &&
+              (loyalty_redemption_amount.zero? || loyalty_redemption_amount < gross_total_amount)
+            raise ArgumentError, "Order net total does not reflect its Loyalty redemption"
+          end
         end
 
         def canonical_uuid(value, label)

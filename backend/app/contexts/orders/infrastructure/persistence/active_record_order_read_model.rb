@@ -39,11 +39,12 @@ module Orders
             .order(updated_at: :desc, id: :asc)
             .limit(limit)
             .pluck(
-              :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount, :currency_code,
+              :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount,
+              :gross_total_amount, :loyalty_redemption_amount, :customer_profile_id, :currency_code,
               :lock_version, :created_at, :updated_at
             )
 
-          Result.found(facts: rows.map { |row| Fact.new(*row) }.freeze)
+          Result.found(facts: rows.map { |row| Fact.new(**Fact.members.zip(row).to_h) }.freeze)
         rescue ActiveRecord::ConnectionTimeoutError,
           ActiveRecord::ConnectionFailed,
           ActiveRecord::AdapterTimeout,
@@ -83,6 +84,9 @@ module Orders
             table_reference: record.table_reference,
             status: record.status,
             total_amount: record.total_amount,
+            gross_total_amount: record.gross_total_amount,
+            loyalty_redemption_amount: record.loyalty_redemption_amount,
+            customer_profile_id: record.customer_profile_id&.to_s,
             currency_code: record.currency_code,
             lock_version: record.lock_version,
             confirmed_at: record.confirmed_at,

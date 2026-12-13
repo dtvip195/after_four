@@ -49,7 +49,13 @@ module Identity
           ValueObjects::PosCapability::PREPARATION_REMAKES_REQUEST,
           ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE,
           ValueObjects::PosCapability::INVENTORY_READ,
-          ValueObjects::PosCapability::INVENTORY_RECORD
+          ValueObjects::PosCapability::INVENTORY_RECORD,
+          ValueObjects::PosCapability::CUSTOMERS_READ,
+          ValueObjects::PosCapability::CUSTOMERS_REGISTER,
+          ValueObjects::PosCapability::CUSTOMERS_ASSOCIATE,
+          ValueObjects::PosCapability::CUSTOMERS_SERVICE,
+          ValueObjects::PosCapability::LOYALTY_READ,
+          ValueObjects::PosCapability::LOYALTY_REDEEM
         ].freeze
 
         SENSITIVE_CAPABILITIES = [
@@ -64,7 +70,9 @@ module Identity
           ValueObjects::PosCapability::CASH_MOVEMENTS_AUTHORIZE,
           ValueObjects::PosCapability::PREPARATION_REMAKES_APPROVE,
           ValueObjects::PosCapability::REPORTING_DAILY_CLOSE_FINALIZE,
-          ValueObjects::PosCapability::INVENTORY_APPROVE
+          ValueObjects::PosCapability::INVENTORY_APPROVE,
+          ValueObjects::PosCapability::CUSTOMERS_MANAGE,
+          ValueObjects::PosCapability::LOYALTY_ADJUST_APPROVE
         ].freeze
 
         def evaluate(

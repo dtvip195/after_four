@@ -17,6 +17,9 @@ class BrandOwnerAdministrationRepository
     governance_repository: IdentityAdministrationComposition.governance_repository,
     workforce_identity: IdentityAdministrationComposition.workforce_gateway,
     workforce_access: WorkforceAdministrationComposition.gateway,
+    branch_onboarding: BranchOnboardingService.new,
+    growth_reporting: ReportingComposition.growth_overview,
+    notification_health: PlatformNotificationsComposition.delivery_health,
     support_access: PlatformAdministrationPersistenceComposition.support_access,
     transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary)
     @audit_log = audit_log
@@ -32,6 +35,9 @@ class BrandOwnerAdministrationRepository
     @governance_repository = governance_repository
     @workforce_identity = workforce_identity
     @workforce_access = workforce_access
+    @branch_onboarding = branch_onboarding
+    @growth_reporting = growth_reporting
+    @notification_health = notification_health
     @bank_beneficiary_administration = bank_beneficiary_administration
     @support_access = support_access
     @transaction_boundary = transaction_boundary
@@ -112,14 +118,125 @@ class BrandOwnerAdministrationRepository
 
   def create_branch(context:, brand_id:, organization_id:, name:, timezone_name:)
     membership = membership_for!(context, brand_id)
-    branch = transaction_boundary.call do
-      record = directory.create_branch(brand_id:, organization_id:, name:, timezone_name:)
+    branch, onboarding = transaction_boundary.call do
+      record = directory.create_branch(
+        brand_id:, organization_id:, name:, timezone_name:, status: "suspended"
+      )
+      profile = branch_onboarding.create(
+        branch: record, actor_type: "brand_owner", actor_id: context.owner_identity_id
+      )
       append_event!(context:, membership:, action: "owner.branch.created",
         target_type: "branch", target_id: record.id,
-        metadata: { brand_id:, organization_id: record.organization_id })
-      record
+        metadata: { brand_id:, organization_id: record.organization_id,
+                    onboarding_status: profile.fetch(:onboarding_status) })
+      [ record, profile ]
     end
-    { branch: serialize_branch(branch) }
+    { branch: serialize_branch(branch), onboarding: onboarding }
+  end
+
+  def list_branch_onboarding(context:, brand_id:, organization_id: nil)
+    membership_for!(context, brand_id)
+    { onboarding: branch_onboarding.list(brand_id:, organization_id:) }
+  end
+
+  def integration_status(context:, brand_id:)
+    membership_for!(context, brand_id)
+    configuration = Platform::NotificationEmailConfiguration.new
+    snapshot = notification_health.call
+    configuration_valid = begin
+      configuration.validate!
+    rescue ArgumentError
+      false
+    end
+    {
+      integrations: [
+        {
+          code: "resend_email",
+          provider: configuration.provider,
+          status: configuration.enabled? && configuration_valid ? "enabled" : "configuration_required",
+          named_provider: true,
+          configuration: {
+            delivery_enabled: configuration.enabled?,
+            api_key_present: ENV["RESEND_API_KEY"].to_s.present?,
+            webhook_signing_secret_present: ENV["RESEND_WEBHOOK_SIGNING_SECRET"].to_s.present?,
+            sender_address_present: ENV["PLATFORM_EMAIL_FROM"].to_s.present?,
+            provider_domain_verification: "verify_in_resend_control_plane",
+            runtime_configuration_valid: configuration_valid
+          },
+          operations: {
+            status_counts: snapshot.status_counts,
+            overdue_delivery_count: snapshot.overdue_delivery_count,
+            stale_lease_count: snapshot.stale_lease_count,
+            orphaned_provider_event_count: snapshot.orphaned_provider_event_count,
+            active_suppression_count: snapshot.active_suppression_count,
+            oldest_due_at: snapshot.oldest_due_at,
+            observed_at: snapshot.observed_at
+          }
+        },
+        gated_integration("customer_marketing_sms", "A named provider and Vietnamese marketing/privacy review are required."),
+        gated_integration("electronic_invoice", "A named provider and qualified Vietnamese tax/legal review are required."),
+        gated_integration("accounting_export", "A named accounting target and approved data contract are required.")
+      ]
+    }
+  end
+
+  def growth_overview(context:, brand_id:)
+    membership_for!(context, brand_id)
+    branches = directory.list_branches(brand_id:)
+    organization_ids = directory.organization_ids(brand_id:)
+    overview = growth_reporting.call(
+      branch_ids: branches.map(&:id), organization_ids: organization_ids
+    )
+    rows = branches.map do |branch|
+      { branch: serialize_branch(branch) }.merge(overview.fetch(:branches).fetch(branch.id))
+    end
+    { branches: rows, totals: overview.fetch(:totals) }
+  end
+
+  def configure_branch(context:, brand_id:, id:, settings:, expected_version:)
+    membership = membership_for!(context, brand_id)
+    profile = transaction_boundary.call do
+      result = branch_onboarding.configure(
+        branch_id: id, brand_id:, actor_type: "brand_owner",
+        actor_id: context.owner_identity_id, settings:, expected_version:
+      )
+      append_event!(context:, membership:, action: "owner.branch.onboarding_configured",
+        target_type: "branch", target_id: id,
+        metadata: { brand_id:, onboarding_status: result.fetch(:onboarding_status),
+                    prerequisites: result.fetch(:prerequisites) })
+      result
+    end
+    { onboarding: profile }
+  end
+
+  def activate_branch(context:, brand_id:, id:, expected_version:)
+    membership = membership_for!(context, brand_id)
+    profile = transaction_boundary.call do
+      result = branch_onboarding.activate(
+        branch_id: id, brand_id:, actor_type: "brand_owner",
+        actor_id: context.owner_identity_id, expected_version:
+      )
+      append_event!(context:, membership:, action: "owner.branch.activated",
+        target_type: "branch", target_id: id,
+        metadata: { brand_id:, prerequisites: result.fetch(:prerequisites) })
+      result
+    end
+    { onboarding: profile }
+  end
+
+  def suspend_branch(context:, brand_id:, id:, expected_version:)
+    membership = membership_for!(context, brand_id)
+    profile = transaction_boundary.call do
+      result = branch_onboarding.suspend(
+        branch_id: id, brand_id:, actor_type: "brand_owner",
+        actor_id: context.owner_identity_id, expected_version:
+      )
+      append_event!(context:, membership:, action: "owner.branch.suspended",
+        target_type: "branch", target_id: id, outcome: "revoked",
+        metadata: { brand_id: })
+      result
+    end
+    { onboarding: profile }
   end
 
   def list_workforce(context:, brand_id:, organization_id: nil)
@@ -144,10 +261,19 @@ class BrandOwnerAdministrationRepository
     membership = membership_for!(context, brand_id)
     token = SecureRandom.urlsafe_base64(32)
     invitation = transaction_boundary.call do
-      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
-        raise KeyError, "Branch is not active in the Brand and Organization"
-      end
       raise ArgumentError unless %w[branch_manager staff].include?(role_code)
+      active_branch = directory.branch_in_scope?(
+        brand_id:, organization_id:, branch_id:, active_only: true, lock: true
+      )
+      onboarding_manager = role_code == "branch_manager" &&
+        directory.branch_in_scope?(
+          brand_id:, organization_id:, branch_id:, active_only: false, lock: true
+        ) && branch_onboarding.manager_assignment_allowed?(
+          branch_id:, brand_id:, organization_id:
+        )
+      unless active_branch || onboarding_manager
+        raise KeyError, "Branch is not active or in authorized Manager onboarding"
+      end
       record = workforce_access.create_invitation(attributes: {
         brand_id:, organization_id:, branch_id:,
         invited_by_membership_id: membership.id,
@@ -690,7 +816,15 @@ class BrandOwnerAdministrationRepository
 
   attr_reader :audit_log, :governance_policy, :notification_publisher, :governance_lifecycle,
     :directory, :identity_gateway, :invitation_reconciliation, :governance_repository, :workforce_identity,
-    :workforce_access, :bank_beneficiary_administration, :support_access, :transaction_boundary
+    :workforce_access, :branch_onboarding, :growth_reporting, :notification_health,
+    :bank_beneficiary_administration, :support_access, :transaction_boundary
+
+  def gated_integration(code, reason)
+    {
+      code:, provider: nil, status: "gated", named_provider: false,
+      reason:, operations: nil
+    }
+  end
 
   def notify_support_event!(brand_id:, event:, title:, body:, severity:)
     notification_publisher.root_administration_event(

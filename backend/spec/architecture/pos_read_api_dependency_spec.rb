@@ -42,7 +42,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the seventy-nine approved Branch-scoped operational routes" do
+  it "exposes only the ninety-four approved Branch-scoped operational routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -202,7 +202,37 @@ RSpec.describe "POS API dependency boundary" do
       [ "POST", "/api/v1/branches/:branch_id/inventory/stocktakes/:id/postings(.:format)",
         "api/v1/inventory", "post_stocktake" ],
       [ "POST", "/api/v1/branches/:branch_id/inventory/waste-events(.:format)",
-        "api/v1/inventory", "record_waste" ]
+        "api/v1/inventory", "record_waste" ],
+      [ "GET", "/api/v1/branches/:branch_id/customers(.:format)",
+        "api/v1/customers", "index" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers(.:format)",
+        "api/v1/customers", "create" ],
+      [ "GET", "/api/v1/branches/:branch_id/customers/:id(.:format)",
+        "api/v1/customers", "show" ],
+      [ "PATCH", "/api/v1/branches/:branch_id/customers/:id(.:format)",
+        "api/v1/customers", "update" ],
+      [ "GET", "/api/v1/branches/:branch_id/customers/:id/purchase-history(.:format)",
+        "api/v1/customers", "purchase_history" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/consent-events(.:format)",
+        "api/v1/customers", "record_consent" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/service-notes(.:format)",
+        "api/v1/customers", "add_note" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/privacy-cases(.:format)",
+        "api/v1/customers", "open_privacy_case" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/privacy-cases/:case_id/decisions(.:format)",
+        "api/v1/customers", "decide_privacy_case" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/anonymization(.:format)",
+        "api/v1/customers", "anonymize" ],
+      [ "GET", "/api/v1/branches/:branch_id/customers/:id/loyalty(.:format)",
+        "api/v1/loyalty", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/customers/:id/loyalty-adjustment-requests(.:format)",
+        "api/v1/loyalty", "request_adjustment" ],
+      [ "POST", "/api/v1/branches/:branch_id/loyalty-adjustment-requests/:id/decisions(.:format)",
+        "api/v1/loyalty", "decide_adjustment" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/customer-association(.:format)",
+        "api/v1/customers", "associate_order" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/loyalty-redemptions(.:format)",
+        "api/v1/loyalty", "redeem" ]
     )
   end
 

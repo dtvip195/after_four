@@ -109,13 +109,13 @@ module Organization
           scope.limit(limit).map { |record| branch_snapshot(record) }
         end
 
-        def create_branch(brand_id:, organization_id:, name:, timezone_name:)
+        def create_branch(brand_id:, organization_id:, name:, timezone_name:, status: "active")
           branch_snapshot(BranchRecord.create!(
             brand_id:,
             organization_id:,
             name:,
             timezone_name:,
-            platform_status: "active"
+            platform_status: status
           ))
         end
 

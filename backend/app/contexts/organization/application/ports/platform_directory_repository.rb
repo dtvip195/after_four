@@ -54,7 +54,7 @@ module Organization
           raise NotImplementedError
         end
 
-        def create_branch(brand_id:, organization_id:, name:, timezone_name:)
+        def create_branch(brand_id:, organization_id:, name:, timezone_name:, status: "active")
           raise NotImplementedError
         end
 

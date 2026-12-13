@@ -12,4 +12,11 @@ module ReportingComposition
       clock: clock
     )
   end
+
+  def growth_overview
+    Reporting::Application::UseCases::GetGrowthOverview.new(
+      projection:
+        Reporting::Infrastructure::Persistence::ActiveRecordGrowthOverviewProjection.new
+    )
+  end
 end

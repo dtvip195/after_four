@@ -4,7 +4,8 @@ module Payments
       class ExecuteRefund
         def initialize(
           refund_repository:, execution_gateway:, audit_log:, unit_of_work:, clock:,
-          cash_ledger: Application::Ports::CashLedger::Null.new
+          cash_ledger: Application::Ports::CashLedger::Null.new,
+          loyalty_gateway: Application::Ports::LoyaltyGateway::Null.new
         )
           @refund_repository = refund_repository
           @execution_gateway = execution_gateway
@@ -12,6 +13,7 @@ module Payments
           @unit_of_work = unit_of_work
           @clock = clock
           @cash_ledger = cash_ledger
+          @loyalty_gateway = loyalty_gateway
         end
 
         def call(
@@ -70,6 +72,14 @@ module Payments
                 now: now
               )
             end
+            if !result.replayed && result.refund.status == "succeeded"
+              loyalty_gateway.record_refund_reversal(
+                transaction: transaction,
+                refund: result.refund,
+                actor_id: authorization.actor_id,
+                occurred_at: now
+              )
+            end
           end
           result
         rescue Application::Ports::RefundRepository::NotFound
@@ -79,7 +89,7 @@ module Payments
         private
 
         attr_reader :refund_repository, :execution_gateway, :audit_log, :unit_of_work, :clock,
-          :cash_ledger
+          :cash_ledger, :loyalty_gateway
 
         def validate!(idempotency_key, authorization)
           return if Contracts::FinancialOperationAuthorization.trusted?(authorization) &&

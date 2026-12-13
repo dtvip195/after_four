@@ -52,6 +52,7 @@ module Orders
             valid_table_reference?(fact) &&
             fact.order_number.is_a?(String) && !fact.order_number.strip.empty? &&
             valid_total?(fact) &&
+            (fact.customer_profile_id.nil? || uuid?(fact.customer_profile_id)) &&
             fact.currency_code.is_a?(String) && fact.currency_code.match?(/\A[A-Z]{3}\z/) &&
             fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             valid_optional_time?(fact.confirmed_at) && valid_optional_time?(fact.payment_expires_at) &&
@@ -61,7 +62,15 @@ module Orders
 
         def valid_total?(fact)
           fact.total_amount.is_a?(Integer) &&
-            (fact.status == "draft" ? fact.total_amount >= 0 : fact.total_amount.positive?)
+            (fact.status == "draft" ? fact.total_amount >= 0 : fact.total_amount.positive?) &&
+            fact.gross_total_amount.is_a?(Integer) && fact.gross_total_amount >= fact.total_amount &&
+            fact.loyalty_redemption_amount.is_a?(Integer) &&
+            fact.loyalty_redemption_amount >= 0 &&
+            fact.total_amount == fact.gross_total_amount - fact.loyalty_redemption_amount
+        end
+
+        def uuid?(value)
+          value.is_a?(String) && Contracts::BranchReference::UUID_PATTERN.match?(value)
         end
 
         def valid_item?(item, order_currency)

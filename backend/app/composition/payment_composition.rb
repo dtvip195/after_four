@@ -26,7 +26,8 @@ module PaymentComposition
       id_generator: -> { SecureRandom.uuid },
       clock: clock,
       cash_ledger: authorization ? CashManagementPaymentLedgerAdapter.new :
-        Payments::Application::Ports::CashLedger::Null.new
+        Payments::Application::Ports::CashLedger::Null.new,
+      loyalty_gateway: CustomerLoyaltyPaymentGateway.new
     ).call(
       method: method,
       order_id: order_id,
@@ -196,7 +197,8 @@ module PaymentComposition
       audit_log: PaymentRefundAuditAdapter.new,
       unit_of_work: PaymentTransactionAdapter.new,
       clock: clock,
-      cash_ledger: CashManagementPaymentLedgerAdapter.new
+      cash_ledger: CashManagementPaymentLedgerAdapter.new,
+      loyalty_gateway: CustomerLoyaltyPaymentGateway.new
     ).call(
       refund_id: refund_id,
       order_id: order_id,

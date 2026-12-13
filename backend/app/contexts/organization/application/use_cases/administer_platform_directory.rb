@@ -83,7 +83,7 @@ module Organization
           )
         end
 
-        def create_branch(brand_id:, organization_id:, name:, timezone_name:)
+        def create_branch(brand_id:, organization_id:, name:, timezone_name:, status: "active")
           brand = find_brand(id: brand_id, lock: true)
           raise ArgumentError, "Brand is not active" unless brand.status == "active"
           unless repository.branch_in_scope?(
@@ -100,7 +100,8 @@ module Organization
             brand_id: brand.id,
             organization_id: required_id(organization_id),
             name: required_text(name, 200),
-            timezone_name: valid_timezone(timezone_name)
+            timezone_name: valid_timezone(timezone_name),
+            status: status
           )
         end
 
@@ -143,7 +144,12 @@ module Organization
 
         def transition(kind, id:, status:)
           target = lifecycle_policy.normalize_status(status)
-          current = public_send("find_#{kind}", id: required_id(id), lock: true)
+          current = case kind
+          when :brand then find_brand(id: required_id(id), lock: true)
+          when :organization then find_organization(id: required_id(id), lock: true)
+          when :branch then find_branch(id: required_id(id), lock: true)
+          else raise ArgumentError, "unsupported directory record"
+          end
           unless lifecycle_policy.transition_allowed?(from: current.status, to: target)
             raise ArgumentError, "closed directory records cannot be reopened"
           end
