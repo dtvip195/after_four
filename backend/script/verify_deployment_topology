@@ -69,6 +69,7 @@ export AF_PROOF_PORT="$proof_port"
 export BROWSER_ORIGIN="https://after-four.invalid"
 
 "${compose[@]}" config --quiet
+"${compose[@]}" run --rm --no-deps edge nginx -t
 "${compose[@]}" build backend
 chmod 0711 "$proof_directory"
 docker run --rm --entrypoint sh --user 0:0 --read-only --network none \

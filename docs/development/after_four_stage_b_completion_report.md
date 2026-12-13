@@ -388,13 +388,15 @@ The original 56-scenario matrix remains 56 PASS. Final closure adds the followin
 | Ruby quality | RuboCop 1,284 files / 0 offenses; Packwerk 1,266 files / 0 offenses or stale violations; Zeitwerk PASS. |
 | Security | Brakeman 8.1.1: 0 errors / 0 warnings; Bundler Audit advisory DB `d11a2222ee4190dd621fae93ebf79dbf1cacd049`, 1,465 advisories, 0 vulnerabilities. |
 | Documentation/CI validators | 321 Markdown documents / 43 canonical declarations PASS; milestone validator 4 runs / 5 assertions PASS; workflow security 10 pinned action uses PASS; all Commercial validation/audit/model jobs PASS. |
-| Deployment proof | Deployment contract specs pass in the full backend suite. The full Docker topology script is not runnable on this host because the Docker CLI is absent; remote CI is the required execution environment. |
+| Deployment proof | Full disposable topology PASS under project `after_four_security_f_stage_b_ci` on loopback port 55445; image `sha256:5d1bb226a07a1666614c71188c83b81c3ea501e5f4f7da8f48447745807774b7`. Migration/object-owner handoff, runtime/authentication identities, secret isolation, shared rate limiting and edge readiness passed; database and security Redis published no ports. The project containers, networks and volume were removed by the proof cleanup. |
 
 ### 16.8 CI baseline and repair status
 
 Base `development` at `ce5fc52d09a170251c7df6d7724011aa01473773` failed Quality in three inherited areas: PostgreSQL 18 textual `pg_dump` normalization drift, invalid/missing canonical document status metadata, and a migration container that lacked `POSTGRES_HOST`. Frontend and frontend-browser passed on that base.
 
-PR #204 at the pre-closure remote head `ebdfe2b39be718472526097ffce2ce33873d4058` reproduced those same inherited failures; its Stage B browser job passed. The closure replaces textual schema-dump comparison with semantic migration/structure equivalence, assigns valid statuses without rewriting document decisions, and supplies the deployment migration service with the same explicit database host contract verified by deployment specs. The final remote result remains pending until the focused commits are pushed and GitHub Actions completes.
+PR #204 at the pre-closure remote head `ebdfe2b39be718472526097ffce2ce33873d4058` reproduced those same inherited failures; its Stage B browser job passed. The closure replaces textual schema-dump comparison with semantic migration/structure equivalence, assigns valid statuses without rewriting document decisions, and supplies the deployment migration service with the same explicit database host contract verified by deployment specs.
+
+The first remote run on closure head `bf464701627825694983f2db5c347198f7b4348d` made documentation and frontend green, then exposed an x86 nginx startup failure after the expanded WebAuthn route map exceeded the implicit 64-byte map hash bucket. A `linux/amd64` reproduction produced edge exit 1 and curl exit 7 with `could not build map_hash`; the minimized `nginx -t` regression failed twice. The fix declares `map_hash_bucket_size 128`, runs `nginx -t` before the expensive application proof, and adds a deployment contract assertion. The regression, 11 deployment specs and the complete disposable topology are green locally. The final remote result remains pending until the repair commit is pushed and GitHub Actions completes.
 
 ### 16.9 Git and PR evidence
 

@@ -150,6 +150,19 @@ RSpec.describe "deployment security topology" do
     expect(routes).to include('resource :session, only: %i[show destroy]')
   end
 
+  it "sizes and validates the edge route map before the expensive application proof" do
+    nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
+    proof = File.read(backend_root.join("script/verify_deployment_topology"))
+
+    expect(nginx).to include("map_hash_bucket_size 128;")
+    validation = proof.index('"${compose[@]}" run --rm --no-deps edge nginx -t')
+    application_build = proof.index('"${compose[@]}" build backend')
+
+    expect(validation).to be_a(Integer)
+    expect(application_build).to be_a(Integer)
+    expect(validation).to be < application_build
+  end
+
   it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
