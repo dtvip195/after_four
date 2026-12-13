@@ -31,6 +31,7 @@ const CashSessionPage = lazy(() => import("@/features/pos/pages/cash-session-pag
 const DailyClosingPage = lazy(() => import("@/features/pos/pages/daily-closing-page").then((module) => ({ default: module.DailyClosingPage })))
 const ServiceOperationsPage = lazy(() => import("@/features/pos/pages/service-operations-page").then((module) => ({ default: module.ServiceOperationsPage })))
 const AvailabilityPage = lazy(() => import("@/features/pos/pages/availability-page").then((module) => ({ default: module.AvailabilityPage })))
+const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
 const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
 const PlatformAdministrationPage = lazy(() => import("@/features/platform-admin/pages/platform-administration-page").then((module) => ({ default: module.PlatformAdministrationPage })))
 
@@ -71,6 +72,7 @@ function App() {
         <Route path="/kitchen" element={suspended(<KitchenPage />)} />
         <Route path="/service" element={suspended(<ServiceOperationsPage />)} />
         <Route path="/availability" element={suspended(<AvailabilityPage />)} />
+        <Route path="/inventory" element={suspended(<InventoryPage />)} />
         <Route path="/cash" element={suspended(<CashSessionPage />)} />
         <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
         <Route path="/notifications" element={<WorkforceNotificationsPage />} />
