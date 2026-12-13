@@ -1,6 +1,6 @@
 class CatalogAdministrationAuthorizationAdapter
   Capability = Identity::Domain::ValueObjects::OrganizationCapability
-  CAPABILITIES = Catalog::Application::OperationRegistry::ENTRIES.transform_values do |entry|
+  CAPABILITIES = Catalog::Application::OperationRegistry::ENTRIES.except(:availability_transition).transform_values do |entry|
     Capability.resolve(entry.capability)
   end.merge(catalog_read: Capability::CATALOG_READ).freeze
 

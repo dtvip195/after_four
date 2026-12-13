@@ -405,6 +405,7 @@ RSpec.describe "Stage B backup and restore rehearsal" do
       organization_id: organization.id,
       branch_id: branch.id,
       order_number_snapshot: order.order_number,
+      service_channel: order.channel,
       source_snapshot_fingerprint: Digest::SHA256.hexdigest("restore-preparation-ticket"),
       status: "in_progress",
       accepted_at: occurred_at + 1.minute,

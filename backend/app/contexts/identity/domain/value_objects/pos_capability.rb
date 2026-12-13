@@ -32,6 +32,8 @@ module Identity
         end
 
         CATALOG_MENU_READ = new("pos.catalog.menu.read")
+        CATALOG_AVAILABILITY_READ = new("pos.catalog.availability.read")
+        CATALOG_AVAILABILITY_MANAGE = new("pos.catalog.availability.manage")
         ORDERS_READ = new("pos.orders.read")
         ORDERS_CREATE = new("pos.orders.create")
         ORDERS_UPDATE = new("pos.orders.update")
@@ -64,6 +66,10 @@ module Identity
         PREPARATION_DISPATCH_RETRY = new("pos.preparation.dispatch.retry")
         PREPARATION_WORK_READ = new("pos.preparation.work.read")
         PREPARATION_WORK_EXECUTE = new("pos.preparation.work.execute")
+        PREPARATION_HANDOFF_READ = new("pos.preparation.handoff.read")
+        PREPARATION_HANDOFF_EXECUTE = new("pos.preparation.handoff.execute")
+        PRINT_JOBS_READ = new("pos.print_jobs.read")
+        PRINT_JOBS_EXECUTE = new("pos.print_jobs.execute")
         PREPARATION_REMAKES_READ = new("pos.preparation.remakes.read")
         PREPARATION_REMAKES_REQUEST = new("pos.preparation.remakes.request")
         PREPARATION_REMAKES_APPROVE = new("pos.preparation.remakes.approve")
@@ -74,6 +80,8 @@ module Identity
 
         ALL = [
           CATALOG_MENU_READ,
+          CATALOG_AVAILABILITY_READ,
+          CATALOG_AVAILABILITY_MANAGE,
           ORDERS_READ,
           ORDERS_CREATE,
           ORDERS_UPDATE,
@@ -106,6 +114,10 @@ module Identity
           PREPARATION_DISPATCH_RETRY,
           PREPARATION_WORK_READ,
           PREPARATION_WORK_EXECUTE,
+          PREPARATION_HANDOFF_READ,
+          PREPARATION_HANDOFF_EXECUTE,
+          PRINT_JOBS_READ,
+          PRINT_JOBS_EXECUTE,
           PREPARATION_REMAKES_READ,
           PREPARATION_REMAKES_REQUEST,
           PREPARATION_REMAKES_APPROVE,

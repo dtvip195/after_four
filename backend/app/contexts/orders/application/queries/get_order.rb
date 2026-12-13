@@ -49,6 +49,7 @@ module Orders
             fact.branch_id == branch_reference.value &&
             Domain::Aggregates::Order::STATUSES.include?(fact.status) &&
             Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
+            valid_table_reference?(fact) &&
             fact.order_number.is_a?(String) && !fact.order_number.strip.empty? &&
             valid_total?(fact) &&
             fact.currency_code.is_a?(String) && fact.currency_code.match?(/\A[A-Z]{3}\z/) &&
@@ -82,6 +83,16 @@ module Orders
 
         def valid_optional_time?(value)
           value.nil? || value.respond_to?(:iso8601)
+        end
+
+        def valid_table_reference?(fact)
+          return fact.table_reference.nil? unless fact.channel == "dine_in"
+          return true if fact.table_reference.nil?
+
+          Domain::ValueObjects::TableReference.new(fact.table_reference)
+          true
+        rescue ArgumentError
+          false
         end
 
         def detail_view(fact)

@@ -38,6 +38,8 @@ module Api
             branch_id: ticket.branch_id,
             order_id: ticket.order_id,
             order_number: ticket.order_number,
+            service_channel: ticket.service_channel,
+            table_reference: ticket.table_reference,
             status: ticket.status,
             version: ticket.lock_version,
             accepted_at: timestamp(ticket.accepted_at),

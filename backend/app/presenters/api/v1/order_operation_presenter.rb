@@ -11,6 +11,7 @@ module Api
               branch_id: order.branch_id,
               order_number: order.order_number,
               channel: order.channel.to_s,
+              table_reference: order.table_reference,
               status: order.status,
               total: money(order.total.amount, order.total.currency_code),
               items: order.items.map { |item| render_item(item) },

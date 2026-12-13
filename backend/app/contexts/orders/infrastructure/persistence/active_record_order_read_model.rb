@@ -39,7 +39,7 @@ module Orders
             .order(updated_at: :desc, id: :asc)
             .limit(limit)
             .pluck(
-              :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
+              :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount, :currency_code,
               :lock_version, :created_at, :updated_at
             )
 
@@ -80,6 +80,7 @@ module Orders
             branch_id: record.branch_id.to_s,
             order_number: record.order_number,
             channel: record.channel,
+            table_reference: record.table_reference,
             status: record.status,
             total_amount: record.total_amount,
             currency_code: record.currency_code,

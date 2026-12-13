@@ -129,6 +129,27 @@ module CatalogCommercialComposition
     )
   end
 
+  def execute_availability(
+    business_authorization:,
+    attributes:,
+    session_secret:,
+    transaction: Platform::AuditEvidence::Infrastructure::OwnedTransaction.new,
+    registration_registry: Platform::AuditEvidence::Infrastructure::CatalogRegistrationRegistry.new,
+    identifier_source: -> { SecureRandom.uuid }
+  )
+    scope = scope_for_business_authorization(business_authorization)
+    authorization = CatalogAvailabilityAuthorizationAdapter.new.call(
+      business_authorization: business_authorization
+    )
+    workflow(transaction:, registration_registry:, identifier_source:).call(
+      authorization: authorization,
+      operation: :availability_transition,
+      scope: scope,
+      arguments: { attributes: attributes },
+      session_secret: session_secret
+    )
+  end
+
   def workflow(transaction:, registration_registry:, identifier_source: -> { SecureRandom.uuid })
     repository = Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new
     Catalog::Application::UseCases::ExecuteCommercialMutation.new(
@@ -145,6 +166,29 @@ module CatalogCommercialComposition
     )
   end
   private_class_method :workflow
+
+  def scope_for_business_authorization(authorization)
+    unless Identity::Application::Contracts::BusinessAuthorization.trusted?(authorization)
+      raise Catalog::Application::Errors::UnauthorizedAdministration
+    end
+
+    branch_result = branch_query.call(
+      Organization::Application::Contracts::BranchReference.new(authorization.branch_id)
+    )
+    unless branch_result.resolved? &&
+        branch_result.ancestry.organization_id.value == authorization.organization_id
+      raise Catalog::Application::Errors::ResourceNotFound
+    end
+
+    Catalog::Application::Contracts::CatalogScope.new(
+      organization_id: authorization.organization_id,
+      brand_id: branch_result.ancestry.brand_id.value,
+      branch_id: authorization.branch_id
+    )
+  rescue ArgumentError, Organization::Application::Errors::UnexpectedFailure
+    raise Catalog::Application::Errors::ResourceNotFound
+  end
+  private_class_method :scope_for_business_authorization
 
   def read_query
     Catalog::Application::Queries::ReadAdministration.new(

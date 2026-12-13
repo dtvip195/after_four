@@ -22,6 +22,7 @@ module Identity
 
         STAFF_CAPABILITIES = [
           ValueObjects::PosCapability::CATALOG_MENU_READ,
+          ValueObjects::PosCapability::CATALOG_AVAILABILITY_READ,
           ValueObjects::PosCapability::ORDERS_READ,
           ValueObjects::PosCapability::ORDERS_CREATE,
           ValueObjects::PosCapability::ORDERS_UPDATE,
@@ -40,6 +41,10 @@ module Identity
           ValueObjects::PosCapability::PREPARATION_DISPATCH_READ,
           ValueObjects::PosCapability::PREPARATION_WORK_READ,
           ValueObjects::PosCapability::PREPARATION_WORK_EXECUTE,
+          ValueObjects::PosCapability::PREPARATION_HANDOFF_READ,
+          ValueObjects::PosCapability::PREPARATION_HANDOFF_EXECUTE,
+          ValueObjects::PosCapability::PRINT_JOBS_READ,
+          ValueObjects::PosCapability::PRINT_JOBS_EXECUTE,
           ValueObjects::PosCapability::PREPARATION_REMAKES_READ,
           ValueObjects::PosCapability::PREPARATION_REMAKES_REQUEST,
           ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE

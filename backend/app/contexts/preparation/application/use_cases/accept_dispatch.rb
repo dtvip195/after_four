@@ -230,6 +230,8 @@ module Preparation
               ticket.organization_id == snapshot.organization_id &&
               ticket.branch_id == dispatch.branch_id && dispatch.status == "dispatched" &&
               ticket.order_number == snapshot.order_number &&
+              ticket.service_channel == snapshot.channel &&
+              ticket.table_reference == snapshot.table_reference &&
               ticket.source_snapshot_fingerprint == snapshot.source_snapshot_fingerprint &&
               exact_items?(ticket.items, snapshot.items)
             fail_intake!("existing_ticket_inconsistent", :evidence_integrity)
@@ -266,6 +268,8 @@ module Preparation
             organization_id: snapshot.organization_id,
             branch_id: snapshot.branch_id,
             order_number: snapshot.order_number,
+            service_channel: snapshot.channel,
+            table_reference: snapshot.table_reference,
             source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint,
             items: snapshot.items.map do |item|
               {

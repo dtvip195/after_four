@@ -61,6 +61,8 @@ module Orders
               organization_id: organization_id,
               branch_id: read_result.fact.branch_id.downcase,
               order_number: read_result.fact.order_number,
+              channel: read_result.fact.channel,
+              table_reference: read_result.fact.table_reference,
               status: read_result.fact.status,
               commercial_schema_version: read_result.fact.commercial_schema_version,
               confirmed_at: read_result.fact.confirmed_at,
@@ -84,6 +86,8 @@ module Orders
 
         def valid_order_fact?(fact)
           canonical_uuid(fact.branch_id) && fact.status == "confirmed" &&
+            Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
+            valid_table_reference?(fact) &&
             fact.order_number.is_a?(String) && !fact.order_number.strip.empty? &&
             fact.confirmed_at.is_a?(Time) && fact.lock_version.is_a?(Integer) &&
             fact.lock_version >= 0 && fact.items.all? { |item| item.is_a?(Port::ItemFact) }
@@ -122,11 +126,13 @@ module Orders
 
         def snapshot_fingerprint(fact, organization_id, items)
           payload = [
-            "after_four.orders.preparation_snapshot.v1",
+            "after_four.orders.preparation_snapshot.v2",
             fact.order_id.downcase,
             organization_id,
             fact.branch_id.downcase,
             fact.order_number,
+            fact.channel,
+            fact.table_reference,
             fact.status,
             fact.commercial_schema_version,
             fact.confirmed_at.utc.iso8601(6),
@@ -160,6 +166,16 @@ module Orders
 
         def required_text?(value)
           value.is_a?(String) && !value.strip.empty?
+        end
+
+        def valid_table_reference?(fact)
+          return fact.table_reference.nil? unless fact.channel == "dine_in"
+          return true if fact.table_reference.nil?
+
+          Domain::ValueObjects::TableReference.new(fact.table_reference)
+          true
+        rescue ArgumentError
+          false
         end
 
         def json_value?(value)

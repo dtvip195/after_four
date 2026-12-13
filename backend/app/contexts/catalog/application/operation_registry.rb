@@ -26,6 +26,7 @@ module Catalog
         [ :price_cancel, "price_cancel", "catalog.price.manage", "catalog.price_version", true ],
         [ :price_cancel_published, "price_cancel_published", "catalog.price.publish", "catalog.price_version", false ],
         [ :assortment_upsert, "assortment_upsert", "catalog.branch_assortment.manage", "catalog.branch_assortment", true ],
+        [ :availability_transition, "availability_transition", "pos.catalog.availability.manage", "catalog.branch_assortment", true ],
         [ :menu_publish, "menu_publish", "catalog.branch_menu.publish", "catalog.branch_menu", true ]
       ].freeze
 

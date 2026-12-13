@@ -3,9 +3,13 @@ module Orders
     module Ports
       module OrderReadModel
         Fact = Data.define(
-          :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
+          :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount, :currency_code,
           :lock_version, :created_at, :updated_at
-        )
+        ) do
+          def initialize(table_reference: nil, **attributes)
+            super(table_reference: table_reference, **attributes)
+          end
+        end
         ItemFact = Data.define(
           :id, :category_id, :category_name, :product_id, :product_name, :variant_id,
           :variant_name, :modifier_snapshot, :price_version_id,
@@ -14,9 +18,13 @@ module Orders
           :quote_accepted_at, :quote_evidence_fingerprint, :note, :confirmed_at
         )
         DetailFact = Data.define(
-          :id, :branch_id, :order_number, :channel, :status, :total_amount, :currency_code,
+          :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount, :currency_code,
           :lock_version, :confirmed_at, :payment_expires_at, :items, :created_at, :updated_at
-        )
+        ) do
+          def initialize(table_reference: nil, **attributes)
+            super(table_reference: table_reference, **attributes)
+          end
+        end
 
         class ListResult
           STATUSES = %i[found inconsistent unavailable].freeze

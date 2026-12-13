@@ -429,6 +429,7 @@ RSpec.describe "Order operational recovery API", type: :request do
       organization_id: organization.id,
       branch_id: branch.id,
       order_number_snapshot: order.order_number,
+      service_channel: order.channel,
       source_snapshot_fingerprint: "c" * 64,
       status: "in_progress",
       accepted_at: now - 2.minutes,

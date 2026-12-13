@@ -22,13 +22,17 @@ module Orders
           @clock = clock
         end
 
-        def call(authorization:, channel:, currency_code:, idempotency_key:, session_secret: nil)
+        def call(
+          authorization:, channel:, currency_code:, idempotency_key:, table_reference: nil,
+          session_secret: nil
+        )
           ensure_authorized!(authorization)
           input = normalize(
             authorization: authorization,
             channel: channel,
             currency_code: currency_code,
-            idempotency_key: idempotency_key
+            idempotency_key: idempotency_key,
+            table_reference: table_reference
           )
           existing = order_repository.find_by_creation_key(
             branch_id: authorization.branch_id,
@@ -99,12 +103,21 @@ module Orders
           raise Domain::Errors::RuleViolation.new("forbidden", "Trusted Draft creation authorization is required")
         end
 
-        def normalize(authorization:, channel:, currency_code:, idempotency_key:)
+        def normalize(authorization:, channel:, currency_code:, idempotency_key:, table_reference:)
+          normalized_channel = channel.to_s
+          normalized_table_reference = Domain::ValueObjects::TableReference.optional(table_reference)&.to_s
+          if normalized_channel != "dine_in" && normalized_table_reference
+            raise Domain::Errors::RuleViolation.new(
+              "invalid_table_reference",
+              "Only a dine-in Order may have a table reference"
+            )
+          end
           input = {
             actor_id: authorization.actor_id,
-            channel: channel.to_s,
+            channel: normalized_channel,
             currency_code: currency_code.to_s.upcase,
-            idempotency_key: require_idempotency_key!(idempotency_key)
+            idempotency_key: require_idempotency_key!(idempotency_key),
+            table_reference: normalized_table_reference
           }
           unless input.fetch(:currency_code) == "VND"
             raise Domain::Errors::RuleViolation.new(
@@ -113,6 +126,11 @@ module Orders
             )
           end
           input
+        rescue ArgumentError
+          raise Domain::Errors::RuleViolation.new(
+            "invalid_table_reference",
+            "Table reference must contain at most 32 printable characters"
+          )
         end
 
         def build_order(authorization, input, order_number, request_fingerprint, now)
@@ -122,6 +140,7 @@ module Orders
             created_by_actor_id: authorization.actor_id,
             order_number: order_number,
             channel: Domain::ValueObjects::ServiceChannel.new(input.fetch(:channel)),
+            table_reference: input.fetch(:table_reference),
             total: Domain::ValueObjects::OrderTotal.new(
               amount: 0,
               currency_code: input.fetch(:currency_code)
@@ -164,7 +183,8 @@ module Orders
             "after_four.order.create.v2",
             input.fetch(:actor_id),
             input.fetch(:channel),
-            input.fetch(:currency_code)
+            input.fetch(:currency_code),
+            input.fetch(:table_reference)
           ].join("\n"))
         end
       end

@@ -40,6 +40,8 @@ class PreparationOrdersSnapshotSource
       organization_id: snapshot.organization_id,
       branch_id: snapshot.branch_id,
       order_number: snapshot.order_number,
+      channel: snapshot.channel,
+      table_reference: snapshot.table_reference,
       source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint,
       items: snapshot.items.map do |item|
         Port::Item.new(

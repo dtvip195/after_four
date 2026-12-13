@@ -6,7 +6,7 @@ module Orders
         UUID_FORMAT = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i
         FINGERPRINT_FORMAT = /\A[0-9a-f]{64}\z/
 
-        attr_reader :id, :branch_id, :created_by_actor_id, :order_number, :channel, :status,
+        attr_reader :id, :branch_id, :created_by_actor_id, :order_number, :channel, :table_reference, :status,
           :total, :creation_idempotency_key, :creation_request_fingerprint,
           :confirmation_idempotency_key, :confirmation_request_fingerprint, :confirmed_at,
           :payment_expires_at, :expired_at,
@@ -20,6 +20,7 @@ module Orders
           created_by_actor_id:,
           order_number:,
           channel:,
+          table_reference: nil,
           total:,
           creation_idempotency_key:,
           creation_request_fingerprint:,
@@ -31,6 +32,7 @@ module Orders
             created_by_actor_id: created_by_actor_id,
             order_number: order_number,
             channel: channel,
+            table_reference: table_reference,
             status: "draft",
             total: total,
             creation_idempotency_key: creation_idempotency_key,
@@ -48,6 +50,7 @@ module Orders
           created_by_actor_id:,
           order_number:,
           channel:,
+          table_reference: nil,
           status:,
           total:,
           creation_idempotency_key:,
@@ -71,6 +74,10 @@ module Orders
           @created_by_actor_id = canonical_uuid(created_by_actor_id, "Actor identity")
           @order_number = ValueObjects::OrderNumber.new(order_number).to_s
           @channel = channel.is_a?(ValueObjects::ServiceChannel) ? channel : ValueObjects::ServiceChannel.new(channel)
+          @table_reference = ValueObjects::TableReference.optional(table_reference)&.to_s
+          if @channel.to_s != "dine_in" && @table_reference
+            raise ArgumentError, "Only a dine-in Order may have a table reference"
+          end
           raise ArgumentError, "Order status is invalid" unless STATUSES.include?(status)
           raise ArgumentError, "Order total must be OrderTotal" unless total.is_a?(ValueObjects::OrderTotal)
 
@@ -158,6 +165,33 @@ module Orders
           items.each { |item| item.reprice(terms: replacements.fetch(item.id), now: now) }
           record_draft_mutation!(now)
           items
+        end
+
+        def change_table_reference(reference:, expected_version:, now:)
+          ensure_editable!(expected_version)
+          unless channel.to_s == "dine_in"
+            raise Errors::RuleViolation.new(
+              "invalid_table_reference",
+              "Only a dine-in Order may have a table reference"
+            )
+          end
+          normalized = ValueObjects::TableReference.optional(reference)&.to_s
+          if normalized == table_reference
+            raise Errors::RuleViolation.new(
+              "invalid_state_transition",
+              "Table reference is already in the requested state"
+            )
+          end
+          previous = table_reference
+          @table_reference = normalized
+          @lock_version += 1
+          @updated_at = now
+          previous
+        rescue ArgumentError
+          raise Errors::RuleViolation.new(
+            "invalid_table_reference",
+            "Table reference must contain at most 32 printable characters"
+          )
         end
 
         def confirm(idempotency_key:, expected_version:, now:, payment_window:, request_fingerprint: nil)

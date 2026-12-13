@@ -7,11 +7,13 @@ module Preparation
         FINGERPRINT_FORMAT = /\A[0-9a-f]{64}\z/
 
         attr_reader :id, :dispatch_id, :order_id, :organization_id, :branch_id, :order_number,
+          :service_channel, :table_reference,
           :source_snapshot_fingerprint, :items, :status, :started_at, :completed_by_actor_id,
           :completed_at, :lock_version, :accepted_at, :created_at, :updated_at
 
         def self.queued(
           id:, dispatch_id:, order_id:, organization_id:, branch_id:, order_number:,
+          service_channel: "takeaway", table_reference: nil,
           source_snapshot_fingerprint:, items:, accepted_at:
         )
           new(
@@ -21,6 +23,8 @@ module Preparation
             organization_id: organization_id,
             branch_id: branch_id,
             order_number: order_number,
+            service_channel: service_channel,
+            table_reference: table_reference,
             source_snapshot_fingerprint: source_snapshot_fingerprint,
             items: items.map { |attributes| Entities::PreparationItem.queued(**attributes) },
             status: "queued",
@@ -36,6 +40,7 @@ module Preparation
 
         def initialize(
           id:, dispatch_id:, order_id:, organization_id:, branch_id:, order_number:,
+          service_channel: "takeaway", table_reference: nil,
           source_snapshot_fingerprint:, items:, status:, started_at:, completed_by_actor_id:,
           completed_at:, lock_version:, accepted_at:, created_at:, updated_at:
         )
@@ -45,6 +50,12 @@ module Preparation
           @organization_id = uuid(organization_id, "Organization identity")
           @branch_id = uuid(branch_id, "Branch identity")
           @order_number = required_text(order_number, "Preparation Ticket order number")
+          location = ValueObjects::ServiceLocation.new(
+            channel: service_channel,
+            table_reference: table_reference
+          )
+          @service_channel = location.channel
+          @table_reference = location.table_reference
           fingerprint = source_snapshot_fingerprint.to_s
           unless fingerprint.match?(FINGERPRINT_FORMAT)
             raise ArgumentError, "Preparation Ticket source fingerprint is invalid"

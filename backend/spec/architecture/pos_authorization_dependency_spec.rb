@@ -59,7 +59,7 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     end
   end
 
-  it "limits production activation to the exact approved read-only authorization consumers" do
+  it "limits production activation to the exact approved authorization consumers" do
     activation_files = production_files.select do |path|
       path.include?("/app/controllers/") ||
         path.include?("/app/policies/") ||
@@ -77,6 +77,9 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
       app/controllers/api/v1/payment_operations_controller.rb
       app/controllers/api/v1/preparation_dispatches_controller.rb
       app/controllers/api/v1/preparation_tickets_controller.rb
+      app/controllers/api/v1/branch_availability_controller.rb
+      app/controllers/api/v1/preparation_handoffs_controller.rb
+      app/controllers/api/v1/print_jobs_controller.rb
     ].map { |path| backend_root.join(path).to_s }
 
     expect(consumers.sort).to eq(expected.sort)

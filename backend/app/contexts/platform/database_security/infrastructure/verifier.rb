@@ -497,9 +497,12 @@ module Platform
           ].include?(name)
           return manifest.fetch(:identity_function_owner) if Provisioner::IDENTITY_AUTHORITY_FUNCTIONS.include?(name)
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
-          return manifest.fetch(:application_owner) if
-            (Provisioner::APPLICATION_OWNER_FUNCTIONS +
-              Provisioner::POS2D_APPLICATION_OWNER_FUNCTIONS).include?(name)
+          application_functions = Provisioner::APPLICATION_OWNER_FUNCTIONS +
+            Provisioner::POS2D_APPLICATION_OWNER_FUNCTIONS
+          if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            application_functions += Provisioner::STAGE_C_APPLICATION_OWNER_FUNCTIONS
+          end
+          return manifest.fetch(:application_owner) if application_functions.include?(name)
 
           nil
         end
@@ -666,6 +669,9 @@ module Platform
           if migration_applied?(Provisioner::BANK_BENEFICIARY_MIGRATION_VERSION)
             tables << "bank_transfer_beneficiary_configurations"
           end
+          if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            tables.concat(Provisioner::STAGE_C_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -718,6 +724,9 @@ module Platform
           end
           if migration_applied?(Provisioner::DAILY_CLOSING_MIGRATION_VERSION)
             tables << "daily_closing_reports"
+          end
+          if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
+            tables.concat(Provisioner::STAGE_C_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end

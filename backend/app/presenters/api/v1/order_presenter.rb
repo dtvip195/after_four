@@ -17,6 +17,7 @@ module Api
             branch_id: order.branch_id,
             order_number: order.order_number,
             channel: order.channel,
+            table_reference: order.table_reference,
             status: order.status,
             total: {
               amount: order.total_amount.to_s,

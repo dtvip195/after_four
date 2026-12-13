@@ -16,15 +16,36 @@ module Api
         authorization = order_authorization(:draft_create)
         return unless authorization
 
-        data = permitted_data(%i[channel currency_code], required: true, required_keys: [ :channel ])
+        data = permitted_data(
+          %i[channel currency_code table_reference], required: true, required_keys: [ :channel ]
+        )
         result = OrderingComposition.create_draft_use_case.call(
           authorization: authorization,
           channel: data.fetch(:channel),
           currency_code: data.fetch(:currency_code, "VND"),
+          table_reference: data[:table_reference],
           idempotency_key: idempotency_key,
           session_secret: identity_session_database_secret
         )
         render_result(result, status: result.replayed ? :ok : :created)
+      end
+
+      def change_table_reference
+        authorization = order_authorization(:table_reference_change)
+        return unless authorization
+
+        data = permitted_data(
+          %i[table_reference reason], required: true, required_keys: [ :table_reference ]
+        )
+        result = OrderingComposition.change_table_reference_use_case.call(
+          authorization: authorization,
+          order_id: params[:order_id],
+          table_reference: data[:table_reference],
+          reason: data[:reason],
+          idempotency_key: idempotency_key,
+          expected_version: expected_version
+        )
+        render_result(result)
       end
 
       def add_item
@@ -191,7 +212,8 @@ module Api
         when "resource_not_found" then :not_found
         when "forbidden" then :forbidden
         when "service_unavailable" then :service_unavailable
-        when "invalid_request", "invalid_quantity", "invalid_note", "empty_order", "product_unavailable"
+        when "invalid_request", "invalid_quantity", "invalid_note", "empty_order", "product_unavailable",
+          "invalid_table_reference", "reason_required"
           :unprocessable_content
         else :conflict
         end

@@ -72,6 +72,7 @@ module Orders
         def valid_fact?(fact, branch_reference, request)
           fact.is_a?(Port::Fact) && uuid?(fact.id) && fact.branch_id == branch_reference.value &&
             nonempty?(fact.order_number) && Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
+            valid_table_reference?(fact) &&
             Domain::Aggregates::Order::STATUSES.include?(fact.status) &&
             (request.status.nil? || fact.status == request.status) &&
             valid_total?(fact) &&
@@ -103,6 +104,16 @@ module Orders
 
         def uuid?(value) = value.is_a?(String) && Contracts::BranchReference::UUID_PATTERN.match?(value)
         def nonempty?(value) = value.is_a?(String) && !value.strip.empty?
+
+        def valid_table_reference?(fact)
+          return fact.table_reference.nil? unless fact.channel == "dine_in"
+          return true if fact.table_reference.nil?
+
+          Domain::ValueObjects::TableReference.new(fact.table_reference)
+          true
+        rescue ArgumentError
+          false
+        end
       end
     end
   end

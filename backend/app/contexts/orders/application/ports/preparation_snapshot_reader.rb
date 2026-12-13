@@ -8,9 +8,13 @@ module Orders
           :publication_decision_reference, :quote_evidence_fingerprint
         )
         OrderFact = Data.define(
-          :order_id, :branch_id, :order_number, :status, :commercial_schema_version,
+          :order_id, :branch_id, :order_number, :channel, :table_reference, :status, :commercial_schema_version,
           :confirmed_at, :lock_version, :items
-        )
+        ) do
+          def initialize(channel: "takeaway", table_reference: nil, **attributes)
+            super(channel: channel, table_reference: table_reference, **attributes)
+          end
+        end
 
         class Result
           STATUSES = %i[found not_found inconsistent unavailable].freeze

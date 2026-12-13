@@ -52,6 +52,7 @@ module Preparation
           fact.is_a?(Port::DetailFact) && fact.id == ticket_reference.value &&
             fact.branch_id == branch_reference.value && uuid?(fact.order_id) &&
             nonempty?(fact.order_number) && ticket_status?(fact.status) &&
+            valid_service_location?(fact) &&
             fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             time?(fact.accepted_at) && time?(fact.created_at) && time?(fact.updated_at) &&
             valid_items?(fact.items) && valid_ticket_lifecycle?(fact)
@@ -118,6 +119,13 @@ module Preparation
         def item_status?(value) = Domain::Entities::PreparationItem::STATUSES.include?(value)
         def nonempty?(value) = value.is_a?(String) && !value.strip.empty?
         def time?(value) = value.respond_to?(:iso8601)
+
+        def valid_service_location?(fact)
+          Domain::ValueObjects::ServiceLocation.valid?(
+            channel: fact.service_channel,
+            table_reference: fact.table_reference
+          )
+        end
       end
     end
   end

@@ -190,6 +190,8 @@ Rails.application.routes.draw do
         scope "/branches/:branch_id" do
           get "catalog", to: "catalog#index"
           get "menu", to: "catalog#menu"
+          get "catalog/availability", to: "branch_availability#index"
+          post "catalog/variants/:variant_id/availability-changes", to: "branch_availability#change"
           post "catalog-quotes", to: "catalog#quote"
           resources :orders, only: %i[index show]
           post "orders", to: "order_operations#create"
@@ -197,6 +199,7 @@ Rails.application.routes.draw do
           patch "orders/:order_id/items/:id", to: "order_operations#change_item_quantity"
           post "orders/:order_id/items/:id/removals", to: "order_operations#remove_item"
           post "orders/:order_id/pricing", to: "order_operations#reprice"
+          post "orders/:order_id/table-reference-changes", to: "order_operations#change_table_reference"
           post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
           get "orders/:order_id/bank-transfer-instructions",
@@ -248,12 +251,25 @@ Rails.application.routes.draw do
           post "cash-movement-authorizations/:authorization_id/executions",
             to: "cash_sessions#execute_movement"
           get "daily-closing", to: "daily_closings#show"
+          resources :print_jobs, path: "print-jobs", only: %i[index create]
+          post "print-jobs/:id/submissions", to: "print_jobs#submit"
+          post "print-jobs/:id/confirmations", to: "print_jobs#confirm"
+          post "print-jobs/:id/failures", to: "print_jobs#fail"
+          post "print-jobs/:id/unknown-outcomes", to: "print_jobs#unknown"
+          post "print-jobs/:id/fallbacks", to: "print_jobs#fallback"
           post "daily-closing/provisional", to: "daily_closings#prepare"
           post "daily-closing/finalization", to: "daily_closings#finalize"
           get "orders/:order_id/payment-activity", to: "payment_operations#activity"
           get "orders/:order_id/payment-recovery", to: "payment_operations#recovery"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
           resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
+          get "preparation-handoffs", to: "preparation_handoffs#index"
+          post "preparation-tickets/:ticket_id/readiness-confirmations",
+            to: "preparation_handoffs#mark_ready"
+          post "preparation-handoffs/:handoff_id/completions",
+            to: "preparation_handoffs#hand_over"
+          post "preparation-handoffs/:handoff_id/issues",
+            to: "preparation_handoffs#report_issue"
           post "preparation-tickets/:ticket_id/items/:id/starts",
             to: "preparation_execution#start_item"
           post "preparation-tickets/:ticket_id/items/:id/completions",

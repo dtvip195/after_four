@@ -5,6 +5,10 @@ RSpec.describe "POS API dependency boundary" do
   let(:controller_capabilities) do
     {
       "catalog_controller.rb" => %w[CATALOG_MENU_READ],
+      "branch_availability_controller.rb" => %w[
+        CATALOG_AVAILABILITY_MANAGE
+        CATALOG_AVAILABILITY_READ
+      ],
       "orders_controller.rb" => %w[ORDERS_READ],
       "payments_controller.rb" => %w[PAYMENTS_READ],
       "payment_operations_controller.rb" => %w[
@@ -18,7 +22,15 @@ RSpec.describe "POS API dependency boundary" do
         PAYMENTS_REVIEW_READ
       ],
       "preparation_dispatches_controller.rb" => %w[PREPARATION_DISPATCH_READ],
-      "preparation_tickets_controller.rb" => %w[PREPARATION_WORK_READ]
+      "preparation_tickets_controller.rb" => %w[PREPARATION_WORK_READ],
+      "preparation_handoffs_controller.rb" => %w[
+        PREPARATION_HANDOFF_EXECUTE
+        PREPARATION_HANDOFF_READ
+      ],
+      "print_jobs_controller.rb" => %w[
+        PRINT_JOBS_EXECUTE
+        PRINT_JOBS_READ
+      ]
     }
   end
   let(:controller_authorization_adapters) do
@@ -30,7 +42,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the fifty-three approved Branch-scoped POS routes" do
+  it "exposes only the sixty-seven approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -41,6 +53,10 @@ RSpec.describe "POS API dependency boundary" do
     expect(routes).to contain_exactly(
       [ "GET", "/api/v1/branches/:branch_id/catalog(.:format)", "api/v1/catalog", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/menu(.:format)", "api/v1/catalog", "menu" ],
+      [ "GET", "/api/v1/branches/:branch_id/catalog/availability(.:format)",
+        "api/v1/branch_availability", "index" ],
+      [ "POST", "/api/v1/branches/:branch_id/catalog/variants/:variant_id/availability-changes(.:format)",
+        "api/v1/branch_availability", "change" ],
       [ "POST", "/api/v1/branches/:branch_id/catalog-quotes(.:format)", "api/v1/catalog", "quote" ],
       [ "GET", "/api/v1/branches/:branch_id/orders(.:format)", "api/v1/orders", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:id(.:format)", "api/v1/orders", "show" ],
@@ -53,6 +69,8 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/order_operations", "remove_item" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/pricing(.:format)",
         "api/v1/order_operations", "reprice" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/table-reference-changes(.:format)",
+        "api/v1/order_operations", "change_table_reference" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/confirmations(.:format)",
         "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
@@ -122,6 +140,20 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/cash_sessions", "execute_movement" ],
       [ "GET", "/api/v1/branches/:branch_id/daily-closing(.:format)",
         "api/v1/daily_closings", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/print-jobs(.:format)",
+        "api/v1/print_jobs", "index" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs(.:format)",
+        "api/v1/print_jobs", "create" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs/:id/submissions(.:format)",
+        "api/v1/print_jobs", "submit" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs/:id/confirmations(.:format)",
+        "api/v1/print_jobs", "confirm" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs/:id/failures(.:format)",
+        "api/v1/print_jobs", "fail" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs/:id/unknown-outcomes(.:format)",
+        "api/v1/print_jobs", "unknown" ],
+      [ "POST", "/api/v1/branches/:branch_id/print-jobs/:id/fallbacks(.:format)",
+        "api/v1/print_jobs", "fallback" ],
       [ "POST", "/api/v1/branches/:branch_id/daily-closing/provisional(.:format)",
         "api/v1/daily_closings", "prepare" ],
       [ "POST", "/api/v1/branches/:branch_id/daily-closing/finalization(.:format)",
@@ -132,6 +164,14 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/preparation_tickets", "index" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets/:id(.:format)",
         "api/v1/preparation_tickets", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/preparation-handoffs(.:format)",
+        "api/v1/preparation_handoffs", "index" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/readiness-confirmations(.:format)",
+        "api/v1/preparation_handoffs", "mark_ready" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-handoffs/:handoff_id/completions(.:format)",
+        "api/v1/preparation_handoffs", "hand_over" ],
+      [ "POST", "/api/v1/branches/:branch_id/preparation-handoffs/:handoff_id/issues(.:format)",
+        "api/v1/preparation_handoffs", "report_issue" ],
       [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/starts(.:format)",
         "api/v1/preparation_execution", "start_item" ],
       [ "POST",

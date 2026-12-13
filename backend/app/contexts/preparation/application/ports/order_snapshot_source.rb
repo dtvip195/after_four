@@ -9,9 +9,13 @@ module Preparation
           :quantity, :note
         )
         Snapshot = Data.define(
-          :order_id, :organization_id, :branch_id, :order_number,
+          :order_id, :organization_id, :branch_id, :order_number, :channel, :table_reference,
           :source_snapshot_fingerprint, :items
-        )
+        ) do
+          def initialize(channel: "takeaway", table_reference: nil, **attributes)
+            super(channel: channel, table_reference: table_reference, **attributes)
+          end
+        end
 
         class Result
           STATUSES = %i[found not_found unsupported inconsistent unavailable].freeze
