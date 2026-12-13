@@ -16,18 +16,28 @@ RSpec.describe "B2 employee branch assignment persistence", :b2_database do
 
   def insert_scope_fixture
     now = Time.utc(2026, 11, 28)
-    @database.execute(
-      "INSERT INTO organizations (id, name, lock_version, created_at, updated_at) VALUES ($1, 'B2 Org', 0, $2, $2)",
-      [ uuid(1), now ]
-    )
-    @database.execute(
-      "INSERT INTO brands (id, organization_id, name, lock_version, created_at, updated_at) VALUES ($1, $2, 'B2 Brand', 0, $3, $3)",
-      [ uuid(2), uuid(1), now ]
-    )
-    @database.execute(
-      "INSERT INTO branches (id, brand_id, name, timezone_name, lock_version, created_at, updated_at) VALUES ($1, $2, 'B2 Branch', 'UTC', 0, $3, $3)",
-      [ uuid(3), uuid(2), now ]
-    )
+    @database.with_sql_connection do |connection|
+      connection.exec("BEGIN")
+      connection.exec_params(
+        "INSERT INTO brands (id, organization_id, name, slug, lock_version, created_at, updated_at) " \
+        "VALUES ($1, $2, 'B2 Brand', 'b2-brand', 0, $3, $3)",
+        [ uuid(2), uuid(1), now ]
+      )
+      connection.exec_params(
+        "INSERT INTO organizations (id, brand_id, name, lock_version, created_at, updated_at) " \
+        "VALUES ($1, $2, 'B2 Org', 0, $3, $3)",
+        [ uuid(1), uuid(2), now ]
+      )
+      connection.exec_params(
+        "INSERT INTO branches (id, brand_id, organization_id, name, timezone_name, lock_version, " \
+        "created_at, updated_at) VALUES ($1, $2, $3, 'B2 Branch', 'UTC', 0, $4, $4)",
+        [ uuid(3), uuid(2), uuid(1), now ]
+      )
+      connection.exec("COMMIT")
+    rescue StandardError
+      connection.exec("ROLLBACK")
+      raise
+    end
     @database.execute(
       "INSERT INTO employees (id, organization_id, lock_version, created_at, updated_at) VALUES ($1, $2, 0, $3, $3)",
       [ uuid(4), uuid(1), now ]

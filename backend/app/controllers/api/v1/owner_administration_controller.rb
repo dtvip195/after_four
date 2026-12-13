@@ -4,7 +4,8 @@ module Api
       include OwnerSessionAuthentication
 
       COMMANDS = %i[
-        create_organization create_branch invite_workforce create_governance_proposal
+        create_organization create_branch invite_workforce invite_owner_workforce
+        configure_bank_beneficiary revoke_bank_beneficiary_configuration create_governance_proposal
         decide_governance_proposal cancel_governance_proposal approve_support_access revoke_support_access
         transition_workforce cancel_workforce_invitation create_workforce_delegation
         revoke_workforce_delegation issue_workforce_recovery
@@ -53,6 +54,66 @@ module Api
         }, status: :created)
       end
 
+      def invite_owner_workforce
+        input = {
+          brand_id: params[:brand_id], organization_id: params[:organization_id],
+          branch_id: params[:branch_id], username: params[:username]
+        }
+        return unless require_owner_step_up!(
+          action_code: "platform.owner.business_access.invite",
+          target_id: params[:brand_id],
+          intent: owner_command_intent(
+            resource_type: "owner_business_access_invitation",
+            resource_reference: params[:brand_id],
+            decision: "invite",
+            attributes: input
+          )
+        )
+        render_owner_operation(:invite_owner_workforce, input, status: :created)
+      end
+
+      def list_bank_beneficiary_configurations
+        render_owner_operation(
+          :list_bank_beneficiary_configurations,
+          brand_id: params[:brand_id]
+        )
+      end
+
+      def configure_bank_beneficiary
+        input = {
+          brand_id: params[:brand_id], organization_id: params[:organization_id],
+          branch_id: params[:branch_id], bank_name: params[:bank_name],
+          account_holder: params[:account_holder], account_number: params[:account_number],
+          qr_payload: params[:qr_payload]
+        }
+        return unless require_owner_step_up!(
+          action_code: "platform.owner.bank_beneficiary.configure",
+          target_id: params[:branch_id],
+          intent: owner_command_intent(
+            resource_type: "bank_beneficiary_configuration",
+            resource_reference: params[:branch_id],
+            decision: "configure",
+            attributes: input
+          )
+        )
+        render_owner_operation(:configure_bank_beneficiary, input, status: :created)
+      end
+
+      def revoke_bank_beneficiary_configuration
+        input = { brand_id: params[:brand_id], id: params[:id], reason: params[:reason] }
+        return unless require_owner_step_up!(
+          action_code: "platform.owner.bank_beneficiary.revoke",
+          target_id: params[:id],
+          intent: owner_command_intent(
+            resource_type: "bank_beneficiary_configuration",
+            resource_reference: params[:id],
+            decision: "revoke",
+            attributes: { "brand_id" => params[:brand_id], "reason" => params[:reason] }
+          )
+        )
+        render_owner_operation(:revoke_bank_beneficiary_configuration, input)
+      end
+
       def transition_workforce
         render_owner_operation(:transition_workforce, {
           brand_id: params[:brand_id], user_id: params[:id],
@@ -79,9 +140,30 @@ module Api
       end
 
       def issue_workforce_recovery
-        render_owner_operation(:issue_workforce_recovery,
-          brand_id: params[:brand_id], user_id: params[:id], reason: params[:reason],
-          status: :created)
+        input = {
+          brand_id: params[:brand_id], user_id: params[:id], reason: params[:reason]
+        }
+        intent = owner_command_intent(
+          resource_type: "workforce_account_recovery",
+          resource_reference: params[:id],
+          decision: "issue",
+          attributes: input
+        )
+        assurance_reference = require_owner_step_up!(
+          action_code: "platform.owner.workforce.recovery.issue",
+          target_id: params[:id],
+          intent:
+        )
+        return unless assurance_reference
+
+        render_owner_operation(
+          :issue_workforce_recovery,
+          input.merge(
+            owner_assurance_reference: assurance_reference,
+            owner_assurance_intent_digest: intent.digest
+          ),
+          status: :created
+        )
       end
 
       def list_governance_proposals
@@ -155,6 +237,38 @@ module Api
 
         render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
           status: :unprocessable_content)
+      end
+
+      def require_owner_step_up!(action_code:, target_id:, intent:)
+        consumption_reference = request.request_id.to_s.downcase
+        consumption_reference = SecureRandom.uuid unless
+          Identity::Application::Contracts::SafeFailureReference.valid_value?(consumption_reference)
+        result = owner_authentication.call(
+          operation: :assurance_valid,
+          context: current_owner_context,
+          action_code: action_code,
+          target_id: target_id,
+          intent: intent,
+          consume: true,
+          consumption_reference: consumption_reference
+        )
+        return consumption_reference if result.success?
+
+        render_api_error(
+          code: "reauthentication_required",
+          message: "Reauthenticate before sending this privileged Owner command.",
+          status: :forbidden
+        )
+        false
+      end
+
+      def owner_command_intent(resource_type:, resource_reference:, decision:, attributes:)
+        Identity::Application::Contracts::BusinessActionIntent.new(
+          resource_type: resource_type,
+          resource_reference: resource_reference,
+          approval_decision: decision,
+          attributes: attributes.transform_keys(&:to_s)
+        )
       end
     end
   end

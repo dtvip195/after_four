@@ -25,11 +25,11 @@ test("real Identity sign-in fails closed until action-bound MFA exists", async (
   await page.getByLabel("Organization ID").fill(fixture.organization_id)
   await page.getByLabel("Tên đăng nhập").fill(fixture.username)
   await page.getByLabel("Mật khẩu").fill("wrong password")
-  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page.getByRole("alert")).toContainText("Đăng nhập thất bại")
 
   await page.getByLabel("Mật khẩu").fill(fixture.password)
-  await page.getByRole("button", { name: "Đăng nhập" }).click()
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page).toHaveURL(/\/menu$/)
   await expect(page.getByText("Cần xác thực tăng cường")).toBeVisible()
 

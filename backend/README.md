@@ -99,7 +99,17 @@ docker compose run --rm -e RAILS_ENV=development backend bin/rails db:schema:dum
 docker compose run --rm -e RAILS_ENV=development backend bin/rails db:schema:load
 ```
 
-`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, POS 2D `order_items`, append-only `order_operation_receipts`, append-only `order_repricing_acceptances`, and the private permanent-item-ownership and transaction-bound commercial-transition relations; Organization references; Catalog integrity schema; Identity `users` and opaque `authentication_sessions`; effective Role Assignment and User–Employee Link history; and action-bound Session MFA assurance evidence. Runtime may not access the private POS 2D relations or insert acceptance evidence directly: reviewed functions and deferred triggers require every Draft-create, item-add/update/remove, reprice, or confirmation mutation to complete with its exact database-timestamped operation receipt and canonical Audit append. The transition context records the opening Order version and requires one exact version advance for every applied non-create mutation; quantity/reprice changes also require database-captured immutable acceptance evidence. Creation identity is immutable and uniqueness-target upserts cannot reinterpret an existing Order as a new Draft. Runtime cash settlement and its atomic Preparation Dispatch/Outbox handoff are implemented through the protected POS 2E transition boundary. Runtime bank-transfer settlement, refund, MFA factor enrollment/verification, invitations, recovery, inventory, and KDS capabilities remain excluded. Catalog stores controlled availability and Price-version evidence, but actual real-price operation remains fail-closed until exact Owner-authorized publication evidence exists.
+`config.active_record.schema_format = :sql`, so the reviewable dump is `db/structure.sql`. Application-owned tables include the Ordering/Payment/Preparation foundations, POS 2D `order_items`, append-only `order_operation_receipts`, append-only `order_repricing_acceptances`, and the private permanent-item-ownership and transaction-bound commercial-transition relations; Organization references; Catalog integrity schema; Identity `users` and opaque `authentication_sessions`; effective Role Assignment and User–Employee Link history; and action-bound Session MFA assurance evidence. Runtime may not access the private POS 2D relations or insert acceptance evidence directly: reviewed functions and deferred triggers require every Draft-create, item-add/update/remove, reprice, or confirmation mutation to complete with its exact database-timestamped operation receipt and canonical Audit append. The transition context records the opening Order version and requires one exact version advance for every applied non-create mutation; quantity/reprice changes also require database-captured immutable acceptance evidence. Creation identity is immutable and uniqueness-target upserts cannot reinterpret an existing Order as a new Draft. Runtime cash settlement and its atomic Preparation Dispatch/Outbox handoff are implemented through the protected POS 2E transition boundary. Manual bank observations settle only after exact, unique bank-origin evidence is approved. Refunds retain request, Owner approval, persisted execution intent, evidence-backed success/failure and recovery history; no external refund provider is configured. MFA factor enrollment/verification, invitations and recovery use their separately bounded Identity/Platform workflows. Inventory remains excluded. Catalog stores controlled availability and Price-version evidence, but actual real-price operation remains fail-closed until exact Owner-authorized publication evidence exists.
+
+## Bank-transfer beneficiary configuration
+
+Bank instructions are disabled by default. Supply only Owner-approved real details through the runtime environment; never commit account details:
+
+```text
+AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON={"<branch-uuid>":{"bank_name":"<approved-bank-name>","account_holder":"<approved-account-holder>","account_number":"<approved-account-number>"}}
+```
+
+The JSON object is keyed by exact Branch UUID and rejects missing, extra, oversized or control-character fields. When the target Branch is absent, the API returns `configuration_required` without substitute details. A settled Payment never receives instructions. QR data remains absent until a separately approved artifact and rendering contract exist. Displaying instructions is not settlement evidence; customer claims cannot settle a Payment.
 
 To reset only the development database, stop the backend and workers, verify `RAILS_ENV` is not `production`, then run:
 
@@ -131,6 +141,7 @@ The payment window defaults to five minutes (`300` seconds). `ORDER_PAYMENT_WIND
 
 ```bash
 script/run_disposable_tests
+script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
 bin/rubocop
 bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
 bin/bundler-audit check --update

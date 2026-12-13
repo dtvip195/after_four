@@ -15,6 +15,7 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
   const [workforce, setWorkforce] = useState<Row>({})
   const [proposals, setProposals] = useState<Row[]>([])
   const [support, setSupport] = useState<Row[]>([])
+  const [bankBeneficiaryConfigurations, setBankBeneficiaryConfigurations] = useState<Row[]>([])
   const [organizationId, setOrganizationId] = useState("")
   const [branchId, setBranchId] = useState("")
   const [busy, setBusy] = useState(false)
@@ -40,12 +41,14 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
     if (!scopeBrandId) return
     const requestId = ++brandLoadSequence.current
     try {
-      const [organizationPayload, branchPayload, workforcePayload, proposalPayload, supportPayload] = await Promise.all([
+      const [organizationPayload, branchPayload, workforcePayload, proposalPayload, supportPayload,
+        bankBeneficiaryPayload] = await Promise.all([
         readOwnerAdministration(`organizations?brand_id=${encodeURIComponent(scopeBrandId)}`),
         readOwnerAdministration(`branches?brand_id=${encodeURIComponent(scopeBrandId)}`),
         readOwnerAdministration(`workforce?brand_id=${encodeURIComponent(scopeBrandId)}`),
         readOwnerAdministration(`governance-proposals?brand_id=${encodeURIComponent(scopeBrandId)}`),
         readOwnerAdministration(`support-access?brand_id=${encodeURIComponent(scopeBrandId)}`),
+        readOwnerAdministration(`bank-beneficiary-configurations?brand_id=${encodeURIComponent(scopeBrandId)}`),
       ])
       if (requestId !== brandLoadSequence.current || brandIdRef.current !== scopeBrandId) return
 
@@ -56,6 +59,7 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
       setWorkforce(workforcePayload)
       setProposals(rows(proposalPayload.proposals))
       setSupport(rows(supportPayload.grants))
+      setBankBeneficiaryConfigurations(rows(bankBeneficiaryPayload.configurations))
       setOrganizationId((current) => current || (typeof organizationRows[0]?.id === "string" ? organizationRows[0].id : ""))
       setBranchId((current) => current || (typeof branchRows[0]?.id === "string" ? branchRows[0].id : ""))
     } catch (value: unknown) {
@@ -96,6 +100,7 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
     setWorkforce({})
     setProposals([])
     setSupport([])
+    setBankBeneficiaryConfigurations([])
     setOrganizationId("")
     setBranchId("")
     setError(null)
@@ -104,6 +109,7 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
 
   return {
     dashboard, brandId, organizations, branches, workforce, proposals, support,
+    bankBeneficiaryConfigurations,
     organizationId, setOrganizationId, branchId, setBranchId,
     busy, message, error, loadBrand, run, changeBrand,
   }

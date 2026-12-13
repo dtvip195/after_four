@@ -77,6 +77,10 @@ module Organization
         def branch_in_scope?(brand_id:, organization_id:, branch_id:, active_only: true, lock: false)
           raise NotImplementedError
         end
+
+        def active_branch_in_organization?(branch_id:, organization_id:)
+          raise NotImplementedError
+        end
       end
     end
   end

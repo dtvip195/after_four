@@ -5,7 +5,7 @@ module Identity
         OPERATIONS = %i[
           invitation_options invitation_verify authentication_options authentication_verify
           authenticate_session verify_csrf sign_out step_up_options step_up_verify
-          factor_options factor_verify factor_revoke recovery_options recovery_verify
+          factor_options factor_verify factor_revoke recovery_options recovery_verify assurance_valid
         ].freeze
 
         def initialize(adapter:)

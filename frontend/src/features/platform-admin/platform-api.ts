@@ -1,3 +1,5 @@
+import { createCredential, getAssertion } from "@/lib/webauthn"
+
 const platformCsrfKey = "after-four.platform-root-csrf-token"
 
 type RequestOptions = {
@@ -54,35 +56,6 @@ async function platformRequest(path: string, options: RequestOptions = {}) {
     )
   }
   return payload
-}
-
-function credentialJson(credential: PublicKeyCredential) {
-  return (credential as PublicKeyCredential & { toJSON: () => unknown }).toJSON()
-}
-
-async function getAssertion(publicKeyJson: unknown) {
-  const statics = PublicKeyCredential as typeof PublicKeyCredential & {
-    parseRequestOptionsFromJSON: (options: PublicKeyCredentialRequestOptionsJSON) => PublicKeyCredentialRequestOptions
-  }
-  const publicKey = statics.parseRequestOptionsFromJSON(publicKeyJson as PublicKeyCredentialRequestOptionsJSON)
-  const credential = await navigator.credentials.get({ publicKey })
-  if (!(credential instanceof PublicKeyCredential)) throw new PlatformApiError(400, "webauthn_cancelled", "Security-key verification was cancelled.")
-  return credentialJson(credential)
-}
-
-async function createCredential(publicKeyJson: unknown) {
-  const statics = PublicKeyCredential as typeof PublicKeyCredential & {
-    parseCreationOptionsFromJSON: (options: PublicKeyCredentialCreationOptionsJSON) => PublicKeyCredentialCreationOptions
-  }
-  const publicKey = statics.parseCreationOptionsFromJSON(publicKeyJson as PublicKeyCredentialCreationOptionsJSON)
-  const credential = await navigator.credentials.create({ publicKey })
-  if (!(credential instanceof PublicKeyCredential)) throw new PlatformApiError(400, "webauthn_cancelled", "Passkey registration was cancelled.")
-  const response = credential.response as AuthenticatorAttestationResponse
-  return {
-    credential: credentialJson(credential),
-    transports: typeof response.getTransports === "function" ? response.getTransports() : [],
-    authenticator_attachment: credential.authenticatorAttachment,
-  }
 }
 
 async function readPlatformSession() {
@@ -262,8 +235,6 @@ export {
   asRecord,
   clearPlatformCsrf,
   commandAdministration,
-  createCredential,
-  getAssertion,
   hasPlatformCsrf,
   platformRequest,
   readAdministration,

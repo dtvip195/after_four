@@ -24,7 +24,9 @@ module PaymentComposition
       settlement_transition_boundary:
         Payments::Infrastructure::Persistence::PostgresqlSettlementTransitionBoundary.new,
       id_generator: -> { SecureRandom.uuid },
-      clock: clock
+      clock: clock,
+      cash_ledger: authorization ? CashManagementPaymentLedgerAdapter.new :
+        Payments::Application::Ports::CashLedger::Null.new
     ).call(
       method: method,
       order_id: order_id,
@@ -55,6 +57,26 @@ module PaymentComposition
     )
   end
 
+  def bank_transfer_instructions_query
+    Payments::Application::Queries::GetBankTransferInstructions.new(
+      order_reader: Payments::Infrastructure::Adapters::OrdersBankTransferOrderReader.new(
+        order_query: OrderingComposition.order_read_query
+      ),
+      payment_status_query: payment_status_query,
+      beneficiary_configuration:
+        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
+    )
+  end
+
+  def beneficiary_configuration_administration
+    Payments::Application::UseCases::AdministerBeneficiaryConfiguration.new(
+      repository:
+        Payments::Infrastructure::Adapters::ActiveRecordBeneficiaryConfigurationRepository.new,
+      protection: Payments::Infrastructure::Adapters::BankTransferBeneficiarySecurity.new,
+      unit_of_work: Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
+    )
+  end
+
   def record_reconciliation_evidence(
     source_type:, order_id:, amount:, currency_code:, external_reference:,
     evidence_digest:, observed_at:, idempotency_key:, authorization:, session_secret: nil,
@@ -67,7 +89,9 @@ module PaymentComposition
         Payments::Infrastructure::Persistence::ActiveRecordReconciliationRepository.new,
       audit_log: PaymentReconciliationAuditAdapter.new,
       unit_of_work: PaymentTransactionAdapter.new,
-      clock: clock
+      clock: clock,
+      beneficiary_configuration:
+        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
     ).call(
       source_type: source_type,
       order_id: order_id,
@@ -171,7 +195,8 @@ module PaymentComposition
       execution_gateway: PaymentRefundExecutionAdapter.new,
       audit_log: PaymentRefundAuditAdapter.new,
       unit_of_work: PaymentTransactionAdapter.new,
-      clock: clock
+      clock: clock,
+      cash_ledger: CashManagementPaymentLedgerAdapter.new
     ).call(
       refund_id: refund_id,
       order_id: order_id,

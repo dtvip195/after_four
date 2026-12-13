@@ -27,12 +27,36 @@ module Identity
           ValueObjects::PosCapability::ORDERS_UPDATE,
           ValueObjects::PosCapability::ORDERS_CONFIRM,
           ValueObjects::PosCapability::ORDERS_HOLD,
+          ValueObjects::PosCapability::ORDERS_EXCEPTIONS_READ,
+          ValueObjects::PosCapability::ORDERS_CANCEL,
           ValueObjects::PosCapability::PAYMENTS_READ,
           ValueObjects::PosCapability::PAYMENTS_CASH_CONFIRM,
           ValueObjects::PosCapability::PAYMENTS_EVIDENCE_SUBMIT,
+          ValueObjects::PosCapability::CASH_SESSIONS_READ,
+          ValueObjects::PosCapability::CASH_SESSIONS_OPEN,
+          ValueObjects::PosCapability::CASH_SESSIONS_COUNT,
+          ValueObjects::PosCapability::CASH_SESSIONS_HANDOVER,
+          ValueObjects::PosCapability::CASH_MOVEMENTS_EXECUTE,
           ValueObjects::PosCapability::PREPARATION_DISPATCH_READ,
           ValueObjects::PosCapability::PREPARATION_WORK_READ,
-          ValueObjects::PosCapability::PREPARATION_WORK_EXECUTE
+          ValueObjects::PosCapability::PREPARATION_WORK_EXECUTE,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_READ,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_REQUEST,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE
+        ].freeze
+
+        SENSITIVE_CAPABILITIES = [
+          ValueObjects::PosCapability::ORDERS_CANCEL_APPROVE,
+          ValueObjects::PosCapability::ORDERS_EXCEPTIONS_CLOSE,
+          ValueObjects::PosCapability::PAYMENTS_BANK_OBSERVE,
+          ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE,
+          ValueObjects::PosCapability::PAYMENTS_REFUND_APPROVE,
+          ValueObjects::PosCapability::PAYMENTS_REFUND_EXECUTE,
+          ValueObjects::PosCapability::CASH_SESSIONS_FORCE_CLOSE,
+          ValueObjects::PosCapability::CASH_DISCREPANCIES_DISPOSE,
+          ValueObjects::PosCapability::CASH_MOVEMENTS_AUTHORIZE,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_APPROVE,
+          ValueObjects::PosCapability::REPORTING_DAILY_CLOSE_FINALIZE
         ].freeze
 
         def evaluate(
@@ -40,14 +64,16 @@ module Identity
           role:,
           scope:,
           session_mfa_satisfied:,
-          action_level_step_up_required:
+          action_level_step_up_required:,
+          action_level_step_up_satisfied: false
         )
           return DENY unless ValueObjects::PosCapability.registered?(capability)
           return DENY unless ValueObjects::RoleCode.registered?(role)
           return DENY unless valid_scope?(scope)
           return DENY unless boolean?(session_mfa_satisfied)
           return DENY unless boolean?(action_level_step_up_required)
-          return NOT_IMPLEMENTED if action_level_step_up_required
+          return DENY unless boolean?(action_level_step_up_satisfied)
+          return DENY if action_level_step_up_required && !action_level_step_up_satisfied
 
           if ValueObjects::RoleCode::OWNER.equal?(role) &&
               ORGANIZATION_SCOPE.equal?(scope) && session_mfa_satisfied
@@ -61,6 +87,10 @@ module Identity
           else
             DENY
           end
+        end
+
+        def sensitive_capability?(candidate)
+          SENSITIVE_CAPABILITIES.any? { |capability| capability.equal?(candidate) }
         end
 
         def activation_outcome(capability:)

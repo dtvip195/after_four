@@ -1,5 +1,7 @@
 # AFTER FOUR Owner invitation token reissue
 
+**Document status:** ACTIVE
+
 Status: implemented; migration and real token reissue require separate authorization.
 
 Platform Root may reissue the token for an existing Owner invitation only from Platform Administration → Owners. The action is visible only while the linked membership is `invited` and the exact invitation is `pending` and unexpired.

@@ -4,7 +4,9 @@ module Identity
       class OwnerAdministration
         OPERATIONS = %i[
           dashboard list_organizations create_organization list_branches create_branch
-          list_workforce invite_workforce list_governance_proposals create_governance_proposal
+          list_workforce invite_workforce invite_owner_workforce
+          list_bank_beneficiary_configurations configure_bank_beneficiary
+          revoke_bank_beneficiary_configuration list_governance_proposals create_governance_proposal
           decide_governance_proposal cancel_governance_proposal list_support_access approve_support_access
           revoke_support_access transition_workforce cancel_workforce_invitation
           create_workforce_delegation revoke_workforce_delegation issue_workforce_recovery

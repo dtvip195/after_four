@@ -24,6 +24,13 @@ module Payments
             $24::timestamptz, $25::timestamptz
           )
         SQL
+        BIND_BENEFICIARY_CONTEXT_SQL = <<~SQL.freeze
+          SELECT * FROM public.payment_bind_reconciliation_beneficiary_context(
+            $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+            $7::varchar, $8::varchar, $9::uuid, $10::uuid, $11::uuid, $12::timestamptz,
+            $13::uuid, $14::integer, $15::varchar, $16::timestamptz
+          )
+        SQL
         APPROVE_SQL = <<~SQL.freeze
           SELECT * FROM public.payment_approve_reconciliation_case(
             $1::varchar, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
@@ -73,7 +80,8 @@ module Payments
           organization_id:, branch_id:, order_id:, payment_id:, source_type:, classification:,
           amount:, currency_code:, external_reference_digest:, evidence_digest:,
           idempotency_key:, actor_id:, observed_at:, now:, authorization: nil,
-          session_secret: nil, **
+          session_secret: nil, beneficiary_configuration_version: nil,
+          beneficiary_configuration_digest: nil, **
         )
           if guarded_runtime?(ReconciliationEvidenceRecord.connection)
             row = ReconciliationEvidenceRecord.connection.raw_connection.exec_params(
@@ -84,8 +92,16 @@ module Payments
                 idempotency_key, order_id, observed_at.iso8601(6), now.iso8601(6)
               ]
             ).first
+            beneficiary_context = bind_beneficiary_context(
+              evidence_id: row.fetch("evidence_id"), source_type: source_type,
+              organization_id: organization_id, branch_id: branch_id,
+              actor_id: actor_id, authorization: authorization, session_secret: session_secret,
+              configuration_version: beneficiary_configuration_version,
+              configuration_digest: beneficiary_configuration_digest, now: now,
+              guarded: true
+            )
             return Result.new(
-              reconciliation_case: snapshot_from_row(row),
+              reconciliation_case: snapshot_from_row(row, beneficiary_context: beneficiary_context),
               replayed: ActiveModel::Type::Boolean.new.cast(row.fetch("replayed")),
               audit_recorded: true
             )
@@ -96,7 +112,11 @@ module Payments
             branch_id: branch_id,
             idempotency_key: idempotency_key
           )
-          return replay(existing, source_type:, amount:, currency_code:, evidence_digest:) if existing
+          return replay(
+            existing, source_type:, amount:, currency_code:, evidence_digest:,
+            organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+            beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
+          ) if existing
 
           evidence = ReconciliationEvidenceRecord.create!(
             organization_id: organization_id,
@@ -128,6 +148,14 @@ module Payments
             created_at: now,
             updated_at: now
           )
+          bind_beneficiary_context(
+            evidence_id: evidence.id, source_type: source_type,
+            organization_id: organization_id, branch_id: branch_id, actor_id: actor_id,
+            authorization: authorization, session_secret: session_secret,
+            configuration_version: beneficiary_configuration_version,
+            configuration_digest: beneficiary_configuration_digest, now: now,
+            guarded: false
+          )
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
         rescue ActiveRecord::RecordNotUnique
           existing = ReconciliationEvidenceRecord.find_by!(
@@ -135,7 +163,11 @@ module Payments
             branch_id: branch_id,
             idempotency_key: idempotency_key
           )
-          replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+          replay(
+            existing, source_type:, amount:, currency_code:, evidence_digest:,
+            organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+            beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
+          )
         rescue ActiveRecord::RecordNotFound => error
           raise Application::Ports::ReconciliationRepository::NotFound, cause: error
         rescue PG::Error => error
@@ -183,6 +215,12 @@ module Payments
             raise Domain::Errors::RuleViolation.new(
               "duplicate_payment_evidence",
               "Duplicate bank evidence cannot settle a Payment"
+            )
+          end
+          if evidence.recorded_by_actor_id == authorization.actor_id
+            raise Domain::Errors::RuleViolation.new(
+              "reconciliation_reviewer_separation_required",
+              "Bank observer and reconciliation reviewer must be different actors"
             )
           end
 
@@ -317,7 +355,11 @@ module Payments
 
         private
 
-        def replay(existing, source_type:, amount:, currency_code:, evidence_digest:)
+        def replay(
+          existing, source_type:, amount:, currency_code:, evidence_digest:,
+          organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+          beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
+        )
           unless existing.source_type == source_type && existing.amount == amount &&
               existing.currency_code == currency_code && existing.evidence_digest == evidence_digest
             raise Domain::Errors::RuleViolation.new(
@@ -325,12 +367,76 @@ module Payments
             )
           end
 
+          bind_beneficiary_context(
+            evidence_id: existing.id, source_type: source_type,
+            organization_id: organization_id, branch_id: branch_id, actor_id: actor_id,
+            authorization: authorization, session_secret: session_secret,
+            configuration_version: beneficiary_configuration_version,
+            configuration_digest: beneficiary_configuration_digest, now: now,
+            guarded: false
+          )
           record = ReconciliationCaseRecord.find_by!(evidence_id: existing.id)
           Result.new(reconciliation_case: snapshot(record), replayed: true, audit_recorded: false)
         end
 
+        def bind_beneficiary_context(
+          evidence_id:, source_type:, organization_id:, branch_id:, actor_id:, authorization:,
+          session_secret:, configuration_version:, configuration_digest:, now:, guarded:
+        )
+          return nil unless source_type == "bank_observation"
+          unless configuration_version.is_a?(Integer) && configuration_version.positive? &&
+              configuration_digest.to_s.match?(/\A[0-9a-f]{64}\z/)
+            raise Domain::Errors::RuleViolation.new(
+              "bank_transfer_configuration_invalid", "Bank beneficiary context is invalid"
+            )
+          end
+
+          if guarded
+            row = ReconciliationEvidenceRecord.connection.raw_connection.exec_params(
+              BIND_BENEFICIARY_CONTEXT_SQL,
+              authority_parameters(session_secret, authorization) + [
+                evidence_id, configuration_version, configuration_digest, now.iso8601(6)
+              ]
+            ).first
+            return {
+              version: Integer(row.fetch("configuration_version")),
+              digest: row.fetch("configuration_digest")
+            }.freeze
+          end
+
+          existing = ReconciliationBeneficiaryContextRecord.find_by(
+            payment_reconciliation_evidence_id: evidence_id
+          )
+          if existing
+            unless existing.organization_id.to_s == organization_id.to_s &&
+                existing.branch_id.to_s == branch_id.to_s &&
+                existing.recorded_by_actor_id.to_s == actor_id.to_s &&
+                existing.configuration_version == configuration_version &&
+                existing.configuration_digest == configuration_digest
+              raise Domain::Errors::RuleViolation.new(
+                "idempotency_conflict", "Evidence is already bound to another beneficiary context"
+              )
+            end
+            return { version: existing.configuration_version, digest: existing.configuration_digest }.freeze
+          end
+
+          context = ReconciliationBeneficiaryContextRecord.create!(
+            payment_reconciliation_evidence_id: evidence_id,
+            organization_id: organization_id,
+            branch_id: branch_id,
+            recorded_by_actor_id: actor_id,
+            configuration_version: configuration_version,
+            configuration_digest: configuration_digest,
+            created_at: now
+          )
+          { version: context.configuration_version, digest: context.configuration_digest }.freeze
+        end
+
         def snapshot(record)
           evidence = record.evidence_record
+          beneficiary_context = ReconciliationBeneficiaryContextRecord.find_by(
+            payment_reconciliation_evidence_id: evidence.id
+          )
           Application::Ports::ReconciliationRepository::Case.new(
             id: record.id.to_s,
             organization_id: record.organization_id.to_s,
@@ -350,7 +456,9 @@ module Payments
               external_reference_digest: evidence.external_reference_digest,
               evidence_digest: evidence.evidence_digest,
               recorded_by_actor_id: evidence.recorded_by_actor_id.to_s,
-              observed_at: evidence.observed_at
+              observed_at: evidence.observed_at,
+              beneficiary_configuration_version: beneficiary_context&.configuration_version,
+              beneficiary_configuration_digest: beneficiary_context&.configuration_digest
             ),
             classification: record.classification,
             status: record.status,
@@ -360,7 +468,7 @@ module Payments
           )
         end
 
-        def snapshot_from_row(row)
+        def snapshot_from_row(row, beneficiary_context: nil)
           evidence = Application::Ports::ReconciliationRepository::Evidence.new(
             id: row.fetch("evidence_id"),
             organization_id: row.fetch("organization_id"),
@@ -374,7 +482,9 @@ module Payments
             external_reference_digest: row.fetch("external_reference_digest"),
             evidence_digest: row.fetch("evidence_digest"),
             recorded_by_actor_id: row.fetch("recorded_by_actor_id"),
-            observed_at: parse_time(row.fetch("observed_at"))
+            observed_at: parse_time(row.fetch("observed_at")),
+            beneficiary_configuration_version: beneficiary_context&.fetch(:version),
+            beneficiary_configuration_digest: beneficiary_context&.fetch(:digest)
           )
           Application::Ports::ReconciliationRepository::Case.new(
             id: row.fetch("case_id"),
@@ -426,6 +536,15 @@ module Payments
             [ "invalid_payment_evidence", "Payment evidence is invalid" ]
           when "Only exact unique bank evidence may settle a Payment"
             [ "unverified_payment_evidence", "Payment evidence is not settlement eligible" ]
+          when "Bank observer and reconciliation reviewer must be different actors"
+            [
+              "reconciliation_reviewer_separation_required",
+              "Bank observer and reconciliation reviewer must be different actors"
+            ]
+          when "Bank beneficiary context is invalid"
+            [ "bank_transfer_configuration_invalid", "Bank beneficiary context is invalid" ]
+          when "Bank beneficiary context conflict"
+            [ "idempotency_conflict", "Evidence is already bound to another beneficiary context" ]
           when "Reconciliation Case transition is invalid"
             [ "reconciliation_transition_invalid", "Reconciliation Case cannot transition" ]
           when "Reconciliation rejection reason is invalid",

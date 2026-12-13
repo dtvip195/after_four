@@ -37,6 +37,7 @@ module IdentityComposition
     role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
     user_employee_link_reader: Identity::Infrastructure::Adapters::ActiveRecordUserEmployeeLinkReader.new,
     session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
+    business_action_assurance: Identity::Infrastructure::Adapters::ActiveRecordBusinessActionAssurance.new,
     clock: -> { Time.now.utc }
   )
     organization_query = Organization::Application::Queries::ResolveBranchAncestry.new(
@@ -56,6 +57,7 @@ module IdentityComposition
         workforce_query: workforce_query
       ),
       session_mfa_assurance: session_mfa_assurance,
+      business_action_assurance: business_action_assurance,
       clock: clock
     )
   end

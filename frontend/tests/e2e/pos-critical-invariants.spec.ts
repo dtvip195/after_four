@@ -5,6 +5,7 @@ import { array, envelope, integer, pageMeta, resource, string } from "../../src/
 import { ApiRepresentationError, ApiTransportError } from "../../src/lib/api-client"
 import { decodeOrderOperation } from "../../src/features/pos/order-api"
 import { decodePaymentRecovery } from "../../src/features/pos/payment-api"
+import { decodeDailyClosingSnapshot } from "../../src/features/pos/daily-closing-api"
 
 test("retains one idempotency key for an unknown outcome and rotates only for a new intent", () => {
   const registry = new CommandIntentRegistry()
@@ -84,6 +85,22 @@ test("payment recovery decodes persisted Case and Refund actions fail closed", (
   expect(() => decodePaymentRecovery(unknownExecutionOutcome)).toThrow(ApiRepresentationError)
 })
 
+test("Daily Closing decoder retains exact source evidence and rejects an unknown revision kind", () => {
+  const value = dailyClosingRepresentation()
+  expect(decodeDailyClosingSnapshot(value)).toMatchObject({
+    latest: {
+      id: "close-1",
+      reportKind: "final",
+      sourceReferences: { successfulPaymentAttemptIds: ["attempt-1"] },
+      totals: { grossSettledSales: { amount: "50000", currency: "VND" } },
+    },
+  })
+
+  const malformed = structuredClone(value)
+  readRecord(readRecord(readRecord(malformed.data).attributes).latest).report_kind = "reopened"
+  expect(() => decodeDailyClosingSnapshot(malformed)).toThrow(ApiRepresentationError)
+})
+
 function orderDetailRepresentation() {
   return { data: { type: "order", id: "order-1", version: 4, attributes: {
     branch_id: "branch-1", order_number: "AF-001", channel: "takeaway", status: "draft",
@@ -119,7 +136,45 @@ function paymentRecoveryRepresentation() {
   } } }
 }
 
+function dailyClosingRepresentation() {
+  const report = {
+    id: "close-1", operating_day: "2026-12-11", revision: 1, report_kind: "final",
+    timezone_name: "Asia/Ho_Chi_Minh", cutoff_minutes: 0,
+    window_start: "2026-12-10T17:00:00Z", window_end: "2026-12-11T17:00:00Z",
+    source_cutoff: "2026-12-12T00:00:00Z",
+    source_references: {
+      successful_payment_attempt_ids: ["attempt-1"], successful_refund_ids: [],
+      cash_session_ids: ["session-1"], cash_movement_ids: ["movement-1"],
+      cancellation_case_ids: [], remake_ids: [],
+    },
+    source_counts: {
+      successful_payment_attempts: 1, successful_refunds: 0, cash_sessions: 1,
+      cash_movements: 1, cancellation_cases: 0, remakes: 0,
+    },
+    totals: {
+      gross_settled_sales: money("50000"), successful_refunds: money("0"),
+      net_settled_sales: money("50000"), cash_receipts: money("50000"),
+      verified_bank_receipts: money("0"), cash_refund_payouts: money("0"),
+      bank_refund_payouts: money("0"), cash_movement_receipts: money("50000"),
+      cash_movement_refunds: money("0"), cash_top_ups: money("0"),
+      drawer_closing_expected: money("2050000"), drawer_closing_actual: money("2050000"),
+      drawer_variance: money("0"), unpaid_cancellations: 0,
+      paid_cancellations: 0, remakes: 0, completed_remakes: 0,
+    },
+    blockers: [], source_revision_digest: "a".repeat(64), source_fingerprint: "b".repeat(64),
+    prepared_by_actor_id: "actor-1", finalized_by_actor_id: "actor-1",
+    supersedes_report_id: null, created_at: "2026-12-12T00:00:00Z",
+  }
+  return { data: { type: "daily_closing", id: "close-1", attributes: {
+    latest: report, history: [report], replayed: false,
+  } } }
+}
+
 function readRecord(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Expected record")
   return value as Record<string, unknown>
+}
+
+function money(amount: string) {
+  return { amount, currency: "VND" }
 }

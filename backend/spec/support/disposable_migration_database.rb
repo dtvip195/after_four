@@ -80,6 +80,20 @@ class DisposableMigrationDatabase
     20261207001000
     20261207002000
     20261207003000
+    20261212010000
+    20261212011000
+    20261212011100
+    20261212012000
+    20261212012100
+    20261212012200
+    20261212013000
+    20261212014000
+    20261213010000
+    20261213011000
+    20261213012000
+    20261213013000
+    20261213014000
+    20261213015000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -226,6 +240,14 @@ class DisposableMigrationDatabase
       employee_branch_assignments_supersession_consistent
     ]
   }.transform_values { |values| values.sort.freeze }.freeze
+
+  EXPECTED_B2_OBJECTS_AT_HEAD = EXPECTED_B2_OBJECTS.merge(
+    constraints: (
+      EXPECTED_B2_OBJECTS.fetch(:constraints) -
+      [ "fk_employee_branch_assignments_brand_organization" ] +
+      [ "fk_employee_branch_assignments_canonical_organization_brand" ]
+    ).sort.freeze
+  ).freeze
 
   EMPTY_B2_RESIDUE = {
     extensions: [], tables: [], constraints: [], indexes: [], functions: [], triggers: []

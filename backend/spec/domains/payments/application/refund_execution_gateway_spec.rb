@@ -59,6 +59,24 @@ RSpec.describe PaymentRefundExecutionAdapter do
     )
   end
 
+  it "persists manual execution intent before accepting payout evidence" do
+    cash = described_class.new.decide(refund: refund("cash_manual"))
+    bank = described_class.new.decide(refund: refund("bank_transfer_manual"))
+
+    expect(cash).to have_attributes(
+      outcome: "pending",
+      evidence_digest: nil,
+      external_reference_digest: nil,
+      failure_code: "manual_execution_pending"
+    )
+    expect(bank).to have_attributes(
+      outcome: "pending",
+      evidence_digest: nil,
+      external_reference_digest: nil,
+      failure_code: "manual_execution_pending"
+    )
+  end
+
   it "records only a bounded failure reason and rejects incomplete success evidence" do
     failed = described_class.new.decide(
       refund: refund("cash_manual"),

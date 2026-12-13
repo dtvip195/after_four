@@ -9,4 +9,10 @@ type SignInInput = {
   password: string
 }
 
-export type { AuthSession, SignInInput }
+type PasskeySignInInput = {
+  organizationId: string
+  username: string
+  branchId: string
+}
+
+export type { AuthSession, PasskeySignInInput, SignInInput }

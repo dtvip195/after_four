@@ -4,6 +4,7 @@ module Identity
       class SessionMfaAssuranceEvidence
         UUID_PATTERN = IdentityBranchReference::UUID_PATTERN
         ACTION_CODE_PATTERN = /\A[a-z][a-z0-9_.:-]{2,119}\z/
+        SESSION_ACTION_CODE = "identity.session.mfa".freeze
 
         attr_reader :user_id, :session_id, :organization_id, :branch_id,
           :action_code, :verified_at, :expires_at, :invalidated_at,

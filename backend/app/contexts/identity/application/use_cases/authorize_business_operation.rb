@@ -14,6 +14,7 @@ module Identity
           user_employee_link_reader:,
           employee_branch_scope:,
           session_mfa_assurance:,
+          business_action_assurance: nil,
           clock:,
           policy: Policy.new
         )
@@ -22,6 +23,7 @@ module Identity
           @user_employee_link_reader = user_employee_link_reader
           @employee_branch_scope = employee_branch_scope
           @session_mfa_assurance = session_mfa_assurance
+          @business_action_assurance = business_action_assurance
           @clock = clock
           @policy = policy
         end
@@ -52,7 +54,7 @@ module Identity
         private
 
         attr_reader :branch_scope, :role_assignment_reader, :user_employee_link_reader,
-          :employee_branch_scope, :session_mfa_assurance, :clock, :policy
+          :employee_branch_scope, :session_mfa_assurance, :business_action_assurance, :clock, :policy
 
         def valid_request_context?(context, request)
           Contracts::TrustedAuthorizationContext.trusted?(context) &&
@@ -206,10 +208,13 @@ module Identity
               session_id: context.session_id,
               organization_id: context.organization_id,
               branch_id: organization_scoped ? nil : request.branch_id.value,
-              action_code: request.capability.value,
+              action_code: evidence.action_code,
               organization_scoped: organization_scoped,
               evaluated_at: evaluated_at
-            )
+            ) && [
+              Contracts::SessionMfaAssuranceEvidence::SESSION_ACTION_CODE,
+              request.capability.value
+            ].include?(evidence.action_code)
         end
 
         def resolve_employee(context, request, evaluated_at)
@@ -272,12 +277,19 @@ module Identity
           assurance_reference:,
           session_mfa_satisfied:
         )
+          action_assurance_reference = resolve_action_assurance(
+            role_evidence:, context:, request:, evaluated_at:
+          )
+          return action_assurance_reference if action_assurance_reference.is_a?(Result)
+
+          step_up_required = policy.sensitive_capability?(request.capability)
           outcome = policy.evaluate(
             capability: request.capability,
             role: role_evidence.role_code,
             scope: scope,
             session_mfa_satisfied: session_mfa_satisfied,
-            action_level_step_up_required: false
+            action_level_step_up_required: step_up_required,
+            action_level_step_up_satisfied: !action_assurance_reference.nil?
           )
           return Result.denied(:unsupported_capability) if outcome.equal?(Policy::DENY)
           return Result.not_implemented if outcome.equal?(Policy::NOT_IMPLEMENTED)
@@ -295,9 +307,44 @@ module Identity
             employee_id: employee_id,
             evaluated_at: evaluated_at,
             assurance_reference: assurance_reference,
+            action_assurance_reference: action_assurance_reference,
             correlation_reference: request.correlation_reference
           )
           Result.allowed(authorization)
+        end
+
+        def resolve_action_assurance(role_evidence:, context:, request:, evaluated_at:)
+          return nil unless policy.sensitive_capability?(request.capability)
+          return nil if Roles::STAFF.equal?(role_evidence.role_code)
+          return Result.denied(:assurance_insufficient) unless business_action_assurance
+          return Result.denied(:assurance_insufficient) unless request.action_intent &&
+            request.action_assurance_reference
+
+          result = business_action_assurance.consume(
+            assurance_id: request.action_assurance_reference.value,
+            user_id: context.user_id,
+            session_id: context.session_id,
+            organization_id: context.organization_id,
+            branch_id: request.branch_id.value,
+            action_code: request.capability.value,
+            intent: request.action_intent,
+            consumption_reference: request.correlation_reference.value,
+            evaluated_at:
+          )
+          return Result.dependency_unavailable if result.unavailable?
+          return Result.denied(:assurance_insufficient) unless result.consumed?
+
+          evidence = result.evidence
+          return Result.denied(:assurance_insufficient) unless
+            evidence.instance_of?(Contracts::BusinessActionAssuranceEvidence) &&
+            evidence.user_id == context.user_id && evidence.session_id == context.session_id &&
+            evidence.organization_id == context.organization_id &&
+            evidence.branch_id == request.branch_id.value &&
+            evidence.action_code == request.capability.value &&
+            evidence.intent.digest == request.action_intent.digest &&
+            evidence.verified_at <= evaluated_at && evaluated_at < evidence.expires_at
+
+          evidence.assurance_reference
         end
       end
     end

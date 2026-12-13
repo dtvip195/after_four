@@ -1,6 +1,8 @@
 # AFTER FOUR — POS Competitive Feature Gap Assessment
 
-**Document status:** `RESEARCH COMPLETE — DECISION INPUT ONLY`
+**Document status:** ACTIVE
+
+**Research status:** `RESEARCH COMPLETE — DECISION INPUT ONLY`
 
 **Research cutoff / access date:** 2026-12-11 (Asia/Tokyo)
 

@@ -40,6 +40,20 @@ type PaymentStatus = {
   updatedAt: string
 }
 
+type BankTransferInstructions = {
+  orderId: string
+  orderNumber: string
+  state: "ready" | "configuration_required" | "payment_already_settled" | "order_not_eligible"
+  amount: Money
+  transferReference: string
+  qrPayload: string | null
+  beneficiary: {
+    bankName: string
+    accountHolder: string
+    accountNumber: string
+  } | null
+}
+
 type Settlement = {
   id: string
   orderId: string
@@ -209,6 +223,7 @@ type PreparationTicket = Omit<PreparationTicketSummary, "itemCount" | "completed
 type Page<T> = { items: T[]; nextCursor: string | null; hasMore: boolean }
 
 export type {
+  BankTransferInstructions,
   Money,
   OrderOperation,
   OrderSummary,

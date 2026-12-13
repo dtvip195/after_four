@@ -6,6 +6,7 @@ import { AppShell } from "@/app/layout/app-shell"
 import { NotFoundPage } from "@/app/pages/not-found-page"
 import { ProtectedRoute } from "@/features/auth/components/protected-route"
 import { SignInPage } from "@/features/auth/pages/sign-in-page"
+import { SecurityPage } from "@/features/auth/pages/security-page"
 import { PlatformAdminShell } from "@/features/platform-admin/components/platform-admin-shell"
 import { PlatformProtectedRoute } from "@/features/platform-admin/components/platform-protected-route"
 import { PlatformBootstrapPage } from "@/features/platform-admin/pages/platform-bootstrap-page"
@@ -26,6 +27,8 @@ const PosPage = lazy(() => import("@/features/pos/pages/pos-page").then((module)
 const OrdersPage = lazy(() => import("@/features/pos/pages/orders-page").then((module) => ({ default: module.OrdersPage })))
 const KitchenPage = lazy(() => import("@/features/pos/pages/kitchen-page").then((module) => ({ default: module.KitchenPage })))
 const OperationsDashboardPage = lazy(() => import("@/features/pos/pages/operations-dashboard-page").then((module) => ({ default: module.OperationsDashboardPage })))
+const CashSessionPage = lazy(() => import("@/features/pos/pages/cash-session-page").then((module) => ({ default: module.CashSessionPage })))
+const DailyClosingPage = lazy(() => import("@/features/pos/pages/daily-closing-page").then((module) => ({ default: module.DailyClosingPage })))
 const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
 const PlatformAdministrationPage = lazy(() => import("@/features/platform-admin/pages/platform-administration-page").then((module) => ({ default: module.PlatformAdministrationPage })))
 
@@ -64,7 +67,10 @@ function App() {
         <Route path="/pos" element={suspended(<PosPage />)} />
         <Route path="/orders" element={suspended(<OrdersPage />)} />
         <Route path="/kitchen" element={suspended(<KitchenPage />)} />
+        <Route path="/cash" element={suspended(<CashSessionPage />)} />
+        <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
         <Route path="/notifications" element={<WorkforceNotificationsPage />} />
+        <Route path="/security" element={<SecurityPage />} />
         <Route path="/menu" element={suspended(<CatalogAdminPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

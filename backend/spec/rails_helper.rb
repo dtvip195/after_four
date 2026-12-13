@@ -8,6 +8,8 @@ abort("The Rails environment is running in production mode!") if Rails.env.produ
 require "rspec/rails"
 require "shoulda/matchers"
 require_relative "support/audit_event_cleanup"
+require_relative "support/business_action_assurance_test_support"
+require_relative "support/concurrent_request_test_support"
 require_relative "support/ordering_application_test_support"
 
 begin
@@ -28,6 +30,8 @@ RSpec.configure do |config|
   config.filter_run_excluding b2_database: true unless ENV["B2_DATABASE_PROOF_AUTHORIZED"] == "1"
   config.include FactoryBot::Syntax::Methods
   config.include AuditEventCleanup
+  config.include BusinessActionAssuranceTestSupport
+  config.include ConcurrentRequestTestSupport
   config.include OrderingApplicationTestSupport
   config.filter_rails_from_backtrace!
 end

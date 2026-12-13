@@ -3,13 +3,15 @@ module Payments
     module UseCases
       class ExecuteRefund
         def initialize(
-          refund_repository:, execution_gateway:, audit_log:, unit_of_work:, clock:
+          refund_repository:, execution_gateway:, audit_log:, unit_of_work:, clock:,
+          cash_ledger: Application::Ports::CashLedger::Null.new
         )
           @refund_repository = refund_repository
           @execution_gateway = execution_gateway
           @audit_log = audit_log
           @unit_of_work = unit_of_work
           @clock = clock
+          @cash_ledger = cash_ledger
         end
 
         def call(
@@ -47,6 +49,16 @@ module Payments
               session_secret: session_secret,
               now: now
             )
+            if !result.replayed && result.refund.refund_method == "cash_manual" &&
+                result.refund.execution_attempts.last&.outcome == "succeeded"
+              cash_ledger.record_refund(
+                transaction: transaction,
+                authorization: authorization,
+                refund: result.refund,
+                attempt: result.refund.execution_attempts.last,
+                occurred_at: now
+              )
+            end
             unless result.replayed || result.audit_recorded
               audit_log.execution_recorded(
                 transaction: transaction,
@@ -66,7 +78,8 @@ module Payments
 
         private
 
-        attr_reader :refund_repository, :execution_gateway, :audit_log, :unit_of_work, :clock
+        attr_reader :refund_repository, :execution_gateway, :audit_log, :unit_of_work, :clock,
+          :cash_ledger
 
         def validate!(idempotency_key, authorization)
           return if Contracts::FinancialOperationAuthorization.trusted?(authorization) &&

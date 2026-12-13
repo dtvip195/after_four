@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 
 import { ApiError, clearCsrfToken, hasCsrfToken } from "@/lib/api-client"
 import { readSession, signIn as requestSignIn, signOut as requestSignOut } from "@/features/auth/auth-api"
+import { signInWithBusinessPasskey } from "@/features/auth/business-webauthn-api"
 import { AuthContext } from "@/features/auth/auth-context"
 
 import type { AuthContextValue } from "@/features/auth/auth-context"
@@ -47,6 +48,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       commandReady: hasCsrfToken(),
       signIn: async (input) => setSession(await requestSignIn(input)),
+      signInWithPasskey: async (input) => setSession(await signInWithBusinessPasskey(input)),
       signOut: async () => {
         await requestSignOut()
         setSession(null)

@@ -218,9 +218,10 @@ module Identity
           Result.success(revoked: true)
         end
 
-        def step_up_options(context:, action_code:, target_id: nil)
+        def step_up_options(context:, action_code:, target_id: nil, intent: nil)
           return Result.failure unless Application::Contracts::TrustedOwnerContext.trusted?(context)
           return Result.failure unless valid_action_code?(action_code)
+          return Result.failure unless valid_optional_intent?(intent)
           owner = OwnerRecord.find_by(id: context.owner_identity_id, status: "active")
           return Result.failure unless owner
 
@@ -234,14 +235,16 @@ module Identity
             purpose: "step_up",
             action_code:,
             target_id: target_id.presence,
+            command_intent_digest: intent&.digest,
             challenge: options.challenge,
             expires_at: now + ceremony_seconds
           )
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
         end
 
-        def step_up_verify(context:, ceremony_id:, credential:, target_id: nil)
+        def step_up_verify(context:, ceremony_id:, credential:, target_id: nil, intent: nil)
           return Result.failure unless Application::Contracts::TrustedOwnerContext.trusted?(context)
+          return Result.failure unless valid_optional_intent?(intent)
           owner = OwnerRecord.find_by(id: context.owner_identity_id, status: "active")
           return Result.failure unless owner
           ceremony = claim_ceremony(
@@ -251,7 +254,8 @@ module Identity
 
           verified = OwnerRecord.transaction do
             locked_owner = OwnerRecord.lock.find_by(id: owner.id, status: "active")
-            break nil unless locked_owner && ceremony.target_id == target_id.presence
+            break nil unless locked_owner && ceremony.target_id == target_id.presence &&
+              ceremony.command_intent_digest == intent&.digest
             stored, assertion = verify_assertion(owner: locked_owner, ceremony:, credential:)
             break nil unless stored
 
@@ -261,12 +265,29 @@ module Identity
               actor_type: "brand_owner", actor_id: owner.id, session_id: context.session_id,
               action: "platform.owner.step_up.succeeded",
               target_type: "owner_webauthn_ceremony", target_id: ceremony.id,
-              metadata: { action_code: ceremony.action_code }
+              metadata: {
+                action_code: ceremony.action_code,
+                command_intent_digest: ceremony.command_intent_digest
+              }.compact
             )
             true
           end
           mark_claimed_ceremony_failed(ceremony.id) unless verified
           verified ? Result.success(action_code: ceremony.action_code) : Result.failure
+        end
+
+        def assurance_valid(context:, action_code:, target_id: nil, intent: nil,
+          consume: false, consumption_reference: nil)
+          return Result.failure unless owner_assurance_valid?(
+            context: context,
+            action_code: action_code,
+            target_id: target_id,
+            intent: intent,
+            consume: consume,
+            consumption_reference: consumption_reference
+          )
+
+          Result.success(action_code: action_code, target_id: target_id)
         end
 
         def factor_options(context:)
@@ -497,18 +518,57 @@ module Identity
           nil
         end
 
-        def owner_assurance_valid?(context:, action_code:, target_id: nil)
+        def owner_assurance_valid?(context:, action_code:, target_id: nil, intent: nil,
+          consume: false, consumption_reference: nil)
           return false unless Application::Contracts::TrustedOwnerContext.trusted?(context)
+          return false unless valid_optional_intent?(intent)
+          return false if consume && (!intent ||
+            !Application::Contracts::SafeFailureReference.valid_value?(consumption_reference))
 
-          CeremonyRecord.where(
+          scope = CeremonyRecord.where(
             owner_identity_id: context.owner_identity_id,
             session_id: context.session_id,
             purpose: "step_up",
             action_code:,
             target_id: target_id.presence,
+            command_intent_digest: intent&.digest,
             outcome: "succeeded",
             consumed_at: (now - Rails.configuration.x.platform_auth.step_up_seconds)..
-          ).exists?
+          )
+          return scope.exists? unless consume
+
+          consumed = CeremonyRecord.transaction do
+            ceremony = scope.lock.where(assurance_consumed_at: nil)
+              .order(consumed_at: :desc, id: :desc).first
+            break false unless ceremony
+
+            consumed_at = now
+            ceremony.update!(
+              assurance_consumed_at: consumed_at,
+              assurance_consumption_reference: consumption_reference,
+              updated_at: [ consumed_at, ceremony.updated_at + 0.000001 ].max
+            )
+            append_event!(
+              actor_type: "brand_owner",
+              actor_id: context.owner_identity_id,
+              session_id: context.session_id,
+              action: "platform.owner.step_up.consumed",
+              target_type: "owner_webauthn_ceremony",
+              target_id: ceremony.id,
+              metadata: {
+                action_code: action_code,
+                target_id: target_id,
+                command_intent_digest: intent.digest,
+                consumption_reference: consumption_reference
+              }.compact
+            )
+            true
+          end
+          consumed == true
+        end
+
+        def valid_optional_intent?(intent)
+          intent.nil? || intent.is_a?(Application::Contracts::BusinessActionIntent)
         end
 
         def recovery_grant_for(token, lock: false)

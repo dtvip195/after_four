@@ -21,8 +21,16 @@ RSpec.describe "POS API dependency boundary" do
       "preparation_tickets_controller.rb" => %w[PREPARATION_WORK_READ]
     }
   end
+  let(:controller_authorization_adapters) do
+    {
+      "cash_sessions_controller.rb" => "CashOperationAuthorizationAdapter",
+      "daily_closings_controller.rb" => "DailyClosingAuthorizationAdapter",
+      "order_cancellations_controller.rb" => "OrderOperationalAuthorizationAdapter",
+      "preparation_remakes_controller.rb" => "RemakeAuthorizationAdapter"
+    }
+  end
 
-  it "exposes only the thirty approved Branch-scoped POS routes" do
+  it "exposes only the fifty-three approved Branch-scoped POS routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -48,6 +56,8 @@ RSpec.describe "POS API dependency boundary" do
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/confirmations(.:format)",
         "api/v1/order_operations", "confirm" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment(.:format)", "api/v1/payments", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/bank-transfer-instructions(.:format)",
+        "api/v1/payments", "bank_transfer_instructions" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-attempts/cash-confirmations(.:format)",
         "api/v1/payment_operations", "confirm_cash" ],
       [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/payment-evidence/customer-claims(.:format)",
@@ -72,6 +82,50 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/payment_operations", "activity" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/payment-recovery(.:format)",
         "api/v1/payment_operations", "recovery" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/cancellation(.:format)",
+        "api/v1/order_cancellations", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations(.:format)",
+        "api/v1/order_cancellations", "create" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/approvals(.:format)",
+        "api/v1/order_cancellations", "approve" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/closures(.:format)",
+        "api/v1/order_cancellations", "close" ],
+      [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/remakes(.:format)",
+        "api/v1/preparation_remakes", "index" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/remakes(.:format)",
+        "api/v1/preparation_remakes", "create" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/remakes/:remake_id/approvals(.:format)",
+        "api/v1/preparation_remakes", "approve" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/remakes/:remake_id/queues(.:format)",
+        "api/v1/preparation_remakes", "queue" ],
+      [ "POST", "/api/v1/branches/:branch_id/orders/:order_id/cancellations/:case_id/remakes/:remake_id/completions(.:format)",
+        "api/v1/preparation_remakes", "complete" ],
+      [ "GET", "/api/v1/branches/:branch_id/cash-session(.:format)",
+        "api/v1/cash_sessions", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-sessions(.:format)",
+        "api/v1/cash_sessions", "create" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/counts(.:format)",
+        "api/v1/cash_sessions", "count" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/closes(.:format)",
+        "api/v1/cash_sessions", "close" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/forced-closes(.:format)",
+        "api/v1/cash_sessions", "force_close" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/discrepancy-dispositions(.:format)",
+        "api/v1/cash_sessions", "dispose" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/handovers(.:format)",
+        "api/v1/cash_sessions", "request_handover" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-handovers/:handover_id/acceptances(.:format)",
+        "api/v1/cash_sessions", "accept_handover" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-session/movement-authorizations(.:format)",
+        "api/v1/cash_sessions", "authorize_movement" ],
+      [ "POST", "/api/v1/branches/:branch_id/cash-movement-authorizations/:authorization_id/executions(.:format)",
+        "api/v1/cash_sessions", "execute_movement" ],
+      [ "GET", "/api/v1/branches/:branch_id/daily-closing(.:format)",
+        "api/v1/daily_closings", "show" ],
+      [ "POST", "/api/v1/branches/:branch_id/daily-closing/provisional(.:format)",
+        "api/v1/daily_closings", "prepare" ],
+      [ "POST", "/api/v1/branches/:branch_id/daily-closing/finalization(.:format)",
+        "api/v1/daily_closings", "finalize" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
         "api/v1/preparation_dispatches", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",
@@ -99,6 +153,15 @@ RSpec.describe "POS API dependency boundary" do
       expect(referenced_capabilities.uniq).to match_array(capabilities)
       expect(source).not_to match(/params\[.*(?:actor|role|organization|capability)/i)
     end
+
+    controller_authorization_adapters.each do |filename, adapter|
+      source = File.read(backend_root.join("app/controllers/api/v1", filename))
+
+      expect(source).to include("include IdentitySessionAuthentication")
+      expect(source).to include("include PosBusinessAuthorization")
+      expect(source).to include(adapter)
+      expect(source).not_to match(/params\[.*(?:actor|role|organization|capability)/i)
+    end
   end
 
   it "allows only the approved read queries from exact composition roots" do
@@ -107,6 +170,7 @@ RSpec.describe "POS API dependency boundary" do
       "ListOrders" => "ordering_composition.rb",
       "GetOrder" => "ordering_composition.rb",
       "GetPaymentStatus" => "payment_composition.rb",
+      "GetBankTransferInstructions" => "payment_composition.rb",
       "RecoverPaymentOperations" => "payment_composition.rb",
       "GetPreparationStatus" => "preparation_composition.rb",
       "ListPreparationTickets" => "preparation_composition.rb",
@@ -146,7 +210,10 @@ RSpec.describe "POS API dependency boundary" do
         "OrderingComposition.order_read_query",
         "OrderingComposition.orders_read_query"
       ],
-      "payments_controller.rb" => [ "PaymentComposition.payment_status_query" ],
+      "payments_controller.rb" => [
+        "PaymentComposition.bank_transfer_instructions_query",
+        "PaymentComposition.payment_status_query"
+      ],
       "preparation_dispatches_controller.rb" => [ "PreparationComposition.preparation_status_query" ],
       "preparation_tickets_controller.rb" => [
         "PreparationComposition.preparation_ticket_query",
@@ -173,6 +240,7 @@ RSpec.describe "POS API dependency boundary" do
 
   it "keeps Payment and Preparation scope resolution on Orders Application contracts" do
     adapter_paths = [
+      "app/contexts/payments/infrastructure/adapters/orders_bank_transfer_order_reader.rb",
       "app/contexts/payments/infrastructure/adapters/orders_order_scope_resolver.rb",
       "app/composition/preparation_orders_order_scope_resolver.rb"
     ]

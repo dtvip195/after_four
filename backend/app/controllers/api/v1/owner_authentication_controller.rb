@@ -20,9 +20,17 @@ module Api
         only: %i[invitation_verify authentication_verify factor_verify recovery_verify],
         by: -> { "#{request.remote_ip}:owner-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
+      rate_limit to: 10, within: 1.minute,
+        only: :step_up_options,
+        by: -> { owner_step_up_rate_limit_key("options") },
+        store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
       rate_limit to: 10, within: 5.minutes,
         only: :step_up_verify,
-        by: -> { "#{request.remote_ip}:owner-step-up-verification" },
+        by: -> { owner_step_up_rate_limit_key("verification") },
+        store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
+      rate_limit to: 30, within: 5.minutes,
+        only: %i[step_up_options step_up_verify],
+        by: -> { "#{request.remote_ip}:owner-step-up-ip" },
         store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
 
       def invitation_options
@@ -73,21 +81,29 @@ module Api
       end
 
       def step_up_options
+        intent = command_intent_parameter
+        return render_invalid_command_intent if params.key?(:intent) && !intent
+
         render_result(owner_authentication.call(
           operation: :step_up_options,
           context: current_owner_context,
           action_code: params[:action_code],
-          target_id: params[:target_id]
+          target_id: params[:target_id],
+          intent: intent
         ))
       end
 
       def step_up_verify
+        intent = command_intent_parameter
+        return render_invalid_command_intent if params.key?(:intent) && !intent
+
         render_result(owner_authentication.call(
           operation: :step_up_verify,
           context: current_owner_context,
           ceremony_id: params[:ceremony_id],
           credential: credential_parameter,
-          target_id: params[:target_id]
+          target_id: params[:target_id],
+          intent: intent
         ))
       end
 
@@ -140,6 +156,35 @@ module Api
       def credential_parameter
         value = params.require(:credential)
         value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
+      end
+
+      def command_intent_parameter
+        return nil unless params.key?(:intent)
+
+        value = params.require(:intent)
+        value = value.to_unsafe_h if value.respond_to?(:to_unsafe_h)
+        Identity::Application::Contracts::BusinessActionIntent.new(
+          resource_type: value.fetch("resource_type"),
+          resource_reference: value.fetch("resource_reference"),
+          approval_decision: value.fetch("approval_decision"),
+          attributes: value.fetch("attributes", {})
+        )
+      rescue ActionController::ParameterMissing, ArgumentError, KeyError, TypeError
+        nil
+      end
+
+      def render_invalid_command_intent
+        render_api_error(
+          code: "invalid_action_intent",
+          message: "The Owner command authorization intent is malformed.",
+          status: :unprocessable_content
+        )
+      end
+
+      def owner_step_up_rate_limit_key(bucket)
+        owner_id = current_owner_context&.owner_identity_id || "missing-owner"
+        session_id = current_owner_context&.session_id || "missing-session"
+        "#{owner_id}:#{session_id}:owner-step-up-#{bucket}"
       end
 
       def require_owner_same_origin!

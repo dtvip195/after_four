@@ -1,4 +1,5 @@
 require "spec_helper"
+require "erb"
 require "pathname"
 require "yaml"
 
@@ -149,6 +150,19 @@ RSpec.describe "deployment security topology" do
     expect(routes).to include('resource :session, only: %i[show destroy]')
   end
 
+  it "sizes and validates the edge route map before the expensive application proof" do
+    nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
+    proof = File.read(backend_root.join("script/verify_deployment_topology"))
+
+    expect(nginx).to include("map_hash_bucket_size 128;")
+    validation = proof.index('"${compose[@]}" run --rm --no-deps edge nginx -t')
+    application_build = proof.index('"${compose[@]}" build backend')
+
+    expect(validation).to be_a(Integer)
+    expect(application_build).to be_a(Integer)
+    expect(validation).to be < application_build
+  end
+
   it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
@@ -252,5 +266,34 @@ RSpec.describe "deployment security topology" do
 
     expect(production).to include("config.active_record.dump_schema_after_migration = false")
     expect(production).to include('config.hosts = allowed_hosts', '"X-Frame-Options" => "DENY"')
+  end
+
+  it "renders the production database configuration without test-only connection variables" do
+    database_yml = File.read(backend_root.join("config/database.yml"))
+    production_environment = {
+      "RAILS_ENV" => "production",
+      "AFTER_FOUR_DATABASE_MODE" => "migration",
+      "MIGRATION_DATABASE_URL" => "postgresql://migration:proof@database/after_four_proof",
+      "MIGRATION_OBJECT_OWNER_ROLE" => "after_four_object_owner"
+    }
+
+    rendered = with_environment(production_environment) { ERB.new(database_yml).result }
+    configuration = YAML.safe_load(rendered, aliases: true)
+
+    expect(configuration.dig("production", "url"))
+      .to eq(production_environment.fetch("MIGRATION_DATABASE_URL"))
+    expect(configuration.dig("test", "host")).to be_nil
+  end
+
+  def with_environment(overrides)
+    names = overrides.keys + %w[POSTGRES_HOST POSTGRES_PORT POSTGRES_USER POSTGRES_PASSWORD]
+    original = names.to_h { |name| [ name, ENV[name] ] }
+    names.each { |name| ENV.delete(name) }
+    overrides.each { |name, value| ENV[name] = value }
+    yield
+  ensure
+    original.each do |name, value|
+      value.nil? ? ENV.delete(name) : ENV[name] = value
+    end
   end
 end

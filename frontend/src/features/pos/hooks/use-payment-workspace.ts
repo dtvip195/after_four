@@ -4,10 +4,12 @@ import { useAuth } from "@/features/auth/auth-context"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import {
   approveRefund as approveRefundCommand,
+  beginRefundExecution as beginRefundExecutionCommand,
   confirmCash,
   decideReconciliation,
   executeRefund as executeRefundCommand,
   failRefund as failRefundCommand,
+  readBankTransferInstructions,
   readPaymentActivity,
   readPaymentRecovery,
   readPaymentStatus,
@@ -16,9 +18,11 @@ import {
 } from "@/features/pos/payment-api"
 import { readPreparationDispatch } from "@/features/pos/preparation-api"
 import { ApiError } from "@/lib/api-client"
+import { sha256Hex } from "@/features/pos/lib/sha256"
 
 import type {
   OrderSummary,
+  BankTransferInstructions,
   PaymentActivity,
   PaymentRecovery,
   PaymentStatus,
@@ -31,6 +35,8 @@ type ReconciliationDecision = "approvals" | "rejections" | "reopenings"
 function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   const { commandReady } = useAuth()
   const [payment, setPayment] = useState<PaymentStatus | null>(null)
+  const [bankTransferInstructions, setBankTransferInstructions] =
+    useState<BankTransferInstructions | null>(null)
   const [dispatch, setDispatch] = useState<PreparationDispatch | null>(null)
   const [activity, setActivity] = useState<PaymentActivity[]>([])
   const [activityLoading, setActivityLoading] = useState(false)
@@ -51,6 +57,8 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   const [selectedRefundId, setSelectedRefundId] = useState("")
   const [refundAmount, setRefundAmount] = useState(order.total.amount)
   const [failureReason, setFailureReason] = useState("manual_payout_interrupted")
+  const [refundEvidenceReference, setRefundEvidenceReference] = useState("")
+  const [refundExternalReference, setRefundExternalReference] = useState("")
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -59,10 +67,11 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     setRecoveryUnavailable(false)
     try {
       setPayment(await readPaymentStatus(branchId, order.id))
-      const [dispatchResult, activityResult, recoveryResult] = await Promise.allSettled([
+      const [dispatchResult, activityResult, recoveryResult, bankTransferResult] = await Promise.allSettled([
         readPreparationDispatch(branchId, order.id),
         readPaymentActivity(branchId, order.id),
         readPaymentRecovery(branchId, order.id),
+        readBankTransferInstructions(branchId, order.id),
       ])
       if (dispatchResult.status === "fulfilled") setDispatch(dispatchResult.value)
       else {
@@ -104,8 +113,17 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
         setRecoveryUnavailable(forbidden)
         if (!forbidden) setReadError(recoveryResult.reason)
       }
+      if (bankTransferResult.status === "fulfilled") {
+        setBankTransferInstructions(bankTransferResult.value)
+      } else {
+        setBankTransferInstructions(null)
+        const forbidden = bankTransferResult.reason instanceof ApiError &&
+          bankTransferResult.reason.status === 403
+        if (!forbidden) setReadError(bankTransferResult.reason)
+      }
     } catch (caught: unknown) {
       setPayment(null)
+      setBankTransferInstructions(null)
       setReadError(caught)
     } finally {
       setLoading(false)
@@ -185,6 +203,8 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
         `${order.id}:${refundAmount}`,
         (key) => requestRefundCommand(branchId, order.id, refundAmount, { idempotencyKey: key })
       )
+      setRefundEvidenceReference("")
+      setRefundExternalReference("")
       setSelectedRefundId(next.id)
     } catch { return }
   }
@@ -203,13 +223,38 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   async function executeRefund() {
     if (!selectedRefundId) return
     try {
+      const evidenceDigest = await sha256Hex(refundEvidenceReference.trim())
+      const canonicalExternalReference = refundExternalReference.trim()
       await command(
         `refund-execute:${selectedRefundId}`,
-        `${selectedRefundId}:${evidenceDigest}:${externalReference}`,
+        `${selectedRefundId}:${evidenceDigest}:${canonicalExternalReference}`,
         (key) => executeRefundCommand(branchId, order.id, selectedRefundId, {
-          evidenceDigest: evidenceDigest || undefined,
-          externalReference: externalReference || undefined,
+          evidenceDigest,
+          externalReference: canonicalExternalReference || undefined,
         }, { idempotencyKey: key })
+      )
+      setRefundEvidenceReference("")
+      setRefundExternalReference("")
+    } catch { return }
+  }
+
+  function selectRefund(refundId: string) {
+    if (refundId !== selectedRefundId) {
+      setRefundEvidenceReference("")
+      setRefundExternalReference("")
+    }
+    setSelectedRefundId(refundId)
+  }
+
+  async function beginRefundExecution() {
+    if (!selectedRefundId) return
+    try {
+      await command(
+        `refund-execution-intent:${selectedRefundId}`,
+        selectedRefundId,
+        (key) => beginRefundExecutionCommand(
+          branchId, order.id, selectedRefundId, { idempotencyKey: key }
+        )
       )
     } catch { return }
   }
@@ -232,6 +277,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     activityLoading,
     activityNextCursor,
     amount,
+    bankTransferInstructions,
     busy: busySlot !== null,
     commandError,
     commandReady,
@@ -248,6 +294,8 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     reasonCode,
     refunds: recovery?.refunds ?? [],
     refundAmount,
+    refundEvidenceReference,
+    refundExternalReference,
     selectedCaseId,
     selectedRefundId,
     reload,
@@ -256,6 +304,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     recoveryUnavailable,
     unknownOutcome,
     approveRefund,
+    beginRefundExecution,
     confirmCashPayment,
     decideReview,
     executeRefund,
@@ -269,8 +318,10 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     setObservedAt,
     setReasonCode,
     setRefundAmount,
+    setRefundEvidenceReference,
+    setRefundExternalReference,
     setSelectedCaseId,
-    setSelectedRefundId,
+    setSelectedRefundId: selectRefund,
     submitEvidence,
   }
 }

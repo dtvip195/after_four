@@ -16,10 +16,14 @@ development:
 test:
   adapter: postgresql
   encoding: unicode
-  host: <%= ENV.fetch("POSTGRES_HOST") %>
-  port: <%= ENV.fetch("POSTGRES_PORT") %>
-  username: <%= ENV.fetch("POSTGRES_USER") %>
-  password: <%= ENV.fetch("POSTGRES_PASSWORD") %>
+  # database.yml is rendered as one ERB document for every Rails environment.
+  # TestDatabaseSafety validates these values fail-closed when test boots; using
+  # non-raising lookups here prevents absent test-only variables from breaking
+  # an otherwise isolated Production/migration process during YAML rendering.
+  host: <%= ENV["POSTGRES_HOST"] %>
+  port: <%= ENV["POSTGRES_PORT"] %>
+  username: <%= ENV["POSTGRES_USER"] %>
+  password: <%= ENV["POSTGRES_PASSWORD"] %>
   database: <%= ENV["POSTGRES_TEST_DATABASE"] %>
   max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
   variables:

@@ -274,11 +274,22 @@ module Platform
         end
 
         def verify_column_privileges
-          snapshot.fetch("column_privileges").each do |row|
+          expected = expected_column_privileges
+          actual = snapshot.fetch("column_privileges")
+          (actual - expected).each do |row|
             violations << "column #{row.fetch('schema')}.#{row.fetch('name')}." \
               "#{row.fetch('column_name')} exposes #{row.fetch('privilege_type')} " \
               "to #{row.fetch('grantee')}"
           end
+          (expected - actual).each do |row|
+            violations << "column #{row.fetch('schema')}.#{row.fetch('name')}." \
+              "#{row.fetch('column_name')} is missing #{row.fetch('privilege_type')} " \
+              "for #{row.fetch('grantee')}"
+          end
+        end
+
+        def expected_column_privileges
+          []
         end
 
         def verify_restore_schema_manifest
@@ -407,6 +418,21 @@ module Platform
             expected[manifest.fetch(:identity_function_owner)] = %w[INSERT SELECT UPDATE]
           when "session_mfa_assurances"
             expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
+          end
+          if migration_applied?(Provisioner::BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+            function_owner = manifest.fetch(:identity_function_owner)
+            if name == "session_mfa_assurances"
+              expected[function_owner] = (expected.fetch(function_owner, []) + %w[INSERT]).uniq.sort
+            end
+            case name
+            when "branches", "role_assignments"
+              expected[function_owner] = (expected.fetch(function_owner, []) + %w[SELECT]).uniq.sort
+            when "business_webauthn_accounts", "business_webauthn_credentials",
+              "business_webauthn_ceremonies", "business_action_assurances"
+              expected[function_owner] = %w[INSERT SELECT UPDATE]
+            when "business_authentication_events"
+              expected[function_owner] = %w[INSERT]
+            end
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION) &&
               Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES.include?(name)
@@ -554,6 +580,11 @@ module Platform
 
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
+          if Provisioner::DAILY_CLOSING_RUNTIME_FUNCTION_SIGNATURE.start_with?("public.#{name}(")
+            return {} unless migration_applied?(Provisioner::DAILY_CLOSING_MIGRATION_VERSION)
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           worker_signatures = if migration_applied?(
             Provisioner::POS2E_AUTHORITY_COMPLETION_MIGRATION_VERSION
           )
@@ -580,6 +611,9 @@ module Platform
         end
 
         def payment_runtime_function_signatures
+          return Provisioner::STAGE_B_PAYMENT_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
+            Provisioner::STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION
+          )
           return Provisioner::POS2F_ACTIVITY_RUNTIME_FUNCTION_SIGNATURES if migration_applied?(
             Provisioner::POS2F_ACTIVITY_MIGRATION_VERSION
           )
@@ -619,6 +653,18 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_CONTROLS_MIGRATION_VERSION)
+            tables << "cash_movement_authorizations"
+          end
+          if migration_applied?(Provisioner::OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[order_cancellation_cases preparation_remakes])
+          end
+          if migration_applied?(Provisioner::BANK_BENEFICIARY_MIGRATION_VERSION)
+            tables << "bank_transfer_beneficiary_configurations"
           end
           tables
         end
@@ -660,6 +706,18 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
+          end
+          if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
+            tables.concat(%w[cash_movements cash_counts])
+          end
+          if migration_applied?(Provisioner::OPERATIONAL_RECOVERY_MIGRATION_VERSION)
+            tables.concat(%w[
+              order_operational_case_events preparation_cancellation_fences
+              preparation_cancellation_consequences
+            ])
+          end
+          if migration_applied?(Provisioner::DAILY_CLOSING_MIGRATION_VERSION)
+            tables << "daily_closing_reports"
           end
           tables
         end
@@ -712,6 +770,16 @@ module Platform
           if migration_applied?(Provisioner::POS2F_REFUND_FOUNDATION_MIGRATION_VERSION)
             tables.concat(%w[
               payment_refund_approvals payment_refund_execution_attempts payment_refunds
+            ])
+          end
+          if migration_applied?(Provisioner::STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
+            tables << "payment_reconciliation_beneficiary_contexts"
+          end
+          if migration_applied?(Provisioner::BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+            tables.concat(%w[
+              business_action_assurances business_authentication_events
+              business_webauthn_accounts business_webauthn_ceremonies
+              business_webauthn_credentials
             ])
           end
           tables

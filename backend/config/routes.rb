@@ -17,6 +17,8 @@ Rails.application.routes.draw do
         namespace :auth do
           post "session", to: "sessions#create"
         end
+        post "auth/webauthn/authentication/options", to: "business_webauthn#authentication_options"
+        post "auth/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
 
         post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
         post "platform/root/bootstrap/status", to: "platform_root_authentication#bootstrap_status"
@@ -43,6 +45,12 @@ Rails.application.routes.draw do
         namespace :auth do
           resource :session, only: %i[show destroy]
         end
+        post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
+        post "auth/webauthn/registration/verification", to: "business_webauthn#registration_verify"
+        post "auth/webauthn/session/options", to: "business_webauthn#session_options"
+        post "auth/webauthn/session/verification", to: "business_webauthn#session_verify"
+        post "auth/webauthn/action/options", to: "business_webauthn#action_options"
+        post "auth/webauthn/action/verification", to: "business_webauthn#action_verify"
 
 
         get "platform/root/session", to: "platform_root_authentication#show"
@@ -61,6 +69,8 @@ Rails.application.routes.draw do
         post "owner/administration/branches", to: "owner_administration#create_branch"
         get "owner/administration/workforce", to: "owner_administration#list_workforce"
         post "owner/administration/workforce-invitations", to: "owner_administration#invite_workforce"
+        post "owner/administration/owner-business-access-invitations",
+          to: "owner_administration#invite_owner_workforce"
         delete "owner/administration/workforce-invitations/:id",
           to: "owner_administration#cancel_workforce_invitation"
         post "owner/administration/workforce/:id/status",
@@ -71,6 +81,12 @@ Rails.application.routes.draw do
           to: "owner_administration#create_workforce_delegation"
         delete "owner/administration/workforce-delegations/:id",
           to: "owner_administration#revoke_workforce_delegation"
+        get "owner/administration/bank-beneficiary-configurations",
+          to: "owner_administration#list_bank_beneficiary_configurations"
+        post "owner/administration/bank-beneficiary-configurations",
+          to: "owner_administration#configure_bank_beneficiary"
+        delete "owner/administration/bank-beneficiary-configurations/:id",
+          to: "owner_administration#revoke_bank_beneficiary_configuration"
         get "owner/administration/governance-proposals",
           to: "owner_administration#list_governance_proposals"
         post "owner/administration/governance-proposals",
@@ -183,6 +199,8 @@ Rails.application.routes.draw do
           post "orders/:order_id/pricing", to: "order_operations#reprice"
           post "orders/:order_id/confirmations", to: "order_operations#confirm"
           get "orders/:order_id/payment", to: "payments#show"
+          get "orders/:order_id/bank-transfer-instructions",
+            to: "payments#bank_transfer_instructions"
           post "orders/:order_id/payment-attempts/cash-confirmations",
             to: "payment_operations#confirm_cash"
           post "orders/:order_id/payment-evidence/customer-claims",
@@ -202,6 +220,36 @@ Rails.application.routes.draw do
             to: "payment_operations#execute_refund"
           post "orders/:order_id/refunds/:refund_id/execution-failures",
             to: "payment_operations#fail_refund_execution"
+          get "orders/:order_id/cancellation", to: "order_cancellations#show"
+          post "orders/:order_id/cancellations", to: "order_cancellations#create"
+          post "orders/:order_id/cancellations/:case_id/approvals",
+            to: "order_cancellations#approve"
+          post "orders/:order_id/cancellations/:case_id/closures",
+            to: "order_cancellations#close"
+          get "orders/:order_id/cancellations/:case_id/remakes",
+            to: "preparation_remakes#index"
+          post "orders/:order_id/cancellations/:case_id/remakes",
+            to: "preparation_remakes#create"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/approvals",
+            to: "preparation_remakes#approve"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/queues",
+            to: "preparation_remakes#queue"
+          post "orders/:order_id/cancellations/:case_id/remakes/:remake_id/completions",
+            to: "preparation_remakes#complete"
+          get "cash-session", to: "cash_sessions#show"
+          post "cash-sessions", to: "cash_sessions#create"
+          post "cash-session/counts", to: "cash_sessions#count"
+          post "cash-session/closes", to: "cash_sessions#close"
+          post "cash-session/forced-closes", to: "cash_sessions#force_close"
+          post "cash-session/discrepancy-dispositions", to: "cash_sessions#dispose"
+          post "cash-session/handovers", to: "cash_sessions#request_handover"
+          post "cash-handovers/:handover_id/acceptances", to: "cash_sessions#accept_handover"
+          post "cash-session/movement-authorizations", to: "cash_sessions#authorize_movement"
+          post "cash-movement-authorizations/:authorization_id/executions",
+            to: "cash_sessions#execute_movement"
+          get "daily-closing", to: "daily_closings#show"
+          post "daily-closing/provisional", to: "daily_closings#prepare"
+          post "daily-closing/finalization", to: "daily_closings#finalize"
           get "orders/:order_id/payment-activity", to: "payment_operations#activity"
           get "orders/:order_id/payment-recovery", to: "payment_operations#recovery"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"

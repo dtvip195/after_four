@@ -184,6 +184,38 @@ RSpec.describe "PostgreSQL security provisioning" do
             "SET expires_at = expires_at + interval '1 hour' WHERE false",
           "42501"
         )
+        %w[
+          business_action_assurances business_authentication_events
+          business_webauthn_accounts business_webauthn_ceremonies
+          business_webauthn_credentials
+        ].each do |table|
+          expect_sqlstate(runtime, "SELECT * FROM public.#{table}", "42501")
+          expect_sqlstate(runtime, "INSERT INTO public.#{table} DEFAULT VALUES", "42501")
+          expect_sqlstate(runtime, "UPDATE public.#{table} SET user_id = user_id WHERE false", "42501")
+        end
+        expect_sqlstate(
+          runtime,
+          "SELECT * FROM public.identity_business_webauthn_authentication_context(" \
+            "'#{ids.fetch(:organization_id)}'::uuid, 'security-owner', " \
+            "'#{ids.fetch(:branch_id)}'::uuid)",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "SELECT public.identity_revoke_business_webauthn_for_recovery(" \
+            "'#{runtime_authorization.fetch(:actor_id)}'::uuid, " \
+            "'#{SecureRandom.uuid}'::uuid, now())",
+          "42883"
+        )
+        expect_sqlstate(
+          runtime,
+          "SELECT public.identity_revoke_business_webauthn_for_recovery(" \
+            "'#{runtime_authorization.fetch(:actor_id)}'::uuid, " \
+            "'#{ids.fetch(:brand_id)}'::uuid, '#{SecureRandom.uuid}'::uuid, " \
+            "'#{SecureRandom.uuid}'::uuid, '#{SecureRandom.uuid}'::uuid, " \
+            "repeat('0', 64), now())",
+          "42501"
+        )
         expect_sqlstate(
           runtime,
           "SELECT public.identity_issue_authentication_session(" \
@@ -1390,6 +1422,27 @@ RSpec.describe "PostgreSQL security provisioning" do
       assurance_reference: authorization.fetch(:payment_assurance_id),
       authorized_at: Time.current
     )
+    cash_authorization = CashManagement::Application::Contracts::CommandAuthorization.__send__(
+      :issue,
+      operation: :open,
+      actor_id: authorization.fetch(:actor_id),
+      organization_id: organization_id,
+      branch_id: preparation.fetch(:branch_id),
+      session_id: authorization.fetch(:session_id),
+      correlation_id: authorization.fetch(:correlation_id),
+      capability: "pos.cash.sessions.open",
+      authority_kind: :owner,
+      role_assignment_reference: authorization.fetch(:role_assignment_id),
+      employee_reference: nil,
+      assurance_reference: authorization.fetch(:payment_assurance_id),
+      authorized_at: Time.current
+    )
+    CashManagementComposition.service.open(
+      authorization: cash_authorization,
+      opening_amount: 2_000_000,
+      reason: nil,
+      idempotency_key: "runtime-security-cash-open"
+    )
     expect do
       PaymentComposition.confirm_cash(
         order_id: preparation.fetch(:unpaid_order_id),
@@ -1508,19 +1561,20 @@ RSpec.describe "PostgreSQL security provisioning" do
       amount: 4_000
     )
 
+    approval_actor = authorization.fetch(:second_owner)
     approval_authorization = financial_authorization(
-      authorization,
+      approval_actor,
       organization_id: organization_id,
       branch_id: preparation.fetch(:branch_id),
       capability: "pos.payments.refund.approve",
-      assurance_id: authorization.fetch(:refund_approve_assurance_id)
+      assurance_id: approval_actor.fetch(:refund_approve_assurance_id)
     )
     approved = PaymentComposition.approve_refund(
       refund_id: requested.refund.id,
       order_id: preparation.fetch(:unpaid_order_id),
       idempotency_key: "provisioned-refund-approval-001",
       authorization: approval_authorization,
-      session_secret: authorization.fetch(:session_secret),
+      session_secret: approval_actor.fetch(:session_secret),
       clock: -> { now }
     )
     expect(approved.refund.status).to eq("approved")
@@ -1686,6 +1740,16 @@ RSpec.describe "PostgreSQL security provisioning" do
   def exercise_authorized_runtime_bank_reconciliation(
     database, username, password, authorization:, organization_id:, bank:
   )
+    configuration_key = Payments::Infrastructure::Adapters::
+      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
+    original_configuration_value = ENV[configuration_key]
+    ENV[configuration_key] = {
+      bank.fetch(:branch_id) => {
+        bank_name: "Disposable Security Test Bank",
+        account_holder: "DISPOSABLE SECURITY BENEFICIARY",
+        account_number: "000011112222"
+      }
+    }.to_json
     original_configuration = ActiveRecord::Base.connection_db_config.configuration_hash
     ActiveRecord::Base.establish_connection(database.rails_configuration(username:, password:))
     observed_at = Time.current
@@ -1718,12 +1782,13 @@ RSpec.describe "PostgreSQL security provisioning" do
         .where(order_id: bank.fetch(:order_id)).count
     ).to eq(0)
 
+    reviewer = authorization.fetch(:second_owner)
     approval_authorization = financial_authorization(
-      authorization,
+      reviewer,
       organization_id: organization_id,
       branch_id: bank.fetch(:branch_id),
       capability: "pos.payments.reconciliation.approve",
-      assurance_id: authorization.fetch(:reconciliation_approve_assurance_id)
+      assurance_id: reviewer.fetch(:reconciliation_approve_assurance_id)
     )
     rejection = PaymentComposition.decide_reconciliation(
       decision: "rejected",
@@ -1732,7 +1797,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       order_id: bank.fetch(:order_id),
       idempotency_key: "provisioned-bank-rejection-001",
       authorization: approval_authorization,
-      session_secret: authorization.fetch(:session_secret),
+      session_secret: reviewer.fetch(:session_secret),
       clock: -> { observed_at }
     )
     expect(rejection.reconciliation_case.status).to eq("rejected")
@@ -1743,7 +1808,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       order_id: bank.fetch(:order_id),
       idempotency_key: "provisioned-bank-reopening-001",
       authorization: approval_authorization,
-      session_secret: authorization.fetch(:session_secret),
+      session_secret: reviewer.fetch(:session_secret),
       clock: -> { observed_at }
     )
     expect(reopening.reconciliation_case.status).to eq("open")
@@ -1752,7 +1817,7 @@ RSpec.describe "PostgreSQL security provisioning" do
       order_id: bank.fetch(:order_id),
       idempotency_key: "provisioned-bank-approval-001",
       authorization: approval_authorization,
-      session_secret: authorization.fetch(:session_secret),
+      session_secret: reviewer.fetch(:session_secret),
       clock: -> { observed_at }
     )
     expect(approval.settlement.payment).to have_attributes(
@@ -1768,6 +1833,11 @@ RSpec.describe "PostgreSQL security provisioning" do
         .where(order_id: bank.fetch(:order_id)).count
     ).to eq(1)
   ensure
+    if original_configuration_value.nil?
+      ENV.delete(configuration_key)
+    else
+      ENV[configuration_key] = original_configuration_value
+    end
     ActiveRecord::Base.establish_connection(original_configuration) if original_configuration
   end
 
@@ -2621,6 +2691,8 @@ RSpec.describe "PostgreSQL security provisioning" do
     second_session_id = SecureRandom.uuid
     second_role_assignment_id = SecureRandom.uuid
     second_price_assurance_id = SecureRandom.uuid
+    second_reconciliation_approve_assurance_id = SecureRandom.uuid
+    second_refund_approve_assurance_id = SecureRandom.uuid
     staff_actor_id = SecureRandom.uuid
     staff_session_id = SecureRandom.uuid
     staff_role_assignment_id = SecureRandom.uuid
@@ -2809,6 +2881,16 @@ RSpec.describe "PostgreSQL security provisioning" do
         '#{second_price_assurance_id}', '#{second_session_id}', '#{second_actor_id}',
         '#{references.fetch(:organization_id)}', 'catalog.price.manage', 'test',
         now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{second_reconciliation_approve_assurance_id}', '#{second_session_id}', '#{second_actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.reconciliation.approve', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
+      ),
+      (
+        '#{second_refund_approve_assurance_id}', '#{second_session_id}', '#{second_actor_id}',
+        '#{references.fetch(:organization_id)}', 'pos.payments.refund.approve', 'test',
+        now() - interval '1 minute', now() + interval '10 minutes', now(), now()
       );
     SQL
     {
@@ -2840,6 +2922,8 @@ RSpec.describe "PostgreSQL security provisioning" do
         session_id: second_session_id,
         role_assignment_id: second_role_assignment_id,
         assurance_id: second_price_assurance_id,
+        reconciliation_approve_assurance_id: second_reconciliation_approve_assurance_id,
+        refund_approve_assurance_id: second_refund_approve_assurance_id,
         session_secret: second_session_secret,
         csrf_token: second_csrf_token,
         correlation_id: SecureRandom.uuid
@@ -3247,6 +3331,14 @@ RSpec.describe "PostgreSQL security provisioning" do
     with_runtime_login(database, username, password) do |executor|
       expect_sqlstate(executor, "SELECT * FROM public.users", "42501")
       expect_sqlstate(executor, "SELECT * FROM public.authentication_sessions", "42501")
+      %w[
+        session_mfa_assurances business_action_assurances business_authentication_events
+        business_webauthn_accounts business_webauthn_ceremonies business_webauthn_credentials
+      ].each do |table|
+        expect_sqlstate(executor, "SELECT * FROM public.#{table}", "42501")
+        expect_sqlstate(executor, "INSERT INTO public.#{table} DEFAULT VALUES", "42501")
+        expect_sqlstate(executor, "UPDATE public.#{table} SET user_id = user_id WHERE false", "42501")
+      end
       expect_sqlstate(
         executor,
         "SELECT public.catalog_open_runtime_mutation(" \
@@ -3278,6 +3370,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         [ references.fetch(:organization_id), "security-owner", "wrong credential proof" ]
       )
       expect(rejected.ntuples).to eq(0)
+      webauthn_context = executor.exec_params(
+        "SELECT * FROM public.identity_business_webauthn_authentication_context(" \
+          "$1::uuid, $2::varchar, $3::uuid)",
+        [ references.fetch(:organization_id), "missing-webauthn-user", references.fetch(:branch_id) ]
+      )
+      expect(webauthn_context.ntuples).to eq(0)
 
       issued = executor.exec_params(
         "SELECT * FROM public.identity_authenticate_credentials($1::uuid, $2::varchar, $3::varchar)",

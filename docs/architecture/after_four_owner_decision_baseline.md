@@ -688,6 +688,12 @@ The following areas are required inputs to later design assessment because the c
 
 Customer/Loyalty and Promotions remain distinct capabilities even if a later approved design retains them within the existing logical Customers, Loyalty & Promotions context. Loyalty rewards are not Promotion definitions, and neither may rewrite authoritative base Prices or confirmed historical Order snapshots. Exact integration remains design work subject to Layered DDD and separate authorization.
 
+### Stage B delegated financial and operational decisions
+
+On 2026-12-12, the Owner explicitly delegated the unresolved Stage B internal product and operational decisions to Codex. The active [Stage B Delegated Owner Decisions](after_four_stage_b_delegated_owner_decisions.md) records the resulting `DELEGATED_OWNER_DECISION_APPROVED` policies for `LR-OD-02` through `LR-OD-05`, Cash Session/drawer custody, zero-tolerance visible variance and linked corrections, cancellation/remake/closure, manual bank observation, controlled manual Refund execution, and Daily Closing.
+
+This is an Owner-delegated decision record, not evidence that the Owner personally reviewed or signed every selection. It supersedes the earlier Stage B deferrals only within its stated boundary. Existing equal-Owner governance, Identity/MFA rules, Owner-only Refund approval, immutable financial history, accepted ADRs, legal/external-fact gates, and non-Stage-B decisions remain unchanged. It does not supply a real beneficiary, QR artifact, provider, credential, tax treatment, statutory-report conclusion, Production authorization, or Final Operational Acceptance.
+
 **Final Operational Acceptance:** `NOT_GRANTED`.
 
 **Production Authorization:** `NOT_GRANTED`.

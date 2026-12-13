@@ -14,13 +14,32 @@ RSpec.describe "Owner and workforce lifecycle completion" do
         removal_rule: "unanimous_non_target_owners",
         root_countersign_removal: true,
         protect_final_active_owner: true,
-        effective_from: Time.current
+        effective_from: Time.current,
+        rules: {
+          "policy_version" => "provisional-v1",
+          "addition_threshold" => "unanimous_active_owners",
+          "removal_threshold" => "unanimous_non_target_owners",
+          "root_countersign_removal" => true,
+          "protect_final_active_owner" => true
+        }
       )
     end
   end
 
   let(:audit_log) { PlatformAdministrationAuditLog.new }
-  let(:owner_repository) { BrandOwnerAdministrationRepository.new(audit_log:) }
+  let(:owner_repository) do
+    BrandOwnerAdministrationRepository.new(
+      audit_log:,
+      bank_beneficiary_administration: Payments::Application::UseCases::AdministerBeneficiaryConfiguration.new(
+        repository:
+          Payments::Infrastructure::Adapters::ActiveRecordBeneficiaryConfigurationRepository.new,
+        protection: Payments::Infrastructure::Adapters::BankTransferBeneficiarySecurity.new(
+          encoded_key: Base64.strict_encode64("b" * 32)
+        ),
+        unit_of_work: Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
+      )
+    )
+  end
   let(:platform_repository) { PlatformAdministrationRepository.new }
   let(:owner_authentication) do
     Identity::Application::UseCases::OwnerAuthentication.new(
@@ -226,6 +245,47 @@ RSpec.describe "Owner and workforce lifecycle completion" do
     expect(result.data.fetch(:owner_memberships))
       .to include(include(id: membership.id, brand_id: brand.id, status: "active"))
     expect(result.data.fetch(:credentials)).to include(include(id: credential.id))
+  end
+
+  it "provisions the existing Brand Owner as a Branch-assigned business user without duplicating Owner identity" do
+    organization = create(:organization_record)
+    brand = organization.owning_brand
+    branch = create(:branch_record, brand: brand, organization: organization)
+    owner, membership, credential = create_owner(brand: brand, suffix: "business-access")
+    _session, context = owner_session(owner: owner, credential: credential)
+
+    invited = owner_repository.invite_owner_workforce(
+      context: context,
+      brand_id: brand.id,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      username: "owner-business-access"
+    )
+
+    expect(invited.dig(:invitation, :email)).to eq(owner.email)
+    expect(invited.dig(:invitation, :role_code)).to eq("owner")
+    accepted = WorkforceAccessInvitationAcceptance.new.accept(
+      token: invited.fetch(:delivery_token),
+      password: "Secure workforce password 2026!",
+      password_confirmation: "Secure workforce password 2026!"
+    )
+    user = Identity::Infrastructure::Persistence::UserRecord.find(accepted.fetch(:user_id))
+    role = user.role_assignments.find_by!(role_code: "owner")
+    employee = user.user_employee_links.find_by!(organization_id: organization.id).employee_id
+
+    expect(role).to have_attributes(
+      organization_id: organization.id,
+      brand_id: nil,
+      branch_id: nil,
+      approved_by_owner_membership_id: membership.id
+    )
+    expect(
+      Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord.find_by!(
+        employee_id: employee,
+        branch_id: branch.id
+      )
+    ).to be_present
+    expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.where(id: owner.id).count).to eq(1)
   end
 
   it "keeps one Owner identity's multi-Brand memberships and electorates independently scoped" do
@@ -837,6 +897,59 @@ RSpec.describe "Owner and workforce lifecycle completion" do
       reason: "Backup factor lost"
     )).to be_success
     expect(session.reload.revoked_at).to be_present
+  end
+
+  it "accepts a fresh Owner assertion only for the exact privileged action and target" do
+    brand = create(:brand_record)
+    branch = create(:branch_record, brand: brand)
+    owner, _membership, = create_owner(brand: brand, suffix: "bank-step-up", credential: false)
+    client = WebAuthn::FakeClient.new("http://localhost:5173")
+    credential, = real_owner_credential(owner: owner, client: client)
+    _session, context = owner_session(owner: owner, credential: credential)
+    action_code = "platform.owner.bank_beneficiary.configure"
+
+    options = owner_authentication.call(
+      operation: :step_up_options,
+      context: context,
+      action_code: action_code,
+      target_id: branch.id
+    )
+    verified = owner_authentication.call(
+      operation: :step_up_verify,
+      context: context,
+      ceremony_id: options.payload.fetch(:ceremony_id),
+      credential: owner_assertion(client, options.payload.fetch(:public_key)),
+      target_id: branch.id
+    )
+
+    expect(verified).to be_success
+    expect(owner_authentication.call(
+      operation: :assurance_valid,
+      context: context,
+      action_code: action_code,
+      target_id: branch.id
+    )).to be_success
+    expect(owner_authentication.call(
+      operation: :assurance_valid,
+      context: context,
+      action_code: "platform.owner.bank_beneficiary.revoke",
+      target_id: branch.id
+    )).not_to be_success
+    expect(owner_authentication.call(
+      operation: :assurance_valid,
+      context: context,
+      action_code: action_code,
+      target_id: SecureRandom.uuid
+    )).not_to be_success
+
+    travel Rails.configuration.x.platform_auth.step_up_seconds.seconds + 1.second do
+      expect(owner_authentication.call(
+        operation: :assurance_valid,
+        context: context,
+        action_code: action_code,
+        target_id: branch.id
+      )).not_to be_success
+    end
   end
 
   it "executes voluntary departure after the cooling-off period without another Owner veto" do
@@ -1947,7 +2060,7 @@ RSpec.describe "Owner and workforce lifecycle completion" do
   it "issues single-use workforce recovery and revokes the previous session" do
     branch = create(:branch_record)
     owner, _membership, credential = create_owner(brand: branch.brand, suffix: "recovery-owner")
-    _owner_session, context = owner_session(owner:, credential:)
+    owner_authentication_session, context = owner_session(owner:, credential:)
     user = create_workforce(owner_context: context, brand: branch.brand, branch:, role_code: "staff")
     session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.create!(
       user_id: user.id,
@@ -1958,12 +2071,99 @@ RSpec.describe "Owner and workforce lifecycle completion" do
       idle_expires_at: 15.minutes.from_now,
       absolute_expires_at: 8.hours.from_now
     )
+    actor = Identity::Application::Contracts::AuthenticatedActor.new(
+      user_id: user.id,
+      organization_id: user.organization_id,
+      session_id: session.id
+    )
+    business_context = Identity::Application::Contracts::TrustedAuthorizationContext
+      .__send__(:issue_from_verified_actor, actor)
+    business_authentication = BusinessAuthenticationComposition.service
+    registration = business_authentication.call(operation: :registration_options, input: {
+      context: business_context,
+      branch_id: branch.id
+    })
+    client = WebAuthn::FakeClient.new("http://localhost:5173")
+    registered = business_authentication.call(operation: :registration_verify, input: {
+      context: business_context,
+      branch_id: branch.id,
+      ceremony_id: registration.payload.fetch(:ceremony_id),
+      credential: client.create(
+        challenge: registration.payload.fetch(:public_key).fetch("challenge") {
+          registration.payload.fetch(:public_key).fetch(:challenge)
+        },
+        user_verified: true
+      ),
+      nickname: "Workforce recovery credential"
+    })
+    expect(registered).to be_success
+    business_credential = Identity::Infrastructure::Persistence::BusinessWebauthnCredentialRecord
+      .find(registered.payload.fetch(:credential_id))
+    expect(business_authentication.call(operation: :authentication_options, input: {
+      organization_id: user.organization_id,
+      username: user.username,
+      branch_id: branch.id
+    })).to be_success
+
+    recovery_reason = "Workforce member forgot credentials"
+    recovery_intent = Identity::Application::Contracts::BusinessActionIntent.new(
+      resource_type: "workforce_account_recovery",
+      resource_reference: user.id,
+      approval_decision: "issue",
+      attributes: {
+        "brand_id" => branch.brand_id,
+        "user_id" => user.id,
+        "reason" => recovery_reason
+      }
+    )
+    assurance_reference = SecureRandom.uuid
+    assurance_time = Time.current
+    Identity::Infrastructure::Persistence::OwnerWebauthnCeremonyRecord.create!(
+      owner_identity_id: owner.id,
+      session_id: owner_authentication_session.id,
+      purpose: "step_up",
+      action_code: "platform.owner.workforce.recovery.issue",
+      target_id: user.id,
+      command_intent_digest: recovery_intent.digest,
+      challenge: SecureRandom.urlsafe_base64(32),
+      expires_at: assurance_time + 5.minutes,
+      consumed_at: assurance_time - 1.second,
+      outcome: "succeeded",
+      assurance_consumed_at: assurance_time,
+      assurance_consumption_reference: assurance_reference
+    )
+
     issued = owner_repository.issue_workforce_recovery(
       context:, brand_id: branch.brand_id, user_id: user.id,
-      reason: "Workforce member forgot credentials"
+      reason: recovery_reason,
+      owner_assurance_reference: assurance_reference,
+      owner_assurance_intent_digest: recovery_intent.digest
     )
     token = issued.fetch(:delivery_token)
     expect(session.reload.revoked_at).to be_present
+    expect(business_credential.reload).to have_attributes(
+      revoked_at: be_present,
+      revocation_reason: "workforce_recovery_issued"
+    )
+    invalidated_assurance = Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.find_by!(
+      user_id: user.id,
+      session_id: session.id
+    )
+    expect(invalidated_assurance).to have_attributes(
+      invalidated_at: be_present,
+      invalidation_reference: be_present
+    )
+    expect(Identity::Infrastructure::Persistence::BusinessAuthenticationEventRecord.where(
+      user_id: user.id,
+      action: "identity.business.webauthn.revoked_for_recovery",
+      target_reference: business_credential.id,
+      outcome: "revoked"
+    )).to exist
+    expect(business_authentication.call(operation: :authentication_options, input: {
+      organization_id: user.organization_id,
+      username: user.username,
+      branch_id: branch.id
+    })).not_to be_success
 
     recovered = WorkforceAccountRecovery.new.call(
       token:,
@@ -1973,6 +2173,26 @@ RSpec.describe "Owner and workforce lifecycle completion" do
 
     expect(recovered).to be_success
     expect(user.reload.valid_password?("Recovered workforce password 2026!")).to be(true)
+    replacement_session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.create!(
+      user_id: user.id,
+      secret_verifier_digest: "1" * 64,
+      csrf_verifier_digest: "2" * 64,
+      authenticated_at: Time.current,
+      last_seen_at: Time.current,
+      idle_expires_at: 15.minutes.from_now,
+      absolute_expires_at: 8.hours.from_now
+    )
+    replacement_actor = Identity::Application::Contracts::AuthenticatedActor.new(
+      user_id: user.id,
+      organization_id: user.organization_id,
+      session_id: replacement_session.id
+    )
+    replacement_context = Identity::Application::Contracts::TrustedAuthorizationContext
+      .__send__(:issue_from_verified_actor, replacement_actor)
+    expect(business_authentication.call(operation: :registration_options, input: {
+      context: replacement_context,
+      branch_id: branch.id
+    })).to be_success
     expect(WorkforceAccountRecovery.new.call(
       token:,
       password: "Another workforce password 2026!",

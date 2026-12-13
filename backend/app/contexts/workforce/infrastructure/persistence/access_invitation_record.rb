@@ -6,7 +6,7 @@ module Workforce
 
         validates :brand_id, :organization_id, :branch_id, :invited_by_membership_id,
           :role_code, :email, :username, :token_digest, :status, :expires_at, presence: true
-        validates :role_code, inclusion: { in: %w[branch_manager staff] }
+        validates :role_code, inclusion: { in: %w[owner branch_manager staff] }
         validates :status, inclusion: { in: %w[pending accepted expired revoked] }
         validate :delegated_actor_pair
 

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Coffee, LogIn } from "lucide-react"
+import { Coffee, Fingerprint, LogIn } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -11,11 +11,12 @@ import { useAuth } from "@/features/auth/auth-context"
 import { ApiError } from "@/lib/api-client"
 
 function SignInPage() {
-  const { session, signIn } = useAuth()
+  const { session, signIn, signInWithPasskey } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [organizationId, setOrganizationId] = useState("")
   const [username, setUsername] = useState("")
+  const [branchId, setBranchId] = useState("")
   const [password, setPassword] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -92,6 +93,37 @@ function SignInPage() {
             <Button className="min-h-target w-full" disabled={submitting}>
               <LogIn aria-hidden="true" />
               {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
+            </Button>
+            <div className="relative py-1 text-center text-xs text-muted-foreground">
+              <span className="bg-card px-2">hoặc dùng WebAuthn</span>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="branch-id">Branch ID cho phiên vận hành</Label>
+              <Input
+                id="branch-id"
+                value={branchId}
+                onChange={(event) => setBranchId(event.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-target w-full"
+              disabled={submitting || !organizationId || !username || !branchId}
+              onClick={() => {
+                setSubmitting(true)
+                setError(null)
+                void signInWithPasskey({ organizationId, username, branchId })
+                  .then(() => navigate(destination, { replace: true }))
+                  .catch((caught: unknown) => {
+                    setError(caught instanceof Error ? caught.message : "Không thể xác minh passkey.")
+                  })
+                  .finally(() => setSubmitting(false))
+              }}
+            >
+              <Fingerprint aria-hidden="true" />
+              {submitting ? "Đang chờ trình xác thực…" : "Đăng nhập bằng passkey"}
             </Button>
           </form>
         </CardContent>

@@ -280,6 +280,9 @@ RSpec.describe "POS Order operations API", type: :request do
   def truncate_guards
     [
       %w[audit_events audit_events_reject_truncate],
+      %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
+      %w[business_action_assurances business_action_assurances_reject_truncate],
+      %w[business_authentication_events business_authentication_events_reject_truncate],
       %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],

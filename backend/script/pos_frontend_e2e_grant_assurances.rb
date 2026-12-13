@@ -8,6 +8,7 @@ session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord
   .first!
 now = Time.now.utc
 action_codes = %w[
+  identity.session.mfa
   pos.catalog.menu.read
   pos.orders.read
   pos.orders.create
@@ -22,9 +23,29 @@ action_codes = %w[
   pos.payments.refund.request
   pos.payments.refund.approve
   pos.payments.refund.execute
+  pos.cash.sessions.read
+  pos.cash.sessions.open
+  pos.cash.sessions.count
+  pos.cash.sessions.handover
+  pos.cash.sessions.close
+  pos.cash.sessions.force_close
+  pos.cash.discrepancies.dispose
+  pos.cash.movements.authorize
+  pos.cash.movements.execute
   pos.preparation.dispatch.read
   pos.preparation.work.read
   pos.preparation.work.execute
+  pos.orders.exceptions.read
+  pos.orders.cancel
+  pos.orders.cancel.approve
+  pos.orders.exceptions.close
+  pos.preparation.remakes.read
+  pos.preparation.remakes.request
+  pos.preparation.remakes.approve
+  pos.preparation.remakes.execute
+  pos.reporting.daily_close.read
+  pos.reporting.daily_close.prepare
+  pos.reporting.daily_close.finalize
 ]
 
 action_codes.each do |action_code|

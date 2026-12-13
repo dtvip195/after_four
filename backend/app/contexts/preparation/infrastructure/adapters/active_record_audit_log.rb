@@ -44,6 +44,23 @@ module Preparation
           )
         end
 
+        def remake_transition(
+          branch_id:, actor_id:, remake_id:, order_id:, case_id:, operation:, command_key:, now:
+        )
+          AuditEvent.create!(
+            branch_id: branch_id,
+            actor_type: "user",
+            actor_id: actor_id,
+            event_type: "preparation.remake.#{operation}",
+            subject_type: "PreparationRemake",
+            subject_id: remake_id,
+            idempotency_key: "preparation.remake.#{operation}:#{remake_id}:#{command_key}",
+            metadata: { order_id: order_id, case_id: case_id },
+            occurred_at: now,
+            created_at: now
+          )
+        end
+
         private
 
         def retry_key(dispatch, command_key)

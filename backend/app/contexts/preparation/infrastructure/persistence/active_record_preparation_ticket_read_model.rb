@@ -33,6 +33,13 @@ module Preparation
           id product_name_snapshot variant_name_snapshot modifier_snapshot quantity note status
           started_at completed_at created_at updated_at
         ].freeze
+        OPERATIONAL_VISIBILITY_SQL = <<~SQL.squish.freeze
+          preparation_tickets.status = 'completed' OR NOT EXISTS (
+            SELECT 1
+              FROM preparation_cancellation_fences AS cancellation_fences
+             WHERE cancellation_fences.order_id = preparation_tickets.order_id
+          )
+        SQL
 
         def initialize(
           record_class: PreparationTicketRecord,
@@ -46,7 +53,7 @@ module Preparation
 
         def list(branch_reference:, status:, cursor:, limit:)
           validate_list_input!(branch_reference, status, cursor, limit)
-          relation = record_class.where(branch_id: branch_reference.value)
+          relation = visible_operational_scope.where(branch_id: branch_reference.value)
           relation = relation.where(status: status) if status
           if cursor
             relation = relation.where(
@@ -67,7 +74,7 @@ module Preparation
 
         def find(branch_reference:, ticket_reference:)
           validate_find_input!(branch_reference, ticket_reference)
-          rows = record_class
+          rows = visible_operational_scope
             .where(id: ticket_reference.value, branch_id: branch_reference.value)
             .joins(:preparation_item_records)
             .merge(item_record_class.order(created_at: :asc, id: :asc))
@@ -104,6 +111,10 @@ module Preparation
         private
 
         attr_reader :record_class, :item_record_class, :failure_reference_generator
+
+        def visible_operational_scope
+          record_class.where(OPERATIONAL_VISIBILITY_SQL)
+        end
 
         def ticket_fact(row)
           TicketFact.new(
