@@ -276,6 +276,20 @@ module Platform
         STAGE_C_APPLICATION_OWNER_FUNCTIONS = %w[protect_stage_c_history].freeze
         STAGE_D_INVENTORY_MIGRATION_VERSION = "20261213030000".freeze
         STAGE_D_APPLICATION_OWNER_FUNCTIONS = %w[protect_stage_d_history].freeze
+        STAGE_E_GROWTH_MIGRATION_VERSION = "20261213040000".freeze
+        STAGE_E_ORDER_COMPATIBILITY_MIGRATION_VERSION = "20261213040300".freeze
+        STAGE_E_APPLICATION_OWNER_FUNCTIONS = %w[protect_stage_e_evidence].freeze
+        STAGE_E_ORDER_COMPATIBILITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          maintain_stage_e_order_totals
+        ].freeze
+        STAGE_E_RUNTIME_MUTABLE_TABLES = %w[
+          branch_operational_profiles customer_phone_admissions customer_privacy_cases
+          customer_profiles loyalty_accounts loyalty_adjustment_requests
+        ].freeze
+        STAGE_E_RUNTIME_APPEND_ONLY_TABLES = %w[
+          customer_consent_events customer_data_access_events customer_service_notes
+          loyalty_ledger_entries order_loyalty_redemptions
+        ].freeze
         POS2D_BASE_APPLICATION_OWNER_FUNCTIONS = %w[
           enforce_order_item_contract protect_confirmed_order_item_evidence
           protect_order_operation_receipt
@@ -1250,6 +1264,9 @@ module Platform
           if migration_applied?(STAGE_D_INVENTORY_MIGRATION_VERSION)
             tables.concat(STAGE_D_RUNTIME_MUTABLE_TABLES)
           end
+          if migration_applied?(STAGE_E_GROWTH_MIGRATION_VERSION)
+            tables.concat(STAGE_E_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -1313,6 +1330,9 @@ module Platform
           end
           if migration_applied?(STAGE_D_INVENTORY_MIGRATION_VERSION)
             tables.concat(STAGE_D_RUNTIME_APPEND_ONLY_TABLES)
+          end
+          if migration_applied?(STAGE_E_GROWTH_MIGRATION_VERSION)
+            tables.concat(STAGE_E_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end
@@ -1405,7 +1425,9 @@ module Platform
           ].include?(name)
           return :audit_owner if AUDIT_OWNER_FUNCTIONS.include?(name)
           application_functions = APPLICATION_OWNER_FUNCTIONS + POS2D_APPLICATION_OWNER_FUNCTIONS +
-            STAGE_C_APPLICATION_OWNER_FUNCTIONS + STAGE_D_APPLICATION_OWNER_FUNCTIONS
+            STAGE_C_APPLICATION_OWNER_FUNCTIONS + STAGE_D_APPLICATION_OWNER_FUNCTIONS +
+            STAGE_E_APPLICATION_OWNER_FUNCTIONS +
+            STAGE_E_ORDER_COMPATIBILITY_APPLICATION_OWNER_FUNCTIONS
           return :application_owner if application_functions.include?(name)
 
           raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
@@ -1501,6 +1523,12 @@ module Platform
           end
           if migration_applied?(STAGE_D_INVENTORY_MIGRATION_VERSION)
             functions.concat(STAGE_D_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(STAGE_E_GROWTH_MIGRATION_VERSION)
+            functions.concat(STAGE_E_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(STAGE_E_ORDER_COMPATIBILITY_MIGRATION_VERSION)
+            functions.concat(STAGE_E_ORDER_COMPATIBILITY_APPLICATION_OWNER_FUNCTIONS)
           end
           functions
         end

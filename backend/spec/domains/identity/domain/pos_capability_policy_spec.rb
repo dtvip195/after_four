@@ -59,7 +59,16 @@ RSpec.describe Identity::Domain::ValueObjects::PosCapability do
           "pos.inventory.record",
           "pos.inventory.manage",
           "pos.inventory.approve",
-          "pos.inventory.cost.read"
+          "pos.inventory.cost.read",
+          "pos.customers.read",
+          "pos.customers.register",
+          "pos.customers.associate",
+          "pos.customers.service",
+          "pos.customers.manage",
+          "pos.loyalty.read",
+          "pos.loyalty.redeem",
+          "pos.loyalty.adjust.request",
+          "pos.loyalty.adjust.approve"
         ]
       )
     end
@@ -176,7 +185,16 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.inventory.record" => described_class::ALLOW_IN_POLICY,
       "pos.inventory.manage" => described_class::DENY,
       "pos.inventory.approve" => described_class::DENY,
-      "pos.inventory.cost.read" => described_class::DENY
+      "pos.inventory.cost.read" => described_class::DENY,
+      "pos.customers.read" => described_class::ALLOW_IN_POLICY,
+      "pos.customers.register" => described_class::ALLOW_IN_POLICY,
+      "pos.customers.associate" => described_class::ALLOW_IN_POLICY,
+      "pos.customers.service" => described_class::ALLOW_IN_POLICY,
+      "pos.customers.manage" => described_class::DENY,
+      "pos.loyalty.read" => described_class::ALLOW_IN_POLICY,
+      "pos.loyalty.redeem" => described_class::ALLOW_IN_POLICY,
+      "pos.loyalty.adjust.request" => described_class::DENY,
+      "pos.loyalty.adjust.approve" => described_class::DENY
     }
     scenarios = [
       [ "owner organization without MFA", role_class::OWNER, described_class::ORGANIZATION_SCOPE, false, :none ],
@@ -239,7 +257,8 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
       "pos.payments.refund.approve", "pos.payments.refund.execute",
       "pos.cash.sessions.force_close", "pos.cash.discrepancies.dispose",
       "pos.cash.movements.authorize", "pos.preparation.remakes.approve",
-      "pos.reporting.daily_close.finalize", "pos.inventory.approve"
+      "pos.reporting.daily_close.finalize", "pos.inventory.approve",
+      "pos.customers.manage", "pos.loyalty.adjust.approve"
     )
 
     sensitive.each do |capability|

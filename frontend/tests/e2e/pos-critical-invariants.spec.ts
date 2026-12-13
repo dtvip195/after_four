@@ -41,7 +41,12 @@ test("strict contract primitives reject malformed representations", () => {
 
 test("authoritative Order detail requires version and item data", () => {
   const detail = orderDetailRepresentation()
-  expect(decodeOrderOperation(detail)).toMatchObject({ id: "order-1", version: 4, items: [{ quantity: 2 }] })
+  expect(decodeOrderOperation(detail)).toMatchObject({
+    id: "order-1", version: 4, customerId: null,
+    grossTotal: { amount: "40000", currency: "VND" },
+    loyaltyRedemption: { amount: "0", currency: "VND" },
+    items: [{ quantity: 2 }],
+  })
 
   const summaryOnly = structuredClone(detail)
   const data = readRecord(summaryOnly.data)
@@ -105,7 +110,10 @@ function orderDetailRepresentation() {
   return { data: { type: "order", id: "order-1", version: 4, attributes: {
     branch_id: "branch-1", order_number: "AF-001", channel: "takeaway", table_reference: null,
     status: "draft",
-    total: { amount: "40000", currency: "VND" }, confirmed_at: null,
+    total: { amount: "40000", currency: "VND" },
+    gross_total: { amount: "40000", currency: "VND" },
+    loyalty_redemption: { amount: "0", currency: "VND" }, customer_id: null,
+    confirmed_at: null,
     payment_expires_at: null, created_at: "2026-12-12T00:00:00Z",
     updated_at: "2026-12-12T00:01:00Z", items: [{
       id: "item-1", category: { id: "category-1", name: "Coffee" },

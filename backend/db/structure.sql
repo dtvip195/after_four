@@ -2959,6 +2959,8 @@ DECLARE
   contract_order_id uuid;
   order_status varchar;
   order_total bigint;
+  order_gross_total bigint;
+  order_redemption bigint;
   order_currency varchar;
   schema_version smallint;
   item_count integer;
@@ -2976,73 +2978,61 @@ BEGIN
     contract_order_id := NEW.order_id;
   END IF;
 
-  SELECT status, total_amount, currency_code, commercial_schema_version
-    INTO order_status, order_total, order_currency, schema_version
-    FROM public.orders
-   WHERE id = contract_order_id
-   FOR UPDATE;
+  SELECT status, total_amount, gross_total_amount, loyalty_redemption_amount,
+         currency_code, commercial_schema_version
+    INTO order_status, order_total, order_gross_total, order_redemption,
+         order_currency, schema_version
+    FROM public.orders WHERE id = contract_order_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'order_item_contract requires an existing Order'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
 
-  SELECT COUNT(*),
-         COUNT(*) FILTER (WHERE confirmed_at IS NULL),
+  SELECT COUNT(*), COUNT(*) FILTER (WHERE confirmed_at IS NULL),
          COUNT(*) FILTER (WHERE confirmed_at IS NOT NULL),
          COALESCE(SUM(line_total_amount::numeric), 0),
-         COUNT(DISTINCT currency_code),
-         MIN(currency_code)
+         COUNT(DISTINCT currency_code), MIN(currency_code)
     INTO item_count, unconfirmed_count, confirmed_count, item_total,
          currency_count, item_currency
-    FROM public.order_items
-   WHERE order_id = contract_order_id;
+    FROM public.order_items WHERE order_id = contract_order_id;
 
-  IF item_count > 0
-     AND (item_total <> order_total::numeric
-       OR currency_count <> 1
-       OR item_currency IS DISTINCT FROM order_currency) THEN
-    RAISE EXCEPTION 'order_item_contract requires exact server-derived Order total and currency'
+  IF item_count > 0 AND (
+    item_total <> order_gross_total::numeric OR
+    order_total <> order_gross_total - order_redemption OR
+    currency_count <> 1 OR item_currency IS DISTINCT FROM order_currency
+  ) THEN
+    RAISE EXCEPTION 'order_item_contract requires exact gross, redemption and net totals'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
-  IF schema_version = 2 AND item_count = 0 AND order_total <> 0 THEN
-    RAISE EXCEPTION 'order_item_contract requires an empty POS 2D Order to have a zero total'
+  IF schema_version = 2 AND item_count = 0 AND (
+    order_total <> 0 OR order_gross_total <> 0 OR order_redemption <> 0
+  ) THEN
+    RAISE EXCEPTION 'order_item_contract requires an empty POS 2D Order to have zero totals'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
   IF order_status = 'draft' AND confirmed_count > 0 THEN
     RAISE EXCEPTION 'order_item_contract forbids sold evidence on a Draft Order'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
   IF order_status NOT IN ('draft', 'cancelled') AND unconfirmed_count > 0 THEN
     RAISE EXCEPTION 'order_item_contract requires sold evidence after Draft'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
   IF order_status = 'cancelled' AND unconfirmed_count > 0 AND (
     confirmed_count > 0 OR NOT EXISTS (
-      SELECT 1
-        FROM public.order_cancellation_cases
-       WHERE order_id = contract_order_id
-         AND status IN ('executed', 'closed')
+      SELECT 1 FROM public.order_cancellation_cases
+       WHERE order_id = contract_order_id AND status IN ('executed', 'closed')
     )
   ) THEN
     RAISE EXCEPTION 'order_item_contract requires one executed cancellation case for unsold evidence'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
-  IF schema_version = 2
-     AND order_status IN ('confirmed', 'held', 'expired')
+  IF schema_version = 2 AND order_status IN ('confirmed', 'held', 'expired')
      AND item_count = 0 THEN
     RAISE EXCEPTION 'order_item_contract requires a nonempty POS 2D Order'
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_contract';
   END IF;
-
-  IF TG_OP = 'DELETE' THEN
-    RETURN OLD;
-  END IF;
-  RETURN NEW;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END;
 $$;
 
@@ -4849,6 +4839,29 @@ BEGIN
     AND v_now < v_session.absolute_expires_at
     AND v_user.status = 'active'
     AND (v_user.locked_at IS NULL OR v_user.locked_at <= v_now - interval '15 minutes');
+END;
+$$;
+
+
+--
+-- Name: maintain_stage_e_order_totals(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.maintain_stage_e_order_totals() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF NEW.loyalty_redemption_amount = 0 AND (
+    (TG_OP = 'INSERT' AND NEW.gross_total_amount IS NULL) OR
+    (TG_OP = 'UPDATE'
+      AND NEW.total_amount IS DISTINCT FROM OLD.total_amount
+      AND NEW.gross_total_amount IS NOT DISTINCT FROM OLD.gross_total_amount)
+  ) THEN
+    NEW.gross_total_amount := NEW.total_amount;
+  END IF;
+
+  RETURN NEW;
 END;
 $$;
 
@@ -9475,6 +9488,20 @@ $$;
 
 
 --
+-- Name: protect_stage_e_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_stage_e_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Stage E evidence is append-only' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: protect_terminal_payment_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10591,7 +10618,7 @@ CREATE TABLE public.audit_events (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     occurred_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY (ARRAY[('user'::character varying)::text, ('system'::character varying)::text])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
+    CONSTRAINT audit_events_actor_valid CHECK ((((actor_type)::text = ANY ((ARRAY['user'::character varying, 'system'::character varying])::text[])) AND ((((actor_type)::text = 'user'::text) AND (actor_id IS NOT NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL)))))
 );
 
 
@@ -10650,8 +10677,34 @@ CREATE TABLE public.bank_transfer_beneficiary_configurations (
     CONSTRAINT bank_beneficiaries_mask_suffix_format CHECK (((account_number_last4)::text ~ '^[[:alnum:]]{1,4}$'::text)),
     CONSTRAINT bank_beneficiaries_qr_pair CHECK (((qr_payload_ciphertext IS NULL) = (qr_payload_digest IS NULL))),
     CONSTRAINT bank_beneficiaries_revocation_state CHECK (((((status)::text = 'active'::text) AND (revoked_at IS NULL) AND (revoked_by_owner_membership_id IS NULL)) OR (((status)::text = 'revoked'::text) AND (revoked_at IS NOT NULL) AND (revoked_by_owner_membership_id IS NOT NULL)))),
-    CONSTRAINT bank_beneficiaries_status_allowed CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT bank_beneficiaries_status_allowed CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'revoked'::character varying])::text[]))),
     CONSTRAINT bank_beneficiaries_version_positive CHECK ((version > 0))
+);
+
+
+--
+-- Name: branch_operational_profiles; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.branch_operational_profiles (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    branch_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    onboarding_status character varying(24) DEFAULT 'configuring'::character varying NOT NULL,
+    prerequisites jsonb DEFAULT '{}'::jsonb NOT NULL,
+    operational_settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_by_actor_id uuid NOT NULL,
+    updated_by_actor_id uuid NOT NULL,
+    activated_at timestamp(6) without time zone,
+    suspended_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    created_by_actor_type character varying(32) NOT NULL,
+    updated_by_actor_type character varying(32) NOT NULL,
+    CONSTRAINT branch_operational_profiles_actor_authority CHECK ((((created_by_actor_type)::text = ANY ((ARRAY['brand_owner'::character varying, 'platform_root'::character varying])::text[])) AND ((updated_by_actor_type)::text = ANY ((ARRAY['brand_owner'::character varying, 'platform_root'::character varying])::text[])))),
+    CONSTRAINT branch_operational_profiles_lifecycle CHECK ((((onboarding_status)::text = ANY ((ARRAY['configuring'::character varying, 'ready'::character varying, 'active'::character varying, 'suspended'::character varying])::text[])) AND (jsonb_typeof(prerequisites) = 'object'::text) AND (jsonb_typeof(operational_settings) = 'object'::text) AND ((((onboarding_status)::text = 'active'::text) AND (activated_at IS NOT NULL) AND (suspended_at IS NULL)) OR (((onboarding_status)::text = 'suspended'::text) AND (suspended_at IS NOT NULL)) OR ((onboarding_status)::text = ANY ((ARRAY['configuring'::character varying, 'ready'::character varying])::text[])))))
 );
 
 
@@ -10671,7 +10724,7 @@ CREATE TABLE public.branches (
     platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
     platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT branches_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
-    CONSTRAINT branches_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT branches_platform_status_allowed CHECK (((platform_status)::text = ANY ((ARRAY['active'::character varying, 'suspended'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT branches_timezone_name_nonblank CHECK ((length(translate((timezone_name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
 );
 
@@ -10699,11 +10752,11 @@ CREATE TABLE public.brand_owner_memberships (
     updated_at timestamp(6) with time zone NOT NULL,
     suspension_proposal_id uuid,
     suspended_at timestamp(6) with time zone,
-    CONSTRAINT brand_owner_memberships_actor_type CHECK (((transition_actor_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text, ('system'::character varying)::text]))),
+    CONSTRAINT brand_owner_memberships_actor_type CHECK (((transition_actor_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying, 'system'::character varying])::text[]))),
     CONSTRAINT brand_owner_memberships_end_after_start CHECK (((ended_at IS NULL) OR (effective_from IS NULL) OR (ended_at >= effective_from))),
     CONSTRAINT brand_owner_memberships_generation_positive CHECK ((generation > 0)),
-    CONSTRAINT brand_owner_memberships_lifecycle_interval CHECK (((((status)::text = 'invited'::text) AND (effective_from IS NULL) AND (ended_at IS NULL)) OR (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text])) AND (effective_from IS NOT NULL) AND (ended_at IS NULL)) OR (((status)::text = 'departed'::text) AND (effective_from IS NOT NULL) AND (ended_at IS NOT NULL)) OR (((status)::text = 'revoked'::text) AND (ended_at IS NOT NULL) AND ((effective_from IS NOT NULL) OR ((owner_invitation_id IS NOT NULL) AND (effective_from IS NULL) AND ((end_reason)::text = 'Owner invitation expired without acceptance'::text)))))),
-    CONSTRAINT brand_owner_memberships_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('departed'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT brand_owner_memberships_lifecycle_interval CHECK (((((status)::text = 'invited'::text) AND (effective_from IS NULL) AND (ended_at IS NULL)) OR (((status)::text = ANY ((ARRAY['active'::character varying, 'suspended'::character varying])::text[])) AND (effective_from IS NOT NULL) AND (ended_at IS NULL)) OR (((status)::text = 'departed'::text) AND (effective_from IS NOT NULL) AND (ended_at IS NOT NULL)) OR (((status)::text = 'revoked'::text) AND (ended_at IS NOT NULL) AND ((effective_from IS NOT NULL) OR ((owner_invitation_id IS NOT NULL) AND (effective_from IS NULL) AND ((end_reason)::text = 'Owner invitation expired without acceptance'::text)))))),
+    CONSTRAINT brand_owner_memberships_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'departed'::character varying, 'revoked'::character varying])::text[]))),
     CONSTRAINT brand_owner_memberships_suspension_evidence CHECK ((((status)::text <> 'suspended'::text) OR (suspended_at IS NOT NULL)))
 );
 
@@ -10723,7 +10776,7 @@ CREATE TABLE public.brands (
     platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
     platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT brands_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
-    CONSTRAINT brands_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT brands_platform_status_allowed CHECK (((platform_status)::text = ANY ((ARRAY['active'::character varying, 'suspended'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT brands_slug_format CHECK (((slug)::text ~ '^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$'::text))
 );
 
@@ -10775,7 +10828,7 @@ CREATE TABLE public.business_authentication_events (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     occurred_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT business_authentication_events_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text, ('denied'::character varying)::text, ('consumed'::character varying)::text, ('revoked'::character varying)::text])))
+    CONSTRAINT business_authentication_events_outcome_allowed CHECK (((outcome)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying, 'denied'::character varying, 'consumed'::character varying, 'revoked'::character varying])::text[])))
 );
 
 
@@ -10817,7 +10870,7 @@ CREATE TABLE public.business_webauthn_ceremonies (
     CONSTRAINT business_webauthn_ceremonies_action_binding CHECK ((((purpose)::text = 'action_step_up'::text) = ((action_code IS NOT NULL) AND (resource_type IS NOT NULL) AND (resource_reference IS NOT NULL) AND (approval_decision IS NOT NULL) AND (intent_digest IS NOT NULL)))),
     CONSTRAINT business_webauthn_ceremonies_consumption_order CHECK (((consumed_at IS NULL) OR (consumed_at >= created_at))),
     CONSTRAINT business_webauthn_ceremonies_digest_format CHECK (((intent_digest IS NULL) OR ((intent_digest)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT business_webauthn_ceremonies_purpose_allowed CHECK (((purpose)::text = ANY (ARRAY[('registration'::character varying)::text, ('authentication'::character varying)::text, ('session_mfa'::character varying)::text, ('action_step_up'::character varying)::text]))),
+    CONSTRAINT business_webauthn_ceremonies_purpose_allowed CHECK (((purpose)::text = ANY ((ARRAY['registration'::character varying, 'authentication'::character varying, 'session_mfa'::character varying, 'action_step_up'::character varying])::text[]))),
     CONSTRAINT business_webauthn_ceremonies_session_scope CHECK ((((purpose)::text = 'authentication'::text) = (session_id IS NULL)))
 );
 
@@ -10868,7 +10921,7 @@ CREATE TABLE public.cash_counts (
     counted_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT cash_counts_amounts_valid CHECK (((expected_amount >= 0) AND (actual_amount >= 0) AND (variance_amount = (actual_amount - expected_amount)))),
-    CONSTRAINT cash_counts_type_allowed CHECK (((count_type)::text = ANY (ARRAY[('opening'::character varying)::text, ('closing'::character varying)::text, ('handover'::character varying)::text, ('forced_close'::character varying)::text]))),
+    CONSTRAINT cash_counts_type_allowed CHECK (((count_type)::text = ANY ((ARRAY['opening'::character varying, 'closing'::character varying, 'handover'::character varying, 'forced_close'::character varying])::text[]))),
     CONSTRAINT cash_counts_variance_reason_required CHECK (((variance_amount = 0) OR ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))
 );
 
@@ -10895,8 +10948,8 @@ CREATE TABLE public.cash_discrepancies (
     disposed_at timestamp(6) without time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT cash_discrepancies_kind_variance_valid CHECK ((((kind)::text = ANY (ARRAY[('opening'::character varying)::text, ('closing'::character varying)::text, ('handover'::character varying)::text, ('forced_close'::character varying)::text])) AND (variance_amount <> 0))),
-    CONSTRAINT cash_discrepancies_status_shape CHECK (((((status)::text = 'open'::text) AND (disposition IS NULL) AND (disposition_reason IS NULL) AND (disposed_by_actor_id IS NULL) AND (disposition_idempotency_key IS NULL) AND (disposed_at IS NULL)) OR (((status)::text = 'disposed'::text) AND ((disposition)::text = ANY (ARRAY[('count_confirmed'::character varying)::text, ('custody_exception'::character varying)::text, ('source_evidence_missing'::character varying)::text, ('linked_correction_required'::character varying)::text])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposed_by_actor_id IS NOT NULL) AND (disposition_idempotency_key IS NOT NULL) AND (disposed_at IS NOT NULL))))
+    CONSTRAINT cash_discrepancies_kind_variance_valid CHECK ((((kind)::text = ANY ((ARRAY['opening'::character varying, 'closing'::character varying, 'handover'::character varying, 'forced_close'::character varying])::text[])) AND (variance_amount <> 0))),
+    CONSTRAINT cash_discrepancies_status_shape CHECK (((((status)::text = 'open'::text) AND (disposition IS NULL) AND (disposition_reason IS NULL) AND (disposed_by_actor_id IS NULL) AND (disposition_idempotency_key IS NULL) AND (disposed_at IS NULL)) OR (((status)::text = 'disposed'::text) AND ((disposition)::text = ANY ((ARRAY['count_confirmed'::character varying, 'custody_exception'::character varying, 'source_evidence_missing'::character varying, 'linked_correction_required'::character varying])::text[])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposed_by_actor_id IS NOT NULL) AND (disposition_idempotency_key IS NOT NULL) AND (disposed_at IS NOT NULL))))
 );
 
 
@@ -10975,10 +11028,10 @@ CREATE TABLE public.cash_movement_authorizations (
     executed_at timestamp(6) without time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT cash_movement_authorizations_approval_evidence CHECK (((length(btrim((source_classification)::text)) >= 1) AND (length(btrim((source_classification)::text)) <= 64) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)) AND ((approval_evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT cash_movement_authorizations_approval_evidence CHECK ((((length(btrim((source_classification)::text)) >= 1) AND (length(btrim((source_classification)::text)) <= 64)) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)) AND ((approval_evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT cash_movement_authorizations_direction_link CHECK (((((movement_type)::text = 'top_up'::text) AND (direction = 1) AND (cash_discrepancy_id IS NULL)) OR (((movement_type)::text = 'correction'::text) AND (direction = ANY (ARRAY['-1'::integer, 1])) AND (cash_discrepancy_id IS NOT NULL)))),
     CONSTRAINT cash_movement_authorizations_execution_shape CHECK (((((status)::text = 'approved'::text) AND (executed_by_actor_id IS NULL) AND (execution_idempotency_key IS NULL) AND (execution_evidence_digest IS NULL) AND (executed_at IS NULL)) OR (((status)::text = 'executed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_by_actor_id <> approved_by_actor_id) AND (execution_idempotency_key IS NOT NULL) AND ((execution_evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (executed_at IS NOT NULL)))),
-    CONSTRAINT cash_movement_authorizations_kind_amount CHECK ((((movement_type)::text = ANY (ARRAY[('top_up'::character varying)::text, ('correction'::character varying)::text])) AND (amount > 0)))
+    CONSTRAINT cash_movement_authorizations_kind_amount CHECK ((((movement_type)::text = ANY ((ARRAY['top_up'::character varying, 'correction'::character varying])::text[])) AND (amount > 0)))
 );
 
 
@@ -11002,9 +11055,9 @@ CREATE TABLE public.cash_movements (
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT cash_movements_digest_valid CHECK (((evidence_digest IS NULL) OR ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT cash_movements_direction_valid CHECK (((((movement_type)::text = ANY (ARRAY[('customer_receipt'::character varying)::text, ('top_up'::character varying)::text])) AND (direction = 1)) OR (((movement_type)::text = 'cash_refund'::text) AND (direction = '-1'::integer)) OR (((movement_type)::text = 'correction'::text) AND (direction = ANY (ARRAY['-1'::integer, 1]))))),
+    CONSTRAINT cash_movements_direction_valid CHECK (((((movement_type)::text = ANY ((ARRAY['customer_receipt'::character varying, 'top_up'::character varying])::text[])) AND (direction = 1)) OR (((movement_type)::text = 'cash_refund'::text) AND (direction = '-1'::integer)) OR (((movement_type)::text = 'correction'::text) AND (direction = ANY (ARRAY['-1'::integer, 1]))))),
     CONSTRAINT cash_movements_money_valid CHECK (((amount > 0) AND ((currency_code)::text = 'VND'::text))),
-    CONSTRAINT cash_movements_type_allowed CHECK (((movement_type)::text = ANY (ARRAY[('customer_receipt'::character varying)::text, ('cash_refund'::character varying)::text, ('top_up'::character varying)::text, ('correction'::character varying)::text])))
+    CONSTRAINT cash_movements_type_allowed CHECK (((movement_type)::text = ANY ((ARRAY['customer_receipt'::character varying, 'cash_refund'::character varying, 'top_up'::character varying, 'correction'::character varying])::text[])))
 );
 
 
@@ -11045,10 +11098,10 @@ CREATE TABLE public.cash_sessions (
     forced_close_reason character varying(500),
     CONSTRAINT cash_sessions_close_shape CHECK (((((status)::text = 'closed'::text) AND (closed_by_actor_id IS NOT NULL) AND (closed_at IS NOT NULL) AND (closing_counted_amount IS NOT NULL) AND ((variance_amount = 0) OR (discrepancy_disposition IS NOT NULL) OR forced_close)) OR (((status)::text <> 'closed'::text) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)))),
     CONSTRAINT cash_sessions_count_shape CHECK ((((closing_counted_amount IS NULL) AND (closing_expected_amount IS NULL) AND (variance_amount IS NULL) AND (counted_at IS NULL)) OR ((closing_counted_amount >= 0) AND (closing_expected_amount >= 0) AND (variance_amount = (closing_counted_amount - closing_expected_amount)) AND (counted_at IS NOT NULL)))),
-    CONSTRAINT cash_sessions_disposition_shape CHECK ((((discrepancy_disposition IS NULL) AND (disposition_reason IS NULL) AND (disposition_actor_id IS NULL) AND (disposed_at IS NULL)) OR ((variance_amount <> 0) AND ((discrepancy_disposition)::text = ANY (ARRAY[('count_confirmed'::character varying)::text, ('custody_exception'::character varying)::text, ('source_evidence_missing'::character varying)::text, ('linked_correction_required'::character varying)::text])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposition_actor_id IS NOT NULL) AND (disposed_at IS NOT NULL)))),
+    CONSTRAINT cash_sessions_disposition_shape CHECK ((((discrepancy_disposition IS NULL) AND (disposition_reason IS NULL) AND (disposition_actor_id IS NULL) AND (disposed_at IS NULL)) OR ((variance_amount <> 0) AND ((discrepancy_disposition)::text = ANY ((ARRAY['count_confirmed'::character varying, 'custody_exception'::character varying, 'source_evidence_missing'::character varying, 'linked_correction_required'::character varying])::text[])) AND ((length(btrim((disposition_reason)::text)) >= 1) AND (length(btrim((disposition_reason)::text)) <= 500)) AND (disposition_actor_id IS NOT NULL) AND (disposed_at IS NOT NULL)))),
     CONSTRAINT cash_sessions_forced_close_shape CHECK ((((NOT forced_close) AND (forced_close_reason IS NULL)) OR (forced_close AND ((status)::text = 'closed'::text) AND ((length(btrim((forced_close_reason)::text)) >= 1) AND (length(btrim((forced_close_reason)::text)) <= 500))))),
     CONSTRAINT cash_sessions_opening_valid CHECK (((sequence > 0) AND (opening_expected_amount >= 0) AND (opening_counted_amount >= 0))),
-    CONSTRAINT cash_sessions_status_allowed CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('counting'::character varying)::text, ('discrepancy_review'::character varying)::text, ('handover_pending'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT cash_sessions_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'counting'::character varying, 'discrepancy_review'::character varying, 'handover_pending'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT cash_sessions_variance_reason_required CHECK (((variance_amount IS NULL) OR (variance_amount = 0) OR ((length(btrim((count_reason)::text)) >= 1) AND (length(btrim((count_reason)::text)) <= 500))))
 );
 
@@ -11092,7 +11145,7 @@ CREATE TABLE public.catalog_branch_availability_events (
     idempotency_key character varying(200) NOT NULL,
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT catalog_branch_availability_events_shape CHECK (((previous_available IS DISTINCT FROM available) AND (available OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))) AND ((available = false) OR (expected_restored_at IS NULL))))
+    CONSTRAINT catalog_branch_availability_events_shape CHECK (((previous_available IS DISTINCT FROM available) AND (available OR ((reason IS NOT NULL) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))) AND ((available = false) OR (expected_restored_at IS NULL))))
 );
 
 
@@ -11112,7 +11165,7 @@ CREATE TABLE public.catalog_branch_menus (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_branch_menus_publication_evidence_valid CHECK (((((publication_status)::text = 'draft'::text) AND (published_at IS NULL)) OR (((publication_status)::text = 'published'::text) AND (published_at IS NOT NULL)))),
-    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text]))),
+    CONSTRAINT catalog_branch_menus_status_allowed CHECK (((publication_status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying])::text[]))),
     CONSTRAINT catalog_branch_menus_versions_nonnegative CHECK (((publication_revision >= 0) AND (lock_version >= 0)))
 );
 
@@ -11155,7 +11208,7 @@ CREATE TABLE public.catalog_modifier_groups (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_groups_cardinality_valid CHECK (((minimum_selections >= 0) AND (maximum_selections > 0) AND (maximum_selections >= minimum_selections))),
     CONSTRAINT catalog_modifier_groups_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_groups_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_groups_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_groups_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_groups_position_nonnegative CHECK (("position" >= 0))
@@ -11178,7 +11231,7 @@ CREATE TABLE public.catalog_modifier_options (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT catalog_modifier_options_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT catalog_modifier_options_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT catalog_modifier_options_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_modifier_options_name_nonblank CHECK ((length(btrim((name)::text)) > 0)),
     CONSTRAINT catalog_modifier_options_position_nonnegative CHECK (("position" >= 0))
@@ -11213,11 +11266,11 @@ CREATE TABLE public.catalog_price_versions (
     created_by_actor_id uuid,
     CONSTRAINT catalog_price_versions_amount_positive CHECK ((amount_minor > 0)),
     CONSTRAINT catalog_price_versions_creation_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK (((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
+    CONSTRAINT catalog_price_versions_creation_request_opaque CHECK ((((length((creation_request_id)::text) >= 16) AND (length((creation_request_id)::text) <= 200)) AND ((creation_request_id)::text ~ '^[!-~]+$'::text))),
     CONSTRAINT catalog_price_versions_creation_result_object CHECK ((jsonb_typeof(creation_result) = 'object'::text)),
     CONSTRAINT catalog_price_versions_currency_vnd CHECK (((currency_code)::text = 'VND'::text)),
     CONSTRAINT catalog_price_versions_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
-    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('published'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT catalog_price_versions_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'published'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT catalog_price_versions_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT catalog_price_versions_provenance_shape CHECK ((((created_by_actor_id IS NULL) AND (NOT (creation_result ? 'created_by_actor_id'::text))) OR ((created_by_actor_id IS NOT NULL) AND ((NOT (creation_result ? 'created_by_actor_id'::text)) OR ((jsonb_typeof((creation_result -> 'created_by_actor_id'::text)) = 'string'::text) AND ((creation_result ->> 'created_by_actor_id'::text) = (created_by_actor_id)::text)))))),
     CONSTRAINT catalog_price_versions_state_evidence_valid CHECK (((((lifecycle_status)::text = 'draft'::text) AND (submitted_at IS NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'submitted'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NULL) AND (cancelled_at IS NULL)) OR (((lifecycle_status)::text = 'published'::text) AND (submitted_at IS NOT NULL) AND (published_at IS NOT NULL) AND (cancelled_at IS NULL) AND (publication_decision_reference IS NOT NULL)) OR (((lifecycle_status)::text = 'cancelled'::text) AND (cancelled_at IS NOT NULL))))
@@ -11302,10 +11355,136 @@ CREATE TABLE public.categories (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT categories_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT categories_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT categories_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT categories_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT categories_position_nonnegative CHECK (("position" >= 0))
+);
+
+
+--
+-- Name: customer_consent_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_consent_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_profile_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    purpose_code character varying(48) NOT NULL,
+    decision character varying(24) NOT NULL,
+    notice_version character varying(80) NOT NULL,
+    collection_context character varying(80) NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT customer_consent_events_shape CHECK ((((purpose_code)::text = ANY ((ARRAY['service_contact'::character varying, 'marketing_sms'::character varying, 'marketing_email'::character varying, 'marketing_call'::character varying])::text[])) AND ((decision)::text = ANY ((ARRAY['granted'::character varying, 'withdrawn'::character varying])::text[])) AND ((length(btrim((notice_version)::text)) >= 1) AND (length(btrim((notice_version)::text)) <= 80)) AND ((length(btrim((collection_context)::text)) >= 1) AND (length(btrim((collection_context)::text)) <= 80))))
+);
+
+
+--
+-- Name: customer_data_access_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_data_access_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_profile_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    access_kind character varying(48) NOT NULL,
+    purpose_code character varying(64) NOT NULL,
+    field_set jsonb DEFAULT '[]'::jsonb NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT customer_data_access_events_shape CHECK (((jsonb_typeof(field_set) = 'array'::text) AND ((length(btrim((purpose_code)::text)) >= 1) AND (length(btrim((purpose_code)::text)) <= 64))))
+);
+
+
+--
+-- Name: customer_phone_admissions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_phone_admissions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    phone_digest character varying(64) NOT NULL,
+    admission_state character varying(24) NOT NULL,
+    customer_profile_id uuid,
+    restriction_reason character varying(120),
+    restricted_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT customer_phone_admissions_lifecycle CHECK ((((phone_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((((admission_state)::text = 'current'::text) AND (customer_profile_id IS NOT NULL) AND (restriction_reason IS NULL) AND (restricted_at IS NULL)) OR (((admission_state)::text = 'restricted'::text) AND (customer_profile_id IS NULL) AND (restriction_reason IS NOT NULL) AND (restricted_at IS NOT NULL)))))
+);
+
+
+--
+-- Name: customer_privacy_cases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_privacy_cases (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_profile_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    request_type character varying(32) NOT NULL,
+    status character varying(32) DEFAULT 'received'::character varying NOT NULL,
+    verification_state character varying(32) DEFAULT 'pending'::character varying NOT NULL,
+    policy_code character varying(80) NOT NULL,
+    opened_by_actor_id uuid NOT NULL,
+    initial_response_due_at timestamp(6) without time zone NOT NULL,
+    action_due_at timestamp(6) without time zone NOT NULL,
+    completed_at timestamp(6) without time zone,
+    decision_ciphertext text,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    CONSTRAINT customer_privacy_cases_lifecycle CHECK ((((request_type)::text = ANY ((ARRAY['access'::character varying, 'correction'::character varying, 'restriction'::character varying, 'objection'::character varying, 'withdrawal'::character varying, 'export'::character varying, 'anonymization'::character varying])::text[])) AND ((status)::text = ANY ((ARRAY['received'::character varying, 'verifying'::character varying, 'approved'::character varying, 'rejected'::character varying, 'completed'::character varying])::text[])) AND ((verification_state)::text = ANY ((ARRAY['pending'::character varying, 'verified'::character varying, 'failed'::character varying])::text[]))))
+);
+
+
+--
+-- Name: customer_profiles; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_profiles (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    created_branch_id uuid NOT NULL,
+    lifecycle_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    profile_ciphertext text NOT NULL,
+    phone_digest character varying(64),
+    phone_last_four character varying(4),
+    email_digest character varying(64),
+    contact_verification_state character varying(24) DEFAULT 'unverified'::character varying NOT NULL,
+    preferred_language character varying(8) DEFAULT 'vi'::character varying NOT NULL,
+    retention_policy_code character varying(64) DEFAULT 'pending-qualified-legal-review-v1'::character varying NOT NULL,
+    creation_idempotency_key character varying(200) NOT NULL,
+    retention_review_due_at timestamp(6) without time zone,
+    anonymized_at timestamp(6) without time zone,
+    created_by_actor_id uuid NOT NULL,
+    updated_by_actor_id uuid NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT customer_profiles_lifecycle CHECK ((((lifecycle_status)::text = ANY ((ARRAY['active'::character varying, 'inactive'::character varying, 'anonymized'::character varying])::text[])) AND ((contact_verification_state)::text = ANY ((ARRAY['unverified'::character varying, 'verified'::character varying])::text[])) AND ((preferred_language)::text = ANY ((ARRAY['vi'::character varying, 'en'::character varying])::text[])) AND ((((lifecycle_status)::text = 'anonymized'::text) AND (phone_digest IS NULL) AND (phone_last_four IS NULL) AND (email_digest IS NULL) AND (anonymized_at IS NOT NULL)) OR (((lifecycle_status)::text <> 'anonymized'::text) AND ((phone_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((phone_last_four)::text ~ '^[0-9]{4}$'::text) AND (anonymized_at IS NULL)))))
+);
+
+
+--
+-- Name: customer_service_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.customer_service_notes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_profile_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    note_ciphertext text NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL
 );
 
 
@@ -11340,7 +11519,7 @@ CREATE TABLE public.daily_closing_reports (
     CONSTRAINT daily_closing_reports_cutoff_valid CHECK (((cutoff_minutes >= 0) AND (cutoff_minutes <= 1439))),
     CONSTRAINT daily_closing_reports_digests_valid CHECK ((((source_revision_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((source_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT daily_closing_reports_payload_shape CHECK (((jsonb_typeof(source_references) = 'object'::text) AND (jsonb_typeof(source_counts) = 'object'::text) AND (jsonb_typeof(totals) = 'object'::text) AND (jsonb_typeof(blockers) = 'array'::text))),
-    CONSTRAINT daily_closing_reports_revision_kind_valid CHECK (((revision > 0) AND ((report_kind)::text = ANY (ARRAY[('provisional'::character varying)::text, ('final'::character varying)::text, ('correction'::character varying)::text])))),
+    CONSTRAINT daily_closing_reports_revision_kind_valid CHECK (((revision > 0) AND ((report_kind)::text = ANY ((ARRAY['provisional'::character varying, 'final'::character varying, 'correction'::character varying])::text[])))),
     CONSTRAINT daily_closing_reports_window_valid CHECK (((window_start < window_end) AND (source_cutoff >= window_start)))
 );
 
@@ -11374,7 +11553,7 @@ CREATE TABLE public.employee_branch_assignments (
     CONSTRAINT employee_branch_assignments_effective_interval_valid CHECK (((effective_until IS NULL) OR (effective_until > effective_from))),
     CONSTRAINT employee_branch_assignments_ended_by_actor_reference_nonzero CHECK (((ended_by_actor_reference IS NULL) OR (ended_by_actor_reference <> '00000000-0000-0000-0000-000000000000'::uuid))),
     CONSTRAINT employee_branch_assignments_generation_nonnegative CHECK ((supersession_generation >= 0)),
-    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY (ARRAY[('primary'::character varying)::text, ('temporary'::character varying)::text]))),
+    CONSTRAINT employee_branch_assignments_kind_check CHECK (((assignment_kind)::text = ANY ((ARRAY['primary'::character varying, 'temporary'::character varying])::text[]))),
     CONSTRAINT employee_branch_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT employee_branch_assignments_not_self_superseded CHECK (((superseded_by_assignment_id IS NULL) OR (superseded_by_assignment_id <> id))),
     CONSTRAINT employee_branch_assignments_owner_approval_reference_nonzero CHECK ((owner_approval_reference <> '00000000-0000-0000-0000-000000000000'::uuid)),
@@ -11439,7 +11618,7 @@ CREATE TABLE public.inventory_consumption_lines (
     total_cost_vnd numeric(24,2),
     movement_id uuid NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_consumption_lines_shape CHECK (((quantity > (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (((unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)) OR ((unit_cost_vnd IS NOT NULL) AND (unit_cost_vnd >= (0)::numeric) AND (total_cost_vnd IS NOT NULL) AND (total_cost_vnd >= (0)::numeric)))))
+    CONSTRAINT inventory_consumption_lines_shape CHECK (((quantity > (0)::numeric) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND (((unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)) OR ((unit_cost_vnd IS NOT NULL) AND (unit_cost_vnd >= (0)::numeric) AND (total_cost_vnd IS NOT NULL) AND (total_cost_vnd >= (0)::numeric)))))
 );
 
 
@@ -11489,7 +11668,7 @@ CREATE TABLE public.inventory_goods_receipt_lines (
     condition_note character varying(500),
     movement_id uuid,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_goods_receipt_lines_shape CHECK (((received_quantity > (0)::numeric) AND (accepted_quantity >= (0)::numeric) AND (rejected_quantity >= (0)::numeric) AND (received_quantity = (accepted_quantity + rejected_quantity)) AND (normalized_base_quantity >= (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((cost_evidence_classification)::text = ANY (ARRAY[('verified_actual'::character varying)::text, ('missing'::character varying)::text])) AND ((((cost_evidence_classification)::text = 'verified_actual'::text) AND (actual_total_cost_vnd IS NOT NULL) AND (actual_total_cost_vnd >= (0)::numeric) AND (accepted_quantity > (0)::numeric) AND (cost_evidence_reference IS NOT NULL)) OR (((cost_evidence_classification)::text = 'missing'::text) AND (actual_total_cost_vnd IS NULL)))))
+    CONSTRAINT inventory_goods_receipt_lines_shape CHECK (((received_quantity > (0)::numeric) AND (accepted_quantity >= (0)::numeric) AND (rejected_quantity >= (0)::numeric) AND (received_quantity = (accepted_quantity + rejected_quantity)) AND (normalized_base_quantity >= (0)::numeric) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND ((cost_evidence_classification)::text = ANY ((ARRAY['verified_actual'::character varying, 'missing'::character varying])::text[])) AND ((((cost_evidence_classification)::text = 'verified_actual'::text) AND (actual_total_cost_vnd IS NOT NULL) AND (actual_total_cost_vnd >= (0)::numeric) AND (accepted_quantity > (0)::numeric) AND (cost_evidence_reference IS NOT NULL)) OR (((cost_evidence_classification)::text = 'missing'::text) AND (actual_total_cost_vnd IS NULL)))))
 );
 
 
@@ -11541,7 +11720,7 @@ CREATE TABLE public.inventory_materials (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT inventory_materials_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((material_kind)::text = ANY (ARRAY[('ingredient'::character varying)::text, ('buy_finished'::character varying)::text, ('packaging'::character varying)::text])) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (purchase_to_base_factor > (0)::numeric) AND ((provenance_classification)::text = ANY (ARRAY[('owner_verified'::character varying)::text, ('operator_verified'::character varying)::text, ('supplier_document'::character varying)::text, ('pending_verification'::character varying)::text])) AND ((shelf_life_days IS NULL) OR (shelf_life_days > 0)) AND (((material_kind)::text = 'buy_finished'::text) OR (catalog_variant_id IS NULL))))
+    CONSTRAINT inventory_materials_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((material_kind)::text = ANY ((ARRAY['ingredient'::character varying, 'buy_finished'::character varying, 'packaging'::character varying])::text[])) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND (purchase_to_base_factor > (0)::numeric) AND ((provenance_classification)::text = ANY ((ARRAY['owner_verified'::character varying, 'operator_verified'::character varying, 'supplier_document'::character varying, 'pending_verification'::character varying])::text[])) AND ((shelf_life_days IS NULL) OR (shelf_life_days > 0)) AND (((material_kind)::text = 'buy_finished'::text) OR (catalog_variant_id IS NULL))))
 );
 
 
@@ -11570,7 +11749,7 @@ CREATE TABLE public.inventory_movements (
     idempotency_key character varying(200) NOT NULL,
     effective_at timestamp(6) without time zone NOT NULL,
     recorded_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_movements_shape CHECK ((((movement_type)::text = ANY (ARRAY[('opening_count'::character varying)::text, ('receipt'::character varying)::text, ('consumption'::character varying)::text, ('waste'::character varying)::text, ('stocktake_adjustment'::character varying)::text, ('correction'::character varying)::text, ('reversal'::character varying)::text])) AND (quantity_delta <> (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (balance_after >= (0)::numeric) AND ((valuation_status)::text = ANY (ARRAY[('valued'::character varying)::text, ('unvalued'::character varying)::text])) AND ((((valuation_status)::text = 'valued'::text) AND (unit_cost_vnd IS NOT NULL) AND (total_cost_vnd IS NOT NULL)) OR (((valuation_status)::text = 'unvalued'::text) AND (unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)))))
+    CONSTRAINT inventory_movements_shape CHECK ((((movement_type)::text = ANY ((ARRAY['opening_count'::character varying, 'receipt'::character varying, 'consumption'::character varying, 'waste'::character varying, 'stocktake_adjustment'::character varying, 'correction'::character varying, 'reversal'::character varying])::text[])) AND (quantity_delta <> (0)::numeric) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND (balance_after >= (0)::numeric) AND ((valuation_status)::text = ANY ((ARRAY['valued'::character varying, 'unvalued'::character varying])::text[])) AND ((((valuation_status)::text = 'valued'::text) AND (unit_cost_vnd IS NOT NULL) AND (total_cost_vnd IS NOT NULL)) OR (((valuation_status)::text = 'unvalued'::text) AND (unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)))))
 );
 
 
@@ -11591,7 +11770,7 @@ CREATE TABLE public.inventory_positions (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT inventory_positions_shape CHECK ((((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (quantity >= (0)::numeric) AND ((average_unit_cost_vnd IS NULL) OR (average_unit_cost_vnd >= (0)::numeric)) AND (movement_sequence >= 0) AND (initialized OR (quantity = (0)::numeric))))
+    CONSTRAINT inventory_positions_shape CHECK ((((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND (quantity >= (0)::numeric) AND ((average_unit_cost_vnd IS NULL) OR (average_unit_cost_vnd >= (0)::numeric)) AND (movement_sequence >= 0) AND (initialized OR (quantity = (0)::numeric))))
 );
 
 
@@ -11608,7 +11787,7 @@ CREATE TABLE public.inventory_recipe_components (
     base_quantity numeric(24,9) NOT NULL,
     base_unit character varying(16) NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_recipe_components_shape CHECK (((quantity > (0)::numeric) AND (base_quantity > (0)::numeric) AND ((unit)::text = ANY (ARRAY[('g'::character varying)::text, ('kg'::character varying)::text, ('ml'::character varying)::text, ('l'::character varying)::text, ('each'::character varying)::text])) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text]))))
+    CONSTRAINT inventory_recipe_components_shape CHECK (((quantity > (0)::numeric) AND (base_quantity > (0)::numeric) AND ((unit)::text = ANY ((ARRAY['g'::character varying, 'kg'::character varying, 'ml'::character varying, 'l'::character varying, 'each'::character varying])::text[])) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[]))))
 );
 
 
@@ -11637,7 +11816,7 @@ CREATE TABLE public.inventory_recipe_versions (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT inventory_recipe_versions_lifecycle CHECK (((version_number > 0) AND (yield_quantity > (0)::numeric) AND (servings_yield > (0)::numeric) AND ((yield_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('approved'::character varying)::text, ('effective'::character varying)::text, ('superseded'::character varying)::text, ('withdrawn'::character varying)::text, ('rejected'::character varying)::text])) AND ((length(btrim((evidence_reference)::text)) >= 1) AND (length(btrim((evidence_reference)::text)) <= 200)) AND ((((status)::text = 'draft'::text) AND (submitted_by_actor_id IS NULL) AND (approved_by_actor_id IS NULL) AND (submitted_at IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'submitted'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'approved'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NULL)) OR (((status)::text = 'effective'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NOT NULL) AND (superseded_at IS NULL)) OR (((status)::text = 'superseded'::text) AND (effective_at IS NOT NULL) AND (superseded_at IS NOT NULL)) OR ((status)::text = ANY (ARRAY[('withdrawn'::character varying)::text, ('rejected'::character varying)::text])))))
+    CONSTRAINT inventory_recipe_versions_lifecycle CHECK (((version_number > 0) AND (yield_quantity > (0)::numeric) AND (servings_yield > (0)::numeric) AND ((yield_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND ((status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'approved'::character varying, 'effective'::character varying, 'superseded'::character varying, 'withdrawn'::character varying, 'rejected'::character varying])::text[])) AND ((length(btrim((evidence_reference)::text)) >= 1) AND (length(btrim((evidence_reference)::text)) <= 200)) AND ((((status)::text = 'draft'::text) AND (submitted_by_actor_id IS NULL) AND (approved_by_actor_id IS NULL) AND (submitted_at IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'submitted'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'approved'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NULL)) OR (((status)::text = 'effective'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NOT NULL) AND (superseded_at IS NULL)) OR (((status)::text = 'superseded'::text) AND (effective_at IS NOT NULL) AND (superseded_at IS NOT NULL)) OR ((status)::text = ANY ((ARRAY['withdrawn'::character varying, 'rejected'::character varying])::text[])))))
 );
 
 
@@ -11656,7 +11835,7 @@ CREATE TABLE public.inventory_stocktake_lines (
     base_unit character varying(16) NOT NULL,
     verified_unit_cost_vnd numeric(24,9),
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_stocktake_lines_shape CHECK (((physical_quantity >= (0)::numeric) AND (book_movement_sequence >= 0) AND ((book_quantity IS NULL) OR (book_quantity >= (0)::numeric)) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((verified_unit_cost_vnd IS NULL) OR (verified_unit_cost_vnd >= (0)::numeric))))
+    CONSTRAINT inventory_stocktake_lines_shape CHECK (((physical_quantity >= (0)::numeric) AND (book_movement_sequence >= 0) AND ((book_quantity IS NULL) OR (book_quantity >= (0)::numeric)) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND ((verified_unit_cost_vnd IS NULL) OR (verified_unit_cost_vnd >= (0)::numeric))))
 );
 
 
@@ -11701,7 +11880,7 @@ CREATE TABLE public.inventory_suppliers (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT inventory_suppliers_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((provenance_classification)::text = ANY (ARRAY[('owner_verified'::character varying)::text, ('operator_verified'::character varying)::text, ('supplier_document'::character varying)::text, ('pending_verification'::character varying)::text]))))
+    CONSTRAINT inventory_suppliers_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((provenance_classification)::text = ANY ((ARRAY['owner_verified'::character varying, 'operator_verified'::character varying, 'supplier_document'::character varying, 'pending_verification'::character varying])::text[]))))
 );
 
 
@@ -11725,7 +11904,76 @@ CREATE TABLE public.inventory_waste_events (
     idempotency_key character varying(200) NOT NULL,
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT inventory_waste_events_shape CHECK ((((reason_code)::text = ANY (ARRAY[('expired_spoiled'::character varying)::text, ('preparation_error'::character varying)::text, ('dropped_damaged'::character varying)::text, ('remake'::character varying)::text, ('stocktake_discrepancy'::character varying)::text, ('other'::character varying)::text])) AND (quantity > (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((length(btrim((explanation)::text)) >= 1) AND (length(btrim((explanation)::text)) <= 500))))
+    CONSTRAINT inventory_waste_events_shape CHECK ((((reason_code)::text = ANY ((ARRAY['expired_spoiled'::character varying, 'preparation_error'::character varying, 'dropped_damaged'::character varying, 'remake'::character varying, 'stocktake_discrepancy'::character varying, 'other'::character varying])::text[])) AND (quantity > (0)::numeric) AND ((base_unit)::text = ANY ((ARRAY['g'::character varying, 'ml'::character varying, 'each'::character varying])::text[])) AND ((length(btrim((explanation)::text)) >= 1) AND (length(btrim((explanation)::text)) <= 500))))
+);
+
+
+--
+-- Name: loyalty_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loyalty_accounts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    customer_profile_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    status character varying(24) DEFAULT 'active'::character varying NOT NULL,
+    points_balance bigint DEFAULT 0 NOT NULL,
+    movement_sequence bigint DEFAULT 0 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT loyalty_accounts_lifecycle CHECK ((((status)::text = ANY ((ARRAY['active'::character varying, 'frozen'::character varying])::text[])) AND (movement_sequence >= 0)))
+);
+
+
+--
+-- Name: loyalty_adjustment_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loyalty_adjustment_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    loyalty_account_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    points_delta bigint NOT NULL,
+    reason character varying(500) NOT NULL,
+    status character varying(24) DEFAULT 'requested'::character varying NOT NULL,
+    requested_by_actor_id uuid NOT NULL,
+    decided_by_actor_id uuid,
+    decision_idempotency_key character varying(200),
+    ledger_entry_id uuid,
+    decided_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    CONSTRAINT loyalty_adjustment_requests_lifecycle CHECK (((points_delta <> 0) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)) AND ((((status)::text = 'requested'::text) AND (decided_by_actor_id IS NULL) AND (decided_at IS NULL) AND (ledger_entry_id IS NULL) AND (decision_idempotency_key IS NULL)) OR (((status)::text = 'approved'::text) AND (decided_by_actor_id IS NOT NULL) AND (decided_at IS NOT NULL) AND (ledger_entry_id IS NOT NULL) AND (decision_idempotency_key IS NOT NULL)) OR (((status)::text = 'rejected'::text) AND (decided_by_actor_id IS NOT NULL) AND (decided_at IS NOT NULL) AND (ledger_entry_id IS NULL) AND (decision_idempotency_key IS NOT NULL))) AND ((decision_idempotency_key IS NULL) OR ((length((decision_idempotency_key)::text) >= 16) AND (length((decision_idempotency_key)::text) <= 200)))))
+);
+
+
+--
+-- Name: loyalty_ledger_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loyalty_ledger_entries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    loyalty_account_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    sequence_number bigint NOT NULL,
+    movement_type character varying(32) NOT NULL,
+    points_delta bigint NOT NULL,
+    balance_after bigint NOT NULL,
+    source_type character varying(48) NOT NULL,
+    source_id uuid NOT NULL,
+    reversal_of_entry_id uuid,
+    actor_id uuid NOT NULL,
+    reason character varying(500),
+    idempotency_key character varying(200) NOT NULL,
+    effective_at timestamp(6) without time zone NOT NULL,
+    recorded_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT loyalty_ledger_entries_shape CHECK (((sequence_number > 0) AND (points_delta <> 0) AND ((movement_type)::text = ANY ((ARRAY['earn'::character varying, 'redeem'::character varying, 'refund_reversal'::character varying, 'redemption_reversal'::character varying, 'manual_adjustment'::character varying])::text[])) AND ((((movement_type)::text = ANY ((ARRAY['earn'::character varying, 'redemption_reversal'::character varying])::text[])) AND (points_delta > 0)) OR (((movement_type)::text = ANY ((ARRAY['redeem'::character varying, 'refund_reversal'::character varying])::text[])) AND (points_delta < 0)) OR ((movement_type)::text = 'manual_adjustment'::text))))
 );
 
 
@@ -11744,7 +11992,7 @@ CREATE TABLE public.operations_print_job_events (
     reason character varying(500),
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT operations_print_job_events_shape CHECK ((((event_type)::text = ANY (ARRAY[('requested'::character varying)::text, ('submitted_to_browser'::character varying)::text, ('operator_confirmed'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text])) AND (((event_type)::text <> ALL (ARRAY[('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text])) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+    CONSTRAINT operations_print_job_events_shape CHECK ((((event_type)::text = ANY ((ARRAY['requested'::character varying, 'submitted_to_browser'::character varying, 'operator_confirmed'::character varying, 'failed'::character varying, 'unknown'::character varying, 'fallback_used'::character varying])::text[])) AND (((event_type)::text <> ALL ((ARRAY['failed'::character varying, 'unknown'::character varying, 'fallback_used'::character varying])::text[])) OR ((reason IS NOT NULL) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))))
 );
 
 
@@ -11773,7 +12021,7 @@ CREATE TABLE public.operations_print_jobs (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT operations_print_jobs_shape CHECK ((((source_kind)::text = ANY (ARRAY[('customer_receipt'::character varying)::text, ('preparation_ticket'::character varying)::text])) AND ((intended_destination)::text = ANY (ARRAY[('receipt_counter'::character varying)::text, ('preparation_bar'::character varying)::text])) AND ((document_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(document_snapshot) = 'object'::text) AND (((original_print_job_id IS NULL) AND (reprint_reason IS NULL)) OR ((original_print_job_id IS NOT NULL) AND (reprint_reason IS NOT NULL) AND ((length(btrim((reprint_reason)::text)) >= 1) AND (length(btrim((reprint_reason)::text)) <= 500)))) AND ((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('submitted_to_browser'::character varying)::text, ('operator_confirmed'::character varying)::text, ('failed'::character varying)::text, ('unknown'::character varying)::text, ('fallback_used'::character varying)::text]))))
+    CONSTRAINT operations_print_jobs_shape CHECK ((((source_kind)::text = ANY ((ARRAY['customer_receipt'::character varying, 'preparation_ticket'::character varying])::text[])) AND ((intended_destination)::text = ANY ((ARRAY['receipt_counter'::character varying, 'preparation_bar'::character varying])::text[])) AND ((document_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(document_snapshot) = 'object'::text) AND (((original_print_job_id IS NULL) AND (reprint_reason IS NULL)) OR ((original_print_job_id IS NOT NULL) AND (reprint_reason IS NOT NULL) AND ((length(btrim((reprint_reason)::text)) >= 1) AND (length(btrim((reprint_reason)::text)) <= 500)))) AND ((status)::text = ANY ((ARRAY['requested'::character varying, 'submitted_to_browser'::character varying, 'operator_confirmed'::character varying, 'failed'::character varying, 'unknown'::character varying, 'fallback_used'::character varying])::text[]))))
 );
 
 
@@ -11809,8 +12057,8 @@ CREATE TABLE public.order_cancellation_cases (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT order_cancellation_cases_business_shape CHECK (((refund_required_amount >= 0) AND ((currency_code)::text = 'VND'::text) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))),
     CONSTRAINT order_cancellation_cases_lifecycle_shape CHECK (((((status)::text = 'awaiting_owner'::text) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (executed_by_actor_id IS NULL) AND (executed_at IS NULL) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)) OR (((status)::text = 'executed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_at IS NOT NULL) AND (closed_by_actor_id IS NULL) AND (closed_at IS NULL)) OR (((status)::text = 'closed'::text) AND (executed_by_actor_id IS NOT NULL) AND (executed_at IS NOT NULL) AND (closed_by_actor_id IS NOT NULL) AND (closed_at IS NOT NULL)))),
-    CONSTRAINT order_cancellation_cases_snapshots_allowed CHECK ((((order_status_snapshot)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text])) AND ((payment_state_snapshot)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('paid'::character varying)::text, ('unknown'::character varying)::text])) AND ((preparation_state_snapshot)::text = ANY (ARRAY[('none'::character varying)::text, ('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text])))),
-    CONSTRAINT order_cancellation_cases_status_allowed CHECK (((status)::text = ANY (ARRAY[('awaiting_owner'::character varying)::text, ('executed'::character varying)::text, ('closed'::character varying)::text])))
+    CONSTRAINT order_cancellation_cases_snapshots_allowed CHECK ((((order_status_snapshot)::text = ANY ((ARRAY['draft'::character varying, 'confirmed'::character varying, 'held'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'closed'::character varying])::text[])) AND ((payment_state_snapshot)::text = ANY ((ARRAY['unpaid'::character varying, 'paid'::character varying, 'unknown'::character varying])::text[])) AND ((preparation_state_snapshot)::text = ANY ((ARRAY['none'::character varying, 'queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[])))),
+    CONSTRAINT order_cancellation_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['awaiting_owner'::character varying, 'executed'::character varying, 'closed'::character varying])::text[])))
 );
 
 
@@ -11848,7 +12096,7 @@ CREATE TABLE public.order_commercial_transition_attempts (
     CONSTRAINT order_commercial_transition_attempts_amounts_positive CHECK (((before_unit_price_amount > 0) AND (after_unit_price_amount > 0) AND (before_line_total_amount > 0) AND (after_line_total_amount > 0))),
     CONSTRAINT order_commercial_transition_attempts_captured_at_finite CHECK (isfinite(captured_at)),
     CONSTRAINT order_commercial_transition_attempts_fingerprints_valid CHECK ((((before_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT order_commercial_transition_attempts_quantities_valid CHECK (((before_quantity >= 1) AND (before_quantity <= 99) AND ((after_quantity >= 1) AND (after_quantity <= 99)))),
+    CONSTRAINT order_commercial_transition_attempts_quantities_valid CHECK ((((before_quantity >= 1) AND (before_quantity <= 99)) AND ((after_quantity >= 1) AND (after_quantity <= 99)))),
     CONSTRAINT order_commercial_transition_attempts_sequence_positive CHECK ((acceptance_sequence > 0)),
     CONSTRAINT order_commercial_transition_attempts_states_object CHECK (((jsonb_typeof(before_state) = 'object'::text) AND (jsonb_typeof(after_state) = 'object'::text)))
 );
@@ -11885,7 +12133,7 @@ CREATE TABLE public.order_commercial_transition_contexts (
     after_state jsonb,
     audit_event_id uuid,
     completed_at timestamp with time zone,
-    CONSTRAINT order_commercial_transition_contexts_authority_valid CHECK (((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
+    CONSTRAINT order_commercial_transition_contexts_authority_valid CHECK (((authority_kind)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[]))),
     CONSTRAINT order_commercial_transition_contexts_capability_valid CHECK (((capability)::text =
 CASE operation_type
     WHEN 'draft_create'::text THEN 'pos.orders.create'::text
@@ -11894,9 +12142,9 @@ CASE operation_type
 END)),
     CONSTRAINT order_commercial_transition_contexts_completion_pair CHECK (((audit_event_id IS NULL) = (completed_at IS NULL))),
     CONSTRAINT order_commercial_transition_contexts_fingerprint_valid CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT order_commercial_transition_contexts_key_valid CHECK (((length((idempotency_key)::text) >= 16) AND (length((idempotency_key)::text) <= 200) AND (((idempotency_key)::text COLLATE "C") ~ '^[!-~]+$'::text))),
+    CONSTRAINT order_commercial_transition_contexts_key_valid CHECK ((((length((idempotency_key)::text) >= 16) AND (length((idempotency_key)::text) <= 200)) AND (((idempotency_key)::text COLLATE "C") ~ '^[!-~]+$'::text))),
     CONSTRAINT order_commercial_transition_contexts_open_version_valid CHECK (((((operation_type)::text = 'draft_create'::text) AND (order_version_at_open IS NULL)) OR (((operation_type)::text <> 'draft_create'::text) AND (order_version_at_open >= 0)))),
-    CONSTRAINT order_commercial_transition_contexts_operation_valid CHECK (((operation_type)::text = ANY (ARRAY[('draft_create'::character varying)::text, ('item_add'::character varying)::text, ('item_update'::character varying)::text, ('item_remove'::character varying)::text, ('draft_reprice'::character varying)::text, ('confirm'::character varying)::text]))),
+    CONSTRAINT order_commercial_transition_contexts_operation_valid CHECK (((operation_type)::text = ANY ((ARRAY['draft_create'::character varying, 'item_add'::character varying, 'item_update'::character varying, 'item_remove'::character varying, 'draft_reprice'::character varying, 'confirm'::character varying])::text[]))),
     CONSTRAINT order_commercial_transition_contexts_states_valid CHECK ((((before_state IS NULL) OR (jsonb_typeof(before_state) = ANY (ARRAY['object'::text, 'array'::text, 'null'::text]))) AND ((after_state IS NULL) OR (jsonb_typeof(after_state) = ANY (ARRAY['object'::text, 'array'::text, 'null'::text]))))),
     CONSTRAINT order_commercial_transition_contexts_times_finite CHECK ((isfinite(authorized_at) AND isfinite(opened_at) AND ((completed_at IS NULL) OR isfinite(completed_at))))
 );
@@ -11914,6 +12162,28 @@ CREATE TABLE public.order_item_ownerships (
     retired_at timestamp with time zone,
     CONSTRAINT order_item_ownerships_established_at_finite CHECK (isfinite(established_at)),
     CONSTRAINT order_item_ownerships_retired_at_valid CHECK (((retired_at IS NULL) OR (isfinite(retired_at) AND (retired_at >= established_at))))
+);
+
+
+--
+-- Name: order_loyalty_redemptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_loyalty_redemptions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    order_id uuid NOT NULL,
+    loyalty_account_id uuid NOT NULL,
+    ledger_entry_id uuid NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    requested_points bigint NOT NULL,
+    points bigint NOT NULL,
+    amount_vnd bigint NOT NULL,
+    status character varying(24) DEFAULT 'applied'::character varying NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    applied_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT order_loyalty_redemptions_shape CHECK (((requested_points >= points) AND (points >= 10) AND (amount_vnd > 0) AND ((status)::text = ANY ((ARRAY['applied'::character varying, 'reversed'::character varying])::text[]))))
 );
 
 
@@ -11938,7 +12208,7 @@ CREATE TABLE public.order_operation_receipts (
     CONSTRAINT order_operation_receipts_fingerprint_format CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT order_operation_receipts_metadata_object CHECK ((jsonb_typeof(result_metadata) = 'object'::text)),
     CONSTRAINT order_operation_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
-    CONSTRAINT order_operation_receipts_type_valid CHECK (((operation_type)::text = ANY (ARRAY[('draft_create'::character varying)::text, ('item_add'::character varying)::text, ('item_update'::character varying)::text, ('item_remove'::character varying)::text, ('draft_reprice'::character varying)::text, ('confirm'::character varying)::text]))),
+    CONSTRAINT order_operation_receipts_type_valid CHECK (((operation_type)::text = ANY ((ARRAY['draft_create'::character varying, 'item_add'::character varying, 'item_update'::character varying, 'item_remove'::character varying, 'draft_reprice'::character varying, 'confirm'::character varying])::text[]))),
     CONSTRAINT order_operation_receipts_version_nonnegative CHECK ((result_order_version >= 0))
 );
 
@@ -12008,11 +12278,11 @@ CREATE TABLE public.order_repricing_acceptances (
     event_version smallint NOT NULL,
     CONSTRAINT order_repricing_acceptances_accepted_at_finite CHECK (isfinite(accepted_at)),
     CONSTRAINT order_repricing_acceptances_amounts_positive CHECK (((before_unit_price_amount > 0) AND (after_unit_price_amount > 0))),
-    CONSTRAINT order_repricing_acceptances_authority_valid CHECK ((((capability)::text = 'pos.orders.update'::text) AND ((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text])))),
+    CONSTRAINT order_repricing_acceptances_authority_valid CHECK ((((capability)::text = 'pos.orders.update'::text) AND ((authority_kind)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[])))),
     CONSTRAINT order_repricing_acceptances_context_valid CHECK ((((currency_code)::text = 'VND'::text) AND ((before_quantity >= 1) AND (before_quantity <= 99)) AND ((after_quantity >= 1) AND (after_quantity <= 99)) AND (quantity = after_quantity))),
     CONSTRAINT order_repricing_acceptances_digests_valid CHECK ((((before_state_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_state_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT order_repricing_acceptances_fingerprints_valid CHECK ((((before_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT order_repricing_acceptances_operation_valid CHECK (((operation_type)::text = ANY (ARRAY[('item_update'::character varying)::text, ('draft_reprice'::character varying)::text]))),
+    CONSTRAINT order_repricing_acceptances_operation_valid CHECK (((operation_type)::text = ANY ((ARRAY['item_update'::character varying, 'draft_reprice'::character varying])::text[]))),
     CONSTRAINT order_repricing_acceptances_producer_valid CHECK ((((producer_key)::text = 'orders.pos_operations'::text) AND (event_version = 1))),
     CONSTRAINT order_repricing_acceptances_sequence_positive CHECK ((acceptance_sequence > 0)),
     CONSTRAINT order_repricing_acceptances_transition_valid CHECK (((before_price_version_id IS DISTINCT FROM after_price_version_id) OR ((before_evidence_fingerprint)::text IS DISTINCT FROM (after_evidence_fingerprint)::text) OR (before_unit_price_amount IS DISTINCT FROM after_unit_price_amount) OR (before_publication_decision_reference IS DISTINCT FROM after_publication_decision_reference) OR (before_quantity IS DISTINCT FROM after_quantity)))
@@ -12035,7 +12305,7 @@ CREATE TABLE public.order_table_reference_changes (
     idempotency_key character varying(200) NOT NULL,
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT order_table_reference_changes_shape CHECK ((((previous_reference)::text IS DISTINCT FROM (new_reference)::text) AND ((previous_reference IS NULL) OR ((length(btrim((previous_reference)::text)) >= 1) AND (length(btrim((previous_reference)::text)) <= 32))) AND ((new_reference IS NULL) OR ((length(btrim((new_reference)::text)) >= 1) AND (length(btrim((new_reference)::text)) <= 32))) AND (((previous_reference IS NULL) AND (reason IS NULL)) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+    CONSTRAINT order_table_reference_changes_shape CHECK ((((previous_reference)::text IS DISTINCT FROM (new_reference)::text) AND ((previous_reference IS NULL) OR ((length(btrim((previous_reference)::text)) >= 1) AND (length(btrim((previous_reference)::text)) <= 32))) AND ((new_reference IS NULL) OR ((length(btrim((new_reference)::text)) >= 1) AND (length(btrim((new_reference)::text)) <= 32))) AND (((previous_reference IS NULL) AND (reason IS NULL)) OR ((reason IS NOT NULL) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))))
 );
 
 
@@ -12067,12 +12337,16 @@ CREATE TABLE public.orders (
     commercial_schema_version smallint DEFAULT 2 NOT NULL,
     confirmation_request_fingerprint character varying(64),
     table_reference character varying(32),
-    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text]))),
+    customer_profile_id uuid,
+    gross_total_amount bigint NOT NULL,
+    loyalty_redemption_amount bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT orders_channel_allowed CHECK (((channel)::text = ANY ((ARRAY['dine_in'::character varying, 'takeaway'::character varying])::text[]))),
     CONSTRAINT orders_commercial_schema_version_valid CHECK ((commercial_schema_version = ANY (ARRAY[1, 2]))),
     CONSTRAINT orders_confirmation_request_fingerprint_format CHECK (((confirmation_request_fingerprint IS NULL) OR ((confirmation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT orders_creation_request_fingerprint_format CHECK (((creation_request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT orders_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('confirmed'::character varying)::text, ('held'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('closed'::character varying)::text]))),
+    CONSTRAINT orders_stage_e_totals CHECK (((gross_total_amount >= 0) AND (loyalty_redemption_amount >= 0) AND (total_amount = (gross_total_amount - loyalty_redemption_amount)) AND ((loyalty_redemption_amount = 0) OR (loyalty_redemption_amount < gross_total_amount)))),
+    CONSTRAINT orders_status_allowed CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'confirmed'::character varying, 'held'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'closed'::character varying])::text[]))),
     CONSTRAINT orders_table_reference_shape CHECK (((table_reference IS NULL) OR (((channel)::text = 'dine_in'::text) AND ((length(btrim((table_reference)::text)) >= 1) AND (length(btrim((table_reference)::text)) <= 32))))),
     CONSTRAINT orders_total_valid_for_lifecycle CHECK (((((status)::text = 'draft'::text) AND (total_amount >= 0)) OR (((status)::text <> 'draft'::text) AND (total_amount > 0))))
 );
@@ -12104,16 +12378,16 @@ CREATE TABLE public.organization_audit_event_catalog (
     failure_class character varying(40) NOT NULL COLLATE pg_catalog."C",
     owner_decision_reference character varying(200) CONSTRAINT organization_audit_event_cata_owner_decision_reference_not_null NOT NULL COLLATE pg_catalog."C",
     owner_decision_date date NOT NULL,
-    CONSTRAINT organization_audit_event_catalog_actor_allowed CHECK (((actor_type)::text = ANY (ARRAY[('human'::character varying)::text, ('system'::character varying)::text]))),
+    CONSTRAINT organization_audit_event_catalog_actor_allowed CHECK (((actor_type)::text = ANY ((ARRAY['human'::character varying, 'system'::character varying])::text[]))),
     CONSTRAINT organization_audit_event_catalog_allowed_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((allowed_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_machine_identifiers CHECK (((((producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((event_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (((failure_class)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND ((target_type IS NULL) OR (((target_type)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text)))),
     CONSTRAINT organization_audit_event_catalog_metadata_limit_positive CHECK ((metadata_max_bytes > 0)),
-    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((target_reference_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((correlation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((causation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('optional'::character varying)::text, ('required'::character varying)::text])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = ANY (ARRAY[('forbidden'::character varying)::text, ('required'::character varying)::text])))),
+    CONSTRAINT organization_audit_event_catalog_modes_allowed CHECK ((((session_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((target_reference_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((correlation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((causation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'optional'::character varying, 'required'::character varying])::text[])) AND ((idempotency_mode)::text = 'required'::text) AND ((system_invocation_mode)::text = ANY ((ARRAY['forbidden'::character varying, 'required'::character varying])::text[])))),
     CONSTRAINT organization_audit_event_catalog_outcomes_nonempty CHECK (public.audit_evidence_outcomes_well_formed((allowed_outcomes)::text[])),
     CONSTRAINT organization_audit_event_catalog_required_keys_allowed CHECK (((required_metadata_keys COLLATE "C") <@ (allowed_metadata_keys COLLATE "C"))),
     CONSTRAINT organization_audit_event_catalog_required_keys_well_formed CHECK (public.audit_evidence_metadata_keys_well_formed((required_metadata_keys)::text[])),
     CONSTRAINT organization_audit_event_catalog_system_shape CHECK (((((actor_type)::text = 'human'::text) AND (system_producer_key IS NULL) AND (system_producer_version IS NULL) AND ((system_invocation_mode)::text = 'forbidden'::text)) OR (((actor_type)::text = 'system'::text) AND (system_producer_key IS NOT NULL) AND (((system_producer_key)::text COLLATE "C") ~ '^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$'::text) AND (system_producer_version > 0) AND ((system_invocation_mode)::text = 'required'::text) AND ((session_reference_mode)::text = 'forbidden'::text)))),
-    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY (ARRAY[('optional'::character varying)::text, ('required'::character varying)::text])) AND (target_type IS NOT NULL)))),
+    CONSTRAINT organization_audit_event_catalog_target_shape CHECK (((((target_reference_mode)::text = 'forbidden'::text) AND (target_type IS NULL)) OR (((target_reference_mode)::text = ANY ((ARRAY['optional'::character varying, 'required'::character varying])::text[])) AND (target_type IS NOT NULL)))),
     CONSTRAINT organization_audit_event_catalog_version_positive CHECK ((event_version > 0))
 );
 
@@ -12169,7 +12443,7 @@ CREATE TABLE public.organizations (
     platform_status character varying(24) DEFAULT 'active'::character varying NOT NULL,
     platform_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT organizations_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
-    CONSTRAINT organizations_platform_status_allowed CHECK (((platform_status)::text = ANY (ARRAY[('active'::character varying)::text, ('suspended'::character varying)::text, ('closed'::character varying)::text])))
+    CONSTRAINT organizations_platform_status_allowed CHECK (((platform_status)::text = ANY ((ARRAY['active'::character varying, 'suspended'::character varying, 'closed'::character varying])::text[])))
 );
 
 
@@ -12191,7 +12465,7 @@ CREATE TABLE public.outbox_events (
     published_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('published'::character varying)::text])))
+    CONSTRAINT outbox_events_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'published'::character varying])::text[])))
 );
 
 
@@ -12238,7 +12512,7 @@ CREATE TABLE public.owner_governance_policies (
     updated_at timestamp(6) with time zone NOT NULL,
     rules jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT owner_governance_policy_rules_object CHECK (((jsonb_typeof(rules) = 'object'::text) AND (rules <> '{}'::jsonb))),
-    CONSTRAINT owner_governance_policy_status CHECK (((status)::text = ANY (ARRAY[('provisional'::character varying)::text, ('approved'::character varying)::text, ('retired'::character varying)::text])))
+    CONSTRAINT owner_governance_policy_status CHECK (((status)::text = ANY ((ARRAY['provisional'::character varying, 'approved'::character varying, 'retired'::character varying])::text[])))
 );
 
 
@@ -12260,7 +12534,7 @@ CREATE TABLE public.owner_identities (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT owner_identities_security_version_positive CHECK ((security_version > 0)),
-    CONSTRAINT owner_identities_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('revoked'::character varying)::text])))
+    CONSTRAINT owner_identities_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'revoked'::character varying])::text[])))
 );
 
 
@@ -12284,8 +12558,8 @@ CREATE TABLE public.owner_invitations (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     token_generation integer DEFAULT 1 NOT NULL,
-    CONSTRAINT owner_invitations_actor_type CHECK (((invited_by_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
-    CONSTRAINT owner_invitations_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('accepted'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT owner_invitations_actor_type CHECK (((invited_by_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying])::text[]))),
+    CONSTRAINT owner_invitations_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'accepted'::character varying, 'expired'::character varying, 'revoked'::character varying])::text[]))),
     CONSTRAINT owner_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT owner_invitations_token_generation_positive CHECK ((token_generation > 0))
 );
@@ -12308,9 +12582,9 @@ CREATE TABLE public.owner_membership_decisions (
     updated_at timestamp(6) with time zone NOT NULL,
     authentication_session_id uuid,
     assurance_level character varying(32) DEFAULT 'legacy_unrecorded'::character varying NOT NULL,
-    CONSTRAINT owner_membership_decisions_actor_type CHECK (((decider_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
-    CONSTRAINT owner_membership_decisions_assurance_allowed CHECK (((assurance_level)::text = ANY (ARRAY[('legacy_unrecorded'::character varying)::text, ('owner_session'::character varying)::text, ('root_step_up'::character varying)::text]))),
-    CONSTRAINT owner_membership_decisions_decision CHECK (((decision)::text = ANY (ARRAY[('approve'::character varying)::text, ('reject'::character varying)::text]))),
+    CONSTRAINT owner_membership_decisions_actor_type CHECK (((decider_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying])::text[]))),
+    CONSTRAINT owner_membership_decisions_assurance_allowed CHECK (((assurance_level)::text = ANY ((ARRAY['legacy_unrecorded'::character varying, 'owner_session'::character varying, 'root_step_up'::character varying])::text[]))),
+    CONSTRAINT owner_membership_decisions_decision CHECK (((decision)::text = ANY ((ARRAY['approve'::character varying, 'reject'::character varying])::text[]))),
     CONSTRAINT owner_membership_decisions_session_evidence CHECK ((((assurance_level)::text = 'legacy_unrecorded'::text) OR (authentication_session_id IS NOT NULL)))
 );
 
@@ -12348,13 +12622,13 @@ CREATE TABLE public.owner_membership_proposals (
     notification_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
     cancellation_reason text,
     lock_version integer DEFAULT 0 NOT NULL,
-    CONSTRAINT owner_membership_proposals_action CHECK (((action)::text = ANY (ARRAY[('add'::character varying)::text, ('depart'::character varying)::text, ('suspend'::character varying)::text, ('emergency_suspend'::character varying)::text, ('remove'::character varying)::text, ('restore'::character varying)::text]))),
-    CONSTRAINT owner_membership_proposals_actor_type CHECK (((proposed_by_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text]))),
+    CONSTRAINT owner_membership_proposals_action CHECK (((action)::text = ANY ((ARRAY['add'::character varying, 'depart'::character varying, 'suspend'::character varying, 'emergency_suspend'::character varying, 'remove'::character varying, 'restore'::character varying])::text[]))),
+    CONSTRAINT owner_membership_proposals_actor_type CHECK (((proposed_by_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying])::text[]))),
     CONSTRAINT owner_membership_proposals_eligible_array CHECK ((jsonb_typeof(eligible_membership_ids) = 'array'::text)),
     CONSTRAINT owner_membership_proposals_evidence_shapes CHECK (((jsonb_typeof(revalidation_result) = 'object'::text) AND (jsonb_typeof(notification_ids) = 'array'::text))),
     CONSTRAINT owner_membership_proposals_execution_before_expiry CHECK (((execution_due_at IS NULL) OR (execution_due_at <= expires_at))),
     CONSTRAINT owner_membership_proposals_notice_before_expiry CHECK (((notice_ends_at IS NULL) OR (notice_ends_at <= expires_at))),
-    CONSTRAINT owner_membership_proposals_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('awaiting_root'::character varying)::text, ('scheduled'::character varying)::text, ('under_review'::character varying)::text, ('executed'::character varying)::text, ('approved'::character varying)::text, ('rejected'::character varying)::text, ('expired'::character varying)::text, ('cancelled'::character varying)::text, ('superseded'::character varying)::text]))),
+    CONSTRAINT owner_membership_proposals_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'awaiting_root'::character varying, 'scheduled'::character varying, 'under_review'::character varying, 'executed'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'superseded'::character varying])::text[]))),
     CONSTRAINT owner_membership_proposals_threshold_valid CHECK (((approval_threshold >= 0) AND (approval_threshold <= jsonb_array_length(eligible_membership_ids))))
 );
 
@@ -12377,7 +12651,7 @@ CREATE TABLE public.owner_recovery_grants (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT owner_recovery_grant_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT owner_recovery_grant_status_allowed CHECK (((status)::text = ANY (ARRAY[('ready'::character varying)::text, ('completed'::character varying)::text, ('revoked'::character varying)::text, ('expired'::character varying)::text])))
+    CONSTRAINT owner_recovery_grant_status_allowed CHECK (((status)::text = ANY ((ARRAY['ready'::character varying, 'completed'::character varying, 'revoked'::character varying, 'expired'::character varying])::text[])))
 );
 
 
@@ -12407,7 +12681,7 @@ CREATE TABLE public.owner_webauthn_ceremonies (
     CONSTRAINT owner_ceremony_assurance_consumption_pair CHECK (((assurance_consumed_at IS NULL) = (assurance_consumption_reference IS NULL))),
     CONSTRAINT owner_ceremony_assurance_consumption_scope CHECK (((assurance_consumed_at IS NULL) OR (((purpose)::text = 'step_up'::text) AND ((outcome)::text = 'succeeded'::text)))),
     CONSTRAINT owner_ceremony_command_digest_format CHECK (((command_intent_digest IS NULL) OR ((command_intent_digest)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT owner_ceremony_purpose_allowed CHECK (((purpose)::text = ANY (ARRAY[('invitation_registration'::character varying)::text, ('authentication'::character varying)::text, ('step_up'::character varying)::text, ('factor_registration'::character varying)::text, ('recovery_registration'::character varying)::text])))
+    CONSTRAINT owner_ceremony_purpose_allowed CHECK (((purpose)::text = ANY ((ARRAY['invitation_registration'::character varying, 'authentication'::character varying, 'step_up'::character varying, 'factor_registration'::character varying, 'recovery_registration'::character varying])::text[])))
 );
 
 
@@ -12457,8 +12731,8 @@ CREATE TABLE public.payment_attempts (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_attempts_amounts_positive CHECK (((requested_amount > 0) AND ((confirmed_amount IS NULL) OR (confirmed_amount > 0)))),
     CONSTRAINT payment_attempts_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY (ARRAY[('cash'::character varying)::text, ('bank_transfer'::character varying)::text]))),
-    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('initiated'::character varying)::text, ('pending'::character varying)::text, ('unknown'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT payment_attempts_method_allowed CHECK (((method)::text = ANY ((ARRAY['cash'::character varying, 'bank_transfer'::character varying])::text[]))),
+    CONSTRAINT payment_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['initiated'::character varying, 'pending'::character varying, 'unknown'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT payment_attempts_succeeded_evidence_complete CHECK ((((status)::text <> 'succeeded'::text) OR ((confirmed_by_actor_id IS NOT NULL) AND (confirmed_at IS NOT NULL) AND (confirmed_amount IS NOT NULL) AND (confirmed_amount = requested_amount) AND (failure_code IS NULL))))
 );
 
@@ -12499,9 +12773,9 @@ CREATE TABLE public.payment_reconciliation_cases (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_reconciliation_cases_classification_allowed CHECK (((classification)::text = ANY (ARRAY[('claim_only'::character varying)::text, ('unmatched'::character varying)::text, ('underpayment'::character varying)::text, ('exact'::character varying)::text, ('overpayment'::character varying)::text, ('duplicate'::character varying)::text, ('conflict'::character varying)::text]))),
-    CONSTRAINT payment_reconciliation_cases_resolution_shape CHECK (((((status)::text = 'open'::text) AND (resolved_at IS NULL)) OR (((status)::text = ANY (ARRAY[('approved'::character varying)::text, ('rejected'::character varying)::text])) AND (resolved_at IS NOT NULL)))),
-    CONSTRAINT payment_reconciliation_cases_status_allowed CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('approved'::character varying)::text, ('rejected'::character varying)::text])))
+    CONSTRAINT payment_reconciliation_cases_classification_allowed CHECK (((classification)::text = ANY ((ARRAY['claim_only'::character varying, 'unmatched'::character varying, 'underpayment'::character varying, 'exact'::character varying, 'overpayment'::character varying, 'duplicate'::character varying, 'conflict'::character varying])::text[]))),
+    CONSTRAINT payment_reconciliation_cases_resolution_shape CHECK (((((status)::text = 'open'::text) AND (resolved_at IS NULL)) OR (((status)::text = ANY ((ARRAY['approved'::character varying, 'rejected'::character varying])::text[])) AND (resolved_at IS NOT NULL)))),
+    CONSTRAINT payment_reconciliation_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))
 );
 
 
@@ -12530,7 +12804,7 @@ CREATE TABLE public.payment_reconciliation_decisions (
     decided_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_reconciliation_decisions_decision_allowed CHECK (((decision)::text = ANY (ARRAY[('approved'::character varying)::text, ('rejected'::character varying)::text, ('reopened'::character varying)::text]))),
+    CONSTRAINT payment_reconciliation_decisions_decision_allowed CHECK (((decision)::text = ANY ((ARRAY['approved'::character varying, 'rejected'::character varying, 'reopened'::character varying])::text[]))),
     CONSTRAINT payment_reconciliation_decisions_reason_digest_valid CHECK (((reason_digest)::text ~ '^[0-9a-f]{64}$'::text))
 );
 
@@ -12556,10 +12830,10 @@ CREATE TABLE public.payment_reconciliation_evidence (
     observed_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_reconciliation_evidence_classification_allowed CHECK (((classification)::text = ANY (ARRAY[('claim_only'::character varying)::text, ('unmatched'::character varying)::text, ('underpayment'::character varying)::text, ('exact'::character varying)::text, ('overpayment'::character varying)::text, ('duplicate'::character varying)::text, ('conflict'::character varying)::text]))),
+    CONSTRAINT payment_reconciliation_evidence_classification_allowed CHECK (((classification)::text = ANY ((ARRAY['claim_only'::character varying, 'unmatched'::character varying, 'underpayment'::character varying, 'exact'::character varying, 'overpayment'::character varying, 'duplicate'::character varying, 'conflict'::character varying])::text[]))),
     CONSTRAINT payment_reconciliation_evidence_digests_valid CHECK ((((external_reference_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT payment_reconciliation_evidence_money_valid CHECK (((amount > 0) AND ((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payment_reconciliation_evidence_source_allowed CHECK (((source_type)::text = ANY (ARRAY[('customer_claim'::character varying)::text, ('bank_observation'::character varying)::text])))
+    CONSTRAINT payment_reconciliation_evidence_source_allowed CHECK (((source_type)::text = ANY ((ARRAY['customer_claim'::character varying, 'bank_observation'::character varying])::text[])))
 );
 
 
@@ -12615,9 +12889,9 @@ CREATE TABLE public.payment_refund_execution_attempts (
     executed_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_refund_execution_evidence_shape CHECK (((((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'cash_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (external_reference_digest IS NULL) AND (failure_code IS NULL)) OR (((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'bank_transfer_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((external_reference_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (failure_code IS NULL)) OR (((outcome)::text = 'pending'::text) AND ((refund_method)::text = 'provider'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = 'provider_not_configured'::text)) OR (((outcome)::text = 'pending'::text) AND ((refund_method)::text = ANY (ARRAY[('cash_manual'::character varying)::text, ('bank_transfer_manual'::character varying)::text])) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = 'manual_execution_pending'::text)) OR (((outcome)::text = 'failed'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = ANY (ARRAY[('manual_payout_interrupted'::character varying)::text, ('evidence_rejected'::character varying)::text, ('provider_unavailable'::character varying)::text]))))),
-    CONSTRAINT payment_refund_execution_method_allowed CHECK (((refund_method)::text = ANY (ARRAY[('cash_manual'::character varying)::text, ('bank_transfer_manual'::character varying)::text, ('provider'::character varying)::text]))),
-    CONSTRAINT payment_refund_execution_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('pending'::character varying)::text, ('failed'::character varying)::text, ('succeeded'::character varying)::text])))
+    CONSTRAINT payment_refund_execution_evidence_shape CHECK (((((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'cash_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (external_reference_digest IS NULL) AND (failure_code IS NULL)) OR (((outcome)::text = 'succeeded'::text) AND ((refund_method)::text = 'bank_transfer_manual'::text) AND ((evidence_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((external_reference_digest)::text ~ '^[0-9a-f]{64}$'::text) AND (failure_code IS NULL)) OR (((outcome)::text = 'pending'::text) AND ((refund_method)::text = 'provider'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = 'provider_not_configured'::text)) OR (((outcome)::text = 'pending'::text) AND ((refund_method)::text = ANY ((ARRAY['cash_manual'::character varying, 'bank_transfer_manual'::character varying])::text[])) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = 'manual_execution_pending'::text)) OR (((outcome)::text = 'failed'::text) AND (evidence_digest IS NULL) AND (external_reference_digest IS NULL) AND ((failure_code)::text = ANY ((ARRAY['manual_payout_interrupted'::character varying, 'evidence_rejected'::character varying, 'provider_unavailable'::character varying])::text[]))))),
+    CONSTRAINT payment_refund_execution_method_allowed CHECK (((refund_method)::text = ANY ((ARRAY['cash_manual'::character varying, 'bank_transfer_manual'::character varying, 'provider'::character varying])::text[]))),
+    CONSTRAINT payment_refund_execution_outcome_allowed CHECK (((outcome)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying, 'succeeded'::character varying])::text[])))
 );
 
 
@@ -12644,10 +12918,10 @@ CREATE TABLE public.payment_refunds (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_refunds_method_allowed CHECK (((refund_method)::text = ANY (ARRAY[('cash_manual'::character varying)::text, ('bank_transfer_manual'::character varying)::text, ('provider'::character varying)::text]))),
+    CONSTRAINT payment_refunds_method_allowed CHECK (((refund_method)::text = ANY ((ARRAY['cash_manual'::character varying, 'bank_transfer_manual'::character varying, 'provider'::character varying])::text[]))),
     CONSTRAINT payment_refunds_money_valid CHECK (((amount > 0) AND ((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payment_refunds_status_allowed CHECK (((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('approved'::character varying)::text, ('execution_pending'::character varying)::text, ('failed'::character varying)::text, ('succeeded'::character varying)::text]))),
-    CONSTRAINT payment_refunds_status_shape CHECK (((((status)::text = 'requested'::text) AND (approved_at IS NULL) AND (succeeded_at IS NULL)) OR (((status)::text = ANY (ARRAY[('approved'::character varying)::text, ('execution_pending'::character varying)::text, ('failed'::character varying)::text])) AND (approved_at IS NOT NULL) AND (succeeded_at IS NULL)) OR (((status)::text = 'succeeded'::text) AND (approved_at IS NOT NULL) AND (succeeded_at IS NOT NULL))))
+    CONSTRAINT payment_refunds_status_allowed CHECK (((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'execution_pending'::character varying, 'failed'::character varying, 'succeeded'::character varying])::text[]))),
+    CONSTRAINT payment_refunds_status_shape CHECK (((((status)::text = 'requested'::text) AND (approved_at IS NULL) AND (succeeded_at IS NULL)) OR (((status)::text = ANY ((ARRAY['approved'::character varying, 'execution_pending'::character varying, 'failed'::character varying])::text[])) AND (approved_at IS NOT NULL) AND (succeeded_at IS NULL)) OR (((status)::text = 'succeeded'::text) AND (approved_at IS NOT NULL) AND (succeeded_at IS NOT NULL))))
 );
 
 
@@ -12667,7 +12941,7 @@ CREATE TABLE public.payment_review_cases (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payment_review_cases_kind_allowed CHECK (((kind)::text = 'late_success'::text)),
-    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('resolved'::character varying)::text])))
+    CONSTRAINT payment_review_cases_status_allowed CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'resolved'::character varying])::text[])))
 );
 
 
@@ -12707,7 +12981,7 @@ CREATE TABLE public.payment_settlement_transition_contexts (
     organization_audit_event_id uuid,
     payment_method character varying DEFAULT 'cash'::character varying NOT NULL,
     reconciliation_case_id uuid,
-    CONSTRAINT payment_settlement_transition_authority_valid CHECK ((((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND ((expected_attempt_status)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text])) AND ((producer)::text = 'payments.confirm_settlement'::text) AND ((((payment_method)::text = 'cash'::text) AND ((capability)::text = 'pos.payments.cash.confirm'::text) AND (reconciliation_case_id IS NULL)) OR (((payment_method)::text = 'bank_transfer'::text) AND ((capability)::text = 'pos.payments.reconciliation.approve'::text) AND (reconciliation_case_id IS NOT NULL) AND ((expected_attempt_status)::text = 'succeeded'::text))))),
+    CONSTRAINT payment_settlement_transition_authority_valid CHECK ((((authority_kind)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[])) AND ((expected_attempt_status)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying])::text[])) AND ((producer)::text = 'payments.confirm_settlement'::text) AND ((((payment_method)::text = 'cash'::text) AND ((capability)::text = 'pos.payments.cash.confirm'::text) AND (reconciliation_case_id IS NULL)) OR (((payment_method)::text = 'bank_transfer'::text) AND ((capability)::text = 'pos.payments.reconciliation.approve'::text) AND (reconciliation_case_id IS NOT NULL) AND ((expected_attempt_status)::text = 'succeeded'::text))))),
     CONSTRAINT payment_settlement_transition_backend_valid CHECK (((backend_pid > 0) AND (transaction_id > 0))),
     CONSTRAINT payment_settlement_transition_completion_shape CHECK (((completed_at IS NULL) OR (applied_at IS NOT NULL)))
 );
@@ -12731,11 +13005,11 @@ CREATE TABLE public.payments (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT payments_amounts_valid CHECK (((target_amount > 0) AND (successful_amount >= 0) AND (refunded_amount >= 0) AND (successful_amount <= target_amount) AND (refunded_amount <= successful_amount))),
-    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))),
+    CONSTRAINT payments_attempt_activity_allowed CHECK (((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))),
     CONSTRAINT payments_currency_code_format CHECK ((((currency_code)::text = upper((currency_code)::text)) AND (char_length((currency_code)::text) = 3))),
-    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text, ('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text]))),
+    CONSTRAINT payments_funding_status_allowed CHECK (((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying, 'fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[]))),
     CONSTRAINT payments_refund_state_consistent CHECK (((((funding_status)::text = 'unpaid'::text) AND (successful_amount = 0) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_paid'::text) AND (successful_amount > 0) AND (successful_amount < target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'fully_paid'::text) AND (successful_amount = target_amount) AND (refunded_amount = 0)) OR (((funding_status)::text = 'partially_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount > 0) AND (refunded_amount < successful_amount)) OR (((funding_status)::text = 'fully_refunded'::text) AND (successful_amount = target_amount) AND (refunded_amount = successful_amount)))),
-    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY (ARRAY[('unpaid'::character varying)::text, ('partially_paid'::character varying)::text])) AND ((attempt_activity)::text = ANY (ARRAY[('idle'::character varying)::text, ('processing'::character varying)::text, ('reconciliation_required'::character varying)::text]))) OR (((funding_status)::text = ANY (ARRAY[('fully_paid'::character varying)::text, ('partially_refunded'::character varying)::text, ('fully_refunded'::character varying)::text])) AND ((attempt_activity)::text = 'idle'::text))))
+    CONSTRAINT payments_valid_state_combination CHECK (((((funding_status)::text = ANY ((ARRAY['unpaid'::character varying, 'partially_paid'::character varying])::text[])) AND ((attempt_activity)::text = ANY ((ARRAY['idle'::character varying, 'processing'::character varying, 'reconciliation_required'::character varying])::text[]))) OR (((funding_status)::text = ANY ((ARRAY['fully_paid'::character varying, 'partially_refunded'::character varying, 'fully_refunded'::character varying])::text[])) AND ((attempt_activity)::text = 'idle'::text))))
 );
 
 
@@ -12758,10 +13032,10 @@ CREATE TABLE public.platform_administration_events (
     occurred_at timestamp(6) with time zone NOT NULL,
     recorded_at timestamp(6) with time zone DEFAULT statement_timestamp() NOT NULL,
     CONSTRAINT platform_administration_events_action_format CHECK (((action)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
-    CONSTRAINT platform_administration_events_actor_shape CHECK ((((actor_type)::text = ANY (ARRAY[('system'::character varying)::text, ('anonymous'::character varying)::text])) = (actor_id IS NULL))),
-    CONSTRAINT platform_administration_events_actor_type CHECK (((actor_type)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('brand_owner'::character varying)::text, ('workforce_user'::character varying)::text, ('system'::character varying)::text, ('anonymous'::character varying)::text]))),
+    CONSTRAINT platform_administration_events_actor_shape CHECK ((((actor_type)::text = ANY ((ARRAY['system'::character varying, 'anonymous'::character varying])::text[])) = (actor_id IS NULL))),
+    CONSTRAINT platform_administration_events_actor_type CHECK (((actor_type)::text = ANY ((ARRAY['platform_root'::character varying, 'brand_owner'::character varying, 'workforce_user'::character varying, 'system'::character varying, 'anonymous'::character varying])::text[]))),
     CONSTRAINT platform_administration_events_metadata_object CHECK ((jsonb_typeof(metadata) = 'object'::text)),
-    CONSTRAINT platform_administration_events_outcome CHECK (((outcome)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('denied'::character varying)::text, ('failed'::character varying)::text, ('requested'::character varying)::text, ('approved'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT platform_administration_events_outcome CHECK (((outcome)::text = ANY ((ARRAY['succeeded'::character varying, 'denied'::character varying, 'failed'::character varying, 'requested'::character varying, 'approved'::character varying, 'revoked'::character varying])::text[]))),
     CONSTRAINT platform_administration_events_target_pair CHECK (((target_type IS NULL) = (target_id IS NULL)))
 );
 
@@ -12783,7 +13057,7 @@ CREATE TABLE public.platform_notification_delivery_attempts (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_notification_attempt_number_bounded CHECK (((attempt_number >= 1) AND (attempt_number <= 10))),
-    CONSTRAINT platform_notification_attempt_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('started'::character varying)::text, ('submitted'::character varying)::text, ('retryable_failure'::character varying)::text, ('uncertain'::character varying)::text, ('permanent_failure'::character varying)::text, ('suppressed'::character varying)::text])))
+    CONSTRAINT platform_notification_attempt_outcome_allowed CHECK (((outcome)::text = ANY ((ARRAY['started'::character varying, 'submitted'::character varying, 'retryable_failure'::character varying, 'uncertain'::character varying, 'permanent_failure'::character varying, 'suppressed'::character varying])::text[])))
 );
 
 
@@ -12816,7 +13090,7 @@ CREATE TABLE public.platform_notification_email_deliveries (
     CONSTRAINT platform_notification_email_lease_pair CHECK (((lease_token IS NULL) = (lease_expires_at IS NULL))),
     CONSTRAINT platform_notification_email_processing_lease CHECK ((((status)::text = 'processing'::text) = (lease_token IS NOT NULL))),
     CONSTRAINT platform_notification_email_recipient_digest_format CHECK (((recipient_address_digest)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT platform_notification_email_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('processing'::character varying)::text, ('retryable_failure'::character varying)::text, ('uncertain'::character varying)::text, ('submitted'::character varying)::text, ('delivered'::character varying)::text, ('delayed'::character varying)::text, ('bounced'::character varying)::text, ('complained'::character varying)::text, ('suppressed'::character varying)::text, ('permanent_failure'::character varying)::text, ('superseded'::character varying)::text])))
+    CONSTRAINT platform_notification_email_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'retryable_failure'::character varying, 'uncertain'::character varying, 'submitted'::character varying, 'delivered'::character varying, 'delayed'::character varying, 'bounced'::character varying, 'complained'::character varying, 'suppressed'::character varying, 'permanent_failure'::character varying, 'superseded'::character varying])::text[])))
 );
 
 
@@ -12836,7 +13110,7 @@ CREATE TABLE public.platform_notification_provider_events (
     processed_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT platform_notification_provider_event_outcome_allowed CHECK (((outcome)::text = ANY (ARRAY[('applied'::character varying)::text, ('ignored'::character varying)::text, ('orphaned'::character varying)::text]))),
+    CONSTRAINT platform_notification_provider_event_outcome_allowed CHECK (((outcome)::text = ANY ((ARRAY['applied'::character varying, 'ignored'::character varying, 'orphaned'::character varying])::text[]))),
     CONSTRAINT platform_notification_provider_payload_digest_format CHECK (((payload_digest)::text ~ '^[0-9a-f]{64}$'::text))
 );
 
@@ -12857,7 +13131,7 @@ CREATE TABLE public.platform_notification_suppressions (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_notification_suppression_digest_format CHECK (((recipient_address_digest)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT platform_notification_suppression_reason_allowed CHECK (((reason)::text = ANY (ARRAY[('bounce'::character varying)::text, ('complaint'::character varying)::text, ('manual'::character varying)::text])))
+    CONSTRAINT platform_notification_suppression_reason_allowed CHECK (((reason)::text = ANY ((ARRAY['bounce'::character varying, 'complaint'::character varying, 'manual'::character varying])::text[])))
 );
 
 
@@ -12883,8 +13157,8 @@ CREATE TABLE public.platform_notifications (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_notification_action_path_safe CHECK (((action_path IS NULL) OR (((action_path)::text ~~ '/%'::text) AND ((action_path)::text !~~ '%?%'::text)))),
     CONSTRAINT platform_notification_body_bounded CHECK (((char_length(body) >= 1) AND (char_length(body) <= 4000))),
-    CONSTRAINT platform_notification_recipient_kind_allowed CHECK (((recipient_kind)::text = ANY (ARRAY[('platform_root'::character varying)::text, ('owner'::character varying)::text, ('workforce'::character varying)::text, ('workforce_invitee'::character varying)::text]))),
-    CONSTRAINT platform_notification_severity_allowed CHECK (((severity)::text = ANY (ARRAY[('info'::character varying)::text, ('important'::character varying)::text, ('critical'::character varying)::text])))
+    CONSTRAINT platform_notification_recipient_kind_allowed CHECK (((recipient_kind)::text = ANY ((ARRAY['platform_root'::character varying, 'owner'::character varying, 'workforce'::character varying, 'workforce_invitee'::character varying])::text[]))),
+    CONSTRAINT platform_notification_severity_allowed CHECK (((severity)::text = ANY ((ARRAY['info'::character varying, 'important'::character varying, 'critical'::character varying])::text[])))
 );
 
 
@@ -12938,10 +13212,10 @@ CREATE TABLE public.platform_root_identities (
     CONSTRAINT platform_root_bootstrap_digest CHECK (((bootstrap_token_digest IS NULL) OR ((bootstrap_token_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT platform_root_bootstrap_generation_nonnegative CHECK ((bootstrap_token_generation >= 0)),
     CONSTRAINT platform_root_bootstrap_pair CHECK ((((bootstrap_token_digest IS NULL) = (bootstrap_expires_at IS NULL)) AND ((bootstrap_token_digest IS NULL) = (bootstrap_token_purpose IS NULL)))),
-    CONSTRAINT platform_root_bootstrap_purpose_allowed CHECK (((bootstrap_token_purpose IS NULL) OR ((bootstrap_token_purpose)::text = ANY (ARRAY[('legacy_initial_bootstrap'::character varying)::text, ('initial_bootstrap'::character varying)::text, ('bootstrap_resume'::character varying)::text])))),
+    CONSTRAINT platform_root_bootstrap_purpose_allowed CHECK (((bootstrap_token_purpose IS NULL) OR ((bootstrap_token_purpose)::text = ANY ((ARRAY['legacy_initial_bootstrap'::character varying, 'initial_bootstrap'::character varying, 'bootstrap_resume'::character varying])::text[])))),
     CONSTRAINT platform_root_security_version_positive CHECK ((security_version > 0)),
     CONSTRAINT platform_root_singleton_key CHECK ((singleton_key = 1)),
-    CONSTRAINT platform_root_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending_bootstrap'::character varying)::text, ('active'::character varying)::text, ('recovery_locked'::character varying)::text, ('suspended'::character varying)::text])))
+    CONSTRAINT platform_root_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending_bootstrap'::character varying, 'active'::character varying, 'recovery_locked'::character varying, 'suspended'::character varying])::text[])))
 );
 
 
@@ -12958,7 +13232,7 @@ CREATE TABLE public.platform_root_recovery_approvals (
     decided_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT platform_root_recovery_approval_decision CHECK (((decision)::text = ANY (ARRAY[('approve'::character varying)::text, ('deny'::character varying)::text]))),
+    CONSTRAINT platform_root_recovery_approval_decision CHECK (((decision)::text = ANY ((ARRAY['approve'::character varying, 'deny'::character varying])::text[]))),
     CONSTRAINT platform_root_recovery_approval_digest CHECK (((approval_reference_digest)::text ~ '^[0-9a-f]{64}$'::text))
 );
 
@@ -12978,7 +13252,7 @@ CREATE TABLE public.platform_root_recovery_materials (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_root_recovery_digest_format CHECK (((code_digest)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT platform_root_recovery_material_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('consumed'::character varying)::text, ('revoked'::character varying)::text])))
+    CONSTRAINT platform_root_recovery_material_status CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'consumed'::character varying, 'revoked'::character varying])::text[])))
 );
 
 
@@ -13000,7 +13274,7 @@ CREATE TABLE public.platform_root_recovery_requests (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_root_recovery_enrollment_pair CHECK (((enrollment_token_digest IS NULL) = (enrollment_token_expires_at IS NULL))),
-    CONSTRAINT platform_root_recovery_request_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('approved'::character varying)::text, ('ready'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text, ('denied'::character varying)::text])))
+    CONSTRAINT platform_root_recovery_request_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'ready'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'denied'::character varying])::text[])))
 );
 
 
@@ -13046,8 +13320,8 @@ CREATE TABLE public.platform_root_webauthn_ceremonies (
     verification_started_at timestamp(6) with time zone,
     bootstrap_token_generation integer,
     CONSTRAINT platform_root_ceremony_bootstrap_generation_positive CHECK (((bootstrap_token_generation IS NULL) OR (bootstrap_token_generation > 0))),
-    CONSTRAINT platform_root_ceremony_purpose_allowed CHECK (((purpose)::text = ANY (ARRAY[('bootstrap_registration'::character varying)::text, ('bootstrap_assertion'::character varying)::text, ('authentication'::character varying)::text, ('step_up'::character varying)::text, ('factor_registration'::character varying)::text, ('recovery_registration'::character varying)::text]))),
-    CONSTRAINT platform_root_ceremony_session_scope CHECK ((((purpose)::text = ANY (ARRAY[('step_up'::character varying)::text, ('factor_registration'::character varying)::text])) = (session_id IS NOT NULL)))
+    CONSTRAINT platform_root_ceremony_purpose_allowed CHECK (((purpose)::text = ANY ((ARRAY['bootstrap_registration'::character varying, 'bootstrap_assertion'::character varying, 'authentication'::character varying, 'step_up'::character varying, 'factor_registration'::character varying, 'recovery_registration'::character varying])::text[]))),
+    CONSTRAINT platform_root_ceremony_session_scope CHECK ((((purpose)::text = ANY ((ARRAY['step_up'::character varying, 'factor_registration'::character varying])::text[])) = (session_id IS NOT NULL)))
 );
 
 
@@ -13102,7 +13376,7 @@ CREATE TABLE public.platform_support_access_grants (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT platform_support_access_positive_window CHECK ((expires_at > starts_at)),
     CONSTRAINT platform_support_access_scope_object CHECK ((jsonb_typeof(scope) = 'object'::text)),
-    CONSTRAINT platform_support_access_status_allowed CHECK (((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('approved'::character varying)::text, ('active'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text, ('denied'::character varying)::text])))
+    CONSTRAINT platform_support_access_status_allowed CHECK (((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'active'::character varying, 'expired'::character varying, 'revoked'::character varying, 'denied'::character varying])::text[])))
 );
 
 
@@ -13123,7 +13397,7 @@ CREATE TABLE public.preparation_cancellation_consequences (
     recorded_by_actor_id uuid CONSTRAINT preparation_cancellation_conseque_recorded_by_actor_id_not_null NOT NULL,
     recorded_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT preparation_cancellation_consequences_allowed CHECK ((((consequence_type)::text = ANY (ARRAY[('queued_cancelled'::character varying)::text, ('waste'::character varying)::text, ('customer_exception'::character varying)::text])) AND ((source_status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text]))))
+    CONSTRAINT preparation_cancellation_consequences_allowed CHECK ((((consequence_type)::text = ANY ((ARRAY['queued_cancelled'::character varying, 'waste'::character varying, 'customer_exception'::character varying])::text[])) AND ((source_status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[]))))
 );
 
 
@@ -13184,10 +13458,10 @@ CREATE TABLE public.preparation_dispatch_attempts (
     lease_expires_at timestamp(6) without time zone,
     heartbeat_at timestamp(6) without time zone,
     CONSTRAINT preparation_dispatch_attempts_actor_shape CHECK (((((actor_type)::text = 'human'::text) AND (actor_id IS NOT NULL) AND (system_invocation_id IS NULL) AND (outbox_event_id IS NULL)) OR (((actor_type)::text = 'system'::text) AND (actor_id IS NULL) AND (system_invocation_id IS NOT NULL) AND (outbox_event_id IS NOT NULL)))),
-    CONSTRAINT preparation_dispatch_attempts_actor_type_allowed CHECK (((actor_type)::text = ANY (ARRAY[('human'::character varying)::text, ('system'::character varying)::text]))),
-    CONSTRAINT preparation_dispatch_attempts_lease_shape CHECK (((((actor_type)::text = 'human'::text) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR (((actor_type)::text = 'system'::text) AND ((((status)::text = ANY (ARRAY[('succeeded'::character varying)::text, ('failed'::character varying)::text])) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR ((lease_token IS NOT NULL) AND ((char_length(btrim((lease_owner)::text)) >= 1) AND (char_length(btrim((lease_owner)::text)) <= 200)) AND (lease_expires_at IS NOT NULL) AND (heartbeat_at IS NOT NULL) AND (lease_expires_at > started_at) AND (heartbeat_at >= started_at)))))),
-    CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('evidence_integrity'::character varying)::text, ('permanent'::character varying)::text])) AND (failure_reference IS NOT NULL)))),
-    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY (ARRAY[('started'::character varying)::text, ('succeeded'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT preparation_dispatch_attempts_actor_type_allowed CHECK (((actor_type)::text = ANY ((ARRAY['human'::character varying, 'system'::character varying])::text[]))),
+    CONSTRAINT preparation_dispatch_attempts_lease_shape CHECK (((((actor_type)::text = 'human'::text) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR (((actor_type)::text = 'system'::text) AND ((((status)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying])::text[])) AND (lease_token IS NULL) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL) AND (heartbeat_at IS NULL)) OR ((lease_token IS NOT NULL) AND ((char_length(btrim((lease_owner)::text)) >= 1) AND (char_length(btrim((lease_owner)::text)) <= 200)) AND (lease_expires_at IS NOT NULL) AND (heartbeat_at IS NOT NULL) AND (lease_expires_at > started_at) AND (heartbeat_at >= started_at)))))),
+    CONSTRAINT preparation_dispatch_attempts_outcome_shape CHECK (((((status)::text = 'started'::text) AND (completed_at IS NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'succeeded'::text) AND (completed_at IS NOT NULL) AND (error_code IS NULL) AND (failure_classification IS NULL) AND (failure_reference IS NULL)) OR (((status)::text = 'failed'::text) AND (completed_at IS NOT NULL) AND (error_code IS NOT NULL) AND ((failure_classification)::text = ANY ((ARRAY['transient'::character varying, 'unsupported'::character varying, 'evidence_integrity'::character varying, 'permanent'::character varying])::text[])) AND (failure_reference IS NOT NULL)))),
+    CONSTRAINT preparation_dispatch_attempts_status_allowed CHECK (((status)::text = ANY ((ARRAY['started'::character varying, 'succeeded'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -13209,7 +13483,7 @@ CREATE TABLE public.preparation_dispatch_failure_evidence (
     facts jsonb NOT NULL,
     decided_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    CONSTRAINT preparation_failure_evidence_classification_allowed CHECK (((classification)::text = ANY (ARRAY[('transient'::character varying)::text, ('unsupported'::character varying)::text, ('permanent'::character varying)::text, ('evidence_integrity'::character varying)::text]))),
+    CONSTRAINT preparation_failure_evidence_classification_allowed CHECK (((classification)::text = ANY ((ARRAY['transient'::character varying, 'unsupported'::character varying, 'permanent'::character varying, 'evidence_integrity'::character varying])::text[]))),
     CONSTRAINT preparation_failure_evidence_facts_object CHECK ((jsonb_typeof(facts) = 'object'::text)),
     CONSTRAINT preparation_failure_evidence_fingerprint_format CHECK (((source_snapshot_fingerprint IS NULL) OR ((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT preparation_failure_evidence_producer_exact CHECK (((producer)::text = 'preparation.dispatch_consumer'::text))
@@ -13251,7 +13525,7 @@ CREATE TABLE public.preparation_dispatches (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('dispatched'::character varying)::text])))
+    CONSTRAINT preparation_dispatches_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'dispatched'::character varying])::text[])))
 );
 
 
@@ -13276,9 +13550,9 @@ CREATE TABLE public.preparation_execution_receipts (
     CONSTRAINT preparation_execution_receipts_fingerprint_format CHECK (((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT preparation_execution_receipts_idempotency_format CHECK ((((idempotency_key)::text COLLATE "C") ~ '^[!-~]{16,200}$'::text)),
     CONSTRAINT preparation_execution_receipts_occurred_at_finite CHECK (isfinite(occurred_at)),
-    CONSTRAINT preparation_execution_receipts_operation_allowed CHECK (((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text, ('ticket_complete'::character varying)::text]))),
+    CONSTRAINT preparation_execution_receipts_operation_allowed CHECK (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[]))),
     CONSTRAINT preparation_execution_receipts_snapshot_object CHECK ((jsonb_typeof(result_snapshot) = 'object'::text)),
-    CONSTRAINT preparation_execution_receipts_target_shape CHECK (((((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text])) AND (preparation_item_id IS NOT NULL)) OR (((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)))),
+    CONSTRAINT preparation_execution_receipts_target_shape CHECK (((((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)) OR (((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)))),
     CONSTRAINT preparation_execution_receipts_version_positive CHECK ((result_ticket_version > 0))
 );
 
@@ -13299,7 +13573,7 @@ CREATE TABLE public.preparation_handoff_events (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     occurred_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT preparation_handoff_events_shape CHECK ((((event_type)::text = ANY (ARRAY[('ready_confirmed'::character varying)::text, ('handed_over'::character varying)::text, ('issue_reported'::character varying)::text])) AND (((event_type)::text <> 'issue_reported'::text) OR ((reason IS NOT NULL) AND (length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+    CONSTRAINT preparation_handoff_events_shape CHECK ((((event_type)::text = ANY ((ARRAY['ready_confirmed'::character varying, 'handed_over'::character varying, 'issue_reported'::character varying])::text[])) AND (((event_type)::text <> 'issue_reported'::text) OR ((reason IS NOT NULL) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500))))))
 );
 
 
@@ -13362,7 +13636,7 @@ CREATE TABLE public.preparation_items (
     CONSTRAINT preparation_items_product_name_present CHECK (((char_length(btrim((product_name_snapshot)::text)) >= 1) AND (char_length(btrim((product_name_snapshot)::text)) <= 200))),
     CONSTRAINT preparation_items_quantity_valid CHECK (((quantity >= 1) AND (quantity <= 99))),
     CONSTRAINT preparation_items_source_quote_fingerprint_format CHECK (((source_quote_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT preparation_items_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text]))),
+    CONSTRAINT preparation_items_status_allowed CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[]))),
     CONSTRAINT preparation_items_variant_name_present CHECK (((char_length(btrim((variant_name_snapshot)::text)) >= 1) AND (char_length(btrim((variant_name_snapshot)::text)) <= 150)))
 );
 
@@ -13394,8 +13668,8 @@ CREATE TABLE public.preparation_remakes (
     completed_by_actor_id uuid,
     completion_idempotency_key character varying(200),
     completed_at timestamp(6) without time zone,
-    CONSTRAINT preparation_remakes_business_shape CHECK ((((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('approved'::character varying)::text, ('queued'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text])) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))),
-    CONSTRAINT preparation_remakes_lifecycle_shape CHECK (((((status)::text = 'requested'::text) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'approved'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('cancelled'::character varying)::text])) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completion_idempotency_key IS NOT NULL) AND (completed_at IS NOT NULL))))
+    CONSTRAINT preparation_remakes_business_shape CHECK ((((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'queued'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))),
+    CONSTRAINT preparation_remakes_lifecycle_shape CHECK (((((status)::text = 'requested'::text) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'approved'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NULL) AND (queued_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = ANY ((ARRAY['queued'::character varying, 'cancelled'::character varying])::text[])) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completion_idempotency_key IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (queued_by_actor_id IS NOT NULL) AND (queued_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completion_idempotency_key IS NOT NULL) AND (completed_at IS NOT NULL))))
 );
 
 
@@ -13449,9 +13723,9 @@ CREATE TABLE public.preparation_tickets (
     CONSTRAINT preparation_tickets_lifecycle_shape CHECK (((((status)::text = 'queued'::text) AND (started_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'in_progress'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completed_at IS NOT NULL)))),
     CONSTRAINT preparation_tickets_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
-    CONSTRAINT preparation_tickets_service_location_shape CHECK ((((service_channel)::text = ANY (ARRAY[('dine_in'::character varying)::text, ('takeaway'::character varying)::text])) AND ((table_reference_snapshot IS NULL) OR (((service_channel)::text = 'dine_in'::text) AND ((length(btrim((table_reference_snapshot)::text)) >= 1) AND (length(btrim((table_reference_snapshot)::text)) <= 32)))))),
+    CONSTRAINT preparation_tickets_service_location_shape CHECK ((((service_channel)::text = ANY ((ARRAY['dine_in'::character varying, 'takeaway'::character varying])::text[])) AND ((table_reference_snapshot IS NULL) OR (((service_channel)::text = 'dine_in'::text) AND ((length(btrim((table_reference_snapshot)::text)) >= 1) AND (length(btrim((table_reference_snapshot)::text)) <= 32)))))),
     CONSTRAINT preparation_tickets_source_fingerprint_format CHECK (((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)),
-    CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('in_progress'::character varying)::text, ('completed'::character varying)::text])))
+    CONSTRAINT preparation_tickets_status_allowed CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'in_progress'::character varying, 'completed'::character varying])::text[])))
 );
 
 
@@ -13489,8 +13763,8 @@ CREATE TABLE public.preparation_transition_contexts (
     audit_event_id uuid,
     opened_at timestamp(6) without time zone NOT NULL,
     completed_at timestamp(6) without time zone,
-    CONSTRAINT preparation_transition_contexts_kind_allowed CHECK (((context_kind)::text = ANY (ARRAY[('intake'::character varying)::text, ('execution'::character varying)::text]))),
-    CONSTRAINT preparation_transition_contexts_shape CHECK (((((context_kind)::text = 'intake'::text) AND ((operation_type)::text = 'dispatch_accept'::text) AND (outbox_event_id IS NOT NULL) AND (preparation_dispatch_id IS NOT NULL) AND (dispatch_attempt_id IS NOT NULL) AND (lease_token IS NOT NULL) AND (actor_id IS NULL) AND (session_id IS NULL) AND (capability IS NULL) AND (idempotency_key IS NULL) AND (request_fingerprint IS NULL) AND (before_state IS NULL)) OR (((context_kind)::text = 'execution'::text) AND ((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text, ('ticket_complete'::character varying)::text])) AND (organization_id IS NOT NULL) AND (branch_id IS NOT NULL) AND (preparation_ticket_id IS NOT NULL) AND (actor_id IS NOT NULL) AND (session_id IS NOT NULL) AND (correlation_id IS NOT NULL) AND ((capability)::text = 'pos.preparation.work.execute'::text) AND ((authority_kind)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (role_assignment_reference IS NOT NULL) AND (idempotency_key IS NOT NULL) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(before_state) = 'object'::text) AND ((((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)) OR (((operation_type)::text = ANY (ARRAY[('item_start'::character varying)::text, ('item_complete'::character varying)::text])) AND (preparation_item_id IS NOT NULL)))))),
+    CONSTRAINT preparation_transition_contexts_kind_allowed CHECK (((context_kind)::text = ANY ((ARRAY['intake'::character varying, 'execution'::character varying])::text[]))),
+    CONSTRAINT preparation_transition_contexts_shape CHECK (((((context_kind)::text = 'intake'::text) AND ((operation_type)::text = 'dispatch_accept'::text) AND (outbox_event_id IS NOT NULL) AND (preparation_dispatch_id IS NOT NULL) AND (dispatch_attempt_id IS NOT NULL) AND (lease_token IS NOT NULL) AND (actor_id IS NULL) AND (session_id IS NULL) AND (capability IS NULL) AND (idempotency_key IS NULL) AND (request_fingerprint IS NULL) AND (before_state IS NULL)) OR (((context_kind)::text = 'execution'::text) AND ((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[])) AND (organization_id IS NOT NULL) AND (branch_id IS NOT NULL) AND (preparation_ticket_id IS NOT NULL) AND (actor_id IS NOT NULL) AND (session_id IS NOT NULL) AND (correlation_id IS NOT NULL) AND ((capability)::text = 'pos.preparation.work.execute'::text) AND ((authority_kind)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[])) AND (role_assignment_reference IS NOT NULL) AND (idempotency_key IS NOT NULL) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(before_state) = 'object'::text) AND ((((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)) OR (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)))))),
     CONSTRAINT preparation_transition_contexts_snapshot_fingerprint CHECK (((source_snapshot_fingerprint IS NULL) OR ((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)))
 );
 
@@ -13513,7 +13787,7 @@ CREATE TABLE public.product_variants (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT product_variants_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT product_variants_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT product_variants_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT product_variants_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0)),
     CONSTRAINT product_variants_position_nonnegative CHECK (("position" >= 0))
@@ -13536,7 +13810,7 @@ CREATE TABLE public.products (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT products_code_canonical CHECK (((code)::text ~ '^[A-Z0-9_-]+$'::text)),
-    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('active'::character varying)::text, ('inactive'::character varying)::text, ('archived'::character varying)::text]))),
+    CONSTRAINT products_lifecycle_allowed CHECK (((lifecycle_status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'inactive'::character varying, 'archived'::character varying])::text[]))),
     CONSTRAINT products_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT products_name_nonblank CHECK ((length(translate((name)::text, (((((chr(32) || chr(9)) || chr(10)) || chr(13)) || chr(12)) || chr(11)), ''::text)) > 0))
 );
@@ -13570,8 +13844,8 @@ CREATE TABLE public.role_assignments (
     CONSTRAINT role_assignments_exactly_one_approver CHECK ((num_nonnulls(approved_by_user_id, approved_by_owner_membership_id) = 1)),
     CONSTRAINT role_assignments_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT role_assignments_no_self_approval CHECK (((approved_by_user_id IS NULL) OR (approved_by_user_id <> user_id))),
-    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
-    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY (ARRAY[('branch_manager'::character varying)::text, ('staff'::character varying)::text])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
+    CONSTRAINT role_assignments_role_code_allowed CHECK (((role_code)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[]))),
+    CONSTRAINT role_assignments_scope_matches_role CHECK (((((role_code)::text = 'owner'::text) AND (brand_id IS NULL) AND (branch_id IS NULL)) OR (((role_code)::text = ANY ((ARRAY['branch_manager'::character varying, 'staff'::character varying])::text[])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL)))),
     CONSTRAINT role_assignments_termination_actor_evidence CHECK ((((terminated_at IS NULL) = (termination_approval_reference IS NULL)) AND (((terminated_at IS NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 0)) OR ((terminated_at IS NOT NULL) AND (num_nonnulls(terminated_by_user_id, terminated_by_owner_membership_id) = 1))))),
     CONSTRAINT role_assignments_termination_after_start CHECK (((terminated_at IS NULL) OR (terminated_at >= effective_from))),
     CONSTRAINT role_assignments_termination_before_scheduled_end CHECK (((terminated_at IS NULL) OR (effective_until IS NULL) OR (terminated_at < effective_until))),
@@ -13607,7 +13881,7 @@ CREATE TABLE public.session_mfa_assurances (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT session_mfa_assurances_action_code_format CHECK (((action_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
-    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY (ARRAY[('totp'::character varying)::text, ('webauthn'::character varying)::text, ('hardware_key'::character varying)::text, ('recovery_dual_control'::character varying)::text, ('test'::character varying)::text]))),
+    CONSTRAINT session_mfa_assurances_factor_class_allowed CHECK (((factor_class)::text = ANY ((ARRAY['totp'::character varying, 'webauthn'::character varying, 'hardware_key'::character varying, 'recovery_dual_control'::character varying, 'test'::character varying])::text[]))),
     CONSTRAINT session_mfa_assurances_invalidation_after_verification CHECK (((invalidated_at IS NULL) OR (invalidated_at >= verified_at))),
     CONSTRAINT session_mfa_assurances_invalidation_pair CHECK (((invalidated_at IS NULL) = (invalidation_reference IS NULL))),
     CONSTRAINT session_mfa_assurances_positive_window CHECK ((expires_at > verified_at)),
@@ -14112,7 +14386,7 @@ CREATE TABLE public.users (
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT users_failed_attempts_nonnegative CHECK ((failed_attempts >= 0)),
     CONSTRAINT users_lock_version_nonnegative CHECK ((lock_version >= 0)),
-    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text, ('deactivated'::character varying)::text])))
+    CONSTRAINT users_status_allowed CHECK (((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying, 'deactivated'::character varying])::text[])))
 );
 
 
@@ -14141,8 +14415,8 @@ CREATE TABLE public.workforce_access_invitations (
     issued_by_user_id uuid,
     invitation_delegation_id uuid,
     CONSTRAINT workforce_invitation_delegated_actor_pair CHECK (((issued_by_user_id IS NULL) = (invitation_delegation_id IS NULL))),
-    CONSTRAINT workforce_invitations_role_allowed CHECK (((role_code)::text = ANY (ARRAY[('owner'::character varying)::text, ('branch_manager'::character varying)::text, ('staff'::character varying)::text]))),
-    CONSTRAINT workforce_invitations_status_allowed CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('accepted'::character varying)::text, ('expired'::character varying)::text, ('revoked'::character varying)::text]))),
+    CONSTRAINT workforce_invitations_role_allowed CHECK (((role_code)::text = ANY ((ARRAY['owner'::character varying, 'branch_manager'::character varying, 'staff'::character varying])::text[]))),
+    CONSTRAINT workforce_invitations_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'accepted'::character varying, 'expired'::character varying, 'revoked'::character varying])::text[]))),
     CONSTRAINT workforce_invitations_token_digest_format CHECK (((token_digest)::text ~ '^[0-9a-f]{64}$'::text))
 );
 
@@ -14164,7 +14438,7 @@ CREATE TABLE public.workforce_invitation_delegations (
     revocation_reason character varying(160),
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT workforce_invitation_delegation_status CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('revoked'::character varying)::text, ('expired'::character varying)::text])))
+    CONSTRAINT workforce_invitation_delegation_status CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'revoked'::character varying, 'expired'::character varying])::text[])))
 );
 
 
@@ -14289,6 +14563,14 @@ ALTER TABLE ONLY public.authentication_sessions
 
 ALTER TABLE ONLY public.bank_transfer_beneficiary_configurations
     ADD CONSTRAINT bank_transfer_beneficiary_configurations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: branch_operational_profiles branch_operational_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_operational_profiles
+    ADD CONSTRAINT branch_operational_profiles_pkey PRIMARY KEY (id);
 
 
 --
@@ -14500,6 +14782,54 @@ ALTER TABLE ONLY public.categories
 
 
 --
+-- Name: customer_consent_events customer_consent_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT customer_consent_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_data_access_events customer_data_access_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT customer_data_access_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_phone_admissions customer_phone_admissions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_admissions
+    ADD CONSTRAINT customer_phone_admissions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_privacy_cases customer_privacy_cases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT customer_privacy_cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_profiles customer_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT customer_profiles_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: customer_service_notes customer_service_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT customer_service_notes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: daily_closing_reports daily_closing_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14652,6 +14982,30 @@ ALTER TABLE ONLY public.inventory_waste_events
 
 
 --
+-- Name: loyalty_accounts loyalty_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT loyalty_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: loyalty_adjustment_requests loyalty_adjustment_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT loyalty_adjustment_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: loyalty_ledger_entries loyalty_ledger_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT loyalty_ledger_entries_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: operations_print_job_events operations_print_job_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14705,6 +15059,14 @@ ALTER TABLE ONLY public.order_item_ownerships
 
 ALTER TABLE ONLY public.order_items
     ADD CONSTRAINT order_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_loyalty_redemptions order_loyalty_redemptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT order_loyalty_redemptions_pkey PRIMARY KEY (id);
 
 
 --
@@ -15511,6 +15873,27 @@ CREATE INDEX index_authentication_sessions_on_user_and_revocation ON public.auth
 
 
 --
+-- Name: index_branch_operational_profiles_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_branch_operational_profiles_on_branch_id ON public.branch_operational_profiles USING btree (branch_id);
+
+
+--
+-- Name: index_branch_operational_profiles_on_brand_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_branch_operational_profiles_on_brand_id ON public.branch_operational_profiles USING btree (brand_id);
+
+
+--
+-- Name: index_branch_operational_profiles_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_branch_operational_profiles_on_organization_id ON public.branch_operational_profiles USING btree (organization_id);
+
+
+--
 -- Name: index_branches_on_brand_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15714,6 +16097,76 @@ CREATE INDEX index_categories_on_brand_status_position ON public.categories USIN
 
 
 --
+-- Name: index_customer_consent_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_consent_events_on_branch_id ON public.customer_consent_events USING btree (branch_id);
+
+
+--
+-- Name: index_customer_consent_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_consent_events_on_organization_id ON public.customer_consent_events USING btree (organization_id);
+
+
+--
+-- Name: index_customer_data_access_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_data_access_events_on_branch_id ON public.customer_data_access_events USING btree (branch_id);
+
+
+--
+-- Name: index_customer_data_access_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_data_access_events_on_organization_id ON public.customer_data_access_events USING btree (organization_id);
+
+
+--
+-- Name: index_customer_phone_admissions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_phone_admissions_on_organization_id ON public.customer_phone_admissions USING btree (organization_id);
+
+
+--
+-- Name: index_customer_privacy_cases_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_privacy_cases_on_organization_id ON public.customer_privacy_cases USING btree (organization_id);
+
+
+--
+-- Name: index_customer_profiles_on_brand_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_profiles_on_brand_id ON public.customer_profiles USING btree (brand_id);
+
+
+--
+-- Name: index_customer_profiles_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_profiles_on_organization_id ON public.customer_profiles USING btree (organization_id);
+
+
+--
+-- Name: index_customer_service_notes_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_service_notes_on_branch_id ON public.customer_service_notes USING btree (branch_id);
+
+
+--
+-- Name: index_customer_service_notes_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_customer_service_notes_on_organization_id ON public.customer_service_notes USING btree (organization_id);
+
+
+--
 -- Name: index_daily_closing_reports_on_branch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15896,6 +16349,48 @@ CREATE INDEX index_inventory_waste_events_on_organization_id ON public.inventory
 
 
 --
+-- Name: index_loyalty_accounts_on_brand_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_accounts_on_brand_id ON public.loyalty_accounts USING btree (brand_id);
+
+
+--
+-- Name: index_loyalty_accounts_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_accounts_on_organization_id ON public.loyalty_accounts USING btree (organization_id);
+
+
+--
+-- Name: index_loyalty_adjustment_requests_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_adjustment_requests_on_branch_id ON public.loyalty_adjustment_requests USING btree (branch_id);
+
+
+--
+-- Name: index_loyalty_adjustment_requests_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_adjustment_requests_on_organization_id ON public.loyalty_adjustment_requests USING btree (organization_id);
+
+
+--
+-- Name: index_loyalty_ledger_entries_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_ledger_entries_on_branch_id ON public.loyalty_ledger_entries USING btree (branch_id);
+
+
+--
+-- Name: index_loyalty_ledger_entries_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loyalty_ledger_entries_on_organization_id ON public.loyalty_ledger_entries USING btree (organization_id);
+
+
+--
 -- Name: index_operations_print_job_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15959,6 +16454,20 @@ CREATE INDEX index_order_items_on_order_sequence ON public.order_items USING btr
 
 
 --
+-- Name: index_order_loyalty_redemptions_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_loyalty_redemptions_on_branch_id ON public.order_loyalty_redemptions USING btree (branch_id);
+
+
+--
+-- Name: index_order_loyalty_redemptions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_loyalty_redemptions_on_organization_id ON public.order_loyalty_redemptions USING btree (organization_id);
+
+
+--
 -- Name: index_order_operation_receipts_on_semantic_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16019,6 +16528,13 @@ CREATE UNIQUE INDEX index_orders_on_branch_and_hold_key ON public.orders USING b
 --
 
 CREATE UNIQUE INDEX index_orders_on_branch_id_and_order_number ON public.orders USING btree (branch_id, order_number);
+
+
+--
+-- Name: index_orders_on_customer_profile_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_orders_on_customer_profile_id ON public.orders USING btree (customer_profile_id);
 
 
 --
@@ -16813,6 +17329,48 @@ CREATE INDEX ix_catalog_branch_availability_events_variant ON public.catalog_bra
 
 
 --
+-- Name: ix_customer_consent_timeline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_consent_timeline ON public.customer_consent_events USING btree (customer_profile_id, purpose_code, occurred_at, id);
+
+
+--
+-- Name: ix_customer_data_access_timeline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_data_access_timeline ON public.customer_data_access_events USING btree (customer_profile_id, occurred_at);
+
+
+--
+-- Name: ix_customer_privacy_cases_queue; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_privacy_cases_queue ON public.customer_privacy_cases USING btree (organization_id, status, action_due_at);
+
+
+--
+-- Name: ix_customer_profiles_directory; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_profiles_directory ON public.customer_profiles USING btree (organization_id, lifecycle_status, created_at);
+
+
+--
+-- Name: ix_customer_profiles_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_profiles_email ON public.customer_profiles USING btree (organization_id, email_digest) WHERE (email_digest IS NOT NULL);
+
+
+--
+-- Name: ix_customer_service_notes_timeline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_customer_service_notes_timeline ON public.customer_service_notes USING btree (customer_profile_id, occurred_at);
+
+
+--
 -- Name: ix_daily_closing_reports_day_kind; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16845,6 +17403,13 @@ CREATE INDEX ix_inventory_audit_events_subject ON public.inventory_audit_events 
 --
 
 CREATE INDEX ix_inventory_movements_history ON public.inventory_movements USING btree (branch_id, recorded_at, id);
+
+
+--
+-- Name: ix_loyalty_ledger_branch_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_loyalty_ledger_branch_history ON public.loyalty_ledger_entries USING btree (branch_id, recorded_at, id);
 
 
 --
@@ -17079,6 +17644,13 @@ CREATE UNIQUE INDEX uq_bank_beneficiaries_configuration_digest ON public.bank_tr
 
 
 --
+-- Name: uq_branch_operational_profiles_branch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_branch_operational_profiles_branch ON public.branch_operational_profiles USING btree (branch_id);
+
+
+--
 -- Name: uq_branches_id_brand; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17103,7 +17675,7 @@ CREATE UNIQUE INDEX uq_branches_id_organization_brand ON public.branches USING b
 -- Name: uq_brand_owner_current_membership; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_brand_owner_current_membership ON public.brand_owner_memberships USING btree (brand_id, owner_identity_id) WHERE ((status)::text = ANY (ARRAY[('invited'::character varying)::text, ('active'::character varying)::text, ('suspended'::character varying)::text]));
+CREATE UNIQUE INDEX uq_brand_owner_current_membership ON public.brand_owner_memberships USING btree (brand_id, owner_identity_id) WHERE ((status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'suspended'::character varying])::text[]));
 
 
 --
@@ -17285,7 +17857,7 @@ CREATE UNIQUE INDEX uq_cash_sessions_drawer_day_sequence ON public.cash_sessions
 -- Name: uq_cash_sessions_one_active_per_drawer; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_cash_sessions_one_active_per_drawer ON public.cash_sessions USING btree (cash_drawer_id) WHERE ((status)::text = ANY (ARRAY[('open'::character varying)::text, ('counting'::character varying)::text, ('discrepancy_review'::character varying)::text, ('handover_pending'::character varying)::text]));
+CREATE UNIQUE INDEX uq_cash_sessions_one_active_per_drawer ON public.cash_sessions USING btree (cash_drawer_id) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'counting'::character varying, 'discrepancy_review'::character varying, 'handover_pending'::character varying])::text[]));
 
 
 --
@@ -17384,6 +17956,55 @@ CREATE UNIQUE INDEX uq_categories_brand_code ON public.categories USING btree (b
 --
 
 CREATE UNIQUE INDEX uq_categories_id_brand ON public.categories USING btree (id, brand_id);
+
+
+--
+-- Name: uq_customer_consent_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_consent_request ON public.customer_consent_events USING btree (organization_id, idempotency_key);
+
+
+--
+-- Name: uq_customer_phone_admissions; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_phone_admissions ON public.customer_phone_admissions USING btree (organization_id, phone_digest);
+
+
+--
+-- Name: uq_customer_phone_current_profile; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_phone_current_profile ON public.customer_phone_admissions USING btree (customer_profile_id) WHERE ((admission_state)::text = 'current'::text);
+
+
+--
+-- Name: uq_customer_privacy_cases_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_privacy_cases_request ON public.customer_privacy_cases USING btree (organization_id, idempotency_key);
+
+
+--
+-- Name: uq_customer_profiles_creation_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_profiles_creation_request ON public.customer_profiles USING btree (organization_id, creation_idempotency_key);
+
+
+--
+-- Name: uq_customer_profiles_current_phone; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_profiles_current_phone ON public.customer_profiles USING btree (organization_id, phone_digest) WHERE (phone_digest IS NOT NULL);
+
+
+--
+-- Name: uq_customer_service_notes_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_service_notes_request ON public.customer_service_notes USING btree (organization_id, idempotency_key);
 
 
 --
@@ -17576,6 +18197,48 @@ CREATE UNIQUE INDEX uq_inventory_waste_events_request ON public.inventory_waste_
 
 
 --
+-- Name: uq_loyalty_accounts_customer; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_accounts_customer ON public.loyalty_accounts USING btree (customer_profile_id);
+
+
+--
+-- Name: uq_loyalty_adjustment_requests_decision; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_adjustment_requests_decision ON public.loyalty_adjustment_requests USING btree (organization_id, decision_idempotency_key);
+
+
+--
+-- Name: uq_loyalty_adjustment_requests_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_adjustment_requests_request ON public.loyalty_adjustment_requests USING btree (organization_id, idempotency_key);
+
+
+--
+-- Name: uq_loyalty_ledger_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_ledger_request ON public.loyalty_ledger_entries USING btree (loyalty_account_id, idempotency_key);
+
+
+--
+-- Name: uq_loyalty_ledger_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_ledger_sequence ON public.loyalty_ledger_entries USING btree (loyalty_account_id, sequence_number);
+
+
+--
+-- Name: uq_loyalty_ledger_source_movement; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_ledger_source_movement ON public.loyalty_ledger_entries USING btree (loyalty_account_id, source_type, source_id, movement_type);
+
+
+--
 -- Name: uq_operations_print_job_events_request; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17593,7 +18256,7 @@ CREATE UNIQUE INDEX uq_operations_print_jobs_request ON public.operations_print_
 -- Name: uq_order_cancellation_cases_active; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_order_cancellation_cases_active ON public.order_cancellation_cases USING btree (order_id) WHERE ((status)::text = ANY (ARRAY[('awaiting_owner'::character varying)::text, ('executed'::character varying)::text]));
+CREATE UNIQUE INDEX uq_order_cancellation_cases_active ON public.order_cancellation_cases USING btree (order_id) WHERE ((status)::text = ANY ((ARRAY['awaiting_owner'::character varying, 'executed'::character varying])::text[]));
 
 
 --
@@ -17622,6 +18285,20 @@ CREATE UNIQUE INDEX uq_order_commercial_transition_item_sequence ON public.order
 --
 
 CREATE UNIQUE INDEX uq_order_commercial_transition_transaction ON public.order_commercial_transition_contexts USING btree (backend_pid, transaction_id);
+
+
+--
+-- Name: uq_order_loyalty_redemptions_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_loyalty_redemptions_order ON public.order_loyalty_redemptions USING btree (order_id);
+
+
+--
+-- Name: uq_order_loyalty_redemptions_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_order_loyalty_redemptions_request ON public.order_loyalty_redemptions USING btree (organization_id, idempotency_key);
 
 
 --
@@ -17677,7 +18354,7 @@ CREATE UNIQUE INDEX uq_organizations_id_brand ON public.organizations USING btre
 -- Name: uq_owner_governance_active_target; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_owner_governance_active_target ON public.owner_membership_proposals USING btree (brand_id, target_owner_identity_id) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('awaiting_root'::character varying)::text, ('scheduled'::character varying)::text, ('under_review'::character varying)::text]));
+CREATE UNIQUE INDEX uq_owner_governance_active_target ON public.owner_membership_proposals USING btree (brand_id, target_owner_identity_id) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'awaiting_root'::character varying, 'scheduled'::character varying, 'under_review'::character varying])::text[]));
 
 
 --
@@ -17971,7 +18648,7 @@ CREATE UNIQUE INDEX uq_preparation_handoffs_ticket ON public.preparation_handoff
 -- Name: uq_preparation_remakes_active_item; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX uq_preparation_remakes_active_item ON public.preparation_remakes USING btree (order_cancellation_case_id, original_preparation_item_id) WHERE ((status)::text = ANY (ARRAY[('requested'::character varying)::text, ('approved'::character varying)::text, ('queued'::character varying)::text]));
+CREATE UNIQUE INDEX uq_preparation_remakes_active_item ON public.preparation_remakes USING btree (order_cancellation_case_id, original_preparation_item_id) WHERE ((status)::text = ANY ((ARRAY['requested'::character varying, 'approved'::character varying, 'queued'::character varying])::text[]));
 
 
 --
@@ -18528,6 +19205,27 @@ CREATE TRIGGER categories_scope_immutable BEFORE UPDATE OF brand_id ON public.ca
 
 
 --
+-- Name: customer_consent_events customer_consent_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER customer_consent_events_immutable BEFORE DELETE OR UPDATE ON public.customer_consent_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_e_evidence();
+
+
+--
+-- Name: customer_data_access_events customer_data_access_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER customer_data_access_events_immutable BEFORE DELETE OR UPDATE ON public.customer_data_access_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_e_evidence();
+
+
+--
+-- Name: customer_service_notes customer_service_notes_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER customer_service_notes_immutable BEFORE DELETE OR UPDATE ON public.customer_service_notes FOR EACH ROW EXECUTE FUNCTION public.protect_stage_e_evidence();
+
+
+--
 -- Name: daily_closing_reports daily_closing_reports_immutable; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18616,6 +19314,13 @@ CREATE TRIGGER inventory_stocktake_lines_immutable BEFORE DELETE OR UPDATE ON pu
 --
 
 CREATE TRIGGER inventory_waste_events_immutable BEFORE DELETE OR UPDATE ON public.inventory_waste_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: loyalty_ledger_entries loyalty_ledger_entries_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER loyalty_ledger_entries_immutable BEFORE DELETE OR UPDATE ON public.loyalty_ledger_entries FOR EACH ROW EXECUTE FUNCTION public.protect_stage_e_evidence();
 
 
 --
@@ -18777,6 +19482,13 @@ CREATE TRIGGER orders_capture_audit_transition_update BEFORE UPDATE ON public.or
 --
 
 CREATE CONSTRAINT TRIGGER orders_enforce_item_contract AFTER INSERT OR UPDATE ON public.orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.enforce_order_item_contract();
+
+
+--
+-- Name: orders orders_maintain_stage_e_totals; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER orders_maintain_stage_e_totals BEFORE INSERT OR UPDATE OF total_amount, gross_total_amount, loyalty_redemption_amount ON public.orders FOR EACH ROW EXECUTE FUNCTION public.maintain_stage_e_order_totals();
 
 
 --
@@ -19862,6 +20574,14 @@ ALTER TABLE ONLY public.inventory_recipe_components
 
 
 --
+-- Name: customer_data_access_events fk_rails_0402c7e931; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_rails_0402c7e931 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_quarantines fk_rails_04b3a15bc4; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19910,6 +20630,14 @@ ALTER TABLE ONLY public.daily_closing_reports
 
 
 --
+-- Name: customer_privacy_cases fk_rails_099ace81b1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_rails_099ace81b1 FOREIGN KEY (opened_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_remakes fk_rails_09d5067989; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19934,6 +20662,14 @@ ALTER TABLE ONLY public.workforce_invitation_delegations
 
 
 --
+-- Name: customer_service_notes fk_rails_0ac8508379; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_rails_0ac8508379 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_handoffs fk_rails_0af604c6e7; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19950,11 +20686,35 @@ ALTER TABLE ONLY public.inventory_waste_events
 
 
 --
+-- Name: loyalty_adjustment_requests fk_rails_0c0182df59; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_0c0182df59 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_movements fk_rails_0c29c4f257; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cash_movements
     ADD CONSTRAINT fk_rails_0c29c4f257 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_rails_0c7703da6f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_0c7703da6f FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_service_notes fk_rails_0cc70940bd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_rails_0cc70940bd FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -20022,6 +20782,14 @@ ALTER TABLE ONLY public.owner_membership_decisions
 
 
 --
+-- Name: customer_profiles fk_rails_137dc5a565; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_137dc5a565 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_consumption_lines fk_rails_13dd0fe652; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20030,11 +20798,27 @@ ALTER TABLE ONLY public.inventory_consumption_lines
 
 
 --
+-- Name: loyalty_adjustment_requests fk_rails_14d2f60a04; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_14d2f60a04 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_root_recovery_requests fk_rails_168dc3954d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.platform_root_recovery_requests
     ADD CONSTRAINT fk_rails_168dc3954d FOREIGN KEY (recovery_material_id) REFERENCES public.platform_root_recovery_materials(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: orders fk_rails_169bf452a1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders
+    ADD CONSTRAINT fk_rails_169bf452a1 FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
 
 
 --
@@ -20054,6 +20838,14 @@ ALTER TABLE ONLY public.cash_sessions
 
 
 --
+-- Name: customer_privacy_cases fk_rails_19b041ef49; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_rails_19b041ef49 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_goods_receipt_lines fk_rails_1ace3abe12; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20067,6 +20859,14 @@ ALTER TABLE ONLY public.inventory_goods_receipt_lines
 
 ALTER TABLE ONLY public.operations_print_job_events
     ADD CONSTRAINT fk_rails_1adec3979c FOREIGN KEY (operations_print_job_id) REFERENCES public.operations_print_jobs(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_rails_1bc3cc3fca; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_1bc3cc3fca FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20115,6 +20915,14 @@ ALTER TABLE ONLY public.daily_closing_reports
 
 ALTER TABLE ONLY public.cash_sessions
     ADD CONSTRAINT fk_rails_2093317d17 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_rails_20ab45d52a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_rails_20ab45d52a FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -20171,6 +20979,14 @@ ALTER TABLE ONLY public.preparation_execution_receipts
 
 ALTER TABLE ONLY public.inventory_goods_receipts
     ADD CONSTRAINT fk_rails_26400211a6 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_rails_2717930b65; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_2717930b65 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20262,6 +21078,14 @@ ALTER TABLE ONLY public.solid_queue_recurring_executions
 
 
 --
+-- Name: customer_consent_events fk_rails_31c574d35a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_rails_31c574d35a FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_cancellation_cases fk_rails_32e30e65fb; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20315,6 +21139,14 @@ ALTER TABLE ONLY public.payment_review_cases
 
 ALTER TABLE ONLY public.catalog_branch_availability_events
     ADD CONSTRAINT fk_rails_3439d5e303 FOREIGN KEY (catalog_branch_assortment_id) REFERENCES public.catalog_branch_assortments(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_rails_357e898181; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_357e898181 FOREIGN KEY (created_branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -20390,6 +21222,22 @@ ALTER TABLE ONLY public.preparation_cancellation_fences
 
 
 --
+-- Name: loyalty_ledger_entries fk_rails_3c6b0d9f58; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_rails_3c6b0d9f58 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_data_access_events fk_rails_3c95a68ce5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_rails_3c95a68ce5 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_settlement_contexts fk_rails_3ddfb298af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20443,6 +21291,22 @@ ALTER TABLE ONLY public.operations_print_jobs
 
 ALTER TABLE ONLY public.business_webauthn_credentials
     ADD CONSTRAINT fk_rails_4227828592 FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_rails_43fd474dc5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_rails_43fd474dc5 FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_rails_446737d217; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_rails_446737d217 FOREIGN KEY (reversal_of_entry_id) REFERENCES public.loyalty_ledger_entries(id) ON DELETE RESTRICT;
 
 
 --
@@ -20510,6 +21374,14 @@ ALTER TABLE ONLY public.platform_notification_email_deliveries
 
 
 --
+-- Name: branch_operational_profiles fk_rails_4a7abaaad6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_operational_profiles
+    ADD CONSTRAINT fk_rails_4a7abaaad6 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_blocked_executions fk_rails_4cd34e2228; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20542,6 +21414,14 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: loyalty_accounts fk_rails_4f9f37d236; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT fk_rails_4f9f37d236 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_counts fk_rails_502e641448; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20563,6 +21443,14 @@ ALTER TABLE ONLY public.cash_handovers
 
 ALTER TABLE ONLY public.order_table_reference_changes
     ADD CONSTRAINT fk_rails_51acc7ee86 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_phone_admissions fk_rails_51d6274150; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_admissions
+    ADD CONSTRAINT fk_rails_51d6274150 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -20606,6 +21494,14 @@ ALTER TABLE ONLY public.payment_refund_execution_attempts
 
 
 --
+-- Name: branch_operational_profiles fk_rails_555745c9a3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_operational_profiles
+    ADD CONSTRAINT fk_rails_555745c9a3 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_root_webauthn_credentials fk_rails_55a5a788de; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20635,6 +21531,22 @@ ALTER TABLE ONLY public.cash_handovers
 
 ALTER TABLE ONLY public.inventory_movements
     ADD CONSTRAINT fk_rails_5a348afa95 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_rails_5a5b16dcbe; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_5a5b16dcbe FOREIGN KEY (updated_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_privacy_cases fk_rails_5c93d1935d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_rails_5c93d1935d FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
 
 
 --
@@ -20822,6 +21734,14 @@ ALTER TABLE ONLY public.preparation_handoffs
 
 
 --
+-- Name: customer_data_access_events fk_rails_76f8e5ba1f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_rails_76f8e5ba1f FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_drawers fk_rails_770e478c5e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20883,6 +21803,22 @@ ALTER TABLE ONLY public.inventory_recipe_versions
 
 ALTER TABLE ONLY public.cash_counts
     ADD CONSTRAINT fk_rails_7b6bd572dd FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_rails_7b93c348d1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_7b93c348d1 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_rails_7be1b7a7be; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_7be1b7a7be FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -20966,6 +21902,14 @@ ALTER TABLE ONLY public.cash_handovers
 
 
 --
+-- Name: branch_operational_profiles fk_rails_851bca8517; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_operational_profiles
+    ADD CONSTRAINT fk_rails_851bca8517 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_recipe_versions fk_rails_854dcb5386; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21003,6 +21947,14 @@ ALTER TABLE ONLY public.cash_discrepancies
 
 ALTER TABLE ONLY public.inventory_consumptions
     ADD CONSTRAINT fk_rails_88998eba72 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_accounts fk_rails_88e5a34653; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT fk_rails_88e5a34653 FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
 
 
 --
@@ -21126,6 +22078,22 @@ ALTER TABLE ONLY public.order_table_reference_changes
 
 
 --
+-- Name: customer_service_notes fk_rails_989ba6d7ed; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_rails_989ba6d7ed FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_data_access_events fk_rails_9960cda501; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_rails_9960cda501 FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_movements fk_rails_99c21b775c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21198,6 +22166,14 @@ ALTER TABLE ONLY public.cash_movements
 
 
 --
+-- Name: loyalty_adjustment_requests fk_rails_a1a17e39d6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_a1a17e39d6 FOREIGN KEY (decided_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_movements fk_rails_a3f8666879; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21227,6 +22203,14 @@ ALTER TABLE ONLY public.business_authentication_events
 
 ALTER TABLE ONLY public.cash_discrepancies
     ADD CONSTRAINT fk_rails_a63d813ff6 FOREIGN KEY (disposed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_rails_a672ed6b45; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_a672ed6b45 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -21267,6 +22251,14 @@ ALTER TABLE ONLY public.inventory_materials
 
 ALTER TABLE ONLY public.preparation_remakes
     ADD CONSTRAINT fk_rails_abd23d42ab FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_rails_ac478280bd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_rails_ac478280bd FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -21422,6 +22414,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 
 --
+-- Name: customer_service_notes fk_rails_bc3d07db3a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_rails_bc3d07db3a FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_bc9f981155; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21435,6 +22435,14 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 ALTER TABLE ONLY public.payment_refund_approvals
     ADD CONSTRAINT fk_rails_bd5fa51541 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: loyalty_ledger_entries fk_rails_bdee89540e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_rails_bdee89540e FOREIGN KEY (loyalty_account_id) REFERENCES public.loyalty_accounts(id) ON DELETE RESTRICT;
 
 
 --
@@ -21515,6 +22523,14 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 
 ALTER TABLE ONLY public.preparation_handoffs
     ADD CONSTRAINT fk_rails_c7abcba86a FOREIGN KEY (ready_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_rails_c89e33b77b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_rails_c89e33b77b FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -21651,6 +22667,14 @@ ALTER TABLE ONLY public.preparation_handoffs
 
 ALTER TABLE ONLY public.platform_root_recovery_materials
     ADD CONSTRAINT fk_rails_d168fbbc16 FOREIGN KEY (platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_rails_d21e3bf6d1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_d21e3bf6d1 FOREIGN KEY (loyalty_account_id) REFERENCES public.loyalty_accounts(id) ON DELETE RESTRICT;
 
 
 --
@@ -21830,6 +22854,14 @@ ALTER TABLE ONLY public.operations_print_job_events
 
 
 --
+-- Name: customer_profiles fk_rails_e39c1ac0b0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_e39c1ac0b0 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_items fk_rails_e3cb28f071; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21854,6 +22886,14 @@ ALTER TABLE ONLY public.inventory_materials
 
 
 --
+-- Name: order_loyalty_redemptions fk_rails_e7b1550e23; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_e7b1550e23 FOREIGN KEY (loyalty_account_id) REFERENCES public.loyalty_accounts(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_cancellation_consequences fk_rails_e8b8ced80e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21867,6 +22907,14 @@ ALTER TABLE ONLY public.preparation_cancellation_consequences
 
 ALTER TABLE ONLY public.owner_membership_proposals
     ADD CONSTRAINT fk_rails_e929c38e34 FOREIGN KEY (governance_policy_id) REFERENCES public.owner_governance_policies(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_accounts fk_rails_e952a59c3a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT fk_rails_e952a59c3a FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
 
 
 --
@@ -21907,6 +22955,22 @@ ALTER TABLE ONLY public.owner_webauthn_ceremonies
 
 ALTER TABLE ONLY public.inventory_stocktakes
     ADD CONSTRAINT fk_rails_eeae728933 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_rails_ef19f5c6ed; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_rails_ef19f5c6ed FOREIGN KEY (ledger_entry_id) REFERENCES public.loyalty_ledger_entries(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_rails_f3f7c9dc01; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_rails_f3f7c9dc01 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -21974,6 +23038,14 @@ ALTER TABLE ONLY public.bank_transfer_beneficiary_configurations
 
 
 --
+-- Name: order_loyalty_redemptions fk_rails_fb599da8e0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_rails_fb599da8e0 FOREIGN KEY (ledger_entry_id) REFERENCES public.loyalty_ledger_entries(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_execution_receipts fk_rails_fb5fa60e74; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22011,6 +23083,14 @@ ALTER TABLE ONLY public.owner_membership_decisions
 
 ALTER TABLE ONLY public.inventory_stocktakes
     ADD CONSTRAINT fk_rails_fdb17323ea FOREIGN KEY (counted_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_phone_admissions fk_rails_fddb0b1f0c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_admissions
+    ADD CONSTRAINT fk_rails_fddb0b1f0c FOREIGN KEY (customer_profile_id) REFERENCES public.customer_profiles(id) ON DELETE RESTRICT;
 
 
 --
@@ -22963,6 +24043,11 @@ WHERE NOT EXISTS (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213040400'),
+('20261213040300'),
+('20261213040200'),
+('20261213040100'),
+('20261213040000'),
 ('20261213030000'),
 ('20261213020000'),
 ('20261213015000'),

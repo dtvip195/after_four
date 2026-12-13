@@ -22,7 +22,8 @@ module Payments
           settlement_transition_boundary:,
           id_generator:,
           clock:,
-          cash_ledger: Application::Ports::CashLedger::Null.new
+          cash_ledger: Application::Ports::CashLedger::Null.new,
+          loyalty_gateway: Application::Ports::LoyaltyGateway::Null.new
         )
           @order_gateway = order_gateway
           @payment_repository = payment_repository
@@ -34,6 +35,7 @@ module Payments
           @id_generator = id_generator
           @clock = clock
           @cash_ledger = cash_ledger
+          @loyalty_gateway = loyalty_gateway
         end
 
         def call(
@@ -131,6 +133,14 @@ module Payments
               )
             end
 
+            loyalty_gateway.record_earning(
+              transaction: transaction,
+              order: order,
+              payment: payment,
+              actor_id: actor_id,
+              occurred_at: decision_time
+            )
+
             dispatch, review_case = route_success(order, payment, outcome.attempt, actor_id, decision_time)
             audit_event = audit_log.payment_confirmed(
               transaction: transaction,
@@ -175,7 +185,7 @@ module Payments
 
         attr_reader :order_gateway, :payment_repository, :preparation_gateway,
           :review_case_gateway, :audit_log, :unit_of_work, :settlement_transition_boundary,
-          :id_generator, :clock, :cash_ledger
+          :id_generator, :clock, :cash_ledger, :loyalty_gateway
 
         def validate_authorization_scope!(authorization, method, order, actor_id)
           trusted = Application::Contracts::SettlementAuthorization.trusted?(authorization)

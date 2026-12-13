@@ -24,6 +24,7 @@ module Orders
         validates :commercial_schema_version, inclusion: { in: [ 1, 2 ] }
         validates :table_reference, length: { maximum: 32 }, allow_nil: true
         validate :table_reference_requires_dine_in
+        before_validation :default_stage_e_totals
 
         private
 
@@ -31,6 +32,11 @@ module Orders
           return if status == "draft" || total_amount.to_i.positive?
 
           errors.add(:total_amount, "must be positive after Draft")
+        end
+
+        def default_stage_e_totals
+          self.gross_total_amount = total_amount if gross_total_amount.nil? && !total_amount.nil?
+          self.loyalty_redemption_amount = 0 if loyalty_redemption_amount.nil?
         end
 
         def table_reference_requires_dine_in

@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
+import { CustomerOrderPanel } from "@/features/customers/components/customer-order-panel"
 import { useAuth } from "@/features/auth/auth-context"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
@@ -182,6 +183,7 @@ function PosPage() {
         </section>
 
         <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start" aria-label="Đơn hiện tại">
+          {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady} onOrder={setOrder} />}
           {selected && editable && order && (
             <ProductConfiguration item={selected} selections={selections} onSelections={setSelections} note={note} onNote={setNote}
               disabled={busy !== null}
@@ -270,7 +272,7 @@ function OrderPanel({ order, settlement, busy, commandReady, onTableReference, o
           </div>}
         </li>)}
       </ul>}
-      <div className="flex items-center justify-between border-t pt-4"><span className="font-medium">Tổng authoritative</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div>
+      <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Gross</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-brand-clay"><span>Loyalty</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng authoritative</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div></div>
       {editable && <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
         <ConfirmCommandButton

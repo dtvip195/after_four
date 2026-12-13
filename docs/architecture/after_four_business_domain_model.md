@@ -12,6 +12,14 @@
 
 **Platform Administration amendment:** The Owner's 2026-12-06 authorization supersedes the earlier Organization-parent hierarchy. The current canonical hierarchy is `Brand → Organization → Branch`; see [ADR-0020](adr/0020-platform-administration-identity-and-governance.md). The same date's later decision approved `qualified-majority-v2` for equal-Owner membership governance; see [ADR-0021](adr/0021-qualified-majority-owner-governance.md). References to Organization owning Brand or provisional governance in older retained evidence describe historical compatibility/evidence, not current domain authority.
 
+**Stage E implementation amendment:** The Owner's 2026-12-14 Stage E delegation authorizes the
+Customer, Loyalty, named-integration visibility, and multi-Branch behavior in
+[Stage E Delegated Owner Decisions](after_four_stage_e_delegated_owner_decisions.md). It implements,
+rather than replaces, the existing Owner-confirmed Customer and Loyalty boundaries. Customer Profiles
+and Loyalty Accounts are shared within one Organization and bound to its Brand; transaction, ledger,
+workforce, cash, inventory, and reporting facts retain Branch attribution. Cross-Brand sharing and
+automatic Customer merge/value transfer remain prohibited.
+
 ## 1. Purpose, sources, and decision provenance
 
 This specification reconciles three sources:
@@ -150,6 +158,23 @@ flowchart LR
 | Operations, Assets & Compliance | Reservations/tables, checklists, assets, maintenance, feedback, food-safety records, devices/printing | Core sales or payment state |
 
 `OWNER_CONFIRMED` architecture boundary: Workforce owns Employee identity, employment facts, and Employee Branch Assignment; Identity owns User, authentication, Sessions, Role Assignment, trusted authorization context, and authorization resolution; Organization owns Organization, Brand, and Branch. Identity may consume authoritative Employee Branch Assignment facts only through a narrow Workforce Application contract. Employee Branch Assignment is work eligibility and never grants authorization alone; non-Owner Branch authorization also requires an effective Role Assignment, resource scope, and the applicable capability. The 2026-11-26 ownership decision itself authorized no implementation; the later 2026-12-01 delegated Security Program authorization permits the bounded implementation recorded in ADR-0013 without granting a runtime capability, Production operation, or Production Authorization. Other context details in this table retain their stated provenance.
+
+### 3.1 Stage E implemented ownership refinement
+
+- **Customers** owns encrypted Customer Profile data, Organization-wide phone admission, consent and
+  service evidence, privacy cases, and controlled anonymization. It does not own Orders or authenticate
+  business users.
+- **Loyalty** owns one Account per Customer Profile, its append-only points ledger, redemption evidence,
+  and adjustment requests. Payment supplies successful settlement/refund facts through a port; Loyalty
+  never edits Payment history.
+- **Orders** owns optional Customer association and gross/redemption/payable totals. Guest Orders remain
+  valid and historical Order snapshots are not rewritten by Profile correction.
+- **Organization & Branches** owns the Branch directory. New Owner-created Branches start suspended;
+  onboarding coordination evaluates authoritative Manager, Catalog, and local configuration facts.
+- **Reporting** owns the Brand/Branch growth read projection behind an Application port. Owner
+  Administration consumes that contract and does not reach into Reporting persistence.
+- **Platform Notifications** retains the named Resend adapter and delivery evidence. Stage E adds safe
+  Owner-visible status, not a generic integration platform.
 
 ## 4. Core entity catalog and relationships
 

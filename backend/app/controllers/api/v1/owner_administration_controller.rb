@@ -4,7 +4,8 @@ module Api
       include OwnerSessionAuthentication
 
       COMMANDS = %i[
-        create_organization create_branch invite_workforce invite_owner_workforce
+        create_organization create_branch configure_branch activate_branch suspend_branch
+        invite_workforce invite_owner_workforce
         configure_bank_beneficiary revoke_bank_beneficiary_configuration create_governance_proposal
         decide_governance_proposal cancel_governance_proposal approve_support_access revoke_support_access
         transition_workforce cancel_workforce_invitation create_workforce_delegation
@@ -39,6 +40,41 @@ module Api
           brand_id: params[:brand_id], organization_id: params[:organization_id],
           name: params[:name], timezone_name: params[:timezone_name]
         }, status: :created)
+      end
+
+      def list_branch_onboarding
+        render_owner_operation(:list_branch_onboarding, brand_id: params[:brand_id],
+          organization_id: params[:organization_id])
+      end
+
+      def integration_status
+        render_owner_operation(:integration_status, brand_id: params[:brand_id])
+      end
+
+      def growth_overview
+        render_owner_operation(:growth_overview, brand_id: params[:brand_id])
+      end
+
+      def configure_branch
+        input = {
+          brand_id: params[:brand_id], id: params[:id],
+          settings: params.require(:settings).permit(:service_mode, :opening_time, :closing_time).to_h,
+          expected_version: expected_version!
+        }
+        return unless require_branch_step_up!("configure", input)
+        render_owner_operation(:configure_branch, input)
+      end
+
+      def activate_branch
+        input = { brand_id: params[:brand_id], id: params[:id], expected_version: expected_version! }
+        return unless require_branch_step_up!("activate", input)
+        render_owner_operation(:activate_branch, input)
+      end
+
+      def suspend_branch
+        input = { brand_id: params[:brand_id], id: params[:id], expected_version: expected_version! }
+        return unless require_branch_step_up!("suspend", input)
+        render_owner_operation(:suspend_branch, input)
       end
 
       def list_workforce
@@ -206,6 +242,23 @@ module Api
       end
 
       private
+
+      def require_branch_step_up!(decision, input)
+        require_owner_step_up!(
+          action_code: "platform.owner.branch.#{decision}",
+          target_id: params[:id],
+          intent: owner_command_intent(
+            resource_type: "branch_onboarding", resource_reference: params[:id],
+            decision:, attributes: input
+          )
+        )
+      end
+
+      def expected_version!
+        value = request.headers["If-Match"]&.match(/\A"v(0|[1-9]\d*)"\z/)&.[](1)
+        raise ActionController::ParameterMissing, "If-Match" unless value
+        value.to_i
+      end
 
       def render_owner_operation(operation, input = {}, status: :ok, **keywords)
         result = OwnerAdministrationComposition.use_case.call(

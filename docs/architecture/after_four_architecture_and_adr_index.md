@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR architecture maintainers
 
-**Last reconciled:** 2026-12-06
+**Last reconciled:** 2026-12-14
 
 **Scope:** Accepted architecture routing; does not authorize unrelated migration or feature work
 
@@ -25,6 +25,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
 | Internal frontend visual and interaction system | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md) |
 | Platform Administration | [Domain/security/governance](after_four_platform_administration.md), [API](after_four_platform_administration_api.md), [UI](after_four_platform_administration_ui.md), [Root operational recovery](after_four_platform_root_operational_recovery.md), [notification delivery](after_four_email_delivery_architecture.md), [event catalog](after_four_notification_event_catalog.md), [recipient routing](after_four_notification_recipient_routing_policy.md), [Production infrastructure](after_four_production_infrastructure_architecture.md), [Production security assessment](after_four_production_security_assessment.md), [ADR-0020](adr/0020-platform-administration-identity-and-governance.md), [ADR-0021](adr/0021-qualified-majority-owner-governance.md) |
+| Stage E growth and platform maturity | [Delegated decisions](after_four_stage_e_delegated_owner_decisions.md), [Vietnam privacy/legal research](../research/after_four_stage_e_vietnam_privacy_legal_research_2026_12_13.md), [completion report](../development/after_four_stage_e_completion_report.md) |
 
 ## ADR register
 

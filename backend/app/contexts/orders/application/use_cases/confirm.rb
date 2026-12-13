@@ -170,7 +170,10 @@ module Orders
             expected_version: expected_version,
             item_evidence: order.items.sort_by(&:id).map do |item|
               [ item.id, item.terms.evidence_fingerprint, item.quantity ]
-            end
+            end,
+            customer_profile_id: order.customer_profile_id,
+            gross_total_amount: order.gross_total_amount,
+            loyalty_redemption_amount: order.loyalty_redemption_amount
           }))
         end
 

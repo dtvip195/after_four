@@ -2,3 +2,7 @@ enforce_dependencies: strict
 
 dependencies:
   - .
+  - app/contexts/customers
+  - app/contexts/loyalty
+  - app/contexts/orders
+  - app/contexts/payments

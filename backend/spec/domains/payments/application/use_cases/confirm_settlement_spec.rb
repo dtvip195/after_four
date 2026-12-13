@@ -110,6 +110,18 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     def complete(**); end
   end
 
+  class RecordingLoyaltyGateway
+    attr_reader :earning
+
+    def record_earning(**attributes)
+      @earning = attributes
+    end
+
+    def record_refund_reversal(**)
+      raise "refund route was not expected"
+    end
+  end
+
   it "coordinates an eligible settlement through context-owned ports and returns Domain objects" do
     now = Time.utc(2026, 11, 26, 9, 0, 0)
     order = confirmed_order(now: now)
@@ -117,6 +129,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     payment_repository = InMemoryPaymentRepository.new(payment)
     preparation_gateway = InMemoryPreparationGateway.new
     audit_log = RecordingPaymentAuditLog.new
+    loyalty_gateway = RecordingLoyaltyGateway.new
     attempt_id = SecureRandom.uuid
 
     result = described_class.new(
@@ -127,6 +140,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
       audit_log: audit_log,
       unit_of_work: InMemoryPaymentUnitOfWork.new,
       settlement_transition_boundary: InMemorySettlementTransitionBoundary.new,
+      loyalty_gateway: loyalty_gateway,
       id_generator: -> { attempt_id },
       clock: -> { now + 60 }
     ).call(
@@ -144,6 +158,10 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     expect(result.payment).to have_attributes(funding_status: "fully_paid", successful_amount: 80_000)
     expect(result.preparation_dispatch).to equal(preparation_gateway.dispatch)
     expect(result).to have_attributes(review_case: nil, replayed: false)
+    expect(loyalty_gateway.earning).to include(
+      order: order, payment: payment, actor_id: order.created_by_actor_id,
+      occurred_at: now + 60
+    )
   end
 
   def confirmed_order(now:)

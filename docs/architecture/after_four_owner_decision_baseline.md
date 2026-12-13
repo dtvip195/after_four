@@ -4,10 +4,26 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-12-06
+**Latest decision update:** 2026-12-14
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
+
+## Stage E delegated implementation authority (2026-12-14)
+
+The Owner explicitly delegated Stage E product, business-policy, and technical decision authority for
+Customer/CRM, basic Loyalty, justified named integrations, and multi-Branch platform maturity. That
+authority permits implementation and delivery on the dedicated Stage E branch, but it does not allocate
+canonical `ODB-*` identifiers, alter superior Owner-confirmed Customer policies, authorize Production,
+or constitute legal certification. The resulting decisions are recorded as
+`DELEGATED_OWNER_DECISION_APPROVED` in the
+[Stage E Delegated Owner Decisions](after_four_stage_e_delegated_owner_decisions.md).
+
+The delegation authorizes the previously unimplemented Production MVP Customer/Loyalty scope within
+its existing policy boundaries. Automatic Customer Profile merge, phone/history/value transfer,
+cross-Brand sharing, points expiry, speculative provider integrations, Promotion automation, and tax or
+accounting engines remain excluded. Technical completion and operational acceptance are tracked
+separately in the [Stage E Completion Report](../development/after_four_stage_e_completion_report.md).
 
 ## Platform Administration authorization (2026-12-06)
 
