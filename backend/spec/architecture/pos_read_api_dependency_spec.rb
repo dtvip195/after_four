@@ -42,7 +42,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the sixty-seven approved Branch-scoped POS routes" do
+  it "exposes only the seventy-nine approved Branch-scoped operational routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -178,7 +178,31 @@ RSpec.describe "POS API dependency boundary" do
         "/api/v1/branches/:branch_id/preparation-tickets/:ticket_id/items/:id/completions(.:format)",
         "api/v1/preparation_execution", "complete_item" ],
       [ "POST", "/api/v1/branches/:branch_id/preparation-tickets/:id/completions(.:format)",
-        "api/v1/preparation_execution", "complete_ticket" ]
+        "api/v1/preparation_execution", "complete_ticket" ],
+      [ "GET", "/api/v1/branches/:branch_id/inventory(.:format)",
+        "api/v1/inventory", "index" ],
+      [ "GET", "/api/v1/branches/:branch_id/inventory/cost-report(.:format)",
+        "api/v1/inventory", "cost_report" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/materials(.:format)",
+        "api/v1/inventory", "create_material" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/suppliers(.:format)",
+        "api/v1/inventory", "create_supplier" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/recipes(.:format)",
+        "api/v1/inventory", "create_recipe" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/recipes/:id/submissions(.:format)",
+        "api/v1/inventory", "submit_recipe" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/recipes/:id/approvals(.:format)",
+        "api/v1/inventory", "approve_recipe" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/recipes/:id/activations(.:format)",
+        "api/v1/inventory", "activate_recipe" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/receipts(.:format)",
+        "api/v1/inventory", "receive_goods" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/stocktakes(.:format)",
+        "api/v1/inventory", "create_stocktake" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/stocktakes/:id/postings(.:format)",
+        "api/v1/inventory", "post_stocktake" ],
+      [ "POST", "/api/v1/branches/:branch_id/inventory/waste-events(.:format)",
+        "api/v1/inventory", "record_waste" ]
     )
   end
 

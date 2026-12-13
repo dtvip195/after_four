@@ -9460,6 +9460,21 @@ $$;
 
 
 --
+-- Name: protect_stage_d_history(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_stage_d_history() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Stage D inventory evidence is append-only'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: protect_terminal_payment_attempt_evidence(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11388,6 +11403,329 @@ CREATE TABLE public.employees (
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT employees_lock_version_nonnegative CHECK ((lock_version >= 0))
+);
+
+
+--
+-- Name: inventory_audit_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_audit_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    event_type character varying(64) NOT NULL,
+    subject_type character varying(64) NOT NULL,
+    subject_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_audit_events_metadata CHECK ((jsonb_typeof(metadata) = 'object'::text))
+);
+
+
+--
+-- Name: inventory_consumption_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_consumption_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    inventory_consumption_id uuid NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    quantity numeric(24,9) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    unit_cost_vnd numeric(24,9),
+    total_cost_vnd numeric(24,2),
+    movement_id uuid NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_consumption_lines_shape CHECK (((quantity > (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (((unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)) OR ((unit_cost_vnd IS NOT NULL) AND (unit_cost_vnd >= (0)::numeric) AND (total_cost_vnd IS NOT NULL) AND (total_cost_vnd >= (0)::numeric)))))
+);
+
+
+--
+-- Name: inventory_consumptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_consumptions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    preparation_ticket_id uuid NOT NULL,
+    preparation_item_id uuid NOT NULL,
+    source_order_id uuid NOT NULL,
+    source_order_item_id uuid NOT NULL,
+    catalog_variant_id uuid NOT NULL,
+    sold_quantity integer NOT NULL,
+    inventory_recipe_version_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    status character varying(32) NOT NULL,
+    failure_code character varying(64),
+    recognized_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_consumptions_lifecycle CHECK (((sold_quantity > 0) AND ((((status)::text = 'posted'::text) AND (failure_code IS NULL)) OR (((status)::text = 'intervention_required'::text) AND (failure_code IS NOT NULL)))))
+);
+
+
+--
+-- Name: inventory_goods_receipt_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_goods_receipt_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    inventory_goods_receipt_id uuid CONSTRAINT inventory_goods_receipt_lin_inventory_goods_receipt_id_not_null NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    received_quantity numeric(24,9) NOT NULL,
+    accepted_quantity numeric(24,9) NOT NULL,
+    rejected_quantity numeric(24,9) DEFAULT 0.0 NOT NULL,
+    purchase_unit character varying(64) NOT NULL,
+    normalized_base_quantity numeric(24,9) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    actual_total_cost_vnd numeric(24,2),
+    cost_evidence_classification character varying(32) CONSTRAINT inventory_goods_receipt_lin_cost_evidence_classificati_not_null NOT NULL,
+    cost_evidence_reference character varying(200),
+    lot_reference character varying(120),
+    expires_on date,
+    condition_note character varying(500),
+    movement_id uuid,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_goods_receipt_lines_shape CHECK (((received_quantity > (0)::numeric) AND (accepted_quantity >= (0)::numeric) AND (rejected_quantity >= (0)::numeric) AND (received_quantity = (accepted_quantity + rejected_quantity)) AND (normalized_base_quantity >= (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((cost_evidence_classification)::text = ANY (ARRAY[('verified_actual'::character varying)::text, ('missing'::character varying)::text])) AND ((((cost_evidence_classification)::text = 'verified_actual'::text) AND (actual_total_cost_vnd IS NOT NULL) AND (actual_total_cost_vnd >= (0)::numeric) AND (accepted_quantity > (0)::numeric) AND (cost_evidence_reference IS NOT NULL)) OR (((cost_evidence_classification)::text = 'missing'::text) AND (actual_total_cost_vnd IS NULL)))))
+);
+
+
+--
+-- Name: inventory_goods_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_goods_receipts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    inventory_supplier_id uuid NOT NULL,
+    supplier_document_reference character varying(200),
+    status character varying(24) NOT NULL,
+    received_by_actor_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    received_at timestamp(6) without time zone NOT NULL,
+    posted_at timestamp(6) without time zone,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_goods_receipts_lifecycle CHECK ((((status)::text = 'posted'::text) AND (posted_at IS NOT NULL)))
+);
+
+
+--
+-- Name: inventory_materials; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_materials (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    code character varying(64) NOT NULL,
+    name character varying(160) NOT NULL,
+    material_kind character varying(32) NOT NULL,
+    category character varying(80) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    purchase_unit character varying(64) NOT NULL,
+    purchase_to_base_factor numeric(24,9) NOT NULL,
+    catalog_variant_id uuid,
+    active boolean DEFAULT true NOT NULL,
+    perishable boolean DEFAULT false NOT NULL,
+    lot_tracking_required boolean DEFAULT false NOT NULL,
+    shelf_life_days integer,
+    storage_notes character varying(500),
+    provenance_classification character varying(48) NOT NULL,
+    provenance_reference character varying(200) NOT NULL,
+    created_by_actor_id uuid NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_materials_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((material_kind)::text = ANY (ARRAY[('ingredient'::character varying)::text, ('buy_finished'::character varying)::text, ('packaging'::character varying)::text])) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (purchase_to_base_factor > (0)::numeric) AND ((provenance_classification)::text = ANY (ARRAY[('owner_verified'::character varying)::text, ('operator_verified'::character varying)::text, ('supplier_document'::character varying)::text, ('pending_verification'::character varying)::text])) AND ((shelf_life_days IS NULL) OR (shelf_life_days > 0)) AND (((material_kind)::text = 'buy_finished'::text) OR (catalog_variant_id IS NULL))))
+);
+
+
+--
+-- Name: inventory_movements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_movements (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    sequence_number bigint NOT NULL,
+    movement_type character varying(32) NOT NULL,
+    quantity_delta numeric(24,9) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    balance_after numeric(24,9) NOT NULL,
+    unit_cost_vnd numeric(24,9),
+    total_cost_vnd numeric(24,2),
+    valuation_status character varying(24) NOT NULL,
+    source_type character varying(48) NOT NULL,
+    source_id uuid NOT NULL,
+    reversal_of_movement_id uuid,
+    actor_id uuid NOT NULL,
+    reason character varying(500),
+    idempotency_key character varying(200) NOT NULL,
+    effective_at timestamp(6) without time zone NOT NULL,
+    recorded_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_movements_shape CHECK ((((movement_type)::text = ANY (ARRAY[('opening_count'::character varying)::text, ('receipt'::character varying)::text, ('consumption'::character varying)::text, ('waste'::character varying)::text, ('stocktake_adjustment'::character varying)::text, ('correction'::character varying)::text, ('reversal'::character varying)::text])) AND (quantity_delta <> (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (balance_after >= (0)::numeric) AND ((valuation_status)::text = ANY (ARRAY[('valued'::character varying)::text, ('unvalued'::character varying)::text])) AND ((((valuation_status)::text = 'valued'::text) AND (unit_cost_vnd IS NOT NULL) AND (total_cost_vnd IS NOT NULL)) OR (((valuation_status)::text = 'unvalued'::text) AND (unit_cost_vnd IS NULL) AND (total_cost_vnd IS NULL)))))
+);
+
+
+--
+-- Name: inventory_positions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_positions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    quantity numeric(24,9) DEFAULT 0.0 NOT NULL,
+    average_unit_cost_vnd numeric(24,9),
+    initialized boolean DEFAULT false NOT NULL,
+    movement_sequence bigint DEFAULT 0 NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_positions_shape CHECK ((((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND (quantity >= (0)::numeric) AND ((average_unit_cost_vnd IS NULL) OR (average_unit_cost_vnd >= (0)::numeric)) AND (movement_sequence >= 0) AND (initialized OR (quantity = (0)::numeric))))
+);
+
+
+--
+-- Name: inventory_recipe_components; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_recipe_components (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    inventory_recipe_version_id uuid CONSTRAINT inventory_recipe_components_inventory_recipe_version_i_not_null NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    quantity numeric(24,9) NOT NULL,
+    unit character varying(16) NOT NULL,
+    base_quantity numeric(24,9) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_recipe_components_shape CHECK (((quantity > (0)::numeric) AND (base_quantity > (0)::numeric) AND ((unit)::text = ANY (ARRAY[('g'::character varying)::text, ('kg'::character varying)::text, ('ml'::character varying)::text, ('l'::character varying)::text, ('each'::character varying)::text])) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text]))))
+);
+
+
+--
+-- Name: inventory_recipe_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_recipe_versions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    catalog_variant_id uuid NOT NULL,
+    version_number integer NOT NULL,
+    status character varying(24) NOT NULL,
+    yield_quantity numeric(24,9) NOT NULL,
+    yield_unit character varying(16) NOT NULL,
+    servings_yield numeric(18,6) NOT NULL,
+    evidence_reference character varying(200) NOT NULL,
+    created_by_actor_id uuid NOT NULL,
+    submitted_by_actor_id uuid,
+    approved_by_actor_id uuid,
+    submitted_at timestamp(6) without time zone,
+    approved_at timestamp(6) without time zone,
+    effective_at timestamp(6) without time zone,
+    superseded_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_recipe_versions_lifecycle CHECK (((version_number > 0) AND (yield_quantity > (0)::numeric) AND (servings_yield > (0)::numeric) AND ((yield_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('submitted'::character varying)::text, ('approved'::character varying)::text, ('effective'::character varying)::text, ('superseded'::character varying)::text, ('withdrawn'::character varying)::text, ('rejected'::character varying)::text])) AND ((length(btrim((evidence_reference)::text)) >= 1) AND (length(btrim((evidence_reference)::text)) <= 200)) AND ((((status)::text = 'draft'::text) AND (submitted_by_actor_id IS NULL) AND (approved_by_actor_id IS NULL) AND (submitted_at IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'submitted'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NULL) AND (approved_at IS NULL) AND (effective_at IS NULL)) OR (((status)::text = 'approved'::text) AND (submitted_by_actor_id IS NOT NULL) AND (submitted_at IS NOT NULL) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NULL)) OR (((status)::text = 'effective'::text) AND (approved_by_actor_id IS NOT NULL) AND (approved_at IS NOT NULL) AND (effective_at IS NOT NULL) AND (superseded_at IS NULL)) OR (((status)::text = 'superseded'::text) AND (effective_at IS NOT NULL) AND (superseded_at IS NOT NULL)) OR ((status)::text = ANY (ARRAY[('withdrawn'::character varying)::text, ('rejected'::character varying)::text])))))
+);
+
+
+--
+-- Name: inventory_stocktake_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_stocktake_lines (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    inventory_stocktake_id uuid NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    book_quantity numeric(24,9),
+    book_movement_sequence bigint NOT NULL,
+    physical_quantity numeric(24,9) NOT NULL,
+    variance_quantity numeric(24,9),
+    base_unit character varying(16) NOT NULL,
+    verified_unit_cost_vnd numeric(24,9),
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_stocktake_lines_shape CHECK (((physical_quantity >= (0)::numeric) AND (book_movement_sequence >= 0) AND ((book_quantity IS NULL) OR (book_quantity >= (0)::numeric)) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((verified_unit_cost_vnd IS NULL) OR (verified_unit_cost_vnd >= (0)::numeric))))
+);
+
+
+--
+-- Name: inventory_stocktakes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_stocktakes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    status character varying(24) NOT NULL,
+    cutoff_at timestamp(6) without time zone NOT NULL,
+    counted_by_actor_id uuid NOT NULL,
+    approved_by_actor_id uuid,
+    reason character varying(500),
+    create_idempotency_key character varying(200) NOT NULL,
+    post_idempotency_key character varying(200),
+    counted_at timestamp(6) without time zone NOT NULL,
+    posted_at timestamp(6) without time zone,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_stocktakes_lifecycle CHECK (((((status)::text = 'counted'::text) AND (approved_by_actor_id IS NULL) AND (posted_at IS NULL) AND (post_idempotency_key IS NULL)) OR (((status)::text = 'posted'::text) AND (approved_by_actor_id IS NOT NULL) AND (posted_at IS NOT NULL) AND (post_idempotency_key IS NOT NULL) AND (reason IS NOT NULL) AND ((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))))
+);
+
+
+--
+-- Name: inventory_suppliers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_suppliers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    code character varying(64) NOT NULL,
+    name character varying(160) NOT NULL,
+    document_reference character varying(200),
+    provenance_classification character varying(48) NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    created_by_actor_id uuid NOT NULL,
+    lock_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT inventory_suppliers_shape CHECK ((((code)::text ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'::text) AND ((length(btrim((name)::text)) >= 1) AND (length(btrim((name)::text)) <= 160)) AND ((provenance_classification)::text = ANY (ARRAY[('owner_verified'::character varying)::text, ('operator_verified'::character varying)::text, ('supplier_document'::character varying)::text, ('pending_verification'::character varying)::text]))))
+);
+
+
+--
+-- Name: inventory_waste_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_waste_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    organization_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    inventory_material_id uuid NOT NULL,
+    reason_code character varying(32) NOT NULL,
+    explanation character varying(500) NOT NULL,
+    quantity numeric(24,9) NOT NULL,
+    base_unit character varying(16) NOT NULL,
+    related_preparation_item_id uuid,
+    related_stocktake_id uuid,
+    recorded_by_actor_id uuid NOT NULL,
+    movement_id uuid NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    occurred_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT inventory_waste_events_shape CHECK ((((reason_code)::text = ANY (ARRAY[('expired_spoiled'::character varying)::text, ('preparation_error'::character varying)::text, ('dropped_damaged'::character varying)::text, ('remake'::character varying)::text, ('stocktake_discrepancy'::character varying)::text, ('other'::character varying)::text])) AND (quantity > (0)::numeric) AND ((base_unit)::text = ANY (ARRAY[('g'::character varying)::text, ('ml'::character varying)::text, ('each'::character varying)::text])) AND ((length(btrim((explanation)::text)) >= 1) AND (length(btrim((explanation)::text)) <= 500))))
 );
 
 
@@ -14202,6 +14540,118 @@ ALTER TABLE ONLY public.employees
 
 
 --
+-- Name: inventory_audit_events inventory_audit_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_audit_events
+    ADD CONSTRAINT inventory_audit_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_consumption_lines inventory_consumption_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumption_lines
+    ADD CONSTRAINT inventory_consumption_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_consumptions inventory_consumptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumptions
+    ADD CONSTRAINT inventory_consumptions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_goods_receipt_lines inventory_goods_receipt_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipt_lines
+    ADD CONSTRAINT inventory_goods_receipt_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_goods_receipts inventory_goods_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipts
+    ADD CONSTRAINT inventory_goods_receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_materials inventory_materials_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_materials
+    ADD CONSTRAINT inventory_materials_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_movements inventory_movements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT inventory_movements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_positions inventory_positions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_positions
+    ADD CONSTRAINT inventory_positions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_recipe_components inventory_recipe_components_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_components
+    ADD CONSTRAINT inventory_recipe_components_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_recipe_versions inventory_recipe_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT inventory_recipe_versions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_stocktake_lines inventory_stocktake_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktake_lines
+    ADD CONSTRAINT inventory_stocktake_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_stocktakes inventory_stocktakes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktakes
+    ADD CONSTRAINT inventory_stocktakes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_suppliers inventory_suppliers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_suppliers
+    ADD CONSTRAINT inventory_suppliers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: inventory_waste_events inventory_waste_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT inventory_waste_events_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: operations_print_job_events operations_print_job_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15306,6 +15756,146 @@ CREATE INDEX index_employees_on_organization_id ON public.employees USING btree 
 
 
 --
+-- Name: index_inventory_audit_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_audit_events_on_branch_id ON public.inventory_audit_events USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_audit_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_audit_events_on_organization_id ON public.inventory_audit_events USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_consumptions_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_consumptions_on_branch_id ON public.inventory_consumptions USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_consumptions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_consumptions_on_organization_id ON public.inventory_consumptions USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_goods_receipts_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_goods_receipts_on_branch_id ON public.inventory_goods_receipts USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_goods_receipts_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_goods_receipts_on_organization_id ON public.inventory_goods_receipts USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_materials_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_materials_on_branch_id ON public.inventory_materials USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_materials_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_materials_on_organization_id ON public.inventory_materials USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_movements_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_movements_on_branch_id ON public.inventory_movements USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_movements_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_movements_on_organization_id ON public.inventory_movements USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_positions_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_positions_on_branch_id ON public.inventory_positions USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_positions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_positions_on_organization_id ON public.inventory_positions USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_recipe_versions_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_recipe_versions_on_branch_id ON public.inventory_recipe_versions USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_recipe_versions_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_recipe_versions_on_organization_id ON public.inventory_recipe_versions USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_stocktakes_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_stocktakes_on_branch_id ON public.inventory_stocktakes USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_stocktakes_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_stocktakes_on_organization_id ON public.inventory_stocktakes USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_suppliers_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_suppliers_on_branch_id ON public.inventory_suppliers USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_suppliers_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_suppliers_on_organization_id ON public.inventory_suppliers USING btree (organization_id);
+
+
+--
+-- Name: index_inventory_waste_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_waste_events_on_branch_id ON public.inventory_waste_events USING btree (branch_id);
+
+
+--
+-- Name: index_inventory_waste_events_on_organization_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_inventory_waste_events_on_organization_id ON public.inventory_waste_events USING btree (organization_id);
+
+
+--
 -- Name: index_operations_print_job_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16244,6 +16834,20 @@ CREATE INDEX ix_employee_branch_assignments_scope_time ON public.employee_branch
 
 
 --
+-- Name: ix_inventory_audit_events_subject; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_inventory_audit_events_subject ON public.inventory_audit_events USING btree (branch_id, subject_type, subject_id, occurred_at);
+
+
+--
+-- Name: ix_inventory_movements_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_inventory_movements_history ON public.inventory_movements USING btree (branch_id, recorded_at, id);
+
+
+--
 -- Name: ix_operations_print_jobs_source; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -16836,6 +17440,139 @@ CREATE UNIQUE INDEX uq_employees_id_organization ON public.employees USING btree
 --
 
 COMMENT ON INDEX public.uq_employees_id_organization IS 'POS-2A-B2:20261128121000:MIGRATION_OWNED';
+
+
+--
+-- Name: uq_inventory_audit_events_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_audit_events_request ON public.inventory_audit_events USING btree (branch_id, event_type, idempotency_key);
+
+
+--
+-- Name: uq_inventory_consumption_lines_material; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_consumption_lines_material ON public.inventory_consumption_lines USING btree (inventory_consumption_id, inventory_material_id);
+
+
+--
+-- Name: uq_inventory_consumptions_preparation_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_consumptions_preparation_item ON public.inventory_consumptions USING btree (branch_id, preparation_item_id);
+
+
+--
+-- Name: uq_inventory_consumptions_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_consumptions_request ON public.inventory_consumptions USING btree (branch_id, idempotency_key);
+
+
+--
+-- Name: uq_inventory_goods_receipts_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_goods_receipts_request ON public.inventory_goods_receipts USING btree (branch_id, idempotency_key);
+
+
+--
+-- Name: uq_inventory_materials_branch_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_materials_branch_code ON public.inventory_materials USING btree (branch_id, code);
+
+
+--
+-- Name: uq_inventory_materials_buy_variant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_materials_buy_variant ON public.inventory_materials USING btree (branch_id, catalog_variant_id) WHERE (catalog_variant_id IS NOT NULL);
+
+
+--
+-- Name: uq_inventory_movements_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_movements_request ON public.inventory_movements USING btree (branch_id, idempotency_key);
+
+
+--
+-- Name: uq_inventory_movements_sequence; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_movements_sequence ON public.inventory_movements USING btree (branch_id, inventory_material_id, sequence_number);
+
+
+--
+-- Name: uq_inventory_positions_material; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_positions_material ON public.inventory_positions USING btree (branch_id, inventory_material_id);
+
+
+--
+-- Name: uq_inventory_receipt_lines_material; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_receipt_lines_material ON public.inventory_goods_receipt_lines USING btree (inventory_goods_receipt_id, inventory_material_id);
+
+
+--
+-- Name: uq_inventory_recipe_components_material; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_recipe_components_material ON public.inventory_recipe_components USING btree (inventory_recipe_version_id, inventory_material_id);
+
+
+--
+-- Name: uq_inventory_recipe_versions_effective; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_recipe_versions_effective ON public.inventory_recipe_versions USING btree (branch_id, catalog_variant_id) WHERE ((status)::text = 'effective'::text);
+
+
+--
+-- Name: uq_inventory_recipe_versions_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_recipe_versions_identity ON public.inventory_recipe_versions USING btree (branch_id, catalog_variant_id, version_number);
+
+
+--
+-- Name: uq_inventory_stocktake_lines_material; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_stocktake_lines_material ON public.inventory_stocktake_lines USING btree (inventory_stocktake_id, inventory_material_id);
+
+
+--
+-- Name: uq_inventory_stocktakes_create; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_stocktakes_create ON public.inventory_stocktakes USING btree (branch_id, create_idempotency_key);
+
+
+--
+-- Name: uq_inventory_stocktakes_post; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_stocktakes_post ON public.inventory_stocktakes USING btree (branch_id, post_idempotency_key) WHERE (post_idempotency_key IS NOT NULL);
+
+
+--
+-- Name: uq_inventory_suppliers_branch_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_suppliers_branch_code ON public.inventory_suppliers USING btree (branch_id, code);
+
+
+--
+-- Name: uq_inventory_waste_events_request; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_inventory_waste_events_request ON public.inventory_waste_events USING btree (branch_id, idempotency_key);
 
 
 --
@@ -17823,6 +18560,62 @@ CREATE CONSTRAINT TRIGGER employee_branch_assignments_supersession_consistent AF
 --
 
 CREATE TRIGGER employees_reject_truncate BEFORE TRUNCATE ON public.employees FOR EACH STATEMENT EXECUTE FUNCTION public.workforce_reject_history_truncate();
+
+
+--
+-- Name: inventory_audit_events inventory_audit_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_audit_events_immutable BEFORE DELETE OR UPDATE ON public.inventory_audit_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_consumption_lines inventory_consumption_lines_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_consumption_lines_immutable BEFORE DELETE OR UPDATE ON public.inventory_consumption_lines FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_consumptions inventory_consumptions_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_consumptions_immutable BEFORE DELETE OR UPDATE ON public.inventory_consumptions FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_goods_receipt_lines inventory_goods_receipt_lines_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_goods_receipt_lines_immutable BEFORE DELETE OR UPDATE ON public.inventory_goods_receipt_lines FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_goods_receipts inventory_goods_receipts_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_goods_receipts_immutable BEFORE DELETE OR UPDATE ON public.inventory_goods_receipts FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_movements inventory_movements_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_movements_immutable BEFORE DELETE OR UPDATE ON public.inventory_movements FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_stocktake_lines inventory_stocktake_lines_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_stocktake_lines_immutable BEFORE DELETE OR UPDATE ON public.inventory_stocktake_lines FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
+
+
+--
+-- Name: inventory_waste_events inventory_waste_events_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER inventory_waste_events_immutable BEFORE DELETE OR UPDATE ON public.inventory_waste_events FOR EACH ROW EXECUTE FUNCTION public.protect_stage_d_history();
 
 
 --
@@ -19061,6 +19854,14 @@ ALTER TABLE ONLY public.order_table_reference_changes
 
 
 --
+-- Name: inventory_recipe_components fk_rails_01b64095a8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_components
+    ADD CONSTRAINT fk_rails_01b64095a8 FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_quarantines fk_rails_04b3a15bc4; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19117,6 +19918,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 
 --
+-- Name: inventory_recipe_versions fk_rails_09f530f35c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT fk_rails_09f530f35c FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: workforce_invitation_delegations fk_rails_09fbfc1d60; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19130,6 +19939,14 @@ ALTER TABLE ONLY public.workforce_invitation_delegations
 
 ALTER TABLE ONLY public.preparation_handoffs
     ADD CONSTRAINT fk_rails_0af604c6e7 FOREIGN KEY (handed_over_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_waste_events fk_rails_0b4db1eb6d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_0b4db1eb6d FOREIGN KEY (related_stocktake_id) REFERENCES public.inventory_stocktakes(id) ON DELETE RESTRICT;
 
 
 --
@@ -19205,6 +20022,14 @@ ALTER TABLE ONLY public.owner_membership_decisions
 
 
 --
+-- Name: inventory_consumption_lines fk_rails_13dd0fe652; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumption_lines
+    ADD CONSTRAINT fk_rails_13dd0fe652 FOREIGN KEY (inventory_consumption_id) REFERENCES public.inventory_consumptions(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: platform_root_recovery_requests fk_rails_168dc3954d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19229,6 +20054,14 @@ ALTER TABLE ONLY public.cash_sessions
 
 
 --
+-- Name: inventory_goods_receipt_lines fk_rails_1ace3abe12; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipt_lines
+    ADD CONSTRAINT fk_rails_1ace3abe12 FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: operations_print_job_events fk_rails_1adec3979c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19250,6 +20083,14 @@ ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT fk_rails_1d02628c9b FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_consumptions fk_rails_1e935a5e3d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumptions
+    ADD CONSTRAINT fk_rails_1e935a5e3d FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -19285,6 +20126,14 @@ ALTER TABLE ONLY public.preparation_cancellation_fences
 
 
 --
+-- Name: inventory_waste_events fk_rails_21917994ab; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_21917994ab FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_remakes fk_rails_227e0a5c57; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19317,6 +20166,14 @@ ALTER TABLE ONLY public.preparation_execution_receipts
 
 
 --
+-- Name: inventory_goods_receipts fk_rails_26400211a6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipts
+    ADD CONSTRAINT fk_rails_26400211a6 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatch_attempts fk_rails_27bdb573b1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19341,11 +20198,35 @@ ALTER TABLE ONLY public.preparation_transition_contexts
 
 
 --
+-- Name: inventory_waste_events fk_rails_2ba8984ab5; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_2ba8984ab5 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_consumptions fk_rails_2c141a7cff; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumptions
+    ADD CONSTRAINT fk_rails_2c141a7cff FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: workforce_access_invitations fk_rails_2d5be1d0c7; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.workforce_access_invitations
     ADD CONSTRAINT fk_rails_2d5be1d0c7 FOREIGN KEY (invitation_delegation_id) REFERENCES public.workforce_invitation_delegations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_stocktake_lines fk_rails_2dc48f6ea8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktake_lines
+    ADD CONSTRAINT fk_rails_2dc48f6ea8 FOREIGN KEY (inventory_stocktake_id) REFERENCES public.inventory_stocktakes(id) ON DELETE RESTRICT;
 
 
 --
@@ -19394,6 +20275,14 @@ ALTER TABLE ONLY public.order_cancellation_cases
 
 ALTER TABLE ONLY public.payment_refunds
     ADD CONSTRAINT fk_rails_32feb9d382 FOREIGN KEY (payment_id) REFERENCES public.payments(id);
+
+
+--
+-- Name: inventory_consumptions fk_rails_330045c180; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumptions
+    ADD CONSTRAINT fk_rails_330045c180 FOREIGN KEY (inventory_recipe_version_id) REFERENCES public.inventory_recipe_versions(id) ON DELETE RESTRICT;
 
 
 --
@@ -19509,6 +20398,14 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: inventory_stocktakes fk_rails_3e2ede077a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktakes
+    ADD CONSTRAINT fk_rails_3e2ede077a FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: workforce_access_invitations fk_rails_3e3c5e1219; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19554,6 +20451,14 @@ ALTER TABLE ONLY public.business_webauthn_credentials
 
 ALTER TABLE ONLY public.cash_handovers
     ADD CONSTRAINT fk_rails_465dd84f75 FOREIGN KEY (outgoing_cash_session_id) REFERENCES public.cash_sessions(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_waste_events fk_rails_46671ce271; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_46671ce271 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -19621,6 +20526,14 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 
 --
+-- Name: inventory_suppliers fk_rails_4eb7668082; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_suppliers
+    ADD CONSTRAINT fk_rails_4eb7668082 FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_settlement_contexts fk_rails_4ed08a6f97; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19661,6 +20574,14 @@ ALTER TABLE ONLY public.catalog_branch_availability_events
 
 
 --
+-- Name: inventory_recipe_versions fk_rails_534746ed94; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT fk_rails_534746ed94 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_decisions fk_rails_5352921c01; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19693,11 +20614,27 @@ ALTER TABLE ONLY public.platform_root_webauthn_credentials
 
 
 --
+-- Name: inventory_waste_events fk_rails_5652a7feb0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_5652a7feb0 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_handovers fk_rails_58da2025f1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cash_handovers
     ADD CONSTRAINT fk_rails_58da2025f1 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_movements fk_rails_5a348afa95; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT fk_rails_5a348afa95 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -19738,6 +20675,22 @@ ALTER TABLE ONLY public.order_operational_case_events
 
 ALTER TABLE ONLY public.cash_handovers
     ADD CONSTRAINT fk_rails_61e6e20071 FOREIGN KEY (outgoing_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_audit_events fk_rails_625974dc69; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_audit_events
+    ADD CONSTRAINT fk_rails_625974dc69 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_goods_receipt_lines fk_rails_64c345904d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipt_lines
+    ADD CONSTRAINT fk_rails_64c345904d FOREIGN KEY (inventory_goods_receipt_id) REFERENCES public.inventory_goods_receipts(id) ON DELETE RESTRICT;
 
 
 --
@@ -19837,6 +20790,14 @@ ALTER TABLE ONLY public.cash_movements
 
 
 --
+-- Name: inventory_recipe_versions fk_rails_71fb4ee176; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT fk_rails_71fb4ee176 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_operational_case_events fk_rails_72cdc3da91; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19909,6 +20870,14 @@ ALTER TABLE ONLY public.payment_refund_execution_attempts
 
 
 --
+-- Name: inventory_recipe_versions fk_rails_7a021d371e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT fk_rails_7a021d371e FOREIGN KEY (submitted_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_counts fk_rails_7b6bd572dd; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19930,6 +20899,22 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 ALTER TABLE ONLY public.cash_sessions
     ADD CONSTRAINT fk_rails_7c62b3a871 FOREIGN KEY (closed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_stocktakes fk_rails_7c6840caef; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktakes
+    ADD CONSTRAINT fk_rails_7c6840caef FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_movements fk_rails_7c8b951b27; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT fk_rails_7c8b951b27 FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
 
 
 --
@@ -19957,6 +20942,14 @@ ALTER TABLE ONLY public.operations_print_jobs
 
 
 --
+-- Name: inventory_goods_receipts fk_rails_80e43cf54b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipts
+    ADD CONSTRAINT fk_rails_80e43cf54b FOREIGN KEY (received_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: solid_queue_ready_executions fk_rails_81fcbd66af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19973,6 +20966,14 @@ ALTER TABLE ONLY public.cash_handovers
 
 
 --
+-- Name: inventory_recipe_versions fk_rails_854dcb5386; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_versions
+    ADD CONSTRAINT fk_rails_854dcb5386 FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: owner_recovery_grants fk_rails_857b58135f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19981,11 +20982,27 @@ ALTER TABLE ONLY public.owner_recovery_grants
 
 
 --
+-- Name: inventory_goods_receipts fk_rails_85ad923d3c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipts
+    ADD CONSTRAINT fk_rails_85ad923d3c FOREIGN KEY (inventory_supplier_id) REFERENCES public.inventory_suppliers(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_discrepancies fk_rails_87923e7ed3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cash_discrepancies
     ADD CONSTRAINT fk_rails_87923e7ed3 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_consumptions fk_rails_88998eba72; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumptions
+    ADD CONSTRAINT fk_rails_88998eba72 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -20045,11 +21062,43 @@ ALTER TABLE ONLY public.cash_counts
 
 
 --
+-- Name: inventory_consumption_lines fk_rails_8fb95eff44; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumption_lines
+    ADD CONSTRAINT fk_rails_8fb95eff44 FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_audit_events fk_rails_92614e5b9b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_audit_events
+    ADD CONSTRAINT fk_rails_92614e5b9b FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_tickets fk_rails_927fcbaed0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT fk_rails_927fcbaed0 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_audit_events fk_rails_94340c85d8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_audit_events
+    ADD CONSTRAINT fk_rails_94340c85d8 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_stocktake_lines fk_rails_95f629cf54; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktake_lines
+    ADD CONSTRAINT fk_rails_95f629cf54 FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
 
 
 --
@@ -20074,6 +21123,14 @@ ALTER TABLE ONLY public.owner_recovery_grants
 
 ALTER TABLE ONLY public.order_table_reference_changes
     ADD CONSTRAINT fk_rails_97141eb33b FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_movements fk_rails_99c21b775c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT fk_rails_99c21b775c FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -20141,6 +21198,14 @@ ALTER TABLE ONLY public.cash_movements
 
 
 --
+-- Name: inventory_movements fk_rails_a3f8666879; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT fk_rails_a3f8666879 FOREIGN KEY (reversal_of_movement_id) REFERENCES public.inventory_movements(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: business_webauthn_ceremonies fk_rails_a44d8069ea; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20165,6 +21230,14 @@ ALTER TABLE ONLY public.cash_discrepancies
 
 
 --
+-- Name: inventory_positions fk_rails_a8e12eaa6c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_positions
+    ADD CONSTRAINT fk_rails_a8e12eaa6c FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: business_webauthn_ceremonies fk_rails_aa64f2846d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20181,11 +21254,27 @@ ALTER TABLE ONLY public.preparation_remakes
 
 
 --
+-- Name: inventory_materials fk_rails_ab238de713; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_materials
+    ADD CONSTRAINT fk_rails_ab238de713 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_remakes fk_rails_abd23d42ab; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_remakes
     ADD CONSTRAINT fk_rails_abd23d42ab FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_materials fk_rails_ac52ad0d52; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_materials
+    ADD CONSTRAINT fk_rails_ac52ad0d52 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
 
 
 --
@@ -20290,6 +21379,14 @@ ALTER TABLE ONLY public.payment_attempts
 
 ALTER TABLE ONLY public.order_table_reference_changes
     ADD CONSTRAINT fk_rails_b7ce809cf3 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_goods_receipts fk_rails_b8193410e9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipts
+    ADD CONSTRAINT fk_rails_b8193410e9 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -20421,6 +21518,14 @@ ALTER TABLE ONLY public.preparation_handoffs
 
 
 --
+-- Name: inventory_waste_events fk_rails_c8d9009e7a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_waste_events
+    ADD CONSTRAINT fk_rails_c8d9009e7a FOREIGN KEY (movement_id) REFERENCES public.inventory_movements(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_sessions fk_rails_c94b826b9d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20442,6 +21547,14 @@ ALTER TABLE ONLY public.payment_reconciliation_evidence
 
 ALTER TABLE ONLY public.order_cancellation_cases
     ADD CONSTRAINT fk_rails_c99dda685c FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_movements fk_rails_ca6e7c4468; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_movements
+    ADD CONSTRAINT fk_rails_ca6e7c4468 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20490,6 +21603,14 @@ ALTER TABLE ONLY public.operations_print_job_events
 
 ALTER TABLE ONLY public.preparation_delivery_contexts
     ADD CONSTRAINT fk_rails_ce652ed789 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_positions fk_rails_cfa275937b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_positions
+    ADD CONSTRAINT fk_rails_cfa275937b FOREIGN KEY (inventory_material_id) REFERENCES public.inventory_materials(id) ON DELETE RESTRICT;
 
 
 --
@@ -20589,6 +21710,22 @@ ALTER TABLE ONLY public.preparation_handoff_events
 
 
 --
+-- Name: inventory_positions fk_rails_d62dfb62bf; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_positions
+    ADD CONSTRAINT fk_rails_d62dfb62bf FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_consumption_lines fk_rails_d763c2439f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_consumption_lines
+    ADD CONSTRAINT fk_rails_d763c2439f FOREIGN KEY (movement_id) REFERENCES public.inventory_movements(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: users fk_rails_d7b9ff90af; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20618,6 +21755,14 @@ ALTER TABLE ONLY public.payment_reconciliation_cases
 
 ALTER TABLE ONLY public.owner_webauthn_credentials
     ADD CONSTRAINT fk_rails_db2ae9ee23 FOREIGN KEY (owner_recovery_grant_id) REFERENCES public.owner_recovery_grants(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_recipe_components fk_rails_db9fc44e4d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_recipe_components
+    ADD CONSTRAINT fk_rails_db9fc44e4d FOREIGN KEY (inventory_recipe_version_id) REFERENCES public.inventory_recipe_versions(id) ON DELETE RESTRICT;
 
 
 --
@@ -20661,6 +21806,14 @@ ALTER TABLE ONLY public.business_authentication_events
 
 
 --
+-- Name: inventory_suppliers fk_rails_e00e6dae34; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_suppliers
+    ADD CONSTRAINT fk_rails_e00e6dae34 FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_remakes fk_rails_e08a790d10; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20690,6 +21843,14 @@ ALTER TABLE ONLY public.order_items
 
 ALTER TABLE ONLY public.cash_movements
     ADD CONSTRAINT fk_rails_e594bee8ad FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_materials fk_rails_e72d29db6f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_materials
+    ADD CONSTRAINT fk_rails_e72d29db6f FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20738,6 +21899,14 @@ ALTER TABLE ONLY public.preparation_handoff_events
 
 ALTER TABLE ONLY public.owner_webauthn_ceremonies
     ADD CONSTRAINT fk_rails_ec8d536974 FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_stocktakes fk_rails_eeae728933; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktakes
+    ADD CONSTRAINT fk_rails_eeae728933 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
 
 
 --
@@ -20834,6 +22003,30 @@ ALTER TABLE ONLY public.business_action_assurances
 
 ALTER TABLE ONLY public.owner_membership_decisions
     ADD CONSTRAINT fk_rails_fd1b83d84d FOREIGN KEY (decider_membership_id) REFERENCES public.brand_owner_memberships(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_stocktakes fk_rails_fdb17323ea; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_stocktakes
+    ADD CONSTRAINT fk_rails_fdb17323ea FOREIGN KEY (counted_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_suppliers fk_rails_fdf1404fe0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_suppliers
+    ADD CONSTRAINT fk_rails_fdf1404fe0 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: inventory_goods_receipt_lines fk_rails_fe6710956f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.inventory_goods_receipt_lines
+    ADD CONSTRAINT fk_rails_fe6710956f FOREIGN KEY (movement_id) REFERENCES public.inventory_movements(id) ON DELETE RESTRICT;
 
 
 --
@@ -21770,6 +22963,7 @@ WHERE NOT EXISTS (
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213030000'),
 ('20261213020000'),
 ('20261213015000'),
 ('20261213014000'),

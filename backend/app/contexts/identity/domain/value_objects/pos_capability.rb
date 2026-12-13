@@ -77,6 +77,11 @@ module Identity
         REPORTING_DAILY_CLOSE_READ = new("pos.reporting.daily_close.read")
         REPORTING_DAILY_CLOSE_PREPARE = new("pos.reporting.daily_close.prepare")
         REPORTING_DAILY_CLOSE_FINALIZE = new("pos.reporting.daily_close.finalize")
+        INVENTORY_READ = new("pos.inventory.read")
+        INVENTORY_RECORD = new("pos.inventory.record")
+        INVENTORY_MANAGE = new("pos.inventory.manage")
+        INVENTORY_APPROVE = new("pos.inventory.approve")
+        INVENTORY_COST_READ = new("pos.inventory.cost.read")
 
         ALL = [
           CATALOG_MENU_READ,
@@ -124,7 +129,12 @@ module Identity
           PREPARATION_REMAKES_EXECUTE,
           REPORTING_DAILY_CLOSE_READ,
           REPORTING_DAILY_CLOSE_PREPARE,
-          REPORTING_DAILY_CLOSE_FINALIZE
+          REPORTING_DAILY_CLOSE_FINALIZE,
+          INVENTORY_READ,
+          INVENTORY_RECORD,
+          INVENTORY_MANAGE,
+          INVENTORY_APPROVE,
+          INVENTORY_COST_READ
         ].freeze
 
         BY_VALUE = ALL.to_h { |capability| [ capability.value, capability ] }.freeze

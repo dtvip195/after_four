@@ -73,9 +73,11 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
     expect(store.revoke_all(cookie_value: first.cookie_value, reason: "user_revoked_all")).to eq(2)
     expect(store.authenticate(cookie_value: first.cookie_value)).to be_nil
     expect(store.authenticate(cookie_value: second.cookie_value)).to be_nil
-    expect(
-      Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.first.invalidated_at
-    ).to be >= now
+    assurance = Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.find_by!(
+      session_id: first.actor.session_id,
+      action_code: "pos.orders.create"
+    )
+    expect(assurance.invalidated_at).to be >= now
   end
 
   it "renews idle expiry without extending the immutable absolute lifetime" do

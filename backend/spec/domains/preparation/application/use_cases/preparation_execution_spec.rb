@@ -157,6 +157,48 @@ RSpec.describe "Preparation execution commands" do
       end
   end
 
+  it "recognizes Inventory consumption once at Item start and not on replay or completion" do
+    gateway = InventoryGatewayFake.new
+    start = Preparation::Application::UseCases::StartPreparationItem.new(
+      **dependencies,
+      inventory_consumption_gateway: gateway
+    )
+    authorization = authorization_for(:item_start)
+    input = {
+      authorization: authorization,
+      ticket_id: ticket.id,
+      item_id: ticket.items.first.id,
+      idempotency_key: "preparation-inventory-start-0001",
+      expected_version: 0
+    }
+
+    start.call(**input)
+    start.call(**input)
+
+    expect(gateway.calls).to contain_exactly(
+      include(
+        ticket: ticket,
+        item: ticket.items.first,
+        actor_id: authorization.actor_id,
+        idempotency_key: "preparation-inventory-start-0001",
+        recognized_at: now
+      )
+    )
+
+    complete = Preparation::Application::UseCases::CompletePreparationItem.new(
+      **dependencies,
+      inventory_consumption_gateway: gateway
+    )
+    complete.call(
+      authorization: authorization_for(:item_complete),
+      ticket_id: ticket.id,
+      item_id: ticket.items.first.id,
+      idempotency_key: "preparation-inventory-complete-0001",
+      expected_version: 1
+    )
+    expect(gateway.calls.length).to eq(1)
+  end
+
   def authorization_for(operation, branch_id: ticket.branch_id)
     Preparation::Application::Contracts::CommandAuthorization.__send__(
       :issue,
@@ -263,6 +305,19 @@ RSpec.describe "Preparation execution commands" do
   class TransitionBoundaryFake
     def open_execution(**) = nil
     def complete_execution(**) = nil
+  end
+
+  class InventoryGatewayFake
+    attr_reader :calls
+
+    def initialize
+      @calls = []
+    end
+
+    def consume(**attributes)
+      calls << attributes
+      { status: "posted" }
+    end
   end
 
   class UnitOfWorkFake

@@ -502,6 +502,9 @@ module Platform
           if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             application_functions += Provisioner::STAGE_C_APPLICATION_OWNER_FUNCTIONS
           end
+          if migration_applied?(Provisioner::STAGE_D_INVENTORY_MIGRATION_VERSION)
+            application_functions += Provisioner::STAGE_D_APPLICATION_OWNER_FUNCTIONS
+          end
           return manifest.fetch(:application_owner) if application_functions.include?(name)
 
           nil
@@ -672,6 +675,9 @@ module Platform
           if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             tables.concat(Provisioner::STAGE_C_RUNTIME_MUTABLE_TABLES)
           end
+          if migration_applied?(Provisioner::STAGE_D_INVENTORY_MIGRATION_VERSION)
+            tables.concat(Provisioner::STAGE_D_RUNTIME_MUTABLE_TABLES)
+          end
           tables
         end
 
@@ -727,6 +733,9 @@ module Platform
           end
           if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             tables.concat(Provisioner::STAGE_C_RUNTIME_APPEND_ONLY_TABLES)
+          end
+          if migration_applied?(Provisioner::STAGE_D_INVENTORY_MIGRATION_VERSION)
+            tables.concat(Provisioner::STAGE_D_RUNTIME_APPEND_ONLY_TABLES)
           end
           tables
         end
