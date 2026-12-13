@@ -4,11 +4,13 @@ import { createCredential, getAssertion } from "@/lib/webauthn"
 
 import type { AuthSession } from "@/features/auth/types/auth"
 
+type IntentValue = boolean | number | string | null | IntentValue[] | { [key: string]: IntentValue }
+
 type BusinessActionIntent = {
   resource_type: string
   resource_reference: string
   approval_decision: string
-  attributes: Record<string, boolean | number | string | null>
+  attributes: Record<string, IntentValue>
 }
 
 function ceremony(value: unknown) {
@@ -105,4 +107,4 @@ export {
   signInWithBusinessPasskey,
   stepUpBusinessAction,
 }
-export type { BusinessActionIntent }
+export type { BusinessActionIntent, IntentValue }

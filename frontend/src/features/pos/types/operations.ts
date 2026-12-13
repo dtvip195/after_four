@@ -22,6 +22,9 @@ type OrderOperation = {
   tableReference: string | null
   status: string
   total: Money
+  grossTotal: Money
+  loyaltyRedemption: Money
+  customerId: string | null
   items: OrderItem[]
   confirmedAt: string | null
   paymentExpiresAt: string | null
@@ -29,7 +32,7 @@ type OrderOperation = {
   updatedAt: string
 }
 
-type OrderSummary = Omit<OrderOperation, "version" | "items" | "confirmedAt" | "paymentExpiresAt">
+type OrderSummary = Omit<OrderOperation, "version" | "items" | "confirmedAt" | "paymentExpiresAt" | "grossTotal" | "loyaltyRedemption" | "customerId">
 
 type PaymentStatus = {
   id: string

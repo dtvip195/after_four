@@ -32,6 +32,8 @@ const DailyClosingPage = lazy(() => import("@/features/pos/pages/daily-closing-p
 const ServiceOperationsPage = lazy(() => import("@/features/pos/pages/service-operations-page").then((module) => ({ default: module.ServiceOperationsPage })))
 const AvailabilityPage = lazy(() => import("@/features/pos/pages/availability-page").then((module) => ({ default: module.AvailabilityPage })))
 const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
+const CustomersPage = lazy(() => import("@/features/customers/pages/customers-page").then((module) => ({ default: module.CustomersPage })))
+const OwnerGrowthPage = lazy(() => import("@/features/owner-admin/pages/owner-growth-page").then((module) => ({ default: module.OwnerGrowthPage })))
 const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
 const PlatformAdministrationPage = lazy(() => import("@/features/platform-admin/pages/platform-administration-page").then((module) => ({ default: module.PlatformAdministrationPage })))
 
@@ -55,6 +57,7 @@ function App() {
     <Route path="/workforce/recovery" element={<WorkforceRecoveryPage />} />
     <Route element={<OwnerProtectedRoute />}>
       <Route path="/owner/administration" element={<OwnerAdministrationPage />} />
+      <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />
     </Route>
     <Route element={<PlatformProtectedRoute />}>
       <Route element={<PlatformAdminShell />}>
@@ -73,6 +76,7 @@ function App() {
         <Route path="/service" element={suspended(<ServiceOperationsPage />)} />
         <Route path="/availability" element={suspended(<AvailabilityPage />)} />
         <Route path="/inventory" element={suspended(<InventoryPage />)} />
+        <Route path="/customers" element={suspended(<CustomersPage />)} />
         <Route path="/cash" element={suspended(<CashSessionPage />)} />
         <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
         <Route path="/notifications" element={<WorkforceNotificationsPage />} />

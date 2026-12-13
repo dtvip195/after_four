@@ -5,8 +5,8 @@ import type { BusinessActionIntent } from "@/features/auth/business-webauthn-api
 
 const ownerCsrfKey = "after-four.owner-csrf-token"
 
-async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; csrf?: boolean } = {}) {
-  const headers = new Headers({ Accept: "application/json" })
+async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; csrf?: boolean; headers?: Record<string, string> } = {}) {
+  const headers = new Headers({ Accept: "application/json", ...options.headers })
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
   if (options.csrf) {
     const token = sessionStorage.getItem(ownerCsrfKey)
@@ -110,8 +110,9 @@ async function readOwnerAdministration(path: string) {
   return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`)).data)
 }
 
-async function commandOwnerAdministration(path: string, body: unknown, method: "POST" | "DELETE" = "POST") {
-  return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`, { method, body, csrf: true })).data)
+async function commandOwnerAdministration(path: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST", version?: number) {
+  const headers = version === undefined ? undefined : { "If-Match": `"v${version}"` }
+  return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`, { method, body, csrf: true, headers })).data)
 }
 
 async function commandOwnerAdministrationWithStepUp(
@@ -120,10 +121,11 @@ async function commandOwnerAdministrationWithStepUp(
   actionCode: string,
   targetId: string,
   intent: BusinessActionIntent,
-  method: "POST" | "DELETE" = "POST",
+  method: "POST" | "PATCH" | "DELETE" = "POST",
+  version?: number,
 ) {
   await ownerStepUp(actionCode, targetId, intent)
-  return commandOwnerAdministration(path, body, method)
+  return commandOwnerAdministration(path, body, method, version)
 }
 
 async function acceptWorkforceInvitation(token: string, password: string, passwordConfirmation: string) {
