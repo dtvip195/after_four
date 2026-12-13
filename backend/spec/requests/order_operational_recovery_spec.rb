@@ -1,4 +1,5 @@
 require "rails_helper"
+require_relative "../domains/orders/application/support/application_fakes"
 
 RSpec.describe "Order operational recovery API", type: :request do
   self.use_transactional_tests = false
@@ -71,10 +72,101 @@ RSpec.describe "Order operational recovery API", type: :request do
     grant_owner_mfa("pos.orders.exceptions.close")
     post "#{cancellation_collection_path(order)}/#{case_id}/closures",
       params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "unpaid-case-close-0001"),
+      headers: sensitive_headers(
+        cookie, csrf, "pos.orders.exceptions.close",
+        action_intent(
+          resource_type: "order_cancellation_case", resource_reference: case_id,
+          decision: "close", attributes: { "order_id" => order.id }
+        ),
+        "unpaid-case-close-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("closed")
+  end
+
+  it "fences Preparation when cancellation races dispatch intake" do
+    order = create_supported_order_for_dispatch_race
+    cookie, csrf = sign_in_owner
+    make_paid(order, cookie, csrf)
+    dispatch = Preparation::Infrastructure::Persistence::DispatchRecord.find_by!(order_id: order.id)
+    event = OutboxEvent.find_by!(
+      aggregate_id: dispatch.id,
+      event_type: "preparation.dispatch_requested"
+    )
+    intake_at = Time.current + 1.minute
+    work = PreparationComposition.schedule_dispatch_intake_use_case(clock: -> { intake_at })
+      .call(limit: 100)
+      .find { |candidate| candidate.outbox_event_id == event.id.to_s }
+    raise "Preparation Dispatch was not claimable" unless work
+    grant_owner_mfa("pos.orders.cancel")
+    ready = Queue.new
+    start = Queue.new
+
+    intake_worker = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        ready << true
+        start.pop
+        PreparationComposition.accept_dispatch(
+          outbox_event_id: work.outbox_event_id,
+          attempt_id: work.attempt_id,
+          lease_token: work.lease_token,
+          clock: -> { intake_at }
+        )
+      rescue Preparation::Application::Errors::DispatchIntakeFailure => error
+        error
+      end
+    end
+    cancellation_worker = Thread.new do
+      integration = ActionDispatch::Integration::Session.new(Rails.application)
+      ready << true
+      start.pop
+      integration.post(
+        cancellation_collection_path(order),
+        params: { data: { reason: "Customer cancelled during dispatch handoff" } },
+        headers: mutation_headers(cookie, csrf).merge(
+          "Idempotency-Key" => "cancellation-dispatch-race-cancel"
+        ),
+        as: :json
+      )
+      [ integration.response.status, integration.response.parsed_body ]
+    ensure
+      ActiveRecord::Base.connection_pool.release_connection
+    end
+    2.times { ready.pop }
+    2.times { start << true }
+
+    intake_result = intake_worker.value
+    cancellation_status, cancellation_body = cancellation_worker.value
+    expect(cancellation_status).to eq(201), cancellation_body.inspect
+    if intake_result.is_a?(Preparation::Application::Errors::DispatchIntakeFailure)
+      expect(intake_result.code).to eq("order_snapshot_inconsistent")
+    else
+      expect(intake_result).to be_a(Preparation::Application::UseCases::AcceptDispatch::Result)
+    end
+    expect(order.reload.status).to eq("cancelled")
+    expect(
+      Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by!(
+        order_id: order.id
+      )
+    ).to have_attributes(branch_id: branch.id)
+    expect(
+      Preparation::Infrastructure::Persistence::PreparationTicketRecord.where(order_id: order.id).count
+    ).to be <= 1
+    expect(
+      Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketReadModel.new
+        .list(
+          branch_reference: Preparation::Application::Contracts::BranchReference.new(branch.id),
+          status: nil,
+          cursor: nil,
+          limit: 100
+        )
+        .facts
+        .none? { |ticket| ticket.order_id == order.id.to_s }
+    ).to be(true)
+  ensure
+    intake_worker&.join(5)
+    cancellation_worker&.join(5)
   end
 
   it "requires Owner approval after preparation starts, fences work, and keeps Refund and remake distinct" do
@@ -99,7 +191,14 @@ RSpec.describe "Order operational recovery API", type: :request do
     grant_owner_mfa("pos.orders.cancel.approve")
     post "#{cancellation_collection_path(order)}/#{case_id}/approvals",
       params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "paid-started-approval-0001"),
+      headers: sensitive_headers(
+        cookie, csrf, "pos.orders.cancel.approve",
+        action_intent(
+          resource_type: "order_cancellation_case", resource_reference: case_id,
+          decision: "approve", attributes: { "order_id" => order.id }
+        ),
+        "paid-started-approval-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes")).to include(
@@ -140,7 +239,14 @@ RSpec.describe "Order operational recovery API", type: :request do
     grant_owner_mfa("pos.preparation.remakes.approve")
     post "#{remakes_path(order, case_id)}/#{remake_id}/approvals",
       params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "remake-approve-0001"),
+      headers: sensitive_headers(
+        cookie, csrf, "pos.preparation.remakes.approve",
+        action_intent(
+          resource_type: "preparation_remake", resource_reference: remake_id,
+          decision: "approve", attributes: { "order_id" => order.id, "case_id" => case_id }
+        ),
+        "remake-approve-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
 
@@ -155,7 +261,14 @@ RSpec.describe "Order operational recovery API", type: :request do
     grant_owner_mfa("pos.orders.exceptions.close")
     post "#{cancellation_collection_path(order)}/#{case_id}/closures",
       params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "blocked-case-close-0001"),
+      headers: sensitive_headers(
+        cookie, csrf, "pos.orders.exceptions.close",
+        action_intent(
+          resource_type: "order_cancellation_case", resource_reference: case_id,
+          decision: "close", attributes: { "order_id" => order.id }
+        ),
+        "blocked-case-close-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:conflict)
     expect(response.parsed_body.dig("error", "details", "blockers"))
@@ -171,7 +284,14 @@ RSpec.describe "Order operational recovery API", type: :request do
 
     post "#{cancellation_collection_path(order)}/#{case_id}/closures",
       params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "paid-case-close-0001"),
+      headers: sensitive_headers(
+        cookie, csrf, "pos.orders.exceptions.close",
+        action_intent(
+          resource_type: "order_cancellation_case", resource_reference: case_id,
+          decision: "close", attributes: { "order_id" => order.id }
+        ),
+        "paid-case-close-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("closed")
@@ -179,6 +299,71 @@ RSpec.describe "Order operational recovery API", type: :request do
   end
 
   private
+
+  def create_supported_order_for_dispatch_race
+    draft = create_order_draft_record(
+      actor_id: owner.id,
+      branch_id: branch.id,
+      channel: "takeaway",
+      currency_code: "VND",
+      idempotency_key: "cancellation-dispatch-race-order",
+      now: now - 5.minutes
+    )
+    quote_gateway = OrderingApplicationSpecSupport::CommercialQuoteGatewayFake.new
+    quote = OrderingApplicationSpecSupport.accepted_quote_result(at: now - 4.minutes).quote.with(
+      branch_id: branch.id.to_s
+    )
+    quote_gateway.result = Orders::Application::Ports::CommercialQuoteGateway::Result.found(quote)
+    dependencies = OrderingComposition.dependencies
+    add_authorization = issue_order_command_authorization(
+      operation: :item_add,
+      actor_id: owner.id,
+      branch: branch,
+      authorized_at: now - 4.minutes
+    )
+    added = Orders::Application::UseCases::AddItem.new(
+      order_repository: dependencies.order_repository,
+      quote_gateway: quote_gateway,
+      receipt_repository: dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
+      audit_log: dependencies.audit_log,
+      unit_of_work: dependencies.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now - 4.minutes }
+    ).call(
+      authorization: add_authorization,
+      order_id: draft.id.to_s,
+      variant_id: quote.variant_id,
+      selections: {},
+      quantity: 2,
+      note: nil,
+      idempotency_key: "cancellation-dispatch-race-item",
+      expected_version: draft.lock_version
+    )
+    confirm_authorization = issue_order_command_authorization(
+      operation: :confirm,
+      actor_id: owner.id,
+      branch: branch,
+      authorized_at: now - 3.minutes
+    )
+    confirmed = Orders::Application::UseCases::Confirm.new(
+      order_repository: dependencies.order_repository,
+      quote_gateway: quote_gateway,
+      payment_gateway: dependencies.payment_gateway,
+      receipt_repository: dependencies.receipt_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
+      audit_log: dependencies.audit_log,
+      unit_of_work: dependencies.unit_of_work,
+      payment_window: Orders::Domain::ValueObjects::PaymentWindow.new(300),
+      clock: -> { now - 3.minutes }
+    ).call(
+      authorization: confirm_authorization,
+      order_id: added.order.id.to_s,
+      idempotency_key: "cancellation-dispatch-race-confirm",
+      expected_version: added.order.lock_version
+    )
+    Orders::Infrastructure::Persistence::OrderRecord.find(confirmed.order.id)
+  end
 
   def create_order(total:, confirmed:)
     order = create_order_draft_record(
@@ -350,6 +535,19 @@ RSpec.describe "Order operational recovery API", type: :request do
     { "Cookie" => cookie, "Origin" => "http://localhost:5173", "X-CSRF-Token" => csrf }
   end
 
+  def sensitive_headers(cookie, csrf, action_code, intent, idempotency_key)
+    mutation_headers(cookie, csrf).merge(
+      grant_action_assurance(
+        user: owner,
+        branch: branch,
+        action_code: action_code,
+        intent: intent,
+        evaluated_at: now
+      ),
+      "Idempotency-Key" => idempotency_key
+    )
+  end
+
   def cancellation_collection_path(order) = "/api/v1/branches/#{branch.id}/orders/#{order.id}/cancellations"
   def cancellation_path(order) = "/api/v1/branches/#{branch.id}/orders/#{order.id}/cancellation"
   def remakes_path(order, case_id) = "#{cancellation_collection_path(order)}/#{case_id}/remakes"
@@ -357,6 +555,9 @@ RSpec.describe "Order operational recovery API", type: :request do
   def truncate_guards
     [
       %w[audit_events audit_events_reject_truncate],
+      %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
+      %w[business_action_assurances business_action_assurances_reject_truncate],
+      %w[business_authentication_events business_authentication_events_reject_truncate],
       %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],

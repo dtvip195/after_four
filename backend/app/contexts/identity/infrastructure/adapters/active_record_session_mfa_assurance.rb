@@ -5,6 +5,7 @@ module Identity
         include Application::Ports::SessionMfaAssurance
 
         Result = Application::Ports::SessionMfaAssurance::Result
+        SESSION_ACTION_CODE = Application::Contracts::SessionMfaAssuranceEvidence::SESSION_ACTION_CODE
 
         def call(
           user_id:,
@@ -25,12 +26,13 @@ module Identity
               user_id: user_id,
               session_id: session_id,
               organization_id: organization_id,
-              action_code: action_code,
+              action_code: [ SESSION_ACTION_CODE, action_code ],
               invalidated_at: nil,
               **scope
             )
             .where("verified_at <= ? AND expires_at > ?", evaluated_at, evaluated_at)
-            .order(verified_at: :desc, id: :desc)
+            .order(Arel.sql("CASE WHEN action_code = '#{SESSION_ACTION_CODE}' THEN 0 ELSE 1 END"),
+              verified_at: :desc, id: :desc)
             .limit(2)
             .to_a
           return Result.insufficient if records.empty?

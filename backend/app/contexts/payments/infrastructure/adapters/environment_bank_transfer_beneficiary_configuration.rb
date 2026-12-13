@@ -43,6 +43,7 @@ module Payments
               bank_name: values.fetch("bank_name"),
               account_holder: values.fetch("account_holder"),
               account_number: values.fetch("account_number"),
+              qr_payload: nil,
               configuration_version: 1,
               configuration_digest: Digest::SHA256.hexdigest(canonical)
             )

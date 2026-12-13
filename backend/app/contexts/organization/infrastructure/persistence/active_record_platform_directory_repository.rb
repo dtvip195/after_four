@@ -153,6 +153,14 @@ module Organization
           end
         end
 
+        def active_branch_in_organization?(branch_id:, organization_id:)
+          BranchRecord.exists?(
+            id: branch_id,
+            organization_id: organization_id,
+            platform_status: "active"
+          )
+        end
+
         private
 
         def brand_snapshot(record)

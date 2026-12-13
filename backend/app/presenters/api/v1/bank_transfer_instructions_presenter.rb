@@ -16,7 +16,7 @@ module Api
               },
               transfer_reference: instructions.transfer_reference,
               beneficiary: render_beneficiary(instructions.beneficiary),
-              qr: nil
+              qr: instructions.beneficiary&.qr_payload
             }
           }
         end

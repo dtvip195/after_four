@@ -70,7 +70,9 @@ backend_origin = "http://127.0.0.1:#{backend_port}"
 frontend_origin = "http://localhost:#{frontend_port}"
 backend_environment = ENV.to_h.merge(
   "BROWSER_ORIGIN" => frontend_origin,
-  "AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON" => test_beneficiaries
+  "AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON" => test_beneficiaries,
+  "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" =>
+    "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
 )
 backend_pid = Process.spawn(
   backend_environment,

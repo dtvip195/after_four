@@ -95,6 +95,7 @@ module Payments
           configuration.is_a?(ConfigurationPort::Configuration) &&
             nonempty?(configuration.bank_name, 160) && nonempty?(configuration.account_holder, 160) &&
             nonempty?(configuration.account_number, 64) &&
+            (configuration.qr_payload.nil? || nonempty?(configuration.qr_payload, 512)) &&
             configuration.configuration_version.is_a?(Integer) &&
             configuration.configuration_version.positive? &&
             configuration.configuration_digest.to_s.match?(/\A[0-9a-f]{64}\z/)
@@ -105,7 +106,8 @@ module Payments
             Contracts::BankTransferBeneficiary.new(
               bank_name: configuration.bank_name,
               account_holder: configuration.account_holder,
-              account_number: configuration.account_number
+              account_number: configuration.account_number,
+              qr_payload: configuration.qr_payload
             )
           end
           Result.found(

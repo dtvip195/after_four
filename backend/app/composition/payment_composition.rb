@@ -64,7 +64,16 @@ module PaymentComposition
       ),
       payment_status_query: payment_status_query,
       beneficiary_configuration:
-        Payments::Infrastructure::Adapters::EnvironmentBankTransferBeneficiaryConfiguration.new
+        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
+    )
+  end
+
+  def beneficiary_configuration_administration
+    Payments::Application::UseCases::AdministerBeneficiaryConfiguration.new(
+      repository:
+        Payments::Infrastructure::Adapters::ActiveRecordBeneficiaryConfigurationRepository.new,
+      protection: Payments::Infrastructure::Adapters::BankTransferBeneficiarySecurity.new,
+      unit_of_work: Payments::Infrastructure::Persistence::ActiveRecordUnitOfWork.new
     )
   end
 
@@ -82,7 +91,7 @@ module PaymentComposition
       unit_of_work: PaymentTransactionAdapter.new,
       clock: clock,
       beneficiary_configuration:
-        Payments::Infrastructure::Adapters::EnvironmentBankTransferBeneficiaryConfiguration.new
+        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
     ).call(
       source_type: source_type,
       order_id: order_id,

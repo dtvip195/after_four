@@ -13,7 +13,11 @@ module PosBusinessAuthorization
 
   private
 
-  def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:)
+  def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
+    action_intent: nil)
+    action_assurance_reference = resolve_action_assurance_reference(action_intent)
+    return false if action_intent && action_assurance_reference.nil?
+
     authorization_request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
       context: current_authorization_context,
       capability: capability,
@@ -21,7 +25,9 @@ module PosBusinessAuthorization
       resource_branch_id: resource_branch_reference,
       correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
         pos_correlation_reference
-      )
+      ),
+      action_intent:,
+      action_assurance_reference:
     )
     result = IdentityComposition.business_authorization_use_case.call(
       context: current_authorization_context,
@@ -38,6 +44,22 @@ module PosBusinessAuthorization
   rescue Identity::Application::Errors::UnexpectedFailure
     render_internal_error
     false
+  end
+
+  def resolve_action_assurance_reference(action_intent)
+    return nil unless action_intent
+
+    value = request.headers["X-Action-Assurance"]
+    unless Identity::Application::Contracts::SafeFailureReference.valid_value?(value)
+      render_api_error(
+        code: "action_step_up_required",
+        message: "Xác thực lại thao tác nhạy cảm trước khi tiếp tục.",
+        status: :forbidden
+      )
+      return nil
+    end
+
+    Identity::Application::Contracts::SafeFailureReference.new(value)
   end
 
   def render_pos_authorization_failure(result)

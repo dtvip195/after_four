@@ -144,7 +144,10 @@ module VerifyOwnerGovernanceConcurrency
   end
 
   def owner_repository
-    BrandOwnerAdministrationRepository.new(audit_log: PlatformAdministrationAuditLog.new)
+    BrandOwnerAdministrationRepository.new(
+      audit_log: PlatformAdministrationAuditLog.new,
+      bank_beneficiary_administration: PaymentComposition.beneficiary_configuration_administration
+    )
   end
 
   def race(inputs)

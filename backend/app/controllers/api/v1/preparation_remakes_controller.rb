@@ -51,9 +51,17 @@ module Api
       def service = RemakeComposition.service
 
       def transition(operation)
-        authorization = remake_authorization(operation)
-        return unless authorization
         ensure_empty_data!
+        action_intent = if operation == :approve
+          Identity::Application::Contracts::BusinessActionIntent.new(
+            resource_type: "preparation_remake",
+            resource_reference: params[:remake_id],
+            approval_decision: "approve",
+            attributes: { "order_id" => params[:order_id], "case_id" => params[:case_id] }
+          )
+        end
+        authorization = remake_authorization(operation, action_intent:)
+        return unless authorization
         record = service.public_send(
           operation,
           authorization: authorization,
@@ -65,13 +73,14 @@ module Api
         render_api_success(data: PreparationRemakePresenter.render(record), status: :created)
       end
 
-      def remake_authorization(operation)
+      def remake_authorization(operation, action_intent: nil)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = RemakeAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          action_intent:
         )
         RemakeAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization, operation: operation

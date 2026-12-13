@@ -18,6 +18,11 @@ module Identity
           record && user_snapshot(record)
         end
 
+        def user_by_email(organization_id:, email:)
+          record = UserRecord.find_by(organization_id:, email: email.to_s.downcase)
+          record && user_snapshot(record)
+        end
+
         def active_manager?(user_id:, organization_id:, brand_id:, branch_id:, now:)
           user = UserRecord.lock.find_by(id: user_id, organization_id:, status: "active")
           return false unless user
@@ -74,7 +79,8 @@ module Identity
           )
         end
 
-        def issue_recovery(user_id:, organization_ids:, now:)
+        def issue_recovery(user_id:, organization_ids:, brand_id:, owner_identity_id:,
+          owner_session_id:, assurance_reference:, command_intent_digest:, now:)
           record = UserRecord.lock.find_by(
             id: user_id,
             organization_id: organization_ids,
@@ -95,6 +101,15 @@ module Identity
             revoked_at: now,
             revocation_reason: "workforce_recovery_issued",
             updated_at: now
+          )
+          revoke_business_authentication_for_recovery!(
+            record:,
+            brand_id:,
+            owner_identity_id:,
+            owner_session_id:,
+            assurance_reference:,
+            command_intent_digest:,
+            now:
           )
           Snapshot::WorkforceRecovery.new(
             user: user_snapshot(record),
@@ -124,8 +139,8 @@ module Identity
           role = RoleAssignmentRecord.create!(
             user_id: user.id,
             organization_id:,
-            brand_id:,
-            branch_id:,
+            brand_id: role_code == "owner" ? nil : brand_id,
+            branch_id: role_code == "owner" ? nil : branch_id,
             role_code:,
             effective_from: now,
             owner_approval_reference: SecureRandom.uuid,
@@ -159,6 +174,22 @@ module Identity
         end
 
         private
+
+        def revoke_business_authentication_for_recovery!(record:, brand_id:, owner_identity_id:,
+          owner_session_id:, assurance_reference:, command_intent_digest:, now:)
+          parameters = [
+            record.id, brand_id, owner_identity_id, owner_session_id,
+            assurance_reference, command_intent_digest, now
+          ]
+          ApplicationRecord.connection_pool.with_connection do |connection|
+            connection.raw_connection.exec_params(<<~SQL, parameters)
+              SELECT public.identity_revoke_business_webauthn_for_recovery(
+                $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
+                $6::varchar, $7::timestamptz
+              )
+            SQL
+          end
+        end
 
         def user_snapshot(record)
           Snapshot::WorkforceUser.new(

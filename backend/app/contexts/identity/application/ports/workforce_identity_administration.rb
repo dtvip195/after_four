@@ -10,6 +10,10 @@ module Identity
           raise NotImplementedError
         end
 
+        def user_by_email(organization_id:, email:)
+          raise NotImplementedError
+        end
+
         def active_manager?(user_id:, organization_id:, brand_id:, branch_id:, now:)
           raise NotImplementedError
         end
@@ -18,7 +22,8 @@ module Identity
           raise NotImplementedError
         end
 
-        def issue_recovery(user_id:, organization_ids:, now:)
+        def issue_recovery(user_id:, organization_ids:, brand_id:, owner_identity_id:,
+          owner_session_id:, assurance_reference:, command_intent_digest:, now:)
           raise NotImplementedError
         end
 

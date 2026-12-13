@@ -79,6 +79,12 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("cash_disposition_required")
 
     grant_owner_mfa("pos.cash.discrepancies.dispose")
+    disposition_intent = action_intent(
+      resource_type: "cash_drawer",
+      resource_reference: branch.id,
+      decision: "custody_exception",
+      attributes: { "reason" => "Owner reviewed and retained the discrepancy" }
+    )
     post "#{session_path}/discrepancy-dispositions",
       params: {
         data: {
@@ -86,7 +92,13 @@ RSpec.describe "Cash Session API", type: :request do
           reason: "Owner reviewed and retained the discrepancy"
         }
       },
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "cash-disposition-request-0001"),
+      headers: mutation_headers(cookie, csrf).merge(
+        grant_action_assurance(
+          user: owner, branch: branch, action_code: "pos.cash.discrepancies.dispose",
+          intent: disposition_intent, evaluated_at: now
+        ),
+        "Idempotency-Key" => "cash-disposition-request-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "discrepancy_disposition"))
@@ -295,10 +307,24 @@ RSpec.describe "Cash Session API", type: :request do
       evidence_digest: digest
     }
     movement_headers = mutation_headers(owner_cookie, owner_csrf).merge(
+      grant_action_assurance(
+        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
+        intent: action_intent(
+          resource_type: "cash_drawer", resource_reference: branch.id,
+          decision: "authorize", attributes: movement_data.stringify_keys
+        ), evaluated_at: now
+      ),
       "Idempotency-Key" => "cash-top-up-approval-0001"
     )
     post "#{session_path}/movement-authorizations",
-      params: { data: movement_data }, headers: movement_headers, as: :json
+      params: { data: movement_data },
+      headers: movement_headers.merge(grant_action_assurance(
+        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
+        intent: action_intent(
+          resource_type: "cash_drawer", resource_reference: branch.id,
+          decision: "authorize", attributes: movement_data.stringify_keys
+        ), evaluated_at: now
+      )), as: :json
     expect(response).to have_http_status(:created), response.body
     authorization_id = response.parsed_body.dig("data", "id")
 
@@ -309,7 +335,14 @@ RSpec.describe "Cash Session API", type: :request do
 
     post "#{session_path}/movement-authorizations",
       params: { data: movement_data.merge(amount: 100_001) },
-      headers: movement_headers,
+      headers: movement_headers.merge(grant_action_assurance(
+        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
+        intent: action_intent(
+          resource_type: "cash_drawer", resource_reference: branch.id,
+          decision: "authorize",
+          attributes: movement_data.merge(amount: 100_001).stringify_keys
+        ), evaluated_at: now
+      )),
       as: :json
     expect(response).to have_http_status(:conflict), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
@@ -341,6 +374,159 @@ RSpec.describe "Cash Session API", type: :request do
     ).to eq(1)
   end
 
+  it "serializes simultaneous exact handover acceptances into one successor Session" do
+    staff = create_branch_staff
+    owner_cookie, owner_csrf = sign_in_owner
+    grant_owner_mfa("pos.cash.sessions.open")
+    post sessions_path,
+      params: { data: { opening_amount: 2_000_000 } },
+      headers: mutation_headers(owner_cookie, owner_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-handover-open"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    outgoing_session_id = response.parsed_body.dig("data", "id")
+
+    grant_owner_mfa("pos.cash.sessions.handover")
+    post "#{session_path}/handovers",
+      params: { data: { incoming_actor_id: staff.id, actual_amount: 2_000_000 } },
+      headers: mutation_headers(owner_cookie, owner_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-handover-request"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    handover_id = response.parsed_body.dig("data", "attributes", "pending_handover", "id")
+
+    staff_cookie, staff_csrf = sign_in(staff)
+    acceptance_headers = 2.times.map do
+      mutation_headers(staff_cookie, staff_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-handover-accept"
+      )
+    end
+    results = race_json_posts(
+      path: "/api/v1/branches/#{branch.id}/cash-handovers/#{handover_id}/acceptances",
+      params: {},
+      headers: acceptance_headers
+    )
+
+    expect(results.map(&:first)).to include(201)
+    expect(results.map(&:first) - [ 201, 409 ]).to be_empty
+    expect(results.select { |status, _body| status == 409 }.map { |_status, body| body.dig("error", "code") })
+      .to all(eq("concurrent_modification"))
+    post "/api/v1/branches/#{branch.id}/cash-handovers/#{handover_id}/acceptances",
+      params: {},
+      headers: acceptance_headers.first,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    handover = CashManagement::Infrastructure::Persistence::CashHandoverRecord.find(handover_id)
+    expect(handover).to have_attributes(status: "accepted", incoming_actor_id: staff.id)
+    expect(
+      CashManagement::Infrastructure::Persistence::CashSessionRecord.where(
+        previous_cash_session_id: outgoing_session_id
+      ).count
+    ).to eq(1)
+    expect(
+      CashManagement::Infrastructure::Persistence::CashCountRecord.where(
+        cash_session_id: handover.incoming_cash_session_id,
+        count_type: "opening"
+      ).count
+    ).to eq(1)
+  end
+
+  it "serializes concurrent exact movement executions into one immutable movement" do
+    staff = create_branch_staff
+    owner_cookie, owner_csrf = sign_in_owner
+    grant_owner_mfa("pos.cash.sessions.open")
+    post sessions_path,
+      params: { data: { opening_amount: 2_000_000 } },
+      headers: mutation_headers(owner_cookie, owner_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-movement-open"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    grant_owner_mfa("pos.cash.sessions.handover")
+    post "#{session_path}/handovers",
+      params: { data: { incoming_actor_id: staff.id, actual_amount: 2_000_000 } },
+      headers: mutation_headers(owner_cookie, owner_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-movement-handover"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    handover_id = response.parsed_body.dig("data", "attributes", "pending_handover", "id")
+    staff_cookie, staff_csrf = sign_in(staff)
+    post "/api/v1/branches/#{branch.id}/cash-handovers/#{handover_id}/acceptances",
+      params: {},
+      headers: mutation_headers(staff_cookie, staff_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-movement-handover-accept"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    movement_data = {
+      movement_type: "top_up",
+      direction: 1,
+      amount: 100_000,
+      source_classification: "approved_float_increase",
+      reason: "Owner approved one concurrent movement rehearsal",
+      evidence_digest: Digest::SHA256.hexdigest("concurrent movement approval")
+    }
+    grant_owner_mfa("pos.cash.movements.authorize")
+    post "#{session_path}/movement-authorizations",
+      params: { data: movement_data },
+      headers: mutation_headers(owner_cookie, owner_csrf).merge(
+        grant_action_assurance(
+          user: owner,
+          branch: branch,
+          action_code: "pos.cash.movements.authorize",
+          intent: action_intent(
+            resource_type: "cash_drawer",
+            resource_reference: branch.id,
+            decision: "authorize",
+            attributes: movement_data.stringify_keys
+          ),
+          evaluated_at: now
+        ),
+        "Idempotency-Key" => "cash-concurrent-movement-authorize"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    authorization_id = response.parsed_body.dig("data", "id")
+
+    execution_data = { evidence_digest: Digest::SHA256.hexdigest("concurrent movement execution") }
+    execution_headers = 2.times.map do
+      mutation_headers(staff_cookie, staff_csrf).merge(
+        "Idempotency-Key" => "cash-concurrent-movement-execute"
+      )
+    end
+    results = race_json_posts(
+      path: "/api/v1/branches/#{branch.id}/cash-movement-authorizations/#{authorization_id}/executions",
+      params: { data: execution_data },
+      headers: execution_headers
+    )
+
+    expect(results.map(&:first)).to include(201)
+    expect(results.map(&:first) - [ 201, 409 ]).to be_empty
+    expect(results.select { |status, _body| status == 409 }.map { |_status, body| body.dig("error", "code") })
+      .to all(eq("concurrent_modification"))
+    post "/api/v1/branches/#{branch.id}/cash-movement-authorizations/#{authorization_id}/executions",
+      params: { data: execution_data },
+      headers: execution_headers.first,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(
+      CashManagement::Infrastructure::Persistence::CashMovementRecord.where(
+        source_type: "cash_movement_authorization",
+        source_id: authorization_id
+      ).count
+    ).to eq(1)
+    expect(
+      CashManagement::Infrastructure::Persistence::CashMovementAuthorizationRecord.find(
+        authorization_id
+      )
+    ).to have_attributes(status: "executed", executed_by_actor_id: staff.id)
+  end
+
   it "force-closes with immutable variance evidence and permits later Owner disposition" do
     cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.cash.sessions.open")
@@ -351,9 +537,20 @@ RSpec.describe "Cash Session API", type: :request do
     session_id = response.parsed_body.dig("data", "id")
 
     grant_owner_mfa("pos.cash.sessions.force_close")
+    force_close_data = { "actual_amount" => 1_990_000,
+                         "reason" => "Custodian unavailable during recovery" }
     post "#{session_path}/forced-closes",
-      params: { data: { actual_amount: 1_990_000, reason: "Custodian unavailable during recovery" } },
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-request-0001"),
+      params: { data: force_close_data },
+      headers: mutation_headers(cookie, csrf).merge(
+        grant_action_assurance(
+          user: owner, branch: branch, action_code: "pos.cash.sessions.force_close",
+          intent: action_intent(
+            resource_type: "cash_drawer", resource_reference: branch.id,
+            decision: "force_close", attributes: force_close_data
+          ), evaluated_at: now
+        ),
+        "Idempotency-Key" => "force-close-request-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes")).to include(
@@ -363,9 +560,19 @@ RSpec.describe "Cash Session API", type: :request do
     )
 
     grant_owner_mfa("pos.cash.discrepancies.dispose")
+    recovery_reason = "Owner reviewed recovery count"
     post "#{session_path}/discrepancy-dispositions",
-      params: { data: { classification: "custody_exception", reason: "Owner reviewed recovery count" } },
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-disposition-0001"),
+      params: { data: { classification: "custody_exception", reason: recovery_reason } },
+      headers: mutation_headers(cookie, csrf).merge(
+        grant_action_assurance(
+          user: owner, branch: branch, action_code: "pos.cash.discrepancies.dispose",
+          intent: action_intent(
+            resource_type: "cash_drawer", resource_reference: branch.id,
+            decision: "custody_exception", attributes: { "reason" => recovery_reason }
+          ), evaluated_at: now
+        ),
+        "Idempotency-Key" => "force-close-disposition-0001"
+      ),
       as: :json
     expect(response).to have_http_status(:created), response.body
     expect(CashManagement::Infrastructure::Persistence::CashSessionRecord.find(session_id))
@@ -472,6 +679,9 @@ RSpec.describe "Cash Session API", type: :request do
   def truncate_guards
     [
       %w[audit_events audit_events_reject_truncate],
+      %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
+      %w[business_action_assurances business_action_assurances_reject_truncate],
+      %w[business_authentication_events business_authentication_events_reject_truncate],
       %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],

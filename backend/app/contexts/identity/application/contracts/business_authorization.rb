@@ -8,7 +8,7 @@ module Identity
 
         attr_reader :user_id, :session_id, :organization_id, :branch_id, :capability,
           :authority_kind, :role_assignment_id, :employee_id, :evaluated_at,
-          :assurance_reference, :correlation_reference
+          :assurance_reference, :action_assurance_reference, :correlation_reference
 
         def self.trusted?(value)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
@@ -37,6 +37,7 @@ module Identity
           employee_id:,
           evaluated_at:,
           assurance_reference:,
+          action_assurance_reference:,
           correlation_reference:,
           issuance_marker:
         )
@@ -53,6 +54,7 @@ module Identity
           @employee_id = employee_id&.dup&.freeze
           @evaluated_at = evaluated_at.dup.utc.freeze
           @assurance_reference = assurance_reference
+          @action_assurance_reference = action_assurance_reference
           @correlation_reference = correlation_reference
           @issuance_marker = issuance_marker
           freeze

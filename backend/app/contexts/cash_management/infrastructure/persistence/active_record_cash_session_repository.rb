@@ -83,29 +83,46 @@ module CashManagement
             return replay_count!(existing, authorization:, actual_amount:, reason:) if existing
 
             record = active_for_update!(authorization)
-            unless record.status == "open" && record.custodian_actor_id == authorization.actor_id
-              raise Domain::Errors::RuleViolation.new(
-                "cash_count_not_allowed", "Only the current custodian may count an open Cash Session"
-              )
-            end
-            require_no_open_discrepancy!(record)
-            expected = expected_amount(record)
-            variance = actual_amount - expected
-            require_reason!(reason) unless variance.zero?
+            aggregate = domain_session(record)
+            aggregate.begin_count!(
+              actor_id: authorization.actor_id,
+              unresolved_discrepancy: open_discrepancy?(record),
+              at: now
+            )
+            count_id = SecureRandom.uuid
+            aggregate.record_count!(
+              count_id:,
+              actor_id: authorization.actor_id,
+              actual_amount:,
+              reason:,
+              at: now
+            )
             count = append_count!(
-              record:, type: "closing", expected:, actual: actual_amount,
-              actor_id: authorization.actor_id, reason: reason, idempotency_key:, now:
+              id: count_id,
+              record:,
+              type: "closing",
+              expected: aggregate.expected_amount,
+              actual: aggregate.counted_amount,
+              actor_id: aggregate.counted_by_actor_id,
+              reason: aggregate.count_reason,
+              idempotency_key:,
+              now:
             )
             record.update!(
-              status: variance.zero? ? "counting" : "discrepancy_review",
-              closing_expected_amount: expected,
-              closing_counted_amount: actual_amount,
-              variance_amount: variance,
-              count_reason: normalized_reason(reason),
-              counted_at: now,
+              status: aggregate.status,
+              closing_expected_amount: aggregate.expected_amount,
+              closing_counted_amount: aggregate.counted_amount,
+              variance_amount: aggregate.variance_amount,
+              count_reason: aggregate.count_reason,
+              counted_at: aggregate.counted_at,
               updated_at: now
             )
-            append_discrepancy!(record:, count:, kind: "closing", variance:, reason:, now:) unless variance.zero?
+            unless aggregate.variance_amount.zero?
+              append_discrepancy!(
+                record:, count:, kind: "closing", variance: aggregate.variance_amount,
+                reason: aggregate.count_reason, now:
+              )
+            end
             audit!(record:, authorization:, operation: "counted", idempotency_key:, now:)
             snapshot(record.reload)
           end
@@ -129,18 +146,17 @@ module CashManagement
             return replay_close!(replay, authorization:, forced: false) if replay
 
             record = active_for_update!(authorization)
-            unless %w[counting discrepancy_review].include?(record.status) && record.closing_counted_amount
-              raise Domain::Errors::RuleViolation.new("cash_count_required", "Cash Session must be counted before close")
-            end
-            if record.cash_discrepancy_records.where(status: "open").exists?
-              raise Domain::Errors::RuleViolation.new(
-                "cash_disposition_required", "Owner disposition is required before close"
-              )
-            end
+            aggregate = domain_session(record)
+            aggregate.close!(
+              actor_id: authorization.actor_id,
+              authority_kind: authorization.authority_kind,
+              unresolved_discrepancy: open_discrepancy?(record),
+              at: now
+            )
             record.update!(
-              status: "closed",
-              closed_by_actor_id: authorization.actor_id,
-              closed_at: now,
+              status: aggregate.status,
+              closed_by_actor_id: aggregate.closed_by_actor_id,
+              closed_at: aggregate.closed_at,
               close_idempotency_key: idempotency_key,
               updated_at: now
             )
@@ -167,27 +183,41 @@ module CashManagement
               replay, authorization:, actual_amount:, reason:
             ) if replay
             record = active_for_update!(authorization)
-            unless %w[open counting discrepancy_review handover_pending].include?(record.status)
-              raise Domain::Errors::RuleViolation.new("cash_force_close_not_allowed", "Cash Session cannot be forced closed")
-            end
-            expected = expected_amount(record)
-            variance = actual_amount - expected
-            count = append_count!(
-              record:, type: "forced_close", expected:, actual: actual_amount,
-              actor_id: authorization.actor_id, reason: reason, idempotency_key:, now:
+            aggregate = domain_session(record)
+            aggregate.force_close!(
+              actor_id: authorization.actor_id,
+              authority_kind: authorization.authority_kind,
+              actual_amount:,
+              reason:,
+              at: now
             )
-            append_discrepancy!(record:, count:, kind: "forced_close", variance:, reason:, now:) unless variance.zero?
+            count = append_count!(
+              record:,
+              type: "forced_close",
+              expected: aggregate.expected_amount,
+              actual: aggregate.counted_amount,
+              actor_id: aggregate.counted_by_actor_id,
+              reason: aggregate.count_reason,
+              idempotency_key:,
+              now:
+            )
+            unless aggregate.variance_amount.zero?
+              append_discrepancy!(
+                record:, count:, kind: "forced_close", variance: aggregate.variance_amount,
+                reason: aggregate.count_reason, now:
+              )
+            end
             record.update!(
-              status: "closed",
-              closing_expected_amount: expected,
-              closing_counted_amount: actual_amount,
-              variance_amount: variance,
-              count_reason: reason,
-              counted_at: now,
-              forced_close: true,
-              forced_close_reason: reason,
-              closed_by_actor_id: authorization.actor_id,
-              closed_at: now,
+              status: aggregate.status,
+              closing_expected_amount: aggregate.expected_amount,
+              closing_counted_amount: aggregate.counted_amount,
+              variance_amount: aggregate.variance_amount,
+              count_reason: aggregate.count_reason,
+              counted_at: aggregate.counted_at,
+              forced_close: aggregate.forced_close,
+              forced_close_reason: aggregate.forced_close_reason,
+              closed_by_actor_id: aggregate.closed_by_actor_id,
+              closed_at: aggregate.closed_at,
               close_idempotency_key: idempotency_key,
               updated_at: now
             )
@@ -213,31 +243,30 @@ module CashManagement
             return replay_disposition!(replay, authorization:, classification:, reason:) if replay
 
             record = discrepancy_session_for_update!(authorization)
-            disposable_status = %w[open discrepancy_review handover_pending].include?(record.status) ||
-              (record.status == "closed" && record.forced_close)
-            unless disposable_status &&
-                Domain::Aggregates::CashSession::DISPOSITIONS.include?(classification)
-              raise Domain::Errors::RuleViolation.new(
-                "cash_disposition_not_allowed", "Cash discrepancy cannot be disposed"
-              )
-            end
-            require_reason!(reason)
+            aggregate = domain_session(record)
+            aggregate.disposition!(
+              actor_id: authorization.actor_id,
+              authority_kind: authorization.authority_kind,
+              classification:,
+              reason:,
+              at: now
+            )
             discrepancy = record.cash_discrepancy_records.lock.find_by!(status: "open")
             discrepancy.update!(
               status: "disposed",
-              disposition: classification,
-              disposition_reason: normalized_reason(reason),
-              disposed_by_actor_id: authorization.actor_id,
+              disposition: aggregate.discrepancy_disposition,
+              disposition_reason: aggregate.disposition_reason,
+              disposed_by_actor_id: aggregate.disposition_actor_id,
               disposition_idempotency_key: idempotency_key,
               disposed_at: now,
               updated_at: now
             )
             if record.variance_amount && !record.variance_amount.zero?
               record.update!(
-                discrepancy_disposition: classification,
-                disposition_reason: normalized_reason(reason),
-                disposition_actor_id: authorization.actor_id,
-                disposed_at: now,
+                discrepancy_disposition: aggregate.discrepancy_disposition,
+                disposition_reason: aggregate.disposition_reason,
+                disposition_actor_id: aggregate.disposition_actor_id,
+                disposed_at: aggregate.disposed_at,
                 updated_at: now
               )
             end
@@ -267,20 +296,25 @@ module CashManagement
             ) if existing
 
             record = active_for_update!(authorization)
-            unless record.status == "open" && record.custodian_actor_id == authorization.actor_id
-              raise Domain::Errors::RuleViolation.new("cash_handover_not_allowed", "Current custodian is required")
-            end
-            require_no_open_discrepancy!(record)
+            aggregate = domain_session(record)
+            aggregate.request_handover!(
+              outgoing_actor_id: authorization.actor_id,
+              incoming_actor_id:,
+              actual_amount:,
+              reason:,
+              unresolved_discrepancy: open_discrepancy?(record),
+              at: now
+            )
             incoming = incoming_actor_id.to_s.downcase
-            if incoming == authorization.actor_id || !incoming.match?(Domain::Entities::CashMovement::UUID_FORMAT)
-              raise Domain::Errors::RuleViolation.new("cash_handover_actor_invalid", "Incoming custodian must be different")
-            end
-            expected = expected_amount(record)
-            variance = actual_amount - expected
-            require_reason!(reason) unless variance.zero?
             count = append_count!(
-              record:, type: "handover", expected:, actual: actual_amount,
-              actor_id: authorization.actor_id, reason: reason, idempotency_key:, now:
+              record:,
+              type: "handover",
+              expected: aggregate.expected_amount,
+              actual: aggregate.counted_amount,
+              actor_id: aggregate.counted_by_actor_id,
+              reason: aggregate.count_reason,
+              idempotency_key:,
+              now:
             )
             CashHandoverRecord.create!(
               id: SecureRandom.uuid,
@@ -289,10 +323,10 @@ module CashManagement
               outgoing_cash_session_id: record.id,
               outgoing_actor_id: authorization.actor_id,
               incoming_actor_id: incoming,
-              expected_amount: expected,
-              actual_amount: actual_amount,
-              variance_amount: variance,
-              reason: normalized_reason(reason),
+              expected_amount: aggregate.expected_amount,
+              actual_amount: aggregate.counted_amount,
+              variance_amount: aggregate.variance_amount,
+              reason: aggregate.count_reason,
               status: "pending",
               request_idempotency_key: idempotency_key,
               requested_at: now,
@@ -300,15 +334,20 @@ module CashManagement
               updated_at: now
             )
             record.update!(
-              status: "handover_pending",
-              closing_expected_amount: expected,
-              closing_counted_amount: actual_amount,
-              variance_amount: variance,
-              count_reason: normalized_reason(reason),
-              counted_at: now,
+              status: aggregate.status,
+              closing_expected_amount: aggregate.expected_amount,
+              closing_counted_amount: aggregate.counted_amount,
+              variance_amount: aggregate.variance_amount,
+              count_reason: aggregate.count_reason,
+              counted_at: aggregate.counted_at,
               updated_at: now
             )
-            append_discrepancy!(record:, count:, kind: "handover", variance:, reason:, now:) unless variance.zero?
+            unless aggregate.variance_amount.zero?
+              append_discrepancy!(
+                record:, count:, kind: "handover", variance: aggregate.variance_amount,
+                reason: aggregate.count_reason, now:
+              )
+            end
             audit!(record:, authorization:, operation: "handover_requested", idempotency_key:, now:)
             snapshot(record.reload)
           end
@@ -338,19 +377,18 @@ module CashManagement
               end
               raise Domain::Errors::RuleViolation.new("idempotency_conflict", "Handover was already accepted")
             end
-            unless handover.incoming_actor_id == authorization.actor_id
-              raise Domain::Errors::RuleViolation.new("cash_handover_not_allowed", "Named incoming custodian is required")
-            end
             outgoing = CashSessionRecord.lock.find(handover.outgoing_cash_session_id)
-            if outgoing.cash_discrepancy_records.where(status: "open").exists?
-              raise Domain::Errors::RuleViolation.new(
-                "cash_disposition_required", "Owner disposition is required before handover acceptance"
-              )
-            end
+            aggregate = domain_session(outgoing)
+            aggregate.accept_handover!(
+              actor_id: authorization.actor_id,
+              expected_incoming_actor_id: handover.incoming_actor_id,
+              unresolved_discrepancy: open_discrepancy?(outgoing),
+              at: now
+            )
             outgoing.update!(
-              status: "closed",
-              closed_by_actor_id: authorization.actor_id,
-              closed_at: now,
+              status: aggregate.status,
+              closed_by_actor_id: aggregate.closed_by_actor_id,
+              closed_at: aggregate.closed_at,
               close_idempotency_key: internal_idempotency_key("handover-close", handover.id, idempotency_key),
               updated_at: now
             )
@@ -413,13 +451,16 @@ module CashManagement
               discrepancy_id:
             ) if replay
             record = active_for_update!(authorization)
-            unless record.status == "open"
-              raise Domain::Errors::RuleViolation.new(
-                "cash_session_not_open", "Movement authorization requires an open Cash Session"
-              )
+            linked_disposition = if discrepancy_id
+              record.cash_discrepancy_records.find_by(
+                id: discrepancy_id,
+                status: "disposed"
+              )&.disposition
             end
-            validate_manual_movement!(
-              record:, movement_type:, direction:, discrepancy_id:
+            domain_session(record).authorize_manual_movement!(
+              movement_type:,
+              direction:,
+              linked_discrepancy_disposition: linked_disposition
             )
             movement = CashMovementAuthorizationRecord.create!(
               id: SecureRandom.uuid,
@@ -481,17 +522,11 @@ module CashManagement
               raise Domain::Errors::RuleViolation.new("idempotency_conflict", "Movement was already executed")
             end
             record = active_for_update!(authorization)
-            unless record.id == movement.cash_session_id && record.status == "open" &&
-                record.custodian_actor_id == authorization.actor_id
-              raise Domain::Errors::RuleViolation.new(
-                "cash_movement_execution_not_allowed", "Current custodian must execute this movement"
-              )
-            end
-            if movement.approved_by_actor_id == authorization.actor_id
-              raise Domain::Errors::RuleViolation.new(
-                "cash_movement_separation_required", "Movement approver and executor must be different actors"
-              )
-            end
+            domain_session(record).validate_movement_execution!(
+              authorized_cash_session_id: movement.cash_session_id,
+              approver_actor_id: movement.approved_by_actor_id,
+              executor_actor_id: authorization.actor_id
+            )
             CashMovementRecord.create!(
               id: SecureRandom.uuid,
               organization_id: movement.organization_id,
@@ -542,26 +577,26 @@ module CashManagement
               occurred_at:
             ) if existing
             record = active_scope(organization_id:, branch_id:).lock.first
-            unless record&.status == "open"
+            unless record
               raise Domain::Errors::RuleViolation.new(
                 "cash_session_required", "An open Cash Session is required for cash movement"
               )
             end
-            if movement_type == "cash_refund" && record.custodian_actor_id.to_s != actor_id.to_s &&
-                authority_kind != :owner
-              raise Domain::Errors::RuleViolation.new(
-                "cash_refund_custody_required",
-                "Cash Refund executor must be the current custodian or an Owner recovery actor"
-              )
-            end
-            direction = movement_type == "cash_refund" ? -1 : 1
+            movement = domain_session(record).append_source_movement!(
+              movement_id: SecureRandom.uuid,
+              movement_type:,
+              amount:,
+              actor_id:,
+              authority_kind:,
+              occurred_at:
+            )
             CashMovementRecord.create!(
-              id: SecureRandom.uuid,
+              id: movement.id,
               organization_id: organization_id,
               branch_id: branch_id,
               cash_session_id: record.id,
               movement_type: movement_type,
-              direction: direction,
+              direction: movement.direction,
               amount: amount,
               currency_code: "VND",
               source_type: source_type,
@@ -656,13 +691,10 @@ module CashManagement
           end
         end
 
-        def expected_amount(record)
-          record.opening_counted_amount + record.cash_movement_records.sum("amount * direction")
-        end
-
-        def append_count!(record:, type:, expected:, actual:, actor_id:, reason:, idempotency_key:, now:)
+        def append_count!(record:, type:, expected:, actual:, actor_id:, reason:, idempotency_key:,
+          now:, id: SecureRandom.uuid)
           CashCountRecord.create!(
-            id: SecureRandom.uuid,
+            id:,
             organization_id: record.organization_id,
             branch_id: record.branch_id,
             cash_session_id: record.id,
@@ -695,11 +727,47 @@ module CashManagement
           )
         end
 
-        def require_no_open_discrepancy!(record)
-          return unless record.cash_discrepancy_records.where(status: "open").exists?
+        def open_discrepancy?(record)
+          record.cash_discrepancy_records.where(status: "open").exists?
+        end
 
-          raise Domain::Errors::RuleViolation.new(
-            "cash_disposition_required", "Owner disposition is required before cash custody may continue"
+        def domain_session(record)
+          count = record.cash_count_records.where.not(count_type: "opening")
+            .order(:counted_at, :id).last
+          movements = record.cash_movement_records.order(:occurred_at, :id).map do |movement|
+            Domain::Entities::CashMovement.new(
+              id: movement.id,
+              movement_type: movement.movement_type,
+              amount: movement.amount,
+              direction: movement.direction,
+              occurred_at: movement.occurred_at
+            )
+          end
+          Domain::Aggregates::CashSession.new(
+            id: record.id,
+            organization_id: record.organization_id,
+            branch_id: record.branch_id,
+            drawer_id: record.cash_drawer_id,
+            operating_day: record.operating_day,
+            custodian_actor_id: record.custodian_actor_id,
+            opening_amount: record.opening_counted_amount,
+            opened_at: record.opened_at,
+            status: record.status,
+            movements:,
+            count_id: count&.id,
+            counted_by_actor_id: count&.actor_id,
+            counted_amount: record.closing_counted_amount,
+            variance_amount: record.variance_amount,
+            count_reason: record.count_reason,
+            discrepancy_disposition: record.discrepancy_disposition,
+            disposition_reason: record.disposition_reason,
+            disposition_actor_id: record.disposition_actor_id,
+            counted_at: record.counted_at,
+            disposed_at: record.disposed_at,
+            forced_close: record.forced_close,
+            forced_close_reason: record.forced_close_reason,
+            closed_by_actor_id: record.closed_by_actor_id,
+            closed_at: record.closed_at
           )
         end
 
@@ -753,24 +821,6 @@ module CashManagement
             },
             occurred_at: now
           )
-        end
-
-        def validate_manual_movement!(record:, movement_type:, direction:, discrepancy_id:)
-          valid = if movement_type == "top_up"
-            direction == 1 && discrepancy_id.nil?
-          elsif movement_type == "correction"
-            [ -1, 1 ].include?(direction) && discrepancy_id.present? &&
-              record.cash_discrepancy_records.where(
-                id: discrepancy_id,
-                status: "disposed",
-                disposition: "linked_correction_required"
-              ).exists?
-          else
-            false
-          end
-          return if valid
-
-          raise Domain::Errors::RuleViolation.new("cash_movement_invalid", "Cash movement authorization is invalid")
         end
 
         def movement_authorization_snapshot(record)

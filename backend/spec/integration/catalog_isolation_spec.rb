@@ -17,7 +17,14 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE session_mfa_assurances DISABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE employee_branch_assignments DISABLE TRIGGER employee_branch_assignments_reject_truncate;
       ALTER TABLE employees DISABLE TRIGGER employees_reject_truncate;
-      TRUNCATE TABLE organization_audit_events,
+      ALTER TABLE bank_transfer_beneficiary_configurations
+        DISABLE TRIGGER bank_beneficiary_configurations_reject_truncate;
+      ALTER TABLE business_action_assurances
+        DISABLE TRIGGER business_action_assurances_reject_truncate;
+      ALTER TABLE business_authentication_events
+        DISABLE TRIGGER business_authentication_events_reject_truncate;
+      TRUNCATE TABLE business_action_assurances, business_authentication_events,
+        bank_transfer_beneficiary_configurations, organization_audit_events,
         session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
         employee_branch_assignments, employees, preparation_transition_contexts,
         payment_settlement_transition_contexts, preparation_dispatch_failure_evidence,
@@ -44,6 +51,12 @@ RSpec.describe "Package B Catalog isolation guard" do
       ALTER TABLE owner_membership_decisions ENABLE TRIGGER owner_membership_decisions_reject_truncate;
       ALTER TABLE owner_membership_proposals ENABLE TRIGGER owner_membership_proposals_reject_truncate;
       ALTER TABLE brand_owner_memberships ENABLE TRIGGER brand_owner_memberships_reject_truncate;
+      ALTER TABLE bank_transfer_beneficiary_configurations
+        ENABLE TRIGGER bank_beneficiary_configurations_reject_truncate;
+      ALTER TABLE business_action_assurances
+        ENABLE TRIGGER business_action_assurances_reject_truncate;
+      ALTER TABLE business_authentication_events
+        ENABLE TRIGGER business_authentication_events_reject_truncate;
     SQL
   end
 

@@ -209,36 +209,34 @@ RSpec.describe Identity::Domain::Policies::PosCapabilityPolicy do
     end
   end
 
-  it "keeps every valid-scope action-level step-up scenario and production activation not implemented" do
-    valid_scenarios = [
-      [ role_class::OWNER, described_class::ORGANIZATION_SCOPE, false ],
-      [ role_class::OWNER, described_class::ORGANIZATION_SCOPE, true ],
-      [ role_class::OWNER, described_class::EXACT_BRANCH_SCOPE, false ],
-      [ role_class::OWNER, described_class::EXACT_BRANCH_SCOPE, true ],
-      [ role_class::BRANCH_MANAGER, described_class::ORGANIZATION_SCOPE, false ],
-      [ role_class::BRANCH_MANAGER, described_class::ORGANIZATION_SCOPE, true ],
-      [ role_class::BRANCH_MANAGER, described_class::EXACT_BRANCH_SCOPE, false ],
-      [ role_class::BRANCH_MANAGER, described_class::EXACT_BRANCH_SCOPE, true ],
-      [ role_class::STAFF, described_class::ORGANIZATION_SCOPE, false ],
-      [ role_class::STAFF, described_class::ORGANIZATION_SCOPE, true ],
-      [ role_class::STAFF, described_class::EXACT_BRANCH_SCOPE, false ],
-      [ role_class::STAFF, described_class::EXACT_BRANCH_SCOPE, true ]
-    ]
-    step_up_outcomes = valid_scenarios.product(capability_class.all).map do |scenario, capability|
-      role, scope, session_mfa_satisfied = scenario
-      policy.evaluate(
-        capability: capability,
-        role: role,
-        scope: scope,
-        session_mfa_satisfied: session_mfa_satisfied,
-        action_level_step_up_required: true
-      )
+  it "requires a distinct satisfied action step-up for the approved sensitive capability set" do
+    sensitive = capability_class.all.select { |capability| policy.sensitive_capability?(capability) }
+    expect(sensitive.map(&:value)).to contain_exactly(
+      "pos.orders.cancel.approve", "pos.orders.exceptions.close",
+      "pos.payments.bank.observe", "pos.payments.reconciliation.approve",
+      "pos.payments.refund.approve", "pos.payments.refund.execute",
+      "pos.cash.sessions.force_close", "pos.cash.discrepancies.dispose",
+      "pos.cash.movements.authorize", "pos.preparation.remakes.approve",
+      "pos.reporting.daily_close.finalize"
+    )
+
+    sensitive.each do |capability|
+      expect(policy.evaluate(
+        capability:, role: role_class::OWNER, scope: described_class::ORGANIZATION_SCOPE,
+        session_mfa_satisfied: true, action_level_step_up_required: true,
+        action_level_step_up_satisfied: false
+      )).to equal(described_class::DENY)
+      expect(policy.evaluate(
+        capability:, role: role_class::OWNER, scope: described_class::ORGANIZATION_SCOPE,
+        session_mfa_satisfied: true, action_level_step_up_required: true,
+        action_level_step_up_satisfied: true
+      )).to equal(described_class::ALLOW_IN_POLICY)
     end
+
     activation_outcomes = capability_class.all.map do |capability|
       policy.activation_outcome(capability: capability)
     end
 
-    expect(step_up_outcomes).to all(equal(described_class::NOT_IMPLEMENTED))
     expect(activation_outcomes).to all(equal(described_class::NOT_IMPLEMENTED))
     expect(described_class::ALLOW_IN_POLICY.value).to eq("ALLOW_IN_POLICY")
     expect(described_class::DENY.value).to eq("DENY")

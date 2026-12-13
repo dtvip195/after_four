@@ -7,7 +7,8 @@ class BrandOwnerAdministrationRepository
 
   POLICY_VERSION = "owner-administration-v1"
 
-  def initialize(audit_log:, governance_policy: Identity::Domain::Policies::EqualOwnerGovernancePolicy.new,
+  def initialize(audit_log:, bank_beneficiary_administration:,
+    governance_policy: Identity::Domain::Policies::EqualOwnerGovernancePolicy.new,
     notification_publisher: PlatformNotificationPublisher.new,
     governance_lifecycle: nil,
     directory: OrganizationPlatformDirectoryComposition.use_case,
@@ -31,6 +32,7 @@ class BrandOwnerAdministrationRepository
     @governance_repository = governance_repository
     @workforce_identity = workforce_identity
     @workforce_access = workforce_access
+    @bank_beneficiary_administration = bank_beneficiary_administration
     @support_access = support_access
     @transaction_boundary = transaction_boundary
   end
@@ -47,6 +49,10 @@ class BrandOwnerAdministrationRepository
     raise Identity::Application::OwnerAdministrationErrors::InvalidInput
   rescue Platform::Notifications::Application::Errors::DeliveryUnavailable
     raise Identity::Application::OwnerAdministrationErrors::DependencyUnavailable
+  rescue Payments::Application::Ports::BeneficiaryConfigurationAdministration::InvalidConfiguration
+    raise Identity::Application::OwnerAdministrationErrors::DependencyUnavailable
+  rescue Payments::Application::Ports::BeneficiaryConfigurationAdministration::NotFound
+    raise Identity::Application::OwnerAdministrationErrors::NotFound
   end
 
   def dashboard(context:)
@@ -161,6 +167,127 @@ class BrandOwnerAdministrationRepository
     { invitation: serialize_workforce_invitation(invitation), delivery_token: token }
   end
 
+  def invite_owner_workforce(context:, brand_id:, organization_id:, branch_id:, username:)
+    membership = membership_for!(context, brand_id)
+    owner = identity_gateway.owner_identity(id: context.owner_identity_id) ||
+      raise(KeyError, "Owner identity not found")
+    email = required_email(owner.email)
+    token = SecureRandom.urlsafe_base64(32)
+    invitation = transaction_boundary.call do
+      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
+        raise KeyError, "Branch is not active in the Brand and Organization"
+      end
+      if workforce_identity.user_by_email(organization_id:, email:)
+        raise Identity::Application::OwnerAdministrationErrors::Conflict
+      end
+      pending_owner_invitation = workforce_access.invitations(brand_id:, limit: 10_000).any? do |candidate|
+        candidate.role_code == "owner" && candidate.status == "pending" &&
+          candidate.email.casecmp?(email)
+      end
+      if pending_owner_invitation
+        raise Identity::Application::OwnerAdministrationErrors::Conflict
+      end
+      record = workforce_access.create_invitation(attributes: {
+        brand_id: brand_id,
+        organization_id: organization_id,
+        branch_id: branch_id,
+        invited_by_membership_id: membership.id,
+        role_code: "owner",
+        email: email,
+        username: required_text(username, 100),
+        token_digest: digest(token),
+        status: "pending",
+        expires_at: 72.hours.from_now
+      })
+      event = append_event!(
+        context: context,
+        membership: membership,
+        action: "owner.business_access.invitation_created",
+        target_type: "workforce_access_invitation",
+        target_id: record.id,
+        metadata: { brand_id: brand_id, organization_id: organization_id, branch_id: branch_id,
+                    role_code: "owner", owner_identity_id: owner.id }
+      )
+      notification_publisher.workforce_invitation(
+        invitation: record,
+        token: token,
+        source_event_key: "platform-event:#{event.id}"
+      )
+      record
+    end
+    { invitation: serialize_workforce_invitation(invitation), delivery_token: token }
+  end
+
+  def list_bank_beneficiary_configurations(context:, brand_id:)
+    membership_for!(context, brand_id)
+    {
+      configurations: bank_beneficiary_administration.list(brand_id: brand_id)
+        .map { |configuration| serialize_bank_beneficiary_configuration(configuration) }
+    }
+  end
+
+  def configure_bank_beneficiary(context:, brand_id:, organization_id:, branch_id:,
+    bank_name:, account_holder:, account_number:, qr_payload: nil)
+    membership = membership_for!(context, brand_id)
+    configuration = transaction_boundary.call do
+      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
+        raise KeyError, "Branch is not active in the Brand and Organization"
+      end
+      record = bank_beneficiary_administration.configure(
+        brand_id: brand_id,
+        organization_id: organization_id,
+        branch_id: branch_id,
+        owner_membership_id: membership.id,
+        bank_name: bank_name,
+        account_holder: account_holder,
+        account_number: account_number,
+        qr_payload: qr_payload
+      )
+      append_event!(
+        context: context,
+        membership: membership,
+        action: "owner.bank_beneficiary.configuration_activated",
+        target_type: "bank_transfer_beneficiary_configuration",
+        target_id: record.id,
+        metadata: {
+          brand_id: brand_id,
+          organization_id: organization_id,
+          branch_id: branch_id,
+          version: record.version,
+          configuration_digest: record.configuration_digest,
+          masked_account_number: record.masked_account_number,
+          qr_payload_digest: record.qr_payload_digest
+        }.compact
+      )
+      record
+    end
+    { configuration: serialize_bank_beneficiary_configuration(configuration) }
+  end
+
+  def revoke_bank_beneficiary_configuration(context:, brand_id:, id:, reason:)
+    membership = membership_for!(context, brand_id)
+    required_text(reason, 160)
+    configuration = transaction_boundary.call do
+      record = bank_beneficiary_administration.revoke(
+        id: id,
+        brand_id: brand_id,
+        owner_membership_id: membership.id
+      )
+      append_event!(
+        context: context,
+        membership: membership,
+        action: "owner.bank_beneficiary.configuration_revoked",
+        target_type: "bank_transfer_beneficiary_configuration",
+        target_id: record.id,
+        outcome: "revoked",
+        metadata: { brand_id: brand_id, branch_id: record.branch_id,
+                    version: record.version, reason: required_text(reason, 160) }
+      )
+      record
+    end
+    { configuration: serialize_bank_beneficiary_configuration(configuration) }
+  end
+
   def transition_workforce(context:, brand_id:, user_id:, status:, reason:)
     membership = membership_for!(context, brand_id)
     raise ArgumentError unless %w[suspended deactivated].include?(status)
@@ -265,13 +392,19 @@ class BrandOwnerAdministrationRepository
     { delegation: serialize_workforce_delegation(delegation) }
   end
 
-  def issue_workforce_recovery(context:, brand_id:, user_id:, reason:)
+  def issue_workforce_recovery(context:, brand_id:, user_id:, reason:,
+    owner_assurance_reference:, owner_assurance_intent_digest:)
     membership = membership_for!(context, brand_id)
     recovery = transaction_boundary.call do
       organization_ids = directory.organization_ids(brand_id:)
       result = workforce_identity.issue_recovery(
         user_id:,
         organization_ids:,
+        brand_id:,
+        owner_identity_id: context.owner_identity_id,
+        owner_session_id: context.session_id,
+        assurance_reference: owner_assurance_reference,
+        command_intent_digest: owner_assurance_intent_digest,
         now: Time.current
       ) || raise(KeyError, "active workforce User not found")
       record = result.user
@@ -557,7 +690,7 @@ class BrandOwnerAdministrationRepository
 
   attr_reader :audit_log, :governance_policy, :notification_publisher, :governance_lifecycle,
     :directory, :identity_gateway, :invitation_reconciliation, :governance_repository, :workforce_identity,
-    :workforce_access, :support_access, :transaction_boundary
+    :workforce_access, :bank_beneficiary_administration, :support_access, :transaction_boundary
 
   def notify_support_event!(brand_id:, event:, title:, body:, severity:)
     notification_publisher.root_administration_event(
@@ -792,6 +925,10 @@ class BrandOwnerAdministrationRepository
       manager_user_id: delegation.manager_user_id, status: delegation.status,
       granted_by_membership_id: delegation.granted_by_membership_id,
       expires_at: delegation.expires_at, revoked_at: delegation.revoked_at }
+  end
+
+  def serialize_bank_beneficiary_configuration(configuration)
+    configuration.to_h
   end
 
   def serialize_proposal(proposal)

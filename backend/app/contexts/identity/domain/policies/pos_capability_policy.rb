@@ -45,19 +45,35 @@ module Identity
           ValueObjects::PosCapability::PREPARATION_REMAKES_EXECUTE
         ].freeze
 
+        SENSITIVE_CAPABILITIES = [
+          ValueObjects::PosCapability::ORDERS_CANCEL_APPROVE,
+          ValueObjects::PosCapability::ORDERS_EXCEPTIONS_CLOSE,
+          ValueObjects::PosCapability::PAYMENTS_BANK_OBSERVE,
+          ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE,
+          ValueObjects::PosCapability::PAYMENTS_REFUND_APPROVE,
+          ValueObjects::PosCapability::PAYMENTS_REFUND_EXECUTE,
+          ValueObjects::PosCapability::CASH_SESSIONS_FORCE_CLOSE,
+          ValueObjects::PosCapability::CASH_DISCREPANCIES_DISPOSE,
+          ValueObjects::PosCapability::CASH_MOVEMENTS_AUTHORIZE,
+          ValueObjects::PosCapability::PREPARATION_REMAKES_APPROVE,
+          ValueObjects::PosCapability::REPORTING_DAILY_CLOSE_FINALIZE
+        ].freeze
+
         def evaluate(
           capability:,
           role:,
           scope:,
           session_mfa_satisfied:,
-          action_level_step_up_required:
+          action_level_step_up_required:,
+          action_level_step_up_satisfied: false
         )
           return DENY unless ValueObjects::PosCapability.registered?(capability)
           return DENY unless ValueObjects::RoleCode.registered?(role)
           return DENY unless valid_scope?(scope)
           return DENY unless boolean?(session_mfa_satisfied)
           return DENY unless boolean?(action_level_step_up_required)
-          return NOT_IMPLEMENTED if action_level_step_up_required
+          return DENY unless boolean?(action_level_step_up_satisfied)
+          return DENY if action_level_step_up_required && !action_level_step_up_satisfied
 
           if ValueObjects::RoleCode::OWNER.equal?(role) &&
               ORGANIZATION_SCOPE.equal?(scope) && session_mfa_satisfied
@@ -71,6 +87,10 @@ module Identity
           else
             DENY
           end
+        end
+
+        def sensitive_capability?(candidate)
+          SENSITIVE_CAPABILITIES.any? { |capability| capability.equal?(candidate) }
         end
 
         def activation_outcome(capability:)

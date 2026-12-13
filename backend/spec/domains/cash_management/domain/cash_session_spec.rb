@@ -90,4 +90,80 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
       )
     end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /reason/)
   end
+
+  it "owns forced-close and handover custody invariants" do
+    expect do
+      session.force_close!(
+        actor_id: SecureRandom.uuid,
+        authority_kind: :branch_manager,
+        actual_amount: 2_000_000,
+        reason: "Manager cannot force close",
+        at: now + 1.hour
+      )
+    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /Owner/)
+
+    incoming_actor_id = SecureRandom.uuid
+    session.request_handover!(
+      outgoing_actor_id: session.custodian_actor_id,
+      incoming_actor_id:,
+      actual_amount: 2_000_000,
+      reason: nil,
+      unresolved_discrepancy: false,
+      at: now + 1.hour
+    )
+    expect(session).to have_attributes(status: "handover_pending", variance_amount: 0)
+    expect do
+      session.accept_handover!(
+        actor_id: SecureRandom.uuid,
+        expected_incoming_actor_id: incoming_actor_id,
+        unresolved_discrepancy: false,
+        at: now + 2.hours
+      )
+    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /incoming custodian/)
+
+    session.accept_handover!(
+      actor_id: incoming_actor_id,
+      expected_incoming_actor_id: incoming_actor_id,
+      unresolved_discrepancy: false,
+      at: now + 2.hours
+    )
+    expect(session).to have_attributes(status: "closed", closed_by_actor_id: incoming_actor_id)
+  end
+
+  it "owns manual movement separation and cash Refund custody invariants" do
+    approver_id = session.custodian_actor_id
+    session.authorize_manual_movement!(
+      movement_type: "top_up",
+      direction: 1,
+      linked_discrepancy_disposition: nil
+    )
+    expect do
+      session.validate_movement_execution!(
+        authorized_cash_session_id: session.id,
+        approver_actor_id: approver_id,
+        executor_actor_id: approver_id
+      )
+    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /different actors/)
+
+    expect do
+      session.append_source_movement!(
+        movement_id: SecureRandom.uuid,
+        movement_type: "cash_refund",
+        amount: 10_000,
+        actor_id: SecureRandom.uuid,
+        authority_kind: :staff,
+        occurred_at: now + 1.minute
+      )
+    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /current custodian/)
+
+    session.append_source_movement!(
+      movement_id: SecureRandom.uuid,
+      movement_type: "cash_refund",
+      amount: 10_000,
+      actor_id: SecureRandom.uuid,
+      authority_kind: :owner,
+      occurred_at: now + 1.minute
+    )
+    expect(session.expected_amount).to eq(1_990_000)
+  end
 end

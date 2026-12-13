@@ -130,6 +130,13 @@ module Organization
           )
         end
 
+        def active_branch_in_organization?(branch_id:, organization_id:)
+          repository.active_branch_in_organization?(
+            branch_id: required_id(branch_id),
+            organization_id: required_id(organization_id)
+          )
+        end
+
         private
 
         attr_reader :repository, :lifecycle_policy

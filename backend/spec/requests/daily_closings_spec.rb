@@ -67,9 +67,7 @@ RSpec.describe "Daily Closing API", type: :request do
 
     post finalization_path,
       params: { data: {} },
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "daily-close-final-request-0001"
-      ),
+      headers: finalization_headers(cookie, csrf, "daily-close-final-request-0001"),
       as: :json
 
     expect(response).to have_http_status(:created), response.body
@@ -113,9 +111,7 @@ RSpec.describe "Daily Closing API", type: :request do
 
     post finalization_path,
       params: { data: {} },
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "daily-close-final-request-0001"
-      ),
+      headers: finalization_headers(cookie, csrf, "daily-close-final-request-0001"),
       as: :json
     expect(response).to have_http_status(:ok), response.body
     expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
@@ -159,13 +155,87 @@ RSpec.describe "Daily Closing API", type: :request do
     grant_mfa(owner, "pos.reporting.daily_close.finalize")
     post finalization_path,
       params: { data: {} },
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "daily-close-final-blocked-0001"
-      ),
+      headers: finalization_headers(cookie, csrf, "daily-close-final-blocked-0001"),
       as: :json
     expect(response).to have_http_status(:conflict), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("daily_closing_blocked")
     expect(Reporting::Infrastructure::Persistence::DailyClosingReportRecord.count).to eq(1)
+  end
+
+  it "keeps finalization safe when it races closure of outstanding cash custody" do
+    session = create_open_cash_session
+    cookie, csrf = sign_in(owner)
+    grant_mfa(owner, "pos.cash.sessions.count")
+    post "/api/v1/branches/#{branch.id}/cash-session/counts",
+      params: { data: { actual_amount: 2_000_000 } },
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "daily-close-race-cash-count"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    grant_mfa(owner, "pos.cash.sessions.close")
+    grant_mfa(owner, "pos.reporting.daily_close.finalize")
+    ready = Queue.new
+    start = Queue.new
+    close_worker = Thread.new do
+      integration = ActionDispatch::Integration::Session.new(Rails.application)
+      ready << true
+      start.pop
+      integration.post(
+        "/api/v1/branches/#{branch.id}/cash-session/closes",
+        params: {},
+        headers: mutation_headers(cookie, csrf).merge(
+          "Idempotency-Key" => "daily-close-race-cash-close"
+        ),
+        as: :json
+      )
+      [ integration.response.status, integration.response.parsed_body ]
+    ensure
+      ActiveRecord::Base.connection_pool.release_connection
+    end
+    finalization_worker = Thread.new do
+      integration = ActionDispatch::Integration::Session.new(Rails.application)
+      ready << true
+      start.pop
+      integration.post(
+        finalization_path,
+        params: { data: {} },
+        headers: finalization_headers(cookie, csrf, "daily-close-race-finalize"),
+        as: :json
+      )
+      [ integration.response.status, integration.response.parsed_body ]
+    ensure
+      ActiveRecord::Base.connection_pool.release_connection
+    end
+    2.times { ready.pop }
+    2.times { start << true }
+
+    close_status, close_body = close_worker.value
+    finalization_status, finalization_body = finalization_worker.value
+    expect(close_status).to eq(201), close_body.inspect
+    expect([ 201, 409 ]).to include(finalization_status), finalization_body.inspect
+    if finalization_status == 409
+      expect(finalization_body.dig("error", "code")).to eq("daily_closing_blocked")
+    else
+      expect(finalization_body.dig("data", "attributes", "latest", "blockers")).to eq([])
+    end
+    expect(session.reload.status).to eq("closed")
+
+    post finalization_path,
+      params: { data: {} },
+      headers: finalization_headers(cookie, csrf, "daily-close-after-race-finalize"),
+      as: :json
+    expect(response.status).to be_in([ 200, 201 ]), response.body
+    expect(response.parsed_body.dig("data", "attributes", "latest", "blockers")).to eq([])
+    expect(
+      Reporting::Infrastructure::Persistence::DailyClosingReportRecord.where.not(
+        report_kind: "provisional"
+      ).count
+    ).to eq(1)
+  ensure
+    close_worker&.join(5)
+    finalization_worker&.join(5)
   end
 
   it "fails closed when cash settlement and the immutable cash ledger do not reconcile" do
@@ -191,9 +261,7 @@ RSpec.describe "Daily Closing API", type: :request do
     grant_mfa(owner, "pos.reporting.daily_close.finalize")
     post finalization_path,
       params: { data: {} },
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "daily-close-initial-final-0001"
-      ),
+      headers: finalization_headers(cookie, csrf, "daily-close-initial-final-0001"),
       as: :json
     expect(response).to have_http_status(:created), response.body
     final_id = response.parsed_body.dig("data", "attributes", "latest", "id")
@@ -201,9 +269,7 @@ RSpec.describe "Daily Closing API", type: :request do
     create_settlement(method: "bank_transfer", amount: 20_000, idempotency_suffix: "late")
     post finalization_path,
       params: { data: {} },
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "daily-close-correction-0001"
-      ),
+      headers: finalization_headers(cookie, csrf, "daily-close-correction-0001"),
       as: :json
 
     expect(response).to have_http_status(:created), response.body
@@ -452,6 +518,24 @@ RSpec.describe "Daily Closing API", type: :request do
     }
   end
 
+  def finalization_headers(cookie, csrf, idempotency_key)
+    intent = action_intent(
+      resource_type: "daily_closing",
+      resource_reference: operating_day.iso8601,
+      decision: "finalize"
+    )
+    mutation_headers(cookie, csrf).merge(
+      grant_action_assurance(
+        user: owner,
+        branch: branch,
+        action_code: "pos.reporting.daily_close.finalize",
+        intent: intent,
+        evaluated_at: now
+      ),
+      "Idempotency-Key" => idempotency_key
+    )
+  end
+
   def money(amount)
     { "amount" => amount.to_s, "currency" => "VND" }
   end
@@ -471,6 +555,9 @@ RSpec.describe "Daily Closing API", type: :request do
   def truncate_guards
     [
       %w[audit_events audit_events_reject_truncate],
+      %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
+      %w[business_action_assurances business_action_assurances_reject_truncate],
+      %w[business_authentication_events business_authentication_events_reject_truncate],
       %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],

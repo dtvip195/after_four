@@ -19,19 +19,28 @@ RSpec.describe "B2 employee branch assignment concurrency", :b2_database do
 
   def seed_scope
     now = Time.utc(2026, 11, 28)
-    @database.execute(<<~SQL, [ uuid(1), uuid(2), now ])
-      INSERT INTO organizations (id, name, lock_version, created_at, updated_at)
-      VALUES ($1, 'B2 Org A', 0, $3, $3), ($2, 'B2 Org B', 0, $3, $3)
-    SQL
-    @database.execute(<<~SQL, [ uuid(3), uuid(1), uuid(4), uuid(2), now ])
-      INSERT INTO brands (id, organization_id, name, lock_version, created_at, updated_at)
-      VALUES ($1, $2, 'B2 Brand A', 0, $5, $5), ($3, $4, 'B2 Brand B', 0, $5, $5)
-    SQL
-    @database.execute(<<~SQL, [ uuid(5), uuid(3), uuid(6), uuid(4), now ])
-      INSERT INTO branches (id, brand_id, name, timezone_name, lock_version, created_at, updated_at)
-      VALUES ($1, $2, 'B2 Branch A', 'UTC', 0, $5, $5),
-             ($3, $4, 'B2 Branch B', 'UTC', 0, $5, $5)
-    SQL
+    @database.with_sql_connection do |connection|
+      connection.exec("BEGIN")
+      connection.exec_params(<<~SQL, [ uuid(3), uuid(1), uuid(4), uuid(2), now ])
+        INSERT INTO brands (id, organization_id, name, slug, lock_version, created_at, updated_at)
+        VALUES ($1, $2, 'B2 Brand A', 'b2-brand-a', 0, $5, $5),
+               ($3, $4, 'B2 Brand B', 'b2-brand-b', 0, $5, $5)
+      SQL
+      connection.exec_params(<<~SQL, [ uuid(1), uuid(3), uuid(2), uuid(4), now ])
+        INSERT INTO organizations (id, brand_id, name, lock_version, created_at, updated_at)
+        VALUES ($1, $2, 'B2 Org A', 0, $5, $5), ($3, $4, 'B2 Org B', 0, $5, $5)
+      SQL
+      connection.exec_params(<<~SQL, [ uuid(5), uuid(3), uuid(1), uuid(6), uuid(4), uuid(2), now ])
+        INSERT INTO branches
+          (id, brand_id, organization_id, name, timezone_name, lock_version, created_at, updated_at)
+        VALUES ($1, $2, $3, 'B2 Branch A', 'UTC', 0, $7, $7),
+               ($4, $5, $6, 'B2 Branch B', 'UTC', 0, $7, $7)
+      SQL
+      connection.exec("COMMIT")
+    rescue StandardError
+      connection.exec("ROLLBACK")
+      raise
+    end
     @database.execute(<<~SQL, [ uuid(7), uuid(1), now ])
       INSERT INTO employees (id, organization_id, lock_version, created_at, updated_at)
       VALUES ($1, $2, 0, $3, $3)
@@ -104,17 +113,40 @@ RSpec.describe "B2 employee branch assignment concurrency", :b2_database do
     end
   end
 
-  {
-    "Employee to Organization" => "UPDATE employees SET organization_id = '#{format('00000000-0000-0000-0000-%012d', 2)}' WHERE id = '#{format('00000000-0000-0000-0000-%012d', 7)}'",
-    "Branch to Brand" => "UPDATE branches SET brand_id = '#{format('00000000-0000-0000-0000-%012d', 4)}' WHERE id = '#{format('00000000-0000-0000-0000-%012d', 5)}'",
-    "Brand to Organization" => "UPDATE brands SET organization_id = '#{format('00000000-0000-0000-0000-%012d', 2)}' WHERE id = '#{format('00000000-0000-0000-0000-%012d', 3)}'"
-  }.each do |relationship, reparent_sql|
-    it "blocks #{relationship} reparenting when the assignment insert wins the key lock" do
-      assert_insert_then_reparent_is_serialized(reparent_sql)
-    end
+  fixture_uuid = ->(number) { format("00000000-0000-0000-0000-%012d", number) }
+  employee_reparent_sql =
+    "UPDATE employees SET organization_id = '#{fixture_uuid.call(2)}' " \
+    "WHERE id = '#{fixture_uuid.call(7)}'"
+  branch_reparent_sql =
+    "UPDATE branches SET brand_id = '#{fixture_uuid.call(4)}' WHERE id = '#{fixture_uuid.call(5)}'"
+  brand_reparent_sql =
+    "UPDATE brands SET organization_id = '#{fixture_uuid.call(2)}' WHERE id = '#{fixture_uuid.call(3)}'"
 
-    it "rejects a stale assignment when #{relationship} reparenting commits first" do
-      assert_reparent_then_insert_rejects_stale_scope(reparent_sql)
+  it "blocks Employee to Organization reparenting when the assignment insert wins the key lock" do
+    assert_insert_then_reparent_is_serialized(employee_reparent_sql)
+  end
+
+  it "rejects a stale assignment when Employee to Organization reparenting commits first" do
+    assert_reparent_then_insert_rejects_stale_scope(employee_reparent_sql)
+  end
+
+  it "blocks Branch to Brand reparenting when the assignment insert wins the key lock" do
+    assert_insert_then_reparent_is_serialized(branch_reparent_sql)
+  end
+
+  it "rejects Branch to Brand reparenting against the canonical Organization anchor" do
+    expect { @database.execute(branch_reparent_sql) }
+      .to raise_error(PG::ForeignKeyViolation) { |error| expect(sqlstate(error)).to eq("23503") }
+  end
+
+  it "rejects Brand to Organization reparenting at the deferred canonical anchor" do
+    @database.with_sql_connection do |connection|
+      connection.exec("BEGIN")
+      connection.exec(brand_reparent_sql)
+      expect { connection.exec("COMMIT") }
+        .to raise_error(PG::CheckViolation) { |error| expect(sqlstate(error)).to eq("23514") }
+    ensure
+      connection.exec("ROLLBACK") unless connection.transaction_status == PG::PQTRANS_IDLE
     end
   end
 

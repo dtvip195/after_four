@@ -17,6 +17,8 @@ Rails.application.routes.draw do
         namespace :auth do
           post "session", to: "sessions#create"
         end
+        post "auth/webauthn/authentication/options", to: "business_webauthn#authentication_options"
+        post "auth/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
 
         post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
         post "platform/root/bootstrap/status", to: "platform_root_authentication#bootstrap_status"
@@ -43,6 +45,12 @@ Rails.application.routes.draw do
         namespace :auth do
           resource :session, only: %i[show destroy]
         end
+        post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
+        post "auth/webauthn/registration/verification", to: "business_webauthn#registration_verify"
+        post "auth/webauthn/session/options", to: "business_webauthn#session_options"
+        post "auth/webauthn/session/verification", to: "business_webauthn#session_verify"
+        post "auth/webauthn/action/options", to: "business_webauthn#action_options"
+        post "auth/webauthn/action/verification", to: "business_webauthn#action_verify"
 
 
         get "platform/root/session", to: "platform_root_authentication#show"
@@ -61,6 +69,8 @@ Rails.application.routes.draw do
         post "owner/administration/branches", to: "owner_administration#create_branch"
         get "owner/administration/workforce", to: "owner_administration#list_workforce"
         post "owner/administration/workforce-invitations", to: "owner_administration#invite_workforce"
+        post "owner/administration/owner-business-access-invitations",
+          to: "owner_administration#invite_owner_workforce"
         delete "owner/administration/workforce-invitations/:id",
           to: "owner_administration#cancel_workforce_invitation"
         post "owner/administration/workforce/:id/status",
@@ -71,6 +81,12 @@ Rails.application.routes.draw do
           to: "owner_administration#create_workforce_delegation"
         delete "owner/administration/workforce-delegations/:id",
           to: "owner_administration#revoke_workforce_delegation"
+        get "owner/administration/bank-beneficiary-configurations",
+          to: "owner_administration#list_bank_beneficiary_configurations"
+        post "owner/administration/bank-beneficiary-configurations",
+          to: "owner_administration#configure_bank_beneficiary"
+        delete "owner/administration/bank-beneficiary-configurations/:id",
+          to: "owner_administration#revoke_bank_beneficiary_configuration"
         get "owner/administration/governance-proposals",
           to: "owner_administration#list_governance_proposals"
         post "owner/administration/governance-proposals",

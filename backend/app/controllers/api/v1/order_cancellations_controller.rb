@@ -31,9 +31,12 @@ module Api
       end
 
       def approve
-        authorization = operational_authorization(:cancel_approve)
-        return unless authorization
         ensure_empty_data!
+        authorization = operational_authorization(
+          :cancel_approve,
+          action_intent: cancellation_intent("approve")
+        )
+        return unless authorization
         snapshot = service.approve(
           authorization: authorization,
           order_id: params[:order_id],
@@ -44,9 +47,12 @@ module Api
       end
 
       def close
-        authorization = operational_authorization(:exception_close)
-        return unless authorization
         ensure_empty_data!
+        authorization = operational_authorization(
+          :exception_close,
+          action_intent: cancellation_intent("close")
+        )
+        return unless authorization
         snapshot = service.close(
           authorization: authorization,
           order_id: params[:order_id],
@@ -60,13 +66,14 @@ module Api
 
       def service = OrderCancellationComposition.service
 
-      def operational_authorization(operation)
+      def operational_authorization(operation, action_intent: nil)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = OrderOperationalAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          action_intent:
         )
         OrderOperationalAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization,
@@ -75,6 +82,15 @@ module Api
       rescue ArgumentError, KeyError
         render_resource_not_found
         nil
+      end
+
+      def cancellation_intent(decision)
+        Identity::Application::Contracts::BusinessActionIntent.new(
+          resource_type: "order_cancellation_case",
+          resource_reference: params[:case_id],
+          approval_decision: decision,
+          attributes: { "order_id" => params[:order_id] }
+        )
       end
 
       def exact_data!(required)

@@ -11,7 +11,7 @@ RSpec.describe "POS-2A B2 schema contract", :b2_database do
   end
 
   it "contains the exact B2 object inventory" do
-    expect(@database.b2_objects).to eq(DisposableMigrationDatabase::EXPECTED_B2_OBJECTS)
+    expect(@database.b2_objects).to eq(DisposableMigrationDatabase::EXPECTED_B2_OBJECTS_AT_HEAD)
   end
 
   it "runs only on the exact approved PostgreSQL 18.7 server" do
@@ -49,9 +49,12 @@ RSpec.describe "POS-2A B2 schema contract", :b2_database do
       .to include("FOREIGN KEY (employee_id, organization_id)")
     expect(definitions.fetch("fk_employee_branch_assignments_branch_brand"))
       .to include("FOREIGN KEY (branch_id, brand_id)")
-    expect(definitions.fetch("fk_employee_branch_assignments_brand_organization"))
-      .to include("FOREIGN KEY (brand_id, organization_id)")
-    expect(definitions.values).to all(include("ON UPDATE RESTRICT ON DELETE RESTRICT"))
+    expect(definitions.fetch("fk_employee_branch_assignments_canonical_organization_brand"))
+      .to include("FOREIGN KEY (organization_id, brand_id)")
+    expect(definitions.values).to all(include("ON DELETE RESTRICT"))
+    expect(definitions.values).to all(
+      satisfy { |definition| definition.exclude?("CASCADE") && definition.exclude?("SET NULL") }
+    )
   end
 
   it "has exact trigger security, search path and enabled state" do

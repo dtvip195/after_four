@@ -8,6 +8,7 @@ session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord
   .first!
 now = Time.now.utc
 action_codes = %w[
+  identity.session.mfa
   pos.catalog.menu.read
   pos.orders.read
   pos.orders.create

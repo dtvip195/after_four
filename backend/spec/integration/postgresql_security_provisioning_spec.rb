@@ -184,6 +184,38 @@ RSpec.describe "PostgreSQL security provisioning" do
             "SET expires_at = expires_at + interval '1 hour' WHERE false",
           "42501"
         )
+        %w[
+          business_action_assurances business_authentication_events
+          business_webauthn_accounts business_webauthn_ceremonies
+          business_webauthn_credentials
+        ].each do |table|
+          expect_sqlstate(runtime, "SELECT * FROM public.#{table}", "42501")
+          expect_sqlstate(runtime, "INSERT INTO public.#{table} DEFAULT VALUES", "42501")
+          expect_sqlstate(runtime, "UPDATE public.#{table} SET user_id = user_id WHERE false", "42501")
+        end
+        expect_sqlstate(
+          runtime,
+          "SELECT * FROM public.identity_business_webauthn_authentication_context(" \
+            "'#{ids.fetch(:organization_id)}'::uuid, 'security-owner', " \
+            "'#{ids.fetch(:branch_id)}'::uuid)",
+          "42501"
+        )
+        expect_sqlstate(
+          runtime,
+          "SELECT public.identity_revoke_business_webauthn_for_recovery(" \
+            "'#{runtime_authorization.fetch(:actor_id)}'::uuid, " \
+            "'#{SecureRandom.uuid}'::uuid, now())",
+          "42883"
+        )
+        expect_sqlstate(
+          runtime,
+          "SELECT public.identity_revoke_business_webauthn_for_recovery(" \
+            "'#{runtime_authorization.fetch(:actor_id)}'::uuid, " \
+            "'#{ids.fetch(:brand_id)}'::uuid, '#{SecureRandom.uuid}'::uuid, " \
+            "'#{SecureRandom.uuid}'::uuid, '#{SecureRandom.uuid}'::uuid, " \
+            "repeat('0', 64), now())",
+          "42501"
+        )
         expect_sqlstate(
           runtime,
           "SELECT public.identity_issue_authentication_session(" \
@@ -3299,6 +3331,14 @@ RSpec.describe "PostgreSQL security provisioning" do
     with_runtime_login(database, username, password) do |executor|
       expect_sqlstate(executor, "SELECT * FROM public.users", "42501")
       expect_sqlstate(executor, "SELECT * FROM public.authentication_sessions", "42501")
+      %w[
+        session_mfa_assurances business_action_assurances business_authentication_events
+        business_webauthn_accounts business_webauthn_ceremonies business_webauthn_credentials
+      ].each do |table|
+        expect_sqlstate(executor, "SELECT * FROM public.#{table}", "42501")
+        expect_sqlstate(executor, "INSERT INTO public.#{table} DEFAULT VALUES", "42501")
+        expect_sqlstate(executor, "UPDATE public.#{table} SET user_id = user_id WHERE false", "42501")
+      end
       expect_sqlstate(
         executor,
         "SELECT public.catalog_open_runtime_mutation(" \
@@ -3330,6 +3370,12 @@ RSpec.describe "PostgreSQL security provisioning" do
         [ references.fetch(:organization_id), "security-owner", "wrong credential proof" ]
       )
       expect(rejected.ntuples).to eq(0)
+      webauthn_context = executor.exec_params(
+        "SELECT * FROM public.identity_business_webauthn_authentication_context(" \
+          "$1::uuid, $2::varchar, $3::uuid)",
+        [ references.fetch(:organization_id), "missing-webauthn-user", references.fetch(:branch_id) ]
+      )
+      expect(webauthn_context.ntuples).to eq(0)
 
       issued = executor.exec_params(
         "SELECT * FROM public.identity_authenticate_credentials($1::uuid, $2::varchar, $3::varchar)",

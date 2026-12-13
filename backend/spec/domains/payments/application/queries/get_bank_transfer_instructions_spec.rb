@@ -44,6 +44,7 @@ RSpec.describe Payments::Application::Queries::GetBankTransferInstructions do
       bank_name: "Test Bank",
       account_holder: "TEST BENEFICIARY",
       account_number: "000011112222",
+      qr_payload: nil,
       configuration_version: 1,
       configuration_digest: "a" * 64
     )
