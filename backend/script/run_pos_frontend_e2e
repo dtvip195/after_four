@@ -15,6 +15,11 @@ ensure
   server&.close
 end
 
+def configured_loopback_port(name)
+  value = ENV[name]
+  value.nil? ? available_loopback_port : Integer(value, 10)
+end
+
 def wait_for_health!(uri, process_id)
   deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
   loop do
@@ -64,8 +69,8 @@ test_beneficiaries = JSON.generate(
     "account_number" => "000011112222"
   }
 )
-backend_port = Integer(ENV.fetch("PLAYWRIGHT_BACKEND_PORT", available_loopback_port), 10)
-frontend_port = Integer(ENV.fetch("PLAYWRIGHT_FRONTEND_PORT", available_loopback_port), 10)
+backend_port = configured_loopback_port("PLAYWRIGHT_BACKEND_PORT")
+frontend_port = configured_loopback_port("PLAYWRIGHT_FRONTEND_PORT")
 frontend_port = available_loopback_port while frontend_port == backend_port
 backend_origin = "http://127.0.0.1:#{backend_port}"
 frontend_origin = "http://localhost:#{frontend_port}"
