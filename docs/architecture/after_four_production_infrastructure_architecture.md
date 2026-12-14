@@ -10,7 +10,8 @@
 ```text
 Internet
   → managed TLS / WAF / load balancer
-  → same-site web origin and private reverse proxy
+  → same-site static web origin and private reverse proxy
+      ├→ compiled React assets (unprivileged Nginx runtime)
       ├→ runtime Rails API (runtime PostgreSQL role)
       └→ authentication Rails API (authentication executor role)
 
@@ -25,7 +26,7 @@ private data network
   → one-shot provisioning job (provisioning authority; no Rails secret)
 ```
 
-The checked production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. PostgreSQL is unpublished. Only the edge joins the public network. The local proof topology separates runtime, authentication, migration, provisioning and database credentials.
+The checked Rails production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. The separate frontend image builds with Node and runs only compiled assets in Nginx as UID/GID 101; Node/npm are absent from that runtime. PostgreSQL is unpublished. Only the edge joins the public network. The local proof topology separates runtime, authentication, migration, provisioning and database credentials.
 
 The reverse proxy must terminate or receive trusted managed TLS, preserve the exact `Host`, set `X-Forwarded-Proto=https`, replace rather than trust client forwarding headers, impose request/header/body/time limits, and route credential submission only to the authentication process. Production Rails forces SSL/HSTS, authorizes explicit hosts, uses `__Host-` secure cookies, returns defensive frame/content/referrer/permissions headers, and keeps privileged responses uncached.
 

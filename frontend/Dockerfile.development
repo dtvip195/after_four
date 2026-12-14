@@ -1,0 +1,20 @@
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM ${NODE_IMAGE}
+
+ENV NODE_ENV=development
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci \
+    && sha256sum package-lock.json | cut -d ' ' -f 1 > node_modules/.after-four-package-lock.sha256
+
+COPY . .
+COPY bin/development-entrypoint /usr/local/bin/after-four-frontend-entrypoint
+
+RUN chmod 0755 /usr/local/bin/after-four-frontend-entrypoint
+
+EXPOSE 5173
+
+ENTRYPOINT [ "after-four-frontend-entrypoint" ]
+CMD [ "npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort" ]

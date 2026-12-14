@@ -5,8 +5,14 @@ require "yaml"
 
 RSpec.describe "deployment security topology" do
   let(:backend_root) { Pathname.new(__dir__).join("../..").expand_path }
+  let(:repository_root) do
+    Pathname.new(ENV.fetch("AFTER_FOUR_REPOSITORY_ROOT", backend_root.parent.to_s)).expand_path
+  end
   let(:development_compose) do
     YAML.safe_load(File.read(backend_root.join("compose.yml")), aliases: true)
+  end
+  let(:full_stack_development_compose) do
+    YAML.safe_load(File.read(repository_root.join("compose.yml")), aliases: true)
   end
   let(:proof_compose) do
     YAML.safe_load(File.read(backend_root.join("compose.production-proof.yml")), aliases: true)
@@ -19,6 +25,23 @@ RSpec.describe "deployment security topology" do
     expect(backend.fetch("ports")).to eq([ "127.0.0.1:${BACKEND_PORT:-3000}:3000" ])
     expect(database.fetch("ports")).to eq([ "127.0.0.1:${POSTGRES_PORT:-55432}:5432" ])
     expect(backend.fetch("volumes")).to include("../tools:/tools:ro")
+  end
+
+  it "defines a complete loopback-only local website topology" do
+    services = full_stack_development_compose.fetch("services")
+    backend = services.fetch("backend")
+    frontend = services.fetch("frontend")
+    database = services.fetch("database")
+
+    expect(database.fetch("image")).to eq("postgres:18.7")
+    expect(database.fetch("ports")).to eq([ "127.0.0.1:${POSTGRES_PORT:-55432}:5432" ])
+    expect(database.dig("environment", "POSTGRES_DB")).to eq("after_four_development")
+    expect(backend.fetch("ports")).to eq([ "127.0.0.1:${BACKEND_PORT:-3000}:3000" ])
+    expect(backend.fetch("volumes")).to include("./tools:/tools:ro")
+    expect(frontend.fetch("ports")).to eq([ "127.0.0.1:${FRONTEND_PORT:-5173}:5173" ])
+    expect(frontend.dig("environment", "VITE_BACKEND_ORIGIN")).to eq("http://backend:3000")
+    expect(frontend.fetch("volumes")).to include("frontend_node_modules:/app/node_modules")
+    expect(frontend.dig("depends_on", "backend", "condition")).to eq("service_healthy")
   end
 
   it "uses an unpublished database and internal proof networks" do
@@ -148,18 +171,29 @@ RSpec.describe "deployment security topology" do
     expect(routes).to include('ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")')
     expect(routes).to include('post "session", to: "sessions#create"')
     expect(routes).to include('resource :session, only: %i[show destroy]')
+    expect(nginx).to include(
+      "location /api/",
+      "root /usr/share/nginx/html;",
+      "index index.html;",
+      "location = / {",
+      "try_files /index.html =404;",
+      "try_files $uri /index.html"
+    )
   end
 
-  it "sizes and validates the edge route map before the expensive application proof" do
+  it "builds and validates the frontend edge before the expensive application proof" do
     nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
     expect(nginx).to include("map_hash_bucket_size 128;")
+    edge_build = proof.index('"${compose[@]}" build edge')
     validation = proof.index('"${compose[@]}" run --rm --no-deps edge nginx -t')
     application_build = proof.index('"${compose[@]}" build backend')
 
+    expect(edge_build).to be_a(Integer)
     expect(validation).to be_a(Integer)
     expect(application_build).to be_a(Integer)
+    expect(edge_build).to be < validation
     expect(validation).to be < application_build
   end
 
@@ -259,6 +293,21 @@ RSpec.describe "deployment security topology" do
     expect(dockerfile).to include("script/restore_control_schema_install")
     expect(dockerfile).not_to match(/^COPY .*\b(?:spec|docs|tools)\b/)
     expect(dockerfile).not_to match(/(?:SECRET_KEY_BASE|DATABASE_URL)\s*=/)
+  end
+
+  it "builds frontend assets separately from the unprivileged production edge" do
+    dockerfile = File.read(repository_root.join("frontend/Dockerfile.production"))
+    edge = proof_compose.fetch("services").fetch("edge")
+
+    expect(edge.dig("build", "context")).to eq("..")
+    expect(edge.dig("build", "dockerfile")).to eq("frontend/Dockerfile.production")
+    expect(edge.fetch("image")).to eq("after-four-frontend:security-proof")
+    expect(dockerfile.scan(/^FROM /).length).to eq(2)
+    expect(dockerfile).to include("FROM ${NODE_IMAGE} AS build", "FROM ${NGINX_IMAGE} AS runtime")
+    expect(dockerfile).to include("NODE_ENV=production", "RUN npm ci --include=dev", "RUN npm run build")
+    expect(dockerfile).to include("COPY --from=build /app/dist /usr/share/nginx/html")
+    expect(dockerfile).to include("USER 101:101", "HEALTHCHECK")
+    expect(dockerfile).not_to match(/(?:SECRET|TOKEN|PASSWORD)\s*=/)
   end
 
   it "does not attempt to write a schema dump from the immutable production image" do

@@ -1,0 +1,99 @@
+x-backend-service: &backend-service
+  build:
+    context: ./backend
+    dockerfile: Dockerfile.development
+  image: after-four-backend:development
+  environment: &backend-environment
+    RAILS_ENV: development
+    HOME: /tmp/after-four-home
+    XDG_CACHE_HOME: /tmp/after-four-cache
+    POSTGRES_HOST: database
+    POSTGRES_PORT: 5432
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    POSTGRES_DATABASE: after_four_development
+    AUTH_MAXIMUM_ATTEMPTS: ${AUTH_MAXIMUM_ATTEMPTS:-5}
+    AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
+    BROWSER_ORIGIN: http://localhost:${FRONTEND_PORT:-5173}
+    PLATFORM_ROOT_DEV_SINGLE_FACTOR_ENABLED: ${PLATFORM_ROOT_DEV_SINGLE_FACTOR_ENABLED:-false}
+    AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON: ${AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON:-}
+    AFTER_FOUR_REPOSITORY_ROOT: /workspace
+  volumes:
+    - ./backend:/app
+    - .:/workspace:ro
+    - ./tools:/tools:ro
+  depends_on:
+    database:
+      condition: service_healthy
+  init: true
+
+services:
+  database:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: after_four_development
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d after_four_development" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - after_four_postgres:/var/lib/postgresql
+
+  backend:
+    <<: *backend-service
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD
+        - ruby
+        - -rnet/http
+        - -e
+        - "response = Net::HTTP.get_response(URI('http://127.0.0.1:3000/health/ready')); exit(response.is_a?(Net::HTTPSuccess) ? 0 : 1)"
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 12
+
+  worker:
+    <<: *backend-service
+    command: [ "bin/jobs" ]
+    environment:
+      <<: *backend-environment
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.development
+    image: after-four-frontend:development
+    environment:
+      VITE_BACKEND_ORIGIN: http://backend:3000
+    command: [ "npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort" ]
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 12
+
+volumes:
+  after_four_postgres:
+  frontend_node_modules:

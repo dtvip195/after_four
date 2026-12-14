@@ -69,6 +69,7 @@ export AF_PROOF_PORT="$proof_port"
 export BROWSER_ORIGIN="https://after-four.invalid"
 
 "${compose[@]}" config --quiet
+"${compose[@]}" build edge
 "${compose[@]}" run --rm --no-deps edge nginx -t
 "${compose[@]}" build backend
 chmod 0711 "$proof_directory"
@@ -195,6 +196,21 @@ done
 "${compose[@]}" up --detach edge
 edge_container="$("${compose[@]}" ps --quiet edge)"
 
+edge_ready=false
+for _attempt in $(seq 1 30); do
+  if curl --fail --silent --show-error --header "Host: after-four.invalid" \
+    "http://127.0.0.1:${proof_port}/health/edge" > "$proof_directory/edge-readiness.json"; then
+    edge_ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$edge_ready" != "true" ]]; then
+  "${compose[@]}" logs edge backend authentication >&2
+  echo "edge did not become ready" >&2
+  exit 1
+fi
+
 backend_security_count="$(docker exec "$backend_container" bin/container-entrypoint bin/rails runner \
   'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
 authentication_security_count="$(docker exec "$authentication_container" bin/container-entrypoint bin/rails runner \
@@ -204,8 +220,28 @@ authentication_security_count="$(docker exec "$authentication_container" bin/con
   exit 1
 }
 
+application_ready=false
+for _attempt in $(seq 1 30); do
+  if curl --fail --silent --show-error --header "Host: after-four.invalid" \
+    "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"; then
+    application_ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$application_ready" != "true" ]]; then
+  "${compose[@]}" logs edge backend authentication >&2
+  echo "application readiness did not pass through the edge" >&2
+  exit 1
+fi
 curl --fail --silent --show-error --header "Host: after-four.invalid" \
-  "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
+  "http://127.0.0.1:${proof_port}/" > "$proof_directory/index.html"
+grep -Fq '<div id="root"></div>' "$proof_directory/index.html"
+grep -Fq '<title>AFTER FOUR</title>' "$proof_directory/index.html"
+curl --fail --silent --show-error --header "Host: after-four.invalid" \
+  "http://127.0.0.1:${proof_port}/platform/administration/overview" > "$proof_directory/deep-link.html"
+grep -Fq '<div id="root"></div>' "$proof_directory/deep-link.html"
+docker exec "$edge_container" sh -euc '! command -v node >/dev/null 2>&1; ! command -v npm >/dev/null 2>&1'
 
 runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
   psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
@@ -332,3 +368,4 @@ echo "runtime_identity=after_four_runtime"
 echo "authentication_identity=after_four_identity_authentication_executor"
 echo "credential_mount_isolation=verified"
 echo "database_role_separation=verified"
+echo "frontend_static_assets=verified"

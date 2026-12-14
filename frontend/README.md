@@ -16,7 +16,7 @@ activity, and Preparation contracts; browser state is not business authority.
 ## Commands
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run typecheck
 npm run lint
@@ -38,7 +38,17 @@ variables; those variables are public browser configuration.
 - `/orders` — authoritative Order detail, Payment state, Branch-scoped bank instructions,
   recoverable two-step Refund execution, reconciliation workflows, and redacted activity
 - `/kitchen` — Preparation queue and versioned Item/Ticket execution
+- `/service` — readiness, handoff, receipt/preparation printing, reprint, and issue evidence
+- `/availability` — Branch-local stockout and restoration controls
+- `/inventory` — Material, Recipe, receiving, stocktake, waste, ledger, and management-cost visibility
+- `/customers` — Customer Profile, consent, privacy cases, purchase history, and Loyalty ledger
+- `/cash` — Cash Session custody, count, handover, discrepancy, and controlled movement workflows
+- `/daily-closing` — provisional/final Daily Closing and correction evidence
+- `/notifications` — identity-scoped operational and security notifications
+- `/security` — workforce passkey registration and session/action assurance
 - `/menu` — Catalog administration
+- `/owner/administration` and `/owner/growth` — separate Brand Owner control planes
+- `/platform/administration/*` — separate Platform Root control plane
 
 The frontend uses the opaque server Session cookie, a sign-in-issued CSRF token for unsafe
 requests, server-filtered Branch targets, exact idempotency keys, and server versions. A
@@ -62,12 +72,13 @@ Role, Branch, state-transition, or database checks.
 
 ## Recorded limitations
 
-- There is no browser production MFA/step-up initiation ceremony.
 - Financial recovery traverses the protected activity ledger in stable 100-event keyset pages and retains only Reconciliation/Refund facts between pages; it does not silently truncate an older Case or Refund.
 - Real bank beneficiary values and any QR artifact remain inactive until separately approved and
   supplied to the backend. A customer claim never settles a Payment.
-- Provider automation, split tender, Cash Management, cancellation, remake, stations, printing,
-  handover, deployment, and Production Authorization remain outside this frontend.
+- WebAuthn ceremonies require a compatible browser/authenticator and the backend's approved origin configuration; browser UI cannot bypass server policy or action-bound assurance.
+- Resend remains the only named external provider. SMS marketing, electronic invoice, and accounting export stay visibly gated until a provider and required legal/operational authority exist.
+- Split tender, general-ledger accounting, tax calculation, external delivery-channel adapters,
+  deployment, and Production activation remain outside this frontend.
 
 See [ADR-0018](../docs/architecture/adr/0018-pos-frontend-ux-integration.md) and the
 [integration architecture](../docs/architecture/after_four_pos_frontend_ux_integration.md).
