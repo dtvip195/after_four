@@ -17,6 +17,9 @@ Rails.application.routes.draw do
         namespace :auth do
           post "session", to: "sessions#create"
         end
+        namespace :mobile do
+          post "session", to: "sessions#create"
+        end
         post "auth/webauthn/authentication/options", to: "business_webauthn#authentication_options"
         post "auth/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
         post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
@@ -29,6 +32,9 @@ Rails.application.routes.draw do
 
       if %w[runtime combined].include?(process_role)
         namespace :auth do
+          resource :session, only: %i[show destroy]
+        end
+        namespace :mobile do
           resource :session, only: %i[show destroy]
         end
         post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"

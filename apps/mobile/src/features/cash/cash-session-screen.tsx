@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+
+import { formatVnd } from "@after-four/contracts"
+
+import { AppText } from "@/components/ui/app-text"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { ErrorState, LoadingState } from "@/components/ui/async-state"
+import { FormField } from "@/components/ui/form-field"
+import { Screen } from "@/components/ui/screen"
+import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { useBranch } from "@/features/branch/branch-context"
+import { countCashSession, openCashSession, readCashSession, type CashSession } from "@/features/cash/cash-api"
+import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+
+function canonicalVnd(value: string) {
+  const normalized = value.replaceAll(/[.,\s]/g, "")
+  return /^(0|[1-9]\d*)$/.test(normalized) ? normalized : null
+}
+
+function formatSignedVnd(value: string) {
+  return value.startsWith("-") ? `−${formatVnd(value.slice(1))}` : formatVnd(value)
+}
+
+function CashSessionScreen() {
+  const { branch, hasCapability } = useBranch()
+  const [session, setSession] = useState<CashSession | null>(null)
+  const [amount, setAmount] = useState("")
+  const [reason, setReason] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const intents = useRef(new CommandIntentRegistry())
+
+  const load = useCallback(async () => {
+    if (!branch) return
+    setLoading(true)
+    setError(null)
+    try { setSession(await readCashSession(branch.id)) }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải ca tiền mặt.") }
+    finally { setLoading(false) }
+  }, [branch])
+
+  useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+
+  const submit = async () => {
+    if (!branch) return
+    const value = canonicalVnd(amount)
+    if (!value) {
+      setError("Số tiền VND phải là số nguyên không âm.")
+      return
+    }
+    const slot = session ? "count" : "open"
+    setBusy(true)
+    setError(null)
+    try {
+      const key = intents.current.key(slot, `${branch.id}:${session?.id ?? "new"}:${value}:${reason.trim()}`)
+      const next = session
+        ? await countCashSession(branch.id, value, reason.trim() || null, key)
+        : await openCashSession(branch.id, value, reason.trim() || null, key)
+      intents.current.resolved(slot)
+      setSession(next)
+      setAmount("")
+      setReason("")
+    } catch (caught: unknown) {
+      intents.current.failed(slot, caught)
+      setError(caught instanceof Error ? caught.message : "Không thể cập nhật ca tiền mặt.")
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Không suy diễn chênh lệch hoặc chính sách đóng ca ở client." title="Ca tiền mặt">
+      {loading && !session ? <LoadingState /> : null}
+      {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
+      {session ? (
+        <Card>
+          <AppText variant="section" weight="semibold">Ngày vận hành {session.operatingDay}</AppText>
+          <StatusBadge>{session.status}</StatusBadge>
+          <AppText>Dự kiến: {formatVnd(session.expectedCash.amount)}</AppText>
+          <AppText>Mở ca: {formatVnd(session.openingCounted.amount)}</AppText>
+          {session.closingCounted ? <AppText>Đã đếm: {formatVnd(session.closingCounted.amount)}</AppText> : null}
+          {session.variance ? <AppText tone={session.variance.amount === "0" ? "success" : "warning"}>Chênh lệch: {formatSignedVnd(session.variance.amount)}</AppText> : null}
+        </Card>
+      ) : null}
+      {!loading ? (
+        <Card>
+          <AppText variant="section" weight="semibold">{session ? "Kiểm đếm" : "Mở ca"}</AppText>
+          <FormField label="Số tiền VND" inputMode="numeric" onChangeText={setAmount} value={amount} />
+          <FormField label="Lý do (nếu có)" maxLength={500} onChangeText={setReason} value={reason} />
+          <Button
+            disabled={!amount || !hasCapability(session ? "pos.cash.sessions.count" : "pos.cash.sessions.open")}
+            loading={busy}
+            onPress={() => void submit()}
+          >{session ? "Ghi nhận kiểm đếm" : "Mở ca"}</Button>
+        </Card>
+      ) : null}
+      <StatusBanner>
+        Đóng cưỡng bức, xử lý discrepancy, chốt ngày và các phê duyệt nhạy cảm cần passkey/action step-up; chúng không được mở bằng phiên Staff password-only.
+      </StatusBanner>
+      {error && !session ? <ErrorState message={error} onRetry={() => void load()} /> : null}
+    </Screen>
+  )
+}
+
+export { CashSessionScreen, canonicalVnd }

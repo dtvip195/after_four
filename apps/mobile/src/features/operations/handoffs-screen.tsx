@@ -1,0 +1,93 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { View } from "react-native"
+
+import type { PreparationHandoff } from "@after-four/contracts"
+
+import { AppText } from "@/components/ui/app-text"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/async-state"
+import { Screen } from "@/components/ui/screen"
+import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { useBranch } from "@/features/branch/branch-context"
+import { completeHandoff, markReady, readHandoffs } from "@/features/operations/frontline-api"
+import { ApiTransportError } from "@/infrastructure/api/errors"
+import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { spacing } from "@/theme/tokens"
+
+function HandoffsScreen() {
+  const { branch, hasCapability } = useBranch()
+  const [handoffs, setHandoffs] = useState<PreparationHandoff[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [unknown, setUnknown] = useState(false)
+  const intents = useRef(new CommandIntentRegistry())
+
+  const load = useCallback(async () => {
+    if (!branch) return
+    setLoading(true)
+    setError(null)
+    try { setHandoffs(await readHandoffs(branch.id)) }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải bàn giao.") }
+    finally { setLoading(false) }
+  }, [branch])
+
+  useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+
+  const execute = async (slot: string, fingerprint: string, operation: (key: string) => Promise<PreparationHandoff>) => {
+    setBusy(slot)
+    setError(null)
+    setUnknown(false)
+    try {
+      const next = await operation(intents.current.key(slot, fingerprint))
+      intents.current.resolved(slot)
+      setHandoffs((current) => current.map((item) => item.id === next.id ? next : item))
+    } catch (caught: unknown) {
+      intents.current.failed(slot, caught)
+      setUnknown(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setError(caught instanceof Error ? caught.message : "Không thể cập nhật bàn giao.")
+    } finally { setBusy(null) }
+  }
+
+  return (
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Đối chiếu số đơn/bàn trước khi giao." title="Bàn giao">
+      {loading && handoffs.length === 0 ? <LoadingState /> : null}
+      {error ? <StatusBanner tone={unknown ? "warning" : "error"}>{error}</StatusBanner> : null}
+      {!loading && !error && handoffs.length === 0 ? <EmptyState title="Không có bàn giao" /> : null}
+      <View style={{ gap: spacing.sm }}>
+        {handoffs.map((handoff) => (
+          <Card key={handoff.id}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <AppText variant="section" weight="semibold">{handoff.orderNumber}</AppText>
+                <AppText tone="muted">{handoff.completedItemCount}/{handoff.itemCount} món{handoff.tableReference ? ` · ${handoff.tableReference}` : ""}</AppText>
+              </View>
+              <StatusBadge>{handoff.status}</StatusBadge>
+            </View>
+            {handoff.items.map((item, index) => (
+              <AppText key={`${item.productName}:${index}`}>{item.quantity} × {item.productName} · {item.variantName}</AppText>
+            ))}
+            {handoff.status === "awaiting_ready" && hasCapability("pos.preparation.handoff.execute") ? (
+              <Button disabled={busy !== null} onPress={() => void execute(
+                `ready:${handoff.id}`,
+                `${handoff.ticketId}:${handoff.status}`,
+                (key) => markReady(branch!.id, handoff.ticketId, key),
+              )}>Xác nhận sẵn sàng</Button>
+            ) : null}
+            {handoff.status === "ready" && hasCapability("pos.preparation.handoff.execute") ? (
+              <Button disabled={busy !== null} onPress={() => void execute(
+                `handoff:${handoff.id}`,
+                `${handoff.id}:${handoff.version}`,
+                (key) => completeHandoff(branch!.id, handoff, key),
+              )}>Xác nhận đã bàn giao</Button>
+            ) : null}
+          </Card>
+        ))}
+      </View>
+      {error && handoffs.length === 0 ? <ErrorState message={error} onRetry={() => void load()} /> : null}
+    </Screen>
+  )
+}
+
+export { HandoffsScreen }

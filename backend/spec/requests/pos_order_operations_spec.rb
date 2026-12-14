@@ -117,6 +117,26 @@ RSpec.describe "POS Order operations API", type: :request do
     ))
   end
 
+  it "accepts an authenticated mobile bearer mutation without browser origin or CSRF proofs" do
+    post "/api/v1/mobile/session",
+      params: { organization_id: organization.id, username: owner.username, password: password },
+      as: :json
+    expect(response).to have_http_status(:created)
+    token = response.parsed_body.dig("session", "token")
+    grant_owner_mfa("pos.orders.create")
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway", currency_code: "VND" } },
+      headers: {
+        "Authorization" => "Bearer #{token}",
+        "Idempotency-Key" => "mobile-order-create-request-001"
+      },
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "channel")).to eq("takeaway")
+  end
+
   it "rejects client prices, missing mutation proofs, and another Organization Branch" do
     cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.orders.create")

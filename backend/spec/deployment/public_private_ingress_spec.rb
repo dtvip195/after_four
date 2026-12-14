@@ -45,6 +45,9 @@ RSpec.describe "public/private production ingress" do
     expect(public_nginx).to include("location ~* ^/api/v1/platform(?:/|$)")
     expect(public_nginx.scan("return 404;").length).to be >= 2
     expect(public_nginx).to include("proxy_set_header X-After-Four-Ingress-Plane public;")
+    expect(public_nginx).to include(
+      '"POST:/api/v1/mobile/session" "authentication:3000";'
+    )
     expect(public_nginx).to include('Strict-Transport-Security "max-age=31536000" always')
     expect(public_nginx).to include("root /usr/share/nginx/public;")
     expect(public_nginx).to include("set_real_ip_from ${PUBLIC_TUNNEL_PROXY_CIDR};")

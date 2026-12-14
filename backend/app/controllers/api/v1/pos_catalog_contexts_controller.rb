@@ -23,7 +23,12 @@ module Api
                   id: brand.fetch(:id),
                   name: brand.fetch(:name),
                   branches: brand.fetch(:branches).map do |branch|
-                    { id: branch.id, name: branch.name, timezone_name: branch.timezone_name }
+                    {
+                      id: branch.id,
+                      name: branch.name,
+                      timezone_name: branch.timezone_name,
+                      capabilities: result.capabilities_by_branch.fetch(branch.id)
+                    }
                   end
                 }
               end

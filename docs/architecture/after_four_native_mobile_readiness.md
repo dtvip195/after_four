@@ -1,20 +1,20 @@
 # AFTER FOUR Native Mobile Readiness
 
 **Document status:** ACTIVE
-**Decision state:** Foundation recommendation; native implementation not authorized
+**Decision state:** Native implementation authorized and present; external acceptance remains pending
 **Last reviewed:** 2026-12-14 (Asia/Tokyo)
 
-## 1. Recommendation
+## 1. Current verdict
 
-Use React Native with Expo development builds as the first candidate because the team can reuse TypeScript domain contracts, validation shapes, design tokens and product vocabulary while retaining native modules for credentials, scanning and printers. Do not share React DOM components directly and do not put authoritative pricing, authorization, financial or inventory rules in the client. Native Android/iOS remains gated until Owner workflow and hardware acceptance.
+The Owner's Native Mobile Application Development initiative superseded this document's earlier implementation gate. `apps/mobile` now implements the authorized Expo/React Native repository scope with shared TypeScript contracts, native adapters and real Rails API workflows. React DOM modules are not shared, and authoritative pricing, authorization, financial, inventory and Customer rules remain server-side.
 
-Choose fully native Kotlin/Swift only if measured printer/scanner/background/peripheral constraints cannot be supported safely by maintained Expo/React Native modules. This is a prototype exit criterion, not a pre-emptive dependency decision.
+The repository implementation is ready for review, not Production or physical acceptance. Full Kotlin/Swift remains an evidence-driven exit only if exact printer/scanner/background constraints cannot be supported safely by maintained Expo/React Native modules.
 
 ## 2. API and security assessment
 
-The versioned JSON API, request IDs, idempotency, Branch scope and authoritative server workflows are suitable foundations. Gaps to close before implementation are a formally generated mobile API contract/client, device acceptance matrix, mobile session/refresh design, supported WebAuthn/passkey ceremony on embedded/system browsers, deep-link/app-link registration, push-notification privacy policy and explicit offline behavior.
+The versioned JSON API, request IDs, idempotency, Branch scope and authoritative server workflows are the implemented foundation. The opaque mobile Session adapter, strict mobile client/decoders, secure storage, offline policy, device matrix and hardware abstractions are documented in the [Mobile architecture](after_four_mobile_architecture.md), [API/security contract](after_four_mobile_api_and_security.md), [feature matrix](after_four_mobile_feature_parity.md) and [hardware/offline policy](after_four_mobile_hardware_and_offline.md).
 
-Store session material only in Keychain/Keystore-backed secure storage. Use system browser/passkey APIs; never embed credentials, recovery material or provider keys. Device type grants no role. Server authorization and step-up remain binding.
+Session material is stored only through Keychain/Keystore-backed SecureStore. Native passkey association remains unresolved, so Owner/Manager and step-up operations fail closed rather than using an embedded/custom credential workaround. Device type grants no role; server authorization remains binding.
 
 Offline browsing may cache non-sensitive reference data with expiry. Do not queue orders, payments, refunds, cash movements, loyalty redemption or stock mutations offline without a separately approved conflict, integrity, idempotency and fraud model.
 
@@ -22,29 +22,28 @@ Offline browsing may cache non-sensitive reference data with expiry. Do not queu
 
 | Capability | Android | iOS | Readiness gate |
 |---|---|---|---|
-| Tablet full POS | Candidate | Candidate | Responsive workflow and sustained shift acceptance |
-| Mobile compact POS | Candidate | Candidate | Must remain sale-capable, not management-only |
+| Tablet full POS | Implemented, unaccepted | Implemented, unaccepted | Responsive workflow and sustained shift acceptance |
+| Mobile compact POS | Implemented, unaccepted | Implemented, unaccepted | Physical phone workflow acceptance |
 | Passkeys/WebAuthn | Credential Manager/system browser | AuthenticationServices/system browser | RP/app association and real-device proof |
-| Camera/barcode | Mature native APIs | Mature native APIs | Permission/privacy and supported symbologies |
+| Camera/barcode | QR UUID implemented | QR UUID implemented | Permission/focus/low-light physical proof; backend retail-code mapping |
 | Network printing | Vendor/ESC-POS dependent | Vendor/AirPrint/vendor dependent | Exact printer SDK/protocol test |
 | USB printing | Broad but device/OTG dependent | Restricted/accessory dependent | Hardware-specific proof |
 | Bluetooth printing | Permission/vendor dependent | MFi/BLE/vendor dependent | Exact model, reconnection and duplicate proof |
 | Push notifications | FCM | APNs | Provider accounts, consent, token lifecycle |
 | Deep links | App Links | Universal Links | Domain association files and takeover tests |
-| Secure storage | Keystore-backed | Keychain-backed | Threat model and backup/restore behavior |
+| Secure storage | SecureStore adapter | SecureStore adapter | Device migration/backup/uninstall acceptance |
 
 Printer compatibility cannot be inferred from “ESC/POS”; firmware, code page, transport, cut commands and vendor SDK must be tested on the exact model.
 
-## 4. Proposed stages
+## 4. Implementation and acceptance stages
 
-1. Owner accepts the browser workflows on tablet and mobile, including failure/recovery.
-2. Freeze/document mobile API/session contracts and generate a typed client without duplicating business rules.
-3. Build a non-Production shell for sign-in, Branch selection and read-only menu.
-4. Prototype one complete synthetic POS sale online, passkey flow and connection-loss behavior.
-5. Prototype exact receipt/kitchen printers, camera/barcode and background constraints on target hardware.
-6. Add management workflows only after the POS core; run security, accessibility, performance and store-policy reviews.
-7. Complete signing, privacy manifests, Play/App Store accounts, release tracks, crash/telemetry redaction and incident rollback before launch.
+1. Completed in repository: mobile API/Session contract, Staff sign-in, Branch selection and real Catalog/Order/Payment/Preparation operations.
+2. Completed in repository: responsive phone/tablet UI, secure storage, connection-loss policy, QR UUID scanning, Print Job abstraction and automated tests.
+3. Pending: controlled backend E2E and four simulator/emulator classes.
+4. Pending external: native passkey association/ceremony and security acceptance.
+5. Pending external: exact receipt/kitchen printer, camera and sustained-shift physical tests.
+6. Pending external: final identity, signing, privacy/store accounts, release tracks, monitoring and rollback acceptance.
 
-## 5. Start prerequisites
+## 5. Remaining external prerequisites
 
-Owner browser workflow acceptance; exact tablet/mobile/printer candidates; supported OS floor; approved session/passkey design; approved offline policy; legal/privacy/tax review; store accounts and signing custody; provider choices; threat model; test devices; release/monitoring ownership; explicit native implementation authorization.
+Exact phone/tablet/printer candidates; supported OS floor; approved native passkey design; legal/privacy/tax review; Production app identifiers; store accounts and signing custody; physical test devices; EAS project/monitoring ownership; and separate build, publication and Production authorization. The [development/release guide](../development/after_four_mobile_development_release_and_acceptance.md) is the acceptance procedure.

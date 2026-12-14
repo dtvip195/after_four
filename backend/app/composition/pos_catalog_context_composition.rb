@@ -1,7 +1,7 @@
 require "set"
 
 module PosCatalogContextComposition
-  Result = Data.define(:directory, :authorizations)
+  Result = Data.define(:directory, :authorizations, :capabilities_by_branch)
 
   module_function
 
@@ -39,7 +39,13 @@ module PosCatalogContextComposition
 
       { id: brand.id, name: brand.name, branches: }
     end
-    Result.new(directory: { id: directory.id, name: directory.name, brands: filtered_brands }, authorizations:)
+    Result.new(
+      directory: { id: directory.id, name: directory.name, brands: filtered_brands },
+      authorizations:,
+      capabilities_by_branch: authorizations.to_h do |authorization|
+        [ authorization.branch_id, available_capabilities(authorization) ]
+      end
+    )
   rescue ArgumentError
     raise Catalog::Application::Errors::ResourceNotFound
   end
@@ -67,4 +73,16 @@ module PosCatalogContextComposition
     end.uniq
   end
   private_class_method :candidate_branch_ids
+
+  def available_capabilities(authorization)
+    capabilities = if authorization.authority_kind == :staff
+      Identity::Domain::Policies::PosCapabilityPolicy::STAFF_CAPABILITIES
+    else
+      Identity::Domain::ValueObjects::PosCapability.all.reject do |capability|
+        Identity::Domain::Policies::PosCapabilityPolicy::SENSITIVE_CAPABILITIES.include?(capability)
+      end
+    end
+    capabilities.map(&:value).sort.freeze
+  end
+  private_class_method :available_capabilities
 end
