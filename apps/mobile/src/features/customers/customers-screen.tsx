@@ -41,10 +41,11 @@ function CustomersScreen() {
     try {
       const payload = { displayName: displayName.trim(), phone: phone.trim() }
       const customer = await executeCommand({
+        interaction: "customer:register",
         operation: "customer.register",
-        target: branch.id,
+        target: { kind: "customer_registration", branchId: branch.id },
         payload,
-        dispatch: (key) => registerCustomer(branch.id, payload, key),
+        dispatch: (command) => registerCustomer(branch.id, payload, command),
       })
       setCustomers((current) => [customer, ...current.filter((item) => item.id !== customer.id)])
       setDisplayName("")

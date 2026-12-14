@@ -54,19 +54,19 @@ Cold-process hydration is validation, not reauthentication. A valid stored crede
 
 ## 4. Mutation identity and unknown outcomes
 
-Every logical mutation goes through the application-level command coordinator. Before any request dispatch it hashes a canonical JSON payload and commits an app-private SQLite row containing only actor, Organization, Branch, operation, target, SHA-256 fingerprint, idempotency key, state and timestamps. Credentials, request bodies, payment data and Customer PII are not stored in the journal.
+Every logical mutation goes through the Application command coordinator. Before dispatch it hashes canonical operation, exact typed target and full payload JSON, then commits an app-private SQLite row containing only actor, Organization, Branch, intent ID, operation, target, SHA-256 fingerprint, idempotency key and lifecycle evidence. Credentials, request bodies, payment data and Customer PII are not stored.
 
-1. identical scope and fingerprint, including after navigation or process restart: reuse the original key;
-2. success: remove the journal row;
-3. a structured Rails 4xx response that represents an explicit no-commit rejection: remove the row;
-4. changed payload while the logical command is unresolved: block dispatch and require authoritative reconciliation;
-5. actor, Organization or Branch change: never reuse the prior scope;
-6. journal failure before dispatch: fail closed and send nothing; and
-7. no launch-time, background or automatic financial replay.
+1. every new user intention receives a new intent ID and key; operation/target similarity is not identity;
+2. only an explicit retry within the still-mounted interaction, with the same actor, Organization, Branch, operation, target and fingerprint, reuses an unresolved identity; after navigation/restart, a matching unresolved target blocks creation until recovery review and one-time acknowledgement permits a separate identity;
+3. committed, rejected and proven-not-dispatched rows are retained as durable resolution evidence;
+4. changed input never receives a substitute key inside error handling;
+5. actor, Organization or Branch change never transfers the prior scope;
+6. journal failure before dispatch fails closed and sends nothing; and
+7. launch, reconnect and background recovery perform no automatic business mutation replay.
 
-Outcome classification is centralized. Transport interruption, timeout/abort after dispatch, HTTP 5xx including 502/503/504, unstructured errors, malformed/truncated success JSON and runtime decoder failures are `unknown`. The journal retains the original key/fingerprint and records `unknown`; UI copy tells the operator to inspect authoritative state or explicitly retry the identical action. That retry is reconciliation through the API's retained idempotent result, not a new command. Local pre-dispatch rejection is `not_dispatched`. The app never reports failure or success by assumption.
+Dispatch phases distinguish `not_started`, `request_started`, `response_received`, `response_parsed` and authoritative contract validation. The centralized endpoint-specific policy treats timeout/abort after dispatch, 408/425/5xx, untyped errors, malformed/truncated JSON and decoder failures as `unknown`. Only proven pre-dispatch errors become `not_dispatched`; only reviewed operation-specific Rails codes become definitive `rejected`. The app never reports failure or success by assumption.
 
-SQLite schema or row corruption fails closed. Unresolved records are not aged out automatically because time does not resolve financial or operational truth.
+`POST /api/v1/branches/:branch_id/mobile-command-reconciliations` performs a non-renewing, read-only authenticated lookup for one to 50 preserved identities after Session and Branch scope are established. It returns only `committed` with a safe resource reference or `unknown`; a missing context receipt is never non-commit proof and keys are never echoed. SQLite corruption fails closed, unknown rows are not aged out, and the Vietnamese recovery UI permits unrelated work without concealing uncertainty. See [Mobile command recovery](after_four_mobile_command_recovery.md) for exact lifecycle, target, endpoint and operation matrices.
 
 ## 5. Reused business API
 
@@ -121,4 +121,4 @@ Recommendation requiring separate security acceptance: select a maintained Expo-
 
 Backend request tests cover issuance, no-store/no-cookie behavior, non-renewing hydration evidence, logout/replay, malformed Authorization fail-closed behavior, password failure parity/rate limiting, expiry, account suspension/revocation, replacement credential behavior, Root exclusion and an actual Bearer-authorized Order mutation.
 
-Mobile tests cover cold hydration/reauthentication and lifecycle locking, strict decoders, centralized outcome classification, durable-store coordinator semantics, restart/key recovery, scope/payload conflicts, duplicate taps, Branch decoding, responsive layout, QR parsing/debounce, interrupted Print Job recovery, printer escaping/result semantics, integer input and rendered sign-in validation. Rails request evidence covers exact Order idempotent replay after a modeled lost response. The repository contains a Maestro happy-path flow, but it is not recorded as executed without a controlled backend and installed dev build.
+Mobile tests cover cold hydration/reauthentication and lifecycle locking, strict decoders, centralized outcome classification, distinct command identities, production recovery orchestration, real file-backed SQLite close/reopen, scope/payload conflicts, duplicate taps, Branch decoding, responsive layout, QR parsing/debounce, interrupted Print Job recovery, printer escaping/result semantics, integer input and rendered sign-in validation. Rails request evidence covers authoritative Order and Cash reconciliation after modeled lost responses. The repository contains a Maestro happy-path flow, but it is not recorded as executed without a controlled backend and installed dev build.

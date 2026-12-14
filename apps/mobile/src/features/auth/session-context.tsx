@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { AppState, type AppStateStatus, View } from "react-native"
 
 import { ApiError } from "@/infrastructure/api/errors"
@@ -21,6 +21,7 @@ const idleLockMilliseconds = 2 * 60 * 1_000
 type Credentials = { organizationId: string; username: string; password: string }
 
 type SessionContextValue = SessionState & {
+  resumeSequence: number
   signIn: (credentials: Credentials) => Promise<void>
   unlock: (password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -39,6 +40,7 @@ function safeMessage(error: unknown) {
 
 function SessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(sessionReducer, initialSessionState)
+  const [resumeSequence, setResumeSequence] = useState(0)
   const sessionRef = useRef<StoredMobileSession | null>(null)
   const lastActivityAt = useRef(0)
   const backgroundAt = useRef<number | null>(null)
@@ -203,10 +205,12 @@ function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onChange = (next: AppStateStatus) => {
       if (next === "active") {
+        const resumedFromBackground = backgroundAt.current !== null
         if (backgroundAt.current !== null && Date.now() - backgroundAt.current >= idleLockMilliseconds) {
           dispatch({ type: "LOCK" })
         } else {
           lastActivityAt.current = Date.now()
+          if (resumedFromBackground) setResumeSequence((current) => current + 1)
         }
         backgroundAt.current = null
       } else if (backgroundAt.current === null) {
@@ -219,13 +223,14 @@ function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionContextValue>(() => ({
     ...state,
+    resumeSequence,
     signIn,
     unlock,
     signOut,
     retryHydration,
     recordActivity,
     lock,
-  }), [lock, recordActivity, retryHydration, signIn, signOut, state, unlock])
+  }), [lock, recordActivity, resumeSequence, retryHydration, signIn, signOut, state, unlock])
 
   return (
     <SessionContext.Provider value={value}>

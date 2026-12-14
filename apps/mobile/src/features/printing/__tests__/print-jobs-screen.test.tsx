@@ -64,7 +64,7 @@ describe("PrintJobsScreen interrupted submission recovery", () => {
     ))
     expect(mockExecuteCommand).toHaveBeenCalledWith(expect.objectContaining({
       operation: "print_job.interrupted.mark_unknown",
-      target: "job-1",
+      target: { kind: "print_job", printJobId: "job-1" },
     }))
   })
 })

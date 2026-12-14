@@ -41,8 +41,8 @@ Production configuration fails closed until the Owner confirms the app slug, URL
 ## Architecture
 
 - `src/app`: thin Expo Router routes
-- `src/features`: feature-local presentation/application orchestration
-- `src/infrastructure`: Bearer API, strict decoders, SecureStore and the SQLite command journal/coordinator
+- `src/features`: feature-local presentation plus command-recovery Application policy/use cases
+- `src/infrastructure`: Bearer API, strict decoders, SecureStore, SQLite journal and Rails reconciliation gateway
 - `src/components`: reusable native UI
 - `src/theme`: AFTER FOUR native tokens
 - `e2e`: prepared Maestro flow for a controlled backend
@@ -53,6 +53,7 @@ Key documents:
 - [API and security contract](../../docs/architecture/after_four_mobile_api_and_security.md)
 - [Feature parity](../../docs/architecture/after_four_mobile_feature_parity.md)
 - [Hardware/offline policy](../../docs/architecture/after_four_mobile_hardware_and_offline.md)
+- [Durable command recovery](../../docs/architecture/after_four_mobile_command_recovery.md)
 - [Development/release/acceptance](../../docs/development/after_four_mobile_development_release_and_acceptance.md)
 
 ## Security boundaries
@@ -60,7 +61,8 @@ Key documents:
 - Staff opaque Sessions are stored only in SecureStore.
 - A cold process validates any stored Session without renewing server idle evidence, then stays locked until password reauthentication.
 - Idempotent mutation identity is written to app-private SQLite before dispatch and survives navigation/restart; raw payloads and credentials are not journaled.
-- Unknown commands are never replayed automatically. Only an operator's identical retry reuses the retained key.
+- Production recovery runs only after Session and Branch scope, enumerates unresolved SQLite rows and asks Rails for authoritative receipt evidence.
+- Unknown commands are never replayed automatically. Only an explicit exact retry within the still-mounted interaction reuses the retained key. After navigation/restart, the same operation and target stay blocked until recovery review and a one-time acknowledgement permits a separate new intention with a new key.
 - Owner/Manager and sensitive actions remain blocked without the existing passkey assurance.
 - Platform Root is not a mobile surface.
 - No offline financial mutation queue exists.

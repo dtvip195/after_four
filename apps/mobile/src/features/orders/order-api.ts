@@ -4,8 +4,9 @@ import { ApiRepresentationError } from "@/infrastructure/api/errors"
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { array, envelope, integer, optionalString, pageMeta, record, resource, string } from "@/infrastructure/api/contract-decoder"
 import { decodeMoney } from "@/features/orders/money"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
-type CommandOptions = { idempotencyKey: string; version?: number }
+type CommandOptions = CommandDispatchContext & { version?: number }
 
 function commandHeaders(options: CommandOptions) {
   const headers: Record<string, string> = { "Idempotency-Key": options.idempotencyKey }
@@ -73,7 +74,9 @@ function decodeSummary(value: unknown): OrderSummary {
 }
 
 async function command(path: string, method: "POST" | "PATCH", body: unknown, options: CommandOptions) {
-  return decodeOrder(await apiRequest(path, { method, body, headers: commandHeaders(options) }))
+  return decodeOrder(await apiRequest(path, {
+    method, body, headers: commandHeaders(options), commandLifecycle: options.transportLifecycle,
+  }))
 }
 
 function createDraft(branchId: string, channel: string, tableReference: string | null, options: CommandOptions) {

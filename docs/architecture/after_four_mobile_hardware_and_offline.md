@@ -73,7 +73,7 @@ Implemented behavior:
 - global connection banner from `expo-network`;
 - reads report unavailable without mutating prior authoritative state;
 - mutations conservatively report unknown outcome on transport, 5xx, abort, malformed-response and decoder uncertainty;
-- the original command identity is transactionally persisted before dispatch and retained across navigation/process restart for the exact same retry;
+- the original command identity is transactionally persisted before dispatch and retained across navigation/process restart for authoritative reconciliation; exact same-key retry is available only while the mounted interaction still holds the immutable payload;
 - changed payload, actor, Organization or Branch scope cannot silently reuse a pending key;
 - no background queue, AsyncStorage draft or automatic financial retry exists; and
 - logout/revocation uncertainty is explicitly reported.
@@ -84,11 +84,13 @@ A read-only Catalog cache is permitted in principle but is not implemented. If l
 
 When a mutation outcome is unknown:
 
-1. do not issue a different command;
-2. inspect the authoritative Order/Payment/Preparation/Print Job list when connectivity returns;
-3. if unchanged and the operator repeats the exact action, reuse its preserved key;
-4. if intent changes while the prior command remains unresolved, block the replacement until authoritative reconciliation; and
-5. escalate unresolved financial/physical outcomes through the existing reconciliation or Print Job recovery workflow.
+1. do not infer success or failure and do not automatically issue a different command;
+2. after reauthentication and Branch initialization, enumerate the actor/Organization/Branch-scoped SQLite journal;
+3. query the Rails command-reconciliation endpoint using the preserved operation, typed target and idempotency identity;
+4. record `committed` only from context-owned authoritative evidence and retain a missing receipt as `unknown`;
+5. permit an explicit exact retry only while the original mounted interaction can reconstruct the immutable payload;
+6. after navigation/restart, block the same operation and target until recovery review and one-time acknowledgement permits a distinct new intent/key; and
+7. escalate unresolved financial/physical outcomes through the recovery screen or Print Job recovery workflow.
 
 For printing specifically, a restored `submitted_to_browser` job must first be explicitly reconciled to `unknown` with the audited backend event. An `unknown` result remains unknown. Create a related reprint only after operator review; never change the original job to confirmed because the dialog closed.
 

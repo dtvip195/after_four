@@ -33,6 +33,7 @@ The first option would add a second cookie implementation, require native cookie
 10. Reauthentication verifies the same User and Organization, revokes the previous credential, and only then replaces secure local evidence. If revocation outcome is unknown, the new credential is revoked best-effort and the old evidence remains fail-closed for authoritative hydration.
 11. Logout attempts server revocation and always removes local access. If the network makes revocation unconfirmable, the UI says so; it never reports confirmed server revocation.
 12. Platform Root endpoints, credentials, routes, and UI are absent from the mobile application. A business Session cannot authenticate the separate Platform Root session surface.
+13. Mobile command recovery begins only after the locked cold Session is reauthenticated and an authorized Branch is established. Reconciliation uses the authenticated User/Organization plus Branch scope and never renews a Session or bypasses the two-minute POS lock.
 
 ## Credential transport compatibility
 
@@ -61,3 +62,4 @@ The mobile application therefore supports ordinary Staff password Sessions and f
 - [Mobile secure Session store](../../../apps/mobile/src/infrastructure/auth/secure-session-store.ts)
 - [Mobile Session state and lifecycle](../../../apps/mobile/src/features/auth/session-context.tsx)
 - [Mobile API and security contract](../after_four_mobile_api_and_security.md)
+- [Mobile command recovery](../after_four_mobile_command_recovery.md)

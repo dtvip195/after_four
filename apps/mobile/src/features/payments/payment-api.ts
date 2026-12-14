@@ -4,6 +4,7 @@ import { ApiRepresentationError } from "@/infrastructure/api/errors"
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { envelope, oneOf, optionalString, record, resource, string } from "@/infrastructure/api/contract-decoder"
 import { decodeMoney } from "@/features/orders/money"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
 const instructionStates = [
   "ready",
@@ -78,10 +79,14 @@ function decodeSettlement(value: unknown): Settlement {
   }
 }
 
-async function confirmCash(branchId: string, orderId: string, idempotencyKey: string) {
+async function confirmCash(branchId: string, orderId: string, command: CommandDispatchContext) {
   return decodeSettlement(await apiRequest(
     `/api/v1/branches/${branchId}/orders/${orderId}/payment-attempts/cash-confirmations`,
-    { method: "POST", headers: { "Idempotency-Key": idempotencyKey } },
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": command.idempotencyKey },
+      commandLifecycle: command.transportLifecycle,
+    },
   ))
 }
 

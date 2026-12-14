@@ -22,7 +22,7 @@ This implementation was authorized by the Native Mobile Application Development 
 | Routing | Expo Router 58.1 | `apps/mobile/src/app/` |
 | Native development | `expo-dev-client`; no committed `ios/` or `android/` directories | package/config and CNG status |
 | Credential storage | `expo-secure-store` | Session infrastructure |
-| Command recovery | `expo-sqlite` app-private journal | Command coordinator infrastructure |
+| Command recovery | `expo-sqlite` app-private lifecycle journal plus authoritative Rails reconciliation | Command recovery Application/Infrastructure |
 | Camera | `expo-camera` QR scanning | Scanner feature |
 | Printing fallback | `expo-print` system dialog | Printer adapter |
 | Connectivity | `expo-network` | Global offline banner |
@@ -48,7 +48,7 @@ packages/contracts/        framework-independent money and POS TypeScript contra
 Responsibility follows ADR-0011:
 
 - Presentation: route adapters, screens, form state, adaptive layout and accessibility.
-- Application: Session lifecycle, Branch context, command-intent orchestration and reconciliation prompts.
+- Application: Session lifecycle, Branch context, closed command/target contracts, outcome policy, command-intent orchestration and recovery use cases.
 - Infrastructure: Bearer transport, response decoders, SecureStore, camera, system printing and network state.
 - Domain: remains in the Rails Bounded Contexts. Mobile performs input-shape checks and presentation calculations only; it does not decide price, settlement, cash variance policy, Order transitions, authorization, inventory, Loyalty or financial truth.
 
@@ -85,11 +85,11 @@ Vietnamese is the primary UI language. VND formatting uses integer strings/`BigI
 
 Every Branch is returned by `/api/v1/pos/catalog-contexts` after server role, workforce, Organization and Branch evaluation. The response includes the server-authored, non-sensitive POS capability set used for native navigation and action visibility; endpoint authorization remains the enforcement boundary. The chosen Branch is memory-only and is revalidated on each Session mount. Device class never grants or removes a permission.
 
-Mutations send request IDs, opaque Bearer authentication, `Idempotency-Key`, and `If-Match` where the API defines version concurrency. One application-level command coordinator, independent of navigation and screen lifecycle, hashes the canonical JSON payload and transactionally records actor, Organization, Branch, operation, target, fingerprint, key and state in an app-private SQLite journal before dispatch. It stores no credential or raw request payload. The unique logical-command scope reuses the original key for an identical retry, blocks a changed payload while unresolved, and isolates different actors/Organizations/Branches. Success or a structured Rails no-commit 4xx removes the entry; transport/abort failures, malformed/truncated responses, decoder failures and uncertain server/proxy responses mark it `unknown`. A new key is never substituted for an unresolved command.
+Mutations send request IDs, opaque Bearer authentication, `Idempotency-Key`, and `If-Match` where the API defines version concurrency. One Application coordinator hashes canonical operation/typed-target/full-payload JSON and records a distinct actor/Organization/Branch-scoped intent in app-private SQLite before dispatch. Intent ID and idempotency key are unique per new user intention; operation/target are deliberately not a uniqueness scope. An explicit exact retry may reuse the original identity only within the still-mounted interaction and only after scope, operation, target and fingerprint verification. After navigation/restart, a matching unresolved target blocks creation until recovery review and one-time acknowledgement permits a separate new identity. Resolved rows remain durable; uncertain responses remain `unknown`.
 
-The journal is recovery state, not an offline queue. It never automatically sends work after reconnect or launch. An operator-initiated identical retry replays the original key against Rails' authoritative idempotency contract; reads remain the first reconciliation path where they expose the result. Journal initialization, schema, integrity or persistence failure blocks dispatch. SQLite is selected because multiple transactional records and unique scope enforcement exceed SecureStore's credential-focused key/value role.
+After reauthentication and Branch initialization, production recovery enumerates every `unresolved()` row and asks the non-renewing, read-only Rails reconciliation endpoint for context-owned committed evidence. Missing receipts remain unknown; bounded recent resolved history never hides older unresolved work. Incomplete v1 or invalid local targets remain visible for manual review and are not sent to Rails. Foreground recovery is driven only by the Session provider after it decides that the POS remains authenticated; a long background interval locks and unmounts recovery first. Recovery never replays a mutation, never searches by amount/time similarity and never exposes another actor or Branch. The Vietnamese banner/screen permits unrelated work while making unresolved, reconciling, committed, rejected, not-dispatched and manual-review states visible. Journal initialization, migration, integrity or persistence failure blocks dispatch.
 
-See [Mobile API and security](after_four_mobile_api_and_security.md) and [ADR-0024](adr/0024-native-mobile-session-adapter.md) for the binding transport and identity design.
+See [Mobile command recovery](after_four_mobile_command_recovery.md), [Mobile API and security](after_four_mobile_api_and_security.md) and [ADR-0024](adr/0024-native-mobile-session-adapter.md) for the binding command, transport and identity design.
 
 ## 7. Implemented feature surfaces
 
@@ -129,6 +129,7 @@ The initiative's required documents are intentionally divided by authority rathe
 | 13. Build procedures | Development/release document |
 | 14. Testing/acceptance | Development/release document |
 | 15. Release/rollback | Development/release document |
+| Durable command recovery | [Mobile command recovery](after_four_mobile_command_recovery.md) |
 
 ## 9. External acceptance boundary
 

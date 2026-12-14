@@ -66,7 +66,7 @@ The backend must have an active Staff User, effective employee link/Branch assig
 
 ## 4. Automated and E2E checks
 
-The unit/component suite covers strict contracts, cold-process Session locking and reauthentication, command identity/payload/scope/outcome policy, restart recovery through a retained store, adaptive layout, scanner policy, interrupted Print Job recovery, printer safety, input normalization and sign-in behavior.
+The unit/component suite covers strict contracts, cold-process Session locking and reauthentication, command identity/payload/scope/outcome policy, production recovery orchestration, a real file-backed SQLite close/reopen lifecycle, adaptive layout, scanner policy, interrupted Print Job recovery, printer safety, input normalization and sign-in behavior.
 
 The prepared Maestro flow is `apps/mobile/e2e/staff-pos.yaml`. Run it only against a disposable controlled backend and installed development build:
 
@@ -89,7 +89,7 @@ For Android phone, Android tablet, iPhone and iPad, record separately:
 3. sign-in, Branch selection, lock after two minutes, background shorter/longer than two minutes, process termination/relaunch into `locked`, reauthentication and logout;
 4. Catalog search/modifiers, full Order mutation, confirmation and controlled Payment flow;
 5. server denial after capability/Branch/account changes;
-6. network loss before send, during mutation and after server receipt; confirm an identical retry after navigation/relaunch uses the same key and a changed payload is blocked;
+6. network loss before send, during mutation and after server receipt; confirm restart recovery performs only the read-only Rails reconciliation, an in-mount exact retry uses the same key, navigation/restart blocks a matching unresolved target until explicit recovery acknowledgement creates a separate identity, changed payload requires a new explicit intention, and no mutation is automatically replayed;
 7. keyboard, Vietnamese IME, safe area, screen reader, dynamic text and 44-point targets;
 8. camera permission, focus, low light, invalid/duplicate/unknown QR;
 9. print flow, interruption while `submitted_to_browser`, explicit reconciliation to `unknown`, related reprint fingerprint, and distinction between dialog completion and paper output; and
@@ -189,9 +189,9 @@ Exact commands depend on the future EAS project and accepted release record; the
 
 See the final initiative report/PR for exact repository test results at its final commit.
 
-## 11. Session/command/print remediation checkpoint
+## 11. Initial session/command/print remediation checkpoint (pre-recovery completion)
 
-The remediation branch `fix/mobile-session-command-print-recovery` started from verified remote `development` SHA `917f3f330a340eb3096d78c5c0e58ad44d214141`, after PR #211 was merged. The bounded plan and selected seams were:
+The initial remediation branch `fix/mobile-session-command-print-recovery` started from verified remote `development` SHA `917f3f330a340eb3096d78c5c0e58ad44d214141`, after PR #211 was merged. The bounded plan and selected seams were:
 
 1. validate valid cold-start Sessions without renewing server idle evidence, restore them to the existing `locked` state and require the existing password rotation flow;
 2. replace screen-owned in-memory keys with one SQLite-backed actor/Organization/Branch-scoped coordinator;
@@ -201,7 +201,7 @@ The remediation branch `fix/mobile-session-command-print-recovery` started from 
 
 The journal is schema-versioned, app-private and transactional. It stores only scope metadata and a SHA-256 payload fingerprint; it stores no Session credential, raw request, payment data or Customer PII. Storage/integrity failure before dispatch is a hard stop. Unresolved entries are not an offline queue and are never automatically transmitted or expired.
 
-Repository verification for this remediation:
+Initial repository verification before durable recovery completion:
 
 - mobile TypeScript and Expo lint passed; Jest passed 14 suites and 57 tests;
 - Expo Agent typecheck passed and Expo Doctor passed 20/20 checks for SDK 58.1.3;
@@ -214,3 +214,47 @@ Repository verification for this remediation:
 - production dependency audit found no known backend or web vulnerabilities. Mobile audit reported 20 moderate and no high/critical advisories in Expo/Jest file-matching tooling; no incompatible forced Expo downgrade was applied.
 
 Repository automation does not close the following acceptance items: native SQLite persistence across actual OS process death/backup/restore, camera behavior, physical printer output, full-Xcode/iOS build, Android device build, signed distribution, EAS linkage, store review, Production ingress, and native passkey association. Record these only from the exact accepted build and environment.
+
+## 12. Durable command recovery acceptance
+
+The repository implementation now separates three evidence classes:
+
+1. `sqlite-command-intent-store.integration.test.ts` uses the production SQLite store against an actual temporary database file. It creates and dispatches an intent, closes the connection, creates a new store, discovers the row through production `CommandRecoveryService`, records an authoritative result, closes/reopens again, verifies the resolution and creates a distinct new intent.
+2. Rails Order and Cash request specs commit mutations into a disposable PostgreSQL 18 database, intentionally disregard the first response, call the authenticated reconciliation endpoint and prove the context-owned receipt resolves to the single committed resource without replay.
+3. Additional SQLite cases cover all v1 operation migrations as visibly incomplete legacy targets, transactional migration rollback, invalid rows, corrupt/unavailable storage and independent WAL connections. Recovery tests prove more than 50 rows cannot be stranded in `reconciling`, while presentation tests prove the complete unresolved set is combined with bounded recent history.
+4. The physical procedure below proves the real Expo/OS lifecycle and must remain outstanding until recorded against an exact development-build fingerprint.
+
+Physical development-build procedure:
+
+1. Use a disposable Staff account and Branch. Sign in, choose the Branch and start a controlled Order.
+2. At the test proxy, allow Rails to commit `order.create`, then terminate the response connection before the app receives a complete representation.
+3. Force-stop/terminate the application process. Do not merely background it.
+4. Relaunch. Verify secure Session hydration enters `locked`, then reauthenticate with the same User and re-establish the authorized Branch.
+5. Verify the recovery banner appears, no Order mutation is emitted during launch/reconnect and manual refresh performs only `POST .../mobile-command-reconciliations`.
+6. Verify the command becomes confirmed with the committed Order reference and Rails still contains exactly one Order for the preserved idempotency key.
+7. Begin a genuinely new customer Order. Verify a different intent ID and idempotency key are created and it is not mapped to the prior result.
+8. Repeat with Cash Session open/count in disposable data.
+9. For Print Job interruption, terminate after `submitted_to_browser`; after relaunch verify the operator must record audited `unknown` before creating a related reprint and no physical success is invented.
+
+Record the device/OS, app runtime fingerprint, backend SHA, proxy method, timestamps, redacted request IDs and result. Never record credentials or idempotency keys. An iOS Simulator/Android Emulator run is useful lifecycle evidence but must not be labeled physical camera/printer acceptance.
+
+Focused repository commands for this contract are:
+
+```bash
+cd apps/mobile
+npm run typecheck
+npm run lint
+npm test -- --runInBand
+npx expo config --type public
+npx expo-doctor
+
+cd ../../backend
+script/run_disposable_tests \
+  spec/domains/platform/mobile_command_recovery/reconcile_mobile_commands_spec.rb \
+  spec/requests/pos_order_operations_spec.rb \
+  spec/requests/cash_sessions_spec.rb \
+  spec/domains/identity/infrastructure/session_store_spec.rb \
+  spec/requests/mobile_identity_sessions_spec.rb
+```
+
+Use Node 24 for Expo commands and PostgreSQL 18 for the repository disposable runner. The official Expo Agent CLI is preferred for native development-build operations; if it is unavailable or hangs before producing status, record that tool limitation and use the documented local Expo checks without claiming Agent/device acceptance.

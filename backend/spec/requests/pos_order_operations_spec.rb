@@ -152,7 +152,6 @@ RSpec.describe "POS Order operations API", type: :request do
     post "/api/v1/branches/#{branch.id}/orders", params: payload, headers: headers, as: :json
     expect(response).to have_http_status(:created), response.body
     committed_order_id = response.parsed_body.dig("data", "id")
-
     # Model a process restart after commit: the first representation is intentionally ignored,
     # and only the durable mobile key plus identical payload are retried.
     post "/api/v1/branches/#{branch.id}/orders", params: payload, headers: headers, as: :json
@@ -162,6 +161,62 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(response.parsed_body.dig("data", "id")).to eq(committed_order_id)
     expect(Orders::Infrastructure::Persistence::OrderRecord
       .where(branch_id: branch.id, creation_idempotency_key: headers.fetch("Idempotency-Key")).count).to eq(1)
+  end
+
+  it "reconciles a lost mobile Order response from its authoritative receipt without replay" do
+    post "/api/v1/mobile/session",
+      params: { organization_id: organization.id, username: owner.username, password: password },
+      as: :json
+    token = response.parsed_body.dig("session", "token")
+    session_id = response.parsed_body.dig("session", "id")
+    grant_owner_mfa("pos.orders.create")
+    grant_owner_mfa("pos.catalog.menu.read")
+    idempotency_key = "mobile-order-reconcile-001"
+    authorization = { "Authorization" => "Bearer #{token}" }
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway", currency_code: "VND" } },
+      headers: authorization.merge("Idempotency-Key" => idempotency_key),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    committed_order_id = response.parsed_body.dig("data", "id")
+    persisted_session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(session_id)
+    renewal_attributes = %w[last_seen_at idle_expires_at lock_version updated_at]
+    before_reconciliation = persisted_session.attributes.slice(*renewal_attributes)
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-lost-order-1",
+        operation: "order.create",
+        target: { kind: "branch", branch_id: branch.id },
+        idempotency_key: idempotency_key
+      } ] } },
+      headers: authorization,
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(persisted_session.reload.attributes.slice(*renewal_attributes)).to eq(before_reconciliation)
+    result = response.parsed_body.fetch("data").first
+    expect(result).to include("type" => "mobile_command_reconciliation", "id" => "intent-lost-order-1")
+    expect(result.fetch("attributes")).to include(
+      "outcome" => "committed",
+      "resource" => { "type" => "order", "id" => committed_order_id, "version" => 0 }
+    )
+    expect(response.body).not_to include(idempotency_key)
+    expect(Orders::Infrastructure::Persistence::OrderRecord.where(
+      branch_id: branch.id, creation_idempotency_key: idempotency_key
+    ).count).to eq(1)
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-not-observed",
+        operation: "order.create",
+        target: { kind: "branch", branch_id: branch.id },
+        idempotency_key: "mobile-order-not-observed"
+      } ] } },
+      headers: authorization,
+      as: :json
+    expect(response.parsed_body.dig("data", 0, "attributes", "outcome")).to eq("unknown")
   end
 
   it "rejects client prices, missing mutation proofs, and another Organization Branch" do

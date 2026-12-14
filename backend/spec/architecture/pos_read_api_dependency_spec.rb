@@ -138,6 +138,8 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/cash_sessions", "authorize_movement" ],
       [ "POST", "/api/v1/branches/:branch_id/cash-movement-authorizations/:authorization_id/executions(.:format)",
         "api/v1/cash_sessions", "execute_movement" ],
+      [ "POST", "/api/v1/branches/:branch_id/mobile-command-reconciliations(.:format)",
+        "api/v1/mobile_command_reconciliations", "create" ],
       [ "GET", "/api/v1/branches/:branch_id/daily-closing(.:format)",
         "api/v1/daily_closings", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/print-jobs(.:format)",

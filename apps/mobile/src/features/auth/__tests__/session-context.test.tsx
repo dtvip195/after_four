@@ -152,11 +152,13 @@ describe("SessionProvider lifecycle", () => {
     now += idleLockMilliseconds - 1
     await act(async () => { appStateChange?.("active") })
     expect(view.getByTestId("phase").props.children).toBe("authenticated")
+    expect(session().resumeSequence).toBe(1)
 
     await act(async () => { appStateChange?.("background") })
     now += idleLockMilliseconds
     await act(async () => { appStateChange?.("active") })
     expect(view.getByTestId("phase").props.children).toBe("locked")
+    expect(session().resumeSequence).toBe(1)
     jest.useRealTimers()
   })
 })

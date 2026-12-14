@@ -50,15 +50,17 @@ function CashSessionScreen() {
       setError("Số tiền VND phải là số nguyên không âm.")
       return
     }
-    const operation = session ? "cash.session.count" : "cash.session.open"
-    const target = session?.id ?? branch.id
+    const operation = session ? "cash.session.count" as const : "cash.session.open" as const
+    const target = session
+      ? { kind: "cash_session" as const, cashSessionId: session.id }
+      : { kind: "branch" as const, branchId: branch.id }
     const payload = { amount: value, reason: reason.trim() || null, cashSessionId: session?.id ?? null }
     setBusy(true)
     setError(null)
     try {
-      const next = await executeCommand({ operation, target, payload, dispatch: (key) => session
-        ? countCashSession(branch.id, value, reason.trim() || null, key)
-        : openCashSession(branch.id, value, reason.trim() || null, key) })
+      const next = await executeCommand({ interaction: "cash-session:submit", operation, target, payload, dispatch: (command) => session
+        ? countCashSession(branch.id, value, reason.trim() || null, command)
+        : openCashSession(branch.id, value, reason.trim() || null, command) })
       setSession(next)
       setAmount("")
       setReason("")

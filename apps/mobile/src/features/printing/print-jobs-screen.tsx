@@ -11,6 +11,7 @@ import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
+import { isCanonicalUuid } from "@/features/command-recovery/application/command-operation"
 import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/operations/frontline-api"
 import { SystemPrintAdapter } from "@/features/printing/printer-adapter"
 import { useCommandExecutor } from "@/hooks/use-command-executor"
@@ -42,15 +43,20 @@ function PrintJobsScreen() {
 
   const create = async () => {
     if (!branch || !sourceId.trim()) return
+    if (!isCanonicalUuid(sourceId.trim())) {
+      setError("Source UUID không hợp lệ.")
+      return
+    }
     setBusy("create-print")
     setError(null)
     try {
       const payload = { sourceKind, sourceId: sourceId.trim() }
       const job = await executeCommand({
+        interaction: "print-job:create",
         operation: "print_job.create",
-        target: sourceId.trim(),
+        target: { kind: "print_source", sourceKind, sourceId: sourceId.trim() },
         payload,
-        dispatch: (key) => createPrintJob(branch.id, payload, key),
+        dispatch: (command) => createPrintJob(branch.id, payload, command),
       })
       setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)])
       setSourceId("")
@@ -66,20 +72,22 @@ function PrintJobsScreen() {
     setError(null)
     try {
       const submitted = await executeCommand({
+        interaction: `${slot}:submit`,
         operation: "print_job.submit_to_system_dialog",
-        target: job.id,
+        target: { kind: "print_job", printJobId: job.id },
         payload: { printJobId: job.id, version: job.version, documentFingerprint: job.documentFingerprint },
-        dispatch: (key) => recordPrintEvent(branch.id, job, "submitted_to_browser", null, key),
+        dispatch: (command) => recordPrintEvent(branch.id, job, "submitted_to_browser", null, command),
       })
       setJobs((current) => current.map((item) => item.id === submitted.id ? submitted : item))
 
       const result = await printer.print(submitted)
       const status = result.outcome === "failed" ? "failed" : "unknown"
       const completed = await executeCommand({
-        operation: `print_job.${status}`,
-        target: submitted.id,
+        interaction: `${slot}:${status}`,
+        operation: status === "failed" ? "print_job.failed" : "print_job.unknown",
+        target: { kind: "print_job", printJobId: submitted.id },
         payload: { printJobId: submitted.id, version: submitted.version, status, reason: result.reason },
-        dispatch: (key) => recordPrintEvent(branch.id, submitted, status, result.reason, key),
+        dispatch: (command) => recordPrintEvent(branch.id, submitted, status, result.reason, command),
       })
       setJobs((current) => current.map((item) => item.id === completed.id ? completed : item))
     } catch (caught: unknown) {
@@ -94,10 +102,11 @@ function PrintJobsScreen() {
     setError(null)
     try {
       const reconciled = await executeCommand({
+        interaction: slot,
         operation: "print_job.interrupted.mark_unknown",
-        target: job.id,
+        target: { kind: "print_job", printJobId: job.id },
         payload: { printJobId: job.id, version: job.version, reason: interruptedPrintReason },
-        dispatch: (key) => recordPrintEvent(branch.id, job, "unknown", interruptedPrintReason, key),
+        dispatch: (command) => recordPrintEvent(branch.id, job, "unknown", interruptedPrintReason, command),
       })
       setJobs((current) => current.map((item) => item.id === reconciled.id ? reconciled : item))
     } catch (caught: unknown) {
@@ -118,10 +127,11 @@ function PrintJobsScreen() {
         reprintReason: "Kết quả lần in trước chưa được xác nhận vật lý.",
       }
       const next = await executeCommand({
+        interaction: slot,
         operation: "print_job.reprint.create",
-        target: job.id,
+        target: { kind: "print_source", sourceKind: job.sourceKind, sourceId: job.sourceId, originalPrintJobId: job.id },
         payload: { ...payload, documentFingerprint: job.documentFingerprint },
-        dispatch: (key) => createPrintJob(branch.id, payload, key),
+        dispatch: (command) => createPrintJob(branch.id, payload, command),
       })
       setJobs((current) => [next, ...current])
     } catch (caught: unknown) {
@@ -141,7 +151,7 @@ function PrintJobsScreen() {
           <Button style={{ flex: 1 }} variant={sourceKind === "preparation_ticket" ? "secondary" : "outline"} onPress={() => setSourceKind("preparation_ticket")}>Phiếu pha chế</Button>
         </View>
         <FormField label="Source UUID" autoCapitalize="none" autoCorrect={false} onChangeText={setSourceId} value={sourceId} />
-        <Button disabled={!hasCapability("pos.print_jobs.execute") || !sourceId.trim()} loading={busy === "create-print"} onPress={() => void create()}>Tạo Print Job</Button>
+        <Button disabled={!hasCapability("pos.print_jobs.execute") || !isCanonicalUuid(sourceId.trim())} loading={busy === "create-print"} onPress={() => void create()}>Tạo Print Job</Button>
       </Card>
       {loading && jobs.length === 0 ? <LoadingState /> : null}
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}

@@ -12,6 +12,8 @@ import { SessionProvider, useSession } from "@/features/auth/session-context"
 import { SignInScreen } from "@/features/auth/sign-in-screen"
 import { BranchProvider, useBranch } from "@/features/branch/branch-context"
 import { BranchSelectionScreen } from "@/features/branch/branch-selection-screen"
+import { CommandRecoveryBanner } from "@/features/command-recovery/command-recovery-banner"
+import { CommandRecoveryProvider } from "@/features/command-recovery/command-recovery-context"
 import { colors } from "@/theme/tokens"
 
 export default function RootLayout() {
@@ -49,22 +51,26 @@ function BranchBoundary() {
   const { branch, loading, error } = useBranch()
   if (loading || error || !branch) return <BranchSelectionScreen />
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NetworkStatusBanner />
-      {/* A Branch switch destroys every prior Branch-scoped screen and navigation entry. */}
-      <Stack key={branch.id} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="orders/[id]" />
-        <Stack.Screen name="scanner" options={{ presentation: "modal" }} />
-        <Stack.Screen name="preparation/index" />
-        <Stack.Screen name="preparation/[id]" />
-        <Stack.Screen name="handoffs" />
-        <Stack.Screen name="print-jobs" />
-        <Stack.Screen name="availability" />
-        <Stack.Screen name="cash-session" />
-        <Stack.Screen name="customers" />
-      </Stack>
-    </View>
+    <CommandRecoveryProvider key={branch.id}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <NetworkStatusBanner />
+        <CommandRecoveryBanner />
+        {/* A Branch switch destroys every prior Branch-scoped screen and navigation entry. */}
+        <Stack key={branch.id} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="orders/[id]" />
+          <Stack.Screen name="scanner" options={{ presentation: "modal" }} />
+          <Stack.Screen name="preparation/index" />
+          <Stack.Screen name="preparation/[id]" />
+          <Stack.Screen name="handoffs" />
+          <Stack.Screen name="print-jobs" />
+          <Stack.Screen name="availability" />
+          <Stack.Screen name="cash-session" />
+          <Stack.Screen name="customers" />
+          <Stack.Screen name="command-recovery" />
+        </Stack>
+      </View>
+    </CommandRecoveryProvider>
   )
 }
 

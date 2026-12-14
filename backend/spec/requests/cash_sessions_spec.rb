@@ -121,6 +121,63 @@ RSpec.describe "Cash Session API", type: :request do
     expect(AuditEvent.where(subject_type: "CashSession", subject_id: session_id).count).to eq(4)
   end
 
+  it "reconciles committed mobile open and count commands without replaying cash mutations" do
+    post "/api/v1/mobile/session",
+      params: { organization_id: organization.id, username: owner.username, password: password },
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    token = response.parsed_body.dig("session", "token")
+    authorization = { "Authorization" => "Bearer #{token}" }
+    grant_owner_mfa("pos.cash.sessions.open")
+    grant_owner_mfa("pos.cash.sessions.count")
+    grant_owner_mfa("pos.catalog.menu.read")
+
+    open_key = "mobile-cash-reconcile-open-001"
+    post sessions_path,
+      params: { data: { opening_amount: "2000000" } },
+      headers: authorization.merge("Idempotency-Key" => open_key),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    cash_session_id = response.parsed_body.dig("data", "id")
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-cash-open-1",
+        operation: "cash.session.open",
+        target: { kind: "branch", branch_id: branch.id },
+        idempotency_key: open_key
+      } ] } },
+      headers: authorization,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", 0, "attributes", "resource")).to include(
+      "type" => "cash_session", "id" => cash_session_id
+    )
+
+    count_key = "mobile-cash-reconcile-count-001"
+    post "#{session_path}/counts",
+      params: { data: { actual_amount: "2000000" } },
+      headers: authorization.merge("Idempotency-Key" => count_key),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-cash-count-1",
+        operation: "cash.session.count",
+        target: { kind: "cash_session", cash_session_id: cash_session_id },
+        idempotency_key: count_key
+      } ] } },
+      headers: authorization,
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", 0, "attributes", "outcome")).to eq("committed")
+    expect(CashManagement::Infrastructure::Persistence::CashSessionRecord.where(id: cash_session_id).count).to eq(1)
+    expect(CashManagement::Infrastructure::Persistence::CashCountRecord.where(
+      cash_session_id:, idempotency_key: count_key
+    ).count).to eq(1)
+  end
+
   it "prevents a second active Session and conceals another Branch" do
     cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.cash.sessions.open")

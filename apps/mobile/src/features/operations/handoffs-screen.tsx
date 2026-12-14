@@ -11,8 +11,10 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { completeHandoff, markReady, readHandoffs } from "@/features/operations/frontline-api"
+import { isCommandOutcomeUnknown } from "@/features/command-recovery/application/command-coordinator"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
+import type { CommandOperation, CommandTargetByOperation } from "@/features/command-recovery/application/command-operation"
 import { useCommandExecutor } from "@/hooks/use-command-executor"
-import { isCommandOutcomeUnknown } from "@/infrastructure/commands/command-coordinator"
 import { spacing } from "@/theme/tokens"
 
 function HandoffsScreen() {
@@ -35,12 +37,12 @@ function HandoffsScreen() {
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  const execute = async (busySlot: string, operation: string, target: string, payload: unknown, dispatch: (key: string) => Promise<PreparationHandoff>) => {
+  const execute = async <O extends CommandOperation>(busySlot: string, operation: O, target: CommandTargetByOperation[O], payload: unknown, dispatch: (context: CommandDispatchContext) => Promise<PreparationHandoff>) => {
     setBusy(busySlot)
     setError(null)
     setUnknown(false)
     try {
-      const next = await executeCommand({ operation, target, payload, dispatch })
+      const next = await executeCommand({ interaction: busySlot, operation, target, payload, dispatch })
       setHandoffs((current) => current.map((item) => item.id === next.id ? next : item))
     } catch (caught: unknown) {
       setUnknown(isCommandOutcomeUnknown(caught))
@@ -70,18 +72,18 @@ function HandoffsScreen() {
               <Button disabled={busy !== null} onPress={() => void execute(
                 `ready:${handoff.id}`,
                 "preparation.handoff.ready",
-                handoff.id,
+                { kind: "preparation_ticket", ticketId: handoff.ticketId },
                 { ticketId: handoff.ticketId, status: handoff.status },
-                (key) => markReady(branch!.id, handoff.ticketId, key),
+                (command) => markReady(branch!.id, handoff.ticketId, command),
               )}>Xác nhận sẵn sàng</Button>
             ) : null}
             {handoff.status === "ready" && hasCapability("pos.preparation.handoff.execute") ? (
               <Button disabled={busy !== null} onPress={() => void execute(
                 `handoff:${handoff.id}`,
                 "preparation.handoff.complete",
-                handoff.id,
+                { kind: "preparation_handoff", handoffId: handoff.id },
                 { handoffId: handoff.id, version: handoff.version },
-                (key) => completeHandoff(branch!.id, handoff, key),
+                (command) => completeHandoff(branch!.id, handoff, command),
               )}>Xác nhận đã bàn giao</Button>
             ) : null}
           </Card>

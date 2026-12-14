@@ -3,8 +3,9 @@ import type { BranchAvailability, PreparationHandoff, PrintJob, PrintJobStatus }
 import { ApiRepresentationError } from "@/infrastructure/api/errors"
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { array, boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/infrastructure/api/contract-decoder"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
-type CommandOptions = { idempotencyKey: string; version?: number }
+type CommandOptions = CommandDispatchContext & { version?: number }
 const handoffStatuses = ["preparing", "awaiting_ready", "ready", "handed_over"] as const
 const printSourceKinds = ["customer_receipt", "preparation_ticket"] as const
 const printStatuses = ["requested", "submitted_to_browser", "operator_confirmed", "failed", "unknown", "fallback_used"] as const
@@ -45,6 +46,7 @@ async function changeAvailability(branchId: string, current: BranchAvailability,
     method: "POST",
     headers: headers({ ...options, version: current.version }),
     body: { data: { available: input.available, reason: input.reason, expected_restored_at: input.expectedRestoredAt } },
+    commandLifecycle: options.transportLifecycle,
   }))
   return decodeAvailability(root.data)
 }
@@ -89,23 +91,24 @@ async function readHandoffs(branchId: string) {
   return array(root.data).map(decodeHandoff)
 }
 
-async function markReady(branchId: string, ticketId: string, key: string) {
+async function markReady(branchId: string, ticketId: string, command: CommandDispatchContext) {
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/preparation-tickets/${ticketId}/readiness-confirmations`, {
-    method: "POST", headers: headers({ idempotencyKey: key }),
+    method: "POST", headers: headers(command), commandLifecycle: command.transportLifecycle,
   }))
   return decodeHandoff(root.data)
 }
 
-async function completeHandoff(branchId: string, handoff: PreparationHandoff, key: string) {
+async function completeHandoff(branchId: string, handoff: PreparationHandoff, command: CommandDispatchContext) {
   if (handoff.version === null) throw new Error("Handoff chưa sẵn sàng.")
   const linkageBasis = handoff.tableReference ? "table_reference" : "order_reference"
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/preparation-handoffs/${handoff.id}/completions`, {
     method: "POST",
-    headers: headers({ idempotencyKey: key, version: handoff.version }),
+    headers: headers({ ...command, version: handoff.version }),
     body: { data: {
       linkage_basis: linkageBasis,
       confirmation_method: linkageBasis === "table_reference" ? "table_presence" : "verbal_order_match",
     } },
+    commandLifecycle: command.transportLifecycle,
   }))
   return decodeHandoff(root.data)
 }
@@ -143,16 +146,17 @@ async function createPrintJob(branchId: string, input: {
   sourceId: string
   originalPrintJobId?: string
   reprintReason?: string
-}, key: string) {
+}, command: CommandDispatchContext) {
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/print-jobs`, {
     method: "POST",
-    headers: headers({ idempotencyKey: key }),
+    headers: headers(command),
     body: { data: {
       source_kind: input.sourceKind,
       source_id: input.sourceId,
       original_print_job_id: input.originalPrintJobId,
       reprint_reason: input.reprintReason,
     } },
+    commandLifecycle: command.transportLifecycle,
   }))
   return decodePrintJob(root.data)
 }
@@ -165,11 +169,12 @@ const eventPaths: Record<Exclude<PrintJobStatus, "requested">, string> = {
   fallback_used: "fallbacks",
 }
 
-async function recordPrintEvent(branchId: string, job: PrintJob, status: Exclude<PrintJobStatus, "requested">, reason: string | null, key: string) {
+async function recordPrintEvent(branchId: string, job: PrintJob, status: Exclude<PrintJobStatus, "requested">, reason: string | null, command: CommandDispatchContext) {
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/print-jobs/${job.id}/${eventPaths[status]}`, {
     method: "POST",
-    headers: headers({ idempotencyKey: key, version: job.version }),
+    headers: headers({ ...command, version: job.version }),
     body: reason ? { data: { reason } } : undefined,
+    commandLifecycle: command.transportLifecycle,
   }))
   return decodePrintJob(root.data)
 }

@@ -50,14 +50,15 @@ function AvailabilityScreen() {
     setError(null)
     try {
       const next = await executeCommand({
+        interaction: `availability:${selected.variantId}`,
         operation: "catalog.availability.change",
-        target: selected.variantId,
+        target: { kind: "variant", variantId: selected.variantId },
         payload,
-        dispatch: (key) => changeAvailability(branch.id, selected, {
+        dispatch: (command) => changeAvailability(branch.id, selected, {
           available: nextAvailable,
           reason: reason.trim() || null,
           expectedRestoredAt: null,
-        }, { idempotencyKey: key }),
+        }, command),
       })
       setItems((current) => current.map((item) => item.variantId === next.variantId ? next : item))
       setSelected(null)
