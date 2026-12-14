@@ -17665,6 +17665,13 @@ COMMENT ON INDEX public.uq_branches_id_brand IS 'POS-2A-B2:20261128121000:MIGRAT
 
 
 --
+-- Name: uq_branches_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_branches_id_organization ON public.branches USING btree (id, organization_id);
+
+
+--
 -- Name: uq_branches_id_organization_brand; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18001,6 +18008,20 @@ CREATE UNIQUE INDEX uq_customer_profiles_current_phone ON public.customer_profil
 
 
 --
+-- Name: uq_customer_profiles_id_org_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_profiles_id_org_brand ON public.customer_profiles USING btree (id, organization_id, brand_id);
+
+
+--
+-- Name: uq_customer_profiles_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_customer_profiles_id_organization ON public.customer_profiles USING btree (id, organization_id);
+
+
+--
 -- Name: uq_customer_service_notes_request; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18204,6 +18225,13 @@ CREATE UNIQUE INDEX uq_loyalty_accounts_customer ON public.loyalty_accounts USIN
 
 
 --
+-- Name: uq_loyalty_accounts_id_organization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_accounts_id_organization ON public.loyalty_accounts USING btree (id, organization_id);
+
+
+--
 -- Name: uq_loyalty_adjustment_requests_decision; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18215,6 +18243,13 @@ CREATE UNIQUE INDEX uq_loyalty_adjustment_requests_decision ON public.loyalty_ad
 --
 
 CREATE UNIQUE INDEX uq_loyalty_adjustment_requests_request ON public.loyalty_adjustment_requests USING btree (organization_id, idempotency_key);
+
+
+--
+-- Name: uq_loyalty_ledger_id_account_org; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_loyalty_ledger_id_account_org ON public.loyalty_ledger_entries USING btree (id, loyalty_account_id, organization_id);
 
 
 --
@@ -19982,305 +20017,6 @@ CREATE TRIGGER users_revoke_sessions_after_security_change AFTER UPDATE OF encry
 
 
 --
--- Name: uq_branches_id_organization; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_branches_id_organization ON public.branches USING btree (id, organization_id);
-
-
---
--- Name: uq_customer_profiles_id_org_brand; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_customer_profiles_id_org_brand ON public.customer_profiles USING btree (id, organization_id, brand_id);
-
-
---
--- Name: uq_customer_profiles_id_organization; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_customer_profiles_id_organization ON public.customer_profiles USING btree (id, organization_id);
-
-
---
--- Name: uq_loyalty_accounts_id_organization; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_loyalty_accounts_id_organization ON public.loyalty_accounts USING btree (id, organization_id);
-
-
---
--- Name: uq_loyalty_ledger_id_account_org; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_loyalty_ledger_id_account_org ON public.loyalty_ledger_entries USING btree (id, loyalty_account_id, organization_id);
-
-
---
--- Name: branch_operational_profiles fk_branch_profiles_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.branch_operational_profiles
-    ADD CONSTRAINT fk_branch_profiles_branch_scope FOREIGN KEY (branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_data_access_events fk_customer_access_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_data_access_events
-    ADD CONSTRAINT fk_customer_access_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_data_access_events fk_customer_access_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_data_access_events
-    ADD CONSTRAINT fk_customer_access_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_data_access_events fk_customer_access_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_data_access_events
-    ADD CONSTRAINT fk_customer_access_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_consent_events fk_customer_consent_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_consent_events
-    ADD CONSTRAINT fk_customer_consent_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_consent_events fk_customer_consent_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_consent_events
-    ADD CONSTRAINT fk_customer_consent_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_consent_events fk_customer_consent_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_consent_events
-    ADD CONSTRAINT fk_customer_consent_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_service_notes fk_customer_notes_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_service_notes
-    ADD CONSTRAINT fk_customer_notes_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_service_notes fk_customer_notes_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_service_notes
-    ADD CONSTRAINT fk_customer_notes_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_service_notes fk_customer_notes_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_service_notes
-    ADD CONSTRAINT fk_customer_notes_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_phone_admissions fk_customer_phone_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_phone_admissions
-    ADD CONSTRAINT fk_customer_phone_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_privacy_cases fk_customer_privacy_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_privacy_cases
-    ADD CONSTRAINT fk_customer_privacy_actor_scope FOREIGN KEY (opened_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_privacy_cases fk_customer_privacy_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_privacy_cases
-    ADD CONSTRAINT fk_customer_privacy_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_branch_scope FOREIGN KEY (created_branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_created_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_created_actor_scope FOREIGN KEY (created_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_org_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_org_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_updated_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_updated_actor_scope FOREIGN KEY (updated_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_accounts fk_loyalty_accounts_org_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_accounts
-    ADD CONSTRAINT fk_loyalty_accounts_org_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_accounts fk_loyalty_accounts_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_accounts
-    ADD CONSTRAINT fk_loyalty_accounts_profile_scope FOREIGN KEY (customer_profile_id, organization_id, brand_id) REFERENCES public.customer_profiles(id, organization_id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_adjustment_requests fk_loyalty_adjustments_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_loyalty_adjustments_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_adjustment_requests fk_loyalty_adjustments_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_loyalty_adjustments_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_adjustment_requests fk_loyalty_adjustments_decide_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_loyalty_adjustments_decide_actor_scope FOREIGN KEY (decided_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_adjustment_requests fk_loyalty_adjustments_ledger_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_loyalty_adjustments_ledger_scope FOREIGN KEY (ledger_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_adjustment_requests fk_loyalty_adjustments_request_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_loyalty_adjustments_request_actor_scope FOREIGN KEY (requested_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_ledger_entries fk_loyalty_ledger_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_ledger_entries
-    ADD CONSTRAINT fk_loyalty_ledger_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_ledger_entries fk_loyalty_ledger_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_ledger_entries
-    ADD CONSTRAINT fk_loyalty_ledger_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_ledger_entries fk_loyalty_ledger_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_ledger_entries
-    ADD CONSTRAINT fk_loyalty_ledger_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: loyalty_ledger_entries fk_loyalty_ledger_reversal_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.loyalty_ledger_entries
-    ADD CONSTRAINT fk_loyalty_ledger_reversal_scope FOREIGN KEY (reversal_of_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: order_loyalty_redemptions fk_loyalty_redemptions_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_loyalty_redemptions_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: order_loyalty_redemptions fk_loyalty_redemptions_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_loyalty_redemptions_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: order_loyalty_redemptions fk_loyalty_redemptions_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_loyalty_redemptions_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: order_loyalty_redemptions fk_loyalty_redemptions_ledger_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_loyalty_redemptions_ledger_scope FOREIGN KEY (ledger_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
-
-
---
--- Name: order_loyalty_redemptions fk_loyalty_redemptions_order_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_loyalty_redemptions_order_scope FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
-
-
---
 -- Name: bank_transfer_beneficiary_configurations fk_bank_beneficiaries_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20318,6 +20054,14 @@ ALTER TABLE ONLY public.bank_transfer_beneficiary_configurations
 
 ALTER TABLE ONLY public.bank_transfer_beneficiary_configurations
     ADD CONSTRAINT fk_bank_beneficiaries_supersedes FOREIGN KEY (supersedes_configuration_id) REFERENCES public.bank_transfer_beneficiary_configurations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: branch_operational_profiles fk_branch_profiles_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_operational_profiles
+    ADD CONSTRAINT fk_branch_profiles_branch_scope FOREIGN KEY (branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -20489,6 +20233,134 @@ ALTER TABLE ONLY public.categories
 
 
 --
+-- Name: customer_data_access_events fk_customer_access_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_customer_access_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_data_access_events fk_customer_access_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_customer_access_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_data_access_events fk_customer_access_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_customer_access_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_customer_consent_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_customer_consent_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_customer_consent_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_customer_consent_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_consent_events fk_customer_consent_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_customer_consent_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_service_notes fk_customer_notes_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_customer_notes_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_service_notes fk_customer_notes_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_customer_notes_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_service_notes fk_customer_notes_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_customer_notes_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_phone_admissions fk_customer_phone_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_phone_admissions
+    ADD CONSTRAINT fk_customer_phone_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_privacy_cases fk_customer_privacy_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_customer_privacy_actor_scope FOREIGN KEY (opened_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_privacy_cases fk_customer_privacy_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_customer_privacy_profile_scope FOREIGN KEY (customer_profile_id, organization_id) REFERENCES public.customer_profiles(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_customer_profiles_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_customer_profiles_branch_scope FOREIGN KEY (created_branch_id, organization_id, brand_id) REFERENCES public.branches(id, organization_id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_customer_profiles_created_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_customer_profiles_created_actor_scope FOREIGN KEY (created_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_customer_profiles_org_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_customer_profiles_org_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_customer_profiles_updated_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_customer_profiles_updated_actor_scope FOREIGN KEY (updated_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: preparation_dispatches fk_dispatches_order_branch; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20550,6 +20422,134 @@ ALTER TABLE ONLY public.employee_branch_assignments
 
 ALTER TABLE ONLY public.employees
     ADD CONSTRAINT fk_employees_organization FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_accounts fk_loyalty_accounts_org_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT fk_loyalty_accounts_org_brand FOREIGN KEY (organization_id, brand_id) REFERENCES public.organizations(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_accounts fk_loyalty_accounts_profile_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_accounts
+    ADD CONSTRAINT fk_loyalty_accounts_profile_scope FOREIGN KEY (customer_profile_id, organization_id, brand_id) REFERENCES public.customer_profiles(id, organization_id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_loyalty_adjustments_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_loyalty_adjustments_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_loyalty_adjustments_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_loyalty_adjustments_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_loyalty_adjustments_decide_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_loyalty_adjustments_decide_actor_scope FOREIGN KEY (decided_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_loyalty_adjustments_ledger_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_loyalty_adjustments_ledger_scope FOREIGN KEY (ledger_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_adjustment_requests fk_loyalty_adjustments_request_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_adjustment_requests
+    ADD CONSTRAINT fk_loyalty_adjustments_request_actor_scope FOREIGN KEY (requested_by_actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_loyalty_ledger_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_loyalty_ledger_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_loyalty_ledger_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_loyalty_ledger_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_loyalty_ledger_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_loyalty_ledger_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: loyalty_ledger_entries fk_loyalty_ledger_reversal_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loyalty_ledger_entries
+    ADD CONSTRAINT fk_loyalty_ledger_reversal_scope FOREIGN KEY (reversal_of_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_loyalty_redemptions_account_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_loyalty_redemptions_account_scope FOREIGN KEY (loyalty_account_id, organization_id) REFERENCES public.loyalty_accounts(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_loyalty_redemptions_actor_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_loyalty_redemptions_actor_scope FOREIGN KEY (actor_id, organization_id) REFERENCES public.users(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_loyalty_redemptions_branch_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_loyalty_redemptions_branch_scope FOREIGN KEY (branch_id, organization_id) REFERENCES public.branches(id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_loyalty_redemptions_ledger_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_loyalty_redemptions_ledger_scope FOREIGN KEY (ledger_entry_id, loyalty_account_id, organization_id) REFERENCES public.loyalty_ledger_entries(id, loyalty_account_id, organization_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_loyalty_redemptions fk_loyalty_redemptions_order_scope; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_loyalty_redemptions
+    ADD CONSTRAINT fk_loyalty_redemptions_order_scope FOREIGN KEY (order_id, branch_id) REFERENCES public.orders(id, branch_id) ON DELETE RESTRICT;
 
 
 --
