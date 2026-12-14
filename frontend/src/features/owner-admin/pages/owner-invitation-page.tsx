@@ -1,6 +1,6 @@
 import { KeyRound } from "lucide-react"
 import { useState } from "react"
-import { Link, useSearchParams } from "react-router"
+import { Link } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -8,10 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { acceptOwnerInvitation } from "@/features/owner-admin/owner-api"
+import { useSecretFragment } from "@/lib/secret-fragment"
 
 function OwnerInvitationPage() {
-  const [search] = useSearchParams()
-  const [token, setToken] = useState(search.get("token") ?? "")
+  const [token, setToken] = useSecretFragment()
   const [nickname, setNickname] = useState("My passkey")
   const [complete, setComplete] = useState(false)
   const [message, setMessage] = useState<string | null>(null)

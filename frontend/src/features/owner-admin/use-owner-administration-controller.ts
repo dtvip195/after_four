@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { commandOwnerAdministration, readOwnerAdministration } from "@/features/owner-admin/owner-api"
-import { asRecord } from "@/features/platform-admin/platform-api"
+import { asRecord } from "@/lib/representation"
 
 type Row = Record<string, unknown>
 type CommandRunner = (

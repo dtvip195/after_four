@@ -14,7 +14,7 @@ import {
   commandOwnerAdministrationWithStepUp,
   readOwnerAdministration,
 } from "@/features/owner-admin/owner-api"
-import { asRecord } from "@/features/platform-admin/platform-api"
+import { asRecord } from "@/lib/representation"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 
 type Row = Record<string, unknown>
@@ -74,7 +74,7 @@ function OwnerGrowthPage() {
 
   return <div className="min-h-svh bg-background"><header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 sm:px-6"><Button size="icon" variant="ghost" aria-label="Trở về Brand Administration" onClick={() => navigate("/owner/administration")}><ArrowLeft /></Button><span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><Building2 /></span><div><p className="font-semibold">Growth & Platform Maturity</p><p className="text-xs text-muted-foreground">Branch onboarding · Integrations · comparison</p></div><Badge variant={commandReady ? "default" : "secondary"} className="ml-auto">{commandReady ? "Commands ready" : "Read only"}</Badge></div></header>
     <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">
-      <div className="flex items-end justify-between gap-3"><div><p className="text-xs tracking-[0.16em] text-primary uppercase">Stage E Owner control plane</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Scale safely across Branches</h1><p className="mt-2 max-w-3xl text-sm text-muted-foreground">Owner-created Branches fail closed in suspended onboarding. Provider status is observable without exposing secrets.</p></div><Button variant="outline" disabled={loading} onClick={() => void load()}><RefreshCw className={loading ? "animate-spin" : ""} />Refresh</Button></div>
+      <div className="flex items-end justify-between gap-3"><div><p className="text-xs tracking-[0.16em] text-primary uppercase">Stage E Owner control plane</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Scale safely across Branches</h1><p className="mt-2 max-w-3xl text-sm text-muted-foreground">Owner-created Branches fail closed in suspended onboarding. Provider configuration and delivery-ledger state are visible without exposing secrets; worker readiness requires independent health evidence.</p></div><Button variant="outline" disabled={loading} onClick={() => void load()}><RefreshCw className={loading ? "animate-spin" : ""} />Refresh</Button></div>
       {error && <Alert variant="destructive"><CircleAlert /><AlertTitle>Không thể hoàn tất</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {message && <Alert><CheckCircle2 /><AlertTitle>Đã ghi nhận</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <div className="grid gap-3 sm:grid-cols-3"><Metric title="Active customers" value={text(totals.active_customers)} /><Metric title="Open privacy cases" value={text(totals.open_privacy_cases)} /><Metric title="Outstanding points" value={text(totals.outstanding_loyalty_points)} /></div>

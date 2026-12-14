@@ -1,0 +1,28 @@
+services:
+  backend:
+    environment:
+      RESEND_WEBHOOK_SIGNING_SECRET_FILE: /run/secrets/resend_webhook_signing_secret
+    secrets:
+      - resend_webhook_signing_secret
+
+  worker:
+    environment:
+      RESEND_API_KEY_FILE: /run/secrets/resend_api_key
+    secrets:
+      - resend_api_key
+    networks:
+      - data
+      - provider_egress
+
+networks:
+  provider_egress:
+    internal: false
+    ipam:
+      config:
+        - subnet: ${AF_PROVIDER_EGRESS_CIDR:-172.28.6.0/24}
+
+secrets:
+  resend_api_key:
+    file: ${AF_RESEND_API_KEY_FILE:-./secrets/resend_api_key}
+  resend_webhook_signing_secret:
+    file: ${AF_RESEND_WEBHOOK_SIGNING_SECRET_FILE:-./secrets/resend_webhook_signing_secret}

@@ -15,6 +15,7 @@ require "action_mailer/railtie"
 # require "action_mailbox/engine"
 # require "action_text/engine"
 require "action_view/railtie"
+require "ipaddr"
 # require "action_cable/engine"
 
 # Require the gems listed in Gemfile, including any gems
@@ -68,10 +69,32 @@ module Backend
     config.api_only = true
     config.middleware.use ActionDispatch::Cookies
 
+    if Rails.env.production?
+      trusted_proxy_cidrs = ENV.fetch("TRUSTED_PROXY_CIDRS").split(",").map(&:strip).reject(&:empty?)
+      raise "TRUSTED_PROXY_CIDRS must identify at least one exact proxy network" if trusted_proxy_cidrs.empty?
+
+      config.action_dispatch.trusted_proxies = trusted_proxy_cidrs.map { |cidr| IPAddr.new(cidr) }
+      private_root_proxy_cidrs = ENV.fetch("PRIVATE_ROOT_PROXY_CIDRS").split(",").map(&:strip)
+        .reject(&:empty?)
+      if private_root_proxy_cidrs.empty?
+        raise "PRIVATE_ROOT_PROXY_CIDRS must identify the exact private Root edge network"
+      end
+      config.x.platform_auth.private_proxy_networks = private_root_proxy_cidrs.map do |cidr|
+        IPAddr.new(cidr)
+      end.freeze
+    else
+      config.x.platform_auth.private_proxy_networks = [].freeze
+    end
+
     config.x.identity.browser_origin = if Rails.env.production?
       ENV.fetch("BROWSER_ORIGIN")
     else
       ENV.fetch("BROWSER_ORIGIN", "http://localhost:5173")
+    end
+    config.x.platform_auth.browser_origin = if Rails.env.production?
+      ENV.fetch("PLATFORM_ROOT_BROWSER_ORIGIN")
+    else
+      ENV.fetch("PLATFORM_ROOT_BROWSER_ORIGIN", config.x.identity.browser_origin)
     end
     config.x.identity.session_cookie_name = if Rails.env.production?
       "__Host-after_four_session"

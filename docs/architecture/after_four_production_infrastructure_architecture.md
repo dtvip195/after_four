@@ -1,42 +1,52 @@
 # AFTER FOUR Production Infrastructure Architecture
 
 **Document status:** ACTIVE  
-**Implementation state:** Configuration baseline implemented; hosting activation pending  
+**Implementation state:** Public/private container baseline implemented; hosting activation pending
 **Document ID:** `AF-PLATFORM-INFRA-001`  
 **Date:** 2026-12-06
 
 ## 1. Deployment shape
 
 ```text
-Internet
-  → managed TLS / WAF / load balancer
-  → same-site static web origin and private reverse proxy
-      ├→ compiled React assets (unprivileged Nginx runtime)
-      ├→ runtime Rails API (runtime PostgreSQL role)
-      └→ authentication Rails API (authentication executor role)
+Internet → Cloudflare Tunnel (outbound, no router forwarding)
+  → public_edge (exact public host; Root UI/API denied)
+      ├→ compiled React assets
+      ├→ runtime Rails API
+      └→ authentication Rails API
+
+authorized private device → Tailscale HTTPS/VPN
+  → private_root_edge (exact private host; Root surfaces only)
+      ├→ Platform Root SPA
+      ├→ Root runtime API
+      └→ Root authentication/bootstrap/recovery API
 
 private worker network
   → Solid Queue worker/scheduler (runtime PostgreSQL role)
   → Resend HTTPS API
 
 private data network
-  → PostgreSQL primary + managed backups/PITR
+  → PostgreSQL primary
+  → least-privilege logical backup stream → age encryption → off-host restic repository
   → dedicated security rate-limit Redis (ephemeral counters only)
   → migration job (migration role, SET ROLE object owner)
   → one-shot provisioning job (provisioning authority; no Rails secret)
 ```
 
-The checked Rails production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. The separate frontend image builds with Node and runs only compiled assets in Nginx as UID/GID 101; Node/npm are absent from that runtime. PostgreSQL is unpublished. Only the edge joins the public network. The local proof topology separates runtime, authentication, migration, provisioning and database credentials.
+The checked Rails production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. The separate frontend image builds with Node and runs only compiled assets in Nginx as UID/GID 101; Node/npm are absent from that runtime. PostgreSQL is unpublished. Only `public_edge` joins the public-tunnel network; the cloudflared connector has no route to `private_root_edge`. Public edge/authentication share `public_application`. Private Root edge uses a dedicated host-ingress network for its loopback-published port and shares only `private_root` with backend runtime. No other service joins `private_ingress`, and authentication has no private-edge route. The local proof topology separates those networks and runtime, authentication, migration, provisioning and database credentials.
 
-The reverse proxy must terminate or receive trusted managed TLS, preserve the exact `Host`, set `X-Forwarded-Proto=https`, replace rather than trust client forwarding headers, impose request/header/body/time limits, and route credential submission only to the authentication process. Production Rails forces SSL/HSTS, authorizes explicit hosts, uses `__Host-` secure cookies, returns defensive frame/content/referrer/permissions headers, and keeps privileged responses uncached.
+The initial runtime target is Windows 10 Education with WSL2 and Docker Desktop. Images are built on the MacBook and pulled/imported by immutable reference; the runtime host does not contain application source or build toolchains. Actual Windows support/ESU, architecture, resource allocation and hardware acceptance remain external gates.
+
+The reverse proxy must terminate or receive trusted managed TLS, preserve the exact `Host`, set `X-Forwarded-Proto=https`, replace rather than trust client forwarding headers, and impose request/header/body/time limits. Password and business WebAuthn credential operations route only to the authentication process. Platform Root, Owner and Workforce credential workflows use their existing direct persistence adapters and therefore remain on the least-privilege runtime process; they do not grant the authentication database principal direct table access. Production Rails forces SSL/HSTS, authorizes explicit hosts, uses `__Host-` secure cookies, returns defensive frame/content/referrer/permissions headers, and keeps privileged responses uncached.
 
 ## 2. Network and administrative boundaries
 
-- Publish only TCP 443 at the edge. Redirect 80 to 443 outside the application.
+- Publish no router port. Cloudflare Tunnel supplies public HTTPS outbound through a dedicated Docker network and an unpublished public edge; Tailscale supplies private Root HTTPS through the only loopback-published edge.
 - Require TLS 1.2 or newer and prefer TLS 1.3; automate certificate renewal and expiry alerts.
 - Keep Rails, workers and PostgreSQL on private subnets/security groups. PostgreSQL accepts only named application/migration/backup sources.
 - Do not expose Rails consoles, database consoles, Solid Queue administration or provider dashboards publicly.
-- Administrative access uses named SSO identities, phishing-resistant MFA, short-lived elevation, device controls and audit logs. No shared SSH/database accounts.
+- Administrative access uses named private-network identities, phishing-resistant MFA, short-lived elevation, device controls and audit logs. No shared SSH/RDP/database accounts.
+- Public Nginx denies normalized `/platform` and `/api/v1/platform` routes and unknown hosts. Private Nginx denies all non-Root application routes. Rails independently requires the private Root origin, ingress-plane marker and raw immediate TCP peer inside the exact private proxy CIDR in Production; a public proxy cannot forge the marker into Root access.
+- Business and Root WebAuthn use independent exact origins/RP IDs so the private tailnet HTTPS name does not widen public credential authority.
 - Runtime roles cannot create/alter/drop schema, bypass RLS-style scope rules, own tables or grant privileges. Migration and provisioning credentials are one-shot release secrets, not mounted into runtime.
 - Controlled Support Access remains application-mediated, Brand-approved, scoped, time-limited, read-only and auditable; infrastructure access does not create a hidden business-data bypass.
 
@@ -44,7 +54,7 @@ The reverse proxy must terminate or receive trusted managed TLS, preserve the ex
 
 PostgreSQL remains authoritative for business data, notifications and Solid Queue. No Redis dependency is introduced for notification reliability. A dedicated Redis service is required only to share security rate-limit counters across Rails processes; rate-limit store failure denies the protected request, and the counters are deliberately non-authoritative and non-persistent. The checked proof pins the Docker Official Image `redis:8.10.4-alpine3.23` from the supported GA 8.10 line, keeps it unpublished on the private data network, runs it as UID/GID 999/1000 with a read-only root and no capabilities, and supplies a separate password/URL secret pair. The existing optional Redis cache remains non-authoritative; Sidekiq is staged but not activated. See the [official image tags](https://hub.docker.com/_/redis/tags?name=alpine) and [Redis Open Source version policy](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/).
 
-Resend is the selected outbound email provider, but email delivery remains disabled until the external activation runbook passes. Provider credentials and notification encryption/digest keys are file-backed secrets mounted only into runtime/worker services. Authentication, migration, provisioning and database services do not receive provider keys.
+Resend is the selected outbound email provider, but email delivery remains disabled until the external activation runbook passes. Notification encryption/digest keys are file-backed secrets mounted only into runtime/worker services. The activation override mounts only the webhook signing secret into the HTTP runtime and only the Resend API key into the worker with provider egress. Authentication, migration, provisioning and database services receive neither provider secret.
 
 ## 4. Secrets and environment separation
 
@@ -78,4 +88,4 @@ External log, metrics, tracing, dashboard and paging products are not selected b
 
 ## 7. Unverified external controls
 
-No Production cloud account, TLS endpoint, firewall, secret manager, managed PostgreSQL, WAF, SIEM, alert receiver, provider account or DNS record was accessed. The architecture is locally testable configuration, not evidence that those external controls exist.
+No Production cloud account, café PC, TLS endpoint, firewall, secret manager, WAF, SIEM, alert receiver, provider account, VPN device or DNS record was accessed. The architecture is locally testable configuration, not evidence that those external controls exist. See [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md).

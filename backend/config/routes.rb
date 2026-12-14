@@ -19,7 +19,18 @@ Rails.application.routes.draw do
         end
         post "auth/webauthn/authentication/options", to: "business_webauthn#authentication_options"
         post "auth/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
+        post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
+        post "auth/webauthn/registration/verification", to: "business_webauthn#registration_verify"
+        post "auth/webauthn/session/options", to: "business_webauthn#session_options"
+        post "auth/webauthn/session/verification", to: "business_webauthn#session_verify"
+        post "auth/webauthn/action/options", to: "business_webauthn#action_options"
+        post "auth/webauthn/action/verification", to: "business_webauthn#action_verify"
+      end
 
+      if %w[runtime combined].include?(process_role)
+        namespace :auth do
+          resource :session, only: %i[show destroy]
+        end
         post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
         post "platform/root/bootstrap/status", to: "platform_root_authentication#bootstrap_status"
         post "platform/root/bootstrap/verification", to: "platform_root_authentication#bootstrap_verify"
@@ -39,19 +50,6 @@ Rails.application.routes.draw do
         post "owner/recovery/verification", to: "owner_authentication#recovery_verify"
         post "workforce-invitations/acceptance", to: "workforce_invitations#accept"
         post "workforce-recoveries", to: "workforce_recoveries#create"
-      end
-
-      if %w[runtime combined].include?(process_role)
-        namespace :auth do
-          resource :session, only: %i[show destroy]
-        end
-        post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
-        post "auth/webauthn/registration/verification", to: "business_webauthn#registration_verify"
-        post "auth/webauthn/session/options", to: "business_webauthn#session_options"
-        post "auth/webauthn/session/verification", to: "business_webauthn#session_verify"
-        post "auth/webauthn/action/options", to: "business_webauthn#action_options"
-        post "auth/webauthn/action/verification", to: "business_webauthn#action_verify"
-
 
         get "platform/root/session", to: "platform_root_authentication#show"
         delete "platform/root/session", to: "platform_root_authentication#destroy"

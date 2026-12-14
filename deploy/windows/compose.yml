@@ -1,0 +1,435 @@
+name: after_four
+
+x-bounded-logging: &bounded-logging
+  driver: json-file
+  options:
+    max-size: ${AF_LOG_MAX_SIZE:-10m}
+    max-file: ${AF_LOG_MAX_FILES:-5}
+
+x-application-service: &application-service
+  image: ${AF_BACKEND_IMAGE:?set AF_BACKEND_IMAGE to an approved immutable image reference}
+  pull_policy: never
+  environment: &application-environment
+    RAILS_ENV: production
+    RACK_ENV: production
+    RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-3}
+    AUTH_MAXIMUM_ATTEMPTS: ${AUTH_MAXIMUM_ATTEMPTS:-5}
+    AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
+    BROWSER_ORIGIN: ${AF_PUBLIC_APPLICATION_ORIGIN:?set AF_PUBLIC_APPLICATION_ORIGIN}
+    PLATFORM_ROOT_BROWSER_ORIGIN: ${AF_PRIVATE_ROOT_ORIGIN:?set AF_PRIVATE_ROOT_ORIGIN}
+    BUSINESS_WEBAUTHN_ORIGINS: ${AF_PUBLIC_APPLICATION_ORIGIN:?set AF_PUBLIC_APPLICATION_ORIGIN}
+    BUSINESS_WEBAUTHN_RP_ID: ${AF_BUSINESS_WEBAUTHN_RP_ID:?set AF_BUSINESS_WEBAUTHN_RP_ID}
+    PLATFORM_WEBAUTHN_ORIGINS: ${AF_PRIVATE_ROOT_ORIGIN:?set AF_PRIVATE_ROOT_ORIGIN}
+    PLATFORM_WEBAUTHN_RP_ID: ${AF_PLATFORM_ROOT_WEBAUTHN_RP_ID:?set AF_PLATFORM_ROOT_WEBAUTHN_RP_ID}
+    APPLICATION_HOSTS: ${AF_PUBLIC_APPLICATION_HOST:?set AF_PUBLIC_APPLICATION_HOST},${AF_PRIVATE_ROOT_HOST:?set AF_PRIVATE_ROOT_HOST}
+    HEALTHCHECK_HOST: ${AF_PUBLIC_APPLICATION_HOST:?set AF_PUBLIC_APPLICATION_HOST}
+    TRUSTED_PROXY_CIDRS: ${AF_PUBLIC_APPLICATION_PROXY_CIDR:-172.28.0.0/24},${AF_PRIVATE_ROOT_PROXY_CIDR:-172.28.3.0/24}
+    PRIVATE_ROOT_PROXY_CIDRS: ${AF_PRIVATE_ROOT_PROXY_CIDR:-172.28.3.0/24}
+    SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+    REDIS_SECURITY_URL_FILE: /run/secrets/security_redis_url
+  init: true
+  user: "10001:10001"
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *bounded-logging
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    - /app/log:rw,noexec,nosuid,size=32m,uid=10001,gid=10001,mode=0750
+    - /app/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0750
+  secrets:
+    - secret_key_base
+
+x-edge-service: &edge-service
+  image: ${AF_FRONTEND_IMAGE:?set AF_FRONTEND_IMAGE to an approved immutable image reference}
+  pull_policy: never
+  user: "101:101"
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *bounded-logging
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    - /var/cache/nginx:rw,noexec,nosuid,size=16m,uid=101,gid=101,mode=0750
+    - /var/run:rw,noexec,nosuid,size=4m,uid=101,gid=101,mode=0750
+    - /etc/nginx/conf.d:rw,noexec,nosuid,size=1m,uid=101,gid=101,mode=0750
+  depends_on:
+    backend:
+      condition: service_healthy
+    authentication:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  public_edge:
+    <<: *edge-service
+    environment:
+      PUBLIC_APPLICATION_HOST: ${AF_PUBLIC_APPLICATION_HOST:?set AF_PUBLIC_APPLICATION_HOST}
+      PUBLIC_TUNNEL_PROXY_CIDR: ${AF_PUBLIC_TUNNEL_PROXY_CIDR:-172.28.1.0/24}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    networks: [ public_ingress, public_application ]
+
+  private_root_edge:
+    <<: *edge-service
+    environment:
+      PRIVATE_ROOT_HOST: ${AF_PRIVATE_ROOT_HOST:?set AF_PRIVATE_ROOT_HOST}
+      NGINX_ENVSUBST_TEMPLATE_DIR: /opt/after-four/nginx/private
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    networks: [ private_ingress, private_root ]
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AF_PRIVATE_ROOT_EDGE_PORT:-8443}:8080"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget --quiet --output-document=- http://127.0.0.1:8081/health/private-edge
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+
+  cloudflared:
+    image: ${AF_CLOUDFLARED_IMAGE:?set AF_CLOUDFLARED_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    command: [ "tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run" ]
+    user: "65532:65532"
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    logging: *bounded-logging
+    volumes:
+      - ./state/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+    secrets: [ cloudflared_tunnel_credentials ]
+    networks: [ public_ingress ]
+    depends_on:
+      public_edge:
+        condition: service_healthy
+    profiles: [ public-ingress ]
+    restart: unless-stopped
+
+  migration:
+    <<: *application-service
+    command: [ "bin/rails", "db:migrate" ]
+    environment:
+      <<: *application-environment
+      AFTER_FOUR_DATABASE_MODE: migration
+      AFTER_FOUR_DATABASE_ROLE_PREFIX: ${AF_DATABASE_ROLE_PREFIX:-after_four}
+      AFTER_FOUR_MIGRATION_EXPECTED_DATABASE: ${AF_DATABASE_NAME:?set AF_DATABASE_NAME}
+      MIGRATION_DATABASE_URL_FILE: /run/secrets/database_url_migration
+      MIGRATION_OBJECT_OWNER_ROLE: ${AF_DATABASE_OBJECT_OWNER_ROLE:-after_four_object_owner}
+    secrets: [ secret_key_base, database_url_migration, security_redis_url ]
+    networks: [ data ]
+    depends_on:
+      database: { condition: service_healthy }
+      security_rate_limit: { condition: service_healthy }
+    profiles: [ operations ]
+    restart: "no"
+
+  provisioning:
+    <<: *application-service
+    command: [ "script/postgresql_security_provision", "check" ]
+    environment:
+      RAILS_ENV: production
+      AFTER_FOUR_DATABASE_MODE: provisioning
+      AFTER_FOUR_DATABASE_ROLE_PREFIX: ${AF_DATABASE_ROLE_PREFIX:-after_four}
+      AFTER_FOUR_DATABASE_SECURITY_ACK: apply-to-identified-database
+      AFTER_FOUR_PROVISIONING_EXPECTED_DATABASE: ${AF_DATABASE_NAME:?set AF_DATABASE_NAME}
+      AFTER_FOUR_PROVISIONING_EXPECTED_SESSION_USER: ${AF_DATABASE_BOOTSTRAP_USER:?set AF_DATABASE_BOOTSTRAP_USER}
+      PROVISIONING_DATABASE_URL_FILE: /run/secrets/database_url_provisioning
+      SECRET_KEY_BASE_FILE: ""
+    secrets: [ database_url_provisioning ]
+    networks: [ data ]
+    depends_on:
+      database: { condition: service_healthy }
+    profiles: [ operations ]
+    restart: "no"
+
+  backup:
+    image: ${AF_POSTGRES_IMAGE:?set AF_POSTGRES_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    entrypoint: [ "sh", "-ec" ]
+    command:
+      - exec pg_dump --dbname="$$(cat /run/secrets/database_url_backup)" --format=custom --no-owner --no-acl
+    user: "999:999"
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    # stdout is the plaintext pg_dump stream consumed by age on the host.
+    # Never let a Docker logging driver persist any part of that stream.
+    logging:
+      driver: none
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=32m,uid=999,gid=999,mode=0700" ]
+    secrets: [ database_url_backup ]
+    networks: [ data ]
+    depends_on:
+      database: { condition: service_healthy }
+    profiles: [ operations ]
+    restart: "no"
+
+  restore:
+    image: ${AF_POSTGRES_IMAGE:?set AF_POSTGRES_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    entrypoint: [ "sh", "-ec" ]
+    command:
+      - |
+        restore_url="$$(cat /run/secrets/database_url_restore)"
+        expected_database="${AF_RESTORE_DATABASE_NAME:-after_four_recovery}"
+        expected_user="${AF_RESTORE_DATABASE_USER:-after_four_restore}"
+        expected_prefix="postgresql://$${expected_user}:"
+        expected_suffix="@recovery_database:5432/$${expected_database}?application_name=after_four_restore"
+        case "$$restore_url" in
+          "$${expected_prefix}"*"$${expected_suffix}") ;;
+          *) echo 'restore URL is not bound to the isolated recovery database' >&2; exit 78 ;;
+        esac
+        restore_password="$${restore_url#"$${expected_prefix}"}"
+        restore_password="$${restore_password%"$${expected_suffix}"}"
+        if ! printf '%s' "$$restore_password" | grep -Eq '^[A-Za-z0-9_-]{32,128}$$'; then
+          echo 'restore URL credential format is invalid' >&2
+          exit 78
+        fi
+        if [ "$$restore_url" != "$${expected_prefix}$${restore_password}$${expected_suffix}" ]; then
+          echo 'restore URL is not bound to the isolated recovery database' >&2
+          exit 78
+        fi
+        exec pg_restore --dbname="$$restore_url" --exit-on-error --single-transaction --no-owner --no-acl
+    user: "999:999"
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    logging: *bounded-logging
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=32m,uid=999,gid=999,mode=0700" ]
+    secrets: [ database_url_restore ]
+    networks: [ recovery ]
+    depends_on:
+      recovery_database: { condition: service_healthy }
+    profiles: [ recovery ]
+    restart: "no"
+
+  recovery_database:
+    image: ${AF_POSTGRES_IMAGE:?set AF_POSTGRES_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    environment:
+      POSTGRES_DB: ${AF_RESTORE_DATABASE_NAME:-after_four_recovery}
+      POSTGRES_USER: ${AF_RESTORE_DATABASE_USER:-after_four_restore}
+      POSTGRES_PASSWORD_FILE: /run/secrets/recovery_database_bootstrap_password
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    cap_add: [ CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID ]
+    logging: *bounded-logging
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=999,gid=999,mode=0770
+    secrets: [ recovery_database_bootstrap_password ]
+    networks: [ recovery ]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes: [ "postgres_recovery_data:/var/lib/postgresql" ]
+    profiles: [ recovery ]
+    restart: "no"
+
+  backend:
+    <<: *application-service
+    environment:
+      <<: *application-environment
+      AFTER_FOUR_DATABASE_MODE: runtime
+      AFTER_FOUR_PROCESS_ROLE: runtime
+      RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
+      PLATFORM_NOTIFICATION_CURRENT_KEY_ID: ${AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID:?set AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID}
+      PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE: /run/secrets/platform_notification_encryption_keys
+      PLATFORM_NOTIFICATION_DIGEST_KEY_FILE: /run/secrets/platform_notification_digest_key
+      PLATFORM_EMAIL_PROVIDER: resend
+      PLATFORM_EMAIL_PROCESS_ROLE: webhook
+      PLATFORM_EMAIL_DELIVERY_ENABLED: ${PLATFORM_EMAIL_DELIVERY_ENABLED:-false}
+      PLATFORM_EMAIL_FROM: ${PLATFORM_EMAIL_FROM:?set PLATFORM_EMAIL_FROM}
+    secrets:
+      - secret_key_base
+      - database_url_runtime
+      - security_redis_url
+      - platform_notification_encryption_keys
+      - platform_notification_digest_key
+    networks: [ public_application, private_root, data ]
+    depends_on:
+      database: { condition: service_healthy }
+      security_rate_limit: { condition: service_healthy }
+    restart: unless-stopped
+
+  authentication:
+    <<: *application-service
+    environment:
+      <<: *application-environment
+      AFTER_FOUR_DATABASE_MODE: authentication
+      AFTER_FOUR_PROCESS_ROLE: authentication
+      IDENTITY_AUTHENTICATION_DATABASE_URL_FILE: /run/secrets/database_url_identity_authentication
+    secrets: [ secret_key_base, database_url_identity_authentication, security_redis_url ]
+    networks: [ public_application, data ]
+    depends_on:
+      database: { condition: service_healthy }
+      security_rate_limit: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    <<: *application-service
+    command: [ "bin/jobs" ]
+    environment:
+      <<: *application-environment
+      AFTER_FOUR_DATABASE_MODE: runtime
+      AFTER_FOUR_PROCESS_ROLE: runtime
+      RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
+      PLATFORM_NOTIFICATION_CURRENT_KEY_ID: ${AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID:?set AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID}
+      PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE: /run/secrets/platform_notification_encryption_keys
+      PLATFORM_NOTIFICATION_DIGEST_KEY_FILE: /run/secrets/platform_notification_digest_key
+      PLATFORM_EMAIL_PROVIDER: resend
+      PLATFORM_EMAIL_PROCESS_ROLE: delivery
+      PLATFORM_EMAIL_DELIVERY_ENABLED: ${PLATFORM_EMAIL_DELIVERY_ENABLED:-false}
+      PLATFORM_EMAIL_FROM: ${PLATFORM_EMAIL_FROM:?set PLATFORM_EMAIL_FROM}
+    secrets:
+      - secret_key_base
+      - database_url_runtime
+      - security_redis_url
+      - platform_notification_encryption_keys
+      - platform_notification_digest_key
+    networks: [ data ]
+    depends_on:
+      database: { condition: service_healthy }
+      security_rate_limit: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD", "bin/container-entrypoint", "bin/rails", "runner", "script/solid_queue_healthcheck" ]
+      interval: 30s
+      timeout: 15s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+
+  database:
+    image: ${AF_POSTGRES_IMAGE:?set AF_POSTGRES_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    environment:
+      POSTGRES_DB: ${AF_DATABASE_NAME:?set AF_DATABASE_NAME}
+      POSTGRES_USER: ${AF_DATABASE_BOOTSTRAP_USER:?set AF_DATABASE_BOOTSTRAP_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_bootstrap_password
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    cap_add: [ CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID ]
+    logging: *bounded-logging
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m,uid=999,gid=999,mode=0770
+    secrets: [ database_bootstrap_password ]
+    networks: [ data ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes: [ "postgres_data:/var/lib/postgresql" ]
+    restart: unless-stopped
+
+  security_rate_limit:
+    image: ${AF_REDIS_IMAGE:?set AF_REDIS_IMAGE to an approved immutable image reference}
+    pull_policy: never
+    user: "999:1000"
+    command:
+      - sh
+      - -ec
+      - |
+        test "$$(wc -l < /run/secrets/security_redis_password)" -eq 1
+        security_redis_password="$$(cat /run/secrets/security_redis_password)"
+        printf '%s' "$$security_redis_password" | grep -Eq '^[A-Za-z0-9_-]{32,128}$$'
+        umask 077
+        {
+          printf 'bind 0.0.0.0\n'
+          printf 'protected-mode yes\n'
+          printf 'port 6379\n'
+          printf 'save ""\n'
+          printf 'appendonly no\n'
+          printf 'dir /tmp\n'
+          printf 'requirepass %s\n' "$$security_redis_password"
+        } > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    read_only: true
+    security_opt: [ "no-new-privileges:true" ]
+    cap_drop: [ ALL ]
+    logging: *bounded-logging
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,uid=999,gid=1000,mode=0700
+    secrets: [ security_redis_password ]
+    networks: [ data ]
+    healthcheck:
+      test: [ "CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/security_redis_password)\" redis-cli ping | grep -qx PONG" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+networks:
+  public_ingress:
+    internal: false
+    ipam:
+      config: [ { subnet: "${AF_PUBLIC_TUNNEL_PROXY_CIDR:-172.28.1.0/24}" } ]
+  private_ingress:
+    internal: false
+    ipam:
+      config: [ { subnet: "${AF_PRIVATE_INGRESS_CIDR:-172.28.4.0/24}" } ]
+  private_root:
+    internal: true
+    ipam:
+      config: [ { subnet: "${AF_PRIVATE_ROOT_PROXY_CIDR:-172.28.3.0/24}" } ]
+  public_application:
+    internal: true
+    ipam:
+      config: [ { subnet: "${AF_PUBLIC_APPLICATION_PROXY_CIDR:-172.28.0.0/24}" } ]
+  data:
+    internal: true
+    ipam:
+      config: [ { subnet: "${AF_DATA_NETWORK_CIDR:-172.28.2.0/24}" } ]
+  recovery:
+    internal: true
+    ipam:
+      config: [ { subnet: "${AF_RECOVERY_NETWORK_CIDR:-172.28.5.0/24}" } ]
+
+volumes:
+  postgres_data:
+  postgres_recovery_data:
+
+secrets:
+  database_bootstrap_password:
+    file: ${AF_DATABASE_BOOTSTRAP_PASSWORD_FILE:-./secrets/database_bootstrap_password}
+  database_url_migration:
+    file: ${AF_MIGRATION_DATABASE_URL_FILE:-./secrets/database_url_migration}
+  database_url_identity_authentication:
+    file: ${AF_IDENTITY_AUTHENTICATION_DATABASE_URL_FILE:-./secrets/database_url_identity_authentication}
+  database_url_provisioning:
+    file: ${AF_PROVISIONING_DATABASE_URL_FILE:-./secrets/database_url_provisioning}
+  database_url_runtime:
+    file: ${AF_RUNTIME_DATABASE_URL_FILE:-./secrets/database_url_runtime}
+  database_url_backup:
+    file: ${AF_BACKUP_DATABASE_URL_FILE:-./secrets/database_url_backup}
+  database_url_restore:
+    file: ${AF_RESTORE_DATABASE_URL_FILE:-./secrets/database_url_restore}
+  recovery_database_bootstrap_password:
+    file: ${AF_RECOVERY_DATABASE_BOOTSTRAP_PASSWORD_FILE:-./secrets/recovery_database_bootstrap_password}
+  secret_key_base:
+    file: ${AF_SECRET_KEY_BASE_FILE:-./secrets/secret_key_base}
+  platform_notification_encryption_keys:
+    file: ${AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE:-./secrets/platform_notification_encryption_keys}
+  platform_notification_digest_key:
+    file: ${AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE:-./secrets/platform_notification_digest_key}
+  security_redis_password:
+    file: ${AF_SECURITY_REDIS_PASSWORD_FILE:-./secrets/security_redis_password}
+  security_redis_url:
+    file: ${AF_SECURITY_REDIS_URL_FILE:-./secrets/security_redis_url}
+  cloudflared_tunnel_credentials:
+    file: ${AF_CLOUDFLARED_TUNNEL_CREDENTIALS_FILE:-./secrets/cloudflared_tunnel_credentials.json}

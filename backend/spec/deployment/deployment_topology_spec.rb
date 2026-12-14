@@ -50,6 +50,7 @@ RSpec.describe "deployment security topology" do
     backend = services.fetch("backend")
     authentication = services.fetch("authentication")
     edge = services.fetch("edge")
+    private_root_edge = services.fetch("private_root_edge")
     security_redis = services.fetch("security_rate_limit")
 
     expect(database).not_to have_key("ports")
@@ -58,14 +59,20 @@ RSpec.describe "deployment security topology" do
     expect(security_redis.fetch("networks")).to eq([ "data" ])
     expect(services.fetch("worker").fetch("networks")).to eq([ "data" ])
     expect(services.fetch("migration").fetch("networks")).to eq([ "data" ])
-    expect(backend.fetch("networks")).to contain_exactly("edge", "data")
-    expect(authentication.fetch("networks")).to contain_exactly("edge", "data")
+    expect(backend.fetch("networks")).to contain_exactly("public_edge", "private_root", "data")
+    expect(authentication.fetch("networks")).to contain_exactly("public_edge", "data")
     expect(backend).not_to have_key("ports")
     expect(authentication).not_to have_key("ports")
-    expect(edge.fetch("networks")).to eq([ "edge" ])
+    expect(edge.fetch("networks")).to contain_exactly("public_ingress", "public_edge")
     expect(edge.fetch("ports")).to eq([ "127.0.0.1:${AF_PROOF_PORT:-3000}:8080" ])
+    expect(private_root_edge.fetch("networks")).to contain_exactly("private_ingress", "private_root")
+    expect(private_root_edge.fetch("ports"))
+      .to eq([ "127.0.0.1:${AF_PROOF_PRIVATE_ROOT_PORT:-3001}:8080" ])
     expect(proof_compose.dig("networks", "data", "internal")).to be(true)
-    expect(proof_compose.dig("networks", "edge", "internal")).to be(false)
+    expect(proof_compose.dig("networks", "public_edge", "internal")).to be(true)
+    expect(proof_compose.dig("networks", "private_root", "internal")).to be(true)
+    expect(proof_compose.dig("networks", "public_ingress", "internal")).to be(false)
+    expect(proof_compose.dig("networks", "private_ingress", "internal")).to be(false)
   end
 
   it "separates provisioning, migration, and runtime credential inputs" do
@@ -84,6 +91,9 @@ RSpec.describe "deployment security topology" do
     expect(worker.dig("environment", "RUNTIME_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_runtime")
     expect(worker.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE")).to be_nil
+    expect(worker.dig("healthcheck", "test")).to eq(
+      [ "CMD", "bin/container-entrypoint", "bin/rails", "runner", "script/solid_queue_healthcheck" ]
+    )
     expect(authentication.dig("environment", "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_identity_authentication")
     expect(authentication.dig("environment", "RUNTIME_DATABASE_URL_FILE")).to be_nil
@@ -162,27 +172,37 @@ RSpec.describe "deployment security topology" do
     )
   end
 
-  it "routes credential submission only to the isolated authentication process" do
-    nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
+  it "routes business credential submission to authentication and direct-record privileged identity to runtime" do
+    nginx = File.read(backend_root.join("config/public-edge-nginx.conf.template"))
+    private_nginx = File.read(backend_root.join("config/private-root-edge-nginx.conf.template"))
     routes = File.read(backend_root.join("config/routes.rb"))
 
     expect(nginx).to include("POST:/api/v1/auth/session", "authentication:3000")
+    %w[registration session action].each do |purpose|
+      expect(nginx).to include(
+        "POST:/api/v1/auth/webauthn/#{purpose}/options\" \"authentication:3000",
+        "POST:/api/v1/auth/webauthn/#{purpose}/verification\" \"authentication:3000"
+      )
+    end
+    expect(nginx).not_to include("POST:/api/v1/owner/")
+    expect(nginx).not_to include("POST:/api/v1/workforce-")
+    expect(private_nginx).not_to include('"authentication:3000"')
     expect(nginx).to include("backend:3000")
     expect(routes).to include('ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")')
     expect(routes).to include('post "session", to: "sessions#create"')
     expect(routes).to include('resource :session, only: %i[show destroy]')
     expect(nginx).to include(
       "location /api/",
-      "root /usr/share/nginx/html;",
+      "root /usr/share/nginx/public;",
       "index index.html;",
       "location = / {",
-      "try_files /index.html =404;",
-      "try_files $uri /index.html"
+      "try_files /index.html =404;"
     )
+    expect(nginx).not_to include("try_files $uri /index.html")
   end
 
   it "builds and validates the frontend edge before the expensive application proof" do
-    nginx = File.read(backend_root.join("config/production-proof-nginx.conf"))
+    nginx = File.read(backend_root.join("config/public-edge-nginx.conf.template"))
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
     expect(nginx).to include("map_hash_bucket_size 128;")
@@ -197,16 +217,29 @@ RSpec.describe "deployment security topology" do
     expect(validation).to be < application_build
     expect(proof).to include(
       'probe_edge_endpoint "/health/edge"',
-      'probe_edge_endpoint "/health/ready"'
+      'probe_edge_endpoint "/health/ready"',
+      'wait_for_service_health edge',
+      'wait_for_service_health private_root_edge',
+      'verify_plane_specific_frontend_artifacts',
+      'expect_process_route "$authentication_container"',
+      'expect_process_route "$backend_container"',
+      'expect_post_status 401 "$proof_port"',
+      'http://private_root_edge:8081/health/private-edge',
+      'X-After-Four-Ingress-Plane: private-root',
+      'http://backend:3000/api/v1/platform/root/session'
     )
   end
 
   it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
-    expect(proof).to include('export BROWSER_ORIGIN="https://after-four.invalid"')
-    expect(proof).to include('--header "Host: after-four.invalid"')
-    expect(File.read(backend_root.join("config/production-proof-nginx.conf")))
+    expect(proof).to include('export BROWSER_ORIGIN="https://pos.after-four.invalid"')
+    expect(proof).to include('export PLATFORM_ROOT_BROWSER_ORIGIN="https://root.after-four.invalid"')
+    expect(proof).to include('--header "Host: pos.after-four.invalid"')
+    expect(proof).to include(
+      '! grep -R -E "/api/v1/(owner|workforce)/|after_four_(owner_)?csrf" '
+    )
+    expect(File.read(backend_root.join("config/public-edge-nginx.conf.template")))
       .to include("proxy_set_header X-Forwarded-Proto https;")
   end
 
@@ -232,7 +265,7 @@ RSpec.describe "deployment security topology" do
     )
     expect(proof).to include('--user 999:999', '--user 999:1000', '--user 10001:10001')
     expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
-    expect(proof.scan("bin/container-entrypoint bin/rails runner").length).to eq(2)
+    expect(proof.scan("bin/container-entrypoint bin/rails runner").length).to be >= 2
 
     permission_events = [
       'chmod 0711 "$proof_directory"',
@@ -294,7 +327,7 @@ RSpec.describe "deployment security topology" do
     expect(dockerfile).to include("USER 10001:10001")
     expect(dockerfile).to include("HEALTHCHECK")
     expect(dockerfile).to include("ENV.fetch('HEALTHCHECK_HOST')", "'X-Forwarded-Proto' => 'https'")
-    expect(dockerfile).to include("script/restore_control_schema_install")
+    expect(dockerfile).to include("script/restore_control_schema_install", "script/solid_queue_healthcheck")
     expect(dockerfile).not_to match(/^COPY .*\b(?:spec|docs|tools)\b/)
     expect(dockerfile).not_to match(/(?:SECRET_KEY_BASE|DATABASE_URL)\s*=/)
   end
@@ -306,11 +339,24 @@ RSpec.describe "deployment security topology" do
     expect(edge.dig("build", "context")).to eq("..")
     expect(edge.dig("build", "dockerfile")).to eq("frontend/Dockerfile.production")
     expect(edge.fetch("image")).to eq("after-four-frontend:security-proof")
-    expect(dockerfile.scan(/^FROM /).length).to eq(2)
-    expect(dockerfile).to include("FROM ${NODE_IMAGE} AS build", "FROM ${NGINX_IMAGE} AS runtime")
-    expect(dockerfile).to include("NODE_ENV=production", "RUN npm ci --include=dev", "RUN npm run build")
-    expect(dockerfile).to include("COPY --from=build /app/dist /usr/share/nginx/html")
+    expect(dockerfile.scan(/^FROM /).length).to eq(4)
+    expect(dockerfile).to include(
+      "FROM ${NODE_IMAGE} AS dependencies",
+      "FROM dependencies AS public_build",
+      "FROM dependencies AS private_root_build",
+      "FROM ${NGINX_IMAGE} AS runtime"
+    )
+    expect(dockerfile).to include(
+      "NODE_ENV=production", "RUN npm ci --include=dev",
+      "RUN VITE_APPLICATION_PLANE=public npm run build",
+      "RUN VITE_APPLICATION_PLANE=private-root npm run build"
+    )
+    expect(dockerfile).to include(
+      "COPY --from=public_build /app/dist /usr/share/nginx/public",
+      "COPY --from=private_root_build /app/dist /usr/share/nginx/private-root"
+    )
     expect(dockerfile).to include("USER 101:101", "HEALTHCHECK")
+    expect(dockerfile).to include('--header="Host: $PUBLIC_APPLICATION_HOST"')
     expect(dockerfile).not_to match(/(?:SECRET|TOKEN|PASSWORD)\s*=/)
   end
 

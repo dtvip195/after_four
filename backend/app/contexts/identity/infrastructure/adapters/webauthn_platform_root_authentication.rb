@@ -24,10 +24,12 @@ module Identity
         RECOVERY_CUSTODIAN_LABELS = %w[offline-custodian-a offline-custodian-b].freeze
 
         def initialize(audit_log:, clock: -> { Time.now.utc },
-          factor_policy: Domain::Policies::PlatformRootFactorPolicy.new)
+          factor_policy: Domain::Policies::PlatformRootFactorPolicy.new,
+          relying_party: WebAuthn.configuration.relying_party)
           @audit_log = audit_log
           @clock = clock
           @factor_policy = factor_policy
+          @relying_party = relying_party
         end
 
         def call(operation:, input:)
@@ -214,7 +216,8 @@ module Identity
 
             options = WebAuthn::Credential.options_for_get(
               allow: root.credentials.where(revoked_at: nil).pluck(:credential_id),
-              user_verification: "required"
+              user_verification: "required",
+              relying_party: @relying_party
             )
             ceremony = CeremonyRecord.create!(
               platform_root_identity_id: root.id,
@@ -411,7 +414,8 @@ module Identity
 
           options = WebAuthn::Credential.options_for_get(
             allow: root.credentials.where(revoked_at: nil).pluck(:credential_id),
-            user_verification: "required"
+            user_verification: "required",
+            relying_party: @relying_party
           )
           ceremony = CeremonyRecord.create!(
             platform_root_identity_id: root.id,
@@ -528,7 +532,8 @@ module Identity
 
           options = WebAuthn::Credential.options_for_get(
             allow: root.credentials.where(revoked_at: nil).pluck(:credential_id),
-            user_verification: "required"
+            user_verification: "required",
+            relying_party: @relying_party
           )
           ceremony = CeremonyRecord.create!(
             platform_root_identity_id: root.id,
@@ -1064,12 +1069,13 @@ module Identity
               display_name: root.display_name
             },
             exclude: root.credentials.pluck(:credential_id),
-            authenticator_selection:
+            authenticator_selection:,
+            relying_party: @relying_party
           )
         end
 
         def verify_registration(ceremony:, credential:)
-          verified = WebAuthn::Credential.from_create(credential)
+          verified = WebAuthn::Credential.from_create(credential, relying_party: @relying_party)
           verified.verify(ceremony.challenge, user_verification: true)
           verified
         end
@@ -1091,7 +1097,7 @@ module Identity
         end
 
         def verify_assertion(root:, ceremony:, credential:)
-          verified = WebAuthn::Credential.from_get(credential)
+          verified = WebAuthn::Credential.from_get(credential, relying_party: @relying_party)
           stored = root.credentials.lock.find_by(credential_id: verified.id, revoked_at: nil)
           return [ nil, nil ] unless stored
 

@@ -119,11 +119,14 @@ Run the disposable production-topology proof to build both images, create tempor
 
 ```bash
 cd backend
-COMPOSE_PROJECT_NAME=after_four_security_f_local AF_PROOF_PORT=55443 \
+COMPOSE_PROJECT_NAME=after_four_security_f_local \
+AF_PROOF_PORT=55443 AF_PROOF_PRIVATE_ROOT_PORT=55444 \
   script/verify_deployment_topology
 ```
 
-This proof is not a Production deployment. Real hosting still requires an approved TLS/edge platform, secrets manager, managed database and backup plan, resource limits, monitoring/alerts, migration ownership, provider credentials, rollback procedure, and Production authorization. See [Production Infrastructure Architecture](docs/architecture/after_four_production_infrastructure_architecture.md), [Deployment Security Local Proof](docs/architecture/after_four_deployment_security_local_proof.md), and [Production Deployment Checklist](docs/development/after_four_production_deployment_checklist.md).
+The production-oriented topology has two independent planes: Cloudflare Tunnel may reach only the public business edge, while Platform Root (including bootstrap/recovery) is reachable only through the private VPN edge. PostgreSQL, Redis, Rails origins and management interfaces stay internal; no router forwarding is required. Business and Root WebAuthn use separate exact origins/RP IDs.
+
+This proof is not a Production deployment. The prepared Windows 10 Education/WSL2/Docker Desktop bundle is under [`deploy/windows/`](deploy/windows/); the real PC, OS support state, domain, Cloudflare/Tailscale accounts, secrets, firewall, backups and physical devices remain unverified. Start with [ADR-0023](docs/architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), the [Windows server runbook](docs/development/after_four_windows_10_cafe_server_runbook.md), [MacBook build/Windows release runbook](docs/development/after_four_macbook_build_and_windows_release_runbook.md), and [Production Deployment Checklist](docs/development/after_four_production_deployment_checklist.md).
 
 ## Security and contribution boundaries
 

@@ -128,7 +128,8 @@ module Platform
             manifest.fetch(:runtime) => %w[CONNECT],
             manifest.fetch(:preparation_worker) => %w[CONNECT],
             manifest.fetch(:identity_authentication_executor) => %w[CONNECT],
-            manifest.fetch(:restore_controller) => %w[CONNECT]
+            manifest.fetch(:restore_controller) => %w[CONNECT],
+            manifest.fetch(:backup_reader) => %w[CONNECT]
           }
           if bootstrap
             expected[manifest.fetch(:application_owner)] = %w[CREATE]
@@ -156,7 +157,8 @@ module Platform
             manifest.fetch(:preparation_worker) => %w[USAGE],
             manifest.fetch(:identity_authentication_executor) => %w[USAGE],
             manifest.fetch(:identity_function_owner) => %w[USAGE],
-            manifest.fetch(:audit_reader) => %w[USAGE]
+            manifest.fetch(:audit_reader) => %w[USAGE],
+            manifest.fetch(:backup_reader) => %w[USAGE]
           }
           restore_expected = {
             manifest.fetch(:migration_executor) => %w[USAGE],
@@ -386,7 +388,7 @@ module Platform
         end
 
         def public_table_privileges(name)
-          expected = {}
+          expected = { manifest.fetch(:backup_reader) => %w[SELECT] }
           if name == "audit_events"
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
             expected[manifest.fetch(:application_owner)] = %w[SELECT]
@@ -456,7 +458,10 @@ module Platform
         end
 
         def public_sequence_privileges
-          expected = { manifest.fetch(:runtime) => %w[SELECT USAGE] }
+          expected = {
+            manifest.fetch(:runtime) => %w[SELECT USAGE],
+            manifest.fetch(:backup_reader) => %w[SELECT]
+          }
           if migration_applied?(Provisioner::POS2E_RECOVERY_HARDENING_MIGRATION_VERSION)
             expected[manifest.fetch(:preparation_worker)] = %w[SELECT USAGE]
           end
@@ -545,7 +550,11 @@ module Platform
             return { manifest.fetch(:identity_authentication_executor) => %w[EXECUTE] }
           end
           if Provisioner::IDENTITY_SESSION_FUNCTIONS.include?(name)
-            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+            expected = { manifest.fetch(:runtime) => %w[EXECUTE] }
+            if Provisioner::AUTHENTICATION_PROCESS_SESSION_FUNCTIONS.include?(name)
+              expected[manifest.fetch(:identity_authentication_executor)] = %w[EXECUTE]
+            end
+            return expected
           end
           if name == Provisioner::AUDIT_CATALOG_RECEIPT_FUNCTION
             return { manifest.fetch(:application_owner) => %w[EXECUTE] }

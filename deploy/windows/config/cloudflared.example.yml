@@ -1,0 +1,11 @@
+# Copy to ../state/cloudflared/config.yml on the runtime host and replace both
+# placeholders. This public tunnel intentionally has no Platform Root route.
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /run/secrets/cloudflared_tunnel_credentials
+
+ingress:
+  - hostname: pos.example.invalid
+    service: http://public_edge:8080
+    originRequest:
+      httpHostHeader: pos.example.invalid
+  - service: http_status:404

@@ -10,6 +10,8 @@
 
 Platform Root recovery preserves one Root identity while replacing every lost Root factor. It is an Identity Bounded Context workflow, not an Owner-governance vote and not an email-account recovery flow. Root cannot use this mechanism to become an Owner or enter ordinary business workflows.
 
+Root authentication, bootstrap and recovery are reachable only through the private ingress defined by [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md). VPN loss is a fail-closed availability event, never grounds for a public route or shared business origin.
+
 The design has three independent proof planes:
 
 1. two active Root WebAuthn factors protect normal operation and material rotation;

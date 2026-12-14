@@ -196,9 +196,18 @@ if [ "${RAILS_ENV:-}" = "production" ]; then
       : "${PLATFORM_NOTIFICATION_ENCRYPTION_KEYS:?PLATFORM_NOTIFICATION_ENCRYPTION_KEYS or PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE is required}"
       : "${PLATFORM_NOTIFICATION_DIGEST_KEY:?PLATFORM_NOTIFICATION_DIGEST_KEY or PLATFORM_NOTIFICATION_DIGEST_KEY_FILE is required}"
       : "${PLATFORM_EMAIL_FROM:?PLATFORM_EMAIL_FROM is required}"
+      email_process_role="${PLATFORM_EMAIL_PROCESS_ROLE:-combined}"
+      case "$email_process_role" in
+        combined|webhook|delivery) ;;
+        *) echo "PLATFORM_EMAIL_PROCESS_ROLE must be combined, webhook, or delivery" >&2; exit 78 ;;
+      esac
       if [ "${PLATFORM_EMAIL_DELIVERY_ENABLED:-false}" = "true" ]; then
-        : "${RESEND_API_KEY:?RESEND_API_KEY or RESEND_API_KEY_FILE is required}"
-        : "${RESEND_WEBHOOK_SIGNING_SECRET:?RESEND_WEBHOOK_SIGNING_SECRET or RESEND_WEBHOOK_SIGNING_SECRET_FILE is required}"
+        if [ "$email_process_role" = "combined" ] || [ "$email_process_role" = "delivery" ]; then
+          : "${RESEND_API_KEY:?RESEND_API_KEY or RESEND_API_KEY_FILE is required}"
+        fi
+        if [ "$email_process_role" = "combined" ] || [ "$email_process_role" = "webhook" ]; then
+          : "${RESEND_WEBHOOK_SIGNING_SECRET:?RESEND_WEBHOOK_SIGNING_SECRET or RESEND_WEBHOOK_SIGNING_SECRET_FILE is required}"
+        fi
       fi
       ;;
     authentication)

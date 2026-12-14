@@ -11,7 +11,8 @@ RSpec.describe Platform::DatabaseSecurity::Infrastructure::RoleManifest do
       :runtime,
       :preparation_worker,
       :identity_authentication_executor,
-      :restore_controller
+      :restore_controller,
+      :backup_reader
     )
     expect(manifest.expected_memberships.fetch(manifest.fetch(:runtime))).to be_empty
     expect(manifest.expected_memberships.fetch(manifest.fetch(:migration_executor))).to match_array(manifest.owners.values)

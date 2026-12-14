@@ -13,6 +13,7 @@ module Platform
           audit_owner: "audit_owner",
           audit_function_owner: "audit_function_owner",
           audit_reader: "audit_reader",
+          backup_reader: "backup_reader",
           restore_owner: "restore_owner",
           restore_controller: "restore_controller",
           restore_reader: "restore_reader"
@@ -44,7 +45,7 @@ module Platform
         def login_roles
           roles.slice(
             :migration_executor, :runtime, :preparation_worker,
-            :identity_authentication_executor, :restore_controller
+            :identity_authentication_executor, :restore_controller, :backup_reader
           )
         end
 

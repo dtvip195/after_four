@@ -1,4 +1,5 @@
 import { createCredential, getAssertion } from "@/lib/webauthn"
+import { asRecord, PlatformApiError } from "@/lib/representation"
 
 const platformCsrfKey = "after-four.platform-root-csrf-token"
 
@@ -6,25 +7,6 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE"
   body?: unknown
   csrf?: boolean
-}
-
-class PlatformApiError extends Error {
-  readonly status: number
-  readonly code: string
-
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.name = "PlatformApiError"
-    this.status = status
-    this.code = code
-  }
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new PlatformApiError(502, "invalid_response", "The server returned an invalid representation.")
-  }
-  return value as Record<string, unknown>
 }
 
 async function platformRequest(path: string, options: RequestOptions = {}) {

@@ -1,8 +1,6 @@
-import { apiRequest } from "@/lib/api-client"
-import { ownerRequest } from "@/features/owner-admin/owner-api"
-import { asRecord, platformRequest } from "@/features/platform-admin/platform-api"
+import { asRecord } from "@/lib/representation"
 
-type NotificationBoundary = "platform" | "owner" | "workforce"
+type NotificationRequest = (path: string, options?: { method?: "GET" | "PATCH"; csrf?: boolean }) => Promise<unknown>
 
 type NotificationItem = {
   id: string
@@ -24,6 +22,12 @@ type NotificationPage = {
   perPage: number
   totalCount: number
   totalPages: number
+}
+
+type NotificationClient = {
+  read: (page: number, perPage?: number) => Promise<NotificationPage>
+  markRead: (notificationId: string) => Promise<void>
+  markAllRead: () => Promise<void>
 }
 
 function requiredString(value: unknown, field: string) {
@@ -72,29 +76,21 @@ function decodePage(payload: unknown): NotificationPage {
   }
 }
 
-function endpoint(boundary: NotificationBoundary) {
-  return boundary === "platform" ? "/api/v1/platform/notifications"
-    : boundary === "owner" ? "/api/v1/owner/notifications"
-      : "/api/v1/workforce/notifications"
+function createNotificationClient(endpoint: string, request: NotificationRequest): NotificationClient {
+  return {
+    async read(page, perPage = 20) {
+      return decodePage(await request(`${endpoint}?page=${page}&per_page=${perPage}`))
+    },
+    async markRead(notificationId) {
+      await request(`${endpoint}/${encodeURIComponent(notificationId)}/read`, {
+        method: "PATCH", csrf: true,
+      })
+    },
+    async markAllRead() {
+      await request(`${endpoint}/read-all`, { method: "PATCH", csrf: true })
+    },
+  }
 }
 
-async function request(boundary: NotificationBoundary, path: string, options: { method?: "GET" | "PATCH"; csrf?: boolean } = {}) {
-  if (boundary === "platform") return platformRequest(path, options)
-  if (boundary === "owner") return ownerRequest(path, options)
-  return apiRequest(path, options)
-}
-
-async function readNotifications(boundary: NotificationBoundary, page: number, perPage = 20) {
-  return decodePage(await request(boundary, `${endpoint(boundary)}?page=${page}&per_page=${perPage}`))
-}
-
-async function markNotificationRead(boundary: NotificationBoundary, notificationId: string) {
-  await request(boundary, `${endpoint(boundary)}/${encodeURIComponent(notificationId)}/read`, { method: "PATCH", csrf: true })
-}
-
-async function markAllNotificationsRead(boundary: NotificationBoundary) {
-  await request(boundary, `${endpoint(boundary)}/read-all`, { method: "PATCH", csrf: true })
-}
-
-export { markAllNotificationsRead, markNotificationRead, readNotifications }
-export type { NotificationBoundary, NotificationItem, NotificationPage }
+export { createNotificationClient }
+export type { NotificationClient, NotificationItem, NotificationPage, NotificationRequest }
