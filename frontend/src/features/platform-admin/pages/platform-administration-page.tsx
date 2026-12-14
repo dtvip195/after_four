@@ -10,8 +10,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { createNotificationClient } from "@/features/notifications/notification-api"
 import { NotificationCenter } from "@/features/notifications/notification-center"
-import { asRecord, commandAdministration, registerRootFactor, revokeRootFactor, rotateRootRecoveryMaterials } from "@/features/platform-admin/platform-api"
+import { asRecord, commandAdministration, platformRequest, registerRootFactor, revokeRootFactor, rotateRootRecoveryMaterials } from "@/features/platform-admin/platform-api"
 import { platformNavigation } from "@/features/platform-admin/platform-navigation"
 import { usePlatformAdministrationData } from "@/features/platform-admin/use-platform-administration-data"
 
@@ -19,6 +20,7 @@ import type { FormEvent, ReactNode } from "react"
 import type { PlatformSection } from "@/features/platform-admin/platform-navigation"
 
 type Row = Record<string, unknown>
+const platformNotificationClient = createNotificationClient("/api/v1/platform/notifications", platformRequest)
 type RecoveryMaterial = { custodianLabel: string; recoveryCode: string }
 type ReissuedInvitationToken = { token: string; email: string; brandName: string; expiresAt: string }
 
@@ -249,7 +251,7 @@ function PlatformAdministrationPage() {
       <DataTable title="Enrolled factors" rows={arrayRows("credentials")} columns={[{ key: "nickname", label: "Factor" }, { key: "authenticator_attachment", label: "Attachment" }, { key: "backup_eligible", label: "Backup eligible" }, { key: "last_used_at", label: "Last used" }, { key: "revoked_at", label: "Revoked" }]} actions={(row) => !row.revoked_at ? <FactorRevokeAction factorId={String(row.id)} factorName={String(row.nickname ?? "this factor")} busy={busy} onRevoke={(factorId, revocationReason) => void run(() => revokeRootFactor(factorId, revocationReason), "Factor revoked; all Root sessions were invalidated.")} /> : null} />
       <DataTable title="Root sessions" rows={arrayRows("sessions")} columns={[{ key: "client_label", label: "Client" }, { key: "current", label: "Current" }, { key: "last_seen_at", label: "Last seen" }, { key: "absolute_expires_at", label: "Expires" }, { key: "revoked_at", label: "Revoked" }]} actions={(row) => !row.revoked_at ? <Button size="xs" variant="destructive" disabled={busy} onClick={() => void run(() => commandAdministration(`security/sessions/${String(row.id)}`, "platform.root.session.revoke", { reason: "Revoked from Security Center" }, { method: "DELETE", targetId: String(row.id) }), "Session revoked.")}>Revoke</Button> : null} />
     </div>
-    if (section === "notifications") return <NotificationCenter boundary="platform" dark />
+    if (section === "notifications") return <NotificationCenter client={platformNotificationClient} dark />
     if (section === "audit") return <DataTable title="Administrative evidence" rows={arrayRows("events")} columns={[{ key: "occurred_at", label: "Time" }, { key: "action", label: "Action" }, { key: "actor_type", label: "Actor" }, { key: "target_type", label: "Target" }, { key: "outcome", label: "Outcome", render: (row) => statusBadge(row.outcome) }, { key: "correlation_id", label: "Correlation" }]} />
     if (section === "support") return <DataTable title="Support grants" rows={arrayRows("grants")} columns={[{ key: "business_justification", label: "Justification" }, { key: "brand_id", label: "Brand" }, { key: "status", label: "Status", render: (row) => statusBadge(row.status) }, { key: "read_only", label: "Read only" }, { key: "expires_at", label: "Expires" }]} actions={(row) => row.status === "approved" ? <Button size="xs" disabled={busy} onClick={() => void run(() => commandAdministration(`support-access/${String(row.id)}/activation`, "platform.support.activate", {}, { targetId: String(row.id) }), "Support access activated until its recorded expiry.")}>Activate</Button> : null} />
     if (section === "settings") return <div className="space-y-5"><GovernancePolicyCard policy={asRecord(data.governance_policy ?? {})} /><MetricGrid counts={asRecord(data.authentication ?? {})} /></div>

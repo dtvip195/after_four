@@ -25,9 +25,16 @@ Rails.application.configure do
   # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
   config.force_ssl = true
 
-  browser_host = URI.parse(Rails.configuration.x.identity.browser_origin).host
-  allowed_hosts = ENV.fetch("APPLICATION_HOSTS", browser_host).split(",").map(&:strip).reject(&:empty?)
+  required_browser_hosts = [
+    Rails.configuration.x.identity.browser_origin,
+    Rails.configuration.x.platform_auth.browser_origin
+  ].map { |origin| URI.parse(origin).host }.uniq
+  allowed_hosts = ENV.fetch("APPLICATION_HOSTS", required_browser_hosts.join(","))
+    .split(",").map(&:strip).reject(&:empty?)
   raise "APPLICATION_HOSTS must contain at least one hostname" if allowed_hosts.empty?
+  unless (required_browser_hosts - allowed_hosts).empty?
+    raise "APPLICATION_HOSTS must include the public browser and private Platform Root hosts"
+  end
   config.hosts = allowed_hosts
 
   config.action_dispatch.default_headers.merge!(

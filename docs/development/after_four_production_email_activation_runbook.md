@@ -29,11 +29,11 @@ Generate notification keys on an approved secure workstation or secret manager, 
 - `BROWSER_ORIGIN`: exact public HTTPS application origin; and
 - `PLATFORM_EMAIL_DELIVERY_ENABLED=false` until all preflight/canary steps pass.
 
-Limit secret read access to the runtime/worker roles that require it. Migration and backup roles do not need provider credentials. Record rotation owners and expiry/review dates. Keep current and previous encryption keys until all ciphertext using the prior ID has expired or been intentionally re-encrypted; never remove a key merely because sends are complete while audit delivery history remains encrypted.
+Limit secret read access to the runtime/worker roles that require it. Migration and backup roles do not need provider credentials. On the checked Windows deployment, store the provider values as the operator-protected runtime files `C:\AfterFour\secrets\resend_api_key` and `C:\AfterFour\secrets\resend_webhook_signing_secret`; `compose.email.yml` mounts the API key only into the delivery worker and the signing secret only into the webhook-serving backend. Never create these values in the source worktree or place either raw value in `.env`. Record rotation owners and expiry/review dates. Keep current and previous encryption keys until all ciphertext using the prior ID has expired or been intentionally re-encrypted; never remove a key merely because sends are complete while audit delivery history remains encrypted.
 
 ## 3. Webhook
 
-1. Configure `https://<api-host>/api/v1/webhooks/resend` for sent, delivered, delayed, bounced, complained and failed events.
+1. Configure `https://<AF_PUBLIC_APPLICATION_HOST>/api/v1/webhooks/resend` for sent, delivered, delayed, bounced, complained and failed events. Use the one exact approved public application hostname; do not create an unsupported separate API hostname.
 2. Confirm the edge passes the raw body and `svix-*` headers unchanged, permits only HTTPS, and applies the endpoint's request-size/rate controls.
 3. Prove missing, malformed, stale and tampered signatures return 401; a storage outage returns 503 so the provider retries.
 4. Deliver the same signed event twice and prove one provider-event row plus a successful no-op response.
@@ -55,11 +55,24 @@ Limit secret read access to the runtime/worker roles that require it. Migration 
 4. Generate controlled delivered, delayed, bounce and complaint outcomes. Verify local status, suppression, alerts and no redirection.
 5. Inspect SPF, DKIM and DMARC alignment from received headers and provider evidence. Record latency and inbox/spam placement.
 6. Obtain explicit Production activation authorization. Repeat with a tightly bounded Production canary while normal event dispatch remains paused.
-7. Set `PLATFORM_EMAIL_DELIVERY_ENABLED=true`, restart runtime/worker processes under the normal release procedure, and observe the first scheduled batches. Abort by setting it false if recipients, signatures, queue age or provider status diverge.
+7. For the checked Windows bundle, first leave `PLATFORM_EMAIL_DELIVERY_ENABLED=false` in the host-only `.env` and render the exact activation topology from `C:\AfterFour`:
+
+   ```powershell
+   docker compose --env-file .env -f compose.yml -f compose.email.yml config --quiet
+   ```
+
+   Confirm the rendered backend has only `resend_webhook_signing_secret`, the worker has only `resend_api_key`, and only the worker joins `provider_egress`. After explicit Production activation authorization, set `PLATFORM_EMAIL_DELIVERY_ENABLED=true` in that same protected `.env`, then recreate and inspect only the two runtime services while retaining both Compose files:
+
+   ```powershell
+   docker compose --env-file .env -f compose.yml -f compose.email.yml up -d backend worker
+   docker compose --env-file .env -f compose.yml -f compose.email.yml ps backend worker
+   ```
+
+   Observe the bounded canary, signed webhook and first scheduled batches. Do not use `compose.yml` alone while the flag is true; missing provider capability must fail closed.
 
 ## 6. Rollback and incident handling
 
-Disabling delivery stops new network dispatch without deleting notifications/outbox rows. Do not delete or regenerate pending invitations/recoveries. Revoke the provider key on suspected compromise, rotate the webhook secret, preserve provider/local evidence, and follow the incident-response runbook. A recipient-routing error is a privacy incident: disable dispatch, retain exact affected delivery IDs, notify the security owner and do not clear suppressions or retry until the intended-account evidence is reconciled.
+Disabling delivery stops new network dispatch without deleting notifications/outbox rows. On Windows, set `PLATFORM_EMAIL_DELIVERY_ENABLED=false` and run the same two-file `up -d backend worker` command above; verify both services are healthy and no new provider attempt begins. Do not delete or regenerate pending invitations/recoveries. Revoke the provider key on suspected compromise, rotate the webhook secret, preserve provider/local evidence, and follow the incident-response runbook. A recipient-routing error is a privacy incident: disable dispatch, retain exact affected delivery IDs, notify the security owner and do not clear suppressions or retry until the intended-account evidence is reconciled.
 
 ## 7. Completion evidence
 

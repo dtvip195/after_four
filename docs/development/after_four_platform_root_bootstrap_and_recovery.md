@@ -13,6 +13,8 @@ This runbook describes implemented commands. It is not production deployment aut
 
 Production use additionally requires the exact release/database to be identified, two named custodians, independent offline storage, incident and notification channels, a positive delay, monitoring, and an accepted drill. Set `CONFIRM_PLATFORM_ROOT_RECOVERY=yes` only after that checklist is complete.
 
+In Production, every Root page and API—including bootstrap and recovery—is private-only under [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md). Open ceremonies only from the exact `PLATFORM_ROOT_BROWSER_ORIGIN` over the approved VPN. `PLATFORM_WEBAUTHN_ORIGINS` and `PLATFORM_WEBAUTHN_RP_ID` describe the private Root relying party; business WebAuthn uses separate `BUSINESS_WEBAUTHN_*` values. Never add a public Root fallback when VPN access fails.
+
 ## Ceremony ownership checklist
 
 Before bootstrap, rotation, recovery or cancellation, record the non-secret identities of the Incident Commander, Recovery Operator, Custodian A, Custodian B, Security Observer, Root Factor Holder and Release/Database Operator. Confirm:

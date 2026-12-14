@@ -3,6 +3,7 @@ module PlatformRootSessionAuthentication
 
   included do
     attr_reader :current_platform_context
+    before_action :require_private_platform_ingress!
   end
 
   private
@@ -35,13 +36,27 @@ module PlatformRootSessionAuthentication
   end
 
   def require_platform_same_origin!
-    return if request.origin == Rails.configuration.x.identity.browser_origin
+    return if request.origin == Rails.configuration.x.platform_auth.browser_origin
 
     render_api_error(
       code: "invalid_request",
       message: "The privileged request could not be verified.",
       status: :unprocessable_content
     )
+  end
+
+  def require_private_platform_ingress!
+    return unless Rails.env.production?
+    marker_is_private = request.headers["X-After-Four-Ingress-Plane"] == "private-root"
+    immediate_peer = IPAddr.new(request.env.fetch("REMOTE_ADDR"))
+    peer_is_private = Rails.configuration.x.platform_auth.private_proxy_networks.any? do |network|
+      network.include?(immediate_peer)
+    end
+    return if marker_is_private && peer_is_private
+
+    head :not_found
+  rescue IPAddr::InvalidAddressError, KeyError
+    head :not_found
   end
 
   def render_platform_authentication_failure

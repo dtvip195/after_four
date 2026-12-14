@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Date:** 2026-12-01; full-stack container reconciliation 2026-12-14
+**Date:** 2026-12-01; public/private edge reconciliation 2026-12-14
 
 **Authority:** Delegated Security Program implementation; no Production deployment or Production Authorization
 
@@ -15,28 +15,23 @@ This is local engineering evidence. It is not a deployed staging or Production e
 ## 2. Implemented topology
 
 ```text
-loopback-only static web edge (the only published port)
-                 |
-       +----------------------+--------------------+
-       |                      |                    |
-React/Vite assets   credential API routes    other API routes
-       |                      |                    |
-    browser              authentication        runtime web
-                         executor credential   runtime credential
-                                |                    |
-                                +---------+----------+--- runtime worker
-                 |
-        internal data network
-                 |
-             PostgreSQL
+public loopback ingress                 private Root loopback ingress
+          |                                          |
+     public edge                              private Root edge
+          | public upstream                         | private upstream
+ authentication + runtime                         runtime
+          +------------------+-----------------------+
+                             | data
+                  worker + PostgreSQL + Redis
 ```
 
-The proof topology is [`backend/compose.production-proof.yml`](../../backend/compose.production-proof.yml). It has two purpose-specific Docker networks:
+The proof topology is [`backend/compose.production-proof.yml`](../../backend/compose.production-proof.yml). It has separate ingress, public-upstream, private-upstream and data networks plus two loopback edges:
 
-- `edge` publishes only nginx port 8080 on host loopback, serves the compiled React single-page application, routes credential submission to the authentication process, and routes other API requests to runtime web;
-- the internal `data` network connects runtime web, authentication, worker, migration, provisioning, and PostgreSQL and has no external routing.
+- `edge` serves the public business SPA/API and denies every Platform Root path; `private_root_edge` serves only the Root SPA/API. Each has its own non-internal proof ingress network so Docker Desktop can publish its loopback test port. They do not share an ingress network;
+- the internal public upstream connects only public edge, runtime and authentication; the internal private upstream connects only private edge and runtime. Authentication cannot resolve or route to private edge;
+- the internal `data` network connects runtime web, authentication, worker, migration, provisioning, PostgreSQL and Redis and has no external routing.
 
-PostgreSQL, runtime web, and authentication have no published host port. Only the edge is bound to `127.0.0.1`; it is not a public-origin design. A real managed edge must keep both Rails origins private and supply separately verified TLS, Host, trusted-proxy, direct-origin-denial, monitoring, and availability evidence.
+PostgreSQL, Redis, runtime web, and authentication have no published host port. Both edges bind distinct `127.0.0.1` ports; the public tunnel and private VPN remain external to this proof. A real deployment must supply separately verified TLS, tunnel/VPN ACL, DNS, firewall, monitoring and availability evidence.
 
 ## 3. Container controls
 
@@ -105,7 +100,7 @@ Executable Docker proof, using the task-scoped project and port:
 ```bash
 cd backend
 COMPOSE_PROJECT_NAME=after_four_security_f \
-AF_PROOF_PORT=55443 \
+AF_PROOF_PORT=55443 AF_PROOF_PRIVATE_ROOT_PORT=55444 \
 script/verify_deployment_topology
 ```
 
@@ -114,7 +109,7 @@ networks, containers, roles, and volume. It validates the rendered Compose model
 builds the production backend and frontend images, validates the Nginx route/static configuration, bootstraps roles, proves the migration-login/owner-role
 handoff, loads the schema, installs Restore Control under its owner, applies the final
 ACLs, verifies drift, starts runtime web/worker and isolated authentication processes,
-verifies both database identities, Rails readiness, compiled SPA delivery, and the absence of Node/npm from the edge runtime through `127.0.0.1:55443`,
+verifies both database identities, Rails readiness, compiled SPA delivery, public denial of Root/encoded/normalized paths, private Root reachability, private denial of business paths, unknown-host closure, and the absence of Node/npm from both edge runtimes through loopback,
 inspects controls, networks, unpublished origins, and exact secret mounts,
 reports the exact local image ID, and removes its containers, networks, volume, and
 temporary secret files on exit.

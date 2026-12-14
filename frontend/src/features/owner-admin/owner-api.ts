@@ -1,5 +1,5 @@
-import { asRecord, PlatformApiError } from "@/features/platform-admin/platform-api"
 import { createCredential, getAssertion } from "@/lib/webauthn"
+import { asRecord, PlatformApiError } from "@/lib/representation"
 
 import type { BusinessActionIntent } from "@/features/auth/business-webauthn-api"
 

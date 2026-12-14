@@ -97,11 +97,13 @@ RSpec.describe "PostgreSQL security provisioning" do
       password = SecureRandom.hex(32)
       worker_password = SecureRandom.hex(32)
       identity_password = SecureRandom.hex(32)
+      backup_password = SecureRandom.hex(32)
       restore_password = SecureRandom.hex(32)
       database.execute(<<~SQL)
         ALTER ROLE #{quoted(manifest.fetch(:runtime))} PASSWORD '#{password}';
         ALTER ROLE #{quoted(manifest.fetch(:preparation_worker))} PASSWORD '#{worker_password}';
         ALTER ROLE #{quoted(manifest.fetch(:identity_authentication_executor))} PASSWORD '#{identity_password}';
+        ALTER ROLE #{quoted(manifest.fetch(:backup_reader))} PASSWORD '#{backup_password}';
         ALTER ROLE #{quoted(manifest.fetch(:restore_controller))} PASSWORD '#{restore_password}';
       SQL
       exercise_identity_authentication_executor(
@@ -111,6 +113,7 @@ RSpec.describe "PostgreSQL security provisioning" do
         references: ids,
         authorization: runtime_authorization
       )
+      exercise_backup_reader(database, manifest.fetch(:backup_reader), backup_password)
       with_runtime_login(database, manifest.fetch(:runtime), password) do |runtime|
         expect(runtime.exec("SELECT session_user, current_user").first.values).to eq(
           [ manifest.fetch(:runtime), manifest.fetch(:runtime) ]
@@ -1955,7 +1958,7 @@ RSpec.describe "PostgreSQL security provisioning" do
             $1::varchar, $2::uuid, $3::uuid, 24000, 'VND',
             'staff-workforce-fencing', $4::uuid, $5::uuid, $6::uuid, $7::uuid,
             $8::uuid, 'pos.payments.cash.confirm', 'staff', $9::uuid, $10::uuid,
-            NULL::uuid, $11::uuid, $12::timestamptz, 'cash'::varchar, NULL::uuid
+            NULL::uuid, $11::uuid, clock_timestamp(), 'cash'::varchar, NULL::uuid
           )
         SQL
         [
@@ -1963,8 +1966,7 @@ RSpec.describe "PostgreSQL security provisioning" do
           preparation.fetch(:unpaid_payment_id), SecureRandom.uuid,
           authorization.fetch(:actor_id), organization_id, preparation.fetch(:branch_id),
           authorization.fetch(:session_id), authorization.fetch(:role_assignment_id),
-          authorization.fetch(:employee_id), authorization.fetch(:correlation_id),
-          Time.current.iso8601(6)
+          authorization.fetch(:employee_id), authorization.fetch(:correlation_id)
         ]
       )
 
@@ -3357,11 +3359,24 @@ RSpec.describe "PostgreSQL security provisioning" do
           "repeat('0', 64), repeat('1', 64), now())",
         "42883"
       )
+      authenticated = executor.exec_params(
+        "SELECT * FROM public.identity_authenticate_session($1::uuid, $2::varchar)",
+        [ authorization.fetch(:session_id), authorization.fetch(:session_secret) ]
+      ).first
+      expect(authenticated.fetch("user_id")).to eq(authorization.fetch(:actor_id))
+      expect(executor.exec_params(
+        "SELECT public.identity_verify_session_csrf(" \
+          "$1::uuid, $2::uuid, $3::varchar, $4::varchar) AS verified",
+        [
+          authorization.fetch(:session_id), authorization.fetch(:actor_id),
+          authorization.fetch(:session_secret), authorization.fetch(:csrf_token)
+        ]
+      ).first.fetch("verified")).to eq("t")
       expect_sqlstate(
         executor,
-        "SELECT * FROM public.identity_authenticate_session(" \
+        "SELECT public.identity_revoke_authentication_session(" \
           "'#{authorization.fetch(:session_id)}'::uuid, " \
-          "#{executor.escape_literal(authorization.fetch(:session_secret))})",
+          "#{executor.escape_literal(authorization.fetch(:session_secret))}, 'forbidden')",
         "42501"
       )
 
@@ -3435,6 +3450,22 @@ RSpec.describe "PostgreSQL security provisioning" do
         FROM public.users
         WHERE id = '#{authorization.fetch(:disabled_id)}'::uuid
       SQL
+    end
+  end
+
+  def exercise_backup_reader(database, username, password)
+    with_runtime_login(database, username, password) do |reader|
+      expect(reader.exec("SELECT count(*) FROM public.schema_migrations").getvalue(0, 0).to_i).to be > 0
+      expect(reader.exec("SELECT count(*) FROM public.users").getvalue(0, 0).to_i).to be > 0
+      expect_sqlstate(reader, "UPDATE public.users SET status = status WHERE false", "42501")
+      expect_sqlstate(reader, "INSERT INTO public.users DEFAULT VALUES", "42501")
+      expect_sqlstate(reader, "CREATE TABLE public.backup_reader_escape(id integer)", "42501")
+      expect_sqlstate(
+        reader,
+        "SELECT * FROM public.identity_authenticate_session(" \
+          "'#{SecureRandom.uuid}'::uuid, 'forbidden')",
+        "42501"
+      )
     end
   end
 

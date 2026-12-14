@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-14 after Stage E PR #207 integration
+**Last reconciled:** 2026-12-14 after PR #208 integration and operational-readiness preparation
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -44,6 +44,8 @@ The registers route readers to detail instead of restating it. If a register con
 - Inventory ownership and append-only stock ledger: [ADR-0022](architecture/adr/0022-stage-d-inventory-context-and-ledger.md).
 - Development verification conventions: [Testing Standards](development/after_four_testing_standards.md). Production preparation remains governed by the [Production deployment checklist](development/after_four_production_deployment_checklist.md) and its explicit external gates.
 - Repository-wide architecture, code-quality, documentation and Docker modernization evidence: [Project Quality Modernization Completion Report](development/after_four_project_quality_modernization_completion_report.md).
+- Public/private deployment and café operations: [ADR-0023](architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows server runbook](development/after_four_windows_10_cafe_server_runbook.md), [MacBook build/Windows release](development/after_four_macbook_build_and_windows_release_runbook.md), [Cloudflare/Tailscale ingress](development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](development/after_four_cafe_server_reliability_monitoring_runbook.md), [Owner acceptance](development/after_four_first_branch_operational_acceptance_package.md), and [initiative completion evidence](development/after_four_post_merge_operational_readiness_completion_report.md).
+- Native tablet/mobile foundation: [Native Mobile Readiness](architecture/after_four_native_mobile_readiness.md). Both tablet and mobile remain POS-capable; native implementation is not yet authorized.
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 
 ## Status language

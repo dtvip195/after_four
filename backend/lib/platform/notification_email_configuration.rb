@@ -5,6 +5,7 @@ require "uri"
 module Platform
   class NotificationEmailConfiguration
     ROOT_EMAIL = "dat.tlt.1208@gmail.com"
+    PROCESS_ROLES = %w[combined webhook delivery].freeze
 
     def enabled?
       ENV.fetch("PLATFORM_EMAIL_DELIVERY_ENABLED", "false") == "true"
@@ -12,6 +13,10 @@ module Platform
 
     def provider
       ENV.fetch("PLATFORM_EMAIL_PROVIDER", "resend")
+    end
+
+    def process_role
+      ENV.fetch("PLATFORM_EMAIL_PROCESS_ROLE", "combined")
     end
 
     def from_address
@@ -73,9 +78,10 @@ module Platform
 
     def validate!
       raise ArgumentError, "unsupported PLATFORM_EMAIL_PROVIDER" unless provider == "resend"
-      raise ArgumentError, "RESEND_API_KEY is required" if enabled? && ENV["RESEND_API_KEY"].to_s.empty?
-      raise ArgumentError, "RESEND_WEBHOOK_SIGNING_SECRET is required" if enabled? &&
-        ENV["RESEND_WEBHOOK_SIGNING_SECRET"].to_s.empty?
+      unless PROCESS_ROLES.include?(process_role)
+        raise ArgumentError, "unsupported PLATFORM_EMAIL_PROCESS_ROLE"
+      end
+      validate_provider_credentials! if enabled?
       raise ArgumentError, "current notification key is not in the key ring" unless encryption_keys.key?(current_key_id)
 
       from_address
@@ -85,6 +91,15 @@ module Platform
     end
 
     private
+
+    def validate_provider_credentials!
+      if %w[combined delivery].include?(process_role) && ENV["RESEND_API_KEY"].to_s.empty?
+        raise ArgumentError, "RESEND_API_KEY is required"
+      end
+      if %w[combined webhook].include?(process_role) && ENV["RESEND_WEBHOOK_SIGNING_SECRET"].to_s.empty?
+        raise ArgumentError, "RESEND_WEBHOOK_SIGNING_SECRET is required"
+      end
+    end
 
     def local_keys
       { current_key_id => derive_local_key("platform-notifications-encryption") }.freeze

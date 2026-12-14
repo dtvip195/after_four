@@ -148,17 +148,33 @@ class BrandOwnerAdministrationRepository
     rescue ArgumentError
       false
     end
+    email_process_role = configuration.process_role
+    api_key_observable = %w[combined delivery].include?(email_process_role)
+    webhook_secret_observable = %w[combined webhook].include?(email_process_role)
+    integration_status = if !configuration.enabled?
+      "disabled"
+    elsif configuration_valid
+      "configuration_enabled_worker_unverified"
+    else
+      "configuration_required"
+    end
     {
       integrations: [
         {
           code: "resend_email",
           provider: configuration.provider,
-          status: configuration.enabled? && configuration_valid ? "enabled" : "configuration_required",
+          status: integration_status,
           named_provider: true,
           configuration: {
             delivery_enabled: configuration.enabled?,
-            api_key_present: ENV["RESEND_API_KEY"].to_s.present?,
-            webhook_signing_secret_present: ENV["RESEND_WEBHOOK_SIGNING_SECRET"].to_s.present?,
+            process_role: email_process_role,
+            api_key_present: api_key_observable ? ENV["RESEND_API_KEY"].to_s.present? : nil,
+            api_key_observation: api_key_observable ? "current_process" : "not_observable",
+            webhook_signing_secret_present: webhook_secret_observable ?
+              ENV["RESEND_WEBHOOK_SIGNING_SECRET"].to_s.present? : nil,
+            webhook_secret_observation: webhook_secret_observable ?
+              "current_process" : "not_observable",
+            delivery_worker_readiness: "requires_independent_worker_health_evidence",
             sender_address_present: ENV["PLATFORM_EMAIL_FROM"].to_s.present?,
             provider_domain_verification: "verify_in_resend_control_plane",
             runtime_configuration_valid: configuration_valid

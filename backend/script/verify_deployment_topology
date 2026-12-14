@@ -3,6 +3,7 @@ set -euo pipefail
 
 project_name="${COMPOSE_PROJECT_NAME:-after_four_security_f}"
 proof_port="${AF_PROOF_PORT:-55443}"
+private_root_port="${AF_PROOF_PRIVATE_ROOT_PORT:-55444}"
 compose_file="${COMPOSE_FILE:-compose.production-proof.yml}"
 
 if [[ ! "$project_name" =~ ^after_four_security_f([_-][a-zA-Z0-9_-]+)?$ ]]; then
@@ -11,6 +12,12 @@ if [[ ! "$project_name" =~ ^after_four_security_f([_-][a-zA-Z0-9_-]+)?$ ]]; then
 fi
 if [[ ! "$proof_port" =~ ^[0-9]+$ ]] || (( proof_port < 1024 || proof_port > 65535 )); then
   echo "AF_PROOF_PORT must be an unprivileged TCP port" >&2
+  exit 64
+fi
+if [[ ! "$private_root_port" =~ ^[0-9]+$ ]] ||
+  (( private_root_port < 1024 || private_root_port > 65535 )) ||
+  [[ "$private_root_port" == "$proof_port" ]]; then
+  echo "AF_PROOF_PRIVATE_ROOT_PORT must be a distinct unprivileged TCP port" >&2
   exit 64
 fi
 if [[ ! -f "$compose_file" ]]; then
@@ -66,7 +73,12 @@ export AF_SECURITY_REDIS_URL_FILE="$proof_directory/security_redis_url"
 export AF_PROOF_DATABASE="$database_name"
 export AF_PROOF_DATABASE_USER="$database_user"
 export AF_PROOF_PORT="$proof_port"
-export BROWSER_ORIGIN="https://after-four.invalid"
+export AF_PROOF_PRIVATE_ROOT_PORT="$private_root_port"
+export BROWSER_ORIGIN="https://pos.after-four.invalid"
+export PLATFORM_ROOT_BROWSER_ORIGIN="https://root.after-four.invalid"
+export BUSINESS_WEBAUTHN_RP_ID="pos.after-four.invalid"
+export PLATFORM_WEBAUTHN_RP_ID="root.after-four.invalid"
+export APPLICATION_HOSTS="pos.after-four.invalid,root.after-four.invalid"
 
 probe_edge_endpoint() {
   local path="$1"
@@ -74,7 +86,7 @@ probe_edge_endpoint() {
   local failure_message="$3"
 
   for _attempt in $(seq 1 30); do
-    if curl --fail --silent --show-error --header "Host: after-four.invalid" \
+    if curl --fail --silent --show-error --header "Host: pos.after-four.invalid" \
       "http://127.0.0.1:${proof_port}${path}" > "$output_file"; then
       return 0
     fi
@@ -86,9 +98,91 @@ probe_edge_endpoint() {
   return 1
 }
 
+expect_http_status() {
+  local expected="$1"
+  local port="$2"
+  local host="$3"
+  local path="$4"
+  local actual
+
+  local protocol_options=(--path-as-is --silent --show-error --output /dev/null --write-out '%{http_code}')
+  [[ "$port" == "$private_root_port" ]] && protocol_options+=(--haproxy-protocol)
+  actual="$(curl "${protocol_options[@]}" --header "Host: ${host}" \
+    "http://127.0.0.1:${port}${path}")"
+  [[ "$actual" == "$expected" ]] || {
+    echo "unexpected HTTP status for ${host}${path}: expected=${expected} actual=${actual}" >&2
+    return 1
+  }
+}
+
+expect_post_status() {
+  local expected="$1"
+  local port="$2"
+  local host="$3"
+  local origin="$4"
+  local path="$5"
+  local actual
+
+  local protocol_options=(--path-as-is --silent --show-error --output /dev/null --write-out '%{http_code}')
+  [[ "$port" == "$private_root_port" ]] && protocol_options+=(--haproxy-protocol)
+  actual="$(curl "${protocol_options[@]}" --request POST --header "Host: ${host}" --header "Origin: ${origin}" \
+    --header 'Content-Type: application/json' --data '{}' \
+    "http://127.0.0.1:${port}${path}")"
+  [[ "$actual" == "$expected" ]] || {
+    echo "unexpected POST status for ${host}${path}: expected=${expected} actual=${actual}" >&2
+    return 1
+  }
+}
+
+expect_process_route() {
+  local container="$1"
+  local path="$2"
+  local expected_controller="$3"
+  local actual
+
+  actual="$(docker exec --env "PROBE_ROUTE=${path}" "$container" bin/container-entrypoint \
+    bin/rails runner 'begin; print Rails.application.routes.recognize_path(ENV.fetch("PROBE_ROUTE"), method: :post).fetch(:controller); rescue ActionController::RoutingError; print "missing"; end')"
+  [[ "$actual" == "$expected_controller" ]] || {
+    echo "route ownership mismatch for ${path}: expected=${expected_controller} actual=${actual}" >&2
+    return 1
+  }
+}
+
+wait_for_service_health() {
+  local service="$1"
+  local container
+  local health="missing"
+  container="$("${compose[@]}" ps --quiet "$service")"
+  for _attempt in $(seq 1 60); do
+    health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")"
+    [[ "$health" == "healthy" ]] && return 0
+    [[ "$health" == "unhealthy" ]] && break
+    sleep 1
+  done
+  "${compose[@]}" logs "$service" >&2
+  echo "${service} health check failed: ${health}" >&2
+  return 1
+}
+
+verify_plane_specific_frontend_artifacts() {
+  local private_asset
+  docker exec "$edge_container" sh -euc \
+    'test -f /usr/share/nginx/public/index.html; ! find /usr/share/nginx/public/assets -type f -name "platform-*" | grep -q .'
+  docker exec "$private_root_edge_container" sh -euc \
+    'test -f /usr/share/nginx/private-root/index.html; ! find /usr/share/nginx/private-root/assets -type f -name "owner-*" | grep -q .; ! find /usr/share/nginx/private-root/assets -type f -name "sign-in-page-*" | grep -q .; ! grep -R -E "/api/v1/(owner|workforce)/|after_four_(owner_)?csrf" /usr/share/nginx/private-root/assets'
+  private_asset="$(docker exec "$private_root_edge_container" sh -euc \
+    'grep -rl -F "Platform Root" /usr/share/nginx/private-root/assets | head -n 1')"
+  [[ -n "$private_asset" ]] || {
+    echo "private Root frontend marker was not found" >&2
+    return 1
+  }
+  expect_http_status 404 "$proof_port" "pos.after-four.invalid" "/assets/${private_asset##*/}"
+}
+
 "${compose[@]}" config --quiet
 "${compose[@]}" build edge
 "${compose[@]}" run --rm --no-deps edge nginx -t
+"${compose[@]}" run --rm --no-deps private_root_edge nginx -t
 "${compose[@]}" build backend
 chmod 0711 "$proof_directory"
 docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
@@ -181,6 +275,7 @@ migration_identity="$("${compose[@]}" run --rm migration bin/rails runner \
 backend_container="$("${compose[@]}" ps --quiet backend)"
 authentication_container="$("${compose[@]}" ps --quiet authentication)"
 worker_container="$("${compose[@]}" ps --quiet worker)"
+wait_for_service_health worker
 for _attempt in $(seq 1 60); do
   backend_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$backend_container")"
   [[ "$backend_health" == "healthy" ]] && break
@@ -211,10 +306,43 @@ done
   exit 1
 }
 
-"${compose[@]}" up --detach edge
+expect_process_route "$authentication_container" "/api/v1/auth/webauthn/action/options" \
+  "api/v1/business_webauthn"
+expect_process_route "$authentication_container" "/api/v1/platform/root/authentication/options" \
+  "api/v1/errors"
+expect_process_route "$backend_container" "/api/v1/auth/webauthn/action/options" "api/v1/errors"
+expect_process_route "$backend_container" "/api/v1/platform/root/authentication/options" \
+  "api/v1/platform_root_authentication"
+expect_process_route "$backend_container" "/api/v1/owner/authentication/options" \
+  "api/v1/owner_authentication"
+expect_process_route "$backend_container" "/api/v1/workforce-invitations/acceptance" \
+  "api/v1/workforce_invitations"
+
+"${compose[@]}" up --detach edge private_root_edge
 edge_container="$("${compose[@]}" ps --quiet edge)"
+private_root_edge_container="$("${compose[@]}" ps --quiet private_root_edge)"
+wait_for_service_health edge
+wait_for_service_health private_root_edge
 probe_edge_endpoint "/health/edge" "$proof_directory/edge-readiness.json" \
   "edge did not become ready"
+docker exec "$private_root_edge_container" wget --quiet --output-document=- \
+  http://127.0.0.1:8081/health/private-edge > "$proof_directory/private-edge-readiness.json"
+verify_plane_specific_frontend_artifacts
+docker exec "$edge_container" sh -euc \
+  '! wget --timeout=2 --tries=1 --quiet --output-document=/dev/null http://private_root_edge:8081/health/private-edge'
+docker exec "$private_root_edge_container" sh -euc \
+  '! wget --timeout=2 --tries=1 --quiet --output-document=/dev/null http://authentication:3000/health/live'
+docker exec "$edge_container" sh -euc '
+  set +e
+  output="$(wget -S --output-document=/dev/null \
+    --header="Host: root.after-four.invalid" \
+    --header="X-After-Four-Ingress-Plane: private-root" \
+    http://backend:3000/api/v1/platform/root/session 2>&1)"
+  status=$?
+  set -e
+  test "$status" -ne 0
+  printf "%s\n" "$output" | grep -Eq "HTTP/[0-9.]+ 404"
+'
 
 backend_security_count="$(docker exec "$backend_container" bin/container-entrypoint bin/rails runner \
   'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
@@ -227,14 +355,59 @@ authentication_security_count="$(docker exec "$authentication_container" bin/con
 
 probe_edge_endpoint "/health/ready" "$proof_directory/readiness.json" \
   "application readiness did not pass through the edge"
-curl --fail --silent --show-error --header "Host: after-four.invalid" \
+curl --fail --silent --show-error --header "Host: pos.after-four.invalid" \
   "http://127.0.0.1:${proof_port}/" > "$proof_directory/index.html"
+curl --fail --silent --show-error --dump-header "$proof_directory/public-headers.txt" \
+  --output /dev/null --header "Host: pos.after-four.invalid" "http://127.0.0.1:${proof_port}/sign-in"
+curl --haproxy-protocol --fail --silent --show-error --dump-header "$proof_directory/private-headers.txt" \
+  --output /dev/null --header "Host: root.after-four.invalid" \
+  "http://127.0.0.1:${private_root_port}/platform/sign-in"
+grep -Eiq '^strict-transport-security: max-age=31536000' "$proof_directory/public-headers.txt"
+grep -Eiq '^strict-transport-security: max-age=31536000' "$proof_directory/private-headers.txt"
 grep -Fq '<div id="root"></div>' "$proof_directory/index.html"
 grep -Fq '<title>AFTER FOUR</title>' "$proof_directory/index.html"
-curl --fail --silent --show-error --header "Host: after-four.invalid" \
-  "http://127.0.0.1:${proof_port}/platform/administration/overview" > "$proof_directory/deep-link.html"
-grep -Fq '<div id="root"></div>' "$proof_directory/deep-link.html"
+for root_path in \
+  "/platform/sign-in" \
+  "/platform/bootstrap" \
+  "/platform/recovery" \
+  "/platform/administration/overview" \
+  "/api/v1/platform/root/session" \
+  "/api/v1/platform/root/bootstrap/status" \
+  "/api/v1//platform/root/session" \
+  "/api/v1/public/../../platform/root/session" \
+  "/api/v1/%70latform/root/session"; do
+  expect_http_status 404 "$proof_port" "pos.after-four.invalid" "$root_path"
+done
+expect_http_status 200 "$proof_port" "pos.after-four.invalid" "/sign-in"
+expect_http_status 404 "$proof_port" "pos.after-four.invalid" "/unknown-public-route"
+expect_http_status 404 "$proof_port" "pos.after-four.invalid" "/health/private-edge"
+expect_http_status 200 "$private_root_port" "root.after-four.invalid" "/platform/sign-in"
+expect_http_status 401 "$private_root_port" "root.after-four.invalid" "/api/v1/platform/root/session"
+expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/sign-in"
+expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/platform/unknown"
+expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
+  "/api/v1/auth/webauthn/authentication/options"
+expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
+  "/api/v1/auth/webauthn/registration/options"
+expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
+  "/api/v1/owner/authentication/options"
+expect_post_status 422 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
+  "/api/v1/workforce-invitations/acceptance"
+expect_post_status 401 "$private_root_port" "root.after-four.invalid" \
+  "https://root.after-four.invalid" "/api/v1/platform/root/authentication/options"
+
+set +e
+unknown_host_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+  --header "Host: root.after-four.invalid" "http://127.0.0.1:${proof_port}/platform/sign-in")"
+unknown_host_exit=$?
+set -e
+[[ "$unknown_host_exit" -ne 0 && "$unknown_host_status" == "000" ]] || {
+  echo "public edge did not close an unknown/private Host request" >&2
+  exit 1
+}
 docker exec "$edge_container" sh -euc '! command -v node >/dev/null 2>&1; ! command -v npm >/dev/null 2>&1'
+docker exec "$private_root_edge_container" sh -euc \
+  '! command -v node >/dev/null 2>&1; ! command -v npm >/dev/null 2>&1'
 
 runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
   psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
@@ -256,22 +429,28 @@ docker inspect "$backend_container" > "$proof_directory/backend-inspect.json"
 docker inspect "$authentication_container" > "$proof_directory/authentication-inspect.json"
 docker inspect "$worker_container" > "$proof_directory/worker-inspect.json"
 docker inspect "$edge_container" > "$proof_directory/edge-inspect.json"
+docker inspect "$private_root_edge_container" > "$proof_directory/private-root-edge-inspect.json"
 docker inspect "$database_container" > "$proof_directory/database-inspect.json"
 docker inspect "$security_redis_container" > "$proof_directory/security-redis-inspect.json"
 
-ruby -rjson - "$proof_directory" "$project_name" "$proof_port" <<'RUBY'
-directory, project_name, proof_port = ARGV
+ruby -rjson - "$proof_directory" "$project_name" "$proof_port" "$private_root_port" <<'RUBY'
+directory, project_name, proof_port, private_root_port = ARGV
 load_inspect = ->(name) { JSON.parse(File.read(File.join(directory, "#{name}-inspect.json"))).fetch(0) }
 backend = load_inspect.call("backend")
 authentication = load_inspect.call("authentication")
 worker = load_inspect.call("worker")
 edge = load_inspect.call("edge")
+private_root_edge = load_inspect.call("private-root-edge")
 database = load_inspect.call("database")
 security_redis = load_inspect.call("security-redis")
 
 raise "backend user mismatch" unless backend.dig("Config", "User") == "10001:10001"
 raise "authentication user mismatch" unless authentication.dig("Config", "User") == "10001:10001"
 raise "worker user mismatch" unless worker.dig("Config", "User") == "10001:10001"
+raise "worker heartbeat healthcheck missing" unless
+  worker.dig("Config", "Healthcheck", "Test") == [
+    "CMD", "bin/container-entrypoint", "bin/rails", "runner", "script/solid_queue_healthcheck"
+  ]
 [ backend, authentication, worker ].each do |container|
   raise "application root is writable" unless container.dig("HostConfig", "ReadonlyRootfs")
   raise "application is privileged" if container.dig("HostConfig", "Privileged")
@@ -286,6 +465,13 @@ raise "edge is privileged" if edge.dig("HostConfig", "Privileged")
 raise "edge capabilities are not dropped" unless Array(edge.dig("HostConfig", "CapDrop")).include?("ALL")
 raise "edge no-new-privileges missing" unless
   Array(edge.dig("HostConfig", "SecurityOpt")).any? { |entry| entry.include?("no-new-privileges") }
+[ private_root_edge ].each do |container|
+  raise "private Root edge user mismatch" unless container.dig("Config", "User") == "101:101"
+  raise "private Root edge root is writable" unless container.dig("HostConfig", "ReadonlyRootfs")
+  raise "private Root edge is privileged" if container.dig("HostConfig", "Privileged")
+  raise "private Root edge capabilities are not dropped" unless
+    Array(container.dig("HostConfig", "CapDrop")).include?("ALL")
+end
 
 database_ports = database.dig("NetworkSettings", "Ports") || {}
 raise "database publishes a host port" if database_ports.values.compact.any?
@@ -309,13 +495,27 @@ edge_binding = edge.dig("NetworkSettings", "Ports", "8080/tcp")
 raise "edge port missing" unless edge_binding.is_a?(Array) && edge_binding.one?
 raise "edge is not loopback-bound" unless edge_binding.fetch(0).fetch("HostIp") == "127.0.0.1"
 raise "edge port mismatch" unless edge_binding.fetch(0).fetch("HostPort") == proof_port
+private_root_binding = private_root_edge.dig("NetworkSettings", "Ports", "8080/tcp")
+raise "private Root edge port missing" unless private_root_binding.is_a?(Array) && private_root_binding.one?
+raise "private Root edge is not loopback-bound" unless
+  private_root_binding.fetch(0).fetch("HostIp") == "127.0.0.1"
+raise "private Root edge port mismatch" unless
+  private_root_binding.fetch(0).fetch("HostPort") == private_root_port
 
-expected_backend_networks = [ "#{project_name}_data", "#{project_name}_edge" ]
+expected_backend_networks = [
+  "#{project_name}_data", "#{project_name}_private_root", "#{project_name}_public_edge"
+]
 raise "backend network mismatch" unless backend.dig("NetworkSettings", "Networks").keys.sort == expected_backend_networks.sort
 raise "authentication network mismatch" unless
-  authentication.dig("NetworkSettings", "Networks").keys.sort == expected_backend_networks.sort
+  authentication.dig("NetworkSettings", "Networks").keys.sort ==
+    [ "#{project_name}_data", "#{project_name}_public_edge" ]
 raise "worker network mismatch" unless worker.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
-raise "edge network mismatch" unless edge.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_edge" ]
+raise "edge network mismatch" unless
+  edge.dig("NetworkSettings", "Networks").keys.sort ==
+    [ "#{project_name}_public_edge", "#{project_name}_public_ingress" ]
+raise "private Root edge network mismatch" unless
+  private_root_edge.dig("NetworkSettings", "Networks").keys.sort ==
+    [ "#{project_name}_private_ingress", "#{project_name}_private_root" ]
 raise "database network mismatch" unless database.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
 raise "security Redis network mismatch" unless
   security_redis.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
@@ -353,6 +553,8 @@ echo "deployment topology proof passed"
 echo "project=${project_name}"
 echo "image_id=${image_id}"
 echo "published_endpoint=127.0.0.1:${proof_port}"
+echo "private_root_endpoint=127.0.0.1:${private_root_port}"
+echo "public_platform_root_routes=denied"
 echo "database_published_ports=none"
 echo "security_redis_published_ports=none"
 echo "security_rate_limit_shared_counter=verified"
@@ -361,4 +563,6 @@ echo "runtime_identity=after_four_runtime"
 echo "authentication_identity=after_four_identity_authentication_executor"
 echo "credential_mount_isolation=verified"
 echo "database_role_separation=verified"
+echo "process_route_ownership=verified"
+echo "public_private_network_isolation=verified"
 echo "frontend_static_assets=verified"

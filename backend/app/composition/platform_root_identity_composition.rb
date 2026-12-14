@@ -5,7 +5,8 @@ module PlatformRootIdentityComposition
     Identity::Application::UseCases::PlatformRootAuthentication.new(
       adapter: Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentication.new(
         audit_log: PlatformAdministrationAuditLog.new,
-        factor_policy: Rails.configuration.x.platform_auth.root_factor_policy
+        factor_policy: Rails.configuration.x.platform_auth.root_factor_policy,
+        relying_party: Rails.configuration.x.platform_auth.webauthn_relying_party
       )
     )
   end

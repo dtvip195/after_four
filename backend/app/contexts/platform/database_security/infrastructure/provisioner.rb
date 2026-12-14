@@ -75,6 +75,9 @@ module Platform
           identity_authenticate_session identity_revoke_all_authentication_sessions
           identity_revoke_authentication_session identity_verify_session_csrf
         ].freeze
+        AUTHENTICATION_PROCESS_SESSION_FUNCTIONS = %w[
+          identity_authenticate_session identity_verify_session_csrf
+        ].freeze
         BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS = %w[
           identity_consume_business_action_assurance
           identity_revoke_business_webauthn_for_recovery
@@ -787,7 +790,8 @@ module Platform
               TO #{identifier(manifest.fetch(:runtime))},
                  #{identifier(manifest.fetch(:preparation_worker))},
                  #{identifier(manifest.fetch(:identity_authentication_executor))},
-                 #{identifier(manifest.fetch(:restore_controller))};
+                 #{identifier(manifest.fetch(:restore_controller))},
+                 #{identifier(manifest.fetch(:backup_reader))};
 
             REVOKE ALL ON SCHEMA public FROM #{all_managed_grantees};
             GRANT USAGE, CREATE ON SCHEMA public
@@ -800,7 +804,8 @@ module Platform
                  #{identifier(manifest.fetch(:preparation_worker))},
                  #{identifier(manifest.fetch(:identity_authentication_executor))},
                  #{identifier(manifest.fetch(:identity_function_owner))},
-                 #{identifier(manifest.fetch(:audit_reader))};
+                 #{identifier(manifest.fetch(:audit_reader))},
+                 #{identifier(manifest.fetch(:backup_reader))};
 
             REVOKE ALL ON ALL TABLES IN SCHEMA public FROM #{managed_grantees};
             REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM #{managed_grantees};
@@ -824,6 +829,7 @@ module Platform
           grant_identity_authority_privileges!
           grant_audit_privileges!
           grant_restore_privileges!
+          grant_backup_privileges!
         end
 
         def reconcile_bootstrap_privileges!
@@ -841,7 +847,8 @@ module Platform
                  #{identifier(manifest.fetch(:runtime))},
                  #{identifier(manifest.fetch(:preparation_worker))},
                  #{identifier(manifest.fetch(:identity_authentication_executor))},
-                 #{identifier(manifest.fetch(:restore_controller))};
+                 #{identifier(manifest.fetch(:restore_controller))},
+                 #{identifier(manifest.fetch(:backup_reader))};
             GRANT CREATE ON DATABASE #{identifier(connection.db)}
               TO #{identifier(manifest.fetch(:application_owner))},
                  #{identifier(manifest.fetch(:restore_owner))};
@@ -856,7 +863,8 @@ module Platform
                  #{identifier(manifest.fetch(:preparation_worker))},
                  #{identifier(manifest.fetch(:identity_authentication_executor))},
                  #{identifier(manifest.fetch(:identity_function_owner))},
-                 #{identifier(manifest.fetch(:audit_reader))};
+                 #{identifier(manifest.fetch(:audit_reader))},
+                 #{identifier(manifest.fetch(:backup_reader))};
           SQL
         end
 
@@ -1047,6 +1055,9 @@ module Platform
               #{identity_session_function_signatures.join(",\n              ")}
               TO #{runtime};
             GRANT EXECUTE ON FUNCTION
+              #{authentication_process_session_function_signatures.join(",\n              ")}
+              TO #{executor};
+            GRANT EXECUTE ON FUNCTION
               #{IDENTITY_CRYPTO_FUNCTION_SIGNATURES.join(",\n              ")}
               TO #{function_owner};
           SQL
@@ -1090,6 +1101,14 @@ module Platform
               restore_control.complete_attempt(uuid, timestamptz),
               restore_control.promote_attempt(uuid, uuid, bigint, timestamptz)
               TO #{controller};
+          SQL
+        end
+
+        def grant_backup_privileges!
+          backup_reader = identifier(manifest.fetch(:backup_reader))
+          connection.exec(<<~SQL)
+            GRANT SELECT ON ALL TABLES IN SCHEMA public TO #{backup_reader};
+            GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO #{backup_reader};
           SQL
         end
 
@@ -1553,6 +1572,12 @@ module Platform
           signatures = signatures.first(BASE_IDENTITY_SESSION_FUNCTIONS.length) unless
             migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
           signatures
+        end
+
+        def authentication_process_session_function_signatures
+          IDENTITY_SESSION_FUNCTION_SIGNATURES.select do |signature|
+            AUTHENTICATION_PROCESS_SESSION_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
+          end
         end
 
         def payment_runtime_function_signatures

@@ -81,7 +81,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
 
   await setAuthenticatorPresent(cdp, rootAuthenticator, false)
   const ownerAuthenticator = await addAuthenticator(cdp, "internal")
-  await page.goto(`/owner/invitation?token=${encodeURIComponent(ownerInvitationToken)}`)
+  await page.goto(`/owner/invitation#token=${encodeURIComponent(ownerInvitationToken)}`)
   await page.getByLabel("Passkey label").fill("E2E Owner passkey")
   await page.getByRole("button", { name: "Enroll passkey and accept" }).click()
   await expect(page.getByText("Your membership is active")).toBeVisible()
@@ -118,7 +118,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   })
   await setAuthenticatorPresent(cdp, ownerAuthenticator, false)
   const secondOwnerAuthenticator = await addAuthenticator(cdp, "usb")
-  await page.goto(`/owner/invitation?token=${encodeURIComponent(secondOwnerInvitationToken)}`)
+  await page.goto(`/owner/invitation#token=${encodeURIComponent(secondOwnerInvitationToken)}`)
   await page.getByLabel("Passkey label").fill("Second E2E Owner passkey")
   await page.getByRole("button", { name: "Enroll passkey and accept" }).click()
   await expect(page.getByText("Your membership is active")).toBeVisible()
@@ -159,7 +159,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   const ownerBusinessInvitationToken = deliveryToken(ownerBusinessInvitationAlert ?? "")
 
   const ownerBusinessPassword = "E2E Owner business password 2026!"
-  await page.goto(`/workforce/invitation?token=${encodeURIComponent(ownerBusinessInvitationToken)}`)
+  await page.goto(`/workforce/invitation#token=${encodeURIComponent(ownerBusinessInvitationToken)}`)
   await page.getByLabel("Password", { exact: true }).fill(ownerBusinessPassword)
   await page.getByLabel("Confirm password").fill(ownerBusinessPassword)
   await page.getByRole("button", { name: "Activate account" }).click()
@@ -195,7 +195,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   const managerInvitationToken = deliveryToken(managerInvitationAlert ?? "")
 
   const workforcePassword = "E2E workforce password 2026!"
-  await page.goto(`/workforce/invitation?token=${encodeURIComponent(managerInvitationToken)}`)
+  await page.goto(`/workforce/invitation#token=${encodeURIComponent(managerInvitationToken)}`)
   await page.getByLabel("Password", { exact: true }).fill(workforcePassword)
   await page.getByLabel("Confirm password").fill(workforcePassword)
   await page.getByRole("button", { name: "Activate account" }).click()
@@ -287,7 +287,7 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   })
   await setAuthenticatorPresent(cdp, ownerAuthenticator, false)
   const removalOwnerAuthenticator = await addAuthenticator(cdp, "usb")
-  await page.goto(`/owner/invitation?token=${encodeURIComponent(removalOwnerInvitationToken)}`)
+  await page.goto(`/owner/invitation#token=${encodeURIComponent(removalOwnerInvitationToken)}`)
   await page.getByLabel("Passkey label").fill("Removal E2E Owner passkey")
   await page.getByRole("button", { name: "Enroll passkey and accept" }).click()
   await expect(page.getByText("Your membership is active")).toBeVisible()

@@ -99,6 +99,38 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.headers.fetch("Cache-Control")).to include("no-store")
   end
 
+  it "fails closed for Platform Root APIs outside the private ingress plane in production" do
+    allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("production"))
+    original_networks = Rails.configuration.x.platform_auth.private_proxy_networks
+    Rails.configuration.x.platform_auth.private_proxy_networks = [ IPAddr.new("172.28.3.0/24") ]
+
+    get "/api/v1/platform/root/session", as: :json
+    expect(response).to have_http_status(:not_found)
+
+    get "/api/v1/platform/root/session",
+      headers: { "X-After-Four-Ingress-Plane" => "public" },
+      as: :json
+    expect(response).to have_http_status(:not_found)
+
+    get "/api/v1/platform/root/session",
+      headers: {
+        "X-After-Four-Ingress-Plane" => "private-root",
+        "REMOTE_ADDR" => "172.28.0.10"
+      },
+      as: :json
+    expect(response).to have_http_status(:not_found)
+
+    get "/api/v1/platform/root/session",
+      headers: {
+        "X-After-Four-Ingress-Plane" => "private-root",
+        "REMOTE_ADDR" => "172.28.3.10"
+      },
+      as: :json
+    expect(response).to have_http_status(:unauthorized)
+  ensure
+    Rails.configuration.x.platform_auth.private_proxy_networks = original_networks
+  end
+
   it "rejects unauthenticated Root commands before accepting target input" do
     post "/api/v1/platform/administration/brands",
       params: { name: "Unauthorized Brand", slug: "unauthorized-brand",
@@ -148,6 +180,59 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       as: :json
 
     expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "uses the private Platform Root origin instead of the public business origin" do
+    original_origin = Rails.configuration.x.platform_auth.browser_origin
+    Rails.configuration.x.platform_auth.browser_origin = "https://root.after-four.internal"
+
+    post "/api/v1/platform/root/recovery/options",
+      params: { token: "invalid" },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
+
+    post "/api/v1/platform/root/recovery/options",
+      params: { token: "invalid" },
+      headers: { "Origin" => "https://root.after-four.internal" },
+      as: :json
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  ensure
+    Rails.configuration.x.platform_auth.browser_origin = original_origin
+  end
+
+  it "builds Platform Root ceremonies with the private relying party" do
+    original_origin = Rails.configuration.x.platform_auth.browser_origin
+    original_relying_party = Rails.configuration.x.platform_auth.webauthn_relying_party
+    Rails.configuration.x.platform_auth.browser_origin = "https://root.private.test"
+    Rails.configuration.x.platform_auth.webauthn_relying_party = WebAuthn::RelyingParty.new(
+      allowed_origins: [ "https://root.private.test" ],
+      allowed_top_origins: [],
+      verify_cross_origin: true,
+      id: "root.private.test",
+      name: "AFTER FOUR Platform Administration",
+      encoding: :base64url
+    )
+    issued = PlatformRootIdentityComposition.authentication_use_case.call(
+      operation: :issue_bootstrap,
+      email: "private-relying-party@example.test",
+      display_name: "Private relying party"
+    )
+
+    post "/api/v1/platform/root/bootstrap/options",
+      params: { token: issued.payload.fetch(:bootstrap_token) },
+      headers: { "Origin" => "https://root.private.test" },
+      as: :json
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.dig("public_key", "rp", "id")).to eq("root.private.test")
+  ensure
+    Rails.configuration.x.platform_auth.browser_origin = original_origin
+    Rails.configuration.x.platform_auth.webauthn_relying_party = original_relying_party
   end
 
   it "keeps recovery material rotation behind an authenticated Root session" do

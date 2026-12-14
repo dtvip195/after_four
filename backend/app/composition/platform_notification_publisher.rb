@@ -218,8 +218,8 @@ class PlatformNotificationPublisher
   end
 
   def token_url(path, token)
-    query = URI.encode_www_form(token: String(token))
-    "#{configuration.application_url}#{path}?#{query}"
+    fragment = URI.encode_www_form(token: String(token))
+    "#{configuration.application_url}#{path}##{fragment}"
   end
 
   def root_security_copy(event)

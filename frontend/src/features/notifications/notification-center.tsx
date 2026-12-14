@@ -6,23 +6,21 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { markAllNotificationsRead, markNotificationRead, readNotifications } from "@/features/notifications/notification-api"
+import type { NotificationClient, NotificationPage } from "@/features/notifications/notification-api"
 
-import type { NotificationBoundary } from "@/features/notifications/notification-api"
-
-function NotificationCenter({ boundary, dark = false }: { boundary: NotificationBoundary; dark?: boolean }) {
+function NotificationCenter({ client, dark = false }: { client: NotificationClient; dark?: boolean }) {
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<Awaited<ReturnType<typeof readNotifications>> | null>(null)
+  const [data, setData] = useState<NotificationPage | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
-    try { setData(await readNotifications(boundary, page)) }
+    try { setData(await client.read(page)) }
     catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to load notifications.") }
     finally { setLoading(false) }
-  }, [boundary, page])
+  }, [client, page])
 
   // The selected notification page is synchronized with its authenticated server inbox.
   // oxlint-disable-next-line react/set-state-in-effect
@@ -30,14 +28,14 @@ function NotificationCenter({ boundary, dark = false }: { boundary: Notification
 
   async function markRead(id: string) {
     setBusyId(id); setError(null)
-    try { await markNotificationRead(boundary, id); await load() }
+    try { await client.markRead(id); await load() }
     catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to update notification.") }
     finally { setBusyId(null) }
   }
 
   async function markAllRead() {
     setBusyId("all"); setError(null)
-    try { await markAllNotificationsRead(boundary); await load() }
+    try { await client.markAllRead(); await load() }
     catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to update notifications.") }
     finally { setBusyId(null) }
   }

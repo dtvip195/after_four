@@ -1,0 +1,13 @@
+hostname = ENV.fetch("HOSTNAME")
+connection = ActiveRecord::Base.connection
+quoted_hostname = connection.quote(hostname)
+fresh = connection.select_value(<<~SQL.squish)
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.solid_queue_processes
+     WHERE hostname = #{quoted_hostname}
+       AND last_heartbeat_at >= clock_timestamp() - interval '90 seconds'
+  )
+SQL
+
+abort "no fresh Solid Queue heartbeat for this container" unless fresh
