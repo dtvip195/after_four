@@ -240,6 +240,60 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
   end
 
+  it "limits Root step-up options per authenticated session" do
+    root, credential = create_active_root_authentication_fixture
+    first_session = create_root_session_evidence(root:, credential:)
+    second_session = create_root_session_evidence(root:, credential:)
+
+    10.times do
+      post "/api/v1/platform/root/step-up/options",
+        params: { action_code: "platform.owner.invite" },
+        headers: root_step_up_headers(first_session, ip: "198.51.100.70"),
+        as: :json
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    post "/api/v1/platform/root/step-up/options",
+      params: { action_code: "platform.owner.invite" },
+      headers: root_step_up_headers(first_session, ip: "198.51.100.70"),
+      as: :json
+
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+
+    post "/api/v1/platform/root/step-up/options",
+      params: { action_code: "platform.owner.invite" },
+      headers: root_step_up_headers(second_session, ip: "198.51.100.70"),
+      as: :json
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "caps aggregate Root step-up traffic from one client IP across sessions" do
+    root, credential = create_active_root_authentication_fixture
+    sessions = 4.times.map { create_root_session_evidence(root:, credential:) }
+
+    sessions.first(3).each do |session_evidence|
+      10.times do
+        post "/api/v1/platform/root/step-up/options",
+          params: { action_code: "platform.owner.invite" },
+          headers: root_step_up_headers(session_evidence, ip: "198.51.100.71"),
+          as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    post "/api/v1/platform/root/step-up/options",
+      params: { action_code: "platform.owner.invite" },
+      headers: root_step_up_headers(sessions.last, ip: "198.51.100.71"),
+      as: :json
+
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+  end
+
   it "returns a specific fail-closed API outcome when final-Owner continuity would be lost" do
     context = Object.new
     authentication = double("Owner authentication")
@@ -273,5 +327,54 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       .to eq("final_owner_continuity_required")
     expect(response.parsed_body.dig("error", "message"))
       .to include("appoint and activate another equal Owner")
+  end
+
+
+  def create_active_root_authentication_fixture
+    root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord.create!(
+      singleton_key: 1,
+      email: "root-step-up-rate-limit@example.test",
+      display_name: "Root step-up rate limit",
+      webauthn_user_handle: WebAuthn.generate_user_id,
+      status: "active",
+      activated_at: Time.current
+    )
+    credential = Identity::Infrastructure::Persistence::PlatformRootWebauthnCredentialRecord.create!(
+      platform_root_identity_id: root.id,
+      credential_id: "root-step-up-rate-limit-#{SecureRandom.hex(12)}",
+      public_key: "test-public-key",
+      sign_count: 0,
+      nickname: "Step-up credential",
+      transports: [],
+      backup_eligible: false,
+      backed_up: false
+    )
+    [ root, credential ]
+  end
+
+  def create_root_session_evidence(root:, credential:)
+    secret = SecureRandom.urlsafe_base64(32)
+    csrf = SecureRandom.urlsafe_base64(32)
+    session = Identity::Infrastructure::Persistence::PlatformRootAuthenticationSessionRecord.create!(
+      platform_root_identity_id: root.id,
+      authenticated_credential_id: credential.id,
+      secret_verifier_digest: Digest::SHA256.hexdigest(secret),
+      csrf_verifier_digest: Digest::SHA256.hexdigest(csrf),
+      authenticated_at: Time.current,
+      last_seen_at: Time.current,
+      idle_expires_at: 15.minutes.from_now,
+      absolute_expires_at: 8.hours.from_now,
+      security_version: root.security_version
+    )
+    { session:, secret:, csrf: }
+  end
+
+  def root_step_up_headers(evidence, ip:)
+    {
+      "Origin" => "http://localhost:5173",
+      "Cookie" => "after_four_platform_root=#{evidence.fetch(:session).id}.#{evidence.fetch(:secret)}",
+      "X-Platform-CSRF-Token" => evidence.fetch(:csrf),
+      "REMOTE_ADDR" => ip
+    }
   end
 end

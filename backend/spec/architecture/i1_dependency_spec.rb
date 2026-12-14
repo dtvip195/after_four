@@ -20,6 +20,20 @@ RSpec.describe "I1 layered dependency boundaries" do
     end
   end
 
+  it "keeps every Domain layer independent of framework extensions" do
+    domain_files = Dir[backend_root.join("app/contexts/*/domain/**/*.rb")]
+    forbidden_dependency = /
+      \b(?:ActiveSupport|ActiveRecord|ApplicationRecord|ActionController|Devise|Pundit|Rails)\b |
+      \bPG:: |
+      \.(?:seconds?|minutes?|hours?|days?|weeks?)\b
+    /x
+
+    expect(domain_files).not_to be_empty
+    domain_files.each do |path|
+      expect(File.read(path)).not_to match(forbidden_dependency), path
+    end
+  end
+
   it "has Infrastructure implement the inward-owned ports" do
     expect(
       Organization::Infrastructure::Persistence::ActiveRecordBrandAncestryReader.ancestors
@@ -139,6 +153,27 @@ RSpec.describe "I1 layered dependency boundaries" do
 
     expect(identity_adapter).not_to match(/Organization::Infrastructure|BrandRecord|OrganizationRecord/)
     expect(organization_reader).not_to include("Identity::")
+  end
+
+  it "projects Reporting growth metrics through provider-owned Application queries" do
+    projection_path = backend_root.join(
+      "app/contexts/reporting/infrastructure/persistence/active_record_growth_overview_projection.rb"
+    )
+    projection_source = File.read(projection_path)
+
+    expect(projection_source).not_to match(/(?:Orders|Payments|Customers|Loyalty)::Infrastructure/)
+    expect(
+      Orders::Infrastructure::Persistence::ActiveRecordGrowthMetricsReadModel.ancestors
+    ).to include(Orders::Application::Ports::GrowthMetricsReadModel)
+    expect(
+      Payments::Infrastructure::Persistence::ActiveRecordGrowthMetricsReadModel.ancestors
+    ).to include(Payments::Application::Ports::GrowthMetricsReadModel)
+    expect(
+      Customers::Infrastructure::Persistence::ActiveRecordGrowthMetricsReadModel.ancestors
+    ).to include(Customers::Application::Ports::GrowthMetricsReadModel)
+    expect(
+      Loyalty::Infrastructure::Persistence::ActiveRecordGrowthMetricsReadModel.ancestors
+    ).to include(Loyalty::Application::Ports::GrowthMetricsReadModel)
   end
 
   it "keeps Identity behind future Workforce Application contracts" do

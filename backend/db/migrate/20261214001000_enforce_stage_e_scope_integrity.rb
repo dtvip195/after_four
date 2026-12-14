@@ -1,0 +1,137 @@
+class EnforceStageEScopeIntegrity < ActiveRecord::Migration[8.1]
+  SUPPORTING_INDEXES = [
+    [ :branches, %i[id organization_id], "uq_branches_id_organization" ],
+    [ :customer_profiles, %i[id organization_id], "uq_customer_profiles_id_organization" ],
+    [ :customer_profiles, %i[id organization_id brand_id], "uq_customer_profiles_id_org_brand" ],
+    [ :loyalty_accounts, %i[id organization_id], "uq_loyalty_accounts_id_organization" ],
+    [ :loyalty_ledger_entries, %i[id loyalty_account_id organization_id],
+      "uq_loyalty_ledger_id_account_org" ]
+  ].freeze
+
+  SCOPE_FOREIGN_KEYS = [
+    [ :branch_operational_profiles, :branches,
+      %i[branch_id organization_id brand_id], %i[id organization_id brand_id],
+      "fk_branch_profiles_branch_scope" ],
+    [ :customer_profiles, :organizations,
+      %i[organization_id brand_id], %i[id brand_id],
+      "fk_customer_profiles_org_brand" ],
+    [ :customer_profiles, :branches,
+      %i[created_branch_id organization_id brand_id], %i[id organization_id brand_id],
+      "fk_customer_profiles_branch_scope" ],
+    [ :customer_profiles, :users,
+      %i[created_by_actor_id organization_id], %i[id organization_id],
+      "fk_customer_profiles_created_actor_scope" ],
+    [ :customer_profiles, :users,
+      %i[updated_by_actor_id organization_id], %i[id organization_id],
+      "fk_customer_profiles_updated_actor_scope" ],
+    [ :customer_phone_admissions, :customer_profiles,
+      %i[customer_profile_id organization_id], %i[id organization_id],
+      "fk_customer_phone_profile_scope" ],
+    [ :customer_consent_events, :customer_profiles,
+      %i[customer_profile_id organization_id], %i[id organization_id],
+      "fk_customer_consent_profile_scope" ],
+    [ :customer_consent_events, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_customer_consent_branch_scope" ],
+    [ :customer_consent_events, :users,
+      %i[actor_id organization_id], %i[id organization_id],
+      "fk_customer_consent_actor_scope" ],
+    [ :customer_service_notes, :customer_profiles,
+      %i[customer_profile_id organization_id], %i[id organization_id],
+      "fk_customer_notes_profile_scope" ],
+    [ :customer_service_notes, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_customer_notes_branch_scope" ],
+    [ :customer_service_notes, :users,
+      %i[actor_id organization_id], %i[id organization_id],
+      "fk_customer_notes_actor_scope" ],
+    [ :customer_privacy_cases, :customer_profiles,
+      %i[customer_profile_id organization_id], %i[id organization_id],
+      "fk_customer_privacy_profile_scope" ],
+    [ :customer_privacy_cases, :users,
+      %i[opened_by_actor_id organization_id], %i[id organization_id],
+      "fk_customer_privacy_actor_scope" ],
+    [ :customer_data_access_events, :customer_profiles,
+      %i[customer_profile_id organization_id], %i[id organization_id],
+      "fk_customer_access_profile_scope" ],
+    [ :customer_data_access_events, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_customer_access_branch_scope" ],
+    [ :customer_data_access_events, :users,
+      %i[actor_id organization_id], %i[id organization_id],
+      "fk_customer_access_actor_scope" ],
+    [ :loyalty_accounts, :customer_profiles,
+      %i[customer_profile_id organization_id brand_id], %i[id organization_id brand_id],
+      "fk_loyalty_accounts_profile_scope" ],
+    [ :loyalty_accounts, :organizations,
+      %i[organization_id brand_id], %i[id brand_id],
+      "fk_loyalty_accounts_org_brand" ],
+    [ :loyalty_ledger_entries, :loyalty_accounts,
+      %i[loyalty_account_id organization_id], %i[id organization_id],
+      "fk_loyalty_ledger_account_scope" ],
+    [ :loyalty_ledger_entries, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_loyalty_ledger_branch_scope" ],
+    [ :loyalty_ledger_entries, :users,
+      %i[actor_id organization_id], %i[id organization_id],
+      "fk_loyalty_ledger_actor_scope" ],
+    [ :loyalty_ledger_entries, :loyalty_ledger_entries,
+      %i[reversal_of_entry_id loyalty_account_id organization_id],
+      %i[id loyalty_account_id organization_id],
+      "fk_loyalty_ledger_reversal_scope" ],
+    [ :order_loyalty_redemptions, :loyalty_accounts,
+      %i[loyalty_account_id organization_id], %i[id organization_id],
+      "fk_loyalty_redemptions_account_scope" ],
+    [ :order_loyalty_redemptions, :loyalty_ledger_entries,
+      %i[ledger_entry_id loyalty_account_id organization_id],
+      %i[id loyalty_account_id organization_id],
+      "fk_loyalty_redemptions_ledger_scope" ],
+    [ :order_loyalty_redemptions, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_loyalty_redemptions_branch_scope" ],
+    [ :order_loyalty_redemptions, :orders,
+      %i[order_id branch_id], %i[id branch_id],
+      "fk_loyalty_redemptions_order_scope" ],
+    [ :order_loyalty_redemptions, :users,
+      %i[actor_id organization_id], %i[id organization_id],
+      "fk_loyalty_redemptions_actor_scope" ],
+    [ :loyalty_adjustment_requests, :loyalty_accounts,
+      %i[loyalty_account_id organization_id], %i[id organization_id],
+      "fk_loyalty_adjustments_account_scope" ],
+    [ :loyalty_adjustment_requests, :branches,
+      %i[branch_id organization_id], %i[id organization_id],
+      "fk_loyalty_adjustments_branch_scope" ],
+    [ :loyalty_adjustment_requests, :users,
+      %i[requested_by_actor_id organization_id], %i[id organization_id],
+      "fk_loyalty_adjustments_request_actor_scope" ],
+    [ :loyalty_adjustment_requests, :users,
+      %i[decided_by_actor_id organization_id], %i[id organization_id],
+      "fk_loyalty_adjustments_decide_actor_scope" ],
+    [ :loyalty_adjustment_requests, :loyalty_ledger_entries,
+      %i[ledger_entry_id loyalty_account_id organization_id],
+      %i[id loyalty_account_id organization_id],
+      "fk_loyalty_adjustments_ledger_scope" ]
+  ].freeze
+
+  def up
+    execute "SET LOCAL lock_timeout = '5s'"
+    execute "SET LOCAL statement_timeout = '120s'"
+
+    SUPPORTING_INDEXES.each do |table, columns, name|
+      add_index table, columns, unique: true, name:
+    end
+
+    SCOPE_FOREIGN_KEYS.each do |from_table, to_table, columns, primary_keys, name|
+      add_foreign_key from_table, to_table,
+        column: columns,
+        primary_key: primary_keys,
+        name:,
+        on_delete: :restrict
+    end
+  end
+
+  def down
+    raise ActiveRecord::IrreversibleMigration,
+      "Stage E composite scope integrity cannot be removed safely"
+  end
+end

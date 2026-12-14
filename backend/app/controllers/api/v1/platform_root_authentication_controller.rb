@@ -32,9 +32,17 @@ module Api
         ],
         by: -> { "#{request.remote_ip}:platform-root-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
+      rate_limit to: 10, within: 1.minute,
+        only: :step_up_options,
+        by: -> { root_step_up_rate_limit_key("options") },
+        store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
       rate_limit to: 10, within: 5.minutes,
         only: :step_up_verify,
-        by: -> { "#{request.remote_ip}:platform-root-step-up-verification" },
+        by: -> { root_step_up_rate_limit_key("verification") },
+        store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
+      rate_limit to: 30, within: 5.minutes,
+        only: %i[step_up_options step_up_verify],
+        by: -> { "#{request.remote_ip}:platform-root-step-up-ip" },
         store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
 
       def bootstrap_options
@@ -231,6 +239,12 @@ module Api
 
       def prevent_privileged_response_caching
         response.headers["Cache-Control"] = "no-store"
+      end
+
+      def root_step_up_rate_limit_key(bucket)
+        root_id = current_platform_context&.root_identity_id || "missing-root"
+        session_id = current_platform_context&.session_id || "missing-session"
+        "#{root_id}:#{session_id}:platform-root-step-up-#{bucket}"
       end
 
       def render_rate_limit_failure

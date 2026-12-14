@@ -21,26 +21,47 @@ module Platform
         ActiveSupport::Cache::MemoryStore.new(namespace: "after_four:#{environment_name}:security-limit")
       end
 
-      new(store)
+      new(store, environment_name:)
     end
 
-    def initialize(store)
+    def initialize(store, environment_name: Rails.env.to_s)
       @store = store
+      @environment_name = environment_name
     end
 
     def increment(key, amount = 1, **options)
       store.increment(key, amount, **options) || Float::INFINITY
     rescue StandardError => error
+      report_unavailable(error)
+      Float::INFINITY
+    end
+
+    def read(key)
+      value = store.read(key)
+      value.nil? ? 0 : Integer(value)
+    rescue StandardError => error
+      report_unavailable(error)
+      Float::INFINITY
+    end
+
+    def clear_for_test!
+      unless environment_name == "test"
+        raise InvalidConfiguration, "security rate-limit state can only be cleared in test"
+      end
+
+      store.clear
+    end
+
+    private
+
+    attr_reader :store, :environment_name
+
+    def report_unavailable(error)
       Rails.error.report(
         RuntimeError.new("Security rate-limit store unavailable"),
         severity: :error,
         context: { component: "security_rate_limit", exception_class: error.class.name }
       )
-      Float::INFINITY
     end
-
-    private
-
-    attr_reader :store
   end
 end

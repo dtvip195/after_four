@@ -266,10 +266,8 @@ class BrandOwnerAdministrationRepository
         brand_id:, organization_id:, branch_id:, active_only: true, lock: true
       )
       onboarding_manager = role_code == "branch_manager" &&
-        directory.branch_in_scope?(
-          brand_id:, organization_id:, branch_id:, active_only: false, lock: true
-        ) && branch_onboarding.manager_assignment_allowed?(
-          branch_id:, brand_id:, organization_id:
+        authorized_manager_onboarding_branch?(
+          brand_id:, organization_id:, branch_id:, lock: true
         )
       unless active_branch || onboarding_manager
         raise KeyError, "Branch is not active or in authorized Manager onboarding"
@@ -300,8 +298,10 @@ class BrandOwnerAdministrationRepository
     email = required_email(owner.email)
     token = SecureRandom.urlsafe_base64(32)
     invitation = transaction_boundary.call do
-      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
-        raise KeyError, "Branch is not active in the Brand and Organization"
+      unless directory.branch_in_scope?(
+        brand_id:, organization_id:, branch_id:, active_only: false, lock: true
+      )
+        raise KeyError, "Branch is not in the Brand and Organization"
       end
       if workforce_identity.user_by_email(organization_id:, email:)
         raise Identity::Application::OwnerAdministrationErrors::Conflict
@@ -356,8 +356,10 @@ class BrandOwnerAdministrationRepository
     bank_name:, account_holder:, account_number:, qr_payload: nil)
     membership = membership_for!(context, brand_id)
     configuration = transaction_boundary.call do
-      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
-        raise KeyError, "Branch is not active in the Brand and Organization"
+      unless directory.branch_in_scope?(
+        brand_id:, organization_id:, branch_id:, active_only: false, lock: true
+      )
+        raise KeyError, "Branch is not in the Brand and Organization"
       end
       record = bank_beneficiary_administration.configure(
         brand_id: brand_id,
@@ -473,8 +475,13 @@ class BrandOwnerAdministrationRepository
     manager_user_id:, duration_hours: 720)
     membership = membership_for!(context, brand_id)
     delegation = transaction_boundary.call do
-      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
-        raise KeyError, "Branch is not active in the Brand and Organization"
+      active_branch = directory.branch_in_scope?(
+        brand_id:, organization_id:, branch_id:, active_only: true, lock: true
+      )
+      unless active_branch || authorized_manager_onboarding_branch?(
+        brand_id:, organization_id:, branch_id:, lock: true
+      )
+        raise KeyError, "Branch is not active or in authorized Manager onboarding"
       end
       now = Time.current
       unless workforce_identity.active_manager?(
@@ -818,6 +825,14 @@ class BrandOwnerAdministrationRepository
     :directory, :identity_gateway, :invitation_reconciliation, :governance_repository, :workforce_identity,
     :workforce_access, :branch_onboarding, :growth_reporting, :notification_health,
     :bank_beneficiary_administration, :support_access, :transaction_boundary
+
+  def authorized_manager_onboarding_branch?(brand_id:, organization_id:, branch_id:, lock:)
+    directory.branch_in_scope?(
+      brand_id:, organization_id:, branch_id:, active_only: false, lock:
+    ) && branch_onboarding.manager_assignment_allowed?(
+      branch_id:, brand_id:, organization_id:
+    )
+  end
 
   def gated_integration(code, reason)
     {

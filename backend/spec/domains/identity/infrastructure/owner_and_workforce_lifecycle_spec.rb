@@ -250,7 +250,12 @@ RSpec.describe "Owner and workforce lifecycle completion" do
   it "provisions the existing Brand Owner as a Branch-assigned business user without duplicating Owner identity" do
     organization = create(:organization_record)
     brand = organization.owning_brand
-    branch = create(:branch_record, brand: brand, organization: organization)
+    branch = create(
+      :branch_record,
+      brand: brand,
+      organization: organization,
+      platform_status: "suspended"
+    )
     owner, membership, credential = create_owner(brand: brand, suffix: "business-access")
     _session, context = owner_session(owner: owner, credential: credential)
 
@@ -286,6 +291,73 @@ RSpec.describe "Owner and workforce lifecycle completion" do
       )
     ).to be_present
     expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.where(id: owner.id).count).to eq(1)
+  end
+
+  it "configures the beneficiary prerequisite while an in-scope Branch is suspended for onboarding" do
+    organization = create(:organization_record)
+    brand = organization.owning_brand
+    branch = create(
+      :branch_record,
+      brand: brand,
+      organization: organization,
+      platform_status: "suspended"
+    )
+    owner, membership, credential = create_owner(brand: brand, suffix: "onboarding-beneficiary")
+    _session, context = owner_session(owner: owner, credential: credential)
+
+    configured = owner_repository.configure_bank_beneficiary(
+      context: context,
+      brand_id: brand.id,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      bank_name: "Onboarding Bank",
+      account_holder: "AFTER FOUR TEST",
+      account_number: "000011112222"
+    )
+
+    expect(configured.dig(:configuration, :branch_id)).to eq(branch.id)
+    expect(configured.dig(:configuration, :status)).to eq("active")
+    expect(configured.dig(:configuration, :masked_account_number)).to eq("••••2222")
+    expect(membership.reload.status).to eq("active")
+  end
+
+  it "delegates Staff invitations to an assigned Manager during authorized Branch onboarding" do
+    organization = create(:organization_record)
+    brand = organization.owning_brand
+    owner, _membership, credential = create_owner(brand: brand, suffix: "onboarding-delegation")
+    _session, context = owner_session(owner: owner, credential: credential)
+    created = owner_repository.create_branch(
+      context: context,
+      brand_id: brand.id,
+      organization_id: organization.id,
+      name: "Onboarding delegation Branch",
+      timezone_name: "Asia/Tokyo"
+    )
+    branch = Organization::Infrastructure::Persistence::BranchRecord.find(
+      created.dig(:branch, :id)
+    )
+    manager = create_workforce(
+      owner_context: context,
+      brand: brand,
+      branch: branch,
+      role_code: "branch_manager"
+    )
+
+    delegated = owner_repository.create_workforce_delegation(
+      context: context,
+      brand_id: brand.id,
+      organization_id: organization.id,
+      branch_id: branch.id,
+      manager_user_id: manager.id,
+      duration_hours: 24
+    )
+
+    expect(branch.reload.platform_status).to eq("suspended")
+    expect(delegated.fetch(:delegation)).to include(
+      branch_id: branch.id,
+      manager_user_id: manager.id,
+      status: "active"
+    )
   end
 
   it "keeps one Owner identity's multi-Brand memberships and electorates independently scoped" do

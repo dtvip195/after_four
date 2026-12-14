@@ -12,7 +12,13 @@ RSpec.describe "Identity sessions", type: :request do
       password_confirmation: password
     )
   end
-  let(:origin_headers) { { "Origin" => "http://localhost:5173" } }
+  let(:client_ip) do
+    octet = (organization.id.delete("-").to_i(16) % 250) + 1
+    "198.51.100.#{octet}"
+  end
+  let(:origin_headers) do
+    { "Origin" => "http://localhost:5173", "REMOTE_ADDR" => client_ip }
+  end
 
   it "logs in with a generic safe response and an opaque protected cookie" do
     post "/api/v1/auth/session",
@@ -52,6 +58,88 @@ RSpec.describe "Identity sessions", type: :request do
 
     expect(responses.uniq.one?).to be(true)
     expect(responses.first.first).to eq(401)
+  end
+
+  it "limits repeated identifier failures without consuming the quota for valid sign-ins" do
+    10.times do
+      post "/api/v1/auth/session",
+        params: {
+          organization_id: organization.id,
+          username: "unknown",
+          password: "wrong password value"
+        },
+        headers: origin_headers
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    post "/api/v1/auth/session",
+      params: {
+        organization_id: organization.id,
+        username: "unknown",
+        password: "wrong password value"
+      },
+      headers: origin_headers
+
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+
+    post "/api/v1/auth/session",
+      params: {
+        organization_id: organization.id,
+        username: "another-unknown-account",
+        password: "wrong password value"
+      },
+      headers: origin_headers
+
+    expect(response).to have_http_status(:unauthorized)
+
+    12.times do
+      post "/api/v1/auth/session",
+        params: {
+          organization_id: organization.id,
+          username: user.username,
+          password: password
+        },
+        headers: origin_headers
+
+      expect(response).to have_http_status(:created)
+    end
+
+    post "/api/v1/auth/session",
+      params: {
+        organization_id: organization.id,
+        username: "unknown",
+        password: "wrong password value"
+      },
+      headers: origin_headers.merge("REMOTE_ADDR" => "203.0.113.41")
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "limits password spraying across identifiers from one client IP" do
+    30.times do |attempt|
+      post "/api/v1/auth/session",
+        params: {
+          organization_id: organization.id,
+          username: "unknown-#{attempt}",
+          password: "wrong password value"
+        },
+        headers: origin_headers
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    post "/api/v1/auth/session",
+      params: {
+        organization_id: organization.id,
+        username: "unknown-over-limit",
+        password: "wrong password value"
+      },
+      headers: origin_headers
+
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
   end
 
   it "rejects locked, suspended, and cross-organization authentication" do

@@ -4,44 +4,76 @@ module Reporting
       class ActiveRecordGrowthOverviewProjection
         include Application::Ports::GrowthOverviewProjection
 
-        def call(branch_ids:, organization_ids:)
-          order_scope = Orders::Infrastructure::Persistence::OrderRecord.where(branch_id: branch_ids)
-          eligible_order_scope = order_scope.where.not(status: "cancelled")
-          payment_scope = Payments::Infrastructure::Persistence::PaymentRecord
-            .joins("INNER JOIN public.orders AS growth_orders ON growth_orders.id = payments.order_id")
-            .where("growth_orders.branch_id IN (?)", branch_ids)
+        def initialize(
+          order_metrics_query:,
+          payment_metrics_query:,
+          customer_metrics_query:,
+          loyalty_metrics_query:
+        )
+          @order_metrics_query = order_metrics_query
+          @payment_metrics_query = payment_metrics_query
+          @customer_metrics_query = customer_metrics_query
+          @loyalty_metrics_query = loyalty_metrics_query
+        end
 
-          order_counts = order_scope.group(:branch_id).count
-          gross_sales = eligible_order_scope.group(:branch_id).sum(:gross_total_amount)
-          loyalty_redemptions = eligible_order_scope.group(:branch_id).sum(:loyalty_redemption_amount)
-          successful_payments = payment_scope.group("growth_orders.branch_id").sum(:successful_amount)
-          refunds = payment_scope.group("growth_orders.branch_id").sum(:refunded_amount)
-          customer_acquisition = Customers::Infrastructure::Persistence::CustomerProfileRecord
-            .where(created_branch_id: branch_ids).group(:created_branch_id).count
+        def call(branch_ids:, organization_ids:)
+          branch_metrics = branch_ids.to_h do |branch_id|
+            [ branch_id, empty_branch_metrics ]
+          end
+          project_order_and_payment_metrics(branch_ids:, branch_metrics:)
+          customer_metrics = customer_metrics_query.call(branch_ids:, organization_ids:)
 
           {
             branches: branch_ids.to_h do |branch_id|
-              [
-                branch_id,
-                {
-                  customer_profiles_created: customer_acquisition.fetch(branch_id, 0),
-                  orders: order_counts.fetch(branch_id, 0),
-                  gross_sales_vnd: gross_sales.fetch(branch_id, 0),
-                  loyalty_redemption_vnd: loyalty_redemptions.fetch(branch_id, 0),
-                  successful_payment_vnd: successful_payments.fetch(branch_id, 0),
-                  refunded_vnd: refunds.fetch(branch_id, 0)
-                }.freeze
-              ]
+              metrics = branch_metrics.fetch(branch_id)
+              metrics[:customer_profiles_created] =
+                customer_metrics.profiles_created_by_branch.fetch(branch_id, 0)
+              [ branch_id, metrics.freeze ]
             end.freeze,
             totals: {
-              active_customers: Customers::Infrastructure::Persistence::CustomerProfileRecord
-                .where(organization_id: organization_ids, lifecycle_status: "active").count,
-              open_privacy_cases: Customers::Infrastructure::Persistence::CustomerPrivacyCaseRecord
-                .where(organization_id: organization_ids, status: %w[received verifying approved]).count,
-              outstanding_loyalty_points: Loyalty::Infrastructure::Persistence::LoyaltyAccountRecord
-                .where(organization_id: organization_ids).sum(:points_balance)
+              active_customers: customer_metrics.active_customers,
+              open_privacy_cases: customer_metrics.open_privacy_cases,
+              outstanding_loyalty_points:
+                loyalty_metrics_query.call(organization_ids: organization_ids)
             }.freeze
           }.freeze
+        end
+
+        private
+
+        attr_reader :order_metrics_query, :payment_metrics_query,
+          :customer_metrics_query, :loyalty_metrics_query
+
+        def project_order_and_payment_metrics(branch_ids:, branch_metrics:)
+          order_metrics_query.each_batch(branch_ids:) do |order_facts|
+            payment_totals = payment_metrics_query.call(order_ids: order_facts.map(&:id))
+
+            order_facts.each do |order|
+              metrics = branch_metrics.fetch(order.branch_id)
+              metrics[:orders] += 1
+              unless order.status == "cancelled"
+                metrics[:gross_sales_vnd] += order.gross_sales_vnd
+                metrics[:loyalty_redemption_vnd] += order.loyalty_redemption_vnd
+              end
+
+              payment = payment_totals[order.id]
+              next unless payment
+
+              metrics[:successful_payment_vnd] += payment.successful_payment_vnd
+              metrics[:refunded_vnd] += payment.refunded_vnd
+            end
+          end
+        end
+
+        def empty_branch_metrics
+          {
+            customer_profiles_created: 0,
+            orders: 0,
+            gross_sales_vnd: 0,
+            loyalty_redemption_vnd: 0,
+            successful_payment_vnd: 0,
+            refunded_vnd: 0
+          }
         end
       end
     end

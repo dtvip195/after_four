@@ -31,6 +31,17 @@ RSpec.describe Platform::SecurityRateLimitStore do
   it "keeps non-production authentication tests independent of Redis" do
     store = described_class.build(environment: {}, environment_name: "test")
 
+    expect(store.read("root-authentication")).to eq(0)
     expect(store.increment("root-authentication", 1, expires_in: 1.minute)).to eq(1)
+    expect(store.read("root-authentication")).to eq(1)
+    store.clear_for_test!
+    expect(store.increment("root-authentication", 1, expires_in: 1.minute)).to eq(1)
+  end
+
+  it "does not expose rate-limit clearing outside test" do
+    store = described_class.build(environment: {}, environment_name: "development")
+
+    expect { store.clear_for_test! }
+      .to raise_error(described_class::InvalidConfiguration, /only be cleared in test/)
   end
 end
