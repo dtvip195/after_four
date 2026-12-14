@@ -10,6 +10,7 @@ type SessionState = {
 
 type SessionEvent =
   | { type: "HYDRATE" }
+  | { type: "RESTORED"; session: StoredMobileSession }
   | { type: "AUTHENTICATED"; session: StoredMobileSession }
   | { type: "LOCK" }
   | { type: "SIGNED_OUT"; message?: string }
@@ -25,6 +26,8 @@ function sessionReducer(state: SessionState, event: SessionEvent): SessionState 
   switch (event.type) {
     case "HYDRATE":
       return { ...state, phase: "hydrating", message: null }
+    case "RESTORED":
+      return { phase: "locked", session: event.session, message: null }
     case "AUTHENTICATED":
       return { phase: "authenticated", session: event.session, message: null }
     case "LOCK":

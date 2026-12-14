@@ -28,11 +28,16 @@ The first option would add a second cookie implementation, require native cookie
 5. Authenticated Bearer requests use the existing Session store, expiry, revocation, account-state, security-version, Branch, capability, MFA, and action-step-up checks.
 6. Same-origin and CSRF checks are bypassed only after successful Bearer authentication. Cookie requests retain their existing origin and CSRF requirements. A present but malformed `Authorization` header fails closed and never falls back to a valid cookie.
 7. Login failure handling and rate limiting are shared between browser and mobile controllers so neither surface becomes a weaker password boundary.
-8. Mobile hydration verifies the Session ID, User ID, and Organization ID against the encrypted local evidence. A mismatch clears the local credential.
-9. The POS UI locks after two minutes without foreground interaction. Locking retains the server Session but removes application access until password reauthentication issues a replacement credential.
+8. Mobile hydration uses a non-renewing Session validation authority, then verifies the Session ID, User ID, and Organization ID against the encrypted local evidence. It does not update `last_seen_at`, idle expiry, lock version, or other server renewal evidence. A mismatch clears the local credential. A successful cold-process hydration restores the application in `locked`, never `authenticated`; server validity is necessary to retain the credential but is not proof of current operator presence.
+9. The POS UI locks after two minutes without foreground interaction. Locking retains the server Session but removes application access until password reauthentication issues a replacement credential. Process termination, missing process-local lifecycle evidence, or application restart is fail-closed and requires the same reauthentication.
 10. Reauthentication verifies the same User and Organization, revokes the previous credential, and only then replaces secure local evidence. If revocation outcome is unknown, the new credential is revoked best-effort and the old evidence remains fail-closed for authoritative hydration.
 11. Logout attempts server revocation and always removes local access. If the network makes revocation unconfirmable, the UI says so; it never reports confirmed server revocation.
 12. Platform Root endpoints, credentials, routes, and UI are absent from the mobile application. A business Session cannot authenticate the separate Platform Root session surface.
+13. Mobile command recovery begins only after the locked cold Session is reauthenticated and an authorized Branch is established. Reconciliation uses the authenticated User/Organization plus Branch scope and never renews a Session or bypasses the two-minute POS lock.
+
+## Credential transport compatibility
+
+Browser cookies and mobile Bearer headers intentionally transport the same underlying opaque Session credential shape and verifier authority. They are not interchangeable fallback mechanisms: an absent `Authorization` header permits the established browser-cookie path, while any present invalid, blank, unsupported, malformed, expired, or revoked header fails closed without consulting the cookie. Successful Bearer authentication alone bypasses browser Origin/CSRF checks. This compatibility avoids a second credential/revocation model; it also means disclosure of either raw credential compromises that Session until expiry or revocation, so both transports retain TLS, redaction, rotation and server-side revocation requirements.
 
 ## Passkey and privileged-session boundary
 
@@ -46,6 +51,7 @@ The mobile application therefore supports ordinary Staff password Sessions and f
 - The token is not device-bound. Device binding or attestation would be a distinct security decision, not an implied property of Keychain/Keystore storage.
 - Secure-store unavailability blocks access; the client does not fall back to plaintext persistence.
 - Mobile has no offline financial authorization. Losing connectivity can make a mutation outcome unknown but never successful by assumption.
+- Cold hydration cannot unlock POS access. The operator must reauthenticate after every new application process even when the stored server Session remains valid.
 - The existing web cookie contract remains compatible and unchanged.
 
 ## Verification references
@@ -56,3 +62,4 @@ The mobile application therefore supports ordinary Staff password Sessions and f
 - [Mobile secure Session store](../../../apps/mobile/src/infrastructure/auth/secure-session-store.ts)
 - [Mobile Session state and lifecycle](../../../apps/mobile/src/features/auth/session-context.tsx)
 - [Mobile API and security contract](../after_four_mobile_api_and_security.md)
+- [Mobile command recovery](../after_four_mobile_command_recovery.md)

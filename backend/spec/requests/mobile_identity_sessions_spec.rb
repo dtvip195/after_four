@@ -59,6 +59,20 @@ RSpec.describe "Mobile Identity sessions", type: :request do
     expect(response).to have_http_status(:unauthorized)
   end
 
+  it "validates a restored bearer credential without renewing its server session" do
+    sign_in
+    token = response.parsed_body.dig("session", "token")
+    session_id = response.parsed_body.dig("session", "id")
+    persisted_session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(session_id)
+    renewal_attributes = %w[last_seen_at idle_expires_at lock_version updated_at]
+    before_hydration = persisted_session.attributes.slice(*renewal_attributes)
+
+    get "/api/v1/mobile/session", headers: { "Authorization" => "Bearer #{token}" }
+
+    expect(response).to have_http_status(:ok)
+    expect(persisted_session.reload.attributes.slice(*renewal_attributes)).to eq(before_hydration)
+  end
+
   it "rejects expired and account-revoked bearer credentials" do
     sign_in
     token = response.parsed_body.dig("session", "token")

@@ -75,15 +75,17 @@ module Platform
           identity_authenticate_session identity_revoke_all_authentication_sessions
           identity_revoke_authentication_session identity_verify_session_csrf
         ].freeze
+        NONRENEWING_IDENTITY_SESSION_FUNCTIONS = %w[identity_validate_session].freeze
         AUTHENTICATION_PROCESS_SESSION_FUNCTIONS = %w[
-          identity_authenticate_session identity_verify_session_csrf
+          identity_authenticate_session identity_validate_session identity_verify_session_csrf
         ].freeze
         BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS = %w[
           identity_consume_business_action_assurance
           identity_revoke_business_webauthn_for_recovery
         ].freeze
         IDENTITY_SESSION_FUNCTIONS = (
-          BASE_IDENTITY_SESSION_FUNCTIONS + BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS
+          BASE_IDENTITY_SESSION_FUNCTIONS + NONRENEWING_IDENTITY_SESSION_FUNCTIONS +
+            BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS
         ).freeze
         IDENTITY_AUTHORITY_FUNCTIONS = (
           IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS
@@ -106,6 +108,7 @@ module Platform
           "public.identity_verify_session_csrf(uuid, uuid, varchar, varchar)",
           "public.identity_revoke_authentication_session(uuid, varchar, varchar)",
           "public.identity_revoke_all_authentication_sessions(uuid, varchar, varchar)",
+          "public.identity_validate_session(uuid, varchar)",
           "public.identity_consume_business_action_assurance(" \
             "uuid, uuid, uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, uuid, timestamptz)",
           "public.identity_revoke_business_webauthn_for_recovery(" \
@@ -273,6 +276,7 @@ module Platform
         STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION = "20261212013000".freeze
         DAILY_CLOSING_MIGRATION_VERSION = "20261212014000".freeze
         BUSINESS_WEBAUTHN_MIGRATION_VERSION = "20261213010000".freeze
+        NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION = "20261214190000".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -1554,6 +1558,8 @@ module Platform
 
         def identity_authority_functions
           functions = IDENTITY_AUTHORITY_FUNCTIONS.dup
+          functions -= NONRENEWING_IDENTITY_SESSION_FUNCTIONS unless
+            migration_applied?(NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION)
           functions -= (BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS +
             BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS) unless
               migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
@@ -1569,13 +1575,19 @@ module Platform
 
         def identity_session_function_signatures
           signatures = IDENTITY_SESSION_FUNCTION_SIGNATURES.dup
-          signatures = signatures.first(BASE_IDENTITY_SESSION_FUNCTIONS.length) unless
-            migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+          unless migration_applied?(NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION)
+            signatures.reject! { |signature| signature.include?(".identity_validate_session(") }
+          end
+          unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+            signatures.reject! do |signature|
+              BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
+            end
+          end
           signatures
         end
 
         def authentication_process_session_function_signatures
-          IDENTITY_SESSION_FUNCTION_SIGNATURES.select do |signature|
+          identity_session_function_signatures.select do |signature|
             AUTHENTICATION_PROCESS_SESSION_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
           end
         end

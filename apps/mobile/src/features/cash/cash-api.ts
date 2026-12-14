@@ -3,6 +3,7 @@ import type { Money } from "@after-four/contracts"
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { boolean, envelope, integer, oneOf, optionalString, resource, string } from "@/infrastructure/api/contract-decoder"
 import { decodeMoney } from "@/features/orders/money"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
 const statuses = ["open", "counting", "discrepancy_review", "handover_pending", "closed"] as const
 
@@ -54,20 +55,21 @@ async function readCashSession(branchId: string) {
   return root.data === null ? null : decodeCashSession(value)
 }
 
-async function cashCommand(branchId: string, path: string, body: unknown, key: string) {
+async function cashCommand(branchId: string, path: string, body: unknown, command: CommandDispatchContext) {
   return decodeCashSession(await apiRequest(`/api/v1/branches/${branchId}/${path}`, {
     method: "POST",
-    headers: { "Idempotency-Key": key },
+    headers: { "Idempotency-Key": command.idempotencyKey },
     body,
+    commandLifecycle: command.transportLifecycle,
   }))
 }
 
-function openCashSession(branchId: string, amount: string, reason: string | null, key: string) {
-  return cashCommand(branchId, "cash-sessions", { data: { opening_amount: amount, ...(reason ? { reason } : {}) } }, key)
+function openCashSession(branchId: string, amount: string, reason: string | null, command: CommandDispatchContext) {
+  return cashCommand(branchId, "cash-sessions", { data: { opening_amount: amount, ...(reason ? { reason } : {}) } }, command)
 }
 
-function countCashSession(branchId: string, amount: string, reason: string | null, key: string) {
-  return cashCommand(branchId, "cash-session/counts", { data: { actual_amount: amount, ...(reason ? { reason } : {}) } }, key)
+function countCashSession(branchId: string, amount: string, reason: string | null, command: CommandDispatchContext) {
+  return cashCommand(branchId, "cash-session/counts", { data: { actual_amount: amount, ...(reason ? { reason } : {}) } }, command)
 }
 
 export { countCashSession, decodeCashSession, openCashSession, readCashSession }

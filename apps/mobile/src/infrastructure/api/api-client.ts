@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto"
 import { fetch } from "expo/fetch"
 
 import { ApiError, ApiRepresentationError, ApiTransportError } from "@/infrastructure/api/errors"
+import type { CommandTransportLifecycle } from "@/features/command-recovery/application/command-intent"
 import { environment } from "@/infrastructure/config/environment"
 
 type ApiRequestOptions = {
@@ -11,6 +12,7 @@ type ApiRequestOptions = {
   signal?: AbortSignal
   authentication?: "required" | "none"
   token?: string
+  commandLifecycle?: CommandTransportLifecycle
 }
 
 type ApiResponse = {
@@ -46,16 +48,26 @@ async function apiRequestWithResponse(path: string, options: ApiRequestOptions =
     if (!token) {
       throw new ApiError(401, {
         error: { code: "authentication_required", message: "Phiên đăng nhập không khả dụng." },
-      })
+      }, null, "not_started")
     }
     headers.set("Authorization", `Bearer ${token}`)
   }
 
+  let requestUrl: string
+  let requestBody: string | undefined
+  try {
+    requestUrl = new URL(path, `${environment.apiBaseUrl}/`).toString()
+    requestBody = options.body === undefined ? undefined : JSON.stringify(options.body)
+  } catch {
+    throw new ApiTransportError(false)
+  }
+
   let response: Response
   try {
-    response = await fetch(new URL(path, `${environment.apiBaseUrl}/`).toString(), {
+    await options.commandLifecycle?.requestStarted()
+    response = await fetch(requestUrl, {
       method,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: requestBody,
       headers,
       signal: options.signal,
     })
@@ -64,11 +76,14 @@ async function apiRequestWithResponse(path: string, options: ApiRequestOptions =
     throw new ApiTransportError(isMutation(method))
   }
 
+  await options.commandLifecycle?.responseReceived()
+
   if (response.status === 401 && (options.authentication ?? "required") === "required") {
     unauthorizedHandler()
   }
   if (response.status === 204) {
     if (!response.ok) throw new ApiError(response.status, {})
+    await options.commandLifecycle?.responseParsed()
     return { payload: undefined, status: response.status, headers: response.headers }
   }
 
@@ -88,6 +103,7 @@ async function apiRequestWithResponse(path: string, options: ApiRequestOptions =
   if (!response.ok) {
     throw new ApiError(response.status, payload, response.headers.get("Retry-After"))
   }
+  await options.commandLifecycle?.responseParsed()
   return { payload, status: response.status, headers: response.headers }
 }
 

@@ -2,6 +2,7 @@ import type { Page, PreparationItem, PreparationTicket, PreparationTicketSummary
 
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { array, envelope, integer, optionalString, pageMeta, record, resource, string } from "@/infrastructure/api/contract-decoder"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
 function lifecycle(attributes: Record<string, unknown>) {
   return {
@@ -62,23 +63,24 @@ async function readTicket(branchId: string, ticketId: string) {
   return decodeTicket(await apiRequest(`/api/v1/branches/${branchId}/preparation-tickets/${ticketId}`))
 }
 
-async function transition(path: string, ticket: PreparationTicket, idempotencyKey: string) {
+async function transition(path: string, ticket: PreparationTicket, command: CommandDispatchContext) {
   return decodeTicket(await apiRequest(path, {
     method: "POST",
-    headers: { "Idempotency-Key": idempotencyKey, "If-Match": `"v${ticket.version}"` },
+    headers: { "Idempotency-Key": command.idempotencyKey, "If-Match": `"v${ticket.version}"` },
+    commandLifecycle: command.transportLifecycle,
   }))
 }
 
-function startItem(branchId: string, ticket: PreparationTicket, itemId: string, key: string) {
-  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/items/${itemId}/starts`, ticket, key)
+function startItem(branchId: string, ticket: PreparationTicket, itemId: string, command: CommandDispatchContext) {
+  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/items/${itemId}/starts`, ticket, command)
 }
 
-function completeItem(branchId: string, ticket: PreparationTicket, itemId: string, key: string) {
-  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/items/${itemId}/completions`, ticket, key)
+function completeItem(branchId: string, ticket: PreparationTicket, itemId: string, command: CommandDispatchContext) {
+  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/items/${itemId}/completions`, ticket, command)
 }
 
-function completeTicket(branchId: string, ticket: PreparationTicket, key: string) {
-  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/completions`, ticket, key)
+function completeTicket(branchId: string, ticket: PreparationTicket, command: CommandDispatchContext) {
+  return transition(`/api/v1/branches/${branchId}/preparation-tickets/${ticket.id}/completions`, ticket, command)
 }
 
 export { completeItem, completeTicket, decodeTicket, readTicket, readTickets, startItem }

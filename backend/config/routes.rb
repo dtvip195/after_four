@@ -228,6 +228,7 @@ Rails.application.routes.draw do
           post "loyalty-adjustment-requests/:id/decisions", to: "loyalty#decide_adjustment"
           post "catalog/variants/:variant_id/availability-changes", to: "branch_availability#change"
           post "catalog-quotes", to: "catalog#quote"
+          post "mobile-command-reconciliations", to: "mobile_command_reconciliations#create"
           resources :orders, only: %i[index show]
           post "orders", to: "order_operations#create"
           post "orders/:order_id/items", to: "order_operations#add_item"

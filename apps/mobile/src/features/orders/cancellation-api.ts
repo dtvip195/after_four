@@ -3,6 +3,7 @@ import type { Money } from "@after-four/contracts"
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { envelope, oneOf, optionalString, resource, string } from "@/infrastructure/api/contract-decoder"
 import { decodeMoney } from "@/features/orders/money"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
 const statuses = ["awaiting_owner", "executed", "closed"] as const
 const paymentStates = ["unpaid", "paid", "unknown"] as const
@@ -47,11 +48,12 @@ async function readCancellation(branchId: string, orderId: string) {
   return root.data === null ? null : decodeCancellationResource(root.data)
 }
 
-async function requestCancellation(branchId: string, orderId: string, reason: string, idempotencyKey: string) {
+async function requestCancellation(branchId: string, orderId: string, reason: string, command: CommandDispatchContext) {
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellations`, {
     method: "POST",
-    headers: { "Idempotency-Key": idempotencyKey },
+    headers: { "Idempotency-Key": command.idempotencyKey },
     body: { data: { reason } },
+    commandLifecycle: command.transportLifecycle,
   }))
   return decodeCancellationResource(root.data)
 }

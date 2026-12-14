@@ -7,7 +7,8 @@ module Api
 
         before_action :prevent_session_response_caching
         before_action :enforce_password_failure_limit!, only: :create
-        before_action :authenticate_identity_session!, only: %i[show destroy]
+        before_action :validate_identity_session!, only: :show
+        before_action :authenticate_identity_session!, only: :destroy
         before_action :require_bearer_identity_session!, only: %i[show destroy]
 
         def create

@@ -12,17 +12,20 @@ module Identity
           session_id, secret = split_cookie(cookie_value)
           return nil unless session_id && secret
 
-          row = authority.authenticate(
+          actor_from_row(authority.authenticate(
             session_id:,
             session_secret: secret
-          )
-          return nil unless row
+          ))
+        end
 
-          Application::Contracts::AuthenticatedActor.new(
-            user_id: row.fetch("user_id"),
-            organization_id: row.fetch("organization_id"),
-            session_id: row.fetch("session_id")
-          )
+        def validate(cookie_value:)
+          session_id, secret = split_cookie(cookie_value)
+          return nil unless session_id && secret
+
+          actor_from_row(authority.validate(
+            session_id:,
+            session_secret: secret
+          ))
         end
 
         def verify_csrf(actor:, cookie_value:, token:)
@@ -64,6 +67,16 @@ module Identity
         end
 
         private
+
+        def actor_from_row(row)
+          return nil unless row
+
+          Application::Contracts::AuthenticatedActor.new(
+            user_id: row.fetch("user_id"),
+            organization_id: row.fetch("organization_id"),
+            session_id: row.fetch("session_id")
+          )
+        end
 
         def split_cookie(value)
           session_id, secret, extra = value.to_s.split(".", 3)

@@ -14,6 +14,11 @@ module Identity
             $1::uuid, $2::varchar
           )
         SQL
+        VALIDATE_SQL = <<~SQL.freeze
+          SELECT * FROM public.identity_validate_session(
+            $1::uuid, $2::varchar
+          )
+        SQL
         VERIFY_CSRF_SQL = <<~SQL.freeze
           SELECT public.identity_verify_session_csrf(
             $1::uuid, $2::uuid, $3::varchar, $4::varchar
@@ -47,6 +52,14 @@ module Identity
           execute(
             session_connection_class,
             AUTHENTICATE_SQL,
+            [ session_id, session_secret ]
+          ).first
+        end
+
+        def validate(session_id:, session_secret:)
+          execute(
+            session_connection_class,
+            VALIDATE_SQL,
             [ session_id, session_secret ]
           ).first
         end

@@ -1,5 +1,6 @@
 import { apiRequest } from "@/infrastructure/api/api-client"
 import { array, envelope, integer, optionalString, record, resource, string } from "@/infrastructure/api/contract-decoder"
+import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
 type CustomerSummary = {
   id: string
@@ -29,11 +30,12 @@ async function searchCustomers(branchId: string, query: string) {
   return array(root.data).map(decodeCustomer)
 }
 
-async function registerCustomer(branchId: string, input: { displayName: string; phone: string }, key: string) {
+async function registerCustomer(branchId: string, input: { displayName: string; phone: string }, command: CommandDispatchContext) {
   const item = resource(envelope(await apiRequest(`/api/v1/branches/${branchId}/customers`, {
     method: "POST",
-    headers: { "Idempotency-Key": key },
+    headers: { "Idempotency-Key": command.idempotencyKey },
     body: { data: { display_name: input.displayName, phone: input.phone, preferred_language: "vi" } },
+    commandLifecycle: command.transportLifecycle,
   })).data, "customer")
   return decodeCustomer({ id: item.id, ...item.attributes })
 }

@@ -62,8 +62,14 @@ class ApiError extends Error {
   readonly requestId: string | null
   readonly fieldErrors: ApiFieldError[]
   readonly retryAfterSeconds: number | null
+  readonly dispatchPhase: "not_started" | "response_received"
 
-  constructor(status: number, payload: unknown, retryAfter: string | null = null) {
+  constructor(
+    status: number,
+    payload: unknown,
+    retryAfter: string | null = null,
+    dispatchPhase: "not_started" | "response_received" = "response_received",
+  ) {
     const decoded = decodeErrorPayload(payload)
     super(decoded.message)
     this.name = "ApiError"
@@ -74,6 +80,7 @@ class ApiError extends Error {
     this.requestId = decoded.requestId
     this.fieldErrors = decoded.fieldErrors
     this.retryAfterSeconds = parseRetryAfter(retryAfter)
+    this.dispatchPhase = dispatchPhase
   }
 }
 

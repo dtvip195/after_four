@@ -40,7 +40,7 @@ Two adapters exist:
 1. `FakePrinterAdapter` for deterministic tests; and
 2. `SystemPrintAdapter` over `expo-print` as an OS-dialog fallback.
 
-The system adapter HTML-escapes every backend field and supports Vietnamese Unicode at the OS renderer. Its Promise proves only that the dialog completed/closed, not that paper emerged. The integration records `submitted_to_browser` and then `unknown` (or `failed` on an OS error); it never records `operator_confirmed` automatically. A reprint creates a related Print Job with an explicit reason and the backend's original document fingerprint semantics.
+The system adapter HTML-escapes every backend field and supports Vietnamese Unicode at the OS renderer. Its Promise proves only that the dialog completed/closed, not that paper emerged. The integration records `submitted_to_browser` and then `unknown` (or `failed` on an OS error); it never records `operator_confirmed` automatically. If the application or dialog is interrupted after submission, the reloaded list exposes an operator action that records the existing audited `submitted_to_browser → unknown` transition. It never assumes success and does not automatically print again. Only `unknown`/`failed` jobs expose creation of a related reprint with an explicit reason and the backend's original document fingerprint semantics.
 
 ## 3. Hardware information still required
 
@@ -72,8 +72,9 @@ Implemented behavior:
 
 - global connection banner from `expo-network`;
 - reads report unavailable without mutating prior authoritative state;
-- mutations conservatively report unknown outcome on transport interruption;
-- the original command identity is retained for the exact same retry;
+- mutations conservatively report unknown outcome on transport, 5xx, abort, malformed-response and decoder uncertainty;
+- the original command identity is transactionally persisted before dispatch and retained across navigation/process restart for authoritative reconciliation; exact same-key retry is available only while the mounted interaction still holds the immutable payload;
+- changed payload, actor, Organization or Branch scope cannot silently reuse a pending key;
 - no background queue, AsyncStorage draft or automatic financial retry exists; and
 - logout/revocation uncertainty is explicitly reported.
 
@@ -83,13 +84,15 @@ A read-only Catalog cache is permitted in principle but is not implemented. If l
 
 When a mutation outcome is unknown:
 
-1. do not issue a different command;
-2. inspect the authoritative Order/Payment/Preparation/Print Job list when connectivity returns;
-3. if unchanged and the operator repeats the exact action, reuse its preserved key;
-4. if intent changes, create a new command identity; and
-5. escalate unresolved financial/physical outcomes through the existing reconciliation or Print Job recovery workflow.
+1. do not infer success or failure and do not automatically issue a different command;
+2. after reauthentication and Branch initialization, enumerate the actor/Organization/Branch-scoped SQLite journal;
+3. query the Rails command-reconciliation endpoint using the preserved operation, typed target and idempotency identity;
+4. record `committed` only from context-owned authoritative evidence and retain a missing receipt as `unknown`;
+5. permit an explicit exact retry only while the original mounted interaction can reconstruct the immutable payload;
+6. after navigation/restart, block the same operation and target until recovery review and one-time acknowledgement permits a distinct new intent/key; and
+7. escalate unresolved financial/physical outcomes through the recovery screen or Print Job recovery workflow.
 
-For printing specifically, an `unknown` result remains unknown. Create a related reprint only after operator review; never change the original job to confirmed because the dialog closed.
+For printing specifically, a restored `submitted_to_browser` job must first be explicitly reconciled to `unknown` with the audited backend event. An `unknown` result remains unknown. Create a related reprint only after operator review; never change the original job to confirmed because the dialog closed.
 
 ## 6. Notifications, links and background work
 
