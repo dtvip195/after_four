@@ -1,14 +1,20 @@
 # AFTER FOUR — Existing DDD Capability Audit and POS Exposure Design
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 
-**Governance state:** Phase 0 audit complete; Phase 1 exposure design proposed; no implementation authorization implied
+**Governance state:** Historical Phase 0 audit; implementation-state conclusions superseded
+
+**Superseded by:** [Project status and milestone register](after_four_project_status_and_milestone_register.md), [POS business-features status](after_four_pos_business_features_status.md), and the accepted ADRs in the [Architecture and ADR index](after_four_architecture_and_adr_index.md)
 
 **Audit date:** 2026-11-27
 
 **Scope:** Read-only inspection of the existing repository implementation
 
 **Architecture baseline:** [Owner Decision Baseline](after_four_owner_decision_baseline.md), [ADR-0011](adr/0011-project-wide-layered-ddd.md), and [ADR-0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md)
+
+> This document preserves the repository snapshot audited on 2026-11-27. Statements that business routes,
+> Cash Management, Reporting, Preparation Ticket execution, or the integrated frontend are absent are
+> historical findings and must not be used as current implementation state.
 
 ## 1. Executive conclusion
 

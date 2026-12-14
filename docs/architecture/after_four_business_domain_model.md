@@ -2,8 +2,8 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical business specification for ERD and Data Dictionary review
-**Date:** 2026-11-14  
+**Governance state:** Canonical business ownership, terminology, rules, lifecycles, and unresolved-decision specification
+**Date:** 2026-11-14; implementation reconciliation 2026-12-14
 **Scope:** Business concepts, rules, lifecycles, ownership, and cross-domain invariants. This document is implementation-independent and creates no database or API contract.
 
 **Payment clarification:** [Canonical Payment Model](after_four_payment_model.md) separates funding truth from attempt activity; it does not change the Owner-confirmed paid-before-preparation rule.
@@ -175,6 +175,29 @@ flowchart LR
   Administration consumes that contract and does not reach into Reporting persistence.
 - **Platform Notifications** retains the named Resend adapter and delivery evidence. Stage E adds safe
   Owner-visible status, not a generic integration platform.
+
+### 3.2 Implemented package responsibility map
+
+This table maps current Ruby package names to their implemented responsibility. It does not rename the
+broader business groupings above or convert a package into an authorization boundary.
+
+| Package | Implemented responsibility |
+|---|---|
+| Organization | Brand, Organization, Branch directory, ancestry, and Branch lifecycle/onboarding coordination |
+| Identity | business-user authentication, opaque Sessions, Role Assignment, capabilities, trusted authorization, and action-bound assurance |
+| Workforce | Employee and effective Employee Branch Assignment facts and lifecycle evidence |
+| Catalog | Product/Variant/Modifier identity, Branch assortment/menu, effective Price, and commercial quote authority |
+| Orders | Draft/confirmed Order, Order Items, accepted/sold terms, totals, lifecycle, and optional Customer association |
+| Payments | Payment, Attempt, reconciliation, Refund, and settlement evidence |
+| Preparation | Dispatch, Ticket/Item execution, station work, remake/deviation, handoff, delivery and printing coordination |
+| Operations | Branch-local service/table operational workflows implemented by Stage C |
+| Cash Management | drawer, Cash Session, movements, counts, handover, top-up, Expense, and discrepancy evidence |
+| Reporting | Daily Closing, financial/operational projections, cost visibility, and Branch growth reads; never source transaction authority |
+| Inventory | material/supplier/Recipe lifecycle, append-only stock movements, position projection, consumption, waste, and management valuation |
+| Customers | Profile, phone admission, consent, privacy cases, service evidence, access evidence, and controlled anonymization |
+| Loyalty | Account, append-only points ledger, redemption/reversal, and adjustment workflow |
+| Platform | Platform Administration, notification/delivery infrastructure, audit/security control-plane facilities, and database-security support |
+| Sales, Billing | Empty historical ADR-0001/ADR-0005 markers; no current runtime responsibility. Orders, Payments, Cash Management, and Reporting must not be duplicated here. |
 
 ## 4. Core entity catalog and relationships
 
@@ -537,15 +560,15 @@ Expenses have category, Branch/organization scope, amount, date, purpose, recipi
 - `OWNER_CONFIRMED` Under [`SDP-CUST-02`](after_four_sdp_cust_02_owner_decision.md), downstream Loyalty and Promotion records use pseudonymous Customer references rather than direct Customer PII when a documented business relationship must be retained. Loyalty may preserve necessary audit, reconciliation, and historical relationships; Promotions may retain a relationship only for a documented legitimate business requirement. Neither domain automatically receives the original identity or mapping, and direct PII is not retained merely for convenience when a pseudonymous reference is sufficient. This policy does not weaken `SDP-CUST-01`, restore redemption, define the identifier/mapping or re-identification mechanism, approve legal/privacy treatment, or select context topology.
 - `OWNER_CONFIRMED` Under `SDP-CUST-19`, Orders may be created and completed without a Customer Profile. Customer association is optional and requires an explicit authorized/validated flow; phone data in payment, delivery, receipt, or transaction context does not infer identity or retroactively associate Order history. Ordering preserves Order provenance.
 - `OWNER_CONFIRMED` Under `SDP-CUST-20`, Customer authority is operation-specific, scope-bound, least-privilege, and fail-closed; requester verification and operator authorization are separate. No generic role title, phone, or Customer identifier grants authority, and no cross-Brand/cross-Branch capability is inferred. Exact authority for Profile creation, ordinary Deactivate, Reactivate, anonymization approval, and ordinary undisputed former-phone release remains unresolved.
-- `OWNER_CONFIRMED` Under `SDP-CUST-21`, a material held, disputed, investigative, or authorized-manual-decision conflict requires a purpose-limited Customer Review Case. Routine validation and duplicate rejection do not automatically create one, and the case is neither unrestricted identity lookup nor a re-identification mechanism. Its physical workflow and persistence remain unapproved.
+- `OWNER_CONFIRMED` Under `SDP-CUST-21`, a material held, disputed, investigative, or authorized-manual-decision conflict requires a purpose-limited Customer Review Case. Routine validation and duplicate rejection do not automatically create one, and the case is neither unrestricted identity lookup nor a re-identification mechanism. Stage E implements purpose-bound privacy cases and decisions without granting unrestricted identity access.
 - `OWNER_CONFIRMED` Under `SDP-CUST-22`, ordinary Customer operations cannot restore or reconstruct an anonymized identity. Exceptional identity-evidence access/export requires separate authorization and qualified legal/privacy assessment; no exceptional workflow is approved.
 - `OWNER_CONFIRMED` [`SDP-SCOPE-01`](after_four_sdp_scope_01_owner_decision.md) deliberately defers broader Organization-wide versus Brand-scoped Customer identity policy and retains the initial one-Organization/one-Brand operating assumption without approving multi-Brand Customer UI/UX or cross-Brand discovery, visibility, Loyalty sharing, Promotion applicability, or benefits. `SDP-CUST-04` resolves only the phone admission-control namespace as Organization-wide. The separate `PRESERVE_OPTION_C_EVOLUTION` technical direction keeps future Organization-wide canonical identity with Brand-specific participation structurally possible, but approves no Option C business policy, context topology, schema, relationship, identifier/mapping, API, authorization, transaction, or failure-handling design.
 - `OWNER_CONFIRMED` Basic Loyalty is required in Production MVP with a persistent points ledger; accrual, redemption, and adjustment history; Customer and relevant transaction linkage; authorized manual adjustment; auditability; reconciliation and reversal evidence; and shared-across-Branches Customer/Loyalty scope (`MVP-LOY-SCOPE`; provisional reference pending explicit canonical ID allocation and crosswalk).
 - `OWNER_CONFIRMED` Advanced Promotions & Discount Engine is required in Production MVP (`MVP-PROMO-SCOPE`; provisional reference pending explicit canonical ID allocation and crosswalk). This scope confirmation does not approve individual rule types, formulas, eligibility, stacking, priority, Voucher, limit, allocation, authority, or UI policy.
 - `PROPOSED_CAPABILITY` Later design assessment covers percentage/fixed discounts; Product/Variant/Category/Order scope; conditional/time-based rules; Voucher/Coupon; stacking/exclusion/priority; eligibility/usage limits; administration/lifecycle; authoritative evaluation; confirmed-Order snapshots; administration audit; and basic Promotion reporting.
-- `WORKSHOP_AGREED` Existing logical design proposes that points accrue after successful Payment, cancellation/refund creates linked reversal entries rather than editing earned entries, point-paid value earns no new points, and applied Promotions are snapshotted on the Order. These details are not upgraded to `OWNER_CONFIRMED` by the Production MVP scope decision.
-- `UNDECIDED` Exact verification evidence and capability implementation; authority for Profile creation, ordinary Deactivate, Reactivate, anonymization approval, and ordinary undisputed former-phone release; assisted shared-phone handling; optional later association for anonymous Orders; exceptional identity-evidence access/export; exact legal basis, consent, retention periods, legal holds, disposal, and Restricted Identity Evidence treatment; Loyalty formulas, expiry, negative balance, refund allocation, cross-Branch redemption, and manual-adjustment authority; and Promotion ownership/applicability, rule semantics, stacking, priority, eligibility, Voucher behavior, usage limits, time boundaries, allocation, tax/service-charge/rounding interaction, refund/cancellation treatment, and administration/approval authority require future decisions or review.
-- `NOT_AUTHORIZED` No Customer, Loyalty, Promotion, Pricing, Order, P1/P2/P3, Package C, Identity Milestone 2B, database, API, or production implementation is authorized by these scope decisions. Final Operational Acceptance and Production Authorization remain `NOT_GRANTED`.
+- `DELEGATED_OWNER_DECISION_APPROVED` Stage E fixes the initial Loyalty policy at one point per complete 10,000 VND of eligible successful net paid value; one point redeems 1,000 VND; redemption requires at least 10 points and leaves at least 1,000 VND payable. Points do not expire and no tier exists. Successful Refunds create proportional linked reversals without editing original earning evidence; an authorized reversal may make the balance negative, while ordinary redemption may not overspend it. Manual adjustment requires request/decision separation, Owner step-up, reason, replay protection, and no self-approval.
+- `UNDECIDED` Qualified legal/privacy acceptance, final retention/legal-hold/disposal schedules, exceptional identity-evidence access/export, assisted shared-phone and carrier-reassignment handling, a later association policy for anonymous Orders, and all Promotion ownership/applicability, stacking, priority, eligibility, Voucher, usage-limit, time-boundary, allocation, tax/service-charge/rounding, refund/cancellation, and administration/approval rules remain future decisions or external review.
+- `IMPLEMENTED_NOT_OPERATIONALLY_ACCEPTED` Customer and Loyalty source, migrations, API and frontend workflows are implemented and verified in Stage E. No real Customer consent, provider activation, Production migration, deployment, legal certification, or Production Authorization follows from source completion.
 
 ## 12. Other operational domains
 
@@ -682,7 +705,7 @@ Reusing an idempotency identity with a different business payload is a conflict,
 | Completed Order exception and cancellation outcomes | Determines how completed/prepared/paid work is corrected. | Approve closure conditions, completed-order authority, remake/compensation, Refund, stock, and table-release effects. | `OPEN_DECISION` |
 | Remaining approval thresholds | Affects procurement, transfers, stock adjustments, price overrides, and promotions. | Approve configurable threshold matrix and segregation rules; Expense control thresholds are already confirmed but grant no approval exemption or spending authority. | `OPEN_DECISION` |
 | Price/tax/service-charge rules | Defines authoritative Order totals and reporting. | Approve tax treatment, service charge, rounding, zero/free policy, Modifier effects, and manual override authority. Price scope and immutable effective dating are already confirmed by `ODB-CAT-07` and `ODB-CAT-08`. | `OPEN_DECISION`, `LEGAL_VALIDATION` |
-| Loyalty and promotion values | Required before calculation can be deterministic. | Accrual/redemption/expiry rates; promotion types, limits, stacking, and refund allocation. | `OPEN_DECISION` |
+| Promotion values and behavior | Required before Promotion calculation can be deterministic. | Decide promotion types, limits, stacking, eligibility, allocation, refund treatment and administration authority. Loyalty's initial formula, no-expiry/no-tier policy and refund reversal are fixed by Stage E. | `OPEN_DECISION` |
 | Leave/overtime/payroll details | Required for correct and lawful payroll. | Leave categories/balances, rounding, breaks, overtime rates, deductions, reopening/correction policy. | `OPEN_DECISION`, `LEGAL_VALIDATION` |
 | Shift swap policy | Determines schedule accountability. | Eligibility, notice, employee acceptance, Branch Manager decision, and audit requirements. | `OPEN_DECISION` |
 | Operating Day and discrepancy handling details | Determines daily Expense aggregation, reporting, and escalation. | Preserve the confirmed initial `00:00` cutoff in each Branch's explicit timezone; define future configuration/enforcement, escalation timing, and correction handling. No discrepancy tolerance is currently approved; do not reopen confirmed float/top-up/Expense limits. | `OPEN_DECISION` |
@@ -695,24 +718,18 @@ Reusing an idempotency identity with a different business payload is a conflict,
 | Regional Manager scope | Future cross-branch authority must not leak into MVP. | Define region membership and capabilities before enabling the role. | `OPEN_DECISION` |
 | Identity security implementation | Owner decisions ID-01 through ID-34 retain the exact confirmed scope in the Identity Decision Register, but implementation evidence and Owner-led assessment are incomplete; independent and legal review are not performed. | Resolve BA-01–BA-08; define delegation races, lock release, Owner-unavailable/recovery procedures, exact password/PIN controls, production infrastructure, session monitoring, and audit retention/privacy rules; execute the [Owner-Led Review Protocol](after_four_identity_owner_led_review_protocol.md) without claiming independent or legal assurance. | `SECURITY_REVIEW_REQUIRED`, `LEGAL_PRIVACY_REVIEW_REQUIRED`, `OPEN_DECISION` |
 
-## 18. Conflicts with current repository material
+## 18. Current implementation reconciliation
 
-1. **Preparation sequencing:** Existing proposed workflows create kitchen tickets on order submission and schedule payment later. This conflicts with the `OWNER_CONFIRMED` full-payment-first rule. This v1.0 model supersedes that proposed sequence; the older documents must be revised before ERD/API work.
-2. **Organization scope:** Earlier proposals optimize for one cafe location and lack Organization/Brand/Branch ownership. Initial deployment has one Organization, one Brand, and the planned Main Branch; the schema retains Organization → Brand → Branch meaning and supports multiple Organizations and Brands without singleton constraints (`ODB-CAT-14`).
-3. **Role vocabulary:** Earlier proposals use Owner/Manager, Cashier/Service, and Barista role templates. Canonical active authorization roles are Owner, Branch Manager, and Staff; Regional Manager is reserved/inactive, while cashier, barista, server, and cleaning are operational shift duties/capabilities rather than identity roles.
-4. **Prototype behavior:** Current POS and delivery state is local fixture/UI state. Payment “success,” table selection, delivery status, and client subtotal are not business records and do not satisfy any lifecycle or invariant here.
-5. **Domain breadth:** Payroll, attendance, cash sessions, weighted-average costing, staged transfers, procurement, customers/loyalty, promotions, expenses, and approvals are absent or only partially proposed in earlier material.
+1. **Preparation sequencing:** implemented Orders, Payments and Preparation preserve the Owner-confirmed full-payment-before-dispatch rule; older pre-payment kitchen-flow proposals are historical only.
+2. **Organization scope:** Platform Administration and Stage E implement the canonical `Brand → Organization → Branch` hierarchy and multi-Branch onboarding while retaining explicit compatibility anchors.
+3. **Role vocabulary:** active authorization roles remain Owner, Branch Manager, and Staff. Cashier, barista, server and cleaning remain duties/capabilities; Regional Manager remains reserved and inactive.
+4. **Server authority:** active POS workflows use backend Catalog, Order, Payment, Preparation, Operations, Cash, Inventory, Customer and Loyalty authority. Historical fixture-only prototypes are superseded and must not be treated as current behavior.
+5. **Domain breadth:** Stages A–E implement bounded operations, cash/reporting, inventory/costing, Customer/Loyalty and multi-Branch slices. Payroll, Promotions, procurement completion, statutory accounting/tax/e-invoice and several advanced policies remain deferred rather than fabricated.
 
-These conflicts require documentation and design reconciliation, not a rewrite of working visual components.
+## 19. Next review gates
 
-## 19. Next review gate
-
-The next task is an **ERD and Data Dictionary review before Rails implementation**. That review should:
-
-1. map every canonical entity and relationship to candidate records without turning UI types into persistence models;
-2. prove Branch ownership and effective-date rules for every applicable entity;
-3. trace every invariant to constraints, application policies, transaction boundaries, idempotency, and tests;
-4. resolve or explicitly defer each open decision that blocks the first paid-order vertical slice;
-5. update the earlier workflow/domain/database proposals and record only genuinely durable engineering choices as ADRs.
-
-No Rails model, migration, controller, API, frontend change, or database schema is authorized by this document.
+Future changes must update the ERD, Data Dictionary, integrity rules, API contract and owning ADR together
+when their represented behavior changes. Immediate external or separately authorized gates are qualified
+Vietnamese legal/privacy review, real data/provider/hardware readiness, Development migration rehearsal,
+operational UAT, deployment and Production Authorization. This canonical model records current ownership
+and unresolved policy; it grants none of those operations by itself.

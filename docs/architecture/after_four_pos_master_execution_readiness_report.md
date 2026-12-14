@@ -1,6 +1,8 @@
 # AFTER_FOUR_POS_MASTER_EXECUTION_READINESS_REPORT
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
+
+**Superseded by:** [Project status and milestone register](after_four_project_status_and_milestone_register.md), [POS business-features status](after_four_pos_business_features_status.md), and the Stage A–E completion reports routed by the [documentation index](../README.md)
 
 **Prepared:** 2026-11-27
 
@@ -13,6 +15,10 @@
 **Scope:** Canonical milestone roadmap, POS 2E architecture and implemented Phase 1–4 feature-branch candidate
 
 **Runtime changes authorized by this report:** Source implementation only; no merge, deployment, Production migration/data mutation, Operational Acceptance or Production Authorization
+
+> The readiness and candidate-integration labels below preserve the 2026-11-27 to 2026-12-05 planning
+> snapshot. POS 2E, POS 2F, frontend integration, and Stages A–E later integrated; consult the superseding
+> sources above for current state. This historical report grants no current gate or Production authority.
 
 > **2026-12-05 POS 2E corrective implementation update.** The corrective branch retains the authorized aggregate/API boundary and adds transaction-bound PostgreSQL transition enforcement, restricted system Audit append, exact source replay, Outbox→Dispatch→Order lock order, fenced leases/heartbeat, an eight-attempt Application policy, immutable quarantine, safe populated migrations and stable keyset readiness beyond 100 records. The candidate is implemented and locally verified but has not been independently accepted, merged, deployed or operationally qualified; manual recovery mutation remains a later Owner decision rather than an inferred public API.
 
