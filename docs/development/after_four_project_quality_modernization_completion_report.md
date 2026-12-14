@@ -155,7 +155,7 @@ removes its containers, networks, secrets directory and volume.
 | Full backend suite | 1,394 examples, 0 failures; seed `29373`; 6m35s |
 | Backend coverage | 88.68% lines; 64.95% branches |
 | Owner/workforce lifecycle | 44 examples, 0 failures |
-| Platform Administration real-API E2E | 1 passed; Root/equal-Owner/Manager onboarding lifecycle and suspended-Branch delegation denial |
+| Platform Administration real-API E2E | 1 passed; Root/equal-Owner/Manager onboarding lifecycle and suspended-Branch Staff/delegation prevention |
 | General Playwright | 59 passed, 1 intentionally conditional skip |
 | RuboCop | 1,438 files, no offenses |
 | Packwerk | validate PASS; 1,420 files, no offenses or stale violations |

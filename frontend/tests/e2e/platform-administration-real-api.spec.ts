@@ -210,11 +210,23 @@ test("Platform Root and equal Owner complete the real administration lifecycle",
   await expect(page).toHaveURL(/\/menu$/)
 
   await page.goto("/owner/administration")
+  const staffInvitationCard = page.locator("#workforce-branch").locator("xpath=ancestor::*[@data-slot='card']")
+  await expect(staffInvitationCard.getByLabel("Branch").locator("option:checked"))
+    .toHaveText("E2E Delegated Branch")
+  await expect(staffInvitationCard.getByText(
+    "Staff invitations require an active Branch. Invite a Branch Manager to complete onboarding, or activate this Branch first.",
+    { exact: true },
+  )).toBeVisible()
+  await expect(staffInvitationCard.getByRole("button", { name: "Invite", exact: true })).toBeDisabled()
+
   const delegationCard = page.locator("#delegation-manager").locator("xpath=ancestor::*[@data-slot='card']")
   await delegationCard.getByLabel("Manager").selectOption({ label: "manager-e2e" })
-  await delegationCard.getByLabel("Branch").selectOption({ label: "E2E Delegated Branch" })
-  await delegationCard.getByRole("button", { name: "Create delegation" }).click()
-  await expect(page.getByRole("alert").filter({ hasText: "Request failed" })).toBeVisible()
+  await expect(delegationCard.getByLabel("Branch").getByRole("option", { name: "E2E Delegated Branch" }))
+    .toHaveCount(0)
+  await expect(delegationCard.getByText(
+    "Suspended Branches are unavailable. Complete and activate Branch onboarding before delegating Staff invitation authority.",
+    { exact: true },
+  )).toBeVisible()
 
   const managerAccount = page.getByText("manager-e2e", { exact: true })
     .locator("xpath=ancestor::div[contains(@class, 'rounded-lg')][1]")

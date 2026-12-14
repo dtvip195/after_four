@@ -91,6 +91,7 @@ function WorkforceInvitationCard({ brandId, branches, busy, run, actions }: Pick
   const branchId = selectedId(branches, requestedBranchId)
   const branch = branches.find((item) => item.id === branchId)
   const organizationId = typeof branch?.organization_id === "string" ? branch.organization_id : ""
+  const staffRequiresActiveBranch = roleCode === "staff" && Boolean(branchId) && branch?.status !== "active"
 
   async function submit() {
     await run(
@@ -112,14 +113,15 @@ function WorkforceInvitationCard({ brandId, branches, busy, run, actions }: Pick
   }
 
   return <Card>
-    <CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Invite Manager or Staff</CardTitle></CardHeader>
+    <CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Invite Manager or Staff</CardTitle><CardDescription>A Branch Manager may be invited during authorized onboarding. Staff invitations require an active Branch.</CardDescription></CardHeader>
     <CardContent>
       <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <div className="space-y-2"><Label htmlFor="workforce-branch">Branch</Label><select id="workforce-branch" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setRequestedBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{valueText(item.name)}</option>)}</select></div>
         <div className="space-y-2"><Label htmlFor="workforce-username">Username</Label><Input id="workforce-username" value={username} onChange={(event) => setUsername(event.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="workforce-email">Email</Label><Input id="workforce-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="workforce-role">Role</Label><select id="workforce-role" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={roleCode} onChange={(event) => setRoleCode(event.target.value)}><option value="staff">Staff</option><option value="branch_manager">Branch manager</option></select></div>
-        <Button disabled={busy || !brandId || !branchId || !organizationId || !username.trim() || !email.trim()}><UserPlus />Invite</Button>
+        {staffRequiresActiveBranch && <p className="text-sm text-muted-foreground" role="status">Staff invitations require an active Branch. Invite a Branch Manager to complete onboarding, or activate this Branch first.</p>}
+        <Button disabled={busy || !brandId || !branchId || !organizationId || !username.trim() || !email.trim() || staffRequiresActiveBranch}><UserPlus />Invite</Button>
       </form>
     </CardContent>
   </Card>

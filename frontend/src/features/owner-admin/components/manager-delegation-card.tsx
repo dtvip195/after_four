@@ -25,10 +25,11 @@ function ManagerDelegationCard({ brandId, branches, managers, busy, run, actions
   const [managerUserId, setManagerUserId] = useState("")
   const [requestedBranchId, setRequestedBranchId] = useState("")
   const [durationHours, setDurationHours] = useState("720")
-  const branchId = branches.some((branch) => branch.id === requestedBranchId)
+  const activeBranches = branches.filter((branch) => branch.status === "active")
+  const branchId = activeBranches.some((branch) => branch.id === requestedBranchId)
     ? requestedBranchId
-    : typeof branches[0]?.id === "string" ? branches[0].id : ""
-  const branch = branches.find((item) => item.id === branchId)
+    : typeof activeBranches[0]?.id === "string" ? activeBranches[0].id : ""
+  const branch = activeBranches.find((item) => item.id === branchId)
   const organizationId = typeof branch?.organization_id === "string" ? branch.organization_id : ""
 
   async function submit() {
@@ -49,14 +50,17 @@ function ManagerDelegationCard({ brandId, branches, managers, busy, run, actions
   }
 
   return <Card>
-    <CardHeader><CardTitle>Delegate Staff invitations to a Branch Manager</CardTitle><CardDescription>The grant is bound to one active Manager and Branch. It never permits inviting another Manager.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Delegate Staff invitations to a Branch Manager</CardTitle><CardDescription>The grant is bound to one active Manager and active Branch. It never permits inviting another Manager.</CardDescription></CardHeader>
     <CardContent>
       <form className="grid gap-3 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <div className="space-y-2"><Label htmlFor="delegation-manager">Manager</Label><select id="delegation-manager" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={managerUserId} onChange={(event) => setManagerUserId(event.target.value)}><option value="">Select a Manager</option>{managers.map((item) => <option key={String(item.id)} value={String(item.id)}>{text(item.username)}</option>)}</select></div>
-        <div className="space-y-2"><Label htmlFor="delegation-branch">Branch</Label><select id="delegation-branch" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setRequestedBranchId(event.target.value)}>{branches.map((item) => <option key={String(item.id)} value={String(item.id)}>{text(item.name)}</option>)}</select></div>
+        <div className="space-y-2"><Label htmlFor="delegation-branch">Branch</Label><select id="delegation-branch" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={branchId} onChange={(event) => setRequestedBranchId(event.target.value)}>{activeBranches.length === 0 && <option value="">No active Branch available</option>}{activeBranches.map((item) => <option key={String(item.id)} value={String(item.id)}>{text(item.name)}</option>)}</select></div>
         <div className="space-y-2"><Label htmlFor="delegation-hours">Duration in hours</Label><Input id="delegation-hours" type="number" min="1" max="2160" value={durationHours} onChange={(event) => setDurationHours(event.target.value)} /></div>
         <div className="flex items-end"><Button disabled={busy || !brandId || !managerUserId || !branchId || !organizationId || !Number.isInteger(Number(durationHours))}><Plus />Create delegation</Button></div>
       </form>
+      <p className="mt-3 text-sm text-muted-foreground" role="status">{activeBranches.length === 0
+        ? "No active Branch is available. Complete and activate Branch onboarding before creating a delegation."
+        : "Suspended Branches are unavailable. Complete and activate Branch onboarding before delegating Staff invitation authority."}</p>
     </CardContent>
   </Card>
 }
