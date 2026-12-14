@@ -1,11 +1,15 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
-import { boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
+import { boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
 import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
 import type { CashMovementAuthorization, CashSession } from "@/features/pos/types/cash-management"
 
 type CommandOptions = { idempotencyKey: string }
+
+const cashSessionStatuses = ["open", "counting", "discrepancy_review", "handover_pending", "closed"] as const
+const cashMovementTypes = ["top_up", "correction"] as const
+const cashMovementStatuses = ["approved", "executed"] as const
 
 function command(path: string, body: unknown, options: CommandOptions) {
   return apiRequest(path, {
@@ -26,7 +30,7 @@ function decodeCashSession(value: unknown): CashSession {
     branchId: string(attributes.branch_id),
     operatingDay: string(attributes.operating_day),
     sequence: integer(attributes.sequence),
-    status: string(attributes.status) as CashSession["status"],
+    status: oneOf(attributes.status, cashSessionStatuses),
     custodianActorId: string(attributes.custodian_actor_id),
     openingExpected: decodeMoney(attributes.opening_expected),
     openingCounted: decodeMoney(attributes.opening_counted),
@@ -59,12 +63,12 @@ function decodeMovementAuthorization(value: unknown): CashMovementAuthorization 
   return {
     id: item.id,
     cashSessionId: string(attributes.cash_session_id),
-    movementType: string(attributes.movement_type) as CashMovementAuthorization["movementType"],
+    movementType: oneOf(attributes.movement_type, cashMovementTypes),
     direction,
     amount: decodeMoney(attributes.amount),
     sourceClassification: string(attributes.source_classification),
     reason: string(attributes.reason),
-    status: string(attributes.status) as CashMovementAuthorization["status"],
+    status: oneOf(attributes.status, cashMovementStatuses),
     approvedByActorId: string(attributes.approved_by_actor_id),
     executedByActorId: optionalString(attributes.executed_by_actor_id),
     approvedAt: string(attributes.approved_at),

@@ -84,11 +84,33 @@ test("a late Brand response cannot replace the newly selected Owner scope", asyn
   await page.evaluate(() => sessionStorage.setItem("after-four.owner-csrf-token", "test-csrf"))
   await selector.selectOption(brandAId)
   await expect(organizationsCard.getByText("Delayed Organization A", { exact: true })).toBeVisible()
-  await page.getByLabel("Name", { exact: true }).fill("Created on A")
+  await page.getByLabel("Branch name").fill("Unsubmitted Branch")
+  await page.getByLabel("IANA timezone").fill("Asia/Tokyo")
+  await page.getByLabel("Username", { exact: true }).fill("unsubmitted-staff")
+  await page.getByLabel("Role").selectOption("branch_manager")
+  await page.getByLabel("New Owner email").fill("unsubmitted-owner@example.test")
+  await expect(page.getByLabel("Organization name")).toHaveValue("")
+  await expect(page.getByLabel("Branch name")).toHaveValue("Unsubmitted Branch")
+  await expect(page.getByLabel("IANA timezone")).toHaveValue("Asia/Tokyo")
+  await expect(page.getByLabel("Username", { exact: true })).toHaveValue("unsubmitted-staff")
+  await expect(page.getByLabel("Role")).toHaveValue("branch_manager")
+  await expect(page.getByLabel("New Owner email")).toHaveValue("unsubmitted-owner@example.test")
+
+  await page.getByLabel("Organization name").fill("Created on A")
   await page.getByRole("button", { name: "Create", exact: true }).first().click()
   await selector.selectOption(brandBId)
   await expect(organizationsCard.getByText("Current Organization B", { exact: true })).toBeVisible()
   await expect(page.getByRole("alert").filter({ hasText: "Organization created" })).toBeVisible()
   await expect(selector).toHaveValue(brandBId)
   await expect(organizationsCard.getByText("Delayed Organization A", { exact: true })).toHaveCount(0)
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(viewport)
+    const dimensions = await page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }))
+    expect(dimensions.scrollWidth, `Owner Administration overflows at ${viewport.width}px`)
+      .toBeLessThanOrEqual(dimensions.clientWidth + 1)
+  }
 })

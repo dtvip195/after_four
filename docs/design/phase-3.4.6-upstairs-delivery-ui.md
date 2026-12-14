@@ -2,6 +2,11 @@
 
 **Document status:** SUPERSEDED
 
+> **Historical disposition — 2026-12-14:** The fixture-only source and `/upstairs-delivery` review route
+> described below were removed after repository-wide usage verification found no production workflow,
+> backend contract, navigation consumer, or authoritative business behavior. This document is retained as
+> design history only. It does not describe a current route or authorize a Delivery capability.
+
 > Trạng thái: implemented and browser-verified.
 >
 > Phạm vi: UI prototype tại `/upstairs-delivery`, dùng local state và fixture độc lập. Không có delivery workflow, order lifecycle, backend, realtime hoặc persistence.

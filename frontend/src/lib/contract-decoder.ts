@@ -34,6 +34,14 @@ function boolean(value: unknown): boolean {
   return value
 }
 
+function oneOf<const Values extends readonly string[]>(value: unknown, allowed: Values): Values[number] {
+  const candidate = string(value)
+  if (!allowed.some((allowedValue) => allowedValue === candidate)) {
+    throw new ApiRepresentationError()
+  }
+  return candidate as Values[number]
+}
+
 function envelope(value: unknown) {
   const root = record(value)
   return { data: root.data, meta: root.meta === undefined ? {} : record(root.meta) }
@@ -59,5 +67,5 @@ function pageMeta(value: unknown) {
   }
 }
 
-export { array, boolean, envelope, integer, optionalString, pageMeta, record, resource, string }
+export { array, boolean, envelope, integer, oneOf, optionalString, pageMeta, record, resource, string }
 export type { JsonRecord }

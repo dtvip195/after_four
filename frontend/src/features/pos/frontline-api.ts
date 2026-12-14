@@ -1,9 +1,13 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
-import { array, boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
+import { array, boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 
 import type { BranchAvailability, PreparationHandoff, PrintJob, PrintJobStatus } from "@/features/pos/types/operations"
 
 type CommandOptions = { idempotencyKey: string; version?: number }
+
+const handoffStatuses = ["preparing", "awaiting_ready", "ready", "handed_over"] as const
+const printSourceKinds = ["customer_receipt", "preparation_ticket"] as const
+const printJobStatuses = ["requested", "submitted_to_browser", "operator_confirmed", "failed", "unknown", "fallback_used"] as const
 
 function headers(options: CommandOptions) {
   const value: Record<string, string> = { "Idempotency-Key": options.idempotencyKey }
@@ -69,7 +73,7 @@ function decodeHandoff(value: unknown): PreparationHandoff {
     orderNumber: string(item.attributes.order_number),
     serviceChannel: string(item.attributes.service_channel),
     tableReference: optionalString(item.attributes.table_reference),
-    status: string(item.attributes.status) as PreparationHandoff["status"],
+    status: oneOf(item.attributes.status, handoffStatuses),
     unclaimed: boolean(item.attributes.unclaimed),
     readyAt: optionalString(item.attributes.ready_at),
     handedOverAt: optionalString(item.attributes.handed_over_at),
@@ -127,14 +131,14 @@ function decodePrintJob(value: unknown): PrintJob {
     version: item.version,
     branchId: string(item.attributes.branch_id),
     originalPrintJobId: optionalString(item.attributes.original_print_job_id),
-    sourceKind: string(item.attributes.source_kind) as PrintJob["sourceKind"],
+    sourceKind: oneOf(item.attributes.source_kind, printSourceKinds),
     sourceId: string(item.attributes.source_id),
     sourceNumber: string(item.attributes.source_number),
     intendedDestination: string(item.attributes.intended_destination),
     document: record(item.attributes.document),
     documentFingerprint: string(item.attributes.document_fingerprint),
     reprintReason: optionalString(item.attributes.reprint_reason),
-    status: string(item.attributes.status) as PrintJobStatus,
+    status: oneOf(item.attributes.status, printJobStatuses),
     latestReason: optionalString(item.attributes.latest_reason),
     requestedAt: string(item.attributes.requested_at),
     submittedAt: optionalString(item.attributes.submitted_at),

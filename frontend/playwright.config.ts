@@ -40,9 +40,7 @@ export default defineConfig({
           timeout: 120_000,
         }]),
     {
-      command: process.env.CI
-        ? `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`
-        : `/opt/homebrew/opt/node@24/bin/node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
       url: frontendURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

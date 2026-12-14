@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api-client"
-import { array, boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
+import { array, boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
 import type {
@@ -23,6 +23,13 @@ type CommandOptions = { idempotencyKey: string; version?: number }
 type JsonInput = Record<string, unknown>
 type IntentInput = Record<string, string | number | boolean | null>
 
+const materialKinds = ["ingredient", "buy_finished", "packaging"] as const
+const materialBaseUnits = ["g", "ml", "each"] as const
+const recipeStatuses = ["draft", "submitted", "approved", "effective", "superseded", "withdrawn", "rejected"] as const
+const inventoryPositionStates = ["not_initialized", "zero", "unvalued", "valued"] as const
+const valuationStatuses = ["valued", "unvalued"] as const
+const stocktakeStatuses = ["counted", "posted"] as const
+
 function commandHeaders(options: CommandOptions) {
   const result: Record<string, string> = { "Idempotency-Key": options.idempotencyKey }
   if (options.version !== undefined) result["If-Match"] = `"v${options.version}"`
@@ -33,8 +40,8 @@ function decodeMaterial(value: unknown): InventoryMaterial {
   const item = record(value)
   return {
     id: string(item.id), version: integer(item.version), code: string(item.code), name: string(item.name),
-    materialKind: string(item.material_kind) as InventoryMaterial["materialKind"],
-    category: string(item.category), baseUnit: string(item.base_unit) as InventoryMaterial["baseUnit"],
+    materialKind: oneOf(item.material_kind, materialKinds),
+    category: string(item.category), baseUnit: oneOf(item.base_unit, materialBaseUnits),
     purchaseUnit: string(item.purchase_unit), purchaseToBaseFactor: string(item.purchase_to_base_factor),
     active: boolean(item.active), provenanceClassification: string(item.provenance_classification),
     provenanceReference: string(item.provenance_reference),
@@ -62,7 +69,7 @@ function decodeRecipe(value: unknown): InventoryRecipe {
   const item = record(value)
   return {
     id: string(item.id), version: integer(item.version), catalogVariantId: string(item.catalog_variant_id),
-    versionNumber: integer(item.version_number), status: string(item.status) as InventoryRecipe["status"],
+    versionNumber: integer(item.version_number), status: oneOf(item.status, recipeStatuses),
     yieldQuantity: string(item.yield_quantity), yieldUnit: string(item.yield_unit),
     servingsYield: string(item.servings_yield), evidenceReference: string(item.evidence_reference),
     components: array(item.components).map(decodeComponent), effectiveAt: optionalString(item.effective_at),
@@ -75,7 +82,7 @@ function decodePosition(value: unknown): InventoryPosition {
     id: string(item.id), materialId: string(item.material_id), materialCode: string(item.material_code),
     materialName: string(item.material_name), quantity: string(item.quantity), baseUnit: string(item.base_unit),
     averageUnitCostVnd: optionalString(item.average_unit_cost_vnd),
-    state: string(item.state) as InventoryPosition["state"], movementSequence: integer(item.movement_sequence),
+    state: oneOf(item.state, inventoryPositionStates), movementSequence: integer(item.movement_sequence),
     version: integer(item.version),
   }
 }
@@ -87,7 +94,7 @@ function decodeMovement(value: unknown): InventoryMovement {
     movementType: string(item.movement_type), quantityDelta: string(item.quantity_delta),
     baseUnit: string(item.base_unit), balanceAfter: string(item.balance_after),
     totalCostVnd: optionalString(item.total_cost_vnd),
-    valuationStatus: string(item.valuation_status) as InventoryMovement["valuationStatus"],
+    valuationStatus: oneOf(item.valuation_status, valuationStatuses),
     sourceType: string(item.source_type), sourceId: string(item.source_id), effectiveAt: string(item.effective_at),
   }
 }
@@ -108,7 +115,7 @@ function decodeReceipt(value: unknown): InventoryReceipt {
 function decodeStocktake(value: unknown): InventoryStocktake {
   const item = record(value)
   return {
-    id: string(item.id), version: integer(item.version), status: string(item.status) as InventoryStocktake["status"],
+    id: string(item.id), version: integer(item.version), status: oneOf(item.status, stocktakeStatuses),
     countedAt: string(item.counted_at), postedAt: optionalString(item.posted_at), reason: optionalString(item.reason),
     lines: array(item.lines).map((entry) => {
       const line = record(entry)
