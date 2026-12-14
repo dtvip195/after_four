@@ -84,11 +84,14 @@ rbenv shell 3.4.13
 bundle _2.6.9_ install
 script/run_disposable_tests
 bin/rubocop
-bin/packwerk validate
-bin/packwerk check
-bin/rails zeitwerk:check
+script/run_disposable_tests --command -- bin/packwerk validate
+script/run_disposable_tests --command -- bin/packwerk check
 bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
 bin/bundler-audit check --update
+
+# With the local Docker topology running from the repository root:
+cd ..
+docker compose exec -T backend bin/rails zeitwerk:check
 ```
 
 Frontend checks can reuse the Docker-installed dependency volume:

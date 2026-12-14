@@ -195,6 +195,10 @@ RSpec.describe "deployment security topology" do
     expect(application_build).to be_a(Integer)
     expect(edge_build).to be < validation
     expect(validation).to be < application_build
+    expect(proof).to include(
+      'probe_edge_endpoint "/health/edge"',
+      'probe_edge_endpoint "/health/ready"'
+    )
   end
 
   it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do

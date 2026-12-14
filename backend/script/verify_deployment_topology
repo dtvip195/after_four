@@ -68,6 +68,24 @@ export AF_PROOF_DATABASE_USER="$database_user"
 export AF_PROOF_PORT="$proof_port"
 export BROWSER_ORIGIN="https://after-four.invalid"
 
+probe_edge_endpoint() {
+  local path="$1"
+  local output_file="$2"
+  local failure_message="$3"
+
+  for _attempt in $(seq 1 30); do
+    if curl --fail --silent --show-error --header "Host: after-four.invalid" \
+      "http://127.0.0.1:${proof_port}${path}" > "$output_file"; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  "${compose[@]}" logs edge backend authentication >&2
+  echo "$failure_message" >&2
+  return 1
+}
+
 "${compose[@]}" config --quiet
 "${compose[@]}" build edge
 "${compose[@]}" run --rm --no-deps edge nginx -t
@@ -195,21 +213,8 @@ done
 
 "${compose[@]}" up --detach edge
 edge_container="$("${compose[@]}" ps --quiet edge)"
-
-edge_ready=false
-for _attempt in $(seq 1 30); do
-  if curl --fail --silent --show-error --header "Host: after-four.invalid" \
-    "http://127.0.0.1:${proof_port}/health/edge" > "$proof_directory/edge-readiness.json"; then
-    edge_ready=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$edge_ready" != "true" ]]; then
-  "${compose[@]}" logs edge backend authentication >&2
-  echo "edge did not become ready" >&2
-  exit 1
-fi
+probe_edge_endpoint "/health/edge" "$proof_directory/edge-readiness.json" \
+  "edge did not become ready"
 
 backend_security_count="$(docker exec "$backend_container" bin/container-entrypoint bin/rails runner \
   'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
@@ -220,20 +225,8 @@ authentication_security_count="$(docker exec "$authentication_container" bin/con
   exit 1
 }
 
-application_ready=false
-for _attempt in $(seq 1 30); do
-  if curl --fail --silent --show-error --header "Host: after-four.invalid" \
-    "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"; then
-    application_ready=true
-    break
-  fi
-  sleep 1
-done
-if [[ "$application_ready" != "true" ]]; then
-  "${compose[@]}" logs edge backend authentication >&2
-  echo "application readiness did not pass through the edge" >&2
-  exit 1
-fi
+probe_edge_endpoint "/health/ready" "$proof_directory/readiness.json" \
+  "application readiness did not pass through the edge"
 curl --fail --silent --show-error --header "Host: after-four.invalid" \
   "http://127.0.0.1:${proof_port}/" > "$proof_directory/index.html"
 grep -Fq '<div id="root"></div>' "$proof_directory/index.html"

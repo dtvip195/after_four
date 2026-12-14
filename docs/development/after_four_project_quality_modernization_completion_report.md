@@ -77,10 +77,10 @@ testing and deployment sources.
   Domain code framework-independent.
 - Reporting growth projection uses bounded provider-owned queries and 1,000-row batches while preserving
   the public contract.
-- Owner onboarding permits beneficiary setup, existing-Owner business access, Manager invitation and
-  invitation delegation for an exact suspended Branch only where the authorized onboarding record and
-  active scoped Manager assignment exist. Unrelated suspended/closed/out-of-scope Branches still fail
-  closed.
+- Owner onboarding permits beneficiary setup, existing-Owner business access and Manager invitation for an
+  exact suspended Branch only where the authorized onboarding record exists. Staff invitation delegation
+  still requires an active Branch and an active scoped Manager assignment; suspended, closed and
+  out-of-scope Branches fail closed.
 - The production proof runner now waits for the edge and application separately, emits bounded diagnostic
   logs on readiness failure, verifies root and deep-link SPA delivery, and prevents regression of the
   explicit Nginx document root.
@@ -155,7 +155,7 @@ removes its containers, networks, secrets directory and volume.
 | Full backend suite | 1,394 examples, 0 failures; seed `29373`; 6m35s |
 | Backend coverage | 88.68% lines; 64.95% branches |
 | Owner/workforce lifecycle | 44 examples, 0 failures |
-| Platform Administration real-API E2E | 1 passed; complete Root/Owner/Manager/Staff lifecycle |
+| Platform Administration real-API E2E | 1 passed; Root/equal-Owner/Manager onboarding lifecycle and suspended-Branch delegation denial |
 | General Playwright | 59 passed, 1 intentionally conditional skip |
 | RuboCop | 1,438 files, no offenses |
 | Packwerk | validate PASS; 1,420 files, no offenses or stale violations |

@@ -321,7 +321,7 @@ RSpec.describe "Owner and workforce lifecycle completion" do
     expect(membership.reload.status).to eq("active")
   end
 
-  it "delegates Staff invitations to an assigned Manager during authorized Branch onboarding" do
+  it "rejects Staff invitation delegation while a Branch remains in onboarding" do
     organization = create(:organization_record)
     brand = organization.owning_brand
     owner, _membership, credential = create_owner(brand: brand, suffix: "onboarding-delegation")
@@ -343,21 +343,17 @@ RSpec.describe "Owner and workforce lifecycle completion" do
       role_code: "branch_manager"
     )
 
-    delegated = owner_repository.create_workforce_delegation(
-      context: context,
-      brand_id: brand.id,
-      organization_id: organization.id,
-      branch_id: branch.id,
-      manager_user_id: manager.id,
-      duration_hours: 24
-    )
-
     expect(branch.reload.platform_status).to eq("suspended")
-    expect(delegated.fetch(:delegation)).to include(
-      branch_id: branch.id,
-      manager_user_id: manager.id,
-      status: "active"
-    )
+    expect do
+      owner_repository.create_workforce_delegation(
+        context: context,
+        brand_id: brand.id,
+        organization_id: organization.id,
+        branch_id: branch.id,
+        manager_user_id: manager.id,
+        duration_hours: 24
+      )
+    end.to raise_error(KeyError, "Branch is not active in the Brand and Organization")
   end
 
   it "keeps one Owner identity's multi-Brand memberships and electorates independently scoped" do

@@ -6,35 +6,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { commandOwnerAdministration } from "@/features/owner-admin/owner-api"
 
-import type { Row } from "@/features/owner-admin/use-owner-administration-controller"
+import type { CommandRunner, OwnerAdministrationActions } from "@/features/owner-admin/use-owner-administration-controller"
 
 type OwnerProposalCardProps = {
   brandId: string
   busy: boolean
-  run: (command: () => Promise<Row>, success: string) => Promise<void>
+  run: CommandRunner
+  actions: Pick<OwnerAdministrationActions, "proposeOwner">
 }
 
-function OwnerProposalCard({ brandId, busy, run }: OwnerProposalCardProps) {
+function OwnerProposalCard({ brandId, busy, run, actions }: OwnerProposalCardProps) {
   const [email, setEmail] = useState("")
   const [displayName, setDisplayName] = useState("")
   const [reason, setReason] = useState("")
 
   async function submit() {
-    await run(async () => {
-      const result = await commandOwnerAdministration("governance-proposals", {
-        brand_id: brandId,
-        action_code: "add",
-        target_email: email.trim(),
-        target_display_name: displayName.trim(),
+    await run(
+      () => actions.proposeOwner({
+        brandId,
+        email: email.trim(),
+        displayName: displayName.trim(),
         reason: reason.trim(),
-      })
-      setEmail("")
-      setDisplayName("")
-      setReason("")
-      return result
-    }, "Owner proposal recorded.")
+      }),
+      "Owner proposal recorded.",
+      () => {
+        setEmail("")
+        setDisplayName("")
+        setReason("")
+      },
+    )
   }
 
   return <Card>

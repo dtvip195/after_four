@@ -475,13 +475,8 @@ class BrandOwnerAdministrationRepository
     manager_user_id:, duration_hours: 720)
     membership = membership_for!(context, brand_id)
     delegation = transaction_boundary.call do
-      active_branch = directory.branch_in_scope?(
-        brand_id:, organization_id:, branch_id:, active_only: true, lock: true
-      )
-      unless active_branch || authorized_manager_onboarding_branch?(
-        brand_id:, organization_id:, branch_id:, lock: true
-      )
-        raise KeyError, "Branch is not active or in authorized Manager onboarding"
+      unless directory.branch_in_scope?(brand_id:, organization_id:, branch_id:, lock: true)
+        raise KeyError, "Branch is not active in the Brand and Organization"
       end
       now = Time.current
       unless workforce_identity.active_manager?(
