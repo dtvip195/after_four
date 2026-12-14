@@ -34,7 +34,7 @@ Implemented results:
 | 9. Native mobile readiness | Complete | Architecture recommendation, capability matrix, staged plan and prerequisites recorded; no native application was started. |
 | 10. Documentation | Complete | Canonical indexes and operator/developer entry points updated; documentation validator passed. |
 | 11. Verification | Complete on the MacBook | Disposable database and Docker proofs passed; Windows-only PowerShell and real hardware behavior remain unverified. |
-| 12. PR preparation | Pending remote publication | Diff, artifacts, dependencies and secret patterns reviewed. Push/PR evidence is recorded only after publication. |
+| 12. PR preparation | Complete | Branch `feat/post-merge-operational-readiness` was pushed and [PR #209](https://github.com/dtvip195/after_four/pull/209) was opened against `development`. The PR remains unmerged. |
 
 ## 3. Security evidence
 
