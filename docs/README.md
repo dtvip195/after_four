@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-06
+**Last reconciled:** 2026-12-14 after Stage E PR #207 integration
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -40,6 +40,10 @@ The registers route readers to detail instead of restating it. If a register con
 - POS 2E Preparation architecture and sequential implementation manifest: [ADR-0015](architecture/adr/0015-pos-2e-preparation-execution.md) and [POS 2E Preparation Execution Design](architecture/after_four_pos_2e_preparation_execution_design.md).
 - POS 2F Payment settlement, reconciliation and financial corrections: [ADR-0017](architecture/adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) and [POS 2F engineering completion report](research/after_four_pos_2f_engineering_completion_report.md).
 - POS 2B–2F browser integration: [ADR-0018](architecture/adr/0018-pos-frontend-ux-integration.md), [POS Frontend & UX Integration](architecture/after_four_pos_frontend_ux_integration.md), and [completion report](research/after_four_pos_frontend_ux_integration_completion_report.md).
+- Stage A–E implementation evidence: [Stage A](development/after_four_stage_a_completion_report.md), [Stage B](development/after_four_stage_b_completion_report.md), [Stage C](development/after_four_stage_c_completion_report.md), [Stage D](development/after_four_stage_d_completion_report.md), and [Stage E](development/after_four_stage_e_completion_report.md). Completion reports prove their recorded source/test snapshots; they do not grant deployment, shared-database migration, legal acceptance, provider activation, or Production authority.
+- Inventory ownership and append-only stock ledger: [ADR-0022](architecture/adr/0022-stage-d-inventory-context-and-ledger.md).
+- Development verification conventions: [Testing Standards](development/after_four_testing_standards.md). Production preparation remains governed by the [Production deployment checklist](development/after_four_production_deployment_checklist.md) and its explicit external gates.
+- Repository-wide architecture, code-quality, documentation and Docker modernization evidence: [Project Quality Modernization Completion Report](development/after_four_project_quality_modernization_completion_report.md).
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 
 ## Status language
