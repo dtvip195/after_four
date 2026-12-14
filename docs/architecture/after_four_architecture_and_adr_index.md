@@ -25,6 +25,8 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
 | Internal frontend visual and interaction system | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md) |
 | Platform Administration | [Domain/security/governance](after_four_platform_administration.md), [API](after_four_platform_administration_api.md), [UI](after_four_platform_administration_ui.md), [Root operational recovery](after_four_platform_root_operational_recovery.md), [notification delivery](after_four_email_delivery_architecture.md), [event catalog](after_four_notification_event_catalog.md), [recipient routing](after_four_notification_recipient_routing_policy.md), [Production infrastructure](after_four_production_infrastructure_architecture.md), [Production security assessment](after_four_production_security_assessment.md), [ADR-0020](adr/0020-platform-administration-identity-and-governance.md), [ADR-0021](adr/0021-qualified-majority-owner-governance.md) |
+| Stage A–C launch and operational controls | [Project status](after_four_project_status_and_milestone_register.md), [Stage A completion](../development/after_four_stage_a_completion_report.md), [Stage B decisions](after_four_stage_b_delegated_owner_decisions.md), [Stage B completion](../development/after_four_stage_b_completion_report.md), [Stage C decisions](after_four_stage_c_delegated_owner_decisions.md), [Stage C completion](../development/after_four_stage_c_completion_report.md) |
+| Inventory and cost visibility | [ADR-0022](adr/0022-stage-d-inventory-context-and-ledger.md), [Stage D delegated decisions](after_four_stage_d_delegated_owner_decisions.md), [completion report](../development/after_four_stage_d_completion_report.md) |
 | Stage E growth and platform maturity | [Delegated decisions](after_four_stage_e_delegated_owner_decisions.md), [Vietnam privacy/legal research](../research/after_four_stage_e_vietnam_privacy_legal_research_2026_12_13.md), [completion report](../development/after_four_stage_e_completion_report.md) |
 
 ## ADR register
@@ -52,6 +54,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0019](adr/0019-pos-frontend-design-system-and-operational-ux.md) | POS frontend Design System and operational UX safeguards |
 | [0020](adr/0020-platform-administration-identity-and-governance.md) | Platform Administration identity separation, equal Owner governance, and coordination |
 | [0021](adr/0021-qualified-majority-owner-governance.md) | Qualified-majority v2 equal Owner governance policy |
+| [0022](adr/0022-stage-d-inventory-context-and-ledger.md) | Stage D Inventory context and append-only stock ledger |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

@@ -101,6 +101,7 @@ class DisposableMigrationDatabase
     20261213040200
     20261213040300
     20261213040400
+    20261214001000
   ].freeze
   A1_MIGRATION_VERSIONS = ALL_MIGRATION_VERSIONS.first(9).freeze
 
@@ -188,8 +189,8 @@ class DisposableMigrationDatabase
     ],
     indexes: EXPECTED_REFERENCE_OBJECTS.fetch(:indexes) + %w[
       ix_branches_organization ix_organizations_brand uq_branches_id_brand
-      uq_branches_id_organization_brand uq_brands_id_organization uq_brands_normalized_slug
-      uq_organizations_id_brand
+      uq_branches_id_organization uq_branches_id_organization_brand uq_brands_id_organization
+      uq_brands_normalized_slug uq_organizations_id_brand
     ]
   ).transform_values { |values| values.sort.freeze }.freeze
 

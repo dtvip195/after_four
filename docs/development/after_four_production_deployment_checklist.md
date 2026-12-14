@@ -9,7 +9,7 @@
 
 - [ ] Explicit Production deployment and migration authorization recorded.
 - [x] Owner governance policy decision recorded: `qualified-majority-v2`, 2026-12-06, [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md); existing v1 evidence remains under v1.
-- [ ] Release commit/image digest immutable; complete diff and dependency review approved.
+- [ ] Release commit and both backend/frontend image digests are immutable; complete diff and dependency review approved.
 - [ ] CI passes backend suite, frontend type/lint/build, migration/structure checks, Packwerk, RuboCop, Brakeman, Bundler Audit and npm audit.
 - [ ] Known 57 Price rows and provenance gate documented; no bypass or invented actor exists.
 - [ ] Rollback/forward-fix owner, incident commander and maintenance window named.
@@ -38,7 +38,7 @@
 2. [ ] Run one-shot migrations with the migration credential and object-owner role; capture output/timing.
 3. [ ] Run database privilege provisioning/check; runtime must not own/alter schema.
 4. [ ] Deploy authentication and runtime APIs with external dispatch disabled.
-5. [ ] Verify `/health/live`, `/health/ready`, exact host/TLS/security headers, database identity and a shared security rate-limit counter across runtime/authentication processes.
+5. [ ] Verify the compiled SPA, deep-link fallback, `/health/live`, `/health/ready`, exact host/TLS/security headers, database identity and a shared security rate-limit counter across runtime/authentication processes.
 6. [ ] Run Root/Owner/Workforce authentication, authorization, CSRF/origin and cross-tenant smoke tests.
 7. [ ] Verify Brand/Owner/Workforce/Support/Audit functions without changing Production business data beyond approved canaries.
 8. [ ] Start one Solid Queue worker/scheduler; verify queue freshness and no stale leases.

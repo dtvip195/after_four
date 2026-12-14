@@ -6,7 +6,9 @@ module Identity
       class EqualOwnerGovernancePolicy
         LEGACY_VERSION = "provisional-v1"
         VERSION = "qualified-majority-v2"
-        PROPOSAL_LIFETIME = 7.days
+        HOUR_SECONDS = 60 * 60
+        DAY_SECONDS = 24 * HOUR_SECONDS
+        PROPOSAL_LIFETIME = 7 * DAY_SECONDS
 
         Plan = Data.define(
           :policy_version,
@@ -29,19 +31,19 @@ module Identity
           attributes = case action
           when "add"
             plan_attributes(eligible:, threshold: qualified_majority(eligible.length),
-              rule: "two_thirds", notice: 48.hours)
+              rule: "two_thirds", notice: 48 * HOUR_SECONDS)
           when "depart"
             plan_attributes(eligible: [], threshold: 0, rule: "signed_self_request",
-              notice: 72.hours)
+              notice: 72 * HOUR_SECONDS)
           when "suspend"
             plan_attributes(eligible:, threshold: simple_majority(eligible.length),
-              rule: "simple_majority", notice: 24.hours)
+              rule: "simple_majority", notice: 24 * HOUR_SECONDS)
           when "emergency_suspend"
             plan_attributes(eligible:, threshold: simple_majority(eligible.length),
-              rule: "emergency_majority_review", root: true, review: 72.hours)
+              rule: "emergency_majority_review", root: true, review: 72 * HOUR_SECONDS)
           when "remove"
             plan_attributes(eligible:, threshold: qualified_majority(eligible.length),
-              rule: "two_thirds", root: true, notice: 72.hours)
+              rule: "two_thirds", root: true, notice: 72 * HOUR_SECONDS)
           when "restore"
             plan_attributes(eligible:, threshold: simple_majority(eligible.length),
               rule: "simple_majority", root: suspension_root_countersigned)
@@ -90,7 +92,7 @@ module Identity
 
         private
 
-        def plan_attributes(eligible:, threshold:, rule:, root: false, notice: 0.seconds,
+        def plan_attributes(eligible:, threshold:, rule:, root: false, notice: 0,
           review: nil)
           {
             eligible_membership_ids: eligible.freeze,

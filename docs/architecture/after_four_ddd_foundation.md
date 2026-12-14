@@ -3,7 +3,7 @@
 **Document status:** CANONICAL
 
 **Governance state:** Layered DDD is `OWNER_CONFIRMED`; Ordering/Payment/Preparation boundaries `OPP-ARCH-06`–`OPP-ARCH-12` are `OWNER_CONFIRMED_TECHNICAL_ARCHITECTURE`; the Workforce/Identity/Organization ownership boundary is an `OWNER_CONFIRMED` architecture decision; all other context topology and detailed patterns retain their stated status
-**Date:** 2026-11-14; Layered DDD decision recorded 2026-11-15; Ordering/Payment/Preparation architecture recorded 2026-11-25; Workforce/Identity/Organization ownership recorded 2026-11-26
+**Date:** 2026-11-14; Layered DDD decision recorded 2026-11-15; Ordering/Payment/Preparation architecture recorded 2026-11-25; Workforce/Identity/Organization ownership recorded 2026-11-26; implementation map reconciled 2026-12-14
 **Scope:** Layered DDD, Bounded Context vocabulary, ownership, dependencies, transactions, events, idempotency, and recovery
 
 The Owner-confirmed project-wide Layered DDD decision is recorded as `ODB-ARCH-01` in the [Owner Decision Baseline](after_four_owner_decision_baseline.md#project-wide-architecture) and accepted in [ADR-0011](adr/0011-project-wide-layered-ddd.md). [ADR-0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md) separately records the Owner-approved technical architecture `OPP-ARCH-06`–`OPP-ARCH-12` for Ordering, Payment, and Preparation. The Owner Decision Baseline also records the 2026-11-26 Workforce/Identity/Organization ownership decision without allocating a new `ODB-*` identifier. Bounded Context names, candidate aggregates and detailed coordination patterns outside those exact approvals retain their stated proposal status unless another canonical decision approves them. This document does not require a Rails engine per context or authorize implementation.
@@ -33,22 +33,31 @@ Each Bounded Context owns its behavior and data responsibilities according to th
 
 The backend filesystem collects Bounded Contexts under `backend/app/contexts/`. That collection directory is an autoload root, not a Ruby namespace: `backend/app/contexts/orders/...` still defines `Orders::...`, not `Contexts::Orders::...`. Within a context, the singular `domain/`, `application/`, and `infrastructure/` directories identify Layered DDD responsibilities. The plural `contexts/` directory therefore describes context organization without changing any established Ruby constant or business vocabulary.
 
-### Packwerk dependency pilot
+### Packwerk package and dependency map
 
-Packwerk 3.3.1 enforces declared package-level dependency direction for the nine current context directories. Each context has a strict `package.yml`; the root package remains the Rails composition and shared technical shell rather than a business context. Six contexts explicitly depend on that root package only where current source uses `ApplicationRecord`, `DomainError`, `AuditEvent`, or `OutboxEvent`. Root controllers, jobs, composition roots, and those shared technical records remain outside the context packages. This pilot does not create a shared kernel, change Ruby namespaces, move source, or approve any new context boundary.
+Packwerk 3.3.1 enforces strict declared dependencies for all 16 current context directories. The root
+package remains the Rails composition and shared technical shell rather than a business context. A
+context's `.` dependency permits use of root technical records such as `ApplicationRecord`,
+`DomainError`, `AuditEvent`, and `OutboxEvent`; it is not a business-context edge. Root controllers,
+jobs, composition roots, and those shared technical records remain outside the context packages.
 
-The approved future Workforce dependency direction is conceptual until a separately authorized Workforce implementation exists: Workforce may consume Organization Application contracts; Identity may consume narrow Workforce Application read contracts for authoritative Employee Branch Assignment facts; Workforce does not depend on Identity for assignment ownership; and composition roots wire the contracts. No Workforce package or speculative Packwerk dependency exists. The current architecture guard prohibits Identity from bypassing that future Application boundary through Workforce Infrastructure or persistence records; package dependencies must be declared only when real authorized source exists.
-
-| Consumer package | Declared context dependencies |
+| Consumer package | Declared business-context dependencies |
 |---|---|
-| `app/contexts/identity` | `app/contexts/organization` |
+| `app/contexts/identity` | `app/contexts/organization`, `app/contexts/workforce` |
+| `app/contexts/catalog` | `app/contexts/organization` |
 | `app/contexts/orders` | `app/contexts/preparation` |
 | `app/contexts/payments` | `app/contexts/orders`, `app/contexts/preparation` |
-| `app/contexts/organization`, `app/contexts/preparation`, `app/contexts/catalog`, `app/contexts/platform`, `app/contexts/sales`, `app/contexts/billing` | None |
+| `app/contexts/reporting` | `app/contexts/customers`, `app/contexts/loyalty`, `app/contexts/orders`, `app/contexts/payments` |
+| `app/contexts/cash_management`, `app/contexts/customers`, `app/contexts/inventory`, `app/contexts/loyalty`, `app/contexts/operations`, `app/contexts/organization`, `app/contexts/platform`, `app/contexts/preparation`, `app/contexts/workforce` | None |
+| `app/contexts/sales`, `app/contexts/billing` | None; empty historical markers required by accepted ADR-0001/ADR-0005 vocabulary |
 
-The declared context edges correspond to the existing consumer-owned Application contracts: Identity uses `Organization::Application::Contracts`; Orders implements against `Preparation::Application::Ports::OrderDispatchGateway`; and Payments implements against `Orders::Application::Ports::PaymentGateway` and `Preparation::Application::Ports::PaymentSettlementGateway`. A package declaration permits references anywhere in the provider package, so it cannot prove that a reference uses the required Application contract or respects Domain/Application/Infrastructure layering. Existing architecture specs remain authoritative for those finer-grained restrictions. Packwerk 3 core also does not enforce constant privacy. CI therefore runs `bin/packwerk validate`, `bin/packwerk check`, and the architecture specs before the full backend suite.
-
-For example, Organization owns Organization/Brand/Branch behavior, Catalog owns Catalog behavior, Ordering owns Order behavior, and Payment owns Payment/settlement behavior within the selected analysis below. These examples neither enumerate every proposed context nor rename or approve a context.
+The declared edges correspond to real source references, but a package declaration alone does not prove
+that a caller uses the provider's Application contract or respects Layered DDD. Architecture specs remain
+authoritative for those finer-grained restrictions. Packwerk 3 core also does not enforce constant privacy,
+so CI runs `bin/packwerk validate`, `bin/packwerk check`, and the architecture specs before the full backend
+suite. The empty Sales/Billing markers do not own runtime behavior and must not be used to recreate or
+duplicate Orders, Payments, Cash Management, or Reporting. Their removal or vocabulary amendment remains
+separately governed by the proposed ADR-0001/ADR-0005 amendment.
 
 ### Forward adoption and maturity
 
@@ -59,10 +68,13 @@ For example, Organization owns Organization/Brand/Branch behavior, Catalog owns 
 
 | Scope | Status | Evidence and boundary |
 |---|---|---|
-| A1 Organization/Brand/Branch reference foundation | `IMPLEMENTED` | Pure entities and namespaced persistence records are verified at the paths below. This status is limited to A1. |
-| Ordering, Payment and Preparation command foundation | `MIGRATED_WITH_EXPLICIT_CONTEXT_CONTRACTS` for the implemented Order, Payment and Preparation Dispatch workflows | Pure Domain objects own implemented invariants; Application use cases and narrow ports own orchestration; namespaced Infrastructure records preserve the existing schema; composition roots wire cross-context adapters. Ticket/Ticket Item workflows remain unimplemented and `OPP-ARCH-16` remains unresolved. |
-| Platform and all other existing or future contexts | `UNVERIFIED` | No project-wide Layered DDD conformance assessment is recorded. Absent implementation is not conformance evidence. |
-| Existing frontend source | `UNVERIFIED` | The forward rule applies when frontend source is changed, but no retrospective frontend Layered DDD assessment or refactor is authorized. |
+| Organization, Identity, Workforce and Platform Administration | `IMPLEMENTED_BOUNDED_SLICES` | Context-local Domain/Application/Infrastructure source, sealed authorization results, explicit composition and architecture specs protect the implemented workflows. Deployment and Production activation remain separate. |
+| Catalog, Orders, Payments, Preparation and Operations | `IMPLEMENTED_WITH_EXPLICIT_CONTEXT_CONTRACTS` | POS 2C–2F and Stages A–C provide server-authoritative Catalog/Order/Payment/Preparation/operational workflows. ADR-0015 resolves Ticket/Item ownership; `OPP-ARCH-16` is no longer open. |
+| Cash Management and Reporting | `IMPLEMENTED_BOUNDED_SLICES` | Stage B supplies Cash Session/ledger and Daily Closing/reporting workflows; source financial facts remain authoritative in their owning contexts. |
+| Inventory | `IMPLEMENTED_BOUNDED_SLICE` | Stage D and ADR-0022 establish operational Recipe, append-only stock movement and cost visibility without giving Inventory Order or Payment authority. |
+| Customers and Loyalty | `IMPLEMENTED_BOUNDED_SLICES` | Stage E supplies privacy-controlled Customer records and append-only Loyalty ledger behavior; Orders and Payments retain transaction authority. |
+| Sales and Billing markers | `HISTORICAL_EMPTY_MARKERS` | Accepted ADR-0001/ADR-0005 history is preserved. No runtime responsibility is assigned and the proposed vocabulary amendment remains unapproved. |
+| Frontend feature source | `IMPLEMENTED_WITH_SERVER_AUTHORITY` | Feature modules consume backend contracts and do not replace Domain/Application authority. A complete retrospective design-quality audit remains separate from implementation status. |
 
 ### A1 first applied example
 
@@ -97,6 +109,12 @@ The following context vocabulary is non-exhaustive and limited to contexts selec
 - Workforce/Shift
 - Reporting
 - Identity/Authorization
+- Organization/Branches
+- Customers
+- Loyalty
+- Inventory
+- Operations
+- Platform Administration
 
 [ADR-0001](adr/0001-rails-modular-monolith.md) and [ADR-0005](adr/0005-backend-repository-structure.md) use `Sales` and `Billing`, while implemented Phase 1 namespaces use `Orders`, `Payments`, and `Preparation`. `OPP-ARCH-09` retains `Orders`, `Payments`, and `Preparation` as the implementation vocabulary for the ADR-0012 remediation scope without rewriting the historical ADR text or authorizing namespace/table/class renames. The broader [ADR amendment proposal](adr/proposals/0001-0005-context-vocabulary-amendment-proposal.md) remains separately governed.
 
@@ -122,6 +140,10 @@ flowchart LR
   ORD -->|locked dispatch eligibility| PREP[Preparation]
   PAY -->|verified settlement| PREP
   PAY -->|cash tender coordination| CASH
+  ORD -->|optional Customer reference| CUST[Customers]
+  PAY -->|successful settlement/refund facts| LOY[Loyalty]
+  CUST --> LOY
+  PREP -->|item-start consumption request| INV[Inventory]
   WORK -->|Employee and duty context| CASH
   WORK -->|Employee and duty context| PREP
   ORD --> RPT[Reporting]
@@ -129,6 +151,9 @@ flowchart LR
   PREP --> RPT
   CASH --> RPT
   WORK --> RPT
+  CUST --> RPT
+  LOY --> RPT
+  INV --> RPT
 ```
 
 The arrows express allowed information/dependency direction, not unrestricted model access. Authorization remains an application-boundary concern even when contexts share a database.
@@ -148,7 +173,7 @@ The arrows express allowed information/dependency direction, not unrestricted mo
 - **Allowed dependencies:** Catalog/Pricing for current terms; Table/Service by stable reference; Identity/Authorization for trusted actor/scope; Payment/Preparation through narrow coordination interfaces.
 - **Forbidden dependencies:** frontend subtotal as authority; Payment/Preparation state copied into Order status; direct mutation of confirmed sold snapshots.
 - **Failure owner:** Ordering owns commercial retry/conflict outcome; it does not reinterpret provider or Kitchen failure.
-- **Current state:** POS 2D implements empty Draft creation, Draft-only item mutation, server Catalog evidence, explicit repricing, exact totals, immutable confirmed sold evidence, and confirmation-time Payment creation. Hold/Expire remain compatible. Cancellation/closure remain outside POS 2D.
+- **Current state:** POS 2D and later Stages A–E implement Draft mutation, server Catalog evidence, explicit repricing, exact totals, immutable confirmed sold evidence, confirmation-time Payment creation, cancellation/closure consequences, optional Customer association, and persisted Loyalty-redemption totals. Ordering does not own Payment, Customer, or Loyalty ledgers.
 
 ### 3.2 Catalog/Pricing
 
@@ -165,7 +190,7 @@ The arrows express allowed information/dependency direction, not unrestricted mo
 - **Allowed dependencies:** Organization/Branch scope.
 - **Forbidden dependencies:** Order/Payment mutation; accepting a client-calculated total as truth.
 - **Unresolved/future scope:** tax inclusion/treatment, service charge, rounding, zero/free pricing, Modifier price effects, time-based availability, manual sold-price overrides/approval, Catalog publication authority, Product lifecycle policy and commands beyond the initial exclusion, any future Product reassignment capability, future SKU normalization/support, future Soft Delete mechanics if separately authorized, identifier reuse after hypothetical physical Draft deletion, delegated-authority representation/enforcement, inventory, and media storage/vendor selection. MFA freshness/assurance/session details, audit retention/legal hold/read/export governance, and advanced retry/idempotency policy are explicitly deferred (`C0-R05`, `C0-R08`, `C0-R11`).
-- **Current state:** Package B schema/integrity infrastructure and a bounded trusted authorization foundation exist. Catalog lifecycle integration with that foundation, Brand-scoped lifecycle audit, operational role/delegation evidence, and Package C Application/Domain operations are not implemented or authorized.
+- **Current state:** POS 2C implements trusted Catalog administration, modifier applicability, Branch assortment/menu publication, immutable effective Prices, server-authoritative menu/quote reads, Brand-scoped audit and lifecycle controls. Stage D adds operational Recipe ownership in Inventory rather than Catalog. Product lifecycle exclusions and exact publication authority retain their recorded boundaries.
 
 The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_discovery.md) traces these constraints to the canonical [Owner Decision Baseline §5](after_four_owner_decision_baseline.md#5-catalogpricing-mvp). They do not approve the proposed aggregate shape, API, schema, or a change to Phase 1 Payment creation timing.
 
@@ -183,20 +208,20 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Allowed dependencies:** locked Ordering eligibility; Preparation dispatch-intent interface; Cash transaction interface for cash tender.
 - **Forbidden dependencies:** Kitchen Ticket lifecycle; direct Reporting writes; changing terminal Attempt evidence.
 - **Failure owner:** Payment owns unknown/reconciliation and financial exception state; it does not fail because delivery/printing fails.
-- **Current state:** exact-balance cash/manual-bank confirmation and late-success review are implemented. Provider reconciliation, Refund, mismatch resolution, and excess evidence are not.
+- **Current state:** exact cash and controlled manual-bank settlement, immutable Payment activity, reconciliation evidence, approved Refund request/decision/execution, and Loyalty reversal integration are implemented. Named provider automation, partial/split tender, statutory accounting and Production financial operation remain outside the verified boundary.
 
 ### 3.4 Preparation
 
 - **Responsibility:** durable paid-order handoff, Tickets, Preparation Items, station work, deviations, and delivery recovery.
-- **Authoritative state:** Preparation Dispatch and future Ticket/Item records.
-- **Aggregate roots:** Preparation Dispatch; future Preparation Ticket where station/item invariants require it.
+- **Authoritative state:** Preparation Dispatch, Ticket, Item, remake/deviation, handoff and delivery evidence.
+- **Aggregate roots:** Preparation Dispatch and Preparation Ticket under ADR-0015.
 - **Invariants:** no work without an eligible Dispatch; one logical Dispatch per Order; retries reuse identity; Ticket replay cannot duplicate work; Preparation failure cannot alter Payment.
 - **Commands:** request/retry Dispatch, consume Outbox delivery, create/locate Ticket, start/ready/complete/cancel/remake work.
 - **Idempotency:** unique Order Dispatch, event key, consumer/delivery attempt identity, Ticket/station sequence.
 - **Allowed dependencies:** immutable sold snapshots and verified dispatch intent.
 - **Forbidden dependencies:** starting work from client-visible payment success; charging again during retry.
 - **Failure owner:** Preparation owns delivery retry/operator recovery and Ticket state.
-- **Current state:** pending Dispatch and Outbox requeue exist. Publisher, consumer, Ticket/Item and delivery-attempt writer are deferred.
+- **Current state:** POS 2E and Stages B–D implement Dispatch consumption, Ticket/Item execution, station work, remake/deviation, handoff/delivery recovery, printing integration and Inventory consumption at Item start. Worker deployment isolation and Production operational acceptance remain open.
 
 ### 3.5 Table/Service
 
@@ -207,7 +232,7 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Allowed dependencies:** Organization/Branch; Ordering by stable session reference.
 - **Forbidden dependencies:** using Table UI status as Order, Payment, or authorization truth.
 - **Unresolved:** move/merge/split, deposits, no-shows, exact Order/check cardinality, and release rules.
-- **Current state:** frontend fixture and logical documentation only.
+- **Current state:** Stage C implements Branch-scoped table/floor service workflows and server-authoritative POS behavior. Reservation, deposit, merge/split and other explicitly deferred policies remain outside the implemented boundary.
 
 ### 3.6 Cash Management
 
@@ -222,7 +247,7 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Allowed dependencies:** Payment reference for cash tender; Workforce/Identity actor context; Reporting as downstream projection.
 - **Forbidden dependencies:** treating top-up as revenue; silently editing closed evidence; allowing Payment to own drawer state.
 - **Failure owner:** Cash Management owns drawer/session reconciliation and handover recovery.
-- **Current state:** logical design only. The initial Operating Day cutoff is `00:00` local time in each Branch's explicit timezone; future cutoff configuration/enforcement and the discrepancy correction flow remain unresolved. No discrepancy tolerance is approved.
+- **Current state:** Stage B implements Cash Session preparation/open/count/close/handover, immutable movement evidence, top-up and Expense controls, discrepancy handling, Daily Closing inputs and atomic cash-settlement integration. The `00:00` local Operating Day baseline remains; no unapproved discrepancy tolerance or emergency spending authority is inferred.
 
 ### 3.7 Workforce/Shift
 
@@ -243,7 +268,7 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Synchronous/asynchronous boundary:** business transactions emit committed facts/outbox intents; projection and Telegram delivery run after commit and retry idempotently.
 - **Idempotency:** report scope + period + version; delivery destination identity without exposing sensitive recipient data.
 - **Failure owner:** Reporting owns generation/delivery retry and operator visibility, never source reconciliation.
-- **Current state:** Owner Dashboard and daily Telegram are approved directions but unimplemented. Reporting follows the approved Branch-local Operating Day boundary; delivery time, recipients, formulas, Branch scope, privacy, and escalation remain unresolved.
+- **Current state:** Stage B implements Daily Closing and financial/operational reporting from authoritative sources; Stage D adds inventory cost/margin visibility; Stage E adds Brand/Branch growth projections. Named delivery activation, statutory accounting, legal acceptance and Production reporting operations remain separately gated.
 
 ### 3.9 Identity/Authorization
 
@@ -252,7 +277,7 @@ The [Catalog/Pricing Discovery and Decision Closure](after_four_catalog_pricing_
 - **Invariants:** ID-01 through ID-34; client role/Branch/device values are not authority; non-Owner Branch authorization requires the applicable capability plus effective Role Assignment and effective Employee Branch Assignment; missing, stale, unavailable, invalid, or mismatched Workforce evidence fails closed; business contexts decide business approval rules within authorized capabilities.
 - **Allowed dependencies:** Organization Application contracts, future narrow Workforce Application read contracts, and the approved business capability catalog.
 - **Forbidden dependencies:** owning or mutating Employee Branch Assignment; accessing Workforce Infrastructure or Active Record records; falling back to Role Assignment alone; inventing refund, cash, Expense, or cancellation authority from a role title; treating actor UUID validation as authentication.
-- **Current state:** the bounded authentication, Session, trusted-context, self-session authorization, Role Assignment/User–Employee Link persistence/read interfaces, action-bound MFA-assurance evidence, and real Workforce read integration are implemented. Owner and Branch Manager POS authorization requires exact Session/action MFA evidence. Organization-scoped Owner administration has a separate sealed authorization result and capability catalog that does not fabricate a Branch; it supplies the Workforce composition seam. Distinct Organization Audit read, export, and integrity capabilities can be translated only from matching sealed Identity authorization. No factor enrollment/verification ceremony, general Identity authorization-administration writer, Audit HTTP/CLI consumer, or business-route consumer exists. ADR-0006 remains Proposed; ADR-0013 supplies bounded implementation authority without granting Production Authorization.
+- **Current state:** bounded business-user and Platform Root authentication, opaque Sessions, WebAuthn factor enrollment/verification, action-bound step-up, Role Assignment/User–Employee Link evidence, Workforce integration, POS/business routes and Platform Administration authorization are implemented. Organization-scoped Owner administration and Organization Audit retain sealed, purpose-specific authorization. ADR-0006 remains Proposed, and source implementation grants no Production credential, exposure or operational authority.
 
 ## 4. Critical coordination boundaries
 
@@ -325,12 +350,9 @@ The following implemented constraints are mandatory inputs to later design:
 
 ## 7. Implementation sequencing boundary
 
-This foundation recommends later incremental slices, but authorizes none:
-
-1. server-authoritative Catalog/Pricing and Order Item snapshots after business pricing decisions;
-2. Preparation publisher/consumer and Ticket lifecycle while preserving Dispatch identity;
-3. Cash Management and atomic cash-settlement ledger after Operating Day and remaining cash details;
-4. stage-aware cancellation/Refund orchestration after remaining compensation decisions;
-5. Reporting projections and Telegram delivery after schedule/recipient/formula/privacy decisions;
-6. Identity and trusted authorization under the bounded Security Program authority in ADR-0013; business capabilities remain inactive until their owning Application use cases enforce resource scope and their audit/assurance dependencies are satisfied.
+Stages A–E and POS 2B–2F implemented the authorized slices recorded above. Remaining work must preserve
+the same context ownership and requires its own applicable authority. Current deferred areas include named
+provider activation, partial/split tender, Promotions, Reservations, payroll, statutory accounting/tax and
+e-invoice, advanced cross-Branch operations, qualified legal/privacy acceptance, deployment, and Production
+authorization. An implementation record never grants those later gates.
 

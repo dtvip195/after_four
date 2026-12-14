@@ -1,13 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { readOwnerAdministration } from "@/features/owner-admin/owner-api"
+import { commandOwnerAdministration, readOwnerAdministration } from "@/features/owner-admin/owner-api"
 import { asRecord } from "@/features/platform-admin/platform-api"
 
 type Row = Record<string, unknown>
+type CommandRunner = (
+  command: () => Promise<Row>,
+  success: string,
+  afterSuccess?: () => void,
+) => Promise<void>
+type OwnerAdministrationActions = {
+  createOrganization: (input: { brandId: string; name: string }) => Promise<Row>
+  createBranch: (input: {
+    brandId: string
+    organizationId: string
+    name: string
+    timezoneName: string
+  }) => Promise<Row>
+  inviteWorkforce: (input: {
+    brandId: string
+    organizationId: string
+    branchId: string
+    username: string
+    email: string
+    roleCode: string
+  }) => Promise<Row>
+  createWorkforceDelegation: (input: {
+    brandId: string
+    organizationId: string
+    branchId: string
+    managerUserId: string
+    durationHours: number
+  }) => Promise<Row>
+  proposeOwner: (input: {
+    brandId: string
+    email: string
+    displayName: string
+    reason: string
+  }) => Promise<Row>
+}
 
 function rows(value: unknown) { return Array.isArray(value) ? value.map(asRecord) : [] }
 
-function useOwnerAdministrationController(onCommandSuccess: () => void) {
+function useOwnerAdministrationController() {
   const [dashboard, setDashboard] = useState<Row>({})
   const [brandId, setBrandId] = useState("")
   const [organizations, setOrganizations] = useState<Row[]>([])
@@ -16,8 +51,6 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
   const [proposals, setProposals] = useState<Row[]>([])
   const [support, setSupport] = useState<Row[]>([])
   const [bankBeneficiaryConfigurations, setBankBeneficiaryConfigurations] = useState<Row[]>([])
-  const [organizationId, setOrganizationId] = useState("")
-  const [branchId, setBranchId] = useState("")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -60,8 +93,6 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
       setProposals(rows(proposalPayload.proposals))
       setSupport(rows(supportPayload.grants))
       setBankBeneficiaryConfigurations(rows(bankBeneficiaryPayload.configurations))
-      setOrganizationId((current) => current || (typeof organizationRows[0]?.id === "string" ? organizationRows[0].id : ""))
-      setBranchId((current) => current || (typeof branchRows[0]?.id === "string" ? branchRows[0].id : ""))
     } catch (value: unknown) {
       if (requestId === brandLoadSequence.current && brandIdRef.current === scopeBrandId) throw value
     }
@@ -73,15 +104,50 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void loadBrand().catch((value: unknown) => setError(value instanceof Error ? value.message : "Unable to load Brand.")) }, [loadBrand])
 
-  async function run(command: () => Promise<Row>, success: string) {
+  const actions: OwnerAdministrationActions = {
+    createOrganization: (input) => commandOwnerAdministration("organizations", {
+      brand_id: input.brandId,
+      name: input.name,
+    }),
+    createBranch: (input) => commandOwnerAdministration("branches", {
+      brand_id: input.brandId,
+      organization_id: input.organizationId,
+      name: input.name,
+      timezone_name: input.timezoneName,
+    }),
+    inviteWorkforce: (input) => commandOwnerAdministration("workforce-invitations", {
+      brand_id: input.brandId,
+      organization_id: input.organizationId,
+      branch_id: input.branchId,
+      username: input.username,
+      email: input.email,
+      role_code: input.roleCode,
+    }),
+    createWorkforceDelegation: (input) => commandOwnerAdministration("workforce-delegations", {
+      brand_id: input.brandId,
+      organization_id: input.organizationId,
+      branch_id: input.branchId,
+      manager_user_id: input.managerUserId,
+      duration_hours: input.durationHours,
+    }),
+    proposeOwner: (input) => commandOwnerAdministration("governance-proposals", {
+      brand_id: input.brandId,
+      action_code: "add",
+      target_email: input.email,
+      target_display_name: input.displayName,
+      reason: input.reason,
+    }),
+  }
+
+  const run: CommandRunner = async (command, success, afterSuccess) => {
     const commandBrandId = brandIdRef.current
     setBusy(true)
     setError(null)
     setMessage(null)
     try {
       const result = await command()
+      afterSuccess?.()
       setMessage(typeof result.delivery_token === "string" ? `${success} Delivery token (shown once): ${result.delivery_token}` : success)
-      onCommandSuccess()
       await loadDashboard()
       if (brandIdRef.current === commandBrandId) await loadBrand(commandBrandId)
     } catch (value: unknown) {
@@ -101,8 +167,6 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
     setProposals([])
     setSupport([])
     setBankBeneficiaryConfigurations([])
-    setOrganizationId("")
-    setBranchId("")
     setError(null)
     setMessage(null)
   }
@@ -110,10 +174,9 @@ function useOwnerAdministrationController(onCommandSuccess: () => void) {
   return {
     dashboard, brandId, organizations, branches, workforce, proposals, support,
     bankBeneficiaryConfigurations,
-    organizationId, setOrganizationId, branchId, setBranchId,
-    busy, message, error, loadBrand, run, changeBrand,
+    busy, message, error, loadBrand, run, actions, changeBrand,
   }
 }
 
 export { useOwnerAdministrationController }
-export type { Row }
+export type { CommandRunner, OwnerAdministrationActions, Row }

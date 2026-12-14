@@ -1,11 +1,16 @@
 import { apiRequest } from "@/lib/api-client"
-import { array, envelope, optionalString, resource, string } from "@/lib/contract-decoder"
+import { array, envelope, oneOf, optionalString, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
 import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
 import type { OrderCancellationCase, PreparationRemake } from "@/features/pos/types/operational-recovery"
 
 type CommandOptions = { idempotencyKey: string }
+
+const cancellationStatuses = ["awaiting_owner", "executed", "closed"] as const
+const paymentStates = ["unpaid", "paid", "unknown"] as const
+const preparationStates = ["none", "queued", "in_progress", "completed"] as const
+const remakeStatuses = ["requested", "approved", "queued", "completed", "cancelled"] as const
 
 function headers(options: CommandOptions) { return { "Idempotency-Key": options.idempotencyKey } }
 
@@ -15,10 +20,10 @@ function decodeCancellation(value: unknown): OrderCancellationCase {
   return {
     id: item.id,
     orderId: string(attributes.order_id),
-    status: string(attributes.status) as OrderCancellationCase["status"],
+    status: oneOf(attributes.status, cancellationStatuses),
     orderStatusSnapshot: string(attributes.order_status_snapshot),
-    paymentStateSnapshot: string(attributes.payment_state_snapshot) as OrderCancellationCase["paymentStateSnapshot"],
-    preparationStateSnapshot: string(attributes.preparation_state_snapshot) as OrderCancellationCase["preparationStateSnapshot"],
+    paymentStateSnapshot: oneOf(attributes.payment_state_snapshot, paymentStates),
+    preparationStateSnapshot: oneOf(attributes.preparation_state_snapshot, preparationStates),
     refundRequired: decodeMoney(attributes.refund_required),
     reason: string(attributes.reason),
     requestedAt: string(attributes.requested_at),
@@ -34,7 +39,7 @@ function decodeRemake(value: unknown): PreparationRemake {
   return {
     id: item.id,
     originalPreparationItemId: string(attributes.original_preparation_item_id),
-    status: string(attributes.status) as PreparationRemake["status"],
+    status: oneOf(attributes.status, remakeStatuses),
     reason: string(attributes.reason),
     requestedAt: string(attributes.requested_at),
     approvedAt: optionalString(attributes.approved_at),

@@ -7,6 +7,7 @@ import {
   apiRequest,
   storeCsrfToken,
 } from "../../src/lib/api-client"
+import { oneOf } from "../../src/lib/contract-decoder"
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -83,4 +84,12 @@ test("sends CSRF evidence and rejects malformed successful representations", asy
 test("classifies connection failures as unknown outcomes", async () => {
   globalThis.fetch = async () => { throw new Error("connection reset") }
   await expect(apiRequest("/read")).rejects.toBeInstanceOf(ApiTransportError)
+})
+
+test("decodes only explicitly allowed representation values", () => {
+  const statuses = ["open", "closed"] as const
+
+  expect(oneOf("open", statuses)).toBe("open")
+  expect(() => oneOf("invented", statuses)).toThrow(ApiRepresentationError)
+  expect(() => oneOf(1, statuses)).toThrow(ApiRepresentationError)
 })

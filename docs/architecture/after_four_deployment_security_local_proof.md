@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Date:** 2026-12-01
+**Date:** 2026-12-01; full-stack container reconciliation 2026-12-14
 
 **Authority:** Delegated Security Program implementation; no Production deployment or Production Authorization
 
@@ -15,16 +15,16 @@ This is local engineering evidence. It is not a deployed staging or Production e
 ## 2. Implemented topology
 
 ```text
-loopback-only edge (the only published port)
+loopback-only static web edge (the only published port)
                  |
-       +---------+---------+
-       |                   |
-POST /auth/session      all other routes
-       |                   |
-authentication          runtime web
-executor credential     runtime credential
-       |                   |
-       +---------+---------+------ runtime worker
+       +----------------------+--------------------+
+       |                      |                    |
+React/Vite assets   credential API routes    other API routes
+       |                      |                    |
+    browser              authentication        runtime web
+                         executor credential   runtime credential
+                                |                    |
+                                +---------+----------+--- runtime worker
                  |
         internal data network
                  |
@@ -33,7 +33,7 @@ executor credential     runtime credential
 
 The proof topology is [`backend/compose.production-proof.yml`](../../backend/compose.production-proof.yml). It has two purpose-specific Docker networks:
 
-- `edge` publishes only nginx port 8080 on host loopback, routes credential submission to the authentication process, and routes all other requests to runtime web;
+- `edge` publishes only nginx port 8080 on host loopback, serves the compiled React single-page application, routes credential submission to the authentication process, and routes other API requests to runtime web;
 - the internal `data` network connects runtime web, authentication, worker, migration, provisioning, and PostgreSQL and has no external routing.
 
 PostgreSQL, runtime web, and authentication have no published host port. Only the edge is bound to `127.0.0.1`; it is not a public-origin design. A real managed edge must keep both Rails origins private and supply separately verified TLS, Host, trusted-proxy, direct-origin-denial, monitoring, and availability evidence.
@@ -41,6 +41,8 @@ PostgreSQL, runtime web, and authentication have no published host port. Only th
 ## 3. Container controls
 
 [`backend/Dockerfile.production`](../../backend/Dockerfile.production) uses separate build and runtime stages. The runtime contains the production bundle and selected Rails source only; repository specs, research documents, and Gate tooling are not copied. The application runs as numeric UID/GID `10001:10001` and includes a database-backed readiness healthcheck.
+
+[`frontend/Dockerfile.production`](../../frontend/Dockerfile.production) separately compiles the locked frontend with Node 24 and copies only `dist/` plus the reviewed edge configuration into unprivileged Nginx. Node, npm, source files, test artifacts, and package caches are absent from the runtime stage. The edge runs as UID/GID `101:101`, uses a read-only root and exposes a process-only health endpoint; Rails readiness remains a distinct proxied probe.
 
 Backend, authentication, worker, and migration containers use:
 
@@ -81,9 +83,11 @@ The runtime and authentication route sets are also separated. Authentication exp
 
 The PostgreSQL bootstrap password is a separately mounted proof secret. It is not passed to backend, authentication, worker, or migration containers.
 
-## 5. Development Compose correction
+## 5. Development Compose
 
-[`backend/compose.yml`](../../backend/compose.yml) now binds backend and database ports to loopback. It also mounts repository [`tools/`](../../tools/) at `/tools` read-only, matching Rails specs that load `Rails.root.join("../tools/gate_c2/...")`. This corrects the prior container path defect without granting application write access to Gate tooling.
+The repository-root [`compose.yml`](../../compose.yml) is the primary local website topology. It binds frontend, backend, and PostgreSQL only to loopback, runs the worker from the same backend image, waits on database/backend health, persists PostgreSQL in a project-scoped volume, and keeps frontend dependencies in a lockfile-fingerprinted named volume. Backend gems remain image-owned so installing into an ephemeral `docker compose run --rm` container is never the dependency workflow.
+
+[`backend/compose.yml`](../../backend/compose.yml) remains a focused backend compatibility topology. Both Development definitions mount Gate tooling read-only; deployment contract tests receive a read-only repository mount instead of copying frontend or root configuration into the Rails image.
 
 Development still uses local `postgres/postgres` credentials and a privileged PostgreSQL role. Those values are development-only and provide no Production privilege evidence.
 
@@ -107,10 +111,10 @@ script/verify_deployment_topology
 
 The executable proof creates only disposable local secret files, a task-scoped image,
 networks, containers, roles, and volume. It validates the rendered Compose model,
-builds the production image, bootstraps roles, proves the migration-login/owner-role
+builds the production backend and frontend images, validates the Nginx route/static configuration, bootstraps roles, proves the migration-login/owner-role
 handoff, loads the schema, installs Restore Control under its owner, applies the final
 ACLs, verifies drift, starts runtime web/worker and isolated authentication processes,
-verifies both database identities and readiness through the edge on `127.0.0.1:55443`,
+verifies both database identities, Rails readiness, compiled SPA delivery, and the absence of Node/npm from the edge runtime through `127.0.0.1:55443`,
 inspects controls, networks, unpublished origins, and exact secret mounts,
 reports the exact local image ID, and removes its containers, networks, volume, and
 temporary secret files on exit.

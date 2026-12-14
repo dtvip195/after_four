@@ -17,17 +17,22 @@ RSpec.describe Reporting::Infrastructure::Persistence::ActiveRecordGrowthOvervie
     )
     create_account(first_customer, branch: first_branch, actor: actor, points: 12)
     create_account(second_customer, branch: second_branch, actor: actor, points: 8)
-    create_order(first_branch, actor, 80_000, "growth-order-1")
+    first_order = create_order(first_branch, actor, 80_000, "growth-order-1")
     create_order(second_branch, actor, 45_000, "growth-order-2")
+    Payments::Infrastructure::Persistence::PaymentRecord.find_by!(order_id: first_order.id).update!(
+      funding_status: "partially_refunded",
+      successful_amount: 80_000,
+      refunded_amount: 10_000
+    )
 
-    result = described_class.new.call(
+    result = ReportingComposition.growth_overview.call(
       branch_ids: [ first_branch.id, second_branch.id ],
       organization_ids: [ organization.id ]
     )
 
     expect(result.fetch(:branches).fetch(first_branch.id)).to include(
       customer_profiles_created: 1, orders: 1, gross_sales_vnd: 80_000,
-      loyalty_redemption_vnd: 0, successful_payment_vnd: 0, refunded_vnd: 0
+      loyalty_redemption_vnd: 0, successful_payment_vnd: 80_000, refunded_vnd: 10_000
     )
     expect(result.fetch(:branches).fetch(second_branch.id)).to include(
       customer_profiles_created: 1, orders: 1, gross_sales_vnd: 45_000

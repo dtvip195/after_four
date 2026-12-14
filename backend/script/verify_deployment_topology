@@ -68,7 +68,26 @@ export AF_PROOF_DATABASE_USER="$database_user"
 export AF_PROOF_PORT="$proof_port"
 export BROWSER_ORIGIN="https://after-four.invalid"
 
+probe_edge_endpoint() {
+  local path="$1"
+  local output_file="$2"
+  local failure_message="$3"
+
+  for _attempt in $(seq 1 30); do
+    if curl --fail --silent --show-error --header "Host: after-four.invalid" \
+      "http://127.0.0.1:${proof_port}${path}" > "$output_file"; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  "${compose[@]}" logs edge backend authentication >&2
+  echo "$failure_message" >&2
+  return 1
+}
+
 "${compose[@]}" config --quiet
+"${compose[@]}" build edge
 "${compose[@]}" run --rm --no-deps edge nginx -t
 "${compose[@]}" build backend
 chmod 0711 "$proof_directory"
@@ -194,6 +213,8 @@ done
 
 "${compose[@]}" up --detach edge
 edge_container="$("${compose[@]}" ps --quiet edge)"
+probe_edge_endpoint "/health/edge" "$proof_directory/edge-readiness.json" \
+  "edge did not become ready"
 
 backend_security_count="$(docker exec "$backend_container" bin/container-entrypoint bin/rails runner \
   'print Platform::SecurityRateLimitStore.build.increment("deployment-proof-shared-counter", 1, expires_in: 60)')"
@@ -204,8 +225,16 @@ authentication_security_count="$(docker exec "$authentication_container" bin/con
   exit 1
 }
 
+probe_edge_endpoint "/health/ready" "$proof_directory/readiness.json" \
+  "application readiness did not pass through the edge"
 curl --fail --silent --show-error --header "Host: after-four.invalid" \
-  "http://127.0.0.1:${proof_port}/health/ready" > "$proof_directory/readiness.json"
+  "http://127.0.0.1:${proof_port}/" > "$proof_directory/index.html"
+grep -Fq '<div id="root"></div>' "$proof_directory/index.html"
+grep -Fq '<title>AFTER FOUR</title>' "$proof_directory/index.html"
+curl --fail --silent --show-error --header "Host: after-four.invalid" \
+  "http://127.0.0.1:${proof_port}/platform/administration/overview" > "$proof_directory/deep-link.html"
+grep -Fq '<div id="root"></div>' "$proof_directory/deep-link.html"
+docker exec "$edge_container" sh -euc '! command -v node >/dev/null 2>&1; ! command -v npm >/dev/null 2>&1'
 
 runtime_identity="$(docker exec -e PGPASSWORD="$database_password" "$database_container" \
   psql --tuples-only --no-align --username "$database_user" --dbname "$database_name" \
@@ -332,3 +361,4 @@ echo "runtime_identity=after_four_runtime"
 echo "authentication_identity=after_four_identity_authentication_executor"
 echo "credential_mount_isolation=verified"
 echo "database_role_separation=verified"
+echo "frontend_static_assets=verified"

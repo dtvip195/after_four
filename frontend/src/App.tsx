@@ -5,23 +5,23 @@ import { Navigate, Route, Routes } from "react-router"
 import { AppShell } from "@/app/layout/app-shell"
 import { NotFoundPage } from "@/app/pages/not-found-page"
 import { ProtectedRoute } from "@/features/auth/components/protected-route"
-import { SignInPage } from "@/features/auth/pages/sign-in-page"
-import { SecurityPage } from "@/features/auth/pages/security-page"
 import { PlatformAdminShell } from "@/features/platform-admin/components/platform-admin-shell"
 import { PlatformProtectedRoute } from "@/features/platform-admin/components/platform-protected-route"
-import { PlatformBootstrapPage } from "@/features/platform-admin/pages/platform-bootstrap-page"
-import { PlatformSignInPage } from "@/features/platform-admin/pages/platform-sign-in-page"
-import { PlatformRecoveryPage } from "@/features/platform-admin/pages/platform-recovery-page"
 import { OwnerProtectedRoute } from "@/features/owner-admin/components/owner-protected-route"
-import { OwnerAdministrationPage } from "@/features/owner-admin/pages/owner-administration-page"
-import { OwnerInvitationPage } from "@/features/owner-admin/pages/owner-invitation-page"
-import { OwnerRecoveryPage } from "@/features/owner-admin/pages/owner-recovery-page"
-import { OwnerSignInPage } from "@/features/owner-admin/pages/owner-sign-in-page"
-import { ManagerWorkforceInvitationPage } from "@/features/owner-admin/pages/manager-workforce-invitation-page"
-import { WorkforceInvitationPage } from "@/features/owner-admin/pages/workforce-invitation-page"
-import { WorkforceRecoveryPage } from "@/features/owner-admin/pages/workforce-recovery-page"
-import { WorkforceNotificationsPage } from "@/features/notifications/workforce-notifications-page"
 
+const SignInPage = lazy(() => import("@/features/auth/pages/sign-in-page").then((module) => ({ default: module.SignInPage })))
+const SecurityPage = lazy(() => import("@/features/auth/pages/security-page").then((module) => ({ default: module.SecurityPage })))
+const PlatformBootstrapPage = lazy(() => import("@/features/platform-admin/pages/platform-bootstrap-page").then((module) => ({ default: module.PlatformBootstrapPage })))
+const PlatformSignInPage = lazy(() => import("@/features/platform-admin/pages/platform-sign-in-page").then((module) => ({ default: module.PlatformSignInPage })))
+const PlatformRecoveryPage = lazy(() => import("@/features/platform-admin/pages/platform-recovery-page").then((module) => ({ default: module.PlatformRecoveryPage })))
+const OwnerAdministrationPage = lazy(() => import("@/features/owner-admin/pages/owner-administration-page").then((module) => ({ default: module.OwnerAdministrationPage })))
+const OwnerInvitationPage = lazy(() => import("@/features/owner-admin/pages/owner-invitation-page").then((module) => ({ default: module.OwnerInvitationPage })))
+const OwnerRecoveryPage = lazy(() => import("@/features/owner-admin/pages/owner-recovery-page").then((module) => ({ default: module.OwnerRecoveryPage })))
+const OwnerSignInPage = lazy(() => import("@/features/owner-admin/pages/owner-sign-in-page").then((module) => ({ default: module.OwnerSignInPage })))
+const ManagerWorkforceInvitationPage = lazy(() => import("@/features/owner-admin/pages/manager-workforce-invitation-page").then((module) => ({ default: module.ManagerWorkforceInvitationPage })))
+const WorkforceInvitationPage = lazy(() => import("@/features/owner-admin/pages/workforce-invitation-page").then((module) => ({ default: module.WorkforceInvitationPage })))
+const WorkforceRecoveryPage = lazy(() => import("@/features/owner-admin/pages/workforce-recovery-page").then((module) => ({ default: module.WorkforceRecoveryPage })))
+const WorkforceNotificationsPage = lazy(() => import("@/features/notifications/workforce-notifications-page").then((module) => ({ default: module.WorkforceNotificationsPage })))
 const DesignSystemPage = lazy(() => import("@/app/design-system/design-system-page").then((module) => ({ default: module.DesignSystemPage })))
 const PosPage = lazy(() => import("@/features/pos/pages/pos-page").then((module) => ({ default: module.PosPage })))
 const OrdersPage = lazy(() => import("@/features/pos/pages/orders-page").then((module) => ({ default: module.OrdersPage })))
@@ -46,17 +46,17 @@ function suspended(element: React.ReactNode) { return <Suspense fallback={<PageL
 function App() {
   return <Routes>
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
-    <Route path="/sign-in" element={<SignInPage />} />
-    <Route path="/platform/bootstrap" element={<PlatformBootstrapPage />} />
-    <Route path="/platform/recovery" element={<PlatformRecoveryPage />} />
-    <Route path="/platform/sign-in" element={<PlatformSignInPage />} />
-    <Route path="/owner/sign-in" element={<OwnerSignInPage />} />
-    <Route path="/owner/invitation" element={<OwnerInvitationPage />} />
-    <Route path="/owner/recovery" element={<OwnerRecoveryPage />} />
-    <Route path="/workforce/invitation" element={<WorkforceInvitationPage />} />
-    <Route path="/workforce/recovery" element={<WorkforceRecoveryPage />} />
+    <Route path="/sign-in" element={suspended(<SignInPage />)} />
+    <Route path="/platform/bootstrap" element={suspended(<PlatformBootstrapPage />)} />
+    <Route path="/platform/recovery" element={suspended(<PlatformRecoveryPage />)} />
+    <Route path="/platform/sign-in" element={suspended(<PlatformSignInPage />)} />
+    <Route path="/owner/sign-in" element={suspended(<OwnerSignInPage />)} />
+    <Route path="/owner/invitation" element={suspended(<OwnerInvitationPage />)} />
+    <Route path="/owner/recovery" element={suspended(<OwnerRecoveryPage />)} />
+    <Route path="/workforce/invitation" element={suspended(<WorkforceInvitationPage />)} />
+    <Route path="/workforce/recovery" element={suspended(<WorkforceRecoveryPage />)} />
     <Route element={<OwnerProtectedRoute />}>
-      <Route path="/owner/administration" element={<OwnerAdministrationPage />} />
+      <Route path="/owner/administration" element={suspended(<OwnerAdministrationPage />)} />
       <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />
     </Route>
     <Route element={<PlatformProtectedRoute />}>
@@ -67,7 +67,7 @@ function App() {
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="/design-system" element={suspended(<DesignSystemPage />)} />
-      <Route path="/manager/workforce-invitations" element={<ManagerWorkforceInvitationPage />} />
+      <Route path="/manager/workforce-invitations" element={suspended(<ManagerWorkforceInvitationPage />)} />
       <Route element={<AppShell />}>
         <Route path="/dashboard" element={suspended(<OperationsDashboardPage />)} />
         <Route path="/pos" element={suspended(<PosPage />)} />
@@ -79,8 +79,8 @@ function App() {
         <Route path="/customers" element={suspended(<CustomersPage />)} />
         <Route path="/cash" element={suspended(<CashSessionPage />)} />
         <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
-        <Route path="/notifications" element={<WorkforceNotificationsPage />} />
-        <Route path="/security" element={<SecurityPage />} />
+        <Route path="/notifications" element={suspended(<WorkforceNotificationsPage />)} />
+        <Route path="/security" element={suspended(<SecurityPage />)} />
         <Route path="/menu" element={suspended(<CatalogAdminPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

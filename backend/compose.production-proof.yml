@@ -30,7 +30,10 @@ x-application-service: &application-service
 
 services:
   edge:
-    image: nginxinc/nginx-unprivileged:1.27.4-alpine3.21-slim
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile.production
+    image: after-four-frontend:security-proof
     user: "101:101"
     read_only: true
     security_opt:
