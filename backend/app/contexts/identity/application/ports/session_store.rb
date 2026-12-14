@@ -6,6 +6,10 @@ module Identity
           raise NotImplementedError
         end
 
+        def validate(cookie_value:)
+          raise NotImplementedError
+        end
+
         def verify_csrf(actor:, cookie_value:, token:)
           raise NotImplementedError
         end

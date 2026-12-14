@@ -67,3 +67,5 @@ function BranchBoundary() {
     </View>
   )
 }
+
+export { SessionBoundary }

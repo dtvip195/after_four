@@ -237,6 +237,11 @@ RSpec.describe "PostgreSQL security provisioning" do
           [ runtime_authorization.fetch(:session_id), runtime_authorization.fetch(:session_secret) ]
         ).first
         expect(authenticated.fetch("user_id")).to eq(runtime_authorization.fetch(:actor_id))
+        validated = runtime.exec_params(
+          "SELECT * FROM public.identity_validate_session($1::uuid, $2::varchar)",
+          [ runtime_authorization.fetch(:session_id), runtime_authorization.fetch(:session_secret) ]
+        ).first
+        expect(validated.fetch("user_id")).to eq(runtime_authorization.fetch(:actor_id))
         expect(runtime.exec_params(
           "SELECT public.identity_verify_session_csrf(" \
             "$1::uuid, $2::uuid, $3::varchar, $4::varchar) AS verified",
@@ -3364,6 +3369,11 @@ RSpec.describe "PostgreSQL security provisioning" do
         [ authorization.fetch(:session_id), authorization.fetch(:session_secret) ]
       ).first
       expect(authenticated.fetch("user_id")).to eq(authorization.fetch(:actor_id))
+      validated = executor.exec_params(
+        "SELECT * FROM public.identity_validate_session($1::uuid, $2::varchar)",
+        [ authorization.fetch(:session_id), authorization.fetch(:session_secret) ]
+      ).first
+      expect(validated.fetch("user_id")).to eq(authorization.fetch(:actor_id))
       expect(executor.exec_params(
         "SELECT public.identity_verify_session_csrf(" \
           "$1::uuid, $2::uuid, $3::varchar, $4::varchar) AS verified",
@@ -3463,6 +3473,12 @@ RSpec.describe "PostgreSQL security provisioning" do
       expect_sqlstate(
         reader,
         "SELECT * FROM public.identity_authenticate_session(" \
+          "'#{SecureRandom.uuid}'::uuid, 'forbidden')",
+        "42501"
+      )
+      expect_sqlstate(
+        reader,
+        "SELECT * FROM public.identity_validate_session(" \
           "'#{SecureRandom.uuid}'::uuid, 'forbidden')",
         "42501"
       )

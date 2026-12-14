@@ -23,8 +23,8 @@ import { addItem, changeQuantity, confirmOrder, createDraft, removeItem, reprice
 import { confirmCash } from "@/features/payments/payment-api"
 import { posPaneMode, productColumns } from "@/features/pos/pos-layout"
 import { ProductDialog } from "@/features/pos/product-dialog"
-import { ApiTransportError } from "@/infrastructure/api/errors"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
+import { isCommandOutcomeUnknown } from "@/infrastructure/commands/command-coordinator"
 import { colors, spacing } from "@/theme/tokens"
 
 type PosScreenProps = { scannedVariantId?: string }
@@ -46,7 +46,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
   const [selected, setSelected] = useState<CommercialMenuItem | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [showCart, setShowCart] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
   const handledScan = useRef<string | null>(null)
 
   const mode = posPaneMode(width)
@@ -90,18 +90,15 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
     })
   }, [menu, scannedVariantId])
 
-  const runCommand = async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
-    const key = intents.current.key(slot, fingerprint)
-    setBusy(slot)
+  const runCommand = async <T,>(busySlot: string, operation: string, target: string, payload: unknown, dispatch: (key: string) => Promise<T>) => {
+    setBusy(busySlot)
     setCommandError(null)
     setUnknownOutcome(false)
     try {
-      const value = await operation(key)
-      intents.current.resolved(slot)
+      const value = await executeCommand({ operation, target, payload, dispatch })
       return value
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setUnknownOutcome(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setUnknownOutcome(isCommandOutcomeUnknown(caught))
       setCommandError(caught instanceof Error ? caught.message : "Không thể hoàn tất lệnh.")
       throw caught
     } finally {
@@ -124,7 +121,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
     if (!branch) return
     const reference = channel === "dine_in" ? tableReference.trim() || null : null
     try {
-      const next = await runCommand("create", `${branch.id}:${channel}:${reference ?? ""}`, (key) =>
+      const next = await runCommand("create", "order.create", branch.id, { channel, tableReference: reference }, (key) =>
         createDraft(branch.id, channel, reference, { idempotencyKey: key }))
       setOrder(next)
       if (mode === "single") setShowCart(true)
@@ -135,20 +132,36 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
 
   const addSelected = async (input: { selections: Record<string, string[]>; note: string | null }) => {
     if (!branch || !order || !selected) return
-    const fingerprint = JSON.stringify({ order: order.id, version: order.version, variant: selected.variantId, ...input })
+    let quote
     try {
-      const next = await runCommand(`add:${selected.variantId}`, fingerprint, async (key) => {
-        const quote = await quoteVariant(branch.id, selected.variantId, input.selections)
-        if (!quote.accepted || !quote.selectionsValid) {
-          throw new Error(quote.selectionReasons.join(" · ") || "Báo giá hiện tại không được chấp nhận.")
-        }
-        return addItem(branch.id, order, {
+      quote = await quoteVariant(branch.id, selected.variantId, input.selections)
+    } catch (caught: unknown) {
+      setUnknownOutcome(false)
+      setCommandError(caught instanceof Error ? caught.message : "Không thể xác minh báo giá hiện tại.")
+      return
+    }
+    if (!quote.accepted || !quote.selectionsValid) {
+      setUnknownOutcome(false)
+      setCommandError(quote.selectionReasons.join(" · ") || "Báo giá hiện tại không được chấp nhận.")
+      return
+    }
+    try {
+      const payload = {
+        orderId: order.id,
+        version: order.version,
+        variantId: selected.variantId,
+        selections: input.selections,
+        quantity: 1,
+        note: input.note,
+      }
+      const next = await runCommand(`add:${selected.variantId}`, "order.item.add", `${order.id}:${selected.variantId}`, payload, (key) => (
+        addItem(branch.id, order, {
           variantId: selected.variantId,
           selections: input.selections,
           quantity: 1,
           note: input.note,
         }, { idempotencyKey: key })
-      })
+      ))
       setOrder(next)
       setSelected(null)
       if (mode === "single") setShowCart(true)
@@ -165,7 +178,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
       onCash={async () => {
         if (!order) return
         try {
-          await runCommand("cash", order.id, (key) => confirmCash(branch.id, order.id, key))
+          await runCommand("cash", "payment.cash.confirm", order.id, { orderId: order.id }, (key) => confirmCash(branch.id, order.id, key))
           router.push({ pathname: "/orders/[id]", params: { id: order.id } })
         } catch { /* feedback is visible */ }
       }}
@@ -175,7 +188,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
       onConfirm={async () => {
         if (!order) return
         try {
-          const next = await runCommand("confirm", `${order.id}:${order.version}`, (key) =>
+          const next = await runCommand("confirm", "order.confirm", order.id, { orderId: order.id, version: order.version }, (key) =>
             confirmOrder(branch.id, order, { idempotencyKey: key }))
           setOrder(next)
         } catch { /* feedback is visible */ }
@@ -183,21 +196,21 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
       onQuantity={async (itemId, quantity) => {
         if (!order) return
         try {
-          setOrder(await runCommand(`quantity:${itemId}`, `${order.id}:${order.version}:${itemId}:${quantity}`, (key) =>
+          setOrder(await runCommand(`quantity:${itemId}`, "order.item.quantity.change", itemId, { orderId: order.id, version: order.version, itemId, quantity }, (key) =>
             changeQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key })))
         } catch { /* feedback is visible */ }
       }}
       onRemove={async (itemId) => {
         if (!order) return
         try {
-          setOrder(await runCommand(`remove:${itemId}`, `${order.id}:${order.version}:${itemId}`, (key) =>
+          setOrder(await runCommand(`remove:${itemId}`, "order.item.remove", itemId, { orderId: order.id, version: order.version, itemId }, (key) =>
             removeItem(branch.id, order, itemId, { idempotencyKey: key })))
         } catch { /* feedback is visible */ }
       }}
       onReprice={async () => {
         if (!order) return
         try {
-          setOrder(await runCommand("reprice", `${order.id}:${order.version}`, (key) =>
+          setOrder(await runCommand("reprice", "order.reprice", order.id, { orderId: order.id, version: order.version }, (key) =>
             repriceOrder(branch.id, order, { idempotencyKey: key })))
         } catch { /* feedback is visible */ }
       }}

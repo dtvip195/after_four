@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
 import type { PreparationHandoff } from "@after-four/contracts"
@@ -11,8 +11,8 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { completeHandoff, markReady, readHandoffs } from "@/features/operations/frontline-api"
-import { ApiTransportError } from "@/infrastructure/api/errors"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
+import { isCommandOutcomeUnknown } from "@/infrastructure/commands/command-coordinator"
 import { spacing } from "@/theme/tokens"
 
 function HandoffsScreen() {
@@ -22,7 +22,7 @@ function HandoffsScreen() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unknown, setUnknown] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -35,17 +35,15 @@ function HandoffsScreen() {
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  const execute = async (slot: string, fingerprint: string, operation: (key: string) => Promise<PreparationHandoff>) => {
-    setBusy(slot)
+  const execute = async (busySlot: string, operation: string, target: string, payload: unknown, dispatch: (key: string) => Promise<PreparationHandoff>) => {
+    setBusy(busySlot)
     setError(null)
     setUnknown(false)
     try {
-      const next = await operation(intents.current.key(slot, fingerprint))
-      intents.current.resolved(slot)
+      const next = await executeCommand({ operation, target, payload, dispatch })
       setHandoffs((current) => current.map((item) => item.id === next.id ? next : item))
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setUnknown(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setUnknown(isCommandOutcomeUnknown(caught))
       setError(caught instanceof Error ? caught.message : "Không thể cập nhật bàn giao.")
     } finally { setBusy(null) }
   }
@@ -71,14 +69,18 @@ function HandoffsScreen() {
             {handoff.status === "awaiting_ready" && hasCapability("pos.preparation.handoff.execute") ? (
               <Button disabled={busy !== null} onPress={() => void execute(
                 `ready:${handoff.id}`,
-                `${handoff.ticketId}:${handoff.status}`,
+                "preparation.handoff.ready",
+                handoff.id,
+                { ticketId: handoff.ticketId, status: handoff.status },
                 (key) => markReady(branch!.id, handoff.ticketId, key),
               )}>Xác nhận sẵn sàng</Button>
             ) : null}
             {handoff.status === "ready" && hasCapability("pos.preparation.handoff.execute") ? (
               <Button disabled={busy !== null} onPress={() => void execute(
                 `handoff:${handoff.id}`,
-                `${handoff.id}:${handoff.version}`,
+                "preparation.handoff.complete",
+                handoff.id,
+                { handoffId: handoff.id, version: handoff.version },
                 (key) => completeHandoff(branch!.id, handoff, key),
               )}>Xác nhận đã bàn giao</Button>
             ) : null}

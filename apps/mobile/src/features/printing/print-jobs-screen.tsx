@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
 import type { PrintJob } from "@after-four/contracts"
@@ -13,10 +13,11 @@ import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/operations/frontline-api"
 import { SystemPrintAdapter } from "@/features/printing/printer-adapter"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
 import { spacing } from "@/theme/tokens"
 
 const printer = new SystemPrintAdapter()
+const interruptedPrintReason = "Ứng dụng không thể xác nhận kết quả sau khi hộp thoại in bị gián đoạn."
 
 function PrintJobsScreen() {
   const { branch, hasCapability } = useBranch()
@@ -26,7 +27,7 @@ function PrintJobsScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -41,16 +42,19 @@ function PrintJobsScreen() {
 
   const create = async () => {
     if (!branch || !sourceId.trim()) return
-    const slot = "create-print"
-    setBusy(slot)
+    setBusy("create-print")
     setError(null)
     try {
-      const job = await createPrintJob(branch.id, { sourceKind, sourceId: sourceId.trim() }, intents.current.key(slot, `${sourceKind}:${sourceId.trim()}`))
-      intents.current.resolved(slot)
+      const payload = { sourceKind, sourceId: sourceId.trim() }
+      const job = await executeCommand({
+        operation: "print_job.create",
+        target: sourceId.trim(),
+        payload,
+        dispatch: (key) => createPrintJob(branch.id, payload, key),
+      })
       setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)])
       setSourceId("")
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
       setError(caught instanceof Error ? caught.message : "Không thể tạo Print Job.")
     } finally { setBusy(null) }
   }
@@ -61,29 +65,43 @@ function PrintJobsScreen() {
     setBusy(slot)
     setError(null)
     try {
-      const submitted = await recordPrintEvent(
-        branch.id,
-        job,
-        "submitted_to_browser",
-        null,
-        intents.current.key(`${slot}:submit`, `${job.id}:${job.version}:submit`),
-      )
-      intents.current.resolved(`${slot}:submit`)
+      const submitted = await executeCommand({
+        operation: "print_job.submit_to_system_dialog",
+        target: job.id,
+        payload: { printJobId: job.id, version: job.version, documentFingerprint: job.documentFingerprint },
+        dispatch: (key) => recordPrintEvent(branch.id, job, "submitted_to_browser", null, key),
+      })
       setJobs((current) => current.map((item) => item.id === submitted.id ? submitted : item))
 
       const result = await printer.print(submitted)
       const status = result.outcome === "failed" ? "failed" : "unknown"
-      const completed = await recordPrintEvent(
-        branch.id,
-        submitted,
-        status,
-        result.reason,
-        intents.current.key(`${slot}:result`, `${submitted.id}:${submitted.version}:${status}:${result.reason}`),
-      )
-      intents.current.resolved(`${slot}:result`)
+      const completed = await executeCommand({
+        operation: `print_job.${status}`,
+        target: submitted.id,
+        payload: { printJobId: submitted.id, version: submitted.version, status, reason: result.reason },
+        dispatch: (key) => recordPrintEvent(branch.id, submitted, status, result.reason, key),
+      })
       setJobs((current) => current.map((item) => item.id === completed.id ? completed : item))
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Không thể hoàn tất luồng in.")
+    } finally { setBusy(null) }
+  }
+
+  const reconcileInterrupted = async (job: PrintJob) => {
+    if (!branch || job.status !== "submitted_to_browser") return
+    const slot = `reconcile:${job.id}`
+    setBusy(slot)
+    setError(null)
+    try {
+      const reconciled = await executeCommand({
+        operation: "print_job.interrupted.mark_unknown",
+        target: job.id,
+        payload: { printJobId: job.id, version: job.version, reason: interruptedPrintReason },
+        dispatch: (key) => recordPrintEvent(branch.id, job, "unknown", interruptedPrintReason, key),
+      })
+      setJobs((current) => current.map((item) => item.id === reconciled.id ? reconciled : item))
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : "Không thể đối chiếu lần in bị gián đoạn.")
     } finally { setBusy(null) }
   }
 
@@ -93,16 +111,20 @@ function PrintJobsScreen() {
     setBusy(slot)
     setError(null)
     try {
-      const next = await createPrintJob(branch.id, {
+      const payload = {
         sourceKind: job.sourceKind,
         sourceId: job.sourceId,
         originalPrintJobId: job.id,
         reprintReason: "Kết quả lần in trước chưa được xác nhận vật lý.",
-      }, intents.current.key(slot, `${job.id}:${job.documentFingerprint}:reprint`))
-      intents.current.resolved(slot)
+      }
+      const next = await executeCommand({
+        operation: "print_job.reprint.create",
+        target: job.id,
+        payload: { ...payload, documentFingerprint: job.documentFingerprint },
+        dispatch: (key) => createPrintJob(branch.id, payload, key),
+      })
       setJobs((current) => [next, ...current])
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
       setError(caught instanceof Error ? caught.message : "Không thể tạo lần in lại.")
     } finally { setBusy(null) }
   }
@@ -136,6 +158,12 @@ function PrintJobsScreen() {
             </View>
             {job.latestReason ? <AppText tone="muted">{job.latestReason}</AppText> : null}
             {job.status === "requested" && hasCapability("pos.print_jobs.execute") ? <Button disabled={busy !== null} onPress={() => void print(job)}>Mở hộp thoại in hệ thống</Button> : null}
+            {job.status === "submitted_to_browser" && hasCapability("pos.print_jobs.execute") ? (
+              <>
+                <StatusBanner tone="warning">Kết quả vật lý chưa xác định. Không in lại trước khi ghi nhận trạng thái chưa xác định.</StatusBanner>
+                <Button disabled={busy !== null} variant="outline" onPress={() => void reconcileInterrupted(job)}>Ghi nhận lần in bị gián đoạn</Button>
+              </>
+            ) : null}
             {(job.status === "failed" || job.status === "unknown") && hasCapability("pos.print_jobs.execute") ? <Button disabled={busy !== null} variant="outline" onPress={() => void reprint(job)}>Tạo lần in lại</Button> : null}
           </Card>
         ))}

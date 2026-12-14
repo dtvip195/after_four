@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
 import { formatVnd, type BankTransferInstructions, type OrderOperation, type PaymentStatus } from "@after-four/contracts"
@@ -14,8 +14,8 @@ import { useBranch } from "@/features/branch/branch-context"
 import { readCancellation, requestCancellation, type CancellationCase } from "@/features/orders/cancellation-api"
 import { readOrder } from "@/features/orders/order-api"
 import { confirmCash, readBankInstructions, readPaymentStatus } from "@/features/payments/payment-api"
-import { ApiTransportError } from "@/infrastructure/api/errors"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
+import { isCommandOutcomeUnknown } from "@/infrastructure/commands/command-coordinator"
 import { spacing } from "@/theme/tokens"
 
 function OrderDetailScreen({ orderId }: { orderId: string }) {
@@ -29,7 +29,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unknown, setUnknown] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -53,17 +53,15 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  const command = async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
+  const command = async <T,>(operation: string, target: string, payload: unknown, dispatch: (key: string) => Promise<T>) => {
     setBusy(true)
     setError(null)
     setUnknown(false)
     try {
-      const value = await operation(intents.current.key(slot, fingerprint))
-      intents.current.resolved(slot)
+      const value = await executeCommand({ operation, target, payload, dispatch })
       return value
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setUnknown(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setUnknown(isCommandOutcomeUnknown(caught))
       setError(caught instanceof Error ? caught.message : "Không thể hoàn tất lệnh.")
       throw caught
     } finally {
@@ -104,7 +102,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
           {order.status === "confirmed" && !payment.fullySettledAt && hasCapability("pos.payments.cash.confirm") ? (
             <Button disabled={busy} onPress={async () => {
               try {
-                await command("cash", order.id, (key) => confirmCash(branch!.id, order.id, key))
+                await command("payment.cash.confirm", order.id, { orderId: order.id }, (key) => confirmCash(branch!.id, order.id, key))
                 await load()
               } catch { /* state carries feedback */ }
             }}>Xác nhận đã thu đủ tiền mặt</Button>
@@ -147,7 +145,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
             <FormField label="Lý do hủy" maxLength={500} onChangeText={setReason} value={reason} />
             <Button disabled={busy || reason.trim().length === 0} variant="danger" onPress={async () => {
               try {
-                const next = await command("cancel", `${order.id}:${reason.trim()}`, (key) =>
+                const next = await command("order.cancellation.request", order.id, { orderId: order.id, reason: reason.trim() }, (key) =>
                   requestCancellation(branch!.id, order.id, reason.trim(), key))
                 setCancellation(next)
                 setReason("")

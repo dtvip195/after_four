@@ -25,6 +25,7 @@ function requireNonDevelopmentApiUrl() {
 export default ({ config }: ConfigContext): ExpoConfig => {
   const buildVariant = process.env.APP_VARIANT ?? "development"
   const production = buildVariant === "production"
+  const plugins = [...(config.plugins ?? []), "expo-sqlite"]
   if (buildVariant !== "development") requireNonDevelopmentApiUrl()
   if (!production) {
     return {
@@ -32,6 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       name: "AFTER FOUR POS",
       slug: "after-four-pos-development",
       extra: { ...config.extra, buildVariant },
+      plugins,
     }
   }
 
@@ -51,5 +53,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: requiredEnvironment("AFTER_FOUR_ANDROID_PACKAGE"),
     },
     extra: { ...config.extra, buildVariant: "production" },
+    plugins,
   }
 }

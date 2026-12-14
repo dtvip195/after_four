@@ -204,6 +204,34 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
+  it "never falls back to a valid cookie when an Authorization header is present but invalid" do
+    post "/api/v1/auth/session",
+      params: { organization_id: organization.id, username: user.username, password: password },
+      headers: origin_headers
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+
+    [ "", "   ", "Basic invalid", "Bearer", "Bearer invalid", "Bearer invalid extra", "Bearer a, Bearer b" ].each do |authorization|
+      get "/api/v1/auth/session",
+        headers: { "Cookie" => cookie, "Authorization" => authorization }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+    end
+
+    post "/api/v1/mobile/session",
+      params: { organization_id: organization.id, username: user.username, password: password },
+      headers: { "REMOTE_ADDR" => "198.51.100.78" },
+      as: :json
+    expired_token = response.parsed_body.dig("session", "token")
+    expired_session_id = response.parsed_body.dig("session", "id")
+    Identity::Infrastructure::Persistence::AuthenticationSessionRecord
+      .where(id: expired_session_id).update_all(idle_expires_at: 1.second.ago)
+
+    get "/api/v1/auth/session",
+      headers: { "Cookie" => cookie, "Authorization" => "Bearer #{expired_token}" }
+    expect(response).to have_http_status(:unauthorized)
+  end
+
   it "temporarily locks an account after the configured failed-attempt threshold" do
     Devise.maximum_attempts.times do
       post "/api/v1/auth/session",

@@ -93,8 +93,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
         return
       }
       sessionRef.current = stored
-      lastActivityAt.current = Date.now()
-      dispatch({ type: "AUTHENTICATED", session: stored })
+      dispatch({ type: "RESTORED", session: stored })
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
         await forgetLocalSession("Phiên đăng nhập đã hết hạn hoặc bị thu hồi.")

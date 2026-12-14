@@ -137,6 +137,33 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "channel")).to eq("takeaway")
   end
 
+  it "replays a committed mobile Order after the first response is lost without creating a duplicate" do
+    post "/api/v1/mobile/session",
+      params: { organization_id: organization.id, username: owner.username, password: password },
+      as: :json
+    token = response.parsed_body.dig("session", "token")
+    grant_owner_mfa("pos.orders.create")
+    headers = {
+      "Authorization" => "Bearer #{token}",
+      "Idempotency-Key" => "mobile-order-lost-response-001"
+    }
+    payload = { data: { channel: "takeaway", currency_code: "VND" } }
+
+    post "/api/v1/branches/#{branch.id}/orders", params: payload, headers: headers, as: :json
+    expect(response).to have_http_status(:created), response.body
+    committed_order_id = response.parsed_body.dig("data", "id")
+
+    # Model a process restart after commit: the first representation is intentionally ignored,
+    # and only the durable mobile key plus identical payload are retried.
+    post "/api/v1/branches/#{branch.id}/orders", params: payload, headers: headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(response.parsed_body.dig("data", "id")).to eq(committed_order_id)
+    expect(Orders::Infrastructure::Persistence::OrderRecord
+      .where(branch_id: branch.id, creation_idempotency_key: headers.fetch("Idempotency-Key")).count).to eq(1)
+  end
+
   it "rejects client prices, missing mutation proofs, and another Organization Branch" do
     cookie, csrf = sign_in_owner
     grant_owner_mfa("pos.orders.create")

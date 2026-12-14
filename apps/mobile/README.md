@@ -42,7 +42,7 @@ Production configuration fails closed until the Owner confirms the app slug, URL
 
 - `src/app`: thin Expo Router routes
 - `src/features`: feature-local presentation/application orchestration
-- `src/infrastructure`: Bearer API, strict decoders, SecureStore and command identity
+- `src/infrastructure`: Bearer API, strict decoders, SecureStore and the SQLite command journal/coordinator
 - `src/components`: reusable native UI
 - `src/theme`: AFTER FOUR native tokens
 - `e2e`: prepared Maestro flow for a controlled backend
@@ -58,8 +58,11 @@ Key documents:
 ## Security boundaries
 
 - Staff opaque Sessions are stored only in SecureStore.
+- A cold process validates any stored Session without renewing server idle evidence, then stays locked until password reauthentication.
+- Idempotent mutation identity is written to app-private SQLite before dispatch and survives navigation/restart; raw payloads and credentials are not journaled.
+- Unknown commands are never replayed automatically. Only an operator's identical retry reuses the retained key.
 - Owner/Manager and sensitive actions remain blocked without the existing passkey assurance.
 - Platform Root is not a mobile surface.
 - No offline financial mutation queue exists.
-- The system print dialog never proves physical output; the Print Job is recorded as `unknown`.
+- The system print dialog never proves physical output; interrupted `submitted_to_browser` jobs must be explicitly marked `unknown` before reprint.
 - QR scanning accepts only exact Variant UUIDs because no retail barcode mapping exists.

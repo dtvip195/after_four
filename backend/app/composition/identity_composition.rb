@@ -21,6 +21,10 @@ module IdentityComposition
     Identity::Application::UseCases::AuthenticateSession.new(session_store: dependencies.session_store)
   end
 
+  def validate_session_use_case
+    Identity::Application::UseCases::ValidateSession.new(session_store: dependencies.session_store)
+  end
+
   def sign_out_use_case
     Identity::Application::UseCases::SignOut.new(session_store: dependencies.session_store)
   end

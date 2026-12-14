@@ -22,6 +22,7 @@ This implementation was authorized by the Native Mobile Application Development 
 | Routing | Expo Router 58.1 | `apps/mobile/src/app/` |
 | Native development | `expo-dev-client`; no committed `ios/` or `android/` directories | package/config and CNG status |
 | Credential storage | `expo-secure-store` | Session infrastructure |
+| Command recovery | `expo-sqlite` app-private journal | Command coordinator infrastructure |
 | Camera | `expo-camera` QR scanning | Scanner feature |
 | Printing fallback | `expo-print` system dialog | Printer adapter |
 | Connectivity | `expo-network` | Global offline banner |
@@ -64,7 +65,7 @@ The root boundary hydrates and verifies secure Session evidence before mounting 
 
 Detail routes remain thin adapters for orders, preparation, scanning, handoff, print jobs, availability, cash and customers. Deep-link handling is intentionally limited to the development scheme; no Universal Link/App Link association or sensitive action link is claimed. Push notification and background transaction registration are absent because no current server workflow justifies them.
 
-Foreground touch activity resets a local two-minute POS lock timer. Background time counts toward the same lock. Resuming after the threshold shows reauthentication rather than business data. This local lock does not extend, replace or override the server's idle and absolute Session limits.
+Foreground touch activity resets a local two-minute POS lock timer. Background time counts toward the same lock. Resuming after the threshold shows reauthentication rather than business data. A new application process validates any stored server credential without renewing its server idle evidence and then enters `locked`; process-local timestamps are never treated as durable activity evidence. Missing/corrupt lifecycle evidence, SecureStore failure, process termination and system restart therefore cannot unlock a protected route. This local lock does not extend, replace or override the server's idle and absolute Session limits.
 
 ## 5. Adaptive native design
 
@@ -84,7 +85,9 @@ Vietnamese is the primary UI language. VND formatting uses integer strings/`BigI
 
 Every Branch is returned by `/api/v1/pos/catalog-contexts` after server role, workforce, Organization and Branch evaluation. The response includes the server-authored, non-sensitive POS capability set used for native navigation and action visibility; endpoint authorization remains the enforcement boundary. The chosen Branch is memory-only and is revalidated on each Session mount. Device class never grants or removes a permission.
 
-Mutations send request IDs, opaque Bearer authentication, `Idempotency-Key`, and `If-Match` where the API defines version concurrency. A command registry preserves the same key only while the same command fingerprint has an unknown network outcome. A definitive response or changed intent discards the key. The application never queues financial or inventory mutations for background replay.
+Mutations send request IDs, opaque Bearer authentication, `Idempotency-Key`, and `If-Match` where the API defines version concurrency. One application-level command coordinator, independent of navigation and screen lifecycle, hashes the canonical JSON payload and transactionally records actor, Organization, Branch, operation, target, fingerprint, key and state in an app-private SQLite journal before dispatch. It stores no credential or raw request payload. The unique logical-command scope reuses the original key for an identical retry, blocks a changed payload while unresolved, and isolates different actors/Organizations/Branches. Success or a structured Rails no-commit 4xx removes the entry; transport/abort failures, malformed/truncated responses, decoder failures and uncertain server/proxy responses mark it `unknown`. A new key is never substituted for an unresolved command.
+
+The journal is recovery state, not an offline queue. It never automatically sends work after reconnect or launch. An operator-initiated identical retry replays the original key against Rails' authoritative idempotency contract; reads remain the first reconciliation path where they expose the result. Journal initialization, schema, integrity or persistence failure blocks dispatch. SQLite is selected because multiple transactional records and unique scope enforcement exceed SecureStore's credential-focused key/value role.
 
 See [Mobile API and security](after_four_mobile_api_and_security.md) and [ADR-0024](adr/0024-native-mobile-session-adapter.md) for the binding transport and identity design.
 

@@ -11,6 +11,14 @@ const session = {
 }
 
 describe("sessionReducer", () => {
+  it("locks a server-validated session restored after a cold start", () => {
+    expect(sessionReducer(initialSessionState, { type: "RESTORED", session })).toStrictEqual({
+      phase: "locked",
+      session,
+      message: null,
+    })
+  })
+
   it("locks an authenticated session without discarding the credential", () => {
     const authenticated = sessionReducer(initialSessionState, { type: "AUTHENTICATED", session })
     expect(sessionReducer(authenticated, { type: "LOCK" })).toStrictEqual({

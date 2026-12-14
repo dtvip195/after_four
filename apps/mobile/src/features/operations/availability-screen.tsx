@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
 import type { BranchAvailability } from "@after-four/contracts"
@@ -12,7 +12,7 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { changeAvailability, readAvailability } from "@/features/operations/frontline-api"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
 import { spacing } from "@/theme/tokens"
 
 function AvailabilityScreen() {
@@ -23,7 +23,7 @@ function AvailabilityScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -38,22 +38,31 @@ function AvailabilityScreen() {
 
   const submit = async () => {
     if (!branch || !selected) return
-    const slot = `availability:${selected.variantId}`
     const nextAvailable = !selected.available
+    const payload = {
+      variantId: selected.variantId,
+      version: selected.version,
+      available: nextAvailable,
+      reason: reason.trim() || null,
+      expectedRestoredAt: null,
+    }
     setBusy(true)
     setError(null)
     try {
-      const next = await changeAvailability(branch.id, selected, {
-        available: nextAvailable,
-        reason: reason.trim() || null,
-        expectedRestoredAt: null,
-      }, { idempotencyKey: intents.current.key(slot, `${selected.version}:${nextAvailable}:${reason.trim()}`) })
-      intents.current.resolved(slot)
+      const next = await executeCommand({
+        operation: "catalog.availability.change",
+        target: selected.variantId,
+        payload,
+        dispatch: (key) => changeAvailability(branch.id, selected, {
+          available: nextAvailable,
+          reason: reason.trim() || null,
+          expectedRestoredAt: null,
+        }, { idempotencyKey: key }),
+      })
       setItems((current) => current.map((item) => item.variantId === next.variantId ? next : item))
       setSelected(null)
       setReason("")
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
       setError(caught instanceof Error ? caught.message : "Không thể cập nhật khả dụng.")
     } finally { setBusy(false) }
   }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { View } from "react-native"
 
 import { AppText } from "@/components/ui/app-text"
@@ -10,7 +10,7 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { registerCustomer, searchCustomers, type CustomerSummary } from "@/features/customers/customer-api"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
 import { spacing } from "@/theme/tokens"
 
 function CustomersScreen() {
@@ -22,7 +22,7 @@ function CustomersScreen() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searched, setSearched] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const search = async () => {
     if (!branch || !query.trim()) return
@@ -36,21 +36,21 @@ function CustomersScreen() {
 
   const register = async () => {
     if (!branch || !displayName.trim() || !phone.trim()) return
-    const slot = "register-customer"
     setLoading(true)
     setError(null)
     try {
-      const customer = await registerCustomer(branch.id, {
-        displayName: displayName.trim(),
-        phone: phone.trim(),
-      }, intents.current.key(slot, `${displayName.trim()}:${phone.trim()}`))
-      intents.current.resolved(slot)
+      const payload = { displayName: displayName.trim(), phone: phone.trim() }
+      const customer = await executeCommand({
+        operation: "customer.register",
+        target: branch.id,
+        payload,
+        dispatch: (key) => registerCustomer(branch.id, payload, key),
+      })
       setCustomers((current) => [customer, ...current.filter((item) => item.id !== customer.id)])
       setDisplayName("")
       setPhone("")
       setSearched(true)
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
       setError(caught instanceof Error ? caught.message : "Không thể đăng ký khách hàng.")
     } finally { setLoading(false) }
   }

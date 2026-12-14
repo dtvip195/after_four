@@ -52,7 +52,7 @@ npx @expo/agent-cli dev --ios --detach --wait-ready
 npx @expo/agent-cli dev --android --detach --wait-ready
 ```
 
-`expo-secure-store`, camera, printing, updates and dev-client changes require rebuilding/reinstalling the development client. Starting Metro alone cannot add a native module to an old binary.
+`expo-secure-store`, `expo-sqlite`, camera, printing, updates and dev-client changes require rebuilding/reinstalling the development client. Starting Metro alone cannot add a native module to an old binary.
 
 ## 3. Controlled backend
 
@@ -66,7 +66,7 @@ The backend must have an active Staff User, effective employee link/Branch assig
 
 ## 4. Automated and E2E checks
 
-The unit/component suite covers strict contracts, Session state, command identity, adaptive layout, scanner policy, printer safety, input normalization and sign-in behavior.
+The unit/component suite covers strict contracts, cold-process Session locking and reauthentication, command identity/payload/scope/outcome policy, restart recovery through a retained store, adaptive layout, scanner policy, interrupted Print Job recovery, printer safety, input normalization and sign-in behavior.
 
 The prepared Maestro flow is `apps/mobile/e2e/staff-pos.yaml`. Run it only against a disposable controlled backend and installed development build:
 
@@ -86,16 +86,16 @@ For Android phone, Android tablet, iPhone and iPad, record separately:
 
 1. OS/device/emulator model and app build fingerprint;
 2. portrait and landscape/resizable/split-screen behavior;
-3. sign-in, Branch selection, lock after two minutes, background/resume and logout;
+3. sign-in, Branch selection, lock after two minutes, background shorter/longer than two minutes, process termination/relaunch into `locked`, reauthentication and logout;
 4. Catalog search/modifiers, full Order mutation, confirmation and controlled Payment flow;
 5. server denial after capability/Branch/account changes;
-6. network loss before send, during mutation and after server receipt;
+6. network loss before send, during mutation and after server receipt; confirm an identical retry after navigation/relaunch uses the same key and a changed payload is blocked;
 7. keyboard, Vietnamese IME, safe area, screen reader, dynamic text and 44-point targets;
 8. camera permission, focus, low light, invalid/duplicate/unknown QR;
-9. print flow and explicit distinction between dialog completion and paper output; and
+9. print flow, interruption while `submitted_to_browser`, explicit reconciliation to `unknown`, related reprint fingerprint, and distinction between dialog completion and paper output; and
 10. sustained cashier/kitchen shift ergonomics.
 
-Simulator/emulator evidence and physical-device evidence must be labeled separately. A simulator cannot accept camera/printer hardware.
+Also exercise storage-unavailable/corrupt-journal fail-closed behavior and an account/Branch switch with pending commands. Confirm no pending command is automatically transmitted on launch or reconnect. Simulator/emulator evidence and physical-device evidence must be labeled separately. A simulator cannot accept camera/printer hardware.
 
 ## 6. EAS profiles and identity
 
@@ -172,7 +172,7 @@ Rollback must distinguish:
 
 Exact commands depend on the future EAS project and accepted release record; they must not be copied from a different project or run before authorization.
 
-## 10. Verification recorded on 2026-12-14
+## 10. Initial mobile implementation verification recorded on 2026-12-14
 
 - Mobile typecheck, Expo lint and Jest: passed; 9 suites and 24 tests.
 - Expo diagnostic: 20/20 checks passed for SDK 58.1.3, CNG and dev client; no bound iOS/Android device and no Expo sign-in.
@@ -188,3 +188,29 @@ Exact commands depend on the future EAS project and accepted release record; the
 - Physical device/printer: not tested.
 
 See the final initiative report/PR for exact repository test results at its final commit.
+
+## 11. Session/command/print remediation checkpoint
+
+The remediation branch `fix/mobile-session-command-print-recovery` started from verified remote `development` SHA `917f3f330a340eb3096d78c5c0e58ad44d214141`, after PR #211 was merged. The bounded plan and selected seams were:
+
+1. validate valid cold-start Sessions without renewing server idle evidence, restore them to the existing `locked` state and require the existing password rotation flow;
+2. replace screen-owned in-memory keys with one SQLite-backed actor/Organization/Branch-scoped coordinator;
+3. centralize mutation classification so every uncertain post-dispatch result retains the original identity;
+4. distinguish absent from present-invalid `Authorization` before cookie fallback; and
+5. expose the existing audited Print Job transition from interrupted submission to `unknown` before any reprint.
+
+The journal is schema-versioned, app-private and transactional. It stores only scope metadata and a SHA-256 payload fingerprint; it stores no Session credential, raw request, payment data or Customer PII. Storage/integrity failure before dispatch is a hard stop. Unresolved entries are not an offline queue and are never automatically transmitted or expired.
+
+Repository verification for this remediation:
+
+- mobile TypeScript and Expo lint passed; Jest passed 14 suites and 57 tests;
+- Expo Agent typecheck passed and Expo Doctor passed 20/20 checks for SDK 58.1.3;
+- focused Rails authentication, Order, Preparation, Print Job and Session suites passed 47 examples in disposable PostgreSQL 18;
+- database security provisioning passed 8 examples, including runtime/authentication-executor grants and backup-reader denial for non-renewing validation;
+- exact migrated-versus-`structure.sql` semantic schema equivalence passed;
+- Packwerk validation/check, Zeitwerk, scoped RuboCop and Brakeman passed; Brakeman reported zero warnings;
+- existing web frontend typecheck, lint and production build passed;
+- documentation validation passed for 351 Markdown documents and CI workflow validation passed for 12 pinned action uses; and
+- production dependency audit found no known backend or web vulnerabilities. Mobile audit reported 20 moderate and no high/critical advisories in Expo/Jest file-matching tooling; no incompatible forced Expo downgrade was applied.
+
+Repository automation does not close the following acceptance items: native SQLite persistence across actual OS process death/backup/restore, camera behavior, physical printer output, full-Xcode/iOS build, Android device build, signed distribution, EAS linkage, store review, Production ingress, and native passkey association. Record these only from the exact accepted build and environment.

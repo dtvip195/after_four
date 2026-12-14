@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { formatVnd } from "@after-four/contracts"
 
@@ -11,7 +11,7 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { countCashSession, openCashSession, readCashSession, type CashSession } from "@/features/cash/cash-api"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
 
 function canonicalVnd(value: string) {
   const normalized = value.replaceAll(/[.,\s]/g, "")
@@ -30,7 +30,7 @@ function CashSessionScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -50,20 +50,19 @@ function CashSessionScreen() {
       setError("Số tiền VND phải là số nguyên không âm.")
       return
     }
-    const slot = session ? "count" : "open"
+    const operation = session ? "cash.session.count" : "cash.session.open"
+    const target = session?.id ?? branch.id
+    const payload = { amount: value, reason: reason.trim() || null, cashSessionId: session?.id ?? null }
     setBusy(true)
     setError(null)
     try {
-      const key = intents.current.key(slot, `${branch.id}:${session?.id ?? "new"}:${value}:${reason.trim()}`)
-      const next = session
-        ? await countCashSession(branch.id, value, reason.trim() || null, key)
-        : await openCashSession(branch.id, value, reason.trim() || null, key)
-      intents.current.resolved(slot)
+      const next = await executeCommand({ operation, target, payload, dispatch: (key) => session
+        ? countCashSession(branch.id, value, reason.trim() || null, key)
+        : openCashSession(branch.id, value, reason.trim() || null, key) })
       setSession(next)
       setAmount("")
       setReason("")
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
       setError(caught instanceof Error ? caught.message : "Không thể cập nhật ca tiền mặt.")
     } finally { setBusy(false) }
   }

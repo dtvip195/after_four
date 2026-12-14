@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
 import type { PreparationTicket } from "@after-four/contracts"
@@ -11,8 +11,8 @@ import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
 import { useBranch } from "@/features/branch/branch-context"
 import { completeItem, completeTicket, readTicket, startItem } from "@/features/preparation/preparation-api"
-import { ApiTransportError } from "@/infrastructure/api/errors"
-import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { useCommandExecutor } from "@/hooks/use-command-executor"
+import { isCommandOutcomeUnknown } from "@/infrastructure/commands/command-coordinator"
 import { spacing } from "@/theme/tokens"
 
 function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
@@ -22,7 +22,7 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unknown, setUnknown] = useState(false)
-  const intents = useRef(new CommandIntentRegistry())
+  const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
     if (!branch) return
@@ -35,18 +35,21 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  const execute = async (slot: string, operation: (key: string) => Promise<PreparationTicket>) => {
+  const execute = async (operation: string, target: string, dispatch: (key: string) => Promise<PreparationTicket>) => {
     if (!ticket) return
     setBusy(true)
     setError(null)
     setUnknown(false)
     try {
-      const next = await operation(intents.current.key(slot, `${ticket.id}:${ticket.version}:${slot}`))
-      intents.current.resolved(slot)
+      const next = await executeCommand({
+        operation,
+        target,
+        payload: { ticketId: ticket.id, version: ticket.version, target },
+        dispatch,
+      })
       setTicket(next)
     } catch (caught: unknown) {
-      intents.current.failed(slot, caught)
-      setUnknown(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setUnknown(isCommandOutcomeUnknown(caught))
       setError(caught instanceof Error ? caught.message : "Không thể cập nhật phiếu.")
     } finally { setBusy(false) }
   }
@@ -72,19 +75,19 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
               <StatusBadge>{item.status}</StatusBadge>
             </View>
             {item.status === "queued" && hasCapability("pos.preparation.work.execute") ? (
-              <Button disabled={busy} variant="outline" onPress={() => void execute(`start:${item.id}`, (key) => startItem(branch.id, ticket, item.id, key))}>
+              <Button disabled={busy} variant="outline" onPress={() => void execute("preparation.item.start", item.id, (key) => startItem(branch.id, ticket, item.id, key))}>
                 Bắt đầu món
               </Button>
             ) : null}
             {item.status === "in_progress" && hasCapability("pos.preparation.work.execute") ? (
-              <Button disabled={busy} onPress={() => void execute(`complete:${item.id}`, (key) => completeItem(branch.id, ticket, item.id, key))}>
+              <Button disabled={busy} onPress={() => void execute("preparation.item.complete", item.id, (key) => completeItem(branch.id, ticket, item.id, key))}>
                 Hoàn tất món
               </Button>
             ) : null}
           </View>
         ))}
         {ticket.status !== "completed" && hasCapability("pos.preparation.work.execute") ? (
-          <Button disabled={busy || ticket.items.some((item) => item.status !== "completed")} onPress={() => void execute("complete-ticket", (key) => completeTicket(branch.id, ticket, key))}>
+          <Button disabled={busy || ticket.items.some((item) => item.status !== "completed")} onPress={() => void execute("preparation.ticket.complete", ticket.id, (key) => completeTicket(branch.id, ticket, key))}>
             Hoàn tất phiếu
           </Button>
         ) : null}

@@ -30,12 +30,12 @@ Response decoding accepts only the documented envelope/resource shape. Malformed
 | Method/path | Authentication | Behavior |
 |---|---|---|
 | `POST /api/v1/mobile/session` | Organization ID, username, password | Issues a new opaque server Session in a no-store JSON response; sets no cookie |
-| `GET /api/v1/mobile/session` | Bearer | Verifies and hydrates only Session/User/Organization identifiers; never returns the token |
+| `GET /api/v1/mobile/session` | Bearer | Non-renewing verification of Session/User/Organization identifiers; never returns the token or extends idle evidence |
 | `DELETE /api/v1/mobile/session` | Bearer | Revokes that Session; returns `204` |
 
 The credential retains the existing `<session UUID>.<high-entropy secret>` shape. PostgreSQL stores only its verifier digest. Password failure messages remain generic and the shared password-failure limiter applies to both browser and mobile login.
 
-The Session adapter does not add refresh tokens. Authentication updates the server's existing idle evidence without changing immutable absolute lifetime. Password changes, lock/suspension/deactivation, explicit logout and server revocation invalidate mobile access through the same persistence boundary as web Sessions.
+The Session adapter does not add refresh tokens. Normal authenticated business requests update the server's existing idle evidence without changing immutable absolute lifetime. Cold-process `GET /api/v1/mobile/session` uses a separate read-only database authority and leaves `last_seen_at`, idle expiry, lock version and update time unchanged. Password changes, lock/suspension/deactivation, explicit logout and server revocation invalidate mobile access through the same persistence boundary as web Sessions.
 
 ## 3. Secure local evidence
 
@@ -50,17 +50,23 @@ The data is written with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Android backup config
 
 The issued idle timestamp is not treated as locally renewable authority because the server owns renewal. The immutable absolute timestamp may fail early locally; every actual access is still hydrated/authorized by the server.
 
+Cold-process hydration is validation, not reauthentication. A valid stored credential restores `locked`, and the authenticated navigator is not mounted until password reauthentication rotates the Session. Fresh password sign-in may enter `authenticated`; in-process touch/background evidence enforces the two-minute lock only for that process.
+
 ## 4. Mutation identity and unknown outcomes
 
-Every logical mutation has a slot and deterministic fingerprint. The client creates an idempotency key and applies these rules:
+Every logical mutation goes through the application-level command coordinator. Before any request dispatch it hashes a canonical JSON payload and commits an app-private SQLite row containing only actor, Organization, Branch, operation, target, SHA-256 fingerprint, idempotency key, state and timestamps. Credentials, request bodies, payment data and Customer PII are not stored in the journal.
 
-1. same fingerprint plus unknown transport outcome: retain the original key;
-2. success or definitive API error: discard it;
-3. changed user intent/fingerprint: create a new key;
-4. read failure: report unavailable, not a mutation outcome;
-5. no background or automatic financial replay.
+1. identical scope and fingerprint, including after navigation or process restart: reuse the original key;
+2. success: remove the journal row;
+3. a structured Rails 4xx response that represents an explicit no-commit rejection: remove the row;
+4. changed payload while the logical command is unresolved: block dispatch and require authoritative reconciliation;
+5. actor, Organization or Branch change: never reuse the prior scope;
+6. journal failure before dispatch: fail closed and send nothing; and
+7. no launch-time, background or automatic financial replay.
 
-`network_outcome_unknown` means the request might have reached Rails. UI copy tells the operator to inspect authoritative state or retry the exact action. It never reports failure or success by assumption.
+Outcome classification is centralized. Transport interruption, timeout/abort after dispatch, HTTP 5xx including 502/503/504, unstructured errors, malformed/truncated success JSON and runtime decoder failures are `unknown`. The journal retains the original key/fingerprint and records `unknown`; UI copy tells the operator to inspect authoritative state or explicitly retry the identical action. That retry is reconciliation through the API's retained idempotent result, not a new command. Local pre-dispatch rejection is `not_dispatched`. The app never reports failure or success by assumption.
+
+SQLite schema or row corruption fails closed. Unresolved records are not aged out automatically because time does not resolve financial or operational truth.
 
 ## 5. Reused business API
 
@@ -85,7 +91,11 @@ The Branch directory contains only Branches for which the server established cur
 
 Mobile uses this array to show or disable workspaces and actions without hardcoding role names or deriving authority from device class. Each subsequent read/mutation still evaluates the exact capability, workforce eligibility, Organization/Branch scope, MFA and action-step-up evidence. A stale capability hint can therefore never authorize an operation: `403` and concealed `404` responses remain authoritative, and UI visibility remains a convenience rather than security enforcement.
 
-## 7. WebAuthn/passkey assessment
+## 7. Credential transport compatibility
+
+The browser cookie and mobile Bearer value intentionally share the existing opaque Session format, verifier store, expiry, revocation and authorization context. No second mobile credential authority exists. Header presence is strict: when `Authorization` is absent, browser cookie authentication follows its established Origin/CSRF contract; when the header is present, blank/whitespace, unsupported schemes, malformed/ambiguous Bearer values, invalid values and expired/revoked values all fail without cookie fallback. Only a successfully authenticated Bearer Session bypasses browser Origin/CSRF checks.
+
+## 8. WebAuthn/passkey assessment
 
 Verified repository facts:
 
@@ -98,7 +108,7 @@ Consequently, Owner/Manager business access and sensitive actions fail closed in
 
 Recommendation requiring separate security acceptance: select a maintained Expo-compatible passkey integration or a narrowly scoped Expo module only after confirming the Production domain, RP ID, Apple Team/application identifiers, Android signing certificate fingerprints, Associated Domains, Digital Asset Links, challenge return path and real-device ceremony. Do not add a custom assertion format.
 
-## 8. Threat and privacy controls
+## 9. Threat and privacy controls
 
 - No token, password, Customer data or financial document is sent to analytics; no analytics/crash provider is configured.
 - API errors and logs must never include raw Authorization values.
@@ -107,8 +117,8 @@ Recommendation requiring separate security acceptance: select a maintained Expo-
 - Platform Root routes and API clients are absent; request tests prove a mobile token cannot authenticate the separate Root Session endpoint.
 - System printing renders only immutable backend document snapshots and HTML-escapes every displayed field.
 
-## 9. Automated evidence
+## 10. Automated evidence
 
-Backend request tests cover issuance, no-store/no-cookie behavior, hydration, logout/replay, malformed Authorization fail-closed behavior, password failure parity/rate limiting, expiry, account suspension/revocation, replacement credential behavior, Root exclusion and an actual Bearer-authorized Order mutation.
+Backend request tests cover issuance, no-store/no-cookie behavior, non-renewing hydration evidence, logout/replay, malformed Authorization fail-closed behavior, password failure parity/rate limiting, expiry, account suspension/revocation, replacement credential behavior, Root exclusion and an actual Bearer-authorized Order mutation.
 
-Mobile tests cover Session state transitions, strict decoders, structured errors, command identity, Branch decoding, responsive layout, QR parsing/debounce, printer escaping/result semantics, integer input and rendered sign-in validation. The repository contains a Maestro happy-path flow, but it is not recorded as executed without a controlled backend and installed dev build.
+Mobile tests cover cold hydration/reauthentication and lifecycle locking, strict decoders, centralized outcome classification, durable-store coordinator semantics, restart/key recovery, scope/payload conflicts, duplicate taps, Branch decoding, responsive layout, QR parsing/debounce, interrupted Print Job recovery, printer escaping/result semantics, integer input and rendered sign-in validation. Rails request evidence covers exact Order idempotent replay after a modeled lost response. The repository contains a Maestro happy-path flow, but it is not recorded as executed without a controlled backend and installed dev build.

@@ -93,6 +93,17 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
     expect(record.idle_expires_at).to be <= original_absolute_expiry
   end
 
+  it "validates a live session without changing its renewal evidence" do
+    issued = issue_session
+    record = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find(issued.actor.session_id)
+    renewal_attributes = %w[last_seen_at idle_expires_at lock_version updated_at]
+    before_validation = record.attributes.slice(*renewal_attributes)
+
+    expect(store.validate(cookie_value: issued.cookie_value)).to eq(issued.actor)
+    expect(record.reload.attributes.slice(*renewal_attributes)).to eq(before_validation)
+    expect(store.validate(cookie_value: "#{issued.actor.session_id}.#{'x' * 43}")).to be_nil
+  end
+
   it "validates CSRF only with the live secret-bound Session" do
     issued = issue_session
 

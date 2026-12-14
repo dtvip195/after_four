@@ -11,8 +11,16 @@ module IdentitySessionAuthentication
   private
 
   def authenticate_identity_session!
+    establish_identity_session!(IdentityComposition.authenticate_session_use_case)
+  end
+
+  def validate_identity_session!
+    establish_identity_session!(IdentityComposition.validate_session_use_case)
+  end
+
+  def establish_identity_session!(use_case)
     credential = identity_session_credential
-    @current_authorization_context = IdentityComposition.authenticate_session_use_case.call(
+    @current_authorization_context = use_case.call(
       cookie_value: credential&.value
     )
     if current_authorization_context
@@ -86,9 +94,9 @@ module IdentitySessionAuthentication
   def identity_session_credential
     return @identity_session_credential if defined?(@identity_session_credential)
 
-    authorization = request.headers["Authorization"].to_s
-    @identity_session_credential = if authorization.present?
-      scheme, value, extra = authorization.split(/\s+/, 3)
+    authorization = request.headers["Authorization"]
+    @identity_session_credential = if !authorization.nil?
+      scheme, value, extra = authorization.to_s.split(/\s+/, 3)
       if extra.nil? && scheme&.casecmp?("Bearer") && value.present?
         SessionCredential.new(value:, transport: :bearer)
       end
