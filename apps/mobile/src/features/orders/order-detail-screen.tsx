@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { View } from "react-native"
+
+import { formatVnd, type BankTransferInstructions, type OrderOperation, type PaymentStatus } from "@after-four/contracts"
+
+import { AppText } from "@/components/ui/app-text"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { ErrorState, LoadingState } from "@/components/ui/async-state"
+import { FormField } from "@/components/ui/form-field"
+import { Screen } from "@/components/ui/screen"
+import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { useBranch } from "@/features/branch/branch-context"
+import { readCancellation, requestCancellation, type CancellationCase } from "@/features/orders/cancellation-api"
+import { readOrder } from "@/features/orders/order-api"
+import { confirmCash, readBankInstructions, readPaymentStatus } from "@/features/payments/payment-api"
+import { ApiTransportError } from "@/infrastructure/api/errors"
+import { CommandIntentRegistry } from "@/infrastructure/commands/command-intent"
+import { spacing } from "@/theme/tokens"
+
+function OrderDetailScreen({ orderId }: { orderId: string }) {
+  const { branch, hasCapability } = useBranch()
+  const [order, setOrder] = useState<OrderOperation | null>(null)
+  const [payment, setPayment] = useState<PaymentStatus | null>(null)
+  const [bank, setBank] = useState<BankTransferInstructions | null>(null)
+  const [cancellation, setCancellation] = useState<CancellationCase | null>(null)
+  const [reason, setReason] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [unknown, setUnknown] = useState(false)
+  const intents = useRef(new CommandIntentRegistry())
+
+  const load = useCallback(async () => {
+    if (!branch) return
+    setLoading(true)
+    setError(null)
+    try {
+      const nextOrder = await readOrder(branch.id, orderId)
+      setOrder(nextOrder)
+      const [nextPayment, nextCancellation] = await Promise.all([
+        nextOrder.status === "draft" ? Promise.resolve(null) : readPaymentStatus(branch.id, orderId),
+        readCancellation(branch.id, orderId),
+      ])
+      setPayment(nextPayment)
+      setCancellation(nextCancellation)
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : "Không thể tải chi tiết đơn.")
+    } finally {
+      setLoading(false)
+    }
+  }, [branch, orderId])
+
+  useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+
+  const command = async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
+    setBusy(true)
+    setError(null)
+    setUnknown(false)
+    try {
+      const value = await operation(intents.current.key(slot, fingerprint))
+      intents.current.resolved(slot)
+      return value
+    } catch (caught: unknown) {
+      intents.current.failed(slot, caught)
+      setUnknown(caught instanceof ApiTransportError && caught.outcomeUnknown)
+      setError(caught instanceof Error ? caught.message : "Không thể hoàn tất lệnh.")
+      throw caught
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading && !order) return <Screen><LoadingState label="Đang tải đơn authoritative…" /></Screen>
+  if (!order) return <Screen><ErrorState message={error ?? "Không tìm thấy đơn."} onRetry={() => void load()} /></Screen>
+
+  return (
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle={`Version ${order.version} · ${order.channel}`} title={`Đơn ${order.orderNumber}`}>
+      {error ? <StatusBanner tone={unknown ? "warning" : "error"}>{error}</StatusBanner> : null}
+      {unknown ? <StatusBanner tone="warning">Kết quả chưa xác định; kiểm tra lại trạng thái trước khi thử cùng thao tác.</StatusBanner> : null}
+      <Card>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
+          <AppText variant="section" weight="semibold">Chi tiết</AppText>
+          <StatusBadge>{order.status}</StatusBadge>
+        </View>
+        {order.items.map((item) => (
+          <View key={item.id} style={{ gap: spacing.xxs }}>
+            <AppText weight="semibold">{item.product.name} · {item.variant.name}</AppText>
+            <AppText tone="muted">{formatVnd(item.unitPrice.amount)} × {item.quantity} = {formatVnd(item.lineTotal.amount)}</AppText>
+          </View>
+        ))}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <AppText weight="semibold">Tổng authoritative</AppText>
+          <AppText variant="page" numeric weight="bold">{formatVnd(order.total.amount)}</AppText>
+        </View>
+      </Card>
+
+      {payment ? (
+        <Card>
+          <AppText variant="section" weight="semibold">Thanh toán</AppText>
+          <StatusBadge tone={payment.fullySettledAt ? "success" : "warning"}>{payment.fundingStatus}</StatusBadge>
+          <AppText>Đã nhận: {formatVnd(payment.amounts.successful.amount)}</AppText>
+          <AppText>Đã hoàn: {formatVnd(payment.amounts.refunded.amount)}</AppText>
+          {order.status === "confirmed" && !payment.fullySettledAt && hasCapability("pos.payments.cash.confirm") ? (
+            <Button disabled={busy} onPress={async () => {
+              try {
+                await command("cash", order.id, (key) => confirmCash(branch!.id, order.id, key))
+                await load()
+              } catch { /* state carries feedback */ }
+            }}>Xác nhận đã thu đủ tiền mặt</Button>
+          ) : null}
+          <Button disabled={busy} variant="outline" onPress={async () => {
+            try {
+              setBank(await readBankInstructions(branch!.id, order.id))
+            } catch (caught: unknown) {
+              setError(caught instanceof Error ? caught.message : "Không thể tải chỉ dẫn chuyển khoản.")
+            }
+          }}>Xem chỉ dẫn chuyển khoản</Button>
+        </Card>
+      ) : null}
+
+      {bank ? (
+        <Card>
+          <AppText variant="section" weight="semibold">Chuyển khoản ngân hàng</AppText>
+          <StatusBadge tone={bank.state === "ready" ? "success" : "warning"}>{bank.state}</StatusBadge>
+          <AppText>Mã tham chiếu: {bank.transferReference}</AppText>
+          {bank.beneficiary ? (
+            <>
+              <AppText>{bank.beneficiary.bankName}</AppText>
+              <AppText>{bank.beneficiary.accountHolder} · {bank.beneficiary.accountNumber}</AppText>
+            </>
+          ) : null}
+          <AppText variant="meta" tone="muted">Ứng dụng không tự xác nhận thanh toán ngân hàng.</AppText>
+        </Card>
+      ) : null}
+
+      <Card>
+        <AppText variant="section" weight="semibold">Ngoại lệ đơn</AppText>
+        {cancellation ? (
+          <>
+            <StatusBadge tone="warning">{cancellation.status}</StatusBadge>
+            <AppText>{cancellation.reason}</AppText>
+            <AppText tone="muted">Hoàn tiền yêu cầu: {formatVnd(cancellation.refundRequired.amount)}</AppText>
+          </>
+        ) : hasCapability("pos.orders.cancel") ? (
+          <>
+            <FormField label="Lý do hủy" maxLength={500} onChangeText={setReason} value={reason} />
+            <Button disabled={busy || reason.trim().length === 0} variant="danger" onPress={async () => {
+              try {
+                const next = await command("cancel", `${order.id}:${reason.trim()}`, (key) =>
+                  requestCancellation(branch!.id, order.id, reason.trim(), key))
+                setCancellation(next)
+                setReason("")
+              } catch { /* state carries feedback */ }
+            }}>Yêu cầu hủy đơn</Button>
+          </>
+        ) : <AppText tone="muted">Phiên này không có capability yêu cầu hủy đơn.</AppText>}
+        <AppText variant="meta" tone="muted">
+          Phê duyệt hủy, hoàn tiền và thao tác nhạy cảm vẫn yêu cầu passkey/action step-up của máy chủ; mobile không bỏ qua chính sách này.
+        </AppText>
+      </Card>
+    </Screen>
+  )
+}
+
+export { OrderDetailScreen }

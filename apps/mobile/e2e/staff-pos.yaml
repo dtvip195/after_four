@@ -1,0 +1,21 @@
+appId: ${MAESTRO_APP_ID}
+name: Staff POS happy path
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Đăng nhập POS"
+- tapOn: "Mã tổ chức"
+- inputText: ${ORGANIZATION_ID}
+- tapOn: "Tên đăng nhập"
+- inputText: ${STAFF_USERNAME}
+- tapOn: "Mật khẩu"
+- inputText: ${STAFF_PASSWORD}
+- tapOn: "Đăng nhập"
+- assertVisible: "Chọn Branch"
+- tapOn: "Mở POS"
+- assertVisible: "Bắt đầu đơn nháp"
+- tapOn: "Tạo đơn nháp"
+- assertVisible: "Đơn"
+- tapOn: "Thêm"
+- tapOn: "Khóa ngay"
+- assertVisible: "POS đã khóa"

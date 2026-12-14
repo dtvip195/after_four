@@ -66,6 +66,15 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
     expect(response).to have_http_status(:ok)
     branches = response.parsed_body.dig("data", "attributes", "brands", 0, "branches")
     expect(branches.map { |branch| branch.fetch("id") }).to eq([ @branch.id ])
+    expect(branches.first.fetch("capabilities")).to include(
+      "pos.catalog.menu.read",
+      "pos.orders.create",
+      "pos.payments.cash.confirm"
+    )
+    expect(branches.first.fetch("capabilities")).not_to include(
+      "pos.orders.cancel.approve",
+      "pos.payments.refund.execute"
+    )
     expect(response.body).not_to include(other_branch.id)
 
     get "/api/v1/branches/#{other_branch.id}/menu", headers: { "Cookie" => cookie }

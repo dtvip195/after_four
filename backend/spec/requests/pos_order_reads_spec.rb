@@ -78,6 +78,31 @@ RSpec.describe "POS Order read API", type: :request do
     )
   end
 
+  it "publishes non-sensitive Owner POS capabilities only after Session MFA" do
+    cookie = sign_in_owner
+
+    get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+
+    grant_owner_mfa("pos.catalog.menu.read")
+    get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    capabilities = response.parsed_body.dig(
+      "data", "attributes", "brands", 0, "branches", 0, "capabilities"
+    )
+    expect(capabilities).to include(
+      "pos.catalog.availability.manage",
+      "pos.orders.create",
+      "pos.payments.refund.request"
+    )
+    expect(capabilities).not_to include(
+      "pos.orders.cancel.approve",
+      "pos.payments.refund.execute"
+    )
+  end
+
   it "rejects an unauthenticated or revoked Session with the canonical envelope" do
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}"
 

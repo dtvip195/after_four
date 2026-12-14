@@ -118,6 +118,33 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
 
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_API_URL: https://mobile-api.invalid
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --no-watchman
+      - run: npm audit --audit-level=high
+      - name: Bundle Android application JavaScript
+        run: npx expo export --platform android --output-dir /tmp/after-four-mobile-android
+      - name: Bundle iOS application JavaScript
+        run: npx expo export --platform ios --output-dir /tmp/after-four-mobile-ios
+
   frontend-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -13,6 +13,7 @@ real_ip_recursive off;
 map "$request_method:$uri" $after_four_public_upstream {
   default "backend:3000";
   "POST:/api/v1/auth/session" "authentication:3000";
+  "POST:/api/v1/mobile/session" "authentication:3000";
   "POST:/api/v1/auth/webauthn/authentication/options" "authentication:3000";
   "POST:/api/v1/auth/webauthn/authentication/verification" "authentication:3000";
   "POST:/api/v1/auth/webauthn/registration/options" "authentication:3000";

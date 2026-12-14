@@ -1,0 +1,96 @@
+# AFTER FOUR mobile hardware, scanning, printing and offline policy
+
+**Document status:** ACTIVE
+
+**Implementation state:** Safe abstractions implemented; physical compatibility unverified
+
+**Last reviewed:** 2026-12-14 (Asia/Tokyo)
+
+## 1. Camera and barcode contract
+
+The current commercial menu exposes `variant_id` but no retail barcode, SKU lookup endpoint, operational QR namespace or code-to-record mapping. The mobile scanner therefore enables only QR and accepts only an exact canonical Variant UUID. It then looks up that UUID in the currently loaded, server-authorized Branch menu.
+
+Implemented states:
+
+- permission pending/denied and “ask again” behavior;
+- camera mount failure;
+- exact UUID success;
+- invalid payload;
+- unknown Variant for the current menu;
+- 1.5-second duplicate suppression; and
+- manual UUID fallback.
+
+The client rejects arbitrary URLs, EAN/UPC numbers and guessed product codes. Common retail formats may be enabled only after the backend owns a unique identifier mapping and lookup contract.
+
+Physical acceptance must cover phone/tablet permission UX, focus, low light, damaged labels, glare, orientation, repeated scans, front/back camera behavior and representative Android/iOS hardware. The current repository does not prove those properties.
+
+## 2. Printer boundary
+
+The Rails Operations context owns immutable document snapshots, fingerprints, original/reprint relationships and Print Job state. Mobile never reconstructs financial truth from current screen state. It requests a `customer_receipt` or `preparation_ticket` job and renders the returned snapshot.
+
+The `PrinterAdapter` boundary reports:
+
+- transport kind;
+- whether physical confirmation is possible;
+- paper-width capability; and
+- Vietnamese Unicode handling.
+
+Two adapters exist:
+
+1. `FakePrinterAdapter` for deterministic tests; and
+2. `SystemPrintAdapter` over `expo-print` as an OS-dialog fallback.
+
+The system adapter HTML-escapes every backend field and supports Vietnamese Unicode at the OS renderer. Its Promise proves only that the dialog completed/closed, not that paper emerged. The integration records `submitted_to_browser` and then `unknown` (or `failed` on an OS error); it never records `operator_confirmed` automatically. A reprint creates a related Print Job with an explicit reason and the backend's original document fingerprint semantics.
+
+## 3. Hardware information still required
+
+Before a real transport adapter is authorized, collect:
+
+- exact manufacturer, model, firmware and regional variant;
+- Android/iOS support statement and maintained SDK/protocol license;
+- network, Bluetooth Classic/BLE, USB/OTG or AirPrint transport;
+- authentication/pairing and concurrent-client behavior;
+- 58 mm/80 mm printable width, DPI, cut/cash-drawer commands;
+- UTF-8/Vietnamese coverage, code pages and raster fallback;
+- status reporting for paper-out, cover-open, disconnect and completed output;
+- reconnection, duplicate prevention and job identity behavior; and
+- supported OS/device matrix.
+
+“ESC/POS compatible” is insufficient evidence. A vendor adapter should be added only for a selected maintained protocol. If it requires native code, use CNG plus `expo-dev-client`; do not commit generated native directories. Physical confirmation may be recorded only when the protocol or an explicit operator ceremony supplies credible evidence.
+
+## 4. Online-first/offline policy
+
+Disallowed without a separate Owner/security/business decision:
+
+- offline Order, Payment, Refund, Cash, Loyalty, Inventory or availability mutation queues;
+- automatic replay after reconnect;
+- local settlement or authorization;
+- treating timeout as failure or success; and
+- changing the idempotency key merely because a response was lost.
+
+Implemented behavior:
+
+- global connection banner from `expo-network`;
+- reads report unavailable without mutating prior authoritative state;
+- mutations conservatively report unknown outcome on transport interruption;
+- the original command identity is retained for the exact same retry;
+- no background queue, AsyncStorage draft or automatic financial retry exists; and
+- logout/revocation uncertainty is explicitly reported.
+
+A read-only Catalog cache is permitted in principle but is not implemented. If later justified, it needs a freshness timestamp, Branch/Organization partitioning, invalidation policy, sensitivity review and visible stale marker. It may never silently make an unavailable Variant sellable.
+
+## 5. Recovery procedure
+
+When a mutation outcome is unknown:
+
+1. do not issue a different command;
+2. inspect the authoritative Order/Payment/Preparation/Print Job list when connectivity returns;
+3. if unchanged and the operator repeats the exact action, reuse its preserved key;
+4. if intent changes, create a new command identity; and
+5. escalate unresolved financial/physical outcomes through the existing reconciliation or Print Job recovery workflow.
+
+For printing specifically, an `unknown` result remains unknown. Create a related reprint only after operator review; never change the original job to confirmed because the dialog closed.
+
+## 6. Notifications, links and background work
+
+No push provider, device token, sensitive notification payload, background financial task, Universal Link or App Link is configured. The development URL scheme exists only for local routing. Future notification/link work requires Branch-aware server authority, token revocation, privacy copy, redacted payloads, domain association and takeover tests. It must not carry credentials or direct privileged action authority.

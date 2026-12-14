@@ -9,6 +9,8 @@ AFTER FOUR is an internal, chain-first cafe point-of-sale and management system.
 ```text
 backend/   Rails API, jobs, migrations, security and bounded contexts
 frontend/  React/Vite application and Playwright acceptance tests
+apps/      Native applications; `apps/mobile` is the Expo/React Native POS
+packages/  Framework-independent shared TypeScript contracts
 docs/      Canonical architecture, decisions, runbooks and evidence
 script/    Repository-level documentation and CI validators
 tools/     Reviewed test and verification tooling
@@ -103,6 +105,18 @@ docker compose run --rm --no-deps -e NODE_ENV=production frontend npm run build
 ```
 
 See [Backend Testing Standards](docs/development/after_four_testing_standards.md) and [Playwright Setup](docs/testing/playwright-setup.md) for focused and browser test workflows.
+
+The native POS has its own verified Node toolchain and development build workflow:
+
+```bash
+cd apps/mobile
+npm install
+npm run typecheck
+npm run lint
+npm test
+```
+
+Start with the [mobile README](apps/mobile/README.md) and [mobile architecture](docs/architecture/after_four_mobile_architecture.md). Native builds, physical hardware, signing, EAS publishing and store submission require the separate gates recorded there.
 
 ## Production-oriented containers
 

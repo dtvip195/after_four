@@ -177,7 +177,15 @@ RSpec.describe "deployment security topology" do
     private_nginx = File.read(backend_root.join("config/private-root-edge-nginx.conf.template"))
     routes = File.read(backend_root.join("config/routes.rb"))
 
-    expect(nginx).to include("POST:/api/v1/auth/session", "authentication:3000")
+    expect(nginx).to include(
+      "POST:/api/v1/auth/session",
+      "POST:/api/v1/mobile/session",
+      "authentication:3000"
+    )
+    expect(nginx).not_to include(
+      "GET:/api/v1/mobile/session",
+      "DELETE:/api/v1/mobile/session"
+    )
     %w[registration session action].each do |purpose|
       expect(nginx).to include(
         "POST:/api/v1/auth/webauthn/#{purpose}/options\" \"authentication:3000",

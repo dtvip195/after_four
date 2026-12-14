@@ -1,0 +1,40 @@
+import { View } from "react-native"
+
+import { AppText } from "@/components/ui/app-text"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { ErrorState, LoadingState } from "@/components/ui/async-state"
+import { Screen } from "@/components/ui/screen"
+import { useBranch } from "@/features/branch/branch-context"
+import { useSession } from "@/features/auth/session-context"
+import { spacing } from "@/theme/tokens"
+
+function BranchSelectionScreen() {
+  const { directory, loading, error, selectBranch, reload } = useBranch()
+  const { signOut } = useSession()
+
+  return (
+    <Screen title="Chọn Branch" subtitle="Chỉ các Branch máy chủ đã ủy quyền mới xuất hiện.">
+      {loading ? <LoadingState label="Đang kiểm tra quyền Branch…" /> : null}
+      {error ? <ErrorState message={error} onRetry={() => void reload()} /> : null}
+      {!loading && !error ? directory?.brands.map((brand) => (
+        <View key={brand.id} style={{ gap: spacing.sm }}>
+          <AppText variant="section" weight="semibold">{brand.name}</AppText>
+          {brand.branches.map((branch) => (
+            <Card key={branch.id}>
+              <AppText weight="semibold">{branch.name}</AppText>
+              <AppText variant="meta" tone="muted">{branch.timezoneName}</AppText>
+              <Button onPress={() => selectBranch(branch.id)}>Mở POS</Button>
+            </Card>
+          ))}
+        </View>
+      )) : null}
+      {!loading && !error && !directory?.brands.length ? (
+        <ErrorState message="Tài khoản không có Branch POS được ủy quyền." />
+      ) : null}
+      <Button variant="ghost" onPress={() => void signOut()}>Đăng xuất</Button>
+    </Screen>
+  )
+}
+
+export { BranchSelectionScreen }
