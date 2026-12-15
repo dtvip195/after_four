@@ -1,6 +1,8 @@
 # AFTER FOUR form validation architecture
 
-Status: Phase 2 remediation complete and repository-wide audit current, 2026-12-15
+**Document status:** ACTIVE
+
+Implementation state: Phase 2 remediation complete and repository-wide audit current, 2026-12-15
 
 Scope: production Web and Mobile input surfaces, Rails request/application validation, and PostgreSQL integrity
 

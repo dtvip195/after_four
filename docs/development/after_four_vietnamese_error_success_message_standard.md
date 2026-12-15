@@ -1,6 +1,6 @@
 # AFTER FOUR — Vietnamese Error and Success Message Architecture
 
-**Status:** Active  
+**Document status:** ACTIVE
 **Scope:** User-facing error, success, and existing notification content only
 
 ## Canonical catalogue
