@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 
 test("PIN and TOTP bootstrap displays independent recovery credentials once", async ({ page }) => {
   const pinResetKey = "AF-PR-ONE-TIME-PIN-RESET"
@@ -50,7 +51,7 @@ test("PIN and TOTP bootstrap displays independent recovery credentials once", as
   await page.getByLabel("Confirm with the current six-digit code").fill("123456")
   await page.getByRole("button", { name: "Confirm authenticator and activate Root" }).click()
 
-  await expect(page.getByText("Platform Root activated", { exact: true })).toBeVisible()
+  await expect(page.getByText(messages.platform_root.success.activated, { exact: true })).toBeVisible()
   await expect(page.getByText(pinResetKey, { exact: true })).toHaveCount(0)
   await expect(page.getByText(totpRecoveryKey, { exact: true })).toHaveCount(0)
   expect(initializeRequests).toBe(1)
