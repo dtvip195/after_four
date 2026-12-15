@@ -50,7 +50,7 @@ B2_DATABASE_PROOF_AUTHORIZED=1 \
 ```
 
 Result: `22 examples, 0 failures`. The companion B2 architecture assertions are
-included in the 1,491-example full suite.
+included in the 1,505-example full suite.
 
 ### Actual Playwright browser/API acceptance
 
