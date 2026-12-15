@@ -12,6 +12,10 @@ Rails.application.configure do
   # Show full error reports.
   config.consider_all_requests_local = true
 
+  # Accept requests forwarded by the local Vite container. Docker resolves this
+  # private service name only inside the development Compose network.
+  config.hosts << "backend"
+
   # Enable server timing.
   config.server_timing = true
 

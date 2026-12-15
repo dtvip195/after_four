@@ -1,9 +1,11 @@
 # AFTER FOUR Windows 10 Education Café Server Runbook
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 **Target:** Windows 10 Education + WSL2 + Docker Desktop
 **Verification state:** Repository bundle prepared on macOS; physical Windows host untested
 **Last verified:** 2026-12-14 (Asia/Tokyo)
+
+> Superseded for current installation by the [Windows 11 Production first-build guide](../deployment/windows/after_four_windows_production_first_build.md). This document is retained as evidence of the earlier Windows 10 target and must not be used as the current Production installation authority.
 
 ## 1. Safety and support gate
 

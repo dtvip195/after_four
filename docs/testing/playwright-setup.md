@@ -1,137 +1,123 @@
-# AFTER FOUR — Playwright setup
+# AFTER FOUR Playwright setup
 
 **Document status:** ACTIVE
+**Applies to:** Chromium browser, frontend contract, and real API acceptance on disposable test infrastructure
+**Last verified:** 2026-12-15 (Asia/Tokyo)
 
-> Phase 3.2.4 · Chromium-only end-to-end browser checks for the frontend.
+Playwright covers frontend contract/decoder behavior, responsive and keyboard behavior, authentication, Catalog, Platform/Owner administration, POS, Cash, Payment, Refund, reconciliation, Preparation, Daily Closing, Inventory, Customer, and Loyalty flows. Real API cases must run through the repository's disposable test launcher; a normal Development database is not a test target.
 
-## Scope
+## Prerequisites
 
-Playwright verifies the existing foundation page and Component Showcase. It does not add a POS Application Shell, business behavior, accessibility scanning, or screenshot diff baselines.
+- Ruby 3.4.13 and Bundler 2.6.9 for the backend disposable runner.
+- Node 24 and the lockfile-installed frontend packages.
+- Docker Desktop for the invocation-owned PostgreSQL 18.7 test container.
+- Playwright's supported Chromium revision.
 
-## Installation
-
-From `frontend/`, install the test runner and the single supported browser:
+From `frontend/`:
 
 ```bash
-npm install --save-dev @playwright/test
+npm ci
 npx playwright install chromium
 ```
 
-The browser command installs Chromium, its headless shell, and Playwright's required FFmpeg helper in the Playwright cache. It does not install Firefox or WebKit. Re-run the browser command after a Playwright upgrade when its required Chromium revision changes.
+The first command uses `package-lock.json`. The second installs only Chromium, its headless shell, and the required FFmpeg helper in the current user's Playwright cache. Re-run it after a Playwright upgrade when the required browser revision changes.
 
-## Commands
+These host tools are test prerequisites, not prerequisites for the repository-root Docker Development quick start.
 
-Run all E2E tests headlessly:
+## Complete browser/API acceptance
 
-```bash
-npm run test:e2e
-```
-
-Run with a visible Chromium window:
+Run from `backend/`. This is the authoritative local command:
 
 ```bash
-npm run test:e2e:headed
+PLATFORM_ADMIN_E2E=1 RBENV_VERSION=3.4.13 \
+  rbenv exec ruby script/run_disposable_tests --command -- \
+  ruby script/run_pos_frontend_e2e \
+  --project=desktop-chromium --retries=0
 ```
 
-Open Playwright UI Mode for interactive execution and debugging:
+The outer runner creates an invocation-owned PostgreSQL test environment and cleans it up only after verifying its identity. The POS launcher then:
+
+1. seeds the real E2E fixture;
+2. creates the approved Branch-scoped test beneficiary configuration required by bank-observation security;
+3. starts Rails in the guarded test environment on an ephemeral loopback port;
+4. starts Vite on another ephemeral loopback port;
+5. runs Chromium against the real frontend/API path; and
+6. stops the servers before the disposable database cleanup.
+
+`PLATFORM_ADMIN_E2E=1` enables the otherwise gated Root → Owner → Brand → Branch → Permission Profile journey. Use it only with the disposable runner and a fresh test database. Without it, that single test is reported as skipped.
+
+Do not point Playwright at a preserved/shared database, run test Rails directly, or add beneficiary data to ordinary Development merely to satisfy a bank-reconciliation test. The security precondition is intentional.
+
+## Focused runs
+
+Arguments after `script/run_pos_frontend_e2e` are forwarded to Playwright. For example:
 
 ```bash
-npm run test:e2e:ui
+RBENV_VERSION=3.4.13 \
+  rbenv exec ruby script/run_disposable_tests --command -- \
+  ruby script/run_pos_frontend_e2e \
+  tests/e2e/pos-operations-real-api.spec.ts:30 --retries=0
 ```
 
-The Playwright web server configuration starts Vite automatically at `http://127.0.0.1:5173` and waits until it is available. A separately started dev server is not required.
+Use a focused run to reproduce one workflow, then run the complete command before acceptance. The disposable runner remains mandatory even for one database-backed test.
+
+Pure contract/component tests can be selected with the same launcher. This keeps one safe execution model and prevents a filename change from accidentally moving a test onto a shared database.
+
+## Interactive debugging
+
+Playwright also supports headed or UI modes by forwarding its flags through the launcher, provided the macOS session can open a browser window:
+
+```bash
+RBENV_VERSION=3.4.13 \
+  rbenv exec ruby script/run_disposable_tests --command -- \
+  ruby script/run_pos_frontend_e2e --headed
+```
+
+UI mode is not the acceptance command because it requires an operator and does not provide an unattended final verdict.
 
 ## Artifacts, screenshots, and traces
 
-- Test output is stored in `frontend/test-results/`.
-- The HTML report is stored in `frontend/playwright-report/`.
-- A full-page Design System screenshot is attached for 390 × 844, 768 × 1024, and 1440 × 900.
-- Automatic failure screenshots use `screenshot: "only-on-failure"`.
-- One retry is configured, and `trace: "on-first-retry"` records the retry.
-- Artifact and report folders are ignored by Git.
+- Test output: `frontend/test-results/`
+- HTML report: `frontend/playwright-report/`
+- Automatic screenshots: failures only
+- Automatic traces: first retry in the default configuration
 
-Open the latest HTML report:
+Both directories are ignored by Git. Open artifacts from `frontend/`:
 
 ```bash
 npx playwright show-report
+npx playwright show-trace test-results/<test-directory>/trace.zip
 ```
 
-Open a trace directly:
+Artifacts may contain request identifiers, fixture identifiers, page state, and authentication evidence. Do not publish them or paste unredacted headers/cookies into tickets. Test fixtures are disposable but still follow evidence-handling rules.
 
-```bash
-npx playwright show-trace test-results/path/to/trace.zip
-```
+## What the suite proves
 
-## Coverage
+The current suite includes:
 
-### Route smoke tests
+- strict API error/representation decoding, CSRF, and unknown-outcome behavior;
+- real session authentication, revocation, expiry, and authenticated route protection;
+- Platform Root bootstrap/recovery presentation and, when enabled, the real Root/Owner/workforce Brand and Permission Profile journey;
+- Branch-scoped Catalog/POS access, pagination, revocation, and unassigned-workforce denial;
+- Cash Session, exact cash settlement, Preparation execution, Refund approval/execution, bank evidence/reconciliation, and immutable Daily Closing;
+- connection-failure/idempotent retry, timeout recovery, stale-write rejection, reload/deep-link recovery, and later-page polling stability;
+- authorization denial and redacted financial evidence;
+- responsive, keyboard, and touch-target checks across supported operational workspaces; and
+- Stage C handoff, Stage D Inventory, and Stage E Customer/Loyalty frontend behavior.
 
-- `/` and `/design-system` return successful document responses.
-- Each route renders its expected level-one heading.
-- Uncaught page errors and browser console errors fail the test.
-- Failed or HTTP-error document, script, stylesheet, and font resources fail the test.
+Passing on macOS proves the recorded browser/API behavior against disposable local infrastructure. It does not prove Windows 11 runtime behavior, WebAuthn on physical devices, screen-reader acceptance, touch hardware, Production secrets, real bank/provider integration, Production data, or public go-live readiness.
 
-### Responsive checks
+## Troubleshooting
 
-- Viewports: 390 × 844, 768 × 1024, and 1440 × 900.
-- Main content and all major showcase sections render.
-- The document and body do not introduce horizontal overflow.
-- Major headings stay inside the viewport horizontally.
-- A table may scroll horizontally only when its own `overflow-x: auto` container contains that overflow.
+| Failure | Check |
+|---|---|
+| Test database safety abort | Start through `script/run_disposable_tests`; never bypass the guard |
+| `docker` not found from a fixture helper | Ensure Docker Desktop's CLI directory is on the host `PATH`; do not mount the Docker socket into a test container |
+| Rails exits before health | Read the launcher output and disposable runner recovery manifest; do not reuse a shared test database |
+| Chromium executable missing | Run `npx playwright install chromium` with the same user/runtime |
+| Bank observation says beneficiary configuration is required | Use `script/run_pos_frontend_e2e`; do not weaken the Branch-scoped Production/Development precondition |
+| Port conflict | Leave launcher ports unset so it selects ephemeral loopback ports |
+| One test fails only in the full run | Re-run its file/line with `--retries=0`, retain the trace/screenshot, then repeat the full suite after the fix |
+| Interrupted disposable database | Follow the recovery-manifest command printed by the runner; never delete a container/cluster by guessed name |
 
-### Interaction checks
-
-- Tabs switch visible content.
-- Dialog, Sheet, and Drawer open and close through their accessible controls.
-- Text input, Select, Checkbox, Radio Group, and Switch respond to keyboard input.
-- The explicit focus specimen receives focus and exposes a visible focus style.
-
-### Screenshot checks
-
-Full-page Component Showcase screenshots are generated as test artifacts at all three target widths. They are review artifacts, not visual-regression snapshots, so this phase does not compare pixels against committed baselines.
-
-## Remaining limitations
-
-- Chromium is the only installed and configured browser.
-- There is no axe integration or automated WCAG audit.
-- There is no visual-regression baseline or pixel-diff threshold.
-- Tests do not replace manual checks with a screen reader, touch hardware, 200% zoom, or OS text scaling.
-- The routes use the current minimal `App.tsx` pathname handling; routing behavior beyond `/` and `/design-system` is not covered.
-- CI workflow configuration is outside Phase 3.2.4.
-
-## Phase 3.2.4 verification result
-
-| Check | Result |
-| --- | --- |
-| `npm run typecheck` | Pass |
-| `npm run lint` | Pass, no warnings |
-| `npm run build` | Pass |
-| Interaction tests | 6/6 pass |
-| Full `npm run test:e2e` | 13 pass, 1 fail |
-
-The remaining failure is the 390 × 844 responsive check. The document is 451px wide at a 390px viewport. Runtime isolation identified the Table specimen inside the Primitives section as the source: its grid track expands to a 435px minimum width instead of containing the table's intended horizontal scroll. Hiding only that specimen during diagnosis returns the document width to 390px.
-
-The 768 × 1024 and 1440 × 900 responsive checks pass. Phase 3.2.4 does not change existing UI solely to make a test pass, so the mobile assertion remains active and failing for owner review rather than being skipped or weakened. That run generated a retry trace and failure screenshot under `frontend/test-results/`; later Playwright runs replace generated artifacts.
-
-## Phase 3.2.5 mobile overflow fix
-
-The mobile failure was caused by the Table `Specimen` acting as a grid item with the default `min-width: auto`. Its table minimum-content contribution expanded the parent grid track from the available 358px to approximately 435px. The table wrapper already used `overflow-x: auto`, but the expanded grid track prevented that overflow from being contained locally.
-
-The Table specimen in `frontend/src/app/design-system/primitives-section.tsx` now receives `min-w-0`. This changes only the affected grid-item boundary: the table retains its intrinsic width and scrolls inside the existing table wrapper on mobile. No global overflow masking, table content changes, or responsive assertion changes were made.
-
-Verified layout measurements:
-
-| Viewport | Document width | Table wrapper client/scroll width | Result |
-| --- | --- | --- | --- |
-| 390 × 844 | 390px, previously 451px | 356px / 433px | No document overflow; intentional table scroll remains |
-| 768 × 1024 | 768px | 718px / 718px | Pass, no regression |
-| 1440 × 900 | 1440px | 1374px / 1374px | Pass, no regression |
-
-Final Phase 3.2.5 verification:
-
-| Check | Result |
-| --- | --- |
-| `npm run typecheck` | Pass |
-| `npm run lint` | Pass, no warnings |
-| `npm run build` | Pass |
-| `npm run test:e2e` | 14 passed, 0 failed |
+See [Testing Standards](../development/after_four_testing_standards.md) for database isolation, backend suites, coverage, and recovery rules.
