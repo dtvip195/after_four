@@ -17,7 +17,8 @@
     "jsx": "react-jsx",
     "strict": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@after-four/contracts": ["../packages/contracts/src/index.ts"]
     },
 
     /* Linting */

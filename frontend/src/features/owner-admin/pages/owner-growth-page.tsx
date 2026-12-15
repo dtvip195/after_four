@@ -26,8 +26,7 @@ function number(value: unknown) { return typeof value === "number" ? value : 0 }
 
 function OwnerGrowthPage() {
   const navigate = useNavigate()
-  const { commandReady } = useOwnerAuth()
-  const [brandId, setBrandId] = useState("")
+  const { commandReady, session } = useOwnerAuth()
   const [branches, setBranches] = useState<Row[]>([])
   const [onboarding, setOnboarding] = useState<Row[]>([])
   const [integrations, setIntegrations] = useState<Row[]>([])
@@ -40,17 +39,11 @@ function OwnerGrowthPage() {
   const load = useCallback(async () => {
     setLoading(true); setError(null)
     try {
-      const dashboard = await readOwnerAdministration("dashboard")
-      const membership = rows(dashboard.memberships)[0]
-      const brand = membership ? asRecord(membership.brand) : {}
-      const id = typeof brand.id === "string" ? brand.id : ""
-      if (!id) throw new Error(messages.brand.errors.active_membership_missing)
-      setBrandId(id)
       const [branchPayload, onboardingPayload, integrationPayload, overviewPayload] = await Promise.all([
         readOwnerBrandBranches(),
-        readOwnerAdministration(`branch-onboarding?brand_id=${encodeURIComponent(id)}`),
-        readOwnerAdministration(`integrations?brand_id=${encodeURIComponent(id)}`),
-        readOwnerAdministration(`growth-overview?brand_id=${encodeURIComponent(id)}`),
+        readOwnerAdministration("branch-onboarding"),
+        readOwnerAdministration("integrations"),
+        readOwnerAdministration("growth-overview"),
       ])
       setBranches(rows(branchPayload.branches))
       setOnboarding(rows(onboardingPayload.onboarding))
@@ -74,13 +67,13 @@ function OwnerGrowthPage() {
   const growthRows = rows(overview.branches)
   const totals = asRecord(overview.totals ?? {})
 
-  return <div className="min-h-svh bg-background"><header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 sm:px-6"><Button size="icon" variant="ghost" aria-label="Trở về Brand Administration" onClick={() => navigate("/owner/administration")}><ArrowLeft /></Button><span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><Building2 /></span><div><p className="font-semibold">Growth & Platform Maturity</p><p className="text-xs text-muted-foreground">Branch onboarding · Integrations · comparison</p></div><Badge variant={commandReady ? "default" : "secondary"} className="ml-auto">{commandReady ? "Commands ready" : "Read only"}</Badge></div></header>
+  return <div className="min-h-svh bg-background"><header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 sm:px-6"><Button size="icon" variant="ghost" aria-label="Trở về Owner Dashboard" onClick={() => navigate("/owner/dashboard")}><ArrowLeft /></Button><span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><Building2 /></span><div className="min-w-0"><p className="truncate font-semibold">Growth & Platform Maturity</p><p className="truncate text-xs text-muted-foreground">Branch onboarding · Integrations · comparison</p></div><Badge variant={commandReady ? "default" : "secondary"} className="ml-auto shrink-0">{commandReady ? "Commands ready" : "Read only"}</Badge></div></header>
     <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">
       <div className="flex items-end justify-between gap-3"><div><p className="text-xs tracking-[0.16em] text-primary uppercase">Stage E Owner control plane</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Scale safely across Branches</h1><p className="mt-2 max-w-3xl text-sm text-muted-foreground">Owner-created Branches fail closed in suspended onboarding. Provider configuration and delivery-ledger state are visible without exposing secrets; worker readiness requires independent health evidence.</p></div><Button variant="outline" disabled={loading} onClick={() => void load()}><RefreshCw className={loading ? "animate-spin" : ""} />Refresh</Button></div>
       {error && <Alert variant="destructive"><CircleAlert /><AlertTitle>{messages.common.errors.operation_failed_title}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {message && <Alert><CheckCircle2 /><AlertTitle>Đã ghi nhận</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <div className="grid gap-3 sm:grid-cols-3"><Metric title="Active customers" value={text(totals.active_customers)} /><Metric title="Open privacy cases" value={text(totals.open_privacy_cases)} /><Metric title="Outstanding points" value={text(totals.outstanding_loyalty_points)} /></div>
-      <section className="space-y-3"><div><h2 className="text-xl font-semibold">Branch onboarding</h2><p className="text-sm text-muted-foreground">Operating settings alone are insufficient: Manager assignment, published menu và local assortment đều phải tồn tại thật.</p></div>{onboarding.length === 0 ? <Alert><AlertTitle>Không có hồ sơ onboarding mới</AlertTitle><AlertDescription>Existing Branches là legacy operational state; hệ thống không bịa lại checklist lịch sử. Branch mới do Owner tạo sẽ xuất hiện ở đây.</AlertDescription></Alert> : <div className="grid gap-4 xl:grid-cols-2">{onboarding.map((profile) => <BranchOnboardingCard key={String(profile.id)} brandId={brandId} profile={profile} branch={branches.find((branch) => branch.id === profile.branch_id) ?? {}} commandReady={commandReady} busy={busy} run={run} />)}</div>}</section>
+      <section className="space-y-3"><div><h2 className="text-xl font-semibold">Branch onboarding</h2><p className="text-sm text-muted-foreground">Operating settings alone are insufficient: Manager assignment, published menu và local assortment đều phải tồn tại thật.</p></div>{onboarding.length === 0 ? <Alert><AlertTitle>Không có hồ sơ onboarding mới</AlertTitle><AlertDescription>Existing Branches là legacy operational state; hệ thống không bịa lại checklist lịch sử. Branch mới do Owner tạo sẽ xuất hiện ở đây.</AlertDescription></Alert> : <div className="grid gap-4 xl:grid-cols-2">{onboarding.map((profile) => <BranchOnboardingCard key={String(profile.id)} brandId={session?.brandId ?? ""} profile={profile} branch={branches.find((branch) => branch.id === profile.branch_id) ?? {}} commandReady={commandReady} busy={busy} run={run} />)}</div>}</section>
       <Card><CardHeader><CardTitle>Branch performance comparison</CardTitle><CardDescription>Authoritative operational facts only; no invented targets or benchmark claims.</CardDescription></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>Branch</TableHead><TableHead className="text-right">Customers created</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Gross sales</TableHead><TableHead className="text-right">Loyalty</TableHead><TableHead className="text-right">Paid</TableHead><TableHead className="text-right">Refunded</TableHead></TableRow></TableHeader><TableBody>{growthRows.map((row) => { const branch = asRecord(row.branch); return <TableRow key={String(branch.id)}><TableCell><span className="font-medium">{text(branch.name)}</span><Badge variant="outline" className="ml-2">{text(branch.status)}</Badge></TableCell><TableCell className="text-right">{text(row.customer_profiles_created)}</TableCell><TableCell className="text-right">{text(row.orders)}</TableCell><TableCell className="text-right">{formatVnd(String(number(row.gross_sales_vnd)))}</TableCell><TableCell className="text-right">{formatVnd(String(number(row.loyalty_redemption_vnd)))}</TableCell><TableCell className="text-right">{formatVnd(String(number(row.successful_payment_vnd)))}</TableCell><TableCell className="text-right">{formatVnd(String(number(row.refunded_vnd)))}</TableCell></TableRow> })}</TableBody></Table>{growthRows.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Chưa có Branch trong Brand.</p>}</CardContent></Card>
       <section className="space-y-3"><div><h2 className="text-xl font-semibold">Named integrations</h2><p className="text-sm text-muted-foreground">Chỉ Resend email đã có adapter, webhook, retry và delivery ledger. Các capability chưa có named provider vẫn bị gate.</p></div><div className="grid gap-4 lg:grid-cols-2">{integrations.map((integration) => <IntegrationCard key={String(integration.code)} integration={integration} />)}</div></section>
     </main>

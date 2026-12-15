@@ -1,4 +1,4 @@
-import { Building2, LogOut, Plus, Settings2, UsersRound } from "lucide-react"
+import { Building2, ChartNoAxesCombined, LayoutDashboard, LogOut, Plus, Settings2, UsersRound } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { messages } from "@after-four/contracts"
 import { Link, useNavigate } from "react-router"
@@ -144,7 +144,9 @@ function OwnerPlatformPage() {
       <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
         <UsersRound className="size-5 text-primary" />
         <div className="min-w-0 flex-1"><p className="font-semibold">Owner Platform</p><p className="truncate text-xs text-muted-foreground">Brand {session?.brandId}</p></div>
-        <Button asChild variant="outline"><Link to="/owner/settings/permissions"><Settings2 />Permission Settings</Link></Button>
+        <Button asChild variant="ghost" size="icon"><Link to="/owner/dashboard" aria-label="Owner Dashboard"><LayoutDashboard /></Link></Button>
+        <Button asChild variant="outline" className="hidden sm:inline-flex"><Link to="/owner/growth"><ChartNoAxesCombined />Growth</Link></Button>
+        <Button asChild variant="outline" className="hidden md:inline-flex"><Link to="/owner/settings/permissions"><Settings2 />Permission Settings</Link></Button>
         <Button variant="ghost" onClick={() => void signOut().then(() => navigate("/owner/sign-in"))}><LogOut />Sign out</Button>
       </div>
     </header>

@@ -52,6 +52,21 @@ module AccessControl
           }
         end
 
+        def dashboard_summary(owner_identity_id:, brand_id:)
+          profile_scope = Profile.where(brand_id:)
+          membership_scope = Membership.where(brand_id:)
+          {
+            permissions: {
+              profiles: profile_scope.count,
+              published_profiles: profile_scope.where(status: "published").count,
+              assigned_memberships: membership_scope.where(status: "active").count,
+              unassigned_accounts: User.where(brand_id:).where.not(
+                id: membership_scope.where(status: "active").select(:user_id)
+              ).count
+            }
+          }
+        end
+
         def create_profile(owner_identity_id:, brand_id:, name:, description:, capability_codes:,
           report_grants:)
           profile = Profile.transaction do
@@ -153,13 +168,14 @@ module AccessControl
           permission_profile_revision_id:)
           membership = Membership.transaction do
             user = User.find_by(id: user_id, brand_id:, status: "active")
-            branch = Branch.find_by(id: branch_id, brand_id:, platform_status: "active")
+            branch = Branch.find_by(id: branch_id, brand_id:)
             revision = Revision.find_by(
               id: permission_profile_revision_id,
               brand_id:,
               status: "published"
             )
-            break nil unless user && branch && revision
+            break nil unless user && branch && revision &&
+              assignment_branch_eligible?(user:, branch:)
             break nil unless user.organization_id == branch.organization_id
             break nil unless revision.permission_profile.status == "active"
 
@@ -231,6 +247,18 @@ module AccessControl
         private
 
         attr_reader :audit_log, :clock
+
+        def assignment_branch_eligible?(user:, branch:)
+          return true if branch.platform_status == "active"
+          return false unless branch.platform_status == "suspended" &&
+            user.classification == "manager"
+
+          Organization::Infrastructure::Persistence::BranchOperationalProfileRecord.exists?(
+            branch_id: branch.id,
+            brand_id: branch.brand_id,
+            onboarding_status: %w[configuring ready suspended]
+          )
+        end
 
         def now
           clock.call.utc

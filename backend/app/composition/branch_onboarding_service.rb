@@ -111,7 +111,7 @@ class BranchOnboardingService
 
   def evaluate_prerequisites(record, settings:)
     now = Time.current
-    manager_assigned = Identity::Infrastructure::Persistence::RoleAssignmentRecord.where(
+    legacy_manager_assigned = Identity::Infrastructure::Persistence::RoleAssignmentRecord.where(
       organization_id: record.organization_id,
       brand_id: record.brand_id,
       branch_id: record.branch_id,
@@ -119,6 +119,14 @@ class BranchOnboardingService
       terminated_at: nil
     ).where(effective_from: ..now)
       .where("effective_until IS NULL OR effective_until > ?", now).exists?
+    target_manager_assigned = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
+      .joins(:user)
+      .where(
+        brand_id: record.brand_id,
+        branch_id: record.branch_id,
+        status: "active",
+        users: { classification: "manager", status: "active" }
+      ).exists?
     published_menu = Catalog::Infrastructure::Persistence::BranchMenuRecord.where(
       organization_id: record.organization_id,
       brand_id: record.brand_id,
@@ -133,7 +141,7 @@ class BranchOnboardingService
     ).exists?
     {
       "operational_settings_configured" => REQUIRED_SETTINGS.all? { |key| settings[key].to_s.present? },
-      "branch_manager_assigned" => manager_assigned,
+      "branch_manager_assigned" => legacy_manager_assigned || target_manager_assigned,
       "catalog_published" => published_menu,
       "local_availability_configured" => availability
     }

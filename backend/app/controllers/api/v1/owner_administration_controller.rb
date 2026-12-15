@@ -43,21 +43,20 @@ module Api
       end
 
       def list_branch_onboarding
-        render_owner_operation(:list_branch_onboarding, brand_id: params[:brand_id],
-          organization_id: params[:organization_id])
+        render_owner_operation(:list_branch_onboarding)
       end
 
       def integration_status
-        render_owner_operation(:integration_status, brand_id: params[:brand_id])
+        render_owner_operation(:integration_status)
       end
 
       def growth_overview
-        render_owner_operation(:growth_overview, brand_id: params[:brand_id])
+        render_owner_operation(:growth_overview)
       end
 
       def configure_branch
         input = {
-          brand_id: params[:brand_id], id: params[:id],
+          brand_id: current_owner_context.brand_id, id: params[:id],
           settings: params.require(:settings).permit(:service_mode, :opening_time, :closing_time).to_h,
           expected_version: expected_version!
         }
@@ -66,13 +65,21 @@ module Api
       end
 
       def activate_branch
-        input = { brand_id: params[:brand_id], id: params[:id], expected_version: expected_version! }
+        input = {
+          brand_id: current_owner_context.brand_id,
+          id: params[:id],
+          expected_version: expected_version!
+        }
         return unless require_branch_step_up!("activate", input)
         render_owner_operation(:activate_branch, input)
       end
 
       def suspend_branch
-        input = { brand_id: params[:brand_id], id: params[:id], expected_version: expected_version! }
+        input = {
+          brand_id: current_owner_context.brand_id,
+          id: params[:id],
+          expected_version: expected_version!
+        }
         return unless require_branch_step_up!("suspend", input)
         render_owner_operation(:suspend_branch, input)
       end

@@ -106,7 +106,7 @@ function PermissionSettingsPage() {
   return <div className="min-h-svh bg-background">
     <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
-        <Button asChild variant="ghost" size="icon"><Link to="/owner/administration" aria-label="Back to Owner Platform"><ArrowLeft /></Link></Button>
+        <Button asChild variant="ghost" size="icon"><Link to="/owner/dashboard" aria-label="Back to Owner Dashboard"><ArrowLeft /></Link></Button>
         <ShieldCheck className="size-5 text-primary" />
         <div className="flex-1"><p className="font-semibold">Settings → Permissions</p><p className="text-xs text-muted-foreground">Named, revisioned, Branch-scoped profiles. Default deny.</p></div>
         <Button variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw />Refresh</Button>
