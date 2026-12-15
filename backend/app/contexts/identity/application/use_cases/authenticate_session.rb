@@ -14,6 +14,8 @@ module Identity
           # so the production trust boundary also depends on this use case receiving only
           # the verified SessionStore result from the composition root.
           Contracts::TrustedAuthorizationContext.__send__(:issue_from_verified_actor, actor)
+        rescue ArgumentError, TypeError
+          nil
         end
 
         private

@@ -2,7 +2,7 @@ import type { CommandOperation, CommandTarget, CommandTargetByOperation } from "
 
 type CommandScope = {
   actorId: string
-  organizationId: string
+  brandId: string
   branchId: string
 }
 

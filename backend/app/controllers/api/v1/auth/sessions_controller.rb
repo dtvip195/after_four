@@ -15,7 +15,7 @@ module Api
 
         def create
           result = IdentityComposition.sign_in_use_case.call(
-            organization_id: params[:organization_id],
+            brand_id: params[:brand_id],
             username: params[:username],
             password: params[:password]
           )
@@ -84,7 +84,9 @@ module Api
           payload = {
             session: {
               user_id: actor.user_id,
-              organization_id: actor.organization_id
+              brand_id: actor.brand_id,
+              branch_id: actor.branch_id,
+              workforce_branch_membership_id: actor.workforce_branch_membership_id
             }
           }
           payload[:session][:csrf_token] = csrf_token if csrf_token

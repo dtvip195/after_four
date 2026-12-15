@@ -20,7 +20,7 @@ function OwnerAuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("after-four:owner-session-expired", expire)
   }, [])
   const value = useMemo(() => ({ session, loading, commandReady: hasOwnerCsrf(),
-    signIn: async (email: string) => setSession(await signInOwner(email)),
+    signIn: async (brandId: string, ownerId: string, password: string) => setSession(await signInOwner(brandId, ownerId, password)),
     signOut: async () => { await signOutOwner(); setSession(null) },
   }), [loading, session])
   return <OwnerAuthContext.Provider value={value}>{children}</OwnerAuthContext.Provider>

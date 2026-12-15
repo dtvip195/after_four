@@ -2,6 +2,7 @@ require "rails_helper"
 
 RSpec.describe "Identity sessions", type: :request do
   let(:organization) { create(:organization_record) }
+  let(:brand) { organization.owning_brand }
   let(:password) { "correct horse battery staple" }
   let!(:user) do
     create(
@@ -23,7 +24,7 @@ RSpec.describe "Identity sessions", type: :request do
   it "logs in with a generic safe response and an opaque protected cookie" do
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: user.username,
         password: password,
         actor_id: SecureRandom.uuid,
@@ -34,7 +35,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     expect(response).to have_http_status(:created)
     expect(response.parsed_body.dig("session", "user_id")).to eq(user.id)
-    expect(response.parsed_body.dig("session", "organization_id")).to eq(organization.id)
+    expect(response.parsed_body.dig("session", "brand_id")).to eq(brand.id)
     expect(response.parsed_body.dig("session", "csrf_token")).to be_present
     expect(response.headers["Set-Cookie"]).to include("after_four_session=")
     expect(response.headers["Set-Cookie"].downcase).to include("httponly", "samesite=lax")
@@ -44,8 +45,8 @@ RSpec.describe "Identity sessions", type: :request do
 
   it "returns the same failure contract for an unknown account and an invalid password" do
     responses = [
-      { organization_id: organization.id, username: "unknown", password: password },
-      { organization_id: organization.id, username: user.username, password: "wrong password value" }
+      { brand_id: brand.id, username: "unknown", password: password },
+      { brand_id: brand.id, username: user.username, password: "wrong password value" }
     ].map do |credentials|
       post "/api/v1/auth/session", params: credentials, headers: origin_headers
       expect(response.headers["Cache-Control"]).to include("no-store")
@@ -64,7 +65,7 @@ RSpec.describe "Identity sessions", type: :request do
     10.times do
       post "/api/v1/auth/session",
         params: {
-          organization_id: organization.id,
+          brand_id: brand.id,
           username: "unknown",
           password: "wrong password value"
         },
@@ -75,7 +76,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: "unknown",
         password: "wrong password value"
       },
@@ -86,7 +87,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: "another-unknown-account",
         password: "wrong password value"
       },
@@ -97,7 +98,7 @@ RSpec.describe "Identity sessions", type: :request do
     12.times do
       post "/api/v1/auth/session",
         params: {
-          organization_id: organization.id,
+          brand_id: brand.id,
           username: user.username,
           password: password
         },
@@ -108,7 +109,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: "unknown",
         password: "wrong password value"
       },
@@ -121,7 +122,7 @@ RSpec.describe "Identity sessions", type: :request do
     30.times do |attempt|
       post "/api/v1/auth/session",
         params: {
-          organization_id: organization.id,
+          brand_id: brand.id,
           username: "unknown-#{attempt}",
           password: "wrong password value"
         },
@@ -132,7 +133,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: "unknown-over-limit",
         password: "wrong password value"
       },
@@ -142,7 +143,7 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
   end
 
-  it "rejects locked, suspended, and cross-organization authentication" do
+  it "rejects locked, suspended, and cross-Brand authentication" do
     other_organization = create(:organization_record)
     failures = [
       -> { user.update!(locked_at: Time.current) },
@@ -152,28 +153,32 @@ RSpec.describe "Identity sessions", type: :request do
     failures.each do |prepare|
       prepare.call
       post "/api/v1/auth/session",
-        params: { organization_id: organization.id, username: user.username, password: password },
+        params: { brand_id: brand.id, username: user.username, password: password },
         headers: origin_headers
       expect(response).to have_http_status(:unauthorized)
     end
 
     user.update!(status: "active")
     post "/api/v1/auth/session",
-      params: { organization_id: other_organization.id, username: user.username, password: password },
+      params: {
+        brand_id: other_organization.owning_brand.id,
+        username: user.username,
+        password: password
+      },
       headers: origin_headers
     expect(response).to have_http_status(:unauthorized)
   end
 
   it "requires the approved browser origin" do
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password }
+      params: { brand_id: brand.id, username: user.username, password: password }
 
     expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "derives the current actor from the session and revokes it on CSRF-protected logout" do
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: origin_headers
     csrf_token = response.parsed_body.dig("session", "csrf_token")
     cookie = response.headers["Set-Cookie"].split(";", 2).first
@@ -189,7 +194,7 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.headers["Cache-Control"]).to include("no-store")
     expect(response.parsed_body.dig("session", "user_id")).to eq(user.id)
-    expect(response.parsed_body.dig("session", "organization_id")).to eq(organization.id)
+    expect(response.parsed_body.dig("session", "brand_id")).to eq(brand.id)
 
     delete "/api/v1/auth/session", headers: origin_headers.merge("Cookie" => cookie)
     expect(response).to have_http_status(:unprocessable_content)
@@ -206,7 +211,7 @@ RSpec.describe "Identity sessions", type: :request do
 
   it "never falls back to a valid cookie when an Authorization header is present but invalid" do
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: origin_headers
     cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
 
@@ -219,7 +224,7 @@ RSpec.describe "Identity sessions", type: :request do
     end
 
     post "/api/v1/mobile/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "REMOTE_ADDR" => "198.51.100.78" },
       as: :json
     expired_token = response.parsed_body.dig("session", "token")
@@ -236,7 +241,7 @@ RSpec.describe "Identity sessions", type: :request do
     Devise.maximum_attempts.times do
       post "/api/v1/auth/session",
         params: {
-          organization_id: organization.id,
+          brand_id: brand.id,
           username: user.username,
           password: "wrong password value"
         },
@@ -245,7 +250,7 @@ RSpec.describe "Identity sessions", type: :request do
 
     expect(user.reload).to be_access_locked
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: origin_headers
     expect(response).to have_http_status(:unauthorized)
   end

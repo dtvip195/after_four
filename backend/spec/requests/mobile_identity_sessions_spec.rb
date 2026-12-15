@@ -2,6 +2,7 @@ require "rails_helper"
 
 RSpec.describe "Mobile Identity sessions", type: :request do
   let(:organization) { create(:organization_record) }
+  let(:brand) { organization.owning_brand }
   let(:password) { "correct horse battery staple" }
   let!(:user) do
     create(
@@ -16,7 +17,7 @@ RSpec.describe "Mobile Identity sessions", type: :request do
   def sign_in
     post "/api/v1/mobile/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: user.username,
         password: password
       },
@@ -31,7 +32,7 @@ RSpec.describe "Mobile Identity sessions", type: :request do
     session = response.parsed_body.fetch("session")
     expect(session).to include(
       "user_id" => user.id,
-      "organization_id" => organization.id
+      "brand_id" => brand.id
     )
     expect(session.fetch("id")).to match(Identity::Application::Contracts::SafeFailureReference::UUID_PATTERN)
     expect(session.fetch("token")).to match(/\A#{Regexp.escape(session.fetch('id'))}\.[-_A-Za-z0-9]{32,128}\z/)
@@ -109,7 +110,7 @@ RSpec.describe "Mobile Identity sessions", type: :request do
 
   it "fails closed for invalid bearer syntax and never falls back to a valid browser cookie" do
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
     cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
@@ -135,7 +136,7 @@ RSpec.describe "Mobile Identity sessions", type: :request do
   it "uses the same generic authentication failure and password rate-limiting boundary" do
     post "/api/v1/mobile/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: user.username,
         password: "wrong password value"
       },

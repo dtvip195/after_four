@@ -5,6 +5,7 @@ const secondBranchId = "22222222-2222-4222-8222-222222222222"
 const customerId = "33333333-3333-4333-8333-333333333333"
 const ownerId = "44444444-4444-4444-8444-444444444444"
 const brandId = "55555555-5555-4555-8555-555555555555"
+const membershipId = "77777777-7777-4777-8777-777777777777"
 
 test("Customer workspace preserves guest checkout, minimized lookup, consent and scoped history", async ({ page }) => {
   await mockBusinessSession(page)
@@ -81,7 +82,25 @@ test("Stage E workspaces remain keyboard reachable without horizontal overflow",
 async function mockBusinessSession(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-e-browser-csrf"))
   await page.route("**/api/v1/auth/session", (route) => json(route, {
-    session: { user_id: "user-stage-e", organization_id: "organization-stage-e" },
+    session: {
+      user_id: "user-stage-e",
+      brand_id: brandId,
+      branch_id: branchId,
+      workforce_branch_membership_id: membershipId,
+    },
+  }))
+  await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
+    memberships: [{
+      id: membershipId,
+      brand_id: brandId,
+      brand_name: "After four",
+      branch_id: branchId,
+      branch_name: "Hai Bà Trưng",
+      branch_timezone_name: "Asia/Ho_Chi_Minh",
+      permission_profile_name: "Stage E test profile",
+      permission_profile_version: 1,
+    }],
+    selected_membership_id: membershipId,
   }))
   await page.route("**/api/v1/owner/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
   await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
@@ -102,7 +121,9 @@ async function mockOwnerSession(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("after-four.owner-csrf-token", "stage-e-owner-csrf"))
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
-    if (url.pathname === "/api/v1/owner/session") return json(route, { session: { owner_identity_id: ownerId } })
+    if (url.pathname === "/api/v1/owner/session") {
+      return json(route, { session: { owner_identity_id: ownerId, brand_id: brandId } })
+    }
     if (url.pathname === "/api/v1/auth/session" || url.pathname === "/api/v1/platform/root/session") {
       return json(route, { error: { code: "unauthorized" } }, 401)
     }
@@ -112,10 +133,10 @@ async function mockOwnerSession(page: Page) {
         id: brandId, name: "After four", slug: "after-four", status: "active",
       } }], owner_memberships: [], credentials: [], counts: {},
     } })
-    if (url.pathname === "/api/v1/owner/administration/branches") return json(route, { data: { branches: [
+    if (url.pathname === "/api/v1/owner/brand/branches") return json(route, { branches: [
       { id: branchId, name: "Hai Bà Trưng", status: "active", timezone_name: "Asia/Ho_Chi_Minh" },
       { id: secondBranchId, name: "Cửa Đại", status: "suspended", timezone_name: "Asia/Ho_Chi_Minh" },
-    ] } })
+    ] })
     if (url.pathname === "/api/v1/owner/administration/branch-onboarding") return json(route, { data: { onboarding: [{
       id: "onboarding-stage-e", branch_id: secondBranchId, onboarding_status: "configuring", version: 0,
       ready: false, operational_settings: {}, prerequisites: {

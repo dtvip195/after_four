@@ -1,12 +1,14 @@
 import { ApiRepresentationError, apiRequest, clearCsrfToken, storeCsrfToken } from "@/lib/api-client"
-import { record, string } from "@/lib/contract-decoder"
+import { array, integer, optionalString, record, string } from "@/lib/contract-decoder"
 
-import type { AuthSession, SignInInput } from "@/features/auth/types/auth"
+import type { AuthSession, BranchMembership, SignInInput } from "@/features/auth/types/auth"
 
 type SessionResponse = {
   session: {
     user_id: string
-    organization_id: string
+    brand_id: string
+    branch_id: string | null
+    workforce_branch_membership_id: string | null
     csrf_token?: string
   }
 }
@@ -15,7 +17,9 @@ function decodeSession(value: unknown): SessionResponse {
   const data = record(record(value).session)
   return { session: {
     user_id: string(data.user_id),
-    organization_id: string(data.organization_id),
+    brand_id: string(data.brand_id),
+    branch_id: optionalString(data.branch_id),
+    workforce_branch_membership_id: optionalString(data.workforce_branch_membership_id),
     csrf_token: data.csrf_token === undefined ? undefined : string(data.csrf_token),
   } }
 }
@@ -23,7 +27,9 @@ function decodeSession(value: unknown): SessionResponse {
 function mapSession(response: SessionResponse): AuthSession {
   return {
     userId: response.session.user_id,
-    organizationId: response.session.organization_id,
+    brandId: response.session.brand_id,
+    branchId: response.session.branch_id,
+    workforceBranchMembershipId: response.session.workforce_branch_membership_id,
   }
 }
 
@@ -35,7 +41,7 @@ async function signIn(input: SignInInput) {
   const response = decodeSession(await apiRequest("/api/v1/auth/session", {
     method: "POST",
     body: {
-      organization_id: input.organizationId,
+      brand_id: input.brandId,
       username: input.username,
       password: input.password,
     },
@@ -52,4 +58,33 @@ async function signOut() {
   clearCsrfToken()
 }
 
-export { readSession, signIn, signOut }
+async function readBranchMemberships() {
+  const payload = record(await apiRequest("/api/v1/auth/session/branches"))
+  const memberships: BranchMembership[] = array(payload.memberships).map((value) => {
+    const item = record(value)
+    return {
+      id: string(item.id),
+      brandId: string(item.brand_id),
+      brandName: string(item.brand_name),
+      branchId: string(item.branch_id),
+      branchName: string(item.branch_name),
+      branchTimezoneName: string(item.branch_timezone_name),
+      permissionProfileName: string(item.permission_profile_name),
+      permissionProfileVersion: integer(item.permission_profile_version),
+    }
+  })
+  return {
+    memberships,
+    selectedMembershipId: optionalString(payload.selected_membership_id),
+  }
+}
+
+async function selectBranchMembership(membershipId: string) {
+  await apiRequest("/api/v1/auth/session/branch", {
+    method: "PATCH",
+    body: { membership_id: membershipId },
+    csrf: true,
+  })
+}
+
+export { readBranchMemberships, readSession, selectBranchMembership, signIn, signOut }

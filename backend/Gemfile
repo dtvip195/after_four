@@ -11,6 +11,12 @@ gem "puma", "~> 8.1.3"
 # Authentication primitives; AFTER FOUR owns opaque server sessions and authorization.
 gem "devise", "5.0.4"
 
+# RFC 6238 implementation for the singleton Platform Root TOTP factor.
+gem "rotp", "~> 6.4"
+
+# Server-side QR encoding for the one-time Platform Root TOTP enrollment ceremony.
+gem "rqrcode", "~> 3.0"
+
 # Phishing-resistant Platform Root and Brand Owner authentication ceremonies.
 # AFTER FOUR retains its own opaque sessions and authorization contexts.
 gem "webauthn", "~> 3.5.2"

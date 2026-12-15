@@ -13,7 +13,7 @@ module Api
 
         def create
           result = IdentityComposition.sign_in_use_case.call(
-            organization_id: params[:organization_id],
+            brand_id: params[:brand_id],
             username: params[:username],
             password: params[:password]
           )
@@ -31,7 +31,9 @@ module Api
             session: {
               id: current_authorization_context.session_id,
               user_id: current_authorization_context.user_id,
-              organization_id: current_authorization_context.organization_id
+              brand_id: current_authorization_context.brand_id,
+              branch_id: current_authorization_context.branch_id,
+              workforce_branch_membership_id: current_authorization_context.workforce_branch_membership_id
             }
           }
         end
@@ -59,7 +61,9 @@ module Api
             session: {
               id: issued.actor.session_id,
               user_id: issued.actor.user_id,
-              organization_id: issued.actor.organization_id,
+              brand_id: issued.actor.brand_id,
+              branch_id: issued.actor.branch_id,
+              workforce_branch_membership_id: issued.actor.workforce_branch_membership_id,
               token: issued.cookie_value,
               idle_expires_at: issued.idle_expires_at.iso8601,
               absolute_expires_at: issued.absolute_expires_at.iso8601

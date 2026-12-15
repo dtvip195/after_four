@@ -3,7 +3,9 @@ import { initialSessionState, sessionReducer } from "@/features/auth/session-mac
 const session = {
   id: "11111111-1111-4111-8111-111111111111",
   userId: "22222222-2222-4222-8222-222222222222",
-  organizationId: "33333333-3333-4333-8333-333333333333",
+  brandId: "33333333-3333-4333-8333-333333333333",
+  branchId: null,
+  workforceBranchMembershipId: null,
   username: "staff",
   token: `11111111-1111-4111-8111-111111111111.${"a".repeat(43)}`,
   idleExpiresAt: "2026-12-14T12:30:00.000Z",

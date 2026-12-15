@@ -5,15 +5,16 @@ RSpec.describe "payment database integrity" do
     branch_id = SecureRandom.uuid
     ensure_order_branch_record(branch_id)
 
-    expect do
-      Orders::Infrastructure::Persistence::OrderRecord.insert_all!([ order_attributes(
+    attributes = order_attributes(
         branch_id: branch_id,
         status: "draft",
         total_amount: 0
-      ) ])
+      )
+    expect do
+      Orders::Infrastructure::Persistence::OrderRecord.insert_all!([ attributes ])
     end.to change(Orders::Infrastructure::Persistence::OrderRecord, :count).by(1)
 
-    order = Orders::Infrastructure::Persistence::OrderRecord.order(:created_at).last
+    order = Orders::Infrastructure::Persistence::OrderRecord.find(attributes.fetch(:id))
     expect(Payments::Infrastructure::Persistence::PaymentRecord.where(order_id: order.id)).to be_empty
   end
 

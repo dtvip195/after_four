@@ -11,6 +11,7 @@ import {
 import { PlatformAuthContext } from "@/features/platform-admin/platform-auth-context"
 
 import type { PlatformSession } from "@/features/platform-admin/platform-auth-context"
+import type { RootSignInInput } from "@/features/platform-admin/platform-api"
 import type { ReactNode } from "react"
 
 function PlatformAuthProvider({ children }: { children: ReactNode }) {
@@ -39,7 +40,7 @@ function PlatformAuthProvider({ children }: { children: ReactNode }) {
     session,
     loading,
     commandReady: hasPlatformCsrf(),
-    signIn: async () => setSession(await signInPlatformRoot()),
+    signIn: async (input: RootSignInInput) => setSession(await signInPlatformRoot(input)),
     signOut: async () => { await signOutPlatformRoot(); setSession(null) },
   }), [loading, session])
 

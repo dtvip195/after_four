@@ -24,11 +24,15 @@ module Identity
           inverse_of: :user,
           dependent: :restrict_with_exception
 
-        validates :organization_id, :username, :status, presence: true
+        validates :brand_id, :username, :account_name, :classification, :status, presence: true
         validates :username, length: { maximum: 100 }
+        validates :username, format: { with: /\A[A-Za-z0-9][A-Za-z0-9._-]{2,99}\z/ }
+        validates :account_name, length: { maximum: 120 }
+        validates :classification, inclusion: { in: %w[manager staff] }
         validates :email, length: { maximum: 254 }, allow_nil: true
         validates :status, inclusion: { in: %w[invited active suspended deactivated] }
 
+        before_validation :populate_brand_account_defaults, on: :create
         after_update :revoke_sessions_after_security_change, if: :security_state_changed?
 
         def password=(new_password)
@@ -48,6 +52,19 @@ module Identity
         end
 
         private
+
+        def populate_brand_account_defaults
+          self.account_name ||= username
+          self.classification ||= "staff"
+          return if brand_id.present? || organization_id.blank?
+
+          self.brand_id = ApplicationRecord.connection.select_value(
+            ApplicationRecord.sanitize_sql_array([
+              "SELECT brand_id FROM organizations WHERE id = ?",
+              organization_id
+            ])
+          )
+        end
 
         def normalize_password(value)
           value.is_a?(String) ? value.unicode_normalize(:nfc) : value

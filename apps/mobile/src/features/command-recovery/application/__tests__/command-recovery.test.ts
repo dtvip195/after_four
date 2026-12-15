@@ -5,7 +5,7 @@ import { InMemoryCommandIntentStore } from "@/infrastructure/commands/in-memory-
 
 const scope: CommandScope = {
   actorId: "actor-1",
-  organizationId: "org-1",
+  brandId: "org-1",
   branchId: "11111111-1111-4111-8111-111111111111",
 }
 

@@ -26,6 +26,9 @@ x-application-service: &application-service
     TRUSTED_PROXY_CIDRS: ${AF_PUBLIC_APPLICATION_PROXY_CIDR:-172.28.0.0/24},${AF_PRIVATE_ROOT_PROXY_CIDR:-172.28.3.0/24}
     PRIVATE_ROOT_PROXY_CIDRS: ${AF_PRIVATE_ROOT_PROXY_CIDR:-172.28.3.0/24}
     SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+    ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE: /run/secrets/active_record_encryption_primary_key
+    ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE: /run/secrets/active_record_encryption_deterministic_key
+    ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE: /run/secrets/active_record_encryption_key_derivation_salt
     REDIS_SECURITY_URL_FILE: /run/secrets/security_redis_url
   init: true
   user: "10001:10001"
@@ -41,6 +44,9 @@ x-application-service: &application-service
     - /app/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0750
   secrets:
     - secret_key_base
+    - active_record_encryption_primary_key
+    - active_record_encryption_deterministic_key
+    - active_record_encryption_key_derivation_salt
 
 x-edge-service: &edge-service
   image: ${AF_FRONTEND_IMAGE:?set AF_FRONTEND_IMAGE to an approved immutable image reference}
@@ -123,7 +129,13 @@ services:
       AFTER_FOUR_MIGRATION_EXPECTED_DATABASE: ${AF_DATABASE_NAME:?set AF_DATABASE_NAME}
       MIGRATION_DATABASE_URL_FILE: /run/secrets/database_url_migration
       MIGRATION_OBJECT_OWNER_ROLE: ${AF_DATABASE_OBJECT_OWNER_ROLE:-after_four_object_owner}
-    secrets: [ secret_key_base, database_url_migration, security_redis_url ]
+    secrets:
+      - secret_key_base
+      - active_record_encryption_primary_key
+      - active_record_encryption_deterministic_key
+      - active_record_encryption_key_derivation_salt
+      - database_url_migration
+      - security_redis_url
     networks: [ data ]
     depends_on:
       database: { condition: service_healthy }
@@ -245,6 +257,10 @@ services:
       <<: *application-environment
       AFTER_FOUR_DATABASE_MODE: runtime
       AFTER_FOUR_PROCESS_ROLE: runtime
+      PLATFORM_ROOT_AUTHENTICATION_ENABLED: "true"
+      PLATFORM_ROOT_PIN_PEPPER_FILE: /run/secrets/platform_root_pin_pepper
+      PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE: /run/secrets/platform_root_pin_reset_verifier_key
+      PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE: /run/secrets/platform_root_totp_recovery_verifier_key
       RUNTIME_DATABASE_URL_FILE: /run/secrets/database_url_runtime
       PLATFORM_NOTIFICATION_CURRENT_KEY_ID: ${AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID:?set AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID}
       PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE: /run/secrets/platform_notification_encryption_keys
@@ -255,6 +271,12 @@ services:
       PLATFORM_EMAIL_FROM: ${PLATFORM_EMAIL_FROM:?set PLATFORM_EMAIL_FROM}
     secrets:
       - secret_key_base
+      - active_record_encryption_primary_key
+      - active_record_encryption_deterministic_key
+      - active_record_encryption_key_derivation_salt
+      - platform_root_pin_pepper
+      - platform_root_pin_reset_verifier_key
+      - platform_root_totp_recovery_verifier_key
       - database_url_runtime
       - security_redis_url
       - platform_notification_encryption_keys
@@ -272,7 +294,13 @@ services:
       AFTER_FOUR_DATABASE_MODE: authentication
       AFTER_FOUR_PROCESS_ROLE: authentication
       IDENTITY_AUTHENTICATION_DATABASE_URL_FILE: /run/secrets/database_url_identity_authentication
-    secrets: [ secret_key_base, database_url_identity_authentication, security_redis_url ]
+    secrets:
+      - secret_key_base
+      - active_record_encryption_primary_key
+      - active_record_encryption_deterministic_key
+      - active_record_encryption_key_derivation_salt
+      - database_url_identity_authentication
+      - security_redis_url
     networks: [ public_application, data ]
     depends_on:
       database: { condition: service_healthy }
@@ -296,6 +324,9 @@ services:
       PLATFORM_EMAIL_FROM: ${PLATFORM_EMAIL_FROM:?set PLATFORM_EMAIL_FROM}
     secrets:
       - secret_key_base
+      - active_record_encryption_primary_key
+      - active_record_encryption_deterministic_key
+      - active_record_encryption_key_derivation_salt
       - database_url_runtime
       - security_redis_url
       - platform_notification_encryption_keys
@@ -423,6 +454,18 @@ secrets:
     file: ${AF_RECOVERY_DATABASE_BOOTSTRAP_PASSWORD_FILE:-./secrets/recovery_database_bootstrap_password}
   secret_key_base:
     file: ${AF_SECRET_KEY_BASE_FILE:-./secrets/secret_key_base}
+  active_record_encryption_primary_key:
+    file: ${AF_ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE:-./secrets/active_record_encryption_primary_key}
+  active_record_encryption_deterministic_key:
+    file: ${AF_ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE:-./secrets/active_record_encryption_deterministic_key}
+  active_record_encryption_key_derivation_salt:
+    file: ${AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE:-./secrets/active_record_encryption_key_derivation_salt}
+  platform_root_pin_pepper:
+    file: ${AF_PLATFORM_ROOT_PIN_PEPPER_FILE:-./secrets/platform_root_pin_pepper}
+  platform_root_pin_reset_verifier_key:
+    file: ${AF_PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE:-./secrets/platform_root_pin_reset_verifier_key}
+  platform_root_totp_recovery_verifier_key:
+    file: ${AF_PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE:-./secrets/platform_root_totp_recovery_verifier_key}
   platform_notification_encryption_keys:
     file: ${AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE:-./secrets/platform_notification_encryption_keys}
   platform_notification_digest_key:

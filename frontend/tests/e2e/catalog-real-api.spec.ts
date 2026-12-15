@@ -152,6 +152,6 @@ test("unassigned Staff receives no inferred POS Branch", async ({ page }) => {
   await signInAs(page, fixture, fixture.unassigned_username)
 
   await page.getByRole("link", { name: "POS", exact: true }).click()
-  await expect(page.getByText("Không tìm thấy Branch POS được ủy quyền.")).toBeVisible()
+  await expect(page.getByText("Không có Branch được cấp quyền.")).toBeVisible()
   await expect(page.getByLabel("Branch vận hành")).toHaveCount(0)
 })

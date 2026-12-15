@@ -13,21 +13,21 @@ import { spacing } from "@/theme/tokens"
 
 function SignInScreen() {
   const { signIn, message } = useSession()
-  const [organizationId, setOrganizationId] = useState(environment.organizationId)
+  const [brandId, setBrandId] = useState(environment.brandId)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const submit = async () => {
-    if (!organizationId.trim() || !username.trim() || !password) {
-      setError("Nhập đầy đủ mã tổ chức, tên đăng nhập và mật khẩu.")
+    if (!brandId.trim() || !username.trim() || !password) {
+      setError("Nhập đầy đủ Brand ID, mã tài khoản và mật khẩu.")
       return
     }
     setSubmitting(true)
     setError(null)
     try {
-      await signIn({ organizationId: organizationId.trim(), username: username.trim(), password })
+      await signIn({ brandId: brandId.trim(), username: username.trim(), password })
       setPassword("")
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Không thể đăng nhập.")
@@ -52,15 +52,15 @@ function SignInScreen() {
           <FormField
             autoCapitalize="none"
             autoCorrect={false}
-            label="Mã tổ chức"
-            onChangeText={setOrganizationId}
-            value={organizationId}
+            label="Brand ID"
+            onChangeText={setBrandId}
+            value={brandId}
           />
           <FormField
             autoCapitalize="none"
             autoComplete="username"
             autoCorrect={false}
-            label="Tên đăng nhập"
+            label="Mã tài khoản"
             onChangeText={setUsername}
             value={username}
           />
@@ -76,7 +76,7 @@ function SignInScreen() {
             Đăng nhập
           </Button>
           <AppText variant="meta" tone="muted">
-            Bản native hiện hỗ trợ phiên Staff. Owner/Manager cần passkey theo chính sách máy chủ và sẽ bị từ chối an toàn cho đến khi tích hợp passkey native được phê duyệt.
+            Manager và Staff dùng chung luồng đăng nhập. Quyền truy cập được quyết định bởi Permission Profile tại Branch đã chọn.
           </AppText>
         </Card>
       </KeyboardAvoidingView>

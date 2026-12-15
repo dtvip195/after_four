@@ -259,6 +259,14 @@ class PlatformNotificationPublisher
       { severity: "critical", title: "Root recovery cancelled",
         body: "Root recovery #{request_reference} was cancelled; partial replacements were revoked and prior sessions remain revoked.",
         email_lines: [ "Root recovery #{request_reference} was cancelled.", "Partial replacement factors were revoked, old factors were restored, and all prior sessions remain revoked." ] }
+    when "platform.root.pin_reset.completed"
+      { severity: "critical", title: "Root PIN reset completed",
+        body: "The Platform Root PIN was reset and every prior Root session was revoked.",
+        email_lines: [ "The Platform Root PIN was reset.", "Every prior Root session was revoked. Sign in again with the new PIN and current authenticator code." ] }
+    when "platform.root.totp_recovery.completed"
+      { severity: "critical", title: "Root authenticator recovery completed",
+        body: "The Platform Root authenticator secret was replaced and every prior Root session was revoked.",
+        email_lines: [ "The Platform Root authenticator secret was replaced.", "Every prior Root session was revoked. Sign in again with the existing PIN and the newly enrolled authenticator." ] }
     when "platform.root.session.revoked"
       { severity: "important", title: "Root session revoked",
         body: "A Platform Root session was revoked.",

@@ -4,7 +4,9 @@ import { record, string } from "@/infrastructure/api/contract-decoder"
 type IssuedMobileSession = {
   id: string
   userId: string
-  organizationId: string
+  brandId: string
+  branchId: string | null
+  workforceBranchMembershipId: string | null
   token: string
   idleExpiresAt: string
   absoluteExpiresAt: string
@@ -15,7 +17,9 @@ function decodeSession(value: unknown, includeToken: boolean) {
   const decoded = {
     id: string(session.id),
     userId: string(session.user_id),
-    organizationId: string(session.organization_id),
+    brandId: string(session.brand_id),
+    branchId: nullableString(session.branch_id),
+    workforceBranchMembershipId: nullableString(session.workforce_branch_membership_id),
   }
   if (!includeToken) return decoded
   return {
@@ -26,17 +30,21 @@ function decodeSession(value: unknown, includeToken: boolean) {
   } satisfies IssuedMobileSession
 }
 
-async function createMobileSession(input: { organizationId: string; username: string; password: string }) {
+async function createMobileSession(input: { brandId: string; username: string; password: string }) {
   const value = await apiRequest("/api/v1/mobile/session", {
     method: "POST",
     authentication: "none",
     body: {
-      organization_id: input.organizationId,
+      brand_id: input.brandId,
       username: input.username,
       password: input.password,
     },
   })
   return decodeSession(value, true) as IssuedMobileSession
+}
+
+function nullableString(value: unknown) {
+  return value === null ? null : string(value)
 }
 
 async function hydrateMobileSession(token: string) {

@@ -5,8 +5,8 @@ module IdentityComposition
 
   def dependencies
     Dependencies.new(
-      credential_authenticator: Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new,
-      session_store: Identity::Infrastructure::Adapters::ActiveRecordSessionStore.new
+      credential_authenticator: Identity::Infrastructure::Adapters::BrandCredentialAuthenticator.new,
+      session_store: Identity::Infrastructure::Adapters::BrandSessionStore.new
     )
   end
 
@@ -51,7 +51,7 @@ module IdentityComposition
       reader: Workforce::Infrastructure::Persistence::ActiveRecordEmployeeBranchAssignmentReader.new
     )
 
-    Identity::Application::UseCases::AuthorizeBusinessOperation.new(
+    legacy = Identity::Application::UseCases::AuthorizeBusinessOperation.new(
       branch_scope: Identity::Infrastructure::Adapters::OrganizationBranchScopeAdapter.new(
         organization_query: organization_query
       ),
@@ -63,6 +63,10 @@ module IdentityComposition
       session_mfa_assurance: session_mfa_assurance,
       business_action_assurance: business_action_assurance,
       clock: clock
+    )
+    Identity::Application::UseCases::TransitionalBusinessAuthorization.new(
+      brand_authorization: AccessControlComposition.business_authorization,
+      legacy_authorization: legacy
     )
   end
 
@@ -80,6 +84,14 @@ module IdentityComposition
 
   def read_own_session_use_case
     Identity::Application::UseCases::ReadOwnSession.new
+  end
+
+  def workforce_branch_context_use_case
+    Identity::Application::UseCases::ManageWorkforceBranchContext.new(
+      membership_reader:
+        AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceBranchMembershipReader.new,
+      session_store: dependencies.session_store
+    )
   end
 
   def effective_role_assignments_query

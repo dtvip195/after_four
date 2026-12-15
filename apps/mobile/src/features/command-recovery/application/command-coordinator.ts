@@ -190,10 +190,10 @@ class CommandCoordinator {
   }
 }
 
-function sameScope(intent: CommandIntent, execution: Pick<CommandIntent, "actorId" | "organizationId" | "branchId"> | { scope: CommandExecution<never>["scope"] }) {
+function sameScope(intent: CommandIntent, execution: Pick<CommandIntent, "actorId" | "brandId" | "branchId"> | { scope: CommandExecution<never>["scope"] }) {
   const scope = "scope" in execution ? execution.scope : execution
   return intent.actorId === scope.actorId &&
-    intent.organizationId === scope.organizationId &&
+    intent.brandId === scope.brandId &&
     intent.branchId === scope.branchId
 }
 

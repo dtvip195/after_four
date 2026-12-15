@@ -26,6 +26,31 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       approved_by_user_id: approver.id
     )
   end
+  let(:migration_owner) do
+    Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
+      owner_code: "business-webauthn-migration-owner",
+      display_name: "Business WebAuthn migration owner",
+      status: "active"
+    )
+  end
+  let(:migration_profile) do
+    AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
+      brand_id: brand.id,
+      name: "Legacy WebAuthn migration",
+      description: "Temporary Branch context for retained WebAuthn migration coverage",
+      status: "active"
+    )
+  end
+  let(:migration_revision) do
+    AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord.create!(
+      permission_profile: migration_profile,
+      brand_id: brand.id,
+      version: 1,
+      status: "published",
+      created_by_owner_identity_id: migration_owner.id,
+      published_at: Time.current
+    )
+  end
   let(:client) do
     WebAuthn::FakeClient.new(
       "http://localhost:5173",
@@ -36,14 +61,14 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
   it "registers, steps up an exact action once, and establishes a passwordless MFA session" do
     cookie, csrf = password_sign_in
     options = post_authenticated(
-      "/api/v1/auth/webauthn/registration/options",
+      "/api/v1/auth/migration/webauthn/registration/options",
       cookie: cookie,
       csrf: csrf,
       data: { branch_id: branch.id }
     )
     created = client.create(challenge: challenge(options), user_verified: true)
     registration = post_authenticated(
-      "/api/v1/auth/webauthn/registration/verification",
+      "/api/v1/auth/migration/webauthn/registration/verification",
       cookie: cookie,
       csrf: csrf,
       data: {
@@ -65,7 +90,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       attributes: { order_id: SecureRandom.uuid, amount: "120000" }
     }
     action_options = post_authenticated(
-      "/api/v1/auth/webauthn/action/options",
+      "/api/v1/auth/migration/webauthn/action/options",
       cookie: cookie,
       csrf: csrf,
       data: {
@@ -83,7 +108,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       credential: assertion
     }
     verified = post_authenticated(
-      "/api/v1/auth/webauthn/action/verification",
+      "/api/v1/auth/migration/webauthn/action/verification",
       cookie: cookie,
       csrf: csrf,
       data: action_verification_data,
@@ -98,7 +123,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       action_code: "pos.payments.refund.approve"
     )
 
-    post "/api/v1/auth/webauthn/action/verification",
+    post "/api/v1/auth/migration/webauthn/action/verification",
       params: action_verification_data,
       headers: authenticated_headers(cookie, csrf),
       as: :json
@@ -108,7 +133,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
         .where(ceremony_id: action_options.fetch("ceremony_id")).count
     ).to eq(1)
 
-    post "/api/v1/auth/webauthn/authentication/options",
+    post "/api/v1/auth/migration/webauthn/authentication/options",
       params: {
         organization_id: organization.id,
         username: user.username,
@@ -124,7 +149,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
     )
 
     expect do
-      post "/api/v1/auth/webauthn/authentication/verification",
+      post "/api/v1/auth/migration/webauthn/authentication/verification",
         params: {
           ceremony_id: authentication_options.fetch("ceremony_id"),
           credential: passwordless_assertion
@@ -166,13 +191,13 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
 
     10.times do
       post_authenticated(
-        "/api/v1/auth/webauthn/registration/options",
+        "/api/v1/auth/migration/webauthn/registration/options",
         cookie: first_cookie,
         csrf: first_csrf,
         data: { branch_id: branch.id }
       )
     end
-    post "/api/v1/auth/webauthn/registration/options",
+    post "/api/v1/auth/migration/webauthn/registration/options",
       params: { branch_id: branch.id },
       headers: authenticated_headers(first_cookie, first_csrf),
       as: :json
@@ -180,7 +205,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
 
     post_authenticated(
-      "/api/v1/auth/webauthn/registration/options",
+      "/api/v1/auth/migration/webauthn/registration/options",
       cookie: second_cookie,
       csrf: second_csrf,
       data: { branch_id: branch.id }
@@ -192,19 +217,19 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       credential: { id: "missing-credential" }
     }
     10.times do
-      post "/api/v1/auth/webauthn/session/verification",
+      post "/api/v1/auth/migration/webauthn/session/verification",
         params: invalid_verification,
         headers: authenticated_headers(first_cookie, first_csrf),
         as: :json
       expect(response).to have_http_status(:unauthorized)
     end
-    post "/api/v1/auth/webauthn/session/verification",
+    post "/api/v1/auth/migration/webauthn/session/verification",
       params: invalid_verification,
       headers: authenticated_headers(first_cookie, first_csrf),
       as: :json
     expect(response).to have_http_status(:too_many_requests)
 
-    post "/api/v1/auth/webauthn/session/verification",
+    post "/api/v1/auth/migration/webauthn/session/verification",
       params: invalid_verification,
       headers: authenticated_headers(second_cookie, second_csrf),
       as: :json
@@ -239,7 +264,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
     ]
 
     invalid_intents.each do |intent|
-      post "/api/v1/auth/webauthn/action/options",
+      post "/api/v1/auth/migration/webauthn/action/options",
         params: {
           branch_id: branch.id,
           action_code: "pos.payments.refund.approve",
@@ -252,7 +277,7 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
       expect(response.parsed_body.dig("error", "code")).to eq("invalid_action_intent")
     end
 
-    post "/api/v1/auth/webauthn/action/verification",
+    post "/api/v1/auth/migration/webauthn/action/verification",
       params: {
         branch_id: branch.id,
         action_code: "pos.payments.refund.approve",
@@ -274,16 +299,32 @@ RSpec.describe "Business WebAuthn authentication", type: :request do
   def password_sign_in(account: user)
     post "/api/v1/auth/session",
       params: {
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: account.username,
         password: password
       },
       headers: origin_header,
       as: :json
     expect(response).to have_http_status(:created), response.body
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
+      user: account,
+      brand_id: brand.id,
+      branch_id: branch.id,
+      permission_profile_revision: migration_revision,
+      status: "active",
+      assigned_at: Time.current,
+      assigned_by_owner_identity_id: migration_owner.id
+    )
+    post_cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    patch "/api/v1/auth/session/branch",
+      params: { membership_id: membership.id },
+      headers: authenticated_headers(post_cookie, csrf),
+      as: :json
+    expect(response).to have_http_status(:no_content), response.body
     [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
+      post_cookie,
+      csrf
     ]
   end
 

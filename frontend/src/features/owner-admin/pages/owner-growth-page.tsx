@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
 import {
   commandOwnerAdministrationWithStepUp,
+  readOwnerBrandBranches,
   readOwnerAdministration,
 } from "@/features/owner-admin/owner-api"
 import { asRecord } from "@/lib/representation"
@@ -45,7 +46,7 @@ function OwnerGrowthPage() {
       if (!id) throw new Error("Không có Brand membership đang active.")
       setBrandId(id)
       const [branchPayload, onboardingPayload, integrationPayload, overviewPayload] = await Promise.all([
-        readOwnerAdministration(`branches?brand_id=${encodeURIComponent(id)}`),
+        readOwnerBrandBranches(),
         readOwnerAdministration(`branch-onboarding?brand_id=${encodeURIComponent(id)}`),
         readOwnerAdministration(`integrations?brand_id=${encodeURIComponent(id)}`),
         readOwnerAdministration(`growth-overview?brand_id=${encodeURIComponent(id)}`),

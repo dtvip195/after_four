@@ -436,6 +436,14 @@ module Platform
               expected[function_owner] = %w[INSERT]
             end
           end
+          if migration_applied?(Provisioner::BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION) &&
+              %w[
+                brands branches workforce_branch_memberships permission_profile_revisions
+                permission_profiles
+              ].include?(name)
+            function_owner = manifest.fetch(:identity_function_owner)
+            expected[function_owner] = (expected.fetch(function_owner, []) + %w[SELECT]).uniq.sort
+          end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION) &&
               Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES.include?(name)
             runtime = manifest.fetch(:runtime)
@@ -674,6 +682,15 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::PLATFORM_ROOT_PIN_TOTP_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ROOT_PIN_TOTP_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::BRAND_ACCOUNTS_AND_PERMISSIONS_MIGRATION_VERSION)
+            tables.concat(Provisioner::BRAND_ACCOUNTS_AND_PERMISSIONS_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION)
+            tables.concat(Provisioner::OWNER_PASSWORD_ASSURANCE_RUNTIME_MUTABLE_TABLES)
           end
           if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])

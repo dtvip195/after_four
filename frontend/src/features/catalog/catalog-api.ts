@@ -38,7 +38,7 @@ async function readPosCatalogContexts(): Promise<CatalogContextDirectory> {
 function decodeContextDirectory(value: unknown): CatalogContextDirectory {
   const attributes = resource(envelope(value).data).attributes
   return {
-    organizationName: string(attributes.organization_name),
+    scopeName: string(attributes.organization_name),
     brands: array(attributes.brands).map(decodeContextBrand),
   }
 }

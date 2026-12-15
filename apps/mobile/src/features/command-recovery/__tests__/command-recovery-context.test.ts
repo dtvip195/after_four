@@ -3,7 +3,7 @@ import { combineCommandHistory } from "@/features/command-recovery/command-recov
 
 function row(intentId: string, state: CommandIntent["state"]): CommandIntent {
   return {
-    actorId: "actor-1", organizationId: "org-1", branchId: "branch-1",
+    actorId: "actor-1", brandId: "org-1", branchId: "branch-1",
     intentId, operation: "order.create", target: { kind: "branch", branchId: "branch-1" },
     payloadFingerprint: "a".repeat(64), idempotencyKey: `mobile-key-${intentId}`,
     state, dispatchPhase: "request_started", dispatchAttemptCount: 1,

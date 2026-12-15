@@ -18,6 +18,13 @@ if ($RecoveryDatabaseUser -notmatch '^[a-z][a-z0-9_]*$') {
 
 $SecretRoot = Join-Path $RuntimeRoot 'secrets'
 New-Item -ItemType Directory -Force $SecretRoot | Out-Null
+
+$operator = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls.exe $SecretRoot /inheritance:r /grant:r "${operator}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  throw 'Failed to restrict the secret directory ACLs.'
+}
+
 $passwordPath = Join-Path $SecretRoot 'recovery_database_bootstrap_password'
 $urlPath = Join-Path $SecretRoot 'database_url_restore'
 if ((Test-Path $passwordPath) -or (Test-Path $urlPath)) {
@@ -37,6 +44,4 @@ $encoding = [Text.UTF8Encoding]::new($false)
   $encoding
 )
 
-$operator = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-icacls.exe $SecretRoot /inheritance:r /grant:r "${operator}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
 Write-Host 'Isolated recovery target secrets created. Raw values were not printed.'

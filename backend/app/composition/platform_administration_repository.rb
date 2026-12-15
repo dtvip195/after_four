@@ -6,6 +6,7 @@ class PlatformAdministrationRepository
 
   Error = Platform::Administration::Application::Errors
   POLICY_VERSION = "platform-administration-v1"
+  ROOT_AUTHENTICATION_POLICY_VERSION = "root-pin-totp-v1"
 
   def initialize(notification_publisher: PlatformNotificationPublisher.new,
     notification_health: PlatformNotificationsComposition.delivery_health,
@@ -17,6 +18,7 @@ class PlatformAdministrationRepository
     governance_repository: IdentityAdministrationComposition.governance_repository,
     support_access: PlatformAdministrationPersistenceComposition.support_access,
     audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
+    target_directory: PlatformAdministrationPersistenceComposition.target_directory,
     transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary)
     @notification_publisher = notification_publisher
     @notification_health = notification_health
@@ -30,6 +32,7 @@ class PlatformAdministrationRepository
     @governance_repository = governance_repository
     @support_access = support_access
     @audit_trail = audit_trail
+    @target_directory = target_directory
     @transaction_boundary = transaction_boundary
   end
 
@@ -73,32 +76,35 @@ class PlatformAdministrationRepository
 
   def show_brand(context:, id:)
     brand = find_brand(id)
+    assignments = target_directory.assignments_for_brand(brand_id: brand.id)
     {
       brand: serialize_brand(brand),
-      organizations: directory.list_organizations(brand_id: brand.id)
+      owner_assignments: assignments.map do |assignment|
+        serialize_owner_assignment(assignment).merge(
+          owner: serialize_owner_identity(assignment.owner_identity)
+        )
+      end,
+      available_owners: target_directory.available_owners
+        .map { |owner| serialize_owner_identity(owner) },
+      historical_organizations: directory.list_organizations(brand_id: brand.id)
         .map { |organization| serialize_organization(organization) },
-      owners: owners_for(brand.id)
+      historical_memberships: owners_for(brand.id)
     }
   end
 
-  def create_brand(context:, name:, slug:, organization_name: nil)
-    brand_id = SecureRandom.uuid
-    organization_id = SecureRandom.uuid
+  def create_brand(context:, name:, slug:)
     brand = transaction_boundary.call do
-      created_brand = directory.create_brand(
-        id: brand_id,
-        organization_id: organization_id,
+      created_brand = target_directory.create_brand(
         name: required_text(name, 200),
-        slug: normalized_slug(slug),
-        organization_name:
+        slug: normalized_slug(slug)
       )
       event = append_event!(context:, action: "platform.brand.created", target_type: "brand",
-        target_id: created_brand.id, metadata: { organization_id: })
+        target_id: created_brand.id, metadata: { hierarchy: "brand_direct" })
       notification_publisher.root_administration_event(
         source_event_key: "platform-event:#{event.id}",
         event_type: event.action,
         title: "Brand created",
-        body: "Platform Root created the #{created_brand.name} Brand and its initial Organization boundary.",
+        body: "Platform Root created the #{created_brand.name} Brand independently of Owners and Branches.",
         event_reference: created_brand.id,
         occurred_at: event.occurred_at,
         action_path: "/platform/administration/brands"
@@ -106,6 +112,48 @@ class PlatformAdministrationRepository
       created_brand
     end
     { brand: serialize_brand(directory.find_brand(id: brand.id)) }
+  end
+
+  def create_owner(context:, owner_id:, owner_name:, password:, password_confirmation:)
+    owner = transaction_boundary.call do
+      code = required_owner_code(owner_id)
+      normalized_password = required_password(password, password_confirmation)
+      record = target_directory.create_owner(
+        owner_code: code,
+        display_name: required_text(owner_name, 120),
+        password: normalized_password
+      )
+      append_event!(
+        context:,
+        action: "platform.owner.created",
+        target_type: "owner_identity",
+        target_id: record.id,
+        metadata: { owner_code: record.owner_code, brand_assignment: nil }
+      )
+      record
+    end
+    { owner: serialize_owner_identity(owner) }
+  end
+
+  def assign_owner_to_brand(context:, id:, owner_identity_id:)
+    assignment = transaction_boundary.call do
+      record = target_directory.assign_owner(
+        brand_id: id,
+        owner_identity_id:,
+        assigned_by_id: context.root_identity_id
+      )
+      raise Error::NotFound unless record
+      raise Error::Conflict if record == :already_assigned
+      append_event!(
+        context:,
+        action: "platform.owner.brand_assigned",
+        target_type: "owner_brand_assignment",
+        target_id: record.id,
+        metadata: { owner_identity_id: record.owner_identity_id, brand_id: record.brand_id }
+      )
+      record
+    end
+    { assignment: serialize_owner_assignment(assignment) }
   end
 
   def update_brand(context:, id:, name: nil, slug: nil)
@@ -136,9 +184,14 @@ class PlatformAdministrationRepository
   end
 
   def list_owners(context:, brand_id: nil)
-    governance_lifecycle.reconcile_due!
+    scope = target_directory.owners(brand_id: brand_id.presence, limit: 300)
     {
-      owners: identity_gateway.owner_memberships(brand_id:, limit: 300)
+      owners: scope.map do |owner|
+        serialize_owner_identity(owner).merge(
+          assignment: owner.brand_assignment && serialize_owner_assignment(owner.brand_assignment)
+        )
+      end,
+      historical_memberships: identity_gateway.owner_memberships(brand_id:, limit: 300)
         .map { |membership| serialize_owner_membership(membership) },
       proposals: governance_repository.list_proposals(brand_id:, limit: 200)
         .map { |proposal| serialize_owner_proposal(proposal) }
@@ -443,15 +496,28 @@ class PlatformAdministrationRepository
   end
 
   def security_center(context:)
-    security = identity_gateway.root_security(root_identity_id: context.root_identity_id)
-    root = security.fetch(:root)
+    root = target_directory.root_identity(id: context.root_identity_id)
     {
-      root: { id: root.id, email: root.email, display_name: root.display_name,
-              status: root.status, activated_at: root.activated_at, security_version: root.security_version },
-      credentials: security.fetch(:credentials).map do |credential|
-        serialize_root_credential(credential)
+      root: {
+        id: root.id,
+        account_identifier: root.account_identifier,
+        display_name: root.display_name,
+        status: root.status,
+        activated_at: root.activated_at,
+        security_version: root.security_version,
+        authentication_policy_version: root.authentication_policy_version,
+        totp_confirmed_at: root.totp_confirmed_at
+      },
+      recovery_credentials: root.recovery_credentials.order(:purpose).map do |credential|
+        {
+          purpose: credential.purpose,
+          status: credential.status,
+          last_used_at: credential.last_used_at,
+          revoked_at: credential.revoked_at,
+          created_at: credential.created_at
+        }
       end,
-      sessions: security.fetch(:sessions).map do |session|
+      sessions: root.authentication_sessions.order(authenticated_at: :desc).map do |session|
         serialize_root_session(session, current_session_id: context.session_id)
       end
     }
@@ -576,7 +642,10 @@ class PlatformAdministrationRepository
         session_idle_seconds: Rails.configuration.x.platform_auth.session_idle_seconds,
         session_absolute_seconds: Rails.configuration.x.platform_auth.session_absolute_seconds,
         step_up_seconds: Rails.configuration.x.platform_auth.step_up_seconds,
-        policy_version: "root-webauthn-v1"
+        policy_version:
+          ROOT_AUTHENTICATION_POLICY_VERSION,
+        normal_login_factors: %w[account_identifier pin totp],
+        recovery_credential_count: 2
       }
     }
   end
@@ -605,7 +674,7 @@ class PlatformAdministrationRepository
 
   attr_reader :notification_publisher, :notification_health, :notification_store, :governance_lifecycle,
     :directory, :identity_gateway, :invitation_reconciliation, :governance_repository, :support_access,
-    :audit_trail, :transaction_boundary
+    :audit_trail, :target_directory, :transaction_boundary
 
   def notify_governance_participants!(proposal:, event:, title:, body:)
     membership_ids = proposal.eligible_membership_ids.dup
@@ -696,6 +765,21 @@ class PlatformAdministrationRepository
     email
   end
 
+  def required_owner_code(value)
+    code = required_text(value, 100)
+    raise Error::InvalidInput unless code.match?(/\A[A-Za-z0-9][A-Za-z0-9._-]{2,99}\z/)
+
+    code
+  end
+
+  def required_password(password, confirmation)
+    normalized = password.to_s.unicode_normalize(:nfc)
+    raise Error::InvalidInput unless normalized == confirmation.to_s.unicode_normalize(:nfc)
+    raise Error::InvalidInput unless normalized.length.between?(12, 128)
+
+    normalized
+  end
+
   def normalized_slug(value)
     slug = required_text(value, 100).downcase
     raise Error::InvalidInput unless slug.match?(/\A[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?\z/)
@@ -738,9 +822,23 @@ class PlatformAdministrationRepository
   end
 
   def serialize_owner_identity(owner)
+    owner_code = owner.owner_code if owner.respond_to?(:owner_code)
     {
-      id: owner.id, email: owner.email, display_name: owner.display_name, status: owner.status,
+      id: owner.id, owner_id: owner_code || owner.id, email: owner.email,
+      display_name: owner.display_name, status: owner.status,
       activated_at: owner.activated_at, suspended_at: owner.suspended_at, revoked_at: owner.revoked_at
+    }
+  end
+
+  def serialize_owner_assignment(assignment)
+    {
+      id: assignment.id,
+      owner_identity_id: assignment.owner_identity_id,
+      brand_id: assignment.brand_id,
+      status: assignment.status,
+      assigned_at: assignment.assigned_at,
+      suspended_at: assignment.suspended_at,
+      ended_at: assignment.ended_at
     }
   end
 
@@ -798,19 +896,10 @@ class PlatformAdministrationRepository
     }
   end
 
-  def serialize_root_credential(credential)
-    {
-      id: credential.id, nickname: credential.nickname,
-      authenticator_attachment: credential.authenticator_attachment,
-      transports: credential.transports, backup_eligible: credential.backup_eligible,
-      backed_up: credential.backed_up, last_used_at: credential.last_used_at,
-      revoked_at: credential.revoked_at, created_at: credential.created_at
-    }
-  end
-
   def serialize_root_session(session, current_session_id:)
     {
       id: session.id, current: session.id == current_session_id,
+      authentication_method: session.authentication_method,
       client_label: session.client_label, authenticated_at: session.authenticated_at,
       last_seen_at: session.last_seen_at, idle_expires_at: session.idle_expires_at,
       absolute_expires_at: session.absolute_expires_at, revoked_at: session.revoked_at,

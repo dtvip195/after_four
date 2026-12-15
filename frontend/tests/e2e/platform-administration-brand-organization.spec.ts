@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test"
 
 const rootId = "00000000-0000-4000-8000-000000000001"
-const brandAId = "00000000-0000-4000-8000-00000000000a"
-const brandBId = "00000000-0000-4000-8000-00000000000b"
-const organizationAId = "00000000-0000-4000-8000-00000000001a"
-const organizationBId = "00000000-0000-4000-8000-00000000001b"
+const brandId = "00000000-0000-4000-8000-00000000000a"
 
-test("Branch creation always pairs the selected Brand with its own Organization", async ({ page }) => {
+test("Platform Brand administration exposes no Organization or Branch authority", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("after-four.platform-root-csrf-token", "csrf")
+  })
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/v1/platform/root/session") {
@@ -19,33 +19,24 @@ test("Branch creation always pairs the selected Brand with its own Organization"
     }
     if (path === "/api/v1/platform/administration/brands") {
       await route.fulfill({ json: { data: { brands: [
-        { id: brandAId, name: "Brand A", status: "active" },
-        { id: brandBId, name: "Brand B", status: "active" },
+        { id: brandId, name: "Brand A", slug: "brand-a", status: "active" },
       ] } } })
       return
     }
-    if (path === "/api/v1/platform/administration/organizations") {
-      await route.fulfill({ json: { data: { organizations: [
-        { id: organizationBId, brand_id: brandBId, name: "Organization B", status: "active" },
-        { id: organizationAId, brand_id: brandAId, name: "Organization A", status: "active" },
-      ] } } })
-      return
-    }
-    if (path === "/api/v1/platform/administration/branches") {
-      await route.fulfill({ json: { data: { branches: [] } } })
+    if (path === `/api/v1/platform/administration/brands/${brandId}`) {
+      await route.fulfill({ json: { data: {
+        brand: { id: brandId, name: "Brand A", slug: "brand-a", status: "active" },
+        owner_assignments: [], available_owners: [],
+        historical_organizations: [], historical_memberships: [],
+      } } })
       return
     }
     await route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
   })
 
-  await page.goto("/platform/administration/organizations")
-  const brand = page.getByLabel("Brand", { exact: true }).last()
-  const organization = page.getByLabel("Organization", { exact: true })
-
-  await expect(brand).toHaveValue(brandAId)
-  await expect(organization).toHaveValue(organizationAId)
-  await brand.selectOption(brandBId)
-  await expect(organization).toHaveValue(organizationBId)
-  await brand.selectOption(brandAId)
-  await expect(organization).toHaveValue(organizationAId)
+  await page.goto("/platform/administration/brands")
+  await expect(page.getByText("A Brand is created without an Organization, Owner, or Branch.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Organizations" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Create Branch/ })).toHaveCount(0)
+  await expect(page.getByText("Brand Detail → Owner assignment", { exact: true })).toBeVisible()
 })

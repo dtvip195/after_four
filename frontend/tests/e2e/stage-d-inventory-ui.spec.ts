@@ -3,11 +3,31 @@ import { expect, test, type Route } from "@playwright/test"
 const branchId = "11111111-1111-4111-8111-111111111111"
 const materialId = "22222222-2222-4222-8222-222222222222"
 const recipeId = "33333333-3333-4333-8333-333333333333"
+const brandId = "44444444-4444-4444-8444-444444444444"
+const membershipId = "55555555-5555-4555-8555-555555555555"
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-d-browser-csrf"))
   await page.route("**/api/v1/auth/session", (route) => json(route, {
-    session: { user_id: "user-stage-d", organization_id: "organization-stage-d" },
+    session: {
+      user_id: "user-stage-d",
+      brand_id: brandId,
+      branch_id: branchId,
+      workforce_branch_membership_id: membershipId,
+    },
+  }))
+  await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
+    memberships: [{
+      id: membershipId,
+      brand_id: brandId,
+      brand_name: "After four",
+      branch_id: branchId,
+      branch_name: "Hai Bà Trưng",
+      branch_timezone_name: "Asia/Ho_Chi_Minh",
+      permission_profile_name: "Stage D test profile",
+      permission_profile_version: 1,
+    }],
+    selected_membership_id: membershipId,
   }))
   await page.route("**/api/v1/owner/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
   await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
@@ -17,7 +37,7 @@ test.beforeEach(async ({ page }) => {
       id: "organization-stage-d",
       attributes: {
         organization_name: "AFTER FOUR Hội An",
-        brands: [{ id: "brand-stage-d", name: "After four", branches: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] }],
+        brands: [{ id: brandId, name: "After four", branches: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] }],
       },
     },
   }))

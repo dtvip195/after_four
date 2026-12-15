@@ -4,10 +4,22 @@
 
 **Governance state:** Canonical source of truth for Owner-confirmed business decisions
 **Date recorded:** 2026-11-14
-**Latest decision update:** 2026-12-14
+**Latest decision update:** 2026-12-15
 **Scope:** Owner-confirmed business, planning and project-wide architecture decisions that constrain later implementation
 
 This baseline records Owner decisions supplied after the earlier repository consistency audit. It does not claim that these decisions were already present in the repository before this document was created.
+
+## Brand hierarchy, authentication, and permissions authorization (2026-12-15)
+
+**Source:** Owner-issued `MASTER PROMPT — AFTER FOUR: Full Authentication, Brand Architecture & Authorization Rework` supplied 2026-12-15. This is direct Owner authority but does not allocate an `ODB-*` identifier.
+
+The Owner superseded the 2026-12-06 runtime hierarchy, Owner-governance, and mandatory business-user WebAuthn decisions for the target application. The approved business hierarchy is `Platform Root → Brand → Branch → POS & Operations`; Organization is no longer a business authority layer. Platform Root independently creates Owners and Brands and assigns an existing Owner through Brand Detail. An Owner may govern at most one Brand, multiple Owners of a Brand are equal, and no Primary Owner or cross-Brand transfer workflow exists.
+
+Root daily authentication is `Root Account + numeric PIN + Google Authenticator-compatible TOTP`, with exactly one persistent PIN Reset Key and one independent persistent TOTP Recovery Key. Owner authentication is `Brand ID + Owner ID + password`; Manager and Staff authentication is `Brand ID + account ID + password`; MFA is not mandatory for those ordinary accounts. Manager and Staff share provisioning, belong to one Brand, select a server-authorized Branch membership, and receive no authority from classification alone.
+
+Authorization is default-deny and derives from an immutable published Permission Profile revision assigned to one workforce account/Branch membership. Report authority is the intersection of action, category, period, and Branch scope. `all` report categories never expands period or Branch scope.
+
+[ADR-0025](adr/0025-brand-authentication-and-permission-profiles.md) records the implemented source architecture and the expand–migrate–contract boundary. Historical Organization identifiers, foreign keys, audit evidence, and PostgreSQL operational contracts remain temporarily retained where lossless removal is not yet proven. They grant no Owner-facing authority. This retention is a migration constraint, not a reinstatement of Organization as a business domain layer or a claim of Production readiness.
 
 ## Stage E delegated implementation authority (2026-12-14)
 

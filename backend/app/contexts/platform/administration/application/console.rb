@@ -4,7 +4,8 @@ module Platform
       class Console
         OPERATIONS = %i[
           overview list_brands show_brand create_brand update_brand transition_brand
-          list_owners invite_initial_owner reissue_owner_invitation_token decide_owner_governance update_owner_identity
+          list_owners create_owner assign_owner_to_brand
+          invite_initial_owner reissue_owner_invitation_token decide_owner_governance update_owner_identity
           issue_owner_recovery list_organizations create_organization
           transition_organization list_branches create_branch transition_branch
           list_accounts security_center revoke_root_session list_audit_events
@@ -16,6 +17,8 @@ module Platform
           create_brand: "platform.brand.create",
           update_brand: "platform.brand.update",
           transition_brand: "platform.brand.status",
+          create_owner: "platform.owner.create",
+          assign_owner_to_brand: "platform.owner.brand_assignment.create",
           invite_initial_owner: "platform.owner.invite",
           reissue_owner_invitation_token: "platform.owner.invitation.reissue",
           decide_owner_governance: "platform.owner.governance.countersign",
@@ -69,7 +72,7 @@ module Platform
         attr_reader :repository, :root_authorization
 
         def assurance_target(operation, input)
-          return input[:id] if %i[update_brand transition_brand reissue_owner_invitation_token decide_owner_governance
+          return input[:id] if %i[update_brand transition_brand assign_owner_to_brand reissue_owner_invitation_token decide_owner_governance
             update_owner_identity issue_owner_recovery
             transition_organization transition_branch revoke_root_session activate_support_access
             revoke_support_access].include?(operation)

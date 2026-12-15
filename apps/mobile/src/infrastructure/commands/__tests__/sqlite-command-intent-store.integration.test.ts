@@ -62,7 +62,7 @@ function sqlParams(values: unknown[]): SQLInputValue[] {
 
 const scope = {
   actorId: "actor-1",
-  organizationId: "organization-1",
+  brandId: "organization-1",
   branchId: "11111111-1111-4111-8111-111111111111",
 }
 
@@ -179,7 +179,7 @@ describe("SQLiteCommandIntentStore real file lifecycle", () => {
     for (const [index, operation] of commandOperations.entries()) {
       await legacy.runAsync(
         `INSERT INTO command_intents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        scope.actorId, scope.organizationId, scope.branchId, operation, `legacy-reference-${index}`,
+        scope.actorId, scope.brandId, scope.branchId, operation, `legacy-reference-${index}`,
         "b".repeat(64), `mobile-legacy-key-${String(index).padStart(3, "0")}`,
         "prepared", "2026-12-14T00:00:00.000Z", "2026-12-14T00:00:00.000Z",
       )
@@ -245,6 +245,53 @@ describe("SQLiteCommandIntentStore real file lifecycle", () => {
     await inspected.closeAsync()
   })
 
+  it("retains version 2 command evidence while renaming its tenant scope to Brand", async () => {
+    const legacy = new NodeFileSQLiteDatabase(databasePath)
+    await legacy.execAsync(`
+      CREATE TABLE command_intents (
+        intent_id TEXT NOT NULL PRIMARY KEY,
+        actor_id TEXT NOT NULL,
+        organization_id TEXT NOT NULL,
+        branch_id TEXT NOT NULL,
+        operation_name TEXT NOT NULL,
+        target_json TEXT NOT NULL,
+        payload_fingerprint TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        state TEXT NOT NULL,
+        dispatch_phase TEXT NOT NULL,
+        dispatch_attempt_count INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        first_dispatch_at TEXT,
+        last_dispatch_at TEXT,
+        last_reconciled_at TEXT,
+        resolved_at TEXT,
+        resolution_kind TEXT,
+        resolution_code TEXT,
+        result_type TEXT,
+        result_id TEXT,
+        result_version INTEGER
+      );
+      CREATE INDEX index_command_intents_active_scope
+        ON command_intents (actor_id, organization_id, branch_id, state, created_at);
+      INSERT INTO command_intents VALUES (
+        'v2-intent', '${scope.actorId}', '${scope.brandId}', '${scope.branchId}',
+        'order.create', '{"kind":"branch","branchId":"${scope.branchId}"}',
+        '${"f".repeat(64)}', 'mobile-v2-key-0000001', 'unknown', 'request_started', 1,
+        '2026-12-14T00:00:00.000Z', '2026-12-14T00:00:00.000Z',
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      );
+      PRAGMA user_version = 2;
+    `)
+    await legacy.closeAsync()
+
+    const store = new SQLiteCommandIntentStore(open)
+    await expect(store.unresolved(scope)).resolves.toEqual([
+      expect.objectContaining({ intentId: "v2-intent", brandId: scope.brandId }),
+    ])
+    await store.close()
+  })
+
   it("rejects corrupt files, unavailable storage and invalid constrained rows", async () => {
     writeFileSync(databasePath, "not a sqlite database")
     await expect(new SQLiteCommandIntentStore(open).unresolved(scope)).rejects.toThrow()
@@ -258,11 +305,11 @@ describe("SQLiteCommandIntentStore real file lifecycle", () => {
     const direct = new NodeFileSQLiteDatabase(databasePath)
     await expect(direct.runAsync(
       `INSERT INTO command_intents (
-        intent_id, actor_id, organization_id, branch_id, operation_name, target_json,
+        intent_id, actor_id, brand_id, branch_id, operation_name, target_json,
         payload_fingerprint, idempotency_key, state, dispatch_phase, dispatch_attempt_count,
         created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      "invalid-intent", scope.actorId, scope.organizationId, scope.branchId, "invented.operation", "{}",
+      "invalid-intent", scope.actorId, scope.brandId, scope.branchId, "invented.operation", "{}",
       "d".repeat(64), "mobile-invalid-row-key", "invented-state", "not_started", 0,
       "2026-12-14T00:00:00.000Z", "2026-12-14T00:00:00.000Z",
     )).rejects.toThrow()

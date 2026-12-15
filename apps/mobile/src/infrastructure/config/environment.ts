@@ -22,7 +22,7 @@ function resolveApiBaseUrl() {
 
 const environment = {
   apiBaseUrl: resolveApiBaseUrl(),
-  organizationId: process.env.EXPO_PUBLIC_ORGANIZATION_ID?.trim() ?? "",
+  brandId: process.env.EXPO_PUBLIC_BRAND_ID?.trim() ?? "",
   isDevelopment: __DEV__,
 } as const
 

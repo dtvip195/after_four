@@ -6,7 +6,8 @@ module Api
       SECURITY_RATE_LIMIT_STORE = ::Platform::SecurityRateLimitStore.build
 
       COMMAND_ACTIONS = %i[
-        create_brand update_brand transition_brand invite_initial_owner reissue_owner_invitation_token decide_owner_governance
+        create_brand update_brand transition_brand create_owner assign_owner_to_brand
+        invite_initial_owner reissue_owner_invitation_token decide_owner_governance
         update_owner_identity issue_owner_recovery create_organization
         transition_organization create_branch transition_branch revoke_root_session
         request_support_access activate_support_access revoke_support_access
@@ -38,7 +39,7 @@ module Api
       def create_brand
         render_console(
           :create_brand,
-          { name: params[:name], slug: params[:slug], organization_name: params[:organization_name] },
+          { name: params[:name], slug: params[:slug] },
           success_status: :created
         )
       end
@@ -53,6 +54,28 @@ module Api
 
       def list_owners
         render_console(:list_owners, brand_id: params[:brand_id])
+      end
+
+      def create_owner
+        render_console(
+          :create_owner,
+          {
+            owner_id: params[:owner_id],
+            owner_name: params[:owner_name],
+            password: params[:password],
+            password_confirmation: params[:password_confirmation]
+          },
+          success_status: :created
+        )
+      end
+
+      def assign_owner_to_brand
+        render_console(
+          :assign_owner_to_brand,
+          id: params[:id],
+          owner_identity_id: params[:owner_identity_id],
+          success_status: :created
+        )
       end
 
       def invite_initial_owner
@@ -205,7 +228,7 @@ module Api
         render_api_error(
           code:,
           message: code == "step_up_required" ?
-            "Recent WebAuthn verification is required for this action." :
+            "A fresh Root TOTP verification is required for this action." :
             "The Platform Administration request could not be completed.",
           status:,
           retryable: code == "dependency_unavailable"

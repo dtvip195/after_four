@@ -34,6 +34,31 @@ module Identity
             $1::uuid, $2::varchar, $3::varchar
           ) AS revoked_count
         SQL
+        BRAND_SIGN_IN_SQL = <<~SQL.freeze
+          SELECT * FROM public.identity_authenticate_brand_credentials(
+            $1::varchar, $2::varchar, $3::varchar
+          )
+        SQL
+        BRAND_AUTHENTICATE_SQL = <<~SQL.freeze
+          SELECT * FROM public.identity_authenticate_brand_session(
+            $1::uuid, $2::varchar
+          )
+        SQL
+        BRAND_VALIDATE_SQL = <<~SQL.freeze
+          SELECT * FROM public.identity_validate_brand_session(
+            $1::uuid, $2::varchar
+          )
+        SQL
+        BRAND_VERIFY_CSRF_SQL = <<~SQL.freeze
+          SELECT public.identity_verify_brand_session_csrf(
+            $1::uuid, $2::uuid, $3::varchar, $4::varchar
+          ) AS verified
+        SQL
+        SELECT_BRANCH_SQL = <<~SQL.freeze
+          SELECT public.identity_select_workforce_branch(
+            $1::uuid, $2::varchar, $3::uuid
+          ) AS selected
+        SQL
 
         def initialize(credential_connection_class: nil, session_connection_class: ApplicationRecord)
           @credential_connection_class = credential_connection_class
@@ -46,6 +71,48 @@ module Identity
             SIGN_IN_SQL,
             [ organization_id, username, password ]
           ).first
+        end
+
+        def brand_sign_in(brand_identifier:, username:, password:)
+          execute(
+            credential_connection_class,
+            BRAND_SIGN_IN_SQL,
+            [ brand_identifier, username, password ]
+          ).first
+        end
+
+        def authenticate_brand(session_id:, session_secret:)
+          execute(
+            session_connection_class,
+            BRAND_AUTHENTICATE_SQL,
+            [ session_id, session_secret ]
+          ).first
+        end
+
+        def validate_brand(session_id:, session_secret:)
+          execute(
+            session_connection_class,
+            BRAND_VALIDATE_SQL,
+            [ session_id, session_secret ]
+          ).first
+        end
+
+        def verify_brand_csrf(session_id:, user_id:, session_secret:, csrf_token:)
+          row = execute(
+            session_connection_class,
+            BRAND_VERIFY_CSRF_SQL,
+            [ session_id, user_id, session_secret, csrf_token ]
+          ).first
+          ActiveModel::Type::Boolean.new.cast(row&.fetch("verified", false))
+        end
+
+        def select_branch(session_id:, session_secret:, membership_id:)
+          row = execute(
+            session_connection_class,
+            SELECT_BRANCH_SQL,
+            [ session_id, session_secret, membership_id ]
+          ).first
+          ActiveModel::Type::Boolean.new.cast(row&.fetch("selected", false))
         end
 
         def authenticate(session_id:, session_secret:)

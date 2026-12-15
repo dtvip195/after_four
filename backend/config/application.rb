@@ -37,6 +37,21 @@ module Backend
     config.time_zone = "UTC"
     config.active_record.default_timezone = :utc
     config.active_record.schema_format = :sql
+    if Rails.env.production?
+      config.active_record.encryption.primary_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY")
+      config.active_record.encryption.deterministic_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY")
+      config.active_record.encryption.key_derivation_salt = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")
+    else
+      config.active_record.encryption.primary_key = ENV.fetch(
+        "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY", "after-four-development-primary-key-2026"
+      )
+      config.active_record.encryption.deterministic_key = ENV.fetch(
+        "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY", "after-four-development-deterministic-key-2026"
+      )
+      config.active_record.encryption.key_derivation_salt = ENV.fetch(
+        "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT", "after-four-development-key-derivation-salt-2026"
+      )
+    end
     config.i18n.available_locales = %i[en vi]
     config.i18n.default_locale = :en
     config.i18n.enforce_available_locales = true
@@ -125,5 +140,32 @@ module Backend
     config.x.platform_auth.recovery_enrollment_seconds = ENV.fetch(
       "PLATFORM_ROOT_RECOVERY_ENROLLMENT_SECONDS", 30.minutes.to_i
     ).to_i
+    platform_root_authentication_enabled = if Rails.env.production?
+      value = ENV.fetch("PLATFORM_ROOT_AUTHENTICATION_ENABLED", "false")
+      unless %w[true false].include?(value)
+        raise "PLATFORM_ROOT_AUTHENTICATION_ENABLED must be true or false"
+      end
+
+      value == "true"
+    else
+      true
+    end
+    config.x.platform_auth.authentication_enabled = platform_root_authentication_enabled
+    config.x.platform_auth.root_pin_pepper = if Rails.env.production? && platform_root_authentication_enabled
+      ENV.fetch("PLATFORM_ROOT_PIN_PEPPER")
+    elsif !Rails.env.production?
+      ENV.fetch("PLATFORM_ROOT_PIN_PEPPER", "development-root-pin-pepper-not-for-production")
+    end
+    config.x.platform_auth.pin_reset_verifier_key = if Rails.env.production? && platform_root_authentication_enabled
+      ENV.fetch("PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY")
+    elsif !Rails.env.production?
+      ENV.fetch("PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY", "development-pin-reset-verifier-key-not-for-production")
+    end
+    config.x.platform_auth.totp_recovery_verifier_key = if Rails.env.production? &&
+        platform_root_authentication_enabled
+      ENV.fetch("PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY")
+    elsif !Rails.env.production?
+      ENV.fetch("PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY", "development-totp-recovery-verifier-key-not-for-production")
+    end
   end
 end

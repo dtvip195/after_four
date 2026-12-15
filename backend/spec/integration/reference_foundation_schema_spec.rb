@@ -21,12 +21,12 @@ constrained_fields = {
 
 unset_reference_parent = Object.new.freeze
 
-RSpec.describe "A1 reference foundation schema" do
+RSpec.describe "Reference foundation schema" do
   let(:organization_record_class) { Organization::Infrastructure::Persistence::OrganizationRecord }
   let(:brand_record_class) { Organization::Infrastructure::Persistence::BrandRecord }
   let(:branch_record_class) { Organization::Infrastructure::Persistence::BranchRecord }
 
-  it "defines the exact Organization, Brand, and Branch table shapes" do
+  it "preserves the foundation shapes with the approved Brand-root extension" do
     expect(table_shape("organizations")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
       "brand_id" => [ :uuid, nil, false, nil ],
@@ -37,7 +37,7 @@ RSpec.describe "A1 reference foundation schema" do
     )
     expect(table_shape("brands")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
-      "organization_id" => [ :uuid, nil, false, nil ],
+      "organization_id" => [ :uuid, nil, true, nil ],
       "slug" => [ :string, 100, false, nil ],
       "name" => [ :string, 200, false, nil ],
       "lock_version" => [ :integer, 4, false, nil ],
@@ -47,7 +47,7 @@ RSpec.describe "A1 reference foundation schema" do
     expect(table_shape("branches")).to include(
       "id" => [ :uuid, nil, false, "gen_random_uuid()" ],
       "brand_id" => [ :uuid, nil, false, nil ],
-      "organization_id" => [ :uuid, nil, false, nil ],
+      "organization_id" => [ :uuid, nil, true, nil ],
       "name" => [ :string, 200, false, nil ],
       "timezone_name" => [ :string, 100, false, nil ],
       "lock_version" => [ :integer, 4, false, nil ],
@@ -94,8 +94,11 @@ RSpec.describe "A1 reference foundation schema" do
     expect(index_names("branches")).to include("index_branches_on_brand_id")
   end
 
-  it "rejects null required parent references at the database boundary" do
-    expect_database_rejection { insert_brand(organization_id: nil) }
+  it "permits the Brand root to omit the transitional Organization bridge" do
+    expect { insert_brand(organization_id: nil) }.not_to raise_error
+  end
+
+  it "rejects null required Brand references at the database boundary" do
     expect_database_rejection { insert_branch(brand_id: nil) }
   end
 

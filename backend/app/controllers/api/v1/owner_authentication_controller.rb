@@ -17,7 +17,7 @@ module Api
         by: -> { "#{request.remote_ip}:owner-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
       rate_limit to: 5, within: 5.minutes,
-        only: %i[invitation_verify authentication_verify factor_verify recovery_verify],
+        only: %i[invitation_verify authentication_verify legacy_authentication_verify factor_verify recovery_verify],
         by: -> { "#{request.remote_ip}:owner-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
       rate_limit to: 10, within: 1.minute,
@@ -34,13 +34,13 @@ module Api
         store: SECURITY_RATE_LIMIT_STORE, with: -> { render_rate_limit_failure }
 
       def invitation_options
-        render_result(owner_authentication.call(operation: :invitation_options, token: params[:token]))
+        render_result(owner_authentication.call(operation: :legacy_invitation_options, token: params[:token]))
       end
 
       def invitation_verify
         render_result(
           owner_authentication.call(
-            operation: :invitation_verify, token: params[:token],
+            operation: :legacy_invitation_verify, token: params[:token],
             ceremony_id: params[:ceremony_id], credential: credential_parameter,
             nickname: params[:nickname], transports: params[:transports],
             authenticator_attachment: params[:authenticator_attachment]
@@ -50,12 +50,32 @@ module Api
       end
 
       def authentication_options
-        render_result(owner_authentication.call(operation: :authentication_options, email: params[:email]))
+        render_result(owner_authentication.call(
+          operation: :legacy_authentication_options,
+          email: params[:email]
+        ))
       end
 
       def authentication_verify
         result = owner_authentication.call(
           operation: :authentication_verify,
+          brand_identifier: params[:brand_id],
+          owner_identifier: params[:owner_id],
+          password: params[:password]
+        )
+        return render_result(result) unless result.success?
+
+        cookies[owner_cookie_name] = owner_cookie_options.merge(value: result.payload.fetch(:cookie_value))
+        render json: {
+          session: { owner_identity_id: result.payload.fetch(:owner_identity_id),
+                     brand_id: result.payload.fetch(:brand_id),
+                     csrf_token: result.payload.fetch(:csrf_token) }
+        }, status: :created
+      end
+
+      def legacy_authentication_verify
+        result = owner_authentication.call(
+          operation: :legacy_authentication_verify,
           ceremony_id: params[:ceremony_id], credential: credential_parameter
         )
         return render_result(result) unless result.success?
@@ -63,13 +83,15 @@ module Api
         cookies[owner_cookie_name] = owner_cookie_options.merge(value: result.payload.fetch(:cookie_value))
         render json: {
           session: { owner_identity_id: result.payload.fetch(:owner_identity_id),
-                     csrf_token: result.payload.fetch(:csrf_token) }
+                     csrf_token: result.payload.fetch(:csrf_token),
+                     migration_session: true }
         }, status: :created
       end
 
       def show
         render json: {
           session: { owner_identity_id: current_owner_context.owner_identity_id,
+                     brand_id: current_owner_context.brand_id,
                      session_id: current_owner_context.session_id }
         }
       end
@@ -100,8 +122,10 @@ module Api
         render_result(owner_authentication.call(
           operation: :step_up_verify,
           context: current_owner_context,
+          action_code: params[:action_code],
+          password: params[:password],
           ceremony_id: params[:ceremony_id],
-          credential: credential_parameter,
+          credential: params.key?(:credential) ? credential_parameter : nil,
           target_id: params[:target_id],
           intent: intent
         ))
@@ -109,14 +133,14 @@ module Api
 
       def factor_options
         render_result(owner_authentication.call(
-          operation: :factor_options,
+          operation: :legacy_factor_options,
           context: current_owner_context
         ))
       end
 
       def factor_verify
         render_result(owner_authentication.call(
-          operation: :factor_verify,
+          operation: :legacy_factor_verify,
           context: current_owner_context,
           ceremony_id: params[:ceremony_id],
           credential: credential_parameter,
@@ -128,7 +152,7 @@ module Api
 
       def factor_revoke
         render_result(owner_authentication.call(
-          operation: :factor_revoke,
+          operation: :legacy_factor_revoke,
           context: current_owner_context,
           credential_id: params[:id],
           reason: params[:reason]
@@ -136,12 +160,12 @@ module Api
       end
 
       def recovery_options
-        render_result(owner_authentication.call(operation: :recovery_options, token: params[:token]))
+        render_result(owner_authentication.call(operation: :legacy_recovery_options, token: params[:token]))
       end
 
       def recovery_verify
         render_result(owner_authentication.call(
-          operation: :recovery_verify,
+          operation: :legacy_recovery_verify,
           token: params[:token],
           ceremony_id: params[:ceremony_id],
           credential: credential_parameter,

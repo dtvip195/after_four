@@ -34,12 +34,16 @@ The single global platform identity responsible for AFTER FOUR platform administ
 _Avoid_: Super Owner, Root User, Organization Owner
 
 **Owner Identity**:
-A platform-level human identity that may hold Brand Owner Memberships in one or more Brands. It is distinct from Platform Root, an Organization-scoped User, and a Workforce Employee.
+A platform-level human identity that may be unassigned or assigned to at most one Brand. It is distinct from Platform Root, a Brand workforce account, and a Workforce Employee.
 _Avoid_: User, Employee, Primary Owner
 
 **Brand Owner Membership**:
-The historical, lifecycle-managed relationship granting an active Owner Identity equal Brand-level administrative authority in one Brand. It carries no seniority, primary designation, or Platform Root authority.
+The retained pre-target, lifecycle-managed relationship that records historical Owner governance within one Brand. It is migration evidence, not the target authorization grant, and carries no seniority, primary designation, or Platform Root authority.
 _Avoid_: Primary Owner, Co-Owner, owner role flag
+
+**Owner Brand Assignment**:
+The target, database-constrained relationship assigning one Owner Identity to at most one Brand. Active assigned Owners within a Brand have equal Brand-level administrative authority.
+_Avoid_: multi-Brand Owner, Primary Owner, Organization Owner
 
 **Notification**:
 A purpose-specific message addressed to exactly one Platform Root, Owner Identity, or Organization User, retained in that recipient's isolated history. A Notification informs; it does not grant authority or prove that an email was received.
@@ -58,13 +62,13 @@ The approved equal-Owner policy for additions, departures, suspensions, removals
 _Avoid_: Primary Owner approval, Root vote, silent consent, business tie-break
 
 **Brand**:
-A customer-facing business identity administered by one or more equal active Owners. A Brand may contain multiple Organizations.
+A customer-facing business identity administered by its equal active assigned Owners. A Brand contains Branches directly.
 
 **Organization**:
-A legal or operating entity belonging to one Brand at a time. Identity and Workforce separately own their Organization-scoped User and Employee facts.
+A retained historical and technical persistence key used while pre-target operational, audit, and legal evidence is contracted safely. It is not a target business entity, login namespace, client input, or authorization grant. See the [Organization Transitional Bridge Inventory](docs/development/after_four_organization_transitional_bridge_inventory.md).
 
 **Branch**:
-A physical cafe location belonging to one Organization at a time and therefore to that Organization's Brand.
+A physical cafe location belonging directly to one Brand. A Branch may temporarily retain an Organization identifier as classified migration evidence; that identifier grants no authority.
 
 **Operating Day**:  
 The business reporting and limit period used for daily cash, Expense, and reporting rules. Each Branch uses its explicitly configured timezone and cutoff. The initial cutoff is `00:00` local time; the first Hoi An Branch uses `Asia/Ho_Chi_Minh`. Future per-Branch cutoff configurability is an approved product direction, not implementation authorization.

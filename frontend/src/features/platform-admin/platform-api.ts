@@ -1,4 +1,3 @@
-import { createCredential, getAssertion } from "@/lib/webauthn"
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
 const platformCsrfKey = "after-four.platform-root-csrf-token"
@@ -47,12 +46,20 @@ async function readPlatformSession() {
   return { rootIdentityId: session.root_identity_id }
 }
 
-async function signInPlatformRoot() {
-  const options = asRecord(await platformRequest("/api/v1/platform/root/authentication/options", { method: "POST", body: {} }))
-  const assertion = await getAssertion(options.public_key)
+type RootSignInInput = {
+  accountIdentifier: string
+  pin: string
+  totpCode: string
+}
+
+async function signInPlatformRoot(input: RootSignInInput) {
   const payload = asRecord(await platformRequest("/api/v1/platform/root/authentication/verification", {
     method: "POST",
-    body: { ceremony_id: options.ceremony_id, credential: assertion },
+    body: {
+      account_identifier: input.accountIdentifier,
+      pin: input.pin,
+      totp_code: input.totpCode,
+    },
   }))
   const session = asRecord(payload.session)
   if (typeof session.root_identity_id !== "string" || typeof session.csrf_token !== "string") {
@@ -67,122 +74,102 @@ async function signOutPlatformRoot() {
   sessionStorage.removeItem(platformCsrfKey)
 }
 
-async function registerRootBootstrapFactor(token: string, nickname: string) {
-  const options = asRecord(await platformRequest("/api/v1/platform/root/bootstrap/options", {
-    method: "POST", body: { token },
-  }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await platformRequest("/api/v1/platform/root/bootstrap/verification", {
+async function initializePlatformRoot(input: {
+  token: string
+  accountIdentifier: string
+  pin: string
+  pinConfirmation: string
+}) {
+  return asRecord(await platformRequest("/api/v1/platform/root/bootstrap/initialize", {
     method: "POST",
-    body: { token, ceremony_id: options.ceremony_id, nickname, ...created },
-  }))
-}
-
-type RootBootstrapStatus = {
-  rootIdentityId: string
-  rootStatus: "pending_bootstrap"
-  factorCount: number
-  nextFactorOrdinal: number
-  policySatisfied: boolean
-  policyVersion: string
-  existingCredentialAssertionAvailable: boolean
-  tokenExpiresAt: string
-}
-
-async function readRootBootstrapStatus(token: string): Promise<RootBootstrapStatus> {
-  const payload = asRecord(await platformRequest("/api/v1/platform/root/bootstrap/status", {
-    method: "POST", body: { token },
-  }))
-  if (
-    typeof payload.root_identity_id !== "string"
-    || payload.root_status !== "pending_bootstrap"
-    || typeof payload.factor_count !== "number"
-    || !Number.isInteger(payload.factor_count)
-    || payload.factor_count < 0
-    || typeof payload.next_factor_ordinal !== "number"
-    || payload.next_factor_ordinal !== payload.factor_count + 1
-    || typeof payload.policy_satisfied !== "boolean"
-    || typeof payload.policy_version !== "string"
-    || typeof payload.existing_credential_assertion_available !== "boolean"
-    || typeof payload.token_expires_at !== "string"
-  ) {
-    throw new PlatformApiError(502, "invalid_response", "Invalid Root bootstrap status response.")
-  }
-  return {
-    rootIdentityId: payload.root_identity_id,
-    rootStatus: payload.root_status,
-    factorCount: payload.factor_count,
-    nextFactorOrdinal: payload.next_factor_ordinal,
-    policySatisfied: payload.policy_satisfied,
-    policyVersion: payload.policy_version,
-    existingCredentialAssertionAvailable: payload.existing_credential_assertion_available,
-    tokenExpiresAt: payload.token_expires_at,
-  }
-}
-
-async function verifyExistingRootBootstrapCredential(token: string) {
-  const options = asRecord(await platformRequest(
-    "/api/v1/platform/root/bootstrap/existing-credential/options",
-    { method: "POST", body: { token } },
-  ))
-  const assertion = await getAssertion(options.public_key)
-  return asRecord(await platformRequest(
-    "/api/v1/platform/root/bootstrap/existing-credential/verification",
-    {
-      method: "POST",
-      body: { token, ceremony_id: options.ceremony_id, credential: assertion },
+    body: {
+      token: input.token,
+      account_identifier: input.accountIdentifier,
+      pin: input.pin,
+      pin_confirmation: input.pinConfirmation,
     },
-  ))
+  }))
 }
 
-async function registerRootRecoveryFactor(token: string, nickname: string) {
-  const options = asRecord(await platformRequest("/api/v1/platform/root/recovery/options", {
-    method: "POST", body: { token },
-  }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await platformRequest("/api/v1/platform/root/recovery/verification", {
+async function restartPlatformRootBootstrap(token: string) {
+  await platformRequest("/api/v1/platform/root/bootstrap/restart", {
     method: "POST",
-    body: { token, ceremony_id: options.ceremony_id, nickname, ...created },
+    body: { token },
+  })
+}
+
+async function confirmPlatformRootBootstrap(input: {
+  token: string
+  totpCode: string
+  recoveryMaterialsAcknowledged: boolean
+}) {
+  return asRecord(await platformRequest("/api/v1/platform/root/bootstrap/confirmation", {
+    method: "POST",
+    body: {
+      token: input.token,
+      totp_code: input.totpCode,
+      recovery_materials_acknowledged: input.recoveryMaterialsAcknowledged,
+    },
   }))
 }
 
 async function platformStepUp(actionCode: string, targetId?: string) {
-  const options = asRecord(await platformRequest("/api/v1/platform/root/step-up/options", {
+  await platformRequest("/api/v1/platform/root/step-up/options", {
     method: "POST", csrf: true, body: { action_code: actionCode, target_id: targetId },
-  }))
-  const assertion = await getAssertion(options.public_key)
+  })
+  const totpCode = window.prompt("Enter the current six-digit Platform Root authenticator code.")?.trim() ?? ""
+  if (!/^\d{6}$/.test(totpCode)) {
+    throw new PlatformApiError(422, "totp_required", "A current six-digit authenticator code is required.")
+  }
   await platformRequest("/api/v1/platform/root/step-up/verification", {
     method: "POST", csrf: true,
-    body: { ceremony_id: options.ceremony_id, credential: assertion, target_id: targetId },
+    body: { action_code: actionCode, totp_code: totpCode, target_id: targetId },
   })
 }
 
-async function revokeRootFactor(credentialId: string, reason: string) {
-  await platformStepUp("platform.root.factor.revoke", credentialId)
-  const payload = await platformRequest(`/api/v1/platform/root/factors/${credentialId}`, {
-    method: "DELETE", csrf: true, body: { reason },
-  })
-  sessionStorage.removeItem(platformCsrfKey)
-  window.dispatchEvent(new Event("after-four:platform-session-expired"))
-  return asRecord(payload)
-}
-
-async function registerRootFactor(nickname: string) {
-  await platformStepUp("platform.root.factor.manage")
-  const options = asRecord(await platformRequest("/api/v1/platform/root/factors/options", {
-    method: "POST", csrf: true, body: {},
-  }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await platformRequest("/api/v1/platform/root/factors/verification", {
-    method: "POST", csrf: true,
-    body: { ceremony_id: options.ceremony_id, nickname, ...created },
+async function startRootPinReset(accountIdentifier: string, pinResetKey: string) {
+  return asRecord(await platformRequest("/api/v1/platform/root/recovery/pin-reset", {
+    method: "POST",
+    body: { account_identifier: accountIdentifier, pin_reset_key: pinResetKey },
   }))
 }
 
-async function rotateRootRecoveryMaterials(reason: string) {
-  await platformStepUp("platform.root.recovery_material.rotate")
-  return asRecord(await platformRequest("/api/v1/platform/root/recovery-materials/rotation", {
-    method: "POST", csrf: true, body: { reason },
+async function completeRootPinReset(input: {
+  ceremonyId: string
+  ceremonyToken: string
+  newPin: string
+  newPinConfirmation: string
+}) {
+  return asRecord(await platformRequest("/api/v1/platform/root/recovery/pin-reset/confirmation", {
+    method: "POST",
+    body: {
+      ceremony_id: input.ceremonyId,
+      ceremony_token: input.ceremonyToken,
+      new_pin: input.newPin,
+      new_pin_confirmation: input.newPinConfirmation,
+    },
+  }))
+}
+
+async function startRootTotpRecovery(accountIdentifier: string, totpRecoveryKey: string) {
+  return asRecord(await platformRequest("/api/v1/platform/root/recovery/totp", {
+    method: "POST",
+    body: { account_identifier: accountIdentifier, totp_recovery_key: totpRecoveryKey },
+  }))
+}
+
+async function confirmRootTotpRecovery(input: {
+  ceremonyId: string
+  ceremonyToken: string
+  totpCode: string
+}) {
+  return asRecord(await platformRequest("/api/v1/platform/root/recovery/totp/confirmation", {
+    method: "POST",
+    body: {
+      ceremony_id: input.ceremonyId,
+      ceremony_token: input.ceremonyToken,
+      totp_code: input.totpCode,
+    },
   }))
 }
 
@@ -217,17 +204,18 @@ export {
   asRecord,
   clearPlatformCsrf,
   commandAdministration,
+  completeRootPinReset,
+  confirmPlatformRootBootstrap,
+  confirmRootTotpRecovery,
   hasPlatformCsrf,
+  initializePlatformRoot,
   platformRequest,
   readAdministration,
-  readRootBootstrapStatus,
   readPlatformSession,
-  registerRootFactor,
-  registerRootBootstrapFactor,
-  registerRootRecoveryFactor,
-  rotateRootRecoveryMaterials,
-  revokeRootFactor,
   signInPlatformRoot,
   signOutPlatformRoot,
-  verifyExistingRootBootstrapCredential,
+  restartPlatformRootBootstrap,
+  startRootPinReset,
+  startRootTotpRecovery,
 }
+export type { RootSignInInput }

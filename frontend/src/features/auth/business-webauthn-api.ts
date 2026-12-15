@@ -2,9 +2,12 @@ import { ApiRepresentationError, apiRequest, storeCsrfToken } from "@/lib/api-cl
 import { record, string } from "@/lib/contract-decoder"
 import { createCredential, getAssertion } from "@/lib/webauthn"
 
-import type { AuthSession } from "@/features/auth/types/auth"
-
 type IntentValue = boolean | number | string | null | IntentValue[] | { [key: string]: IntentValue }
+
+type LegacyBusinessWebAuthnSession = {
+  userId: string
+  organizationId: string
+}
 
 type BusinessActionIntent = {
   resource_type: string
@@ -21,7 +24,7 @@ function ceremony(value: unknown) {
   }
 }
 
-function authenticatedSession(value: unknown): AuthSession {
+function authenticatedSession(value: unknown): LegacyBusinessWebAuthnSession {
   const payload = record(record(value).session)
   const csrfToken = string(payload.csrf_token)
   storeCsrfToken(csrfToken)
@@ -36,7 +39,7 @@ async function signInWithBusinessPasskey(input: {
   username: string
   branchId: string
 }) {
-  const options = ceremony(await apiRequest("/api/v1/auth/webauthn/authentication/options", {
+  const options = ceremony(await apiRequest("/api/v1/auth/migration/webauthn/authentication/options", {
     method: "POST",
     body: {
       organization_id: input.organizationId,
@@ -46,17 +49,17 @@ async function signInWithBusinessPasskey(input: {
   }))
   const credential = await getAssertion(options.publicKey)
   return authenticatedSession(await apiRequest(
-    "/api/v1/auth/webauthn/authentication/verification",
+    "/api/v1/auth/migration/webauthn/authentication/verification",
     { method: "POST", body: { ceremony_id: options.id, credential } }
   ))
 }
 
 async function registerBusinessPasskey(branchId: string, nickname: string) {
-  const options = ceremony(await apiRequest("/api/v1/auth/webauthn/registration/options", {
+  const options = ceremony(await apiRequest("/api/v1/auth/migration/webauthn/registration/options", {
     method: "POST", csrf: true, body: { branch_id: branchId },
   }))
   const created = await createCredential(options.publicKey)
-  const payload = record(await apiRequest("/api/v1/auth/webauthn/registration/verification", {
+  const payload = record(await apiRequest("/api/v1/auth/migration/webauthn/registration/verification", {
     method: "POST",
     csrf: true,
     body: { branch_id: branchId, ceremony_id: options.id, nickname, ...created },
@@ -65,11 +68,11 @@ async function registerBusinessPasskey(branchId: string, nickname: string) {
 }
 
 async function establishBusinessSessionMfa(branchId: string) {
-  const options = ceremony(await apiRequest("/api/v1/auth/webauthn/session/options", {
+  const options = ceremony(await apiRequest("/api/v1/auth/migration/webauthn/session/options", {
     method: "POST", csrf: true, body: { branch_id: branchId },
   }))
   const credential = await getAssertion(options.publicKey)
-  const payload = record(await apiRequest("/api/v1/auth/webauthn/session/verification", {
+  const payload = record(await apiRequest("/api/v1/auth/migration/webauthn/session/verification", {
     method: "POST",
     csrf: true,
     body: { branch_id: branchId, ceremony_id: options.id, credential },
@@ -83,11 +86,11 @@ async function stepUpBusinessAction(
   actionCode: string,
   intent: BusinessActionIntent,
 ) {
-  const options = ceremony(await apiRequest("/api/v1/auth/webauthn/action/options", {
+  const options = ceremony(await apiRequest("/api/v1/auth/migration/webauthn/action/options", {
     method: "POST", csrf: true, body: { branch_id: branchId, action_code: actionCode, intent },
   }))
   const credential = await getAssertion(options.publicKey)
-  const payload = record(await apiRequest("/api/v1/auth/webauthn/action/verification", {
+  const payload = record(await apiRequest("/api/v1/auth/migration/webauthn/action/verification", {
     method: "POST",
     csrf: true,
     body: {

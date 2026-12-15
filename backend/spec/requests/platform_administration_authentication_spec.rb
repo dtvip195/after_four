@@ -1,11 +1,13 @@
 require "rails_helper"
 
 RSpec.describe "Platform Administration authentication boundaries", type: :request do
-  it "hydrates bootstrap progress from persisted active Root factors without creating a ceremony" do
-    issued = PlatformRootIdentityComposition.authentication_use_case.call(
+  it "hydrates legacy bootstrap progress only through the migration namespace" do
+    issued = legacy_platform_root_authentication.call(
       operation: :issue_bootstrap,
-      email: "bootstrap-status@example.test",
-      display_name: "Bootstrap status"
+      input: {
+        email: "bootstrap-status@example.test",
+        display_name: "Bootstrap status"
+      }
     )
     root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord.find(
       issued.payload.fetch(:root_identity_id)
@@ -25,7 +27,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     end
 
     expect do
-      post "/api/v1/platform/root/bootstrap/status",
+      post "/api/v1/platform/root/migration/webauthn/bootstrap/status",
         params: { token: issued.payload.fetch(:bootstrap_token) },
         headers: { "Origin" => "http://localhost:5173" },
         as: :json
@@ -43,14 +45,14 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     )
   end
 
-  it "keeps existing-credential bootstrap assertion token-gated" do
-    post "/api/v1/platform/root/bootstrap/existing-credential/options",
+  it "keeps migration-only existing-credential bootstrap assertion token-gated" do
+    post "/api/v1/platform/root/migration/webauthn/bootstrap/existing-credential/options",
       params: { token: "invalid" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
     expect(response).to have_http_status(:unauthorized)
 
-    post "/api/v1/platform/root/bootstrap/existing-credential/verification",
+    post "/api/v1/platform/root/migration/webauthn/bootstrap/existing-credential/verification",
       params: {
         token: "invalid",
         ceremony_id: SecureRandom.uuid,
@@ -61,8 +63,8 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response).to have_http_status(:unauthorized)
   end
 
-  it "rejects invalid bootstrap status evidence without exposing Root state" do
-    post "/api/v1/platform/root/bootstrap/status",
+  it "rejects invalid migration bootstrap status evidence without exposing Root state" do
+    post "/api/v1/platform/root/migration/webauthn/bootstrap/status",
       params: { token: "invalid" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -82,7 +84,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   end
 
   it "keeps ordinary factor management unavailable before Root activation" do
-    post "/api/v1/platform/root/factors/options",
+    post "/api/v1/platform/root/migration/webauthn/factors/options",
       params: {},
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -165,8 +167,8 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response).to have_http_status(:not_found)
   end
 
-  it "keeps recovery enrollment token-gated and exact-origin constrained" do
-    post "/api/v1/platform/root/recovery/options",
+  it "keeps migration-only recovery enrollment token-gated and exact-origin constrained" do
+    post "/api/v1/platform/root/migration/webauthn/recovery/options",
       params: { token: "invalid" },
       headers: { "Origin" => "https://attacker.example" },
       as: :json
@@ -174,7 +176,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
 
-    post "/api/v1/platform/root/recovery/options",
+    post "/api/v1/platform/root/migration/webauthn/recovery/options",
       params: { token: "invalid" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -186,7 +188,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     original_origin = Rails.configuration.x.platform_auth.browser_origin
     Rails.configuration.x.platform_auth.browser_origin = "https://root.after-four.internal"
 
-    post "/api/v1/platform/root/recovery/options",
+    post "/api/v1/platform/root/migration/webauthn/recovery/options",
       params: { token: "invalid" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -194,7 +196,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
 
-    post "/api/v1/platform/root/recovery/options",
+    post "/api/v1/platform/root/migration/webauthn/recovery/options",
       params: { token: "invalid" },
       headers: { "Origin" => "https://root.after-four.internal" },
       as: :json
@@ -205,7 +207,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     Rails.configuration.x.platform_auth.browser_origin = original_origin
   end
 
-  it "builds Platform Root ceremonies with the private relying party" do
+  it "builds migration-only Platform Root ceremonies with the private relying party" do
     original_origin = Rails.configuration.x.platform_auth.browser_origin
     original_relying_party = Rails.configuration.x.platform_auth.webauthn_relying_party
     Rails.configuration.x.platform_auth.browser_origin = "https://root.private.test"
@@ -217,13 +219,15 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       name: "AFTER FOUR Platform Administration",
       encoding: :base64url
     )
-    issued = PlatformRootIdentityComposition.authentication_use_case.call(
+    issued = legacy_platform_root_authentication.call(
       operation: :issue_bootstrap,
-      email: "private-relying-party@example.test",
-      display_name: "Private relying party"
+      input: {
+        email: "private-relying-party@example.test",
+        display_name: "Private relying party"
+      }
     )
 
-    post "/api/v1/platform/root/bootstrap/options",
+    post "/api/v1/platform/root/migration/webauthn/bootstrap/options",
       params: { token: issued.payload.fetch(:bootstrap_token) },
       headers: { "Origin" => "https://root.private.test" },
       as: :json
@@ -236,7 +240,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   end
 
   it "keeps recovery material rotation behind an authenticated Root session" do
-    post "/api/v1/platform/root/recovery-materials/rotation",
+    post "/api/v1/platform/root/migration/webauthn/recovery-materials/rotation",
       params: { reason: "Custodian handover" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -265,7 +269,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   end
 
   it "rejects unauthenticated Root factor revocation" do
-    delete "/api/v1/platform/root/factors/#{SecureRandom.uuid}",
+    delete "/api/v1/platform/root/migration/webauthn/factors/#{SecureRandom.uuid}",
       params: { reason: "Unauthorized" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
@@ -461,5 +465,13 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       "X-Platform-CSRF-Token" => evidence.fetch(:csrf),
       "REMOTE_ADDR" => ip
     }
+  end
+
+  def legacy_platform_root_authentication
+    Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentication.new(
+      audit_log: PlatformAdministrationAuditLog.new,
+      factor_policy: Rails.configuration.x.platform_auth.root_factor_policy,
+      relying_party: Rails.configuration.x.platform_auth.webauthn_relying_party
+    )
   end
 end

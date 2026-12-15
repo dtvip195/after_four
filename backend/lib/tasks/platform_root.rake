@@ -42,8 +42,8 @@ namespace :platform_root do
     puts "Expires at: #{result.payload.fetch(:expires_at).iso8601}"
   end
 
-  desc "Resume bootstrap for the exact existing pending Platform Root"
-  task resume_bootstrap: :environment do
+  desc "Migration only: resume the legacy WebAuthn bootstrap for an existing pending Root"
+  task "migration:webauthn:resume_bootstrap" => :environment do
     abort "Platform Root bootstrap resume is not available in Production" if Rails.env.production?
 
     expected_database = ENV.fetch("EXPECTED_DATABASE")
@@ -87,9 +87,11 @@ namespace :platform_root do
     )
   end
 
-  namespace :recovery do
-    desc "Lock Root and open a delayed recovery request using one custodian's offline code"
-    task initiate: :environment do
+  namespace :migration do
+    namespace :webauthn do
+      namespace :recovery do
+        desc "Migration only: open a legacy WebAuthn custodian recovery request"
+        task initiate: :environment do
       PlatformRootRecoveryInput.confirm_production!
       result = PlatformRootIdentityComposition.authentication_use_case.call(
         operation: :initiate_recovery,
@@ -103,8 +105,8 @@ namespace :platform_root do
       puts "Expires at: #{result.payload.fetch(:expires_at).iso8601}"
     end
 
-    desc "Record the second custodian's approval for a Root recovery request"
-    task approve: :environment do
+        desc "Migration only: approve a legacy WebAuthn custodian recovery request"
+        task approve: :environment do
       PlatformRootRecoveryInput.confirm_production!
       result = PlatformRootIdentityComposition.authentication_use_case.call(
         operation: :approve_recovery,
@@ -116,8 +118,8 @@ namespace :platform_root do
       puts "Second-custodian approval recorded. Wait for the recovery delay before authorization."
     end
 
-    desc "Authorize a short-lived Root recovery enrollment token after the delay"
-    task authorize: :environment do
+        desc "Migration only: authorize legacy WebAuthn recovery enrollment"
+        task authorize: :environment do
       PlatformRootRecoveryInput.confirm_production!
       initiating_code = PlatformRootRecoveryInput.secret("Initiating custodian recovery code: ")
       approving_code = PlatformRootRecoveryInput.secret("Approving custodian recovery code: ")
@@ -133,8 +135,8 @@ namespace :platform_root do
       puts "Expires at: #{result.payload.fetch(:expires_at).iso8601}"
     end
 
-    desc "Cancel a failed or unauthorized recovery and restore the old Root factors"
-    task cancel: :environment do
+        desc "Migration only: cancel a legacy WebAuthn recovery request"
+        task cancel: :environment do
       PlatformRootRecoveryInput.confirm_production!
       initiating_code = PlatformRootRecoveryInput.secret("Initiating custodian recovery code: ")
       approving_code = PlatformRootRecoveryInput.secret("Approving custodian recovery code: ")
@@ -148,6 +150,8 @@ namespace :platform_root do
       abort "Root recovery could not be cancelled" unless result.success?
 
       puts "Recovery cancelled. Old factors are restored; every prior session remains revoked."
+        end
+      end
     end
   end
 end

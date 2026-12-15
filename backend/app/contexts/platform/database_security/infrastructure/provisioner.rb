@@ -68,8 +68,12 @@ module Platform
           identity_business_webauthn_complete
           identity_business_webauthn_mark_failed
         ].freeze
+        BRAND_IDENTITY_CREDENTIAL_FUNCTIONS = %w[
+          identity_authenticate_brand_credentials
+        ].freeze
         IDENTITY_CREDENTIAL_FUNCTIONS = (
-          BASE_IDENTITY_CREDENTIAL_FUNCTIONS + BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS
+          BASE_IDENTITY_CREDENTIAL_FUNCTIONS + BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS +
+            BRAND_IDENTITY_CREDENTIAL_FUNCTIONS
         ).freeze
         BASE_IDENTITY_SESSION_FUNCTIONS = %w[
           identity_authenticate_session identity_revoke_all_authentication_sessions
@@ -83,9 +87,13 @@ module Platform
           identity_consume_business_action_assurance
           identity_revoke_business_webauthn_for_recovery
         ].freeze
+        BRAND_IDENTITY_SESSION_FUNCTIONS = %w[
+          identity_authenticate_brand_session identity_select_workforce_branch
+          identity_validate_brand_session identity_verify_brand_session_csrf
+        ].freeze
         IDENTITY_SESSION_FUNCTIONS = (
           BASE_IDENTITY_SESSION_FUNCTIONS + NONRENEWING_IDENTITY_SESSION_FUNCTIONS +
-            BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS
+            BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS + BRAND_IDENTITY_SESSION_FUNCTIONS
         ).freeze
         IDENTITY_AUTHORITY_FUNCTIONS = (
           IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS
@@ -101,7 +109,8 @@ module Platform
           "public.identity_business_webauthn_credential(uuid, varchar)",
           "public.identity_business_webauthn_complete(" \
             "uuid, varchar, uuid, varchar, text, bigint, varchar, varchar, jsonb, boolean, boolean)",
-          "public.identity_business_webauthn_mark_failed(uuid)"
+          "public.identity_business_webauthn_mark_failed(uuid)",
+          "public.identity_authenticate_brand_credentials(varchar, varchar, varchar)"
         ].freeze
         IDENTITY_SESSION_FUNCTION_SIGNATURES = [
           "public.identity_authenticate_session(uuid, varchar)",
@@ -112,7 +121,11 @@ module Platform
           "public.identity_consume_business_action_assurance(" \
             "uuid, uuid, uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, uuid, timestamptz)",
           "public.identity_revoke_business_webauthn_for_recovery(" \
-            "uuid, uuid, uuid, uuid, uuid, varchar, timestamptz)"
+            "uuid, uuid, uuid, uuid, uuid, varchar, timestamptz)",
+          "public.identity_authenticate_brand_session(uuid, varchar)",
+          "public.identity_select_workforce_branch(uuid, varchar, uuid)",
+          "public.identity_validate_brand_session(uuid, varchar)",
+          "public.identity_verify_brand_session_csrf(uuid, uuid, varchar, varchar)"
         ].freeze
         IDENTITY_CRYPTO_FUNCTION_SIGNATURES = [
           "public.crypt(text, text)",
@@ -225,6 +238,9 @@ module Platform
         OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS = %w[
           identity_protect_owner_step_up_assurance
         ].freeze
+        TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS = %w[
+          access_control_permission_profile_authority_is_current
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -246,7 +262,8 @@ module Platform
           STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS +
           DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS +
           BANK_BENEFICIARY_APPLICATION_OWNER_FUNCTIONS +
-          OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS
+          OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS +
+          TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -277,6 +294,11 @@ module Platform
         DAILY_CLOSING_MIGRATION_VERSION = "20261212014000".freeze
         BUSINESS_WEBAUTHN_MIGRATION_VERSION = "20261213010000".freeze
         NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION = "20261214190000".freeze
+        PLATFORM_ROOT_PIN_TOTP_MIGRATION_VERSION = "20261214200000".freeze
+        BRAND_ACCOUNTS_AND_PERMISSIONS_MIGRATION_VERSION = "20261214210000".freeze
+        OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION = "20261214220000".freeze
+        BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION = "20261214230000".freeze
+        TARGET_PERMISSION_AUTHORITY_MIGRATION_VERSION = "20261214270000".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -356,6 +378,16 @@ module Platform
           platform_notification_delivery_attempts platform_notification_email_deliveries
           platform_notification_provider_events platform_notification_suppressions
           workforce_access_invitations
+        ].freeze
+        PLATFORM_ROOT_PIN_TOTP_RUNTIME_MUTABLE_TABLES = %w[
+          platform_root_recovery_ceremonies platform_root_recovery_credentials
+        ].freeze
+        BRAND_ACCOUNTS_AND_PERMISSIONS_RUNTIME_MUTABLE_TABLES = %w[
+          owner_brand_assignments permission_grants permission_profile_revisions
+          permission_profiles report_permission_grants workforce_branch_memberships
+        ].freeze
+        OWNER_PASSWORD_ASSURANCE_RUNTIME_MUTABLE_TABLES = %w[
+          owner_password_reauthentications
         ].freeze
         PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES = %w[
           owner_recovery_grants workforce_invitation_delegations
@@ -1080,6 +1112,13 @@ module Platform
                 public.session_mfa_assurances TO #{function_owner};
             SQL
           end
+          if migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT SELECT ON public.brands, public.branches,
+                public.workforce_branch_memberships, public.permission_profile_revisions,
+                public.permission_profiles TO #{function_owner};
+            SQL
+          end
         end
 
         def grant_restore_privileges!
@@ -1268,6 +1307,15 @@ module Platform
           end
           if migration_applied?(PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(PLATFORM_ROOT_PIN_TOTP_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ROOT_PIN_TOTP_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(BRAND_ACCOUNTS_AND_PERMISSIONS_MIGRATION_VERSION)
+            tables.concat(BRAND_ACCOUNTS_AND_PERMISSIONS_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION)
+            tables.concat(OWNER_PASSWORD_ASSURANCE_RUNTIME_MUTABLE_TABLES)
           end
           if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
@@ -1541,6 +1589,9 @@ module Platform
           if migration_applied?(OWNER_STEP_UP_BINDING_MIGRATION_VERSION)
             functions.concat(OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(TARGET_PERMISSION_AUTHORITY_MIGRATION_VERSION)
+            functions.concat(TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS)
+          end
           if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             functions.concat(STAGE_C_APPLICATION_OWNER_FUNCTIONS)
           end
@@ -1563,13 +1614,24 @@ module Platform
           functions -= (BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS +
             BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS) unless
               migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+          functions -= (BRAND_IDENTITY_CREDENTIAL_FUNCTIONS +
+            BRAND_IDENTITY_SESSION_FUNCTIONS) unless
+              migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
           functions
         end
 
         def identity_credential_function_signatures
           signatures = IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES.dup
-          signatures = signatures.first(BASE_IDENTITY_CREDENTIAL_FUNCTIONS.length) unless
-            migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+          unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
+            signatures.reject! do |signature|
+              BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
+            end
+          end
+          unless migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
+            signatures.reject! do |signature|
+              BRAND_IDENTITY_CREDENTIAL_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
+            end
+          end
           signatures
         end
 
@@ -1581,6 +1643,11 @@ module Platform
           unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
             signatures.reject! do |signature|
               BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
+            end
+          end
+          unless migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
+            signatures.reject! do |signature|
+              BRAND_IDENTITY_SESSION_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
             end
           end
           signatures
