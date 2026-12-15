@@ -36,6 +36,7 @@ The registers route readers to detail instead of restating it. If a register con
 - Data model: [Data Dictionary](architecture/after_four_data_dictionary.md), [Data Integrity Rules](architecture/after_four_data_integrity_rules.md), and [ERD](architecture/after_four_erd.md).
 - Frontend design history: [`design/`](design/).
 - Testing standards: [Testing Standards](development/after_four_testing_standards.md).
+- Recurring manual Development and Production updates: [Manual deployment runbook](../DEPLOY.md).
 - Local macOS container setup: [Local Docker first build](development/after_four_local_docker_first_build.md).
 - Windows 11 Production environment construction: [Windows 11 Production first build](deployment/windows/after_four_windows_production_first_build.md).
 - POS-2A Gate C2 successor technical contract and current authorization boundary: [Gate C2 successor execution specification](architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md).
