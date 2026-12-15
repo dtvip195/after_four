@@ -9,12 +9,24 @@ RSpec.describe "API error responses", type: :request do
     expect(response.parsed_body).to eq(
       "error" => {
         "code" => "resource_not_found",
-        "message" => "Không tìm thấy dữ liệu yêu cầu.",
+        "message" => "Dữ liệu không tồn tại hoặc không còn khả dụng.",
         "request_id" => "req-error-test",
         "retryable" => false,
         "details" => {},
         "field_errors" => []
       }
     )
+  end
+
+  it "replaces an unexpected English presentation message with the safe Vietnamese fallback" do
+    controller = Api::V1::ErrorsController
+    allow_any_instance_of(controller).to receive(:not_found).and_raise(StandardError, "SQL connection failed")
+
+    get "/api/v1/does-not-exist", headers: { "X-Request-ID" => "req-safe-message" }
+
+    expect(response).to have_http_status(:internal_server_error)
+    expect(response.parsed_body.dig("error", "message"))
+      .to eq("Đã xảy ra lỗi trong quá trình xử lý. Vui lòng thử lại sau.")
+    expect(response.body).not_to include("SQL connection failed", "StandardError")
   end
 end

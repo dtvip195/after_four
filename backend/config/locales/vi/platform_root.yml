@@ -1,0 +1,31 @@
+---
+vi:
+  platform_root:
+    errors:
+      step_up_expired: Phiên xác thực đã hết hạn. Vui lòng xác thực lại.
+      step_up_required: Vui lòng xác thực lại thao tác nhạy cảm trước khi tiếp tục.
+      totp_invalid: Mã xác thực không chính xác. Vui lòng thử lại.
+      totp_required: Vui lòng nhập mã xác thực hiện tại gồm 6 chữ số.
+      bootstrap_failed: Không thể khởi tạo Platform Root. Vui lòng thử lại.
+      enrollment_confirmation_failed: Không thể xác nhận Google Authenticator. Vui lòng thử lại.
+      enrollment_incomplete: Máy chủ trả về thông tin đăng ký Platform Root không đầy đủ. Hãy dừng thao tác và liên hệ người phụ trách bảo mật nền tảng.
+      enrollment_restart_failed: Không thể khởi động lại đăng ký Platform Root. Vui lòng thử lại.
+      recovery_ceremony_invalid: Máy chủ trả về phiên khôi phục không hợp lệ.
+      recovery_enrollment_incomplete: Máy chủ trả về thông tin đăng ký Google Authenticator không đầy đủ.
+      recovery_start_failed: Không thể bắt đầu khôi phục. Vui lòng thử lại.
+      recovery_confirmation_failed: Không thể xác nhận khôi phục. Vui lòng thử lại.
+      session_invalid: Phản hồi phiên Platform Root không hợp lệ.
+      platform_administration_load_failed: Không thể tải Platform Administration. Vui lòng thử lại.
+      platform_administration_command_failed: Không thể hoàn tất thao tác. Vui lòng thử lại.
+      brand_detail_load_failed: Không thể tải chi tiết Brand. Vui lòng thử lại.
+      bootstrap_failed_title: Khởi tạo không thành công
+      confirmation_failed_title: Xác nhận không thành công
+      root_recovery_failed_title: Không thể khôi phục
+      pin_reset_failed_title: Đặt lại PIN không thành công
+      totp_recovery_failed_title: Khôi phục Google Authenticator không thành công
+    success:
+      pin_reset: Đặt lại Root PIN thành công.
+      totp_recovered: Thay Google Authenticator thành công.
+      recovery_completed: Tất cả phiên Platform Root cũ đã bị thu hồi. Recovery Key vẫn còn hiệu lực và không thay đổi. Hãy đăng nhập lại theo quy trình thông thường.
+      activated: Kích hoạt Platform Root thành công
+      activation_completed: Thông tin khôi phục đã được xóa khỏi trang này. Hãy đăng nhập bằng Root Account, PIN và mã xác thực mới.

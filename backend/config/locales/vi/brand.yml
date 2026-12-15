@@ -1,0 +1,11 @@
+vi:
+  brand:
+    errors:
+      brand_administration_load_failed: Không thể tải trang quản trị Brand. Vui lòng thử lại.
+      active_membership_missing: Không có Brand membership đang active.
+      growth_control_plane_load_failed: Không thể tải Stage E control plane.
+    success:
+      created: Tạo Brand độc lập thành công. Platform Root không tạo Owner hoặc Branch trong thao tác này.
+      branch_settings_verified: Branch operating settings và checklist đã được đánh giá lại.
+      branch_activated: Branch đã active sau khi đủ mọi prerequisite.
+      branch_suspended: Branch đã suspended và không còn operational.

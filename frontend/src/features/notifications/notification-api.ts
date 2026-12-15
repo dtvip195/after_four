@@ -1,3 +1,5 @@
+import { messages } from "@after-four/contracts"
+
 import { asRecord } from "@/lib/representation"
 
 type NotificationRequest = (path: string, options?: { method?: "GET" | "PATCH"; csrf?: boolean }) => Promise<unknown>
@@ -30,8 +32,8 @@ type NotificationClient = {
   markAllRead: () => Promise<void>
 }
 
-function requiredString(value: unknown, field: string) {
-  if (typeof value !== "string" || value.length === 0) throw new Error(`Invalid notification ${field}.`)
+function requiredString(value: unknown, _field: string) {
+  if (typeof value !== "string" || value.length === 0) throw new Error(messages.common.errors.invalid_response)
   return value
 }
 
@@ -42,7 +44,7 @@ function optionalString(value: unknown) {
 function decodeItem(value: unknown): NotificationItem {
   const item = asRecord(value)
   const severity = requiredString(item.severity, "severity")
-  if (!(["info", "important", "critical"] as string[]).includes(severity)) throw new Error("Invalid notification severity.")
+  if (!(["info", "important", "critical"] as string[]).includes(severity)) throw new Error(messages.notifications.errors.notification_severity_invalid)
   return {
     id: requiredString(item.id, "id"),
     eventType: requiredString(item.event_type, "event type"),
@@ -61,9 +63,9 @@ function decodePage(payload: unknown): NotificationPage {
   const envelope = asRecord(payload)
   const data = asRecord(envelope.data)
   const meta = asRecord(envelope.meta)
-  if (!Array.isArray(data.notifications)) throw new Error("Invalid notification list.")
-  const numeric = (value: unknown, field: string) => {
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) throw new Error(`Invalid notification ${field}.`)
+  if (!Array.isArray(data.notifications)) throw new Error(messages.notifications.errors.notification_list_invalid)
+  const numeric = (value: unknown, _field: string) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) throw new Error(messages.common.errors.invalid_response)
     return value
   }
   return {

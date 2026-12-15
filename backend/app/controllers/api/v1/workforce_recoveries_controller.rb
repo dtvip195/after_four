@@ -22,7 +22,7 @@ module Api
         else
           render_api_error(
             code: result.error_code,
-            message: "The workforce recovery could not be completed.",
+            message: "Không thể hoàn tất khôi phục tài khoản nhân sự.",
             status: :unprocessable_content
           )
         end
@@ -35,7 +35,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "The request could not be verified.",
+          message: "Không thể xác minh yêu cầu.",
           status: :unprocessable_content
         )
       end
@@ -43,7 +43,7 @@ module Api
       def render_rate_limit_failure
         render_api_error(
           code: "rate_limited",
-          message: "Too many workforce recovery attempts.",
+          message: "Quá nhiều lần thử khôi phục tài khoản. Vui lòng chờ rồi thử lại.",
           status: :too_many_requests,
           retryable: true
         )

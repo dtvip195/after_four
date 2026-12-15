@@ -1,0 +1,29 @@
+---
+vi:
+  payments:
+    errors:
+      bank_beneficiary_configuration_invalid: Thông tin người thụ hưởng chuyển khoản không hợp lệ.
+      bank_beneficiary_qr_invalid: Mã QR chuyển khoản không hợp lệ.
+      bank_transfer_configuration_invalid: Cấu hình chuyển khoản ngân hàng không hợp lệ.
+      bank_transfer_configuration_required: Chưa cấu hình thông tin chuyển khoản ngân hàng.
+      currency_mismatch: Đơn vị tiền tệ không khớp.
+      duplicate_payment_evidence: Bằng chứng thanh toán này đã tồn tại.
+      financial_outcome_unknown: Chưa thể xác định kết quả tài chính. Vui lòng kiểm tra trạng thái trước khi thử lại.
+      invalid_payment_evidence: Bằng chứng thanh toán không hợp lệ.
+      payment_already_fully_settled: Order đã được thanh toán đầy đủ.
+      payment_amount_invalid: Số tiền thanh toán không hợp lệ.
+      payment_attempt_terminal_status_invalid: Kết quả lần thanh toán không hợp lệ.
+      payment_method_invalid: Phương thức thanh toán không được hỗ trợ.
+      payment_result_unknown: Chưa thể xác định kết quả thanh toán. Vui lòng kiểm tra trạng thái trước khi thử lại.
+      payment_target_conflict: Số tiền cần thanh toán đã thay đổi. Vui lòng tải lại thông tin.
+      refund_amount_invalid: Số tiền hoàn không hợp lệ.
+      refund_approval_conflict: Yêu cầu hoàn tiền đã thay đổi. Vui lòng tải lại thông tin.
+      refund_execution_evidence_invalid: Bằng chứng thực hiện hoàn tiền không hợp lệ.
+      refund_executor_separation_required: Người thực hiện hoàn tiền phải khác người phê duyệt.
+      refund_request_invalid: Yêu cầu hoàn tiền không hợp lệ.
+      refund_transition_invalid: Không thể chuyển yêu cầu hoàn tiền sang trạng thái yêu cầu.
+      refundable_amount_exceeded: Số tiền hoàn vượt quá số tiền có thể hoàn.
+      settlement_evidence_invalid: Bằng chứng quyết toán thanh toán không hợp lệ.
+      terminal_payment_attempt_immutable: Không thể thay đổi bằng chứng của lần thanh toán đã kết thúc.
+      unverified_payment_evidence: Bằng chứng thanh toán chưa được xác minh.
+      bank_instructions_load_failed: Không thể tải chỉ dẫn chuyển khoản.

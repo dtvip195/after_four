@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
-import type { PreparationHandoff } from "@after-four/contracts"
+import { messages, type PreparationHandoff } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -31,7 +31,7 @@ function HandoffsScreen() {
     setLoading(true)
     setError(null)
     try { setHandoffs(await readHandoffs(branch.id)) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải bàn giao.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.operations.errors.handoffs_load_failed) }
     finally { setLoading(false) }
   }, [branch])
 
@@ -46,7 +46,7 @@ function HandoffsScreen() {
       setHandoffs((current) => current.map((item) => item.id === next.id ? next : item))
     } catch (caught: unknown) {
       setUnknown(isCommandOutcomeUnknown(caught))
-      setError(caught instanceof Error ? caught.message : "Không thể cập nhật bàn giao.")
+      setError(caught instanceof Error ? caught.message : messages.operations.errors.handoff_update_failed)
     } finally { setBusy(null) }
   }
 

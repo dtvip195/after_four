@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { messages } from "@after-four/contracts"
 
 import { readCatalogContexts } from "@/features/catalog/catalog-api"
 import { ApiError } from "@/lib/api-client"
@@ -20,7 +21,7 @@ function useCatalogContexts() {
       setError(
         caught instanceof ApiError
           ? caught
-          : new ApiError(500, { error: { message: "Không thể tải phạm vi vận hành." } })
+          : new ApiError(500, { error: { message: messages.catalog.errors.operational_context_load_failed } })
       )
     } finally {
       setLoading(false)
@@ -39,7 +40,7 @@ function useCatalogContexts() {
         setError(
           caught instanceof ApiError
             ? caught
-            : new ApiError(500, { error: { message: "Không thể tải phạm vi vận hành." } })
+            : new ApiError(500, { error: { message: messages.catalog.errors.operational_context_load_failed } })
         )
       })
       .finally(() => {

@@ -30,11 +30,26 @@ describe("ApiError", () => {
         message: "Chờ",
         retryable: true,
         request_id: "request-1",
-        field_errors: [{ path: "username", code: "invalid", message: "Sai" }],
+        field_errors: [{ path: "username", code: "invalid", message: "Thông tin không hợp lệ" }],
       },
     }, "30")
     expect(error.status).toBe(429)
     expect(error.retryAfterSeconds).toBe(30)
-    expect(error.fieldErrors).toStrictEqual([{ path: "username", code: "invalid", message: "Sai" }])
+    expect(error.fieldErrors).toStrictEqual([{ path: "username", code: "invalid", message: "Thông tin không hợp lệ" }])
+  })
+
+  it("maps raw English API messages through the shared Vietnamese catalogue", () => {
+    const error = new ApiError(403, {
+      error: {
+        code: "forbidden",
+        message: "Access denied.",
+        field_errors: [{ path: "owner_id", code: "required", message: "is required" }],
+      },
+    })
+
+    expect(error.message).toBe("Bạn không có quyền thực hiện thao tác này.")
+    expect(error.fieldErrors).toStrictEqual([
+      { path: "owner_id", code: "required", message: "Thông tin này là bắt buộc." },
+    ])
   })
 })

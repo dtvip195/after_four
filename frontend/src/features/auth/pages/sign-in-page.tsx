@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { messages } from "@after-four/contracts"
 import { Coffee, LogIn } from "lucide-react"
 import { Navigate, useLocation, useNavigate } from "react-router"
 
@@ -47,7 +48,7 @@ function SignInPage() {
               void signIn({ brandId, username, password })
                 .then(() => navigate(destination, { replace: true }))
                 .catch((caught: unknown) => {
-                  setError(caught instanceof ApiError ? caught.message : "Không thể đăng nhập.")
+                  setError(caught instanceof ApiError ? caught.message : messages.authentication.errors.sign_in_failed)
                 })
                 .finally(() => setSubmitting(false))
             }}

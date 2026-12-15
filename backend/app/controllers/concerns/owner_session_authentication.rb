@@ -27,12 +27,12 @@ module OwnerSessionAuthentication
     )
     return if result.success?
 
-    render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
+    render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
       status: :unprocessable_content)
   end
 
   def render_owner_authentication_failure
-    render_api_error(code: "authentication_required", message: "Brand Owner authentication is required.",
+    render_api_error(code: "authentication_required", message: "Bạn cần đăng nhập Owner để tiếp tục.",
       status: :unauthorized)
   end
 

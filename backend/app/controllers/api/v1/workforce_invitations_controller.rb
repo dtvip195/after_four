@@ -13,7 +13,7 @@ module Api
           render_api_success(data: result.data, status: :created)
         else
           render_api_error(code: result.error_code,
-            message: "The workforce invitation could not be accepted.",
+            message: "Không thể chấp nhận lời mời tài khoản nhân sự.",
             status: :unprocessable_content)
         end
       end
@@ -23,7 +23,7 @@ module Api
       def require_same_origin!
         return if request.origin == Rails.configuration.x.identity.browser_origin
 
-        render_api_error(code: "invalid_request", message: "The request could not be verified.",
+        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu.",
           status: :unprocessable_content)
       end
     end

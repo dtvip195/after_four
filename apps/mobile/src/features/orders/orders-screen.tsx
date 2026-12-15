@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Pressable, View } from "react-native"
 import { router } from "expo-router"
+import { messages } from "@after-four/contracts"
 
 import { formatVnd, type OrderSummary } from "@after-four/contracts"
 
@@ -38,7 +39,7 @@ function OrdersScreen() {
         : page.items)
       setNextCursor(page.nextCursor)
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tải danh sách đơn.")
+      setError(caught instanceof Error ? caught.message : messages.pos.errors.orders_load_failed)
     } finally {
       setLoading(false)
       setRefreshing(false)

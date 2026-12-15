@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera"
 import { router } from "expo-router"
+import { messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -29,11 +30,11 @@ function ScannerScreen() {
     if (paused) return
     const decision = debouncer.current.decide(result.data)
     if (decision.kind === "duplicate") {
-      setMessage("Mã trùng vừa được quét; ứng dụng đã bỏ qua để tránh thêm lặp.")
+      setMessage(messages.pos.errors.scan_duplicate_ignored)
       return
     }
     if (decision.kind === "invalid") {
-      setMessage("QR không chứa Variant UUID hợp lệ của AFTER FOUR.")
+      setMessage(messages.pos.errors.scan_invalid_variant)
       return
     }
     openVariant(decision.variantId)
@@ -54,7 +55,7 @@ function ScannerScreen() {
     <Screen title="Quét mã" subtitle="Backend hiện chỉ có Variant UUID; mã bán lẻ EAN/UPC chưa có mapping authoritative.">
       {message ? <StatusBanner tone="warning">{message}</StatusBanner> : null}
       {cameraUnavailable ? (
-        <StatusBanner tone="error">Camera không khả dụng trên thiết bị này.</StatusBanner>
+        <StatusBanner tone="error">{messages.pos.errors.camera_unavailable}</StatusBanner>
       ) : (
         <View style={styles.cameraFrame}>
           <CameraView

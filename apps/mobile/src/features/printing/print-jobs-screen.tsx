@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
-import type { PrintJob } from "@after-four/contracts"
+import { messages, type PrintJob } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,7 @@ import { useCommandExecutor } from "@/hooks/use-command-executor"
 import { spacing } from "@/theme/tokens"
 
 const printer = new SystemPrintAdapter()
-const interruptedPrintReason = "Ứng dụng không thể xác nhận kết quả sau khi hộp thoại in bị gián đoạn."
+const interruptedPrintReason = messages.files.errors.interrupted_print_outcome_unknown
 
 function PrintJobsScreen() {
   const { branch, hasCapability } = useBranch()
@@ -35,7 +35,7 @@ function PrintJobsScreen() {
     setLoading(true)
     setError(null)
     try { setJobs(await readPrintJobs(branch.id)) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải Print Jobs.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.files.errors.print_jobs_load_failed) }
     finally { setLoading(false) }
   }, [branch])
 
@@ -44,7 +44,7 @@ function PrintJobsScreen() {
   const create = async () => {
     if (!branch || !sourceId.trim()) return
     if (!isCanonicalUuid(sourceId.trim())) {
-      setError("Source UUID không hợp lệ.")
+      setError(messages.files.errors.source_uuid_invalid)
       return
     }
     setBusy("create-print")
@@ -61,7 +61,7 @@ function PrintJobsScreen() {
       setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)])
       setSourceId("")
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tạo Print Job.")
+      setError(caught instanceof Error ? caught.message : messages.files.errors.print_job_creation_failed)
     } finally { setBusy(null) }
   }
 
@@ -91,7 +91,7 @@ function PrintJobsScreen() {
       })
       setJobs((current) => current.map((item) => item.id === completed.id ? completed : item))
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể hoàn tất luồng in.")
+      setError(caught instanceof Error ? caught.message : messages.files.errors.print_flow_failed)
     } finally { setBusy(null) }
   }
 
@@ -110,7 +110,7 @@ function PrintJobsScreen() {
       })
       setJobs((current) => current.map((item) => item.id === reconciled.id ? reconciled : item))
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể đối chiếu lần in bị gián đoạn.")
+      setError(caught instanceof Error ? caught.message : messages.files.errors.interrupted_print_reconciliation_failed)
     } finally { setBusy(null) }
   }
 
@@ -124,7 +124,7 @@ function PrintJobsScreen() {
         sourceKind: job.sourceKind,
         sourceId: job.sourceId,
         originalPrintJobId: job.id,
-        reprintReason: "Kết quả lần in trước chưa được xác nhận vật lý.",
+        reprintReason: messages.files.errors.previous_print_unconfirmed,
       }
       const next = await executeCommand({
         interaction: slot,
@@ -135,7 +135,7 @@ function PrintJobsScreen() {
       })
       setJobs((current) => [next, ...current])
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tạo lần in lại.")
+      setError(caught instanceof Error ? caught.message : messages.files.errors.reprint_creation_failed)
     } finally { setBusy(null) }
   }
 

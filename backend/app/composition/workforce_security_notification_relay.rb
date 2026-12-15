@@ -53,13 +53,13 @@ class WorkforceSecurityNotificationRelay
     case event.action
     when "owner.workforce.invitation_accepted"
       {
-        title: "Workforce account activated",
-        body: "Your workforce invitation was accepted and the account is now active."
+        title: I18n.t("notifications.success.workforce_activated_title"),
+        body: I18n.t("notifications.success.workforce_activated_body")
       }
     when "owner.workforce.recovery_completed"
       {
-        title: "Workforce account recovery completed",
-        body: "Your workforce account recovery completed and the prior credential is no longer valid.",
+        title: I18n.t("notifications.success.workforce_recovered_title"),
+        body: I18n.t("notifications.success.workforce_recovered_body"),
         severity: "critical"
       }
     end

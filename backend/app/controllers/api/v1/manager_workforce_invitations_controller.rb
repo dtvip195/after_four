@@ -28,7 +28,7 @@ module Api
           unavailable = result.error_code == "dependency_unavailable"
           render_api_error(
             code: result.error_code,
-            message: "The delegated workforce invitation could not be created.",
+            message: "Không thể tạo lời mời nhân sự trong phạm vi được ủy quyền.",
             status: unavailable ? :service_unavailable : :unprocessable_content,
             retryable: unavailable
           )
@@ -40,7 +40,7 @@ module Api
       def render_rate_limit_failure
         render_api_error(
           code: "rate_limited",
-          message: "Too many delegated invitation attempts.",
+          message: "Quá nhiều lần thử tạo lời mời nhân sự. Vui lòng chờ rồi thử lại.",
           status: :too_many_requests,
           retryable: true
         )

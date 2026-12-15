@@ -1,4 +1,5 @@
 import { Stack } from "expo-router"
+import { messages } from "@after-four/contracts"
 import { StatusBar } from "expo-status-bar"
 import { View } from "react-native"
 import { SafeAreaProvider } from "react-native-safe-area-context"
@@ -38,7 +39,7 @@ function SessionBoundary() {
     return (
       <Screen scroll={false}>
         <View style={{ flex: 1, justifyContent: "center" }}>
-          <ErrorState message={session.message ?? "Không thể xác minh phiên."} onRetry={() => void session.retryHydration()} />
+          <ErrorState message={session.message ?? messages.authentication.errors.session_verification_failed} onRetry={() => void session.retryHydration()} />
           <Button variant="ghost" onPress={() => void session.signOut()}>Xóa phiên cục bộ</Button>
         </View>
       </Screen>

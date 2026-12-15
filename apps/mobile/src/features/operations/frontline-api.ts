@@ -1,4 +1,4 @@
-import type { BranchAvailability, PreparationHandoff, PrintJob, PrintJobStatus } from "@after-four/contracts"
+import { messages, type BranchAvailability, type PreparationHandoff, type PrintJob, type PrintJobStatus } from "@after-four/contracts"
 
 import { ApiRepresentationError } from "@/infrastructure/api/errors"
 import { apiRequest } from "@/infrastructure/api/api-client"
@@ -99,7 +99,7 @@ async function markReady(branchId: string, ticketId: string, command: CommandDis
 }
 
 async function completeHandoff(branchId: string, handoff: PreparationHandoff, command: CommandDispatchContext) {
-  if (handoff.version === null) throw new Error("Handoff chưa sẵn sàng.")
+  if (handoff.version === null) throw new Error(messages.operations.errors.handoff_not_ready)
   const linkageBasis = handoff.tableReference ? "table_reference" : "order_reference"
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/preparation-handoffs/${handoff.id}/completions`, {
     method: "POST",

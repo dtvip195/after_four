@@ -48,10 +48,11 @@ test("decodes canonical API errors without guessing field aliases", () => {
   }, retryAt)
 
   expect(error.code).toBe("invalid_input")
+  expect(error.message).toBe("Thông tin không hợp lệ. Vui lòng kiểm tra lại.")
   expect(error.requestId).toBe("request-1")
   expect(error.fieldErrors).toEqual([
-    { path: "/data/amount", code: "invalid", message: "must be positive" },
-    { path: null, code: null, message: "ignored alias" },
+    { path: "/data/amount", code: "invalid", message: "Thông tin này không hợp lệ." },
+    { path: null, code: null, message: "Thông tin này không hợp lệ." },
   ])
   expect(error.retryAfterSeconds).toBeGreaterThanOrEqual(1)
   expect(error.retryAfterSeconds).toBeLessThanOrEqual(3)

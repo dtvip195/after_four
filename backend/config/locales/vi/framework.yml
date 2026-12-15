@@ -1,0 +1,46 @@
+vi:
+  errors:
+    format: "%{attribute} %{message}"
+    messages:
+      blank: không được để trống
+      confirmation: không khớp với %{attribute}
+      empty: không được để trống
+      equal_to: phải bằng %{count}
+      even: phải là số chẵn
+      exclusion: không khả dụng
+      greater_than: phải lớn hơn %{count}
+      greater_than_or_equal_to: phải lớn hơn hoặc bằng %{count}
+      inclusion: không nằm trong danh sách cho phép
+      invalid: không hợp lệ
+      less_than: phải nhỏ hơn %{count}
+      less_than_or_equal_to: phải nhỏ hơn hoặc bằng %{count}
+      not_a_number: không phải là số
+      not_an_integer: phải là số nguyên
+      odd: phải là số lẻ
+      other_than: phải khác %{count}
+      present: phải để trống
+      required: là bắt buộc
+      taken: đã tồn tại
+      too_long: quá dài (tối đa %{count} ký tự)
+      too_short: quá ngắn (tối thiểu %{count} ký tự)
+      wrong_length: không đúng độ dài (%{count} ký tự)
+  devise:
+    failure:
+      already_authenticated: Bạn đã đăng nhập.
+      inactive: Tài khoản chưa được kích hoạt.
+      invalid: Thông tin đăng nhập không chính xác.
+      last_attempt: Bạn còn một lần thử trước khi tài khoản bị khóa.
+      locked: Tài khoản đã bị khóa.
+      not_found_in_database: Thông tin đăng nhập không chính xác.
+      timeout: Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.
+      unauthenticated: Bạn cần đăng nhập để tiếp tục.
+      unconfirmed: Bạn cần xác nhận tài khoản trước khi tiếp tục.
+    passwords:
+      no_token: Không thể truy cập trang này khi thiếu thông tin khôi phục hợp lệ.
+      send_instructions: Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi.
+      updated: Mật khẩu đã được thay đổi thành công.
+      updated_not_active: Mật khẩu đã được thay đổi thành công.
+    sessions:
+      already_signed_out: Đã đăng xuất.
+      signed_in: Đăng nhập thành công.
+      signed_out: Đăng xuất thành công.

@@ -74,7 +74,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body).to include(
       "error" => {
         "code" => "authentication_required",
-        "message" => "Platform Root authentication is required.",
+        "message" => "Bạn cần đăng nhập để tiếp tục.",
         "retryable" => false,
         "request_id" => response.request.request_id,
         "details" => {},
@@ -415,7 +415,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body.dig("error", "code"))
       .to eq("final_owner_continuity_required")
     expect(response.parsed_body.dig("error", "message"))
-      .to include("appoint and activate another equal Owner")
+      .to eq("Owner cuối cùng đang hoạt động không thể rời Brand. Hãy bổ nhiệm và kích hoạt một Owner khác trước.")
   end
 
 

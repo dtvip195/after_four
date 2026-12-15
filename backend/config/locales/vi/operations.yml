@@ -1,0 +1,48 @@
+---
+vi:
+  operations:
+    errors:
+      amount_out_of_range: Số tiền nằm ngoài phạm vi cho phép.
+      cost_evidence_invalid: Bằng chứng giá vốn không hợp lệ.
+      cost_evidence_missing: Thiếu bằng chứng giá vốn bắt buộc.
+      customer_already_associated: Order đã được liên kết với một Customer khác.
+      customer_anonymized: Customer Profile đã được ẩn danh và không thể thực hiện thao tác này.
+      customer_inactive: Customer Profile không còn hoạt động.
+      customer_phone_unavailable: Số điện thoại này không khả dụng.
+      duplicate_recipe_component: Nguyên liệu này đã có trong Recipe.
+      incompatible_unit: Đơn vị đo không tương thích.
+      insufficient_points: Tài khoản Loyalty không đủ điểm.
+      insufficient_stock: Không đủ tồn kho để thực hiện thao tác.
+      invalid_base_unit: Đơn vị cơ sở không hợp lệ.
+      invalid_conversion_factor: Hệ số quy đổi không hợp lệ.
+      invalid_material_variant: Liên kết nguyên liệu và Variant không hợp lệ.
+      invalid_mobile_number: Số điện thoại không hợp lệ.
+      invalid_points_operation: Thao tác điểm Loyalty không hợp lệ.
+      invalid_receipt_quantity: Số lượng nhận hàng không hợp lệ.
+      invalid_recipe: Thông tin Recipe không hợp lệ.
+      invalid_recipe_component: Thành phần Recipe không hợp lệ.
+      invalid_recipe_state: Trạng thái Recipe không đầy đủ hoặc không hợp lệ.
+      invalid_recipe_status: Trạng thái Recipe không hợp lệ.
+      invalid_recipe_transition: Không thể chuyển Recipe sang trạng thái yêu cầu.
+      invalid_reconciliation_decision: Quyết định đối soát không hợp lệ.
+      invalid_unit: Đơn vị đo không được hỗ trợ.
+      invalid_yield: Sản lượng Recipe không hợp lệ.
+      inventory_intervention_required: Nghiệp vụ kho cần được kiểm tra trước khi tiếp tục.
+      loyalty_account_frozen: Tài khoản Loyalty đang bị khóa.
+      loyalty_redemption_invalid: Thông tin đổi điểm Loyalty không hợp lệ.
+      operational_case_blocked: Nghiệp vụ đang bị chặn do còn vấn đề cần xử lý.
+      recipe_components_missing: Recipe phải có ít nhất một thành phần.
+      recipe_effective_period_conflict: Thời gian hiệu lực của Recipe bị trùng.
+      reconciliation_case_not_open: Hồ sơ đối soát không còn mở.
+      reconciliation_reviewer_separation_required: Người quyết định đối soát phải khác người ghi nhận bằng chứng.
+      reconciliation_transition_invalid: Không thể chuyển hồ sơ đối soát sang trạng thái yêu cầu.
+      redemption_minimum_not_met: Số điểm đổi chưa đạt mức tối thiểu.
+      stock_not_initialized: Tồn kho chưa được khởi tạo bằng kiểm đếm đã duyệt.
+      stocktake_concurrent_initialization: Tồn kho đã được khởi tạo bởi một lần kiểm đếm khác.
+      availability_load_failed: Không thể tải khả dụng.
+      availability_update_failed: Không thể cập nhật khả dụng.
+      handoffs_load_failed: Không thể tải bàn giao.
+      handoff_update_failed: Không thể cập nhật bàn giao.
+      handoff_not_ready: Handoff chưa sẵn sàng.
+      command_journal_read_failed: Không thể đọc nhật ký lệnh an toàn trên thiết bị.
+      command_intent_confirmation_failed: Không thể xác nhận ý định mới cho thao tác này.

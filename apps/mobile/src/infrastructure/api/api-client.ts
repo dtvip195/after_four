@@ -1,5 +1,6 @@
 import * as Crypto from "expo-crypto"
 import { fetch } from "expo/fetch"
+import { messages } from "@after-four/contracts"
 
 import { ApiError, ApiRepresentationError, ApiTransportError } from "@/infrastructure/api/errors"
 import type { CommandTransportLifecycle } from "@/features/command-recovery/application/command-intent"
@@ -47,7 +48,7 @@ async function apiRequestWithResponse(path: string, options: ApiRequestOptions =
     const token = options.token ?? sessionTokenProvider()
     if (!token) {
       throw new ApiError(401, {
-        error: { code: "authentication_required", message: "Phiên đăng nhập không khả dụng." },
+        error: { code: "authentication_required", message: messages.authentication.errors.authentication_required },
       }, null, "not_started")
     }
     headers.set("Authorization", `Bearer ${token}`)

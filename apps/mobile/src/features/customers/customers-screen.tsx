@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { View } from "react-native"
+import { messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -30,7 +31,7 @@ function CustomersScreen() {
     setError(null)
     setSearched(true)
     try { setCustomers(await searchCustomers(branch.id, query.trim())) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tìm khách hàng.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.customers.errors.customer_search_failed) }
     finally { setLoading(false) }
   }
 
@@ -52,7 +53,7 @@ function CustomersScreen() {
       setPhone("")
       setSearched(true)
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể đăng ký khách hàng.")
+      setError(caught instanceof Error ? caught.message : messages.customers.errors.customer_registration_failed)
     } finally { setLoading(false) }
   }
 

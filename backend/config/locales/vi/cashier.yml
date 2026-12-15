@@ -1,0 +1,31 @@
+---
+vi:
+  cashier:
+    errors:
+      cash_amount_invalid: Số tiền mặt không hợp lệ.
+      cash_close_not_allowed: Bạn không có quyền đóng Cash Session này.
+      cash_count_invalid: Số tiền kiểm đếm không hợp lệ.
+      cash_count_not_allowed: Không thể kiểm đếm Cash Session ở trạng thái hiện tại.
+      cash_count_required: Cần kiểm đếm tiền mặt trước khi tiếp tục.
+      cash_discrepancy_invalid: Thông tin chênh lệch tiền mặt không hợp lệ.
+      cash_discrepancy_required: Cần xử lý chênh lệch tiền mặt trước khi tiếp tục.
+      cash_disposition_not_allowed: Không thể xử lý chênh lệch tiền mặt ở trạng thái hiện tại.
+      cash_disposition_required: Cần quyết định xử lý của Owner trước khi tiếp tục.
+      cash_force_close_not_allowed: Không thể buộc đóng Cash Session này.
+      cash_handover_actor_invalid: Người nhận bàn giao phải khác người đang giữ quỹ.
+      cash_handover_not_allowed: Không thể bàn giao tiền mặt ở trạng thái hiện tại.
+      cash_movement_execution_not_allowed: Không thể thực hiện giao dịch tiền mặt này.
+      cash_movement_invalid: Thông tin giao dịch tiền mặt không hợp lệ.
+      cash_movement_separation_required: Người phê duyệt và người thực hiện giao dịch tiền mặt phải khác nhau.
+      cash_refund_custody_required: Cần xác nhận quyền quản lý tiền mặt để hoàn tiền.
+      cash_session_already_active: Đã có một Cash Session đang hoạt động.
+      cash_session_not_open: Cash Session chưa được mở.
+      cash_session_required: Cần có Cash Session đang hoạt động để tiếp tục.
+      cash_variance_reason_required: Vui lòng nhập lý do chênh lệch tiền mặt.
+      session_load_failed: Không thể tải ca tiền mặt.
+      session_update_failed: Không thể cập nhật ca tiền mặt.
+      amount_must_be_non_negative_integer: Số tiền VND phải là số nguyên không âm.
+      daily_closing_blocked: Daily Closing chưa thể hoàn tất do còn dữ liệu cần xử lý.
+      daily_closing_configuration_invalid: Cấu hình Daily Closing không hợp lệ.
+      daily_closing_day_invalid: Ngày vận hành của Daily Closing không hợp lệ.
+      daily_closing_source_invalid: Nguồn dữ liệu Daily Closing không hợp lệ.

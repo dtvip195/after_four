@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Pressable, View } from "react-native"
 import { router } from "expo-router"
+import { messages } from "@after-four/contracts"
 
 import type { PreparationTicketSummary } from "@after-four/contracts"
 
@@ -26,7 +27,7 @@ function PreparationScreen() {
     try {
       setTickets((await readTickets(branch.id)).items)
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tải phiếu pha chế.")
+      setError(caught instanceof Error ? caught.message : messages.preparation.errors.ticket_load_failed)
     } finally {
       setLoading(false)
     }

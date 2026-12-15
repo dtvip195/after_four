@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
-import { formatVnd, type BankTransferInstructions, type OrderOperation, type PaymentStatus } from "@after-four/contracts"
+import { formatVnd, messages, type BankTransferInstructions, type OrderOperation, type PaymentStatus } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -47,7 +47,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
       setPayment(nextPayment)
       setCancellation(nextCancellation)
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tải chi tiết đơn.")
+      setError(caught instanceof Error ? caught.message : messages.pos.errors.order_detail_load_failed)
     } finally {
       setLoading(false)
     }
@@ -64,7 +64,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
       return value
     } catch (caught: unknown) {
       setUnknown(isCommandOutcomeUnknown(caught))
-      setError(caught instanceof Error ? caught.message : "Không thể hoàn tất lệnh.")
+      setError(caught instanceof Error ? caught.message : messages.pos.errors.pos_command_failed)
       throw caught
     } finally {
       setBusy(false)
@@ -72,7 +72,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
   }
 
   if (loading && !order) return <Screen><LoadingState label="Đang tải đơn authoritative…" /></Screen>
-  if (!order) return <Screen><ErrorState message={error ?? "Không tìm thấy đơn."} onRetry={() => void load()} /></Screen>
+  if (!order) return <Screen><ErrorState message={error ?? messages.pos.errors.order_not_found} onRetry={() => void load()} /></Screen>
 
   return (
     <Screen onRefresh={() => void load()} refreshing={loading} subtitle={`Version ${order.version} · ${order.channel}`} title={`Đơn ${order.orderNumber}`}>
@@ -113,7 +113,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
             try {
               setBank(await readBankInstructions(branch!.id, order.id))
             } catch (caught: unknown) {
-              setError(caught instanceof Error ? caught.message : "Không thể tải chỉ dẫn chuyển khoản.")
+              setError(caught instanceof Error ? caught.message : messages.payments.errors.bank_instructions_load_failed)
             }
           }}>Xem chỉ dẫn chuyển khoản</Button>
         </Card>

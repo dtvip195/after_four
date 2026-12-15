@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
-import type { PreparationTicket } from "@after-four/contracts"
+import { messages, type PreparationTicket } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -31,7 +31,7 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
     setLoading(true)
     setError(null)
     try { setTicket(await readTicket(branch.id, ticketId)) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải phiếu.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.preparation.errors.ticket_detail_load_failed) }
     finally { setLoading(false) }
   }, [branch, ticketId])
 
@@ -53,12 +53,12 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
       setTicket(next)
     } catch (caught: unknown) {
       setUnknown(isCommandOutcomeUnknown(caught))
-      setError(caught instanceof Error ? caught.message : "Không thể cập nhật phiếu.")
+      setError(caught instanceof Error ? caught.message : messages.preparation.errors.ticket_update_failed)
     } finally { setBusy(false) }
   }
 
   if (loading && !ticket) return <Screen><LoadingState /></Screen>
-  if (!ticket || !branch) return <Screen><ErrorState message={error ?? "Không tìm thấy phiếu."} onRetry={() => void load()} /></Screen>
+  if (!ticket || !branch) return <Screen><ErrorState message={error ?? messages.preparation.errors.ticket_not_found} onRetry={() => void load()} /></Screen>
 
   return (
     <Screen onRefresh={() => void load()} refreshing={loading} subtitle={`Version ${ticket.version}`} title={`Pha chế · ${ticket.orderNumber}`}>

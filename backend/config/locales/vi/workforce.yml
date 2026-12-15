@@ -1,0 +1,15 @@
+vi:
+  workforce:
+    errors:
+      workforce_account_creation_failed: Không thể tạo tài khoản. Vui lòng kiểm tra thông tin và thử lại.
+      workforce_invitation_acceptance_failed: Không thể chấp nhận lời mời. Vui lòng thử lại.
+      workforce_invitation_creation_failed: Không thể tạo lời mời trong phạm vi được ủy quyền. Vui lòng thử lại.
+      workforce_recovery_failed: Không thể khôi phục tài khoản. Vui lòng thử lại.
+      recovery_failed_title: Khôi phục không thành công
+    success:
+      account_created: Tạo tài khoản thành công. Hãy gán tài khoản vào Branch trong Permission Settings.
+      invitation_created: Tạo lời mời Staff thành công trong đúng phạm vi Branch được ủy quyền.
+      invitation_created_title: Tạo lời mời thành công
+      account_activated: Kích hoạt tài khoản thành công
+      password_replaced: Thay mật khẩu thành công
+      recovery_token_consumed: Mã khôi phục đã hết hiệu lực và không thể sử dụng lại.

@@ -1,0 +1,13 @@
+vi:
+  customers:
+    errors:
+      customer_search_failed: Không thể tìm khách hàng.
+      customer_registration_failed: Không thể đăng ký khách hàng.
+    success:
+      profile_created: Customer Profile đã được tạo đúng một lần.
+      consent_recorded: Quyết định consent mới đã được nối vào timeline; bằng chứng cũ được giữ nguyên.
+      privacy_case_opened: "Đã mở case %{case_id}; phản hồi đầu tiên hạn %{due_at}."
+      profile_updated: Profile đã được sửa; lịch sử Order không thay đổi.
+      service_note_saved: Service note đã được mã hóa và nối append-only.
+      privacy_case_decided: Privacy case đã được quyết định với bằng chứng xác minh.
+      profile_anonymized: Profile đã anonymize; financial/audit evidence được giữ nguyên và Loyalty đã frozen.

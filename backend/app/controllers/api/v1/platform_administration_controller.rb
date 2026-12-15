@@ -228,8 +228,8 @@ module Api
         render_api_error(
           code:,
           message: code == "step_up_required" ?
-            "A fresh Root TOTP verification is required for this action." :
-            "The Platform Administration request could not be completed.",
+            "Cần xác thực lại bằng mã TOTP mới để thực hiện thao tác này." :
+            "Không thể hoàn tất yêu cầu Platform Administration.",
           status:,
           retryable: code == "dependency_unavailable"
         )
@@ -238,7 +238,7 @@ module Api
       def render_reissue_rate_limit_failure
         render_api_error(
           code: "rate_limited",
-          message: "Too many Owner invitation token reissue attempts.",
+          message: "Quá nhiều lần cấp lại mã lời mời Owner. Vui lòng chờ rồi thử lại.",
           status: :too_many_requests,
           retryable: true
         )

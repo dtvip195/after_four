@@ -1,5 +1,6 @@
 import { Bell, Check, CheckCheck, ChevronLeft, ChevronRight, Mail } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { messages } from "@after-four/contracts"
 import { Link } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -18,7 +19,7 @@ function NotificationCenter({ client, dark = false }: { client: NotificationClie
   const load = useCallback(async () => {
     setLoading(true); setError(null)
     try { setData(await client.read(page)) }
-    catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to load notifications.") }
+    catch (value: unknown) { setError(value instanceof Error ? value.message : messages.notifications.errors.notifications_load_failed) }
     finally { setLoading(false) }
   }, [client, page])
 
@@ -29,14 +30,14 @@ function NotificationCenter({ client, dark = false }: { client: NotificationClie
   async function markRead(id: string) {
     setBusyId(id); setError(null)
     try { await client.markRead(id); await load() }
-    catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to update notification.") }
+    catch (value: unknown) { setError(value instanceof Error ? value.message : messages.notifications.errors.notification_update_failed) }
     finally { setBusyId(null) }
   }
 
   async function markAllRead() {
     setBusyId("all"); setError(null)
     try { await client.markAllRead(); await load() }
-    catch (value: unknown) { setError(value instanceof Error ? value.message : "Unable to update notifications.") }
+    catch (value: unknown) { setError(value instanceof Error ? value.message : messages.notifications.errors.notifications_update_all_failed) }
     finally { setBusyId(null) }
   }
 
@@ -44,7 +45,7 @@ function NotificationCenter({ client, dark = false }: { client: NotificationClie
   return <Card className={shell}>
     <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle><h2 className="flex items-center gap-2"><Bell className="size-5" />Notification center{data && data.unreadCount > 0 && <Badge>{data.unreadCount} unread</Badge>}</h2></CardTitle><CardDescription className={dark ? "text-slate-400" : undefined}>Security, account, and administrative events for this exact authenticated identity.</CardDescription></div><Button size="sm" variant="outline" disabled={!data?.unreadCount || busyId !== null} onClick={() => void markAllRead()}><CheckCheck />Mark all read</Button></CardHeader>
     <CardContent className="space-y-3">
-      {error && <Alert variant="destructive"><AlertTitle>Notifications unavailable</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertTitle>{messages.notifications.errors.load_failed_title}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {loading && <p role="status" className={dark ? "py-8 text-center text-sm text-slate-400" : "py-8 text-center text-sm text-muted-foreground"}>Loading notifications…</p>}
       {!loading && data?.notifications.length === 0 && <div className={dark ? "rounded-lg border border-white/8 py-10 text-center text-slate-400" : "rounded-lg border py-10 text-center text-muted-foreground"}><Bell className="mx-auto mb-3 size-6" /><p className="text-sm">No notifications for this identity.</p></div>}
       {!loading && data?.notifications.map((notification) => <article key={notification.id} className={`rounded-lg border p-4 ${dark ? "border-white/8" : ""} ${notification.readAt ? "opacity-75" : dark ? "border-emerald-300/20 bg-emerald-300/5" : "border-primary/20 bg-primary/5"}`}>

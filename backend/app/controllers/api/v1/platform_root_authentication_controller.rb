@@ -383,7 +383,7 @@ module Api
       def render_rate_limit_failure
         render_api_error(
           code: "rate_limited",
-          message: "Too many privileged authentication attempts.",
+          message: "Quá nhiều lần xác thực đặc quyền. Vui lòng chờ rồi thử lại.",
           status: :too_many_requests,
           retryable: true
         )

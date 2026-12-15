@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { KeyboardAvoidingView, Platform, View } from "react-native"
+import { messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -21,7 +22,7 @@ function SignInScreen() {
 
   const submit = async () => {
     if (!brandId.trim() || !username.trim() || !password) {
-      setError("Nhập đầy đủ Brand ID, mã tài khoản và mật khẩu.")
+      setError(messages.authentication.errors.credentials_required)
       return
     }
     setSubmitting(true)
@@ -30,7 +31,7 @@ function SignInScreen() {
       await signIn({ brandId: brandId.trim(), username: username.trim(), password })
       setPassword("")
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể đăng nhập.")
+      setError(caught instanceof Error ? caught.message : messages.authentication.errors.sign_in_failed)
     } finally {
       setSubmitting(false)
     }

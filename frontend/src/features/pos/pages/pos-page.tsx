@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Check, Coffee, MapPin, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 import { useSearchParams } from "react-router"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -189,7 +190,7 @@ function PosPage() {
               disabled={busy !== null}
               onAdd={() => void runCommand(`add:${selected.variant_id}`, JSON.stringify({ order: order.id, variant: selected.variant_id, selections, note }), async (key) => {
                 const quoted = await quoteVariant(branch.id, selected.variant_id, selections)
-                if (!quoted.accepted || !quoted.selections_valid) throw new Error(quoted.selection_reasons.join(" · ") || "Commercial Quote không được chấp nhận.")
+                if (!quoted.accepted || !quoted.selections_valid) throw new Error(quoted.selection_reasons.join(" · ") || messages.pos.errors.quote_rejected)
                 return addOrderItem(branch.id, order, { variantId: selected.variant_id, selections, quantity: 1, note: note.trim() || null }, { idempotencyKey: key })
               }).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
           )}

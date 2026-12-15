@@ -91,7 +91,7 @@ module Api
           :unprocessable_content : :forbidden
         render_api_error(
           code: result.error_code,
-          message: "The Permission Settings request could not be completed.",
+          message: "Không thể hoàn tất yêu cầu Permission Settings.",
           status: status_code
         )
       end
@@ -110,7 +110,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "The Owner request could not be verified.",
+          message: "Không thể xác minh yêu cầu của Owner.",
           status: :unprocessable_content
         )
       end

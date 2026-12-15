@@ -275,9 +275,9 @@ module Api
                            "dependency_unavailable" => :service_unavailable,
                            "invalid_input" => :unprocessable_content }.fetch(result.error_code, :bad_request)
         message = if result.error_code == "final_owner_continuity_required"
-          "The final active Owner cannot depart; appoint and activate another equal Owner first."
+          "Owner cuối cùng đang hoạt động không thể rời Brand. Hãy bổ nhiệm và kích hoạt một Owner khác trước."
         else
-          "The Brand Owner administration request could not be completed."
+          "Không thể hoàn tất yêu cầu quản trị Brand của Owner."
         end
         render_api_error(code: result.error_code,
           message:,
@@ -288,7 +288,7 @@ module Api
       def require_owner_same_origin!
         return if request.origin == Rails.configuration.x.identity.browser_origin
 
-        render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
+        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
           status: :unprocessable_content)
       end
 
@@ -309,7 +309,7 @@ module Api
 
         render_api_error(
           code: "reauthentication_required",
-          message: "Reauthenticate before sending this privileged Owner command.",
+          message: "Vui lòng xác thực lại trước khi gửi lệnh đặc quyền của Owner.",
           status: :forbidden
         )
         false
