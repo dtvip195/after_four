@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -18,9 +19,16 @@ import {
   readPermissionSettings,
 } from "@/features/owner-admin/owner-api"
 import { asRecord } from "@/lib/representation"
+import { useFormValidation } from "@/hooks/use-form-validation"
+
+import type { FieldErrors } from "@/components/ui/form-validation"
 
 type Row = Record<string, unknown>
 type Settings = Awaited<ReturnType<typeof readPermissionSettings>>
+type ProfileField = "name" | "description" | "capabilities"
+type AssignmentField = "account" | "branch" | "revision"
+const profileFieldIds: Record<ProfileField, string> = { name: "profile-name", description: "profile-description", capabilities: "profile-capabilities" }
+const assignmentFieldIds: Record<AssignmentField, string> = { account: "assignment-account", branch: "assignment-branch", revision: "assignment-published-profile" }
 
 function rows(value: unknown): Row[] { return Array.isArray(value) ? value.map(asRecord) : [] }
 function text(value: unknown) { return typeof value === "string" ? value : "—" }
@@ -41,6 +49,8 @@ function PermissionSettingsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const profileValidation = useFormValidation<ProfileField>()
+  const assignmentValidation = useFormValidation<AssignmentField>()
 
   const load = useCallback(async () => {
     setError(null)
@@ -68,12 +78,29 @@ function PermissionSettingsPage() {
   }
 
   function toggleCapability(capability: string) {
+    profileValidation.clearFieldError("capabilities")
     setSelectedCapabilities((current) => {
       const next = new Set(current)
       if (next.has(capability)) next.delete(capability)
       else next.add(capability)
       return next
     })
+  }
+
+  function createProfile() {
+    const errors: FieldErrors<ProfileField> = {}
+    if (!name.trim()) errors.name = messages.permissions.errors.profile_name_required
+    if (!description.trim()) errors.description = messages.permissions.errors.profile_description_required
+    if (selectedCapabilities.size === 0) errors.capabilities = messages.permissions.errors.capability_required
+    if (profileValidation.applyFieldErrors(errors)) void run(() => createPermissionProfile({ name: name.trim(), description: description.trim(), capabilityCodes: Array.from(selectedCapabilities), reportGrants: includeReportGrant ? [{ report_category: reportCategory, period_scope: periodScope, branch_scope: branchScope }] : [] }), messages.permissions.success.draft_created)
+  }
+
+  function assignProfile() {
+    const errors: FieldErrors<AssignmentField> = {}
+    if (!userId) errors.account = messages.permissions.errors.assignment_account_required
+    if (!branchId) errors.branch = messages.permissions.errors.assignment_branch_required
+    if (!revisionId) errors.revision = messages.permissions.errors.assignment_revision_required
+    if (assignmentValidation.applyFieldErrors(errors)) void run(() => assignPermissionProfile({ userId, branchId, permissionProfileRevisionId: revisionId }), messages.permissions.success.account_assigned)
   }
 
   return <div className="min-h-svh bg-background">
@@ -92,10 +119,11 @@ function PermissionSettingsPage() {
       <Card>
         <CardHeader><CardTitle>Create Permission Profile</CardTitle><CardDescription>A draft revision is immutable after publication. Existing Branch assignments stay pinned to their selected revision.</CardDescription></CardHeader>
         <CardContent className="space-y-5">
-          <div className="grid gap-4 md:grid-cols-2"><div className="space-y-2"><Label htmlFor="profile-name">Profile name</Label><Input id="profile-name" value={name} onChange={(event) => setName(event.target.value)} /></div><div className="space-y-2"><Label htmlFor="profile-description">Description</Label><Textarea id="profile-description" value={description} onChange={(event) => setDescription(event.target.value)} /></div></div>
-          <fieldset className="space-y-3"><legend className="text-sm font-medium">Explicit capabilities</legend><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{capabilities.map((capability) => <label key={capability} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" className="mt-1" checked={selectedCapabilities.has(capability)} onChange={() => toggleCapability(capability)} /><span className="break-all font-mono text-xs">{capability}</span></label>)}</div></fieldset>
+          {Object.keys(profileValidation.fieldErrors).length > 0 && <FormValidationSummary errors={profileValidation.fieldErrors} fieldIds={profileFieldIds} />}
+          <div className="grid gap-4 md:grid-cols-2"><div className="space-y-2"><Label htmlFor={profileFieldIds.name}>Profile name</Label><Input id={profileFieldIds.name} value={name} onChange={(event) => { setName(event.target.value); profileValidation.clearFieldError("name") }} aria-invalid={Boolean(profileValidation.fieldErrors.name)} aria-describedby={profileValidation.fieldErrors.name ? `${profileFieldIds.name}-error` : undefined} /><FieldErrorMessage id={`${profileFieldIds.name}-error`} error={profileValidation.fieldErrors.name} /></div><div className="space-y-2"><Label htmlFor={profileFieldIds.description}>Description</Label><Textarea id={profileFieldIds.description} value={description} onChange={(event) => { setDescription(event.target.value); profileValidation.clearFieldError("description") }} aria-invalid={Boolean(profileValidation.fieldErrors.description)} aria-describedby={profileValidation.fieldErrors.description ? `${profileFieldIds.description}-error` : undefined} /><FieldErrorMessage id={`${profileFieldIds.description}-error`} error={profileValidation.fieldErrors.description} /></div></div>
+          <fieldset id={profileFieldIds.capabilities} className="space-y-3" aria-invalid={Boolean(profileValidation.fieldErrors.capabilities)} aria-describedby={profileValidation.fieldErrors.capabilities ? `${profileFieldIds.capabilities}-error` : undefined}><legend className="text-sm font-medium">Explicit capabilities</legend><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{capabilities.map((capability) => <label key={capability} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" className="mt-1" checked={selectedCapabilities.has(capability)} onChange={() => toggleCapability(capability)} /><span className="break-all font-mono text-xs">{capability}</span></label>)}</div><FieldErrorMessage id={`${profileFieldIds.capabilities}-error`} error={profileValidation.fieldErrors.capabilities} /></fieldset>
           <fieldset className="space-y-3 rounded-lg border p-4"><label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={includeReportGrant} onChange={(event) => setIncludeReportGrant(event.target.checked)} />Add report dimension grant</label><div className="grid gap-3 md:grid-cols-3"><SelectField label="Category" value={reportCategory} onChange={setReportCategory} values={stringList(settings?.catalogue.report_categories)} /><SelectField label="Period" value={periodScope} onChange={setPeriodScope} values={stringList(settings?.catalogue.period_scopes)} /><SelectField label="Branch scope" value={branchScope} onChange={setBranchScope} values={stringList(settings?.catalogue.branch_scopes)} /></div><p className="text-xs text-muted-foreground">“All report types” affects category only; it never expands period or Branch scope.</p></fieldset>
-          <Button disabled={busy || !name.trim() || !description.trim() || selectedCapabilities.size === 0} onClick={() => void run(() => createPermissionProfile({ name, description, capabilityCodes: Array.from(selectedCapabilities), reportGrants: includeReportGrant ? [{ report_category: reportCategory, period_scope: periodScope, branch_scope: branchScope }] : [] }), messages.permissions.success.draft_created)}><Plus />Create draft</Button>
+          <Button disabled={busy} onClick={createProfile}><Plus />Create draft</Button>
         </CardContent>
       </Card>
 
@@ -106,7 +134,7 @@ function PermissionSettingsPage() {
 
       <Card>
         <CardHeader><CardTitle>Assign account at Branch Detail</CardTitle><CardDescription>Select an existing account, Branch, and published Permission Profile revision. The server enforces same-Brand integrity.</CardDescription></CardHeader>
-        <CardContent className="space-y-4"><div className="grid gap-3 md:grid-cols-3"><SelectRows label="Account" value={userId} onChange={setUserId} rows={accounts} valueKey="id" labelKey="account_name" /><SelectRows label="Branch" value={branchId} onChange={setBranchId} rows={branches} valueKey="id" labelKey="name" /><SelectRows label="Published profile" value={revisionId} onChange={setRevisionId} rows={revisions} valueKey="id" labelKey="profile_name" /></div><Button disabled={busy || !userId || !branchId || !revisionId} onClick={() => void run(() => assignPermissionProfile({ userId, branchId, permissionProfileRevisionId: revisionId }), messages.permissions.success.account_assigned)}><Plus />Assign account</Button><div className="space-y-2">{assignments.map((assignment) => <div key={text(assignment.id)} className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><div className="min-w-0 flex-1"><p className="font-medium">{text(assignment.account_name)} → {text(assignment.branch_name)}</p><p className="text-xs text-muted-foreground">{text(assignment.permission_profile_name)} · revision {numeric(assignment.permission_profile_version)}</p></div><Badge variant="secondary">{text(assignment.status)}</Badge>{assignment.status !== "ended" && <Button variant="destructive" size="sm" disabled={busy} onClick={() => void run(() => endPermissionAssignment(text(assignment.id), "Removed from Permission Settings"), messages.permissions.success.assignment_ended)}><Trash2 />End</Button>}</div>)}</div></CardContent>
+        <CardContent className="space-y-4">{Object.keys(assignmentValidation.fieldErrors).length > 0 && <FormValidationSummary errors={assignmentValidation.fieldErrors} fieldIds={assignmentFieldIds} />}<div className="grid gap-3 md:grid-cols-3"><SelectRows id={assignmentFieldIds.account} label="Account" value={userId} error={assignmentValidation.fieldErrors.account} onChange={(value) => { setUserId(value); assignmentValidation.clearFieldError("account") }} rows={accounts} valueKey="id" labelKey="account_name" /><SelectRows id={assignmentFieldIds.branch} label="Branch" value={branchId} error={assignmentValidation.fieldErrors.branch} onChange={(value) => { setBranchId(value); assignmentValidation.clearFieldError("branch") }} rows={branches} valueKey="id" labelKey="name" /><SelectRows id={assignmentFieldIds.revision} label="Published profile" value={revisionId} error={assignmentValidation.fieldErrors.revision} onChange={(value) => { setRevisionId(value); assignmentValidation.clearFieldError("revision") }} rows={revisions} valueKey="id" labelKey="profile_name" /></div><Button disabled={busy} onClick={assignProfile}><Plus />Assign account</Button><div className="space-y-2">{assignments.map((assignment) => <div key={text(assignment.id)} className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><div className="min-w-0 flex-1"><p className="font-medium">{text(assignment.account_name)} → {text(assignment.branch_name)}</p><p className="text-xs text-muted-foreground">{text(assignment.permission_profile_name)} · revision {numeric(assignment.permission_profile_version)}</p></div><Badge variant="secondary">{text(assignment.status)}</Badge>{assignment.status !== "ended" && <Button variant="destructive" size="sm" disabled={busy} onClick={() => void run(() => endPermissionAssignment(text(assignment.id), "Removed from Permission Settings"), messages.permissions.success.assignment_ended)}><Trash2 />End</Button>}</div>)}</div></CardContent>
       </Card>
     </main>
   </div>
@@ -119,9 +147,8 @@ function SelectField({ label, value, onChange, values }: { label: string; value:
   return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><select id={id} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(event) => onChange(event.target.value)}>{values.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></div>
 }
 
-function SelectRows({ label, value, onChange, rows: options, valueKey, labelKey }: { label: string; value: string; onChange: (value: string) => void; rows: Row[]; valueKey: string; labelKey: string }) {
-  const id = `assignment-${label.toLowerCase().replaceAll(" ", "-")}`
-  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><select id={id} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(event) => onChange(event.target.value)}><option value="">Select…</option>{options.map((item) => <option key={text(item[valueKey])} value={text(item[valueKey])}>{text(item[labelKey])}</option>)}</select></div>
+function SelectRows({ id, label, value, error, onChange, rows: options, valueKey, labelKey }: { id: string; label: string; value: string; error?: string; onChange: (value: string) => void; rows: Row[]; valueKey: string; labelKey: string }) {
+  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><select id={id} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}><option value="">Select…</option>{options.map((item) => <option key={text(item[valueKey])} value={text(item[valueKey])}>{text(item[labelKey])}</option>)}</select><FieldErrorMessage id={`${id}-error`} error={error} /></div>
 }
 
 export { PermissionSettingsPage }

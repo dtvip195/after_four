@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import { OperationFeedback } from "../../src/features/pos/components/operation-feedback"
@@ -55,7 +56,7 @@ test("renders field recovery evidence and retry timing", () => {
     },
   }, "8")} />)
   expect(markup).toContain("data.amount")
-  expect(markup).toContain("must be positive")
+  expect(markup).toContain(messages.validation.errors.invalid)
   expect(markup).toContain("sau khoảng 8 giây")
 })
 

@@ -4,6 +4,12 @@ vi:
     errors:
       dispatch_already_completed: Preparation Dispatch đã hoàn tất.
       handoff_evidence_invalid: Bằng chứng bàn giao không hợp lệ.
+      handoff_issue_reason_required: Vui lòng nhập lý do sự cố bàn giao.
+      print_source_required: Vui lòng nhập mã chứng từ cần in.
+      print_source_invalid: Mã chứng từ cần in phải là UUID hợp lệ.
+      print_outcome_reason_required: Vui lòng nhập lý do cho kết quả in này.
+      reprint_reason_required: Vui lòng nhập lý do in lại.
+      remake_item_required: Vui lòng nhập mã món gốc cần làm lại.
       preparation_items_incomplete: Vẫn còn món chưa hoàn tất Preparation.
       remake_not_allowed: Không thể tạo remake ở trạng thái hiện tại.
       remake_transition_not_allowed: Không thể chuyển remake sang trạng thái yêu cầu.

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -32,9 +33,11 @@ import {
   repriceOrder,
 } from "@/features/pos/order-api"
 import { confirmCash } from "@/features/pos/payment-api"
+import { useFormValidation } from "@/hooks/use-form-validation"
 
 import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalog/types/catalog"
 import type { OrderOperation, Settlement } from "@/features/pos/types/operations"
+import type { FieldErrors } from "@/components/ui/form-validation"
 
 function PosPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -253,15 +256,24 @@ function OrderPanel({ order, settlement, busy, commandReady, onTableReference, o
 }) {
   const [nextTableReference, setNextTableReference] = useState(order?.tableReference ?? "")
   const [tableReferenceReason, setTableReferenceReason] = useState("")
+  type TableField = "reason"
+  const fieldIds: Record<TableField, string> = { reason: "table-reference-reason" }
+  const validation = useFormValidation<TableField>()
   if (!order) return <EmptyState label="Tạo một đơn nháp để bắt đầu." />
   const editable = order.status === "draft"
+  function saveTableReference() {
+    const errors: FieldErrors<TableField> = {}
+    if (order?.tableReference && !tableReferenceReason.trim()) errors.reason = messages.common.errors.reason_required
+    if (validation.applyFieldErrors(errors)) onTableReference(nextTableReference.trim() || null, tableReferenceReason.trim() || null)
+  }
   return <Card>
     <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {editable && order.channel === "dine_in" && <div className="space-y-3 rounded-lg border p-3">
+        {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
         <div className="space-y-2"><Label htmlFor="draft-table-reference">Bàn / vị trí tùy chọn</Label><Input id="draft-table-reference" className="min-h-target" maxLength={32} value={nextTableReference} onChange={(event) => setNextTableReference(event.target.value)} /></div>
-        {order.tableReference && <div className="space-y-2"><Label htmlFor="table-reference-reason">Lý do sửa / xóa</Label><Input id="table-reference-reason" className="min-h-target" maxLength={500} value={tableReferenceReason} onChange={(event) => setTableReferenceReason(event.target.value)} /></div>}
-        <Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busy !== null || (nextTableReference.trim() || null) === order.tableReference || (Boolean(order.tableReference) && !tableReferenceReason.trim())} onClick={() => onTableReference(nextTableReference.trim() || null, tableReferenceReason.trim() || null)}><MapPin />Lưu vị trí</Button>
+        {order.tableReference && <div className="space-y-2"><Label htmlFor={fieldIds.reason}>Lý do sửa / xóa</Label><Input id={fieldIds.reason} className="min-h-target" maxLength={500} value={tableReferenceReason} onChange={(event) => { setTableReferenceReason(event.target.value); validation.clearFieldError("reason") }} aria-invalid={Boolean(validation.fieldErrors.reason)} aria-describedby={validation.fieldErrors.reason ? `${fieldIds.reason}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.reason}-error`} error={validation.fieldErrors.reason} /></div>}
+        <Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busy !== null || (nextTableReference.trim() || null) === order.tableReference} onClick={saveTableReference}><MapPin />Lưu vị trí</Button>
       </div>}
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => <li key={item.id} className="space-y-2 py-3 first:pt-0">

@@ -81,11 +81,18 @@ function ManualLookup({ manual, onChange, onOpen }: {
   onOpen: (variantId: string) => void
 }) {
   const parsed = parseVariantCode(manual)
+  const [error, setError] = useState<string | null>(null)
   return (
     <Card>
       <AppText variant="section" weight="semibold">Tra cứu thủ công</AppText>
-      <FormField autoCapitalize="none" autoCorrect={false} label="Variant UUID" onChangeText={onChange} value={manual} />
-      <Button disabled={!parsed} onPress={() => parsed && onOpen(parsed)}>Mở sản phẩm</Button>
+      <FormField error={error} autoCapitalize="none" autoCorrect={false} label="Variant UUID" onChangeText={(value) => { onChange(value); setError(null) }} value={manual} />
+      <Button onPress={() => {
+        if (!parsed) {
+          setError(manual.trim() ? messages.pos.errors.scan_invalid_variant : messages.validation.errors.required)
+          return
+        }
+        onOpen(parsed)
+      }}>Mở sản phẩm</Button>
     </Card>
   )
 }

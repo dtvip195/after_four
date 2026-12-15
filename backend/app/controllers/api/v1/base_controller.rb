@@ -14,6 +14,8 @@ module Api
       end
 
       def render_unexpected_error(error)
+        raise error if Rails.application.config.consider_all_requests_local
+
         Rails.logger.error(
           event: "api_unexpected_error",
           request_id: request.request_id,

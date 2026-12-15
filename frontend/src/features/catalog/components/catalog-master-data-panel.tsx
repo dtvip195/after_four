@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
+  CatalogForm,
   EditNameForm,
   EntityCard,
   LifecycleActions,
@@ -148,9 +149,7 @@ function CreateProductForm({
   const [categoryId, setCategoryId] = useState("")
   return (
     <Card size="sm"><CardHeader><CardTitle>Tạo Product</CardTitle></CardHeader><CardContent>
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
+      <CatalogForm className="space-y-3" onSubmit={(form) => {
         void mutations.createProduct(categoryId, form.get("code"), form.get("name"))
       }}>
         <SelectField
@@ -161,7 +160,7 @@ function CreateProductForm({
         />
         <TextField name="code" label="Code" /><TextField name="name" label="Tên" />
         <Button disabled={busy || !categoryId}><Plus aria-hidden="true" />Tạo Product</Button>
-      </form>
+      </CatalogForm>
     </CardContent></Card>
   )
 }
@@ -178,9 +177,7 @@ function CreateVariantForm({
   const [productId, setProductId] = useState("")
   return (
     <Card size="sm"><CardHeader><CardTitle>Tạo Variant</CardTitle></CardHeader><CardContent>
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
+      <CatalogForm className="space-y-3" onSubmit={(form) => {
         void mutations.createVariant(productId, form.get("code"), form.get("name"))
       }}>
         <SelectField
@@ -191,7 +188,7 @@ function CreateVariantForm({
         />
         <TextField name="code" label="Code" /><TextField name="name" label="Tên" />
         <Button disabled={busy || !productId}><Plus aria-hidden="true" />Tạo Variant</Button>
-      </form>
+      </CatalogForm>
     </CardContent></Card>
   )
 }
@@ -209,14 +206,12 @@ function SimpleCreateForm({
 }) {
   return (
     <Card size="sm"><CardHeader><CardTitle>{title}</CardTitle></CardHeader><CardContent>
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
+      <CatalogForm className="space-y-3" onSubmit={(form) => {
         void onSubmit(Object.fromEntries(fields.map((field) => [field, form.get(field)])))
       }}>
         {fields.map((field) => <TextField key={field} name={field} label={field === "code" ? "Code" : "Tên"} />)}
         <Button disabled={busy}><Plus aria-hidden="true" />Tạo</Button>
-      </form>
+      </CatalogForm>
     </CardContent></Card>
   )
 }

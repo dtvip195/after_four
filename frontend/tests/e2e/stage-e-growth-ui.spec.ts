@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 
 const branchId = "11111111-1111-4111-8111-111111111111"
 const secondBranchId = "22222222-2222-4222-8222-222222222222"
@@ -41,6 +42,34 @@ test("Customer workspace preserves guest checkout, minimized lookup, consent and
   await expect(page.getByText("115.000 ₫")).toBeVisible()
   await expect(page.getByText("Consent timeline")).toBeVisible()
   await expect(page.getByText("Purchase history theo scope")).toBeVisible()
+})
+
+test("Customer search and registration reject local errors without API traffic", async ({ page }) => {
+  await mockBusinessSession(page)
+  let requests = 0
+  await page.route(`**/api/v1/branches/${branchId}/customers*`, (route) => {
+    requests += 1
+    return json(route, { data: [] })
+  })
+  await page.goto("/customers")
+
+  const search = page.getByRole("button", { name: "Tìm", exact: true })
+  await expect(search).toBeEnabled()
+  await search.click()
+  await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_required)
+  await page.getByLabel("UUID hoặc số điện thoại").fill("123")
+  await search.click()
+  await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_invalid)
+
+  const create = page.getByRole("button", { name: "Tạo Profile" })
+  await expect(create).toBeEnabled()
+  await page.getByLabel("Email (tùy chọn)").fill("invalid")
+  await create.click()
+  const registrationAlert = page.getByRole("alert").filter({ hasText: messages.customers.errors.customer_name_required })
+  await expect(registrationAlert).toContainText(messages.customers.errors.customer_name_required)
+  await expect(registrationAlert).toContainText(messages.customers.errors.customer_phone_required)
+  await expect(registrationAlert).toContainText(messages.customers.errors.customer_email_invalid)
+  expect(requests).toBe(0)
 })
 
 test("Owner growth view exposes fail-closed onboarding, named provider status and two-Branch attribution", async ({ page }) => {

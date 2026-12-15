@@ -4,6 +4,12 @@ vi:
       permission_settings_load_failed: Không thể tải Permission Settings. Vui lòng thử lại.
       permission_settings_update_failed: Không thể hoàn tất thay đổi Permission Settings. Vui lòng thử lại.
       policy_decision_required: Thao tác đang chờ quyết định của Owner.
+      profile_name_required: Vui lòng nhập tên Permission Profile.
+      profile_description_required: Vui lòng nhập mô tả Permission Profile.
+      capability_required: Vui lòng chọn ít nhất một capability.
+      assignment_account_required: Vui lòng chọn tài khoản.
+      assignment_branch_required: Vui lòng chọn Branch.
+      assignment_revision_required: Vui lòng chọn Permission Profile đã xuất bản.
     success:
       profile_created: Tạo Permission Profile thành công.
       profile_updated: Cập nhật Permission Profile thành công.

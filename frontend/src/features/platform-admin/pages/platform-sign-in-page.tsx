@@ -26,6 +26,10 @@ function PlatformSignInPage() {
     : "/platform/administration/overview"
 
   async function authenticate() {
+    if (accountIdentifier.trim().length < 3 || !/^\d{8,32}$/.test(pin) || !/^\d{6}$/.test(totpCode)) {
+      setError(messages.common.errors.invalid_input)
+      return
+    }
     setSubmitting(true); setError(null)
     try { await signIn({ accountIdentifier, pin, totpCode }); navigate(returnPath, { replace: true }) }
     catch (reason: unknown) { setError(reason instanceof Error ? reason.message : messages.authentication.errors.sign_in_failed) }
@@ -47,7 +51,7 @@ function PlatformSignInPage() {
           <div className="space-y-2"><Label htmlFor="root-pin">Root PIN</Label><Input id="root-pin" type="password" inputMode="numeric" autoComplete="current-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pin} onChange={(event) => setPin(event.target.value)} required /></div>
           <div className="space-y-2"><Label htmlFor="root-totp">Google Authenticator code</Label><Input id="root-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} required /></div>
           <div className="rounded-lg border border-white/10 bg-black/10 p-4 text-sm text-slate-300"><div className="flex gap-3"><Smartphone className="mt-0.5 size-5 shrink-0 text-emerald-300" /><p>Authenticator codes are single-use. Sensitive changes request a fresh code.</p></div></div>
-          <Button size="lg" className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={submitting || accountIdentifier.trim().length < 3 || pin.length < 8 || totpCode.length !== 6}>{submitting ? "Verifying…" : "Sign in to Platform Root"}</Button>
+          <Button size="lg" className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={submitting}>{submitting ? "Verifying…" : "Sign in to Platform Root"}</Button>
         </form>
         <div className="flex flex-wrap justify-between gap-3 text-sm"><Link className="text-emerald-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=pin">Forgot Root PIN?</Link><Link className="text-slate-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=totp">Lost Google Authenticator?</Link></div>
       </CardContent>

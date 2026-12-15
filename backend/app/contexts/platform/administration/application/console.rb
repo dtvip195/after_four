@@ -60,7 +60,7 @@ module Platform
         rescue Errors::NotFound
           ConsoleResult.failure("not_found")
         rescue Errors::Conflict
-          ConsoleResult.failure("conflict")
+          ConsoleResult.failure(operation == :create_owner ? "id_taken" : "conflict")
         rescue Errors::DependencyUnavailable
           ConsoleResult.failure("dependency_unavailable")
         rescue Errors::InvalidInput, ArgumentError, KeyError, TypeError

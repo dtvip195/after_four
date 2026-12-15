@@ -27,3 +27,16 @@ vi:
       terminal_payment_attempt_immutable: Không thể thay đổi bằng chứng của lần thanh toán đã kết thúc.
       unverified_payment_evidence: Bằng chứng thanh toán chưa được xác minh.
       bank_instructions_load_failed: Không thể tải chỉ dẫn chuyển khoản.
+      evidence_amount_required: Vui lòng nhập số tiền bằng chứng.
+      evidence_reference_required: Vui lòng nhập tham chiếu giao dịch bên ngoài.
+      evidence_reference_invalid: Tham chiếu giao dịch phải có từ 1 đến 200 ký tự và không chứa ký tự điều khiển.
+      evidence_digest_required: Vui lòng nhập mã băm SHA-256 của bằng chứng.
+      evidence_digest_invalid: Mã băm bằng chứng phải có đúng 64 ký tự hex.
+      evidence_observed_at_required: Vui lòng nhập thời điểm quan sát bằng chứng.
+      refund_amount_required: Vui lòng nhập số tiền hoàn.
+      refund_failure_reason_required: Vui lòng nhập mã lỗi thực thi hoàn tiền.
+      refund_evidence_reference_required: Vui lòng nhập tham chiếu bằng chứng đã hoàn.
+      refund_external_reference_required: Vui lòng nhập mã giao dịch hoàn tiền bên ngoài.
+      refund_reference_invalid: Tham chiếu hoàn tiền phải có từ 1 đến 200 ký tự và không chứa ký tự điều khiển.
+      reconciliation_reason_required: Vui lòng nhập mã lý do đối soát.
+      reconciliation_reason_invalid: Mã lý do không hợp lệ cho thao tác đối soát này.

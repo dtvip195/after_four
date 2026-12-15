@@ -222,6 +222,7 @@ module Api
           "step_up_required" => :forbidden,
           "not_found" => :not_found,
           "conflict" => :conflict,
+          "id_taken" => :conflict,
           "dependency_unavailable" => :service_unavailable,
           "invalid_input" => :unprocessable_content
         }.fetch(code, :bad_request)

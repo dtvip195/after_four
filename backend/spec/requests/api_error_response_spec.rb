@@ -20,6 +20,7 @@ RSpec.describe "API error responses", type: :request do
 
   it "replaces an unexpected English presentation message with the safe Vietnamese fallback" do
     controller = Api::V1::ErrorsController
+    allow(Rails.application.config).to receive(:consider_all_requests_local).and_return(false)
     allow_any_instance_of(controller).to receive(:not_found).and_raise(StandardError, "SQL connection failed")
 
     get "/api/v1/does-not-exist", headers: { "X-Request-ID" => "req-safe-message" }

@@ -226,7 +226,8 @@ module Api
             action_code: params[:action_code],
             totp_code: params[:totp_code],
             target_id: params[:target_id]
-          )
+          ),
+          failure_code: "totp_invalid"
         )
       end
 
@@ -362,9 +363,11 @@ module Api
         value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
       end
 
-      def render_authentication_result(result, success_status: :ok)
+      def render_authentication_result(result, success_status: :ok, failure_code: nil)
         if result.success?
           render json: result.payload, status: success_status
+        elsif failure_code
+          render_api_error(code: failure_code, message: nil, status: :unprocessable_content)
         else
           render_platform_authentication_failure
         end

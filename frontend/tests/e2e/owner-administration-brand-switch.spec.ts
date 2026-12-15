@@ -52,3 +52,42 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
       .toBeLessThanOrEqual(dimensions.clientWidth + 1)
   }
 })
+
+test("Owner Platform validates Branch and workforce input locally without API traffic", async ({ page }) => {
+  let mutationRequests = 0
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() !== "GET") mutationRequests += 1
+    if (path === "/api/v1/owner/session") {
+      await route.fulfill({ json: { session: { owner_identity_id: ownerId, brand_id: brandId } } })
+      return
+    }
+    if (path === "/api/v1/owner/brand/branches") {
+      await route.fulfill({ json: { branches: [] } })
+      return
+    }
+    if (path === "/api/v1/owner/brand/accounts") {
+      await route.fulfill({ json: { accounts: [] } })
+      return
+    }
+    await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
+  })
+
+  await page.goto("/owner/administration")
+  const branchButton = page.getByRole("button", { name: "Create Branch" })
+  await expect(branchButton).toBeEnabled()
+  await branchButton.click()
+  await expect(page.getByLabel("Branch name")).toHaveAttribute("aria-invalid", "true")
+  await expect(page.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên Branch.")
+
+  const accountButton = page.getByRole("button", { name: "Create account" })
+  await expect(accountButton).toBeEnabled()
+  await page.getByLabel("Password", { exact: true }).fill("short")
+  await page.getByLabel("Confirm password").fill("short")
+  await accountButton.click()
+  await expect(page.getByLabel("Account ID")).toHaveAttribute("aria-invalid", "true")
+  await expect(page.locator("#account-id-error")).toHaveText("Vui lòng nhập mã tài khoản.")
+  await expect(page.locator("#account-password-error")).toHaveText("Mật khẩu phải có từ 12 đến 128 ký tự.")
+  expect(mutationRequests).toBe(0)
+})

@@ -18,7 +18,10 @@ function LockScreen() {
   const [submitting, setSubmitting] = useState(false)
 
   const submit = async () => {
-    if (!password) return
+    if (!password) {
+      setError(messages.validation.errors.required)
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
@@ -43,7 +46,8 @@ function LockScreen() {
           <FormField
             autoComplete="current-password"
             label="Mật khẩu"
-            onChangeText={setPassword}
+            error={error === messages.validation.errors.required ? error : null}
+            onChangeText={(value) => { setPassword(value); setError(null) }}
             onSubmitEditing={() => void submit()}
             secureTextEntry
             value={password}

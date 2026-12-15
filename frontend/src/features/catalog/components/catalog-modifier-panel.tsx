@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
+  CatalogForm,
   EditNameForm,
   EntityCard,
   LifecycleActions,
@@ -34,9 +35,7 @@ function CatalogModifierPanel({
       <section className="space-y-3" aria-label="Modifier Groups & Options">
         <h2 className="text-section font-semibold">Modifier Groups & Options</h2>
         <Card size="sm"><CardContent>
-          <form className="grid gap-3 pt-1 sm:grid-cols-2" onSubmit={(event) => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
+          <CatalogForm className="grid gap-3 pt-1 sm:grid-cols-2" onSubmit={(form) => {
             void mutations.createModifierGroup({
               code: form.get("code"),
               name: form.get("name"),
@@ -48,12 +47,10 @@ function CatalogModifierPanel({
             <TextField name="minimum" label="Minimum" type="number" defaultValue="0" />
             <TextField name="maximum" label="Maximum" type="number" defaultValue="1" />
             <Button className="sm:col-span-2" disabled={busy}><Plus aria-hidden="true" />Tạo Group</Button>
-          </form>
+          </CatalogForm>
         </CardContent></Card>
         <Card size="sm"><CardContent>
-          <form className="space-y-3 pt-1" onSubmit={(event) => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
+          <CatalogForm className="space-y-3 pt-1" onSubmit={(form) => {
             void mutations.createModifierOption({
               modifier_group_id: groupId,
               code: form.get("code"),
@@ -68,15 +65,13 @@ function CatalogModifierPanel({
             />
             <TextField name="code" label="Option code" /><TextField name="name" label="Tên Option" />
             <Button disabled={busy || !groupId}><Plus aria-hidden="true" />Tạo Option</Button>
-          </form>
+          </CatalogForm>
         </CardContent></Card>
       </section>
       <section className="space-y-3" aria-label="Applicability">
         <h2 className="text-section font-semibold">Applicability</h2>
         <Card size="sm"><CardContent>
-          <form className="space-y-3 pt-1" onSubmit={(event) => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
+          <CatalogForm className="space-y-3 pt-1" onSubmit={(form) => {
             void mutations.upsertModifierApplication({
               modifier_group_id: groupId,
               product_id: productId,
@@ -117,7 +112,7 @@ function CatalogModifierPanel({
               Enabled
             </label>
             <Button disabled={busy || !groupId || !productId}><Settings2 aria-hidden="true" />Áp dụng Group</Button>
-          </form>
+          </CatalogForm>
         </CardContent></Card>
         {snapshot.modifier_groups.map((group) => (
           <EntityCard key={group.id} title={group.name} code={group.code} status={group.lifecycle_status}>

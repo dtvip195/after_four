@@ -65,6 +65,23 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
     expect(response).to have_http_status(:ok), response.body
   end
 
+  it "rejects unauthenticated Owner creation before accepting input" do
+    expect do
+      post "/api/v1/platform/administration/owners",
+        params: {
+          owner_id: "owner.unauthorized",
+          owner_name: "Unauthorized Owner",
+          password: "owner correct horse battery staple",
+          password_confirmation: "owner correct horse battery staple"
+        },
+        headers: origin_headers,
+        as: :json
+    end.not_to change(Identity::Infrastructure::Persistence::OwnerIdentityRecord, :count)
+
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
   it "creates an unassigned Owner, creates an independent Brand, then assigns the existing Owner" do
     travel_to(Time.utc(2026, 12, 15, 4, 0, 0)) do
       initialize_and_sign_in
@@ -118,6 +135,123 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         "owner_identity_id" => owner_id,
         "brand_id" => brand_id
       )
+    end
+  end
+
+  it "requires a live Owner-create step-up before validating or persisting input" do
+    travel_to(Time.utc(2026, 12, 15, 4, 30, 0)) do
+      initialize_and_sign_in
+
+      post "/api/v1/platform/root/step-up/verification",
+        params: { action_code: "platform.owner.create", totp_code: "000000" },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "code")).to eq("totp_invalid")
+      expect(response.parsed_body.dig("error", "message"))
+        .to eq("Mã xác thực không chính xác. Vui lòng thử lại.")
+
+      expect do
+        post "/api/v1/platform/administration/owners",
+          params: {
+            owner_id: "owner.blocked",
+            owner_name: "Blocked Owner",
+            password: "owner correct horse battery staple",
+            password_confirmation: "owner correct horse battery staple"
+          },
+          headers: root_headers,
+          as: :json
+      end.not_to change(Identity::Infrastructure::Persistence::OwnerIdentityRecord, :count)
+
+      expect(response).to have_http_status(:forbidden)
+      expect(response.parsed_body.dig("error", "code")).to eq("step_up_required")
+
+      step_up("platform.owner.create")
+      travel 5.minutes + 1.second
+
+      expect do
+        post "/api/v1/platform/administration/owners",
+          params: {
+            owner_id: "owner.expired",
+            owner_name: "Expired Owner",
+            password: "owner correct horse battery staple",
+            password_confirmation: "owner correct horse battery staple"
+          },
+          headers: root_headers,
+          as: :json
+      end.not_to change(Identity::Infrastructure::Persistence::OwnerIdentityRecord, :count)
+
+      expect(response).to have_http_status(:forbidden)
+      expect(response.parsed_body.dig("error", "code")).to eq("step_up_required")
+    end
+  end
+
+  it "rejects invalid Owner input atomically without consuming the valid step-up" do
+    travel_to(Time.utc(2026, 12, 15, 5, 0, 0)) do
+      initialize_and_sign_in
+      step_up("platform.owner.create")
+
+      owner_count = Identity::Infrastructure::Persistence::OwnerIdentityRecord.count
+      event_count = Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "platform.owner.created").count
+      post "/api/v1/platform/administration/owners",
+        params: {
+          owner_id: "??",
+          owner_name: "",
+          password: "short",
+          password_confirmation: "different"
+        },
+        headers: root_headers,
+        as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_input")
+      expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.count).to eq(owner_count)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "platform.owner.created").count).to eq(event_count)
+
+      post "/api/v1/platform/administration/owners",
+        params: {
+          owner_id: "owner.corrected",
+          owner_name: "Corrected Owner",
+          password: "owner correct horse battery staple",
+          password_confirmation: "owner correct horse battery staple"
+        },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
+      expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.count).to eq(owner_count + 1)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "platform.owner.created").count).to eq(event_count + 1)
+    end
+  end
+
+  it "returns a Vietnamese field-specific conflict without duplicating Owner or audit records" do
+    travel_to(Time.utc(2026, 12, 15, 5, 30, 0)) do
+      initialize_and_sign_in
+      step_up("platform.owner.create")
+      input = {
+        owner_id: "owner.duplicate",
+        owner_name: "Duplicate Owner",
+        password: "owner correct horse battery staple",
+        password_confirmation: "owner correct horse battery staple"
+      }
+
+      post "/api/v1/platform/administration/owners", params: input, headers: root_headers, as: :json
+      expect(response).to have_http_status(:created), response.body
+      owner_count = Identity::Infrastructure::Persistence::OwnerIdentityRecord.count
+      event_count = Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "platform.owner.created").count
+
+      post "/api/v1/platform/administration/owners", params: input, headers: root_headers, as: :json
+
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body.dig("error", "code")).to eq("id_taken")
+      expect(response.parsed_body.dig("error", "message"))
+        .to eq("Mã Owner đã tồn tại. Vui lòng sử dụng mã khác.")
+      expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.count).to eq(owner_count)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "platform.owner.created").count).to eq(event_count)
     end
   end
 

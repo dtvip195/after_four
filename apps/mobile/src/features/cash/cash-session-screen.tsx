@@ -30,6 +30,7 @@ function CashSessionScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [amountError, setAmountError] = useState<string | null>(null)
   const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
@@ -47,7 +48,7 @@ function CashSessionScreen() {
     if (!branch) return
     const value = canonicalVnd(amount)
     if (!value) {
-      setError(messages.cashier.errors.amount_must_be_non_negative_integer)
+      setAmountError(amount ? messages.cashier.errors.amount_must_be_non_negative_integer : messages.validation.errors.required)
       return
     }
     const operation = session ? "cash.session.count" as const : "cash.session.open" as const
@@ -86,10 +87,10 @@ function CashSessionScreen() {
       {!loading ? (
         <Card>
           <AppText variant="section" weight="semibold">{session ? "Kiểm đếm" : "Mở ca"}</AppText>
-          <FormField label="Số tiền VND" inputMode="numeric" onChangeText={setAmount} value={amount} />
+          <FormField error={amountError} label="Số tiền VND" inputMode="numeric" onChangeText={(value) => { setAmount(value); setAmountError(null) }} value={amount} />
           <FormField label="Lý do (nếu có)" maxLength={500} onChangeText={setReason} value={reason} />
           <Button
-            disabled={!amount || !hasCapability(session ? "pos.cash.sessions.count" : "pos.cash.sessions.open")}
+            disabled={!hasCapability(session ? "pos.cash.sessions.count" : "pos.cash.sessions.open")}
             loading={busy}
             onPress={() => void submit()}
           >{session ? "Ghi nhận kiểm đếm" : "Mở ca"}</Button>
