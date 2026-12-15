@@ -10,7 +10,7 @@ import {
 
 const intent: CommandIntent = {
   actorId: "actor-1",
-  organizationId: "org-1",
+  brandId: "org-1",
   branchId: "branch-1",
   intentId: "intent-technical-value",
   operation: "order.confirm",

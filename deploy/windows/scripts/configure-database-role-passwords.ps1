@@ -6,8 +6,25 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Assert-PostgresIdentifier([string]$Name, [string]$Value) {
+  if ($Value -notmatch '^[a-z][a-z0-9_]*$') {
+    throw "$Name must be a lowercase PostgreSQL identifier."
+  }
+}
+
+Assert-PostgresIdentifier 'Database name' $DatabaseName
+Assert-PostgresIdentifier 'Database bootstrap user' $DatabaseBootstrapUser
+Assert-PostgresIdentifier 'Role prefix' $RolePrefix
+
 $SecretRoot = Join-Path $RuntimeRoot 'secrets'
 Set-Location $RuntimeRoot
+
+$operator = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls.exe $SecretRoot /inheritance:r /grant:r "${operator}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  throw 'Failed to restrict the secret directory ACLs.'
+}
 
 function New-RandomPassword {
   $bytes = New-Object byte[] 48
@@ -60,6 +77,4 @@ Write-NewSecret 'database_url_identity_authentication' "postgresql://${RolePrefi
 Write-NewSecret 'database_url_runtime' "postgresql://${RolePrefix}_runtime:${runtimeEncoded}@database:5432/${DatabaseName}?application_name=after_four_runtime"
 Write-NewSecret 'database_url_backup' "postgresql://${RolePrefix}_backup_reader:${backupEncoded}@database:5432/${DatabaseName}?application_name=after_four_backup"
 
-$operator = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-icacls.exe $SecretRoot /inheritance:r /grant:r "${operator}:(OI)(CI)F" 'SYSTEM:(OI)(CI)F' | Out-Null
 Write-Host 'Role passwords and URL files created. Raw values were not printed.'

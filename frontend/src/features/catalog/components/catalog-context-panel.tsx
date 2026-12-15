@@ -54,7 +54,7 @@ function CatalogContextPanel({
       <CardHeader>
         <CardTitle>Phạm vi được máy chủ xác nhận</CardTitle>
         <CardDescription>
-          {loading ? "Đang tải…" : directory?.organizationName ?? "Chưa có phạm vi"}
+          {loading ? "Đang tải…" : directory?.scopeName ?? "Chưa có phạm vi"}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 md:grid-cols-2">

@@ -47,7 +47,7 @@ module IdentityPasswordRateLimiting
   end
 
   def password_identifier_failure_key
-    normalized_identifier = [ params[:organization_id], params[:username] ]
+    normalized_identifier = [ params[:brand_id], params[:username] ]
       .map { |value| value.to_s.strip.downcase }
       .join("\0")
     digest = Digest::SHA256.hexdigest(normalized_identifier)

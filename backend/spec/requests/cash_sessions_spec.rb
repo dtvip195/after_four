@@ -123,7 +123,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   it "reconciles committed mobile open and count commands without replaying cash mutations" do
     post "/api/v1/mobile/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       as: :json
     expect(response).to have_http_status(:created), response.body
     token = response.parsed_body.dig("session", "token")
@@ -640,7 +640,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   def sign_in_owner
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
     [
@@ -651,7 +651,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   def sign_in(user)
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created), response.body
     [

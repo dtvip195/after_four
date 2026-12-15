@@ -26,7 +26,7 @@ function useCommandExecutor() {
       ...command,
       scope: {
         actorId: session.userId,
-        organizationId: session.organizationId,
+        brandId: session.brandId,
         branchId: branch.id,
       },
     }

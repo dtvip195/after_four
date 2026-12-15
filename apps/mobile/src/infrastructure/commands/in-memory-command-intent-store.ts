@@ -82,7 +82,7 @@ class InMemoryCommandIntentStore implements CommandJournal {
     return [...this.intents.values()].filter((intent) => (
       intent.state !== "resolved" &&
       intent.actorId === scope.actorId &&
-      intent.organizationId === scope.organizationId &&
+      intent.brandId === scope.brandId &&
       intent.branchId === scope.branchId
     ))
   }
@@ -90,7 +90,7 @@ class InMemoryCommandIntentStore implements CommandJournal {
   async recent(scope: CommandScope, limit = 50) {
     return [...this.intents.values()]
       .filter((intent) => intent.actorId === scope.actorId &&
-        intent.organizationId === scope.organizationId && intent.branchId === scope.branchId)
+        intent.brandId === scope.brandId && intent.branchId === scope.branchId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       .slice(0, Math.min(Math.max(limit, 1), 100))
   }

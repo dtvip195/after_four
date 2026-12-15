@@ -8,6 +8,8 @@ class PlatformRootSecurityNotificationRelay
     platform.root.recovery.enrollment_authorized
     platform.root.recovery.factor_registered
     platform.root.recovery.cancelled
+    platform.root.pin_reset.completed
+    platform.root.totp_recovery.completed
     platform.root.session.revoked
   ].freeze
 

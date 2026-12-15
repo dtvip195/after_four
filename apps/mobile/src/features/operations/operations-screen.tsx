@@ -29,7 +29,7 @@ function OperationsScreen() {
       <Card>
         <AppText variant="section" weight="semibold">Thao tác đặc quyền</AppText>
         <AppText tone="muted">
-          Chốt ngày cuối cùng, phê duyệt hủy/hoàn tiền và sửa dữ liệu nhạy cảm cần passkey/action step-up. Native chưa có liên kết RP/app nên các thao tác này vẫn bị khóa an toàn.
+          Chốt ngày, phê duyệt hủy/hoàn tiền và sửa dữ liệu nhạy cảm được máy chủ kiểm tra theo Permission Profile của Branch hiện tại.
         </AppText>
       </Card>
     </Screen>

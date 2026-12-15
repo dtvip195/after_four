@@ -12,6 +12,22 @@ RSpec.describe "production container entrypoint" do
       secret_key_base = "proof-secret-key-base"
       database_file = write_secret(directory, "database_url", database_url)
       key_file = write_secret(directory, "secret_key_base", secret_key_base)
+      active_record_primary_key = "proof-active-record-primary-key"
+      active_record_deterministic_key = "proof-active-record-deterministic-key"
+      active_record_key_derivation_salt = "proof-active-record-key-derivation-salt"
+      active_record_primary_key_file = write_secret(directory, "active-record-primary", active_record_primary_key)
+      active_record_deterministic_key_file =
+        write_secret(directory, "active-record-deterministic", active_record_deterministic_key)
+      active_record_key_derivation_salt_file =
+        write_secret(directory, "active-record-salt", active_record_key_derivation_salt)
+      platform_root_pin_pepper = "proof-platform-root-pin-pepper"
+      platform_root_pin_reset_key = "proof-platform-root-pin-reset-key"
+      platform_root_totp_recovery_key = "proof-platform-root-totp-recovery-key"
+      platform_root_pin_pepper_file = write_secret(directory, "root-pin-pepper", platform_root_pin_pepper)
+      platform_root_pin_reset_key_file =
+        write_secret(directory, "root-pin-reset", platform_root_pin_reset_key)
+      platform_root_totp_recovery_key_file =
+        write_secret(directory, "root-totp-recovery", platform_root_totp_recovery_key)
       notification_keys = '{"prod-v1":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}'
       notification_digest = "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
       notification_keys_file = write_secret(directory, "notification_keys", notification_keys)
@@ -21,8 +37,15 @@ RSpec.describe "production container entrypoint" do
       environment = {
         "RAILS_ENV" => "production",
         "AFTER_FOUR_DATABASE_MODE" => "runtime",
+        "PLATFORM_ROOT_AUTHENTICATION_ENABLED" => "true",
         "RUNTIME_DATABASE_URL_FILE" => database_file,
         "SECRET_KEY_BASE_FILE" => key_file,
+        "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE" => active_record_primary_key_file,
+        "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE" => active_record_deterministic_key_file,
+        "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE" => active_record_key_derivation_salt_file,
+        "PLATFORM_ROOT_PIN_PEPPER_FILE" => platform_root_pin_pepper_file,
+        "PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE" => platform_root_pin_reset_key_file,
+        "PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE" => platform_root_totp_recovery_key_file,
         "PLATFORM_NOTIFICATION_CURRENT_KEY_ID" => "prod-v1",
         "PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE" => notification_keys_file,
         "PLATFORM_NOTIFICATION_DIGEST_KEY_FILE" => notification_digest_file,
@@ -30,6 +53,12 @@ RSpec.describe "production container entrypoint" do
         "PLATFORM_EMAIL_FROM" => "AFTER FOUR <notifications@example.test>",
         "EXPECTED_DATABASE_URL" => database_url,
         "EXPECTED_SECRET_KEY_BASE" => secret_key_base,
+        "EXPECTED_ACTIVE_RECORD_PRIMARY_KEY" => active_record_primary_key,
+        "EXPECTED_ACTIVE_RECORD_DETERMINISTIC_KEY" => active_record_deterministic_key,
+        "EXPECTED_ACTIVE_RECORD_KEY_DERIVATION_SALT" => active_record_key_derivation_salt,
+        "EXPECTED_PLATFORM_ROOT_PIN_PEPPER" => platform_root_pin_pepper,
+        "EXPECTED_PLATFORM_ROOT_PIN_RESET_KEY" => platform_root_pin_reset_key,
+        "EXPECTED_PLATFORM_ROOT_TOTP_RECOVERY_KEY" => platform_root_totp_recovery_key,
         "EXPECTED_NOTIFICATION_KEYS" => notification_keys,
         "EXPECTED_NOTIFICATION_DIGEST" => notification_digest,
         "EXPECTED_SECURITY_REDIS_URL" => security_redis_url
@@ -44,6 +73,12 @@ RSpec.describe "production container entrypoint" do
           '[ "$RUNTIME_DATABASE_URL" = "$EXPECTED_DATABASE_URL" ] && ' \
           '[ -z "${IDENTITY_AUTHENTICATION_DATABASE_URL:-}" ] && ' \
           '[ "$SECRET_KEY_BASE" = "$EXPECTED_SECRET_KEY_BASE" ] && ' \
+          '[ "$ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" = "$EXPECTED_ACTIVE_RECORD_PRIMARY_KEY" ] && ' \
+          '[ "$ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY" = "$EXPECTED_ACTIVE_RECORD_DETERMINISTIC_KEY" ] && ' \
+          '[ "$ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT" = "$EXPECTED_ACTIVE_RECORD_KEY_DERIVATION_SALT" ] && ' \
+          '[ "$PLATFORM_ROOT_PIN_PEPPER" = "$EXPECTED_PLATFORM_ROOT_PIN_PEPPER" ] && ' \
+          '[ "$PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY" = "$EXPECTED_PLATFORM_ROOT_PIN_RESET_KEY" ] && ' \
+          '[ "$PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY" = "$EXPECTED_PLATFORM_ROOT_TOTP_RECOVERY_KEY" ] && ' \
           '[ "$PLATFORM_NOTIFICATION_ENCRYPTION_KEYS" = "$EXPECTED_NOTIFICATION_KEYS" ] && ' \
           '[ "$PLATFORM_NOTIFICATION_DIGEST_KEY" = "$EXPECTED_NOTIFICATION_DIGEST" ] && ' \
           '[ "$REDIS_SECURITY_URL" = "$EXPECTED_SECURITY_REDIS_URL" ]'
@@ -205,6 +240,55 @@ RSpec.describe "production container entrypoint" do
     end
   end
 
+  it "rejects simultaneous inline and file-backed Active Record encryption keys" do
+    Dir.mktmpdir("after-four-entrypoint") do |directory|
+      identity_file = write_secret(directory, "identity", "postgresql://identity-authentication")
+      key_file = write_secret(directory, "key", "proof-key")
+      encryption_file = write_secret(directory, "active-record-primary", "file-primary-key")
+
+      result = run_entrypoint(
+        {
+          "RAILS_ENV" => "production",
+          "AFTER_FOUR_DATABASE_MODE" => "authentication",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_file,
+          "SECRET_KEY_BASE_FILE" => key_file,
+          "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" => "inline-primary-key",
+          "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE" => encryption_file,
+          "REDIS_SECURITY_URL" => "redis://:proof@security-rate-limit/0"
+        }
+      )
+
+      expect(result.last.exitstatus).to eq(78)
+      expect(result[1]).to include(
+        "set only one of ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY or ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE"
+      )
+    end
+  end
+
+  it "rejects Platform Root secrets in a process without Root authentication capability" do
+    Dir.mktmpdir("after-four-entrypoint") do |directory|
+      identity_file = write_secret(directory, "identity", "postgresql://identity-authentication")
+      key_file = write_secret(directory, "key", "proof-key")
+
+      result = run_entrypoint(
+        {
+          "RAILS_ENV" => "production",
+          "AFTER_FOUR_DATABASE_MODE" => "authentication",
+          "PLATFORM_ROOT_AUTHENTICATION_ENABLED" => "false",
+          "PLATFORM_ROOT_PIN_PEPPER" => "must-not-be-mounted",
+          "IDENTITY_AUTHENTICATION_DATABASE_URL_FILE" => identity_file,
+          "SECRET_KEY_BASE_FILE" => key_file,
+          "REDIS_SECURITY_URL" => "redis://:proof@security-rate-limit/0"
+        }
+      )
+
+      expect(result.last.exitstatus).to eq(78)
+      expect(result[1]).to include(
+        "a process without Platform Root authentication must not receive Platform Root secrets"
+      )
+    end
+  end
+
   private
 
   def write_secret(directory, name, value)
@@ -214,6 +298,19 @@ RSpec.describe "production container entrypoint" do
   end
 
   def run_entrypoint(environment, command: "true")
-    Open3.capture3(environment, "sh", entrypoint.to_s, "sh", "-c", command)
+    complete_environment = environment.dup
+    if complete_environment["RAILS_ENV"] == "production" &&
+        complete_environment["AFTER_FOUR_DATABASE_MODE"] != "provisioning"
+      {
+        "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" => "proof-primary-key",
+        "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY" => "proof-deterministic-key",
+        "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT" => "proof-key-derivation-salt"
+      }.each do |name, value|
+        complete_environment[name] = value unless complete_environment.key?(name) ||
+          complete_environment.key?("#{name}_FILE")
+      end
+    end
+
+    Open3.capture3(complete_environment, "sh", entrypoint.to_s, "sh", "-c", command)
   end
 end

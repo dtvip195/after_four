@@ -8,9 +8,9 @@ module Identity
           @credential_authenticator = credential_authenticator
         end
 
-        def call(organization_id:, username:, password:)
+        def call(brand_id:, username:, password:)
           issued_session = credential_authenticator.call(
-            organization_id: organization_id,
+            brand_identifier: brand_id,
             username: username,
             password: password
           )

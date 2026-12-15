@@ -55,7 +55,7 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
             <DropdownMenuLabel>
               <span className="block">Phiên đã xác thực</span>
               <span className="mt-1 block truncate font-mono text-xs font-normal text-muted-foreground">
-                {session?.organizationId}
+                {session?.brandId}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

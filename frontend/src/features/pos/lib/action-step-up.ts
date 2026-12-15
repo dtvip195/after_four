@@ -1,18 +1,17 @@
-import { stepUpBusinessAction } from "@/features/auth/business-webauthn-api"
+type BusinessActionIntent = {
+  resource_type: string
+  resource_reference: string
+  approval_decision: string
+  attributes: Record<string, unknown>
+}
 
-import type { BusinessActionIntent } from "@/features/auth/business-webauthn-api"
-
-async function sensitiveCommandHeaders(
-  branchId: string,
-  actionCode: string,
-  intent: BusinessActionIntent,
+function sensitiveCommandHeaders(
+  _branchId: string,
+  _actionCode: string,
+  _intent: BusinessActionIntent,
   idempotencyKey: string,
 ) {
-  const assuranceId = await stepUpBusinessAction(branchId, actionCode, intent)
-  return {
-    "Idempotency-Key": idempotencyKey,
-    "X-Action-Assurance": assuranceId,
-  }
+  return { "Idempotency-Key": idempotencyKey }
 }
 
 export { sensitiveCommandHeaders }

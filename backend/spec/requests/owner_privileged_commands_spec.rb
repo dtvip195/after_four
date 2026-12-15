@@ -249,6 +249,7 @@ RSpec.describe "Owner privileged command authorization", type: :request do
 
     post "/api/v1/owner/step-up/verification",
       params: {
+        action_code:,
         ceremony_id: options.fetch("ceremony_id"),
         credential: assertion,
         target_id:,

@@ -119,7 +119,7 @@ RSpec.describe "POS Order operations API", type: :request do
 
   it "accepts an authenticated mobile bearer mutation without browser origin or CSRF proofs" do
     post "/api/v1/mobile/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       as: :json
     expect(response).to have_http_status(:created)
     token = response.parsed_body.dig("session", "token")
@@ -139,7 +139,7 @@ RSpec.describe "POS Order operations API", type: :request do
 
   it "replays a committed mobile Order after the first response is lost without creating a duplicate" do
     post "/api/v1/mobile/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       as: :json
     token = response.parsed_body.dig("session", "token")
     grant_owner_mfa("pos.orders.create")
@@ -165,7 +165,7 @@ RSpec.describe "POS Order operations API", type: :request do
 
   it "reconciles a lost mobile Order response from its authoritative receipt without replay" do
     post "/api/v1/mobile/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       as: :json
     token = response.parsed_body.dig("session", "token")
     session_id = response.parsed_body.dig("session", "id")
@@ -370,7 +370,7 @@ RSpec.describe "POS Order operations API", type: :request do
 
   def sign_in_owner
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
     [

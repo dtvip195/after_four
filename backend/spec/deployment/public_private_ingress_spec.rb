@@ -256,6 +256,70 @@ RSpec.describe "public/private production ingress" do
       role_password_script.index("Write-NewSecret 'database_url_migration'")
   end
 
+  it "keeps Windows secret tooling fail-closed and checkout-safe" do
+    script_paths = %w[
+      initialize-secrets.ps1
+      configure-database-role-passwords.ps1
+      initialize-recovery-target.ps1
+    ].map { |name| repository_root.join("deploy/windows/scripts", name) }
+
+    script_paths.each do |path|
+      script = File.read(path)
+
+      expect(script).to include("icacls.exe", "if ($LASTEXITCODE -ne 0)")
+      expect(script.index("if ($LASTEXITCODE -ne 0)")).to be > script.index("icacls.exe")
+      expect(script).to include("Failed to restrict the secret directory ACLs.")
+    end
+
+    initialize_script = File.read(script_paths.fetch(0))
+    role_password_script = File.read(script_paths.fetch(1))
+    expect(initialize_script.scan("Assert-PostgresIdentifier").length).to be >= 3
+    expect(role_password_script.scan("Assert-PostgresIdentifier").length).to be >= 4
+    expect(initialize_script).to include("Notification key ID must contain 1-64")
+
+    encryption_secret_names = %w[
+      active_record_encryption_primary_key
+      active_record_encryption_deterministic_key
+      active_record_encryption_key_derivation_salt
+    ]
+    encryption_secret_names.each do |name|
+      expect(initialize_script).to include("Write-NewSecret '#{name}'")
+      expect(windows_compose.dig("secrets", name, "file")).to eq("${AF_#{name.upcase}_FILE:-./secrets/#{name}}")
+
+      %w[migration backend authentication worker].each do |service_name|
+        service = windows_compose.dig("services", service_name)
+        expect(service.dig("environment", "#{name.upcase}_FILE")).to eq("/run/secrets/#{name}")
+        expect(service.fetch("secrets")).to include(name)
+      end
+    end
+    platform_root_secret_names = %w[
+      platform_root_pin_pepper
+      platform_root_pin_reset_verifier_key
+      platform_root_totp_recovery_verifier_key
+    ]
+    expect(windows_compose.dig("services", "backend", "environment", "PLATFORM_ROOT_AUTHENTICATION_ENABLED"))
+      .to eq("true")
+    platform_root_secret_names.each do |name|
+      expect(initialize_script).to include("Write-NewSecret '#{name}'")
+      expect(windows_compose.dig("secrets", name, "file")).to eq("${AF_#{name.upcase}_FILE:-./secrets/#{name}}")
+      expect(windows_compose.dig("services", "backend", "environment", "#{name.upcase}_FILE"))
+        .to eq("/run/secrets/#{name}")
+      expect(windows_compose.dig("services", "backend", "secrets")).to include(name)
+
+      %w[migration authentication worker].each do |service_name|
+        expect(windows_compose.dig("services", service_name, "secrets")).not_to include(name)
+      end
+    end
+
+    backup_script = repository_root.join("deploy/windows/scripts/backup.sh")
+    expect(backup_script).to be_executable
+    attributes = File.read(repository_root.join(".gitattributes"))
+    expect(attributes).to include(
+      "/deploy/windows/scripts/*.sh text eol=lf",
+      "/deploy/windows/scripts/*.ps1 text eol=lf"
+    )
+  end
+
   it "binds restore credentials to the exact isolated database URL" do
     command = windows_compose.dig("services", "restore", "command").join("\n")
     password = "a" * 48

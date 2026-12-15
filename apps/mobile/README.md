@@ -34,7 +34,7 @@ Do not commit generated `ios/` or `android/` directories, credentials or `.env` 
 - iOS Simulator API: usually `http://127.0.0.1:3000`
 - Android Emulator API: usually `http://10.0.2.2:3000`
 - physical devices: an approved reachable HTTPS development origin
-- optional `EXPO_PUBLIC_ORGANIZATION_ID`: public convenience identifier, never a credential
+- optional `EXPO_PUBLIC_BRAND_ID`: public convenience identifier, never a credential
 
 Production configuration fails closed until the Owner confirms the app slug, URL scheme and platform identifiers. See `.env.example`.
 

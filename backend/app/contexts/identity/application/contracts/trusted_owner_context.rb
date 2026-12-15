@@ -5,22 +5,35 @@ module Identity
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :owner_identity_id, :session_id, :security_version
+        attr_reader :owner_identity_id, :session_id, :security_version,
+          :brand_id, :owner_brand_assignment_id
 
         def self.trusted?(value)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
         end
 
-        def initialize(owner_identity_id:, session_id:, security_version:, issuance_marker:)
+        def initialize(owner_identity_id:, session_id:, security_version:, issuance_marker:,
+          brand_id: nil, owner_brand_assignment_id: nil)
           raise ArgumentError, "untrusted Owner context" unless issuance_marker.equal?(ISSUANCE_MARKER)
           unless [ owner_identity_id, session_id ].all? { |value| SafeFailureReference.valid_value?(value) }
             raise ArgumentError, "Owner context identifiers must be canonical UUIDs"
           end
           raise ArgumentError, "security_version must be positive" unless security_version.is_a?(Integer) && security_version.positive?
+          unless brand_id.nil? == owner_brand_assignment_id.nil?
+            raise ArgumentError, "Owner Brand and assignment identifiers must be supplied together"
+          end
+          valid_brand_context = [ brand_id, owner_brand_assignment_id ].compact.all? do |value|
+            SafeFailureReference.valid_value?(value)
+          end
+          if brand_id && !valid_brand_context
+            raise ArgumentError, "Owner Brand context identifiers must be canonical UUIDs"
+          end
 
           @owner_identity_id = owner_identity_id.dup.freeze
           @session_id = session_id.dup.freeze
           @security_version = security_version
+          @brand_id = brand_id&.dup&.freeze
+          @owner_brand_assignment_id = owner_brand_assignment_id&.dup&.freeze
           @issuance_marker = issuance_marker
           freeze
         end
@@ -28,8 +41,16 @@ module Identity
         class << self
           private
 
-          def issue(owner_identity_id:, session_id:, security_version:)
-            new(owner_identity_id:, session_id:, security_version:, issuance_marker: ISSUANCE_MARKER)
+          def issue(owner_identity_id:, session_id:, security_version:, brand_id: nil,
+            owner_brand_assignment_id: nil)
+            new(
+              owner_identity_id:,
+              session_id:,
+              security_version:,
+              brand_id:,
+              owner_brand_assignment_id:,
+              issuance_marker: ISSUANCE_MARKER
+            )
           end
 
           private :new

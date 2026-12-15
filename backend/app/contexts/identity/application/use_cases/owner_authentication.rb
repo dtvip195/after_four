@@ -3,9 +3,15 @@ module Identity
     module UseCases
       class OwnerAuthentication
         OPERATIONS = %i[
-          invitation_options invitation_verify authentication_options authentication_verify
+          authentication_verify
           authenticate_session verify_csrf sign_out step_up_options step_up_verify
-          factor_options factor_verify factor_revoke recovery_options recovery_verify assurance_valid
+          assurance_valid
+          legacy_invitation_options legacy_invitation_verify
+          legacy_authentication_options legacy_authentication_verify
+          legacy_factor_options legacy_factor_verify legacy_factor_revoke
+          legacy_recovery_options legacy_recovery_verify
+          invitation_options invitation_verify authentication_options
+          factor_options factor_verify factor_revoke recovery_options recovery_verify
         ].freeze
 
         def initialize(adapter:)

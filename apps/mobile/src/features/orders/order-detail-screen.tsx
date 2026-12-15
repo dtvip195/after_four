@@ -156,7 +156,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
           </>
         ) : <AppText tone="muted">Phiên này không có capability yêu cầu hủy đơn.</AppText>}
         <AppText variant="meta" tone="muted">
-          Phê duyệt hủy, hoàn tiền và thao tác nhạy cảm vẫn yêu cầu passkey/action step-up của máy chủ; mobile không bỏ qua chính sách này.
+          Phê duyệt hủy, hoàn tiền và thao tác nhạy cảm luôn được máy chủ kiểm tra theo capability của Permission Profile tại Branch.
         </AppText>
       </Card>
     </Screen>

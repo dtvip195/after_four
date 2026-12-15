@@ -1,40 +1,60 @@
 import { apiRequest } from "@/infrastructure/api/api-client"
-import { array, envelope, record, resource, string } from "@/infrastructure/api/contract-decoder"
+import { array, integer, optionalString, record, string } from "@/infrastructure/api/contract-decoder"
 
-type Branch = { id: string; name: string; timezoneName: string; capabilities: string[] }
+type Branch = {
+  id: string
+  membershipId: string
+  name: string
+  timezoneName: string
+  permissionProfileName: string
+  permissionProfileVersion: number
+  capabilities: string[]
+}
 type Brand = { id: string; name: string; branches: Branch[] }
-type BranchDirectory = { organizationName: string; brands: Brand[] }
+type BranchDirectory = { brands: Brand[]; selectedMembershipId: string | null }
 
 function branchHasCapability(branch: Branch | null, capability: string) {
   return branch?.capabilities.includes(capability) ?? false
 }
 
 function decodeBranchDirectory(value: unknown): BranchDirectory {
-  const attributes = resource(envelope(value).data, "pos_catalog_context_directory").attributes
+  const payload = record(value)
+  const brands = new Map<string, Brand>()
+  for (const rawMembership of array(payload.memberships)) {
+    const membership = record(rawMembership)
+    const brandId = string(membership.brand_id)
+    const brand = brands.get(brandId) ?? {
+      id: brandId,
+      name: string(membership.brand_name),
+      branches: [],
+    }
+    brand.branches.push({
+      id: string(membership.branch_id),
+      membershipId: string(membership.id),
+      name: string(membership.branch_name),
+      timezoneName: string(membership.branch_timezone_name),
+      permissionProfileName: string(membership.permission_profile_name),
+      permissionProfileVersion: integer(membership.permission_profile_version),
+      capabilities: array(membership.capability_codes).map(string),
+    })
+    brands.set(brandId, brand)
+  }
   return {
-    organizationName: string(attributes.organization_name),
-    brands: array(attributes.brands).map((brandValue) => {
-      const brand = record(brandValue)
-      return {
-        id: string(brand.id),
-        name: string(brand.name),
-        branches: array(brand.branches).map((branchValue) => {
-          const branch = record(branchValue)
-          return {
-            id: string(branch.id),
-            name: string(branch.name),
-            timezoneName: string(branch.timezone_name),
-            capabilities: array(branch.capabilities).map(string),
-          }
-        }),
-      }
-    }),
+    brands: [...brands.values()],
+    selectedMembershipId: optionalString(payload.selected_membership_id),
   }
 }
 
 async function readAuthorizedBranches(signal?: AbortSignal) {
-  return decodeBranchDirectory(await apiRequest("/api/v1/pos/catalog-contexts", { signal }))
+  return decodeBranchDirectory(await apiRequest("/api/v1/auth/session/branches", { signal }))
 }
 
-export { branchHasCapability, decodeBranchDirectory, readAuthorizedBranches }
+async function selectAuthorizedBranch(membershipId: string) {
+  await apiRequest("/api/v1/auth/session/branch", {
+    method: "PATCH",
+    body: { membership_id: membershipId },
+  })
+}
+
+export { branchHasCapability, decodeBranchDirectory, readAuthorizedBranches, selectAuthorizedBranch }
 export type { Branch, BranchDirectory, Brand }

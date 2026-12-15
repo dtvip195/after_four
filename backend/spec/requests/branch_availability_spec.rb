@@ -164,7 +164,7 @@ RSpec.describe "Branch availability API", type: :request do
 
   def sign_in_owner
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: owner.username, password: password },
+      params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
     [

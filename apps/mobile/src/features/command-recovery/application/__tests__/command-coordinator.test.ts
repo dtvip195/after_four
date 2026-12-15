@@ -9,7 +9,7 @@ import {
 import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 import { InMemoryCommandIntentStore } from "@/infrastructure/commands/in-memory-command-intent-store"
 
-const scope = { actorId: "actor-1", organizationId: "organization-1", branchId: "branch-1" }
+const scope = { actorId: "actor-1", brandId: "organization-1", branchId: "branch-1" }
 const fingerprint = async (descriptor: unknown) => JSON.stringify(descriptor)
 
 function sequence(prefix: string) {

@@ -24,7 +24,10 @@ function BranchSelectionScreen() {
             <Card key={branch.id}>
               <AppText weight="semibold">{branch.name}</AppText>
               <AppText variant="meta" tone="muted">{branch.timezoneName}</AppText>
-              <Button onPress={() => selectBranch(branch.id)}>Mở POS</Button>
+              <AppText variant="meta" tone="muted">
+                {branch.permissionProfileName} · v{branch.permissionProfileVersion}
+              </AppText>
+              <Button onPress={() => void selectBranch(branch.id)}>Mở POS</Button>
             </Card>
           ))}
         </View>

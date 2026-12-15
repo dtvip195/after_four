@@ -2,14 +2,16 @@ import * as SecureStore from "expo-secure-store"
 
 import { SecureStorageUnavailableError } from "@/infrastructure/api/errors"
 
-const storageKey = "after-four.mobile-session.v1"
+const storageKey = "after-four.mobile-session.v2"
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const tokenPattern = /^[0-9a-f-]{36}\.[-_A-Za-z0-9]{32,128}$/
 
 type StoredMobileSession = {
   id: string
   userId: string
-  organizationId: string
+  brandId: string
+  branchId: string | null
+  workforceBranchMembershipId: string | null
   username: string
   token: string
   idleExpiresAt: string
@@ -21,7 +23,10 @@ function validSession(value: unknown): value is StoredMobileSession {
   const session = value as Record<string, unknown>
   return typeof session.id === "string" && uuidPattern.test(session.id) &&
     typeof session.userId === "string" && uuidPattern.test(session.userId) &&
-    typeof session.organizationId === "string" && uuidPattern.test(session.organizationId) &&
+    typeof session.brandId === "string" && uuidPattern.test(session.brandId) &&
+    (session.branchId === null || (typeof session.branchId === "string" && uuidPattern.test(session.branchId))) &&
+    (session.workforceBranchMembershipId === null ||
+      (typeof session.workforceBranchMembershipId === "string" && uuidPattern.test(session.workforceBranchMembershipId))) &&
     typeof session.username === "string" && session.username.length > 0 &&
     typeof session.token === "string" && tokenPattern.test(session.token) &&
     session.token.startsWith(`${session.id}.`) &&

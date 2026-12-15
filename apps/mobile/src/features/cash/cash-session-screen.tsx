@@ -96,7 +96,7 @@ function CashSessionScreen() {
         </Card>
       ) : null}
       <StatusBanner>
-        Đóng cưỡng bức, xử lý discrepancy, chốt ngày và các phê duyệt nhạy cảm cần passkey/action step-up; chúng không được mở bằng phiên Staff password-only.
+        Đóng cưỡng bức, xử lý discrepancy và chốt ngày chỉ khả dụng khi Permission Profile tại Branch cấp đúng capability.
       </StatusBanner>
       {error && !session ? <ErrorState message={error} onRetry={() => void load()} /> : null}
     </Screen>

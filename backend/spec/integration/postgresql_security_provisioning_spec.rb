@@ -2726,18 +2726,24 @@ RSpec.describe "PostgreSQL security provisioning" do
     now = Time.now.utc
     database.execute(<<~SQL)
       INSERT INTO public.users (
-        id, organization_id, username, status, encrypted_password, failed_attempts,
-        lock_version, created_at, updated_at
+        id, organization_id, brand_id, username, account_name, classification,
+        security_version, status, encrypted_password, failed_attempts, lock_version,
+        created_at, updated_at
       ) VALUES
-        ('#{approver_id}', '#{references.fetch(:organization_id)}', 'security-approver', 'active',
+        ('#{approver_id}', '#{references.fetch(:organization_id)}', '#{references.fetch(:brand_id)}',
+          'security-approver', 'security-approver', 'manager', 1, 'active',
           '#{other_digest}', 2, 0, now(), now()),
-        ('#{actor_id}', '#{references.fetch(:organization_id)}', 'security-owner', 'active',
+        ('#{actor_id}', '#{references.fetch(:organization_id)}', '#{references.fetch(:brand_id)}',
+          'security-owner', 'security-owner', 'manager', 1, 'active',
           '#{authentication_digest}', 0, 0, now(), now()),
-        ('#{second_actor_id}', '#{references.fetch(:organization_id)}', 'security-owner-two', 'active',
+        ('#{second_actor_id}', '#{references.fetch(:organization_id)}', '#{references.fetch(:brand_id)}',
+          'security-owner-two', 'security-owner-two', 'manager', 1, 'active',
           '#{other_digest}', 0, 0, now(), now()),
-        ('#{staff_actor_id}', '#{references.fetch(:organization_id)}', 'security-staff', 'active',
+        ('#{staff_actor_id}', '#{references.fetch(:organization_id)}', '#{references.fetch(:brand_id)}',
+          'security-staff', 'security-staff', 'staff', 1, 'active',
           '#{other_digest}', 0, 0, now(), now()),
-        ('#{disabled_id}', '#{references.fetch(:organization_id)}', 'security-disabled', 'suspended',
+        ('#{disabled_id}', '#{references.fetch(:organization_id)}', '#{references.fetch(:brand_id)}',
+          'security-disabled', 'security-disabled', 'manager', 1, 'suspended',
           '#{other_digest}', 0, 0, now(), now());
       INSERT INTO public.authentication_sessions (
         id, user_id, secret_verifier_digest, csrf_verifier_digest, authenticated_at,

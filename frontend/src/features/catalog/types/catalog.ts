@@ -11,7 +11,7 @@ type CatalogContextBrand = {
 }
 
 type CatalogContextDirectory = {
-  organizationName: string
+  scopeName: string
   brands: CatalogContextBrand[]
 }
 

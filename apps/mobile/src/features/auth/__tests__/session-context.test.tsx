@@ -30,7 +30,9 @@ jest.mock("@/infrastructure/auth/secure-session-store", () => ({
 const stored = {
   id: "11111111-1111-4111-8111-111111111111",
   userId: "22222222-2222-4222-8222-222222222222",
-  organizationId: "33333333-3333-4333-8333-333333333333",
+  brandId: "33333333-3333-4333-8333-333333333333",
+  branchId: null,
+  workforceBranchMembershipId: null,
   username: "staff",
   token: `11111111-1111-4111-8111-111111111111.${"a".repeat(43)}`,
   idleExpiresAt: "2099-12-14T12:30:00.000Z",
@@ -87,7 +89,7 @@ describe("SessionProvider lifecycle", () => {
     const { screen: view, session } = await renderSessionProvider()
     await waitFor(() => expect(view.getByTestId("phase").props.children).toBe("signed_out"))
 
-    await act(async () => { await session().signIn({ organizationId: stored.organizationId, username: stored.username, password: "secret" }) })
+    await act(async () => { await session().signIn({ brandId: stored.brandId, username: stored.username, password: "secret" }) })
     expect(view.getByTestId("phase").props.children).toBe("authenticated")
     expect(writeStoredSession).toHaveBeenCalledWith({ ...issued, username: stored.username })
   })
@@ -138,7 +140,7 @@ describe("SessionProvider lifecycle", () => {
     })
     const { screen: view, session } = await renderSessionProvider()
     await act(async () => { await Promise.resolve() })
-    await act(async () => { await session().signIn({ organizationId: stored.organizationId, username: stored.username, password: "secret" }) })
+    await act(async () => { await session().signIn({ brandId: stored.brandId, username: stored.username, password: "secret" }) })
 
     await act(async () => {
       now += idleLockMilliseconds + 1

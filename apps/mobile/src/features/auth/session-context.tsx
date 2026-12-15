@@ -18,7 +18,7 @@ import { initialSessionState, sessionReducer, type SessionState } from "@/featur
 
 const idleLockMilliseconds = 2 * 60 * 1_000
 
-type Credentials = { organizationId: string; username: string; password: string }
+type Credentials = { brandId: string; username: string; password: string }
 
 type SessionContextValue = SessionState & {
   resumeSequence: number
@@ -87,7 +87,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
       if (
         hydrated.id !== stored.id ||
         hydrated.userId !== stored.userId ||
-        hydrated.organizationId !== stored.organizationId
+        hydrated.brandId !== stored.brandId
       ) {
         await clearStoredSession()
         sessionRef.current = null
@@ -141,11 +141,11 @@ function SessionProvider({ children }: { children: ReactNode }) {
       return
     }
     const issued = await createMobileSession({
-      organizationId: current.organizationId,
+      brandId: current.brandId,
       username: current.username,
       password,
     })
-    if (issued.userId !== current.userId || issued.organizationId !== current.organizationId) {
+    if (issued.userId !== current.userId || issued.brandId !== current.brandId) {
       await revokeMobileSession(issued.token).catch(() => undefined)
       throw new Error("Tài khoản xác thực lại không khớp với phiên đang khóa.")
     }

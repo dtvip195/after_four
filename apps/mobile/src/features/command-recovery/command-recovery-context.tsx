@@ -25,7 +25,7 @@ function CommandRecoveryProvider({ children }: { children: ReactNode }) {
     if (!session || !branch) throw new Error("Command recovery requires an authenticated Branch scope")
     return {
       actorId: session.userId,
-      organizationId: session.organizationId,
+      brandId: session.brandId,
       branchId: branch.id,
     }
   }, [branch, session])

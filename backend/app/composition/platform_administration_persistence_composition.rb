@@ -12,4 +12,8 @@ module PlatformAdministrationPersistenceComposition
   def audit_trail
     Platform::Administration::Infrastructure::Persistence::ActiveRecordAuditTrail.new
   end
+
+  def target_directory
+    PlatformTargetAdministrationDirectory.new
+  end
 end

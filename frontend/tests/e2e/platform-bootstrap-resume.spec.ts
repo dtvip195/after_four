@@ -1,91 +1,91 @@
 import { expect, test } from "@playwright/test"
 
-test("Development bootstrap verifies an existing credential without registering Factor 5", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 })
-  let statusRequests = 0
-  let registrationRequests = 0
-  let assertionVerifications = 0
-  await page.addInitScript(() => {
-    class MockPublicKeyCredential {
-      static parseRequestOptionsFromJSON(options: PublicKeyCredentialRequestOptionsJSON) {
-        return options as unknown as PublicKeyCredentialRequestOptions
-      }
+test("PIN and TOTP bootstrap displays independent recovery credentials once", async ({ page }) => {
+  const pinResetKey = "AF-PR-ONE-TIME-PIN-RESET"
+  const totpRecoveryKey = "AF-TR-ONE-TIME-TOTP-RECOVERY"
+  let initializeRequests = 0
+  let confirmationRequests = 0
 
-      toJSON() {
-        return { id: "existing-touch-id", type: "public-key", response: { signature: "verified" } }
-      }
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === "/api/v1/platform/root/session" || path === "/api/v1/owner/session" || path === "/api/v1/auth/session") {
+      await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
+      return
     }
-    Object.defineProperty(window, "PublicKeyCredential", { value: MockPublicKeyCredential })
-    Object.defineProperty(navigator, "credentials", {
-      value: { get: async () => new MockPublicKeyCredential() },
-    })
-  })
-  await page.route("**/api/v1/platform/root/bootstrap/status", async (route) => {
-    statusRequests += 1
-    expect(route.request().postDataJSON()).toEqual({ token: "resume-token" })
-    await route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        root_identity_id: "911048c7-722c-4301-9a72-1811d8561890",
-        root_status: "pending_bootstrap",
-        factor_count: 4,
-        next_factor_ordinal: 5,
-        policy_satisfied: true,
-        policy_version: "root-webauthn-dev-single-factor-v1",
-        existing_credential_assertion_available: true,
-        token_expires_at: "2026-12-07T01:15:00Z",
-      }),
-    })
-  })
-  await page.route("**/api/v1/platform/root/bootstrap/options", async (route) => {
-    registrationRequests += 1
-    await route.abort()
-  })
-  await page.route("**/api/v1/platform/root/bootstrap/existing-credential/options", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
-        ceremony_id: "assertion-ceremony",
-        policy_version: "root-webauthn-dev-single-factor-v1",
-        public_key: { challenge: "challenge", allowCredentials: [{ id: "existing-touch-id", type: "public-key" }] },
-      }),
-    })
-  })
-  await page.route("**/api/v1/platform/root/bootstrap/existing-credential/verification", async (route) => {
-    assertionVerifications += 1
-    expect(route.request().postDataJSON()).toEqual({
-      token: "resume-token",
-      ceremony_id: "assertion-ceremony",
-      credential: { id: "existing-touch-id", type: "public-key", response: { signature: "verified" } },
-    })
-    await route.fulfill({
-      status: 201,
-      contentType: "application/json",
-      body: JSON.stringify({
-        activated: true,
-        factor_count: 4,
-        policy_version: "root-webauthn-dev-single-factor-v1",
-        recovery_materials: [
-          { custodian_label: "offline-custodian-a", recovery_code: "code-a" },
-          { custodian_label: "offline-custodian-b", recovery_code: "code-b" },
-        ],
-      }),
-    })
+    if (path === "/api/v1/platform/root/bootstrap/initialize") {
+      initializeRequests += 1
+      expect(route.request().postDataJSON()).toEqual({
+        token: "bootstrap-token", account_identifier: "after-four-root",
+        pin: "86420975", pin_confirmation: "86420975",
+      })
+      await route.fulfill({ status: 201, json: {
+        manual_entry_key: "JBSWY3DPEHPK3PXP",
+        provisioning_uri: "otpauth://totp/AFTER%20FOUR:after-four-root?secret=JBSWY3DPEHPK3PXP",
+        qr_code_data_url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E",
+        recovery_credentials: { pin_reset_key: pinResetKey, totp_recovery_key: totpRecoveryKey },
+      } })
+      return
+    }
+    if (path === "/api/v1/platform/root/bootstrap/confirmation") {
+      confirmationRequests += 1
+      expect(route.request().postDataJSON()).toEqual({
+        token: "bootstrap-token", totp_code: "123456", recovery_materials_acknowledged: true,
+      })
+      await route.fulfill({ status: 201, json: { activated: true } })
+      return
+    }
+    await route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
   })
 
   await page.goto("/platform/bootstrap")
-  await page.getByLabel("One-time bootstrap token").fill("resume-token")
-  await page.getByRole("button", { name: "Validate bootstrap token" }).click()
+  await page.getByLabel("Server-issued bootstrap token").fill("bootstrap-token")
+  await page.getByLabel("Root Account").fill("after-four-root")
+  await page.getByLabel("Root PIN", { exact: true }).fill("86420975")
+  await page.getByLabel("Confirm Root PIN").fill("86420975")
+  await page.getByRole("button", { name: "Create PIN and recovery credentials" }).click()
 
-  await expect(page.getByRole("status")).toContainText("4 existing authenticators are available")
-  await expect(page.getByRole("button", { name: "Verify an existing authenticator" })).toBeEnabled()
+  await expect(page.getByText(pinResetKey, { exact: true })).toBeVisible()
+  await expect(page.getByText(totpRecoveryKey, { exact: true })).toBeVisible()
+  await page.getByLabel(/I saved the PIN Reset Key/).check()
+  await page.getByLabel("Confirm with the current six-digit code").fill("123456")
+  await page.getByRole("button", { name: "Confirm authenticator and activate Root" }).click()
 
-  await page.getByRole("button", { name: "Verify an existing authenticator" }).click()
-  await expect(page.getByRole("alert")).toContainText("Root activated — separate these codes now")
-  await expect(page.getByText("code-a")).toBeVisible()
-  await expect(page.getByText("code-b")).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  expect(statusRequests).toBe(1)
-  expect(registrationRequests).toBe(0)
-  expect(assertionVerifications).toBe(1)
+  await expect(page.getByText("Platform Root activated", { exact: true })).toBeVisible()
+  await expect(page.getByText(pinResetKey, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(totpRecoveryKey, { exact: true })).toHaveCount(0)
+  expect(initializeRequests).toBe(1)
+  expect(confirmationRequests).toBe(1)
+})
+
+test("an operator can explicitly restart an incomplete bootstrap after losing the one-time response", async ({ page }) => {
+  let restartRequests = 0
+
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === "/api/v1/platform/root/session" || path === "/api/v1/owner/session" || path === "/api/v1/auth/session") {
+      await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
+      return
+    }
+    if (path === "/api/v1/platform/root/bootstrap/restart") {
+      restartRequests += 1
+      expect(route.request().postDataJSON()).toEqual({ token: "bootstrap-token" })
+      await route.fulfill({ status: 204 })
+      return
+    }
+    await route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
+  })
+
+  await page.goto("/platform/bootstrap")
+  await page.getByLabel("Server-issued bootstrap token").fill("bootstrap-token")
+  await page.getByLabel("Root Account").fill("after-four-root")
+  await page.getByLabel("Root PIN", { exact: true }).fill("86420975")
+  await page.getByLabel("Confirm Root PIN").fill("86420975")
+  page.once("dialog", (dialog) => dialog.accept())
+  await page.getByRole("button", { name: "Restart incomplete enrollment" }).click()
+
+  await expect(page.getByText("Incomplete enrollment reset", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Root Account")).toHaveValue("")
+  await expect(page.getByLabel("Root PIN", { exact: true })).toHaveValue("")
+  await expect(page.getByLabel("Confirm Root PIN")).toHaveValue("")
+  expect(restartRequests).toBe(1)
 })

@@ -105,6 +105,33 @@ RSpec.describe "deployment security topology" do
       .to eq("/run/secrets/security_redis_url")
     expect(migration.dig("environment", "REDIS_SECURITY_URL_FILE"))
       .to eq("/run/secrets/security_redis_url")
+    encryption_secret_names = %w[
+      active_record_encryption_primary_key
+      active_record_encryption_deterministic_key
+      active_record_encryption_key_derivation_salt
+    ]
+    encryption_secret_names.each do |name|
+      environment_name = "#{name.upcase}_FILE"
+      expected_path = "/run/secrets/#{name}"
+
+      expect(backend.dig("environment", environment_name)).to eq(expected_path)
+      expect(authentication.dig("environment", environment_name)).to eq(expected_path)
+      expect(worker.dig("environment", environment_name)).to eq(expected_path)
+      expect(migration.dig("environment", environment_name)).to eq(expected_path)
+    end
+    platform_root_secret_names = %w[
+      platform_root_pin_pepper
+      platform_root_pin_reset_verifier_key
+      platform_root_totp_recovery_verifier_key
+    ]
+    expect(backend.dig("environment", "PLATFORM_ROOT_AUTHENTICATION_ENABLED")).to eq("true")
+    platform_root_secret_names.each do |name|
+      expect(backend.dig("environment", "#{name.upcase}_FILE")).to eq("/run/secrets/#{name}")
+      expect(backend.fetch("secrets")).to include(name)
+      expect(authentication.fetch("secrets")).not_to include(name)
+      expect(worker.fetch("secrets")).not_to include(name)
+      expect(migration.fetch("secrets")).not_to include(name)
+    end
     expect(provisioning.dig("environment", "PROVISIONING_DATABASE_URL_FILE"))
       .to eq("/run/secrets/database_url_provisioning")
     expect(migration.dig("environment", "AFTER_FOUR_DATABASE_MODE")).to eq("migration")
@@ -121,15 +148,18 @@ RSpec.describe "deployment security topology" do
     expect(backend.fetch("secrets")).to contain_exactly(
       "secret_key_base", "database_url_runtime",
       "platform_notification_encryption_keys", "platform_notification_digest_key",
-      "security_redis_url"
+      "security_redis_url", *encryption_secret_names, *platform_root_secret_names
     )
     expect(worker.fetch("secrets")).to contain_exactly(
       "secret_key_base", "database_url_runtime",
       "platform_notification_encryption_keys", "platform_notification_digest_key",
-      "security_redis_url"
+      "security_redis_url", *encryption_secret_names
     )
     expect(authentication.fetch("secrets"))
-      .to contain_exactly("secret_key_base", "database_url_identity_authentication", "security_redis_url")
+      .to contain_exactly(
+        "secret_key_base", "database_url_identity_authentication", "security_redis_url",
+        *encryption_secret_names
+      )
     expect(provisioning.fetch("secrets")).to eq([ "database_url_provisioning" ])
     expect(services.fetch("database").fetch("secrets")).to eq([ "database_bootstrap_password" ])
     expect(services.fetch("security_rate_limit").fetch("secrets")).to eq([ "security_redis_password" ])
@@ -153,6 +183,33 @@ RSpec.describe "deployment security topology" do
         },
         "secret_key_base" => {
           "file" => "${AF_SECRET_KEY_BASE_FILE:?set AF_SECRET_KEY_BASE_FILE}"
+        },
+        "active_record_encryption_primary_key" => {
+          "file" =>
+            "${AF_ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE:?set AF_ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE}"
+        },
+        "active_record_encryption_deterministic_key" => {
+          "file" =>
+            "${AF_ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE:?set " \
+              "AF_ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE}"
+        },
+        "active_record_encryption_key_derivation_salt" => {
+          "file" =>
+            "${AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE:?set " \
+              "AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE}"
+        },
+        "platform_root_pin_pepper" => {
+          "file" => "${AF_PLATFORM_ROOT_PIN_PEPPER_FILE:?set AF_PLATFORM_ROOT_PIN_PEPPER_FILE}"
+        },
+        "platform_root_pin_reset_verifier_key" => {
+          "file" =>
+            "${AF_PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE:?set " \
+              "AF_PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE}"
+        },
+        "platform_root_totp_recovery_verifier_key" => {
+          "file" =>
+            "${AF_PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE:?set " \
+              "AF_PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE}"
         },
         "platform_notification_encryption_keys" => {
           "file" =>
@@ -188,8 +245,8 @@ RSpec.describe "deployment security topology" do
     )
     %w[registration session action].each do |purpose|
       expect(nginx).to include(
-        "POST:/api/v1/auth/webauthn/#{purpose}/options\" \"authentication:3000",
-        "POST:/api/v1/auth/webauthn/#{purpose}/verification\" \"authentication:3000"
+        "POST:/api/v1/auth/migration/webauthn/#{purpose}/options\" \"authentication:3000",
+        "POST:/api/v1/auth/migration/webauthn/#{purpose}/verification\" \"authentication:3000"
       )
     end
     expect(nginx).not_to include("POST:/api/v1/owner/")
@@ -199,6 +256,14 @@ RSpec.describe "deployment security topology" do
     expect(routes).to include('ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined")')
     expect(routes).to include('post "session", to: "sessions#create"')
     expect(routes).to include('resource :session, only: %i[show destroy]')
+    expect(routes).to include(
+      'post "platform/root/authentication/verification", to: "platform_root_authentication#authentication_verify"'
+    )
+    expect(routes).not_to include('post "platform/root/authentication/options"')
+    expect(routes).to include(
+      'post "owner/authentication/verification", to: "owner_authentication#authentication_verify"'
+    )
+    expect(routes).not_to include('post "owner/authentication/options"')
     expect(nginx).to include(
       "location /api/",
       "root /usr/share/nginx/public;",
@@ -258,19 +323,28 @@ RSpec.describe "deployment security topology" do
       'chown 999:999 /proof/database_bootstrap_password',
       'chown 999:1000 /proof/security_redis_password'
     )
-    expect(proof).to include(
-      "chown 10001:10001 /proof/database_url_identity_authentication /proof/database_url_migration " \
-        "/proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base " \
-        "/proof/platform_notification_encryption_keys /proof/platform_notification_digest_key " \
-        "/proof/security_redis_url"
-    )
+    application_secret_paths = %w[
+      active_record_encryption_deterministic_key
+      active_record_encryption_key_derivation_salt
+      active_record_encryption_primary_key
+      database_url_identity_authentication
+      database_url_migration
+      database_url_provisioning
+      database_url_runtime
+      secret_key_base
+      platform_notification_encryption_keys
+      platform_notification_digest_key
+      platform_root_pin_pepper
+      platform_root_pin_reset_verifier_key
+      platform_root_totp_recovery_verifier_key
+      security_redis_url
+    ].map { |name| "/proof/#{name}" }
+    expect(proof).to include("chown 10001:10001 #{application_secret_paths.join(' ')}")
     expect(proof).to include('chmod 0711 "$proof_directory"', 'chmod 0700 "$proof_directory"')
-    expect(proof).to include(
-      "chmod 0400 /proof/database_bootstrap_password /proof/database_url_identity_authentication " \
-        "/proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime " \
-        "/proof/secret_key_base /proof/platform_notification_encryption_keys " \
-        "/proof/platform_notification_digest_key /proof/security_redis_password /proof/security_redis_url"
-    )
+    expected_mode_paths = application_secret_paths.first(3) +
+      [ "/proof/database_bootstrap_password" ] + application_secret_paths[3...-1] +
+      [ "/proof/security_redis_password", "/proof/security_redis_url" ]
+    expect(proof).to include("chmod 0400 #{expected_mode_paths.join(' ')}")
     expect(proof).to include('--user 999:999', '--user 999:1000', '--user 10001:10001')
     expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
     expect(proof.scan("bin/container-entrypoint bin/rails runner").length).to be >= 2

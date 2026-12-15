@@ -15,8 +15,12 @@ module PosBusinessAuthorization
 
   def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
     action_intent: nil)
-    action_assurance_reference = resolve_action_assurance_reference(action_intent)
-    return false if action_intent && action_assurance_reference.nil?
+    permission_profile_context =
+      current_authorization_context&.brand_id.present? &&
+      current_authorization_context&.workforce_branch_membership_id.present?
+    action_assurance_reference = permission_profile_context ? nil :
+      resolve_action_assurance_reference(action_intent)
+    return false if action_intent && !permission_profile_context && action_assurance_reference.nil?
 
     authorization_request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
       context: current_authorization_context,
@@ -26,7 +30,7 @@ module PosBusinessAuthorization
       correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
         pos_correlation_reference
       ),
-      action_intent:,
+      action_intent: permission_profile_context ? nil : action_intent,
       action_assurance_reference:
     )
     result = IdentityComposition.business_authorization_use_case.call(

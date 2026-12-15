@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import {
   branchHasCapability,
   readAuthorizedBranches,
+  selectAuthorizedBranch,
   type Branch,
   type BranchDirectory,
 } from "@/features/branch/branch-api"
@@ -14,7 +15,7 @@ type BranchContextValue = {
   loading: boolean
   error: string | null
   hasCapability: (capability: string) => boolean
-  selectBranch: (branchId: string) => void
+  selectBranch: (branchId: string) => Promise<void>
   reload: () => Promise<void>
 }
 
@@ -22,7 +23,7 @@ const BranchContext = createContext<BranchContextValue | null>(null)
 
 function BranchProvider({ children }: { children: ReactNode }) {
   const [directory, setDirectory] = useState<BranchDirectory | null>(null)
-  const [branchId, setBranchId] = useState("")
+  const [membershipId, setMembershipId] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,13 +34,15 @@ function BranchProvider({ children }: { children: ReactNode }) {
       const next = await readAuthorizedBranches()
       setDirectory(next)
       const branches = next.brands.flatMap((brand) => brand.branches)
-      setBranchId((current) => {
-        if (branches.some((branch) => branch.id === current)) return current
-        return branches.length === 1 ? branches[0].id : ""
-      })
+      let selected = next.selectedMembershipId ?? ""
+      if (!selected && branches.length === 1) {
+        await selectAuthorizedBranch(branches[0].membershipId)
+        selected = branches[0].membershipId
+      }
+      setMembershipId(selected)
     } catch (caught: unknown) {
       setDirectory(null)
-      setBranchId("")
+      setMembershipId("")
       setError(caught instanceof Error ? caught.message : "Không thể tải Branch được ủy quyền.")
     } finally {
       setLoading(false)
@@ -53,7 +56,7 @@ function BranchProvider({ children }: { children: ReactNode }) {
   let branch: Branch | null = null
   let brandId: string | null = null
   for (const brand of directory?.brands ?? []) {
-    const candidate = brand.branches.find((item) => item.id === branchId)
+    const candidate = brand.branches.find((item) => item.membershipId === membershipId)
     if (candidate) {
       branch = candidate
       brandId = brand.id
@@ -61,9 +64,20 @@ function BranchProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const selectBranch = useCallback((nextBranchId: string) => {
-    const authorized = directory?.brands.some((brand) => brand.branches.some((item) => item.id === nextBranchId))
-    if (authorized) setBranchId(nextBranchId)
+  const selectBranch = useCallback(async (nextBranchId: string) => {
+    const authorized = directory?.brands.flatMap((brand) => brand.branches)
+      .find((item) => item.id === nextBranchId)
+    if (!authorized) return
+    setLoading(true)
+    setError(null)
+    try {
+      await selectAuthorizedBranch(authorized.membershipId)
+      setMembershipId(authorized.membershipId)
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : "Không thể chọn Branch.")
+    } finally {
+      setLoading(false)
+    }
   }, [directory])
 
   const hasCapability = useCallback((capability: string) => (

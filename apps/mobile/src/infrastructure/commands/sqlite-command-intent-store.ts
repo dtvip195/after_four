@@ -13,7 +13,7 @@ import {
 import { commandOperations, isCommandOperation, parseCommandTarget } from "@/features/command-recovery/application/command-operation"
 
 const databaseName = "after-four-command-journal.db"
-const schemaVersion = 2
+const schemaVersion = 3
 
 type RunResult = { changes: number; lastInsertRowId: number }
 type SQLiteDatabaseLike = {
@@ -28,7 +28,7 @@ type SQLiteDatabaseLike = {
 type CommandIntentRow = {
   intent_id: string
   actor_id: string
-  organization_id: string
+  brand_id: string
   branch_id: string
   operation_name: string
   target_json: string
@@ -76,13 +76,13 @@ class SQLiteCommandIntentStore implements CommandJournal {
     const now = new Date().toISOString()
     await database.runAsync(
       `INSERT INTO command_intents (
-        intent_id, actor_id, organization_id, branch_id, operation_name, target_json,
+        intent_id, actor_id, brand_id, branch_id, operation_name, target_json,
         payload_fingerprint, idempotency_key, state, dispatch_phase, dispatch_attempt_count,
         created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'prepared', 'not_started', 0, ?, ?)`,
       candidate.intentId,
       candidate.actorId,
-      candidate.organizationId,
+      candidate.brandId,
       candidate.branchId,
       candidate.operation,
       JSON.stringify(candidate.target),
@@ -166,9 +166,9 @@ class SQLiteCommandIntentStore implements CommandJournal {
   async unresolved(scope: CommandScope) {
     const database = await this.database()
     const rows = await database.getAllAsync<CommandIntentRow>(
-      `${selectColumns} WHERE actor_id = ? AND organization_id = ? AND branch_id = ? AND state <> 'resolved' ORDER BY created_at ASC`,
+      `${selectColumns} WHERE actor_id = ? AND brand_id = ? AND branch_id = ? AND state <> 'resolved' ORDER BY created_at ASC`,
       scope.actorId,
-      scope.organizationId,
+      scope.brandId,
       scope.branchId,
     )
     return rows.map(decodeRow)
@@ -178,9 +178,9 @@ class SQLiteCommandIntentStore implements CommandJournal {
     const database = await this.database()
     const safeLimit = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 100) : 50
     const rows = await database.getAllAsync<CommandIntentRow>(
-      `${selectColumns} WHERE actor_id = ? AND organization_id = ? AND branch_id = ? ORDER BY created_at DESC LIMIT ?`,
+      `${selectColumns} WHERE actor_id = ? AND brand_id = ? AND branch_id = ? ORDER BY created_at DESC LIMIT ?`,
       scope.actorId,
-      scope.organizationId,
+      scope.brandId,
       scope.branchId,
       safeLimit,
     )
@@ -200,7 +200,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
 }
 
 const selectColumns = `SELECT
-  intent_id, actor_id, organization_id, branch_id, operation_name, target_json,
+  intent_id, actor_id, brand_id, branch_id, operation_name, target_json,
   payload_fingerprint, idempotency_key, state, dispatch_phase, dispatch_attempt_count,
   created_at, updated_at, first_dispatch_at, last_dispatch_at, last_reconciled_at,
   resolved_at, resolution_kind, resolution_code, result_type, result_id, result_version
@@ -219,6 +219,8 @@ async function initializeDatabase(
       await database.execAsync(`PRAGMA journal_mode = WAL; ${createTableSql} PRAGMA user_version = ${schemaVersion};`)
     } else if (version === 1) {
       await migrateVersionOne(database, createLegacyIntentId)
+    } else if (version === 2) {
+      await migrateVersionTwo(database)
     }
     const integrity = await database.getFirstAsync<{ quick_check: string }>("PRAGMA quick_check")
     if (integrity?.quick_check !== "ok") throw new Error("Command journal integrity check failed")
@@ -241,7 +243,7 @@ async function migrateVersionOne(database: SQLiteDatabaseLike, createLegacyInten
       const target = legacyTarget(row.operation_name, row.target_reference)
       await transaction.runAsync(
         `INSERT INTO command_intents (
-          intent_id, actor_id, organization_id, branch_id, operation_name, target_json,
+          intent_id, actor_id, brand_id, branch_id, operation_name, target_json,
           payload_fingerprint, idempotency_key, state, dispatch_phase, dispatch_attempt_count,
           created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 'request_started', 1, ?, ?)`,
@@ -253,12 +255,26 @@ async function migrateVersionOne(database: SQLiteDatabaseLike, createLegacyInten
   })
 }
 
+async function migrateVersionTwo(database: SQLiteDatabaseLike) {
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    // Version 2 stored the previous tenant scope. Retain those rows for audit and
+    // recovery evidence while moving all new commands to explicit Brand scope.
+    await transaction.execAsync(
+      `ALTER TABLE command_intents RENAME COLUMN organization_id TO brand_id;
+       DROP INDEX IF EXISTS index_command_intents_active_scope;
+       CREATE INDEX index_command_intents_active_scope
+         ON command_intents (actor_id, brand_id, branch_id, state, created_at);
+       PRAGMA user_version = ${schemaVersion};`,
+    )
+  })
+}
+
 const operationSql = commandOperations.map((operation) => `'${operation}'`).join(", ")
 const createTableSql = `
   CREATE TABLE command_intents (
     intent_id TEXT NOT NULL PRIMARY KEY,
     actor_id TEXT NOT NULL,
-    organization_id TEXT NOT NULL,
+    brand_id TEXT NOT NULL,
     branch_id TEXT NOT NULL,
     operation_name TEXT NOT NULL CHECK (operation_name IN (${operationSql})),
     target_json TEXT NOT NULL CHECK (length(target_json) BETWEEN 2 AND 1000),
@@ -282,14 +298,14 @@ const createTableSql = `
     CHECK ((result_type IS NULL) = (result_id IS NULL))
   );
   CREATE INDEX index_command_intents_active_scope
-    ON command_intents (actor_id, organization_id, branch_id, state, created_at);
+    ON command_intents (actor_id, brand_id, branch_id, state, created_at);
 `
 
 function decodeRow(row: CommandIntentRow): CommandIntent {
   if (!isCommandOperation(row.operation_name)) throw new Error("Command journal operation is invalid")
   const target = parseCommandTarget(row.operation_name, parseTargetJson(row.target_json))
   if (
-    !row.intent_id || !row.actor_id || !row.organization_id || !row.branch_id ||
+    !row.intent_id || !row.actor_id || !row.brand_id || !row.branch_id ||
     !row.idempotency_key || !/^[0-9a-f]{64}$/.test(row.payload_fingerprint) ||
     !isIntentState(row.state) || !isDispatchPhase(row.dispatch_phase) ||
     !Number.isInteger(row.dispatch_attempt_count) || row.dispatch_attempt_count < 0 ||
@@ -302,7 +318,7 @@ function decodeRow(row: CommandIntentRow): CommandIntent {
   return {
     intentId: row.intent_id,
     actorId: row.actor_id,
-    organizationId: row.organization_id,
+    brandId: row.brand_id,
     branchId: row.branch_id,
     operation: row.operation_name,
     target,

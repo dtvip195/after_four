@@ -13,12 +13,11 @@ import type {
   LoyaltySnapshot,
 } from "@/features/customers/types/customer"
 
-type CommandOptions = { idempotencyKey: string; version?: number; assuranceId?: string }
+type CommandOptions = { idempotencyKey: string; version?: number }
 
 function commandHeaders(options: CommandOptions) {
   const headers: Record<string, string> = { "Idempotency-Key": options.idempotencyKey }
   if (options.version !== undefined) headers["If-Match"] = `"v${options.version}"`
-  if (options.assuranceId) headers["X-Action-Assurance"] = options.assuranceId
   return headers
 }
 

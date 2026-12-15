@@ -17,7 +17,16 @@ module Identity
         validates :secret_verifier_digest, :csrf_verifier_digest,
           format: { with: /\A[0-9a-f]{64}\z/ }
         validates :authenticated_at, :last_seen_at, :idle_expires_at, :absolute_expires_at,
-          presence: true
+          :brand_id, :security_version, presence: true
+
+        before_validation :populate_retained_brand_scope, on: :create
+
+        private
+
+        def populate_retained_brand_scope
+          self.brand_id ||= user&.brand_id
+          self.security_version ||= user&.security_version
+        end
       end
     end
   end

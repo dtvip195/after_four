@@ -22,7 +22,7 @@ test("real Identity sign-in fails closed until action-bound MFA exists", async (
   const fixture = seedCatalogFixture()
 
   await page.goto("/sign-in")
-  await page.getByLabel("Organization ID").fill(fixture.organization_id)
+  await page.getByLabel("Brand ID").fill(fixture.brand_id)
   await page.getByLabel("Tên đăng nhập").fill(fixture.username)
   await page.getByLabel("Mật khẩu").fill("wrong password")
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()

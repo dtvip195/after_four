@@ -20,57 +20,108 @@ Rails.application.routes.draw do
         namespace :mobile do
           post "session", to: "sessions#create"
         end
-        post "auth/webauthn/authentication/options", to: "business_webauthn#authentication_options"
-        post "auth/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
-        post "auth/webauthn/registration/options", to: "business_webauthn#registration_options"
-        post "auth/webauthn/registration/verification", to: "business_webauthn#registration_verify"
-        post "auth/webauthn/session/options", to: "business_webauthn#session_options"
-        post "auth/webauthn/session/verification", to: "business_webauthn#session_verify"
-        post "auth/webauthn/action/options", to: "business_webauthn#action_options"
-        post "auth/webauthn/action/verification", to: "business_webauthn#action_verify"
+        post "auth/migration/webauthn/authentication/options", to: "business_webauthn#authentication_options"
+        post "auth/migration/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
+        post "auth/migration/webauthn/registration/options", to: "business_webauthn#registration_options"
+        post "auth/migration/webauthn/registration/verification", to: "business_webauthn#registration_verify"
+        post "auth/migration/webauthn/session/options", to: "business_webauthn#session_options"
+        post "auth/migration/webauthn/session/verification", to: "business_webauthn#session_verify"
+        post "auth/migration/webauthn/action/options", to: "business_webauthn#action_options"
+        post "auth/migration/webauthn/action/verification", to: "business_webauthn#action_verify"
       end
 
       if %w[runtime combined].include?(process_role)
         namespace :auth do
           resource :session, only: %i[show destroy]
         end
+        get "auth/session/branches", to: "workforce_branch_sessions#index"
+        patch "auth/session/branch", to: "workforce_branch_sessions#update"
         namespace :mobile do
           resource :session, only: %i[show destroy]
         end
-        post "platform/root/bootstrap/options", to: "platform_root_authentication#bootstrap_options"
-        post "platform/root/bootstrap/status", to: "platform_root_authentication#bootstrap_status"
-        post "platform/root/bootstrap/verification", to: "platform_root_authentication#bootstrap_verify"
-        post "platform/root/bootstrap/existing-credential/options",
+        post "platform/root/bootstrap/initialize", to: "platform_root_authentication#bootstrap_initialize"
+        post "platform/root/bootstrap/restart", to: "platform_root_authentication#bootstrap_restart"
+        post "platform/root/bootstrap/confirmation", to: "platform_root_authentication#bootstrap_confirm"
+        post "platform/root/migration/webauthn/bootstrap/options",
+          to: "platform_root_authentication#bootstrap_options"
+        post "platform/root/migration/webauthn/bootstrap/status",
+          to: "platform_root_authentication#bootstrap_status"
+        post "platform/root/migration/webauthn/bootstrap/verification",
+          to: "platform_root_authentication#bootstrap_verify"
+        post "platform/root/migration/webauthn/bootstrap/existing-credential/options",
           to: "platform_root_authentication#bootstrap_existing_credential_options"
-        post "platform/root/bootstrap/existing-credential/verification",
+        post "platform/root/migration/webauthn/bootstrap/existing-credential/verification",
           to: "platform_root_authentication#bootstrap_existing_credential_verify"
-        post "platform/root/authentication/options", to: "platform_root_authentication#authentication_options"
         post "platform/root/authentication/verification", to: "platform_root_authentication#authentication_verify"
-        post "platform/root/recovery/options", to: "platform_root_authentication#recovery_options"
-        post "platform/root/recovery/verification", to: "platform_root_authentication#recovery_verify"
-        post "owner/invitation/options", to: "owner_authentication#invitation_options"
-        post "owner/invitation/verification", to: "owner_authentication#invitation_verify"
-        post "owner/authentication/options", to: "owner_authentication#authentication_options"
+        post "platform/root/recovery/pin-reset", to: "platform_root_authentication#pin_reset_start"
+        post "platform/root/recovery/pin-reset/confirmation",
+          to: "platform_root_authentication#pin_reset_complete"
+        post "platform/root/recovery/totp", to: "platform_root_authentication#totp_recovery_start"
+        post "platform/root/recovery/totp/confirmation",
+          to: "platform_root_authentication#totp_recovery_confirm"
+        post "platform/root/migration/webauthn/authentication/options",
+          to: "platform_root_authentication#legacy_authentication_options"
+        post "platform/root/migration/webauthn/authentication/verification",
+          to: "platform_root_authentication#legacy_authentication_verify"
+        post "platform/root/migration/webauthn/recovery/options",
+          to: "platform_root_authentication#recovery_options"
+        post "platform/root/migration/webauthn/recovery/verification",
+          to: "platform_root_authentication#recovery_verify"
+        post "owner/migration/webauthn/invitation/options", to: "owner_authentication#invitation_options"
+        post "owner/migration/webauthn/invitation/verification", to: "owner_authentication#invitation_verify"
+        post "owner/migration/webauthn/authentication/options", to: "owner_authentication#authentication_options"
+        post "owner/migration/webauthn/authentication/verification",
+          to: "owner_authentication#legacy_authentication_verify"
         post "owner/authentication/verification", to: "owner_authentication#authentication_verify"
-        post "owner/recovery/options", to: "owner_authentication#recovery_options"
-        post "owner/recovery/verification", to: "owner_authentication#recovery_verify"
-        post "workforce-invitations/acceptance", to: "workforce_invitations#accept"
-        post "workforce-recoveries", to: "workforce_recoveries#create"
+        post "owner/migration/webauthn/recovery/options", to: "owner_authentication#recovery_options"
+        post "owner/migration/webauthn/recovery/verification", to: "owner_authentication#recovery_verify"
+        post "workforce/migration/webauthn/invitations/acceptance", to: "workforce_invitations#accept"
+        post "workforce/migration/webauthn/recoveries", to: "workforce_recoveries#create"
 
         get "platform/root/session", to: "platform_root_authentication#show"
         delete "platform/root/session", to: "platform_root_authentication#destroy"
+        post "platform/root/migration/initialize", to: "platform_root_authentication#migration_initialize"
+        post "platform/root/migration/restart", to: "platform_root_authentication#migration_restart"
+        post "platform/root/migration/confirmation", to: "platform_root_authentication#migration_confirm"
         get "owner/session", to: "owner_authentication#show"
         delete "owner/session", to: "owner_authentication#destroy"
         post "owner/step-up/options", to: "owner_authentication#step_up_options"
         post "owner/step-up/verification", to: "owner_authentication#step_up_verify"
-        post "owner/factors/options", to: "owner_authentication#factor_options"
-        post "owner/factors/verification", to: "owner_authentication#factor_verify"
-        delete "owner/factors/:id", to: "owner_authentication#factor_revoke"
+        post "owner/migration/webauthn/factors/options", to: "owner_authentication#factor_options"
+        post "owner/migration/webauthn/factors/verification", to: "owner_authentication#factor_verify"
+        delete "owner/migration/webauthn/factors/:id", to: "owner_authentication#factor_revoke"
         get "owner/administration/dashboard", to: "owner_administration#dashboard"
-        get "owner/administration/organizations", to: "owner_administration#list_organizations"
-        post "owner/administration/organizations", to: "owner_administration#create_organization"
-        get "owner/administration/branches", to: "owner_administration#list_branches"
-        post "owner/administration/branches", to: "owner_administration#create_branch"
+        get "owner/brand/branches", to: "owner_brand_management#list_branches"
+        post "owner/brand/branches", to: "owner_brand_management#create_branch"
+        patch "owner/brand/branches/:id/status", to: "owner_brand_management#transition_branch"
+        get "owner/brand/accounts", to: "owner_brand_management#list_accounts"
+        post "owner/brand/accounts", to: "owner_brand_management#create_account"
+        patch "owner/brand/accounts/:id/status", to: "owner_brand_management#transition_account"
+        get "owner/settings/permissions/catalogue", to: "owner_permission_settings#catalogue"
+        get "owner/settings/permissions/profiles", to: "owner_permission_settings#list_profiles"
+        get "owner/settings/permissions/assignments", to: "owner_permission_settings#list_assignments"
+        get "owner/settings/permissions/directory", to: "owner_permission_settings#directory"
+        post "owner/settings/permissions/profiles", to: "owner_permission_settings#create_profile"
+        post "owner/settings/permissions/profiles/:profile_id/revisions",
+          to: "owner_permission_settings#create_revision"
+        post "owner/settings/permissions/profiles/:profile_id/revisions/:revision_id/publication",
+          to: "owner_permission_settings#publish_revision"
+        delete "owner/settings/permissions/profiles/:profile_id",
+          to: "owner_permission_settings#archive_profile"
+        post "owner/settings/permissions/assignments",
+          to: "owner_permission_settings#assign_account"
+        delete "owner/settings/permissions/assignments/:membership_id",
+          to: "owner_permission_settings#end_assignment"
+        # The Organization-shaped directory remains available only as an explicit
+        # compatibility bridge while historical rows are contracted.
+        get "owner/migration/organization/administration/organizations",
+          to: "owner_administration#list_organizations"
+        post "owner/migration/organization/administration/organizations",
+          to: "owner_administration#create_organization"
+        get "owner/migration/organization/administration/branches",
+          to: "owner_administration#list_branches"
+        post "owner/migration/organization/administration/branches",
+          to: "owner_administration#create_branch"
         get "owner/administration/branch-onboarding", to: "owner_administration#list_branch_onboarding"
         patch "owner/administration/branches/:id/onboarding", to: "owner_administration#configure_branch"
         post "owner/administration/branches/:id/activation", to: "owner_administration#activate_branch"
@@ -112,10 +163,10 @@ Rails.application.routes.draw do
           to: "owner_administration#revoke_support_access"
         post "platform/root/step-up/options", to: "platform_root_authentication#step_up_options"
         post "platform/root/step-up/verification", to: "platform_root_authentication#step_up_verify"
-        post "platform/root/factors/options", to: "platform_root_authentication#factor_options"
-        post "platform/root/factors/verification", to: "platform_root_authentication#factor_verify"
-        delete "platform/root/factors/:id", to: "platform_root_authentication#factor_revoke"
-        post "platform/root/recovery-materials/rotation",
+        post "platform/root/migration/webauthn/factors/options", to: "platform_root_authentication#factor_options"
+        post "platform/root/migration/webauthn/factors/verification", to: "platform_root_authentication#factor_verify"
+        delete "platform/root/migration/webauthn/factors/:id", to: "platform_root_authentication#factor_revoke"
+        post "platform/root/migration/webauthn/recovery-materials/rotation",
           to: "platform_root_authentication#rotate_recovery_materials"
 
         get "platform/notifications", to: "platform_notifications#index"
@@ -139,6 +190,9 @@ Rails.application.routes.draw do
         patch "platform/administration/brands/:id", to: "platform_administration#update_brand"
         post "platform/administration/brands/:id/status", to: "platform_administration#transition_brand"
         get "platform/administration/owners", to: "platform_administration#list_owners"
+        post "platform/administration/owners", to: "platform_administration#create_owner"
+        post "platform/administration/brands/:id/owners",
+          to: "platform_administration#assign_owner_to_brand"
         post "platform/administration/brands/:brand_id/initial-owner-invitations",
           to: "platform_administration#invite_initial_owner"
         post "platform/administration/owner-invitations/:id/token-reissue",
@@ -149,13 +203,11 @@ Rails.application.routes.draw do
           to: "platform_administration#update_owner_identity"
         post "platform/administration/owners/:id/recovery",
           to: "platform_administration#issue_owner_recovery"
-        get "platform/administration/organizations", to: "platform_administration#list_organizations"
-        post "platform/administration/organizations", to: "platform_administration#create_organization"
-        post "platform/administration/organizations/:id/status",
-          to: "platform_administration#transition_organization"
+        get "platform/migration/organization/administration/organizations",
+          to: "platform_administration#list_organizations"
+        # Organization mutation routes were removed from the target control plane.
         get "platform/administration/branches", to: "platform_administration#list_branches"
-        post "platform/administration/branches", to: "platform_administration#create_branch"
-        post "platform/administration/branches/:id/status", to: "platform_administration#transition_branch"
+        # Branch mutations belong to the assigned Brand Owner control plane.
         get "platform/administration/accounts", to: "platform_administration#list_accounts"
         get "platform/administration/security", to: "platform_administration#security_center"
         delete "platform/administration/security/sessions/:id",

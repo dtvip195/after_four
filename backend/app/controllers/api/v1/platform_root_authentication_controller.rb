@@ -9,11 +9,13 @@ module Api
       before_action :require_platform_same_origin!, except: :show
       before_action :authenticate_platform_root!,
         only: %i[
+          migration_initialize migration_restart migration_confirm
           show destroy step_up_options step_up_verify factor_options factor_verify factor_revoke
           rotate_recovery_materials
         ]
       before_action :verify_platform_root_csrf!,
         only: %i[
+          migration_initialize migration_restart migration_confirm
           destroy step_up_options step_up_verify factor_options factor_verify factor_revoke
           rotate_recovery_materials
         ]
@@ -21,14 +23,16 @@ module Api
       rate_limit to: 10, within: 1.minute,
         only: %i[
           bootstrap_status bootstrap_options bootstrap_existing_credential_options
-          authentication_options recovery_options
+          legacy_authentication_options recovery_options
         ],
         by: -> { "#{request.remote_ip}:platform-root-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
       rate_limit to: 5, within: 5.minutes,
         only: %i[
-          bootstrap_verify bootstrap_existing_credential_verify
-          authentication_verify factor_verify recovery_verify
+          bootstrap_initialize bootstrap_restart bootstrap_confirm bootstrap_verify
+          bootstrap_existing_credential_verify legacy_authentication_verify
+          authentication_verify pin_reset_start pin_reset_complete
+          totp_recovery_start totp_recovery_confirm factor_verify recovery_verify
         ],
         by: -> { "#{request.remote_ip}:platform-root-#{action_name}" }, store: SECURITY_RATE_LIMIT_STORE,
         with: -> { render_rate_limit_failure }
@@ -48,6 +52,40 @@ module Api
       def bootstrap_options
         render_authentication_result(
           platform_root_authentication.call(operation: :bootstrap_options, token: params[:token])
+        )
+      end
+
+      def bootstrap_initialize
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :bootstrap_initialize,
+            token: params[:token],
+            account_identifier: params[:account_identifier],
+            pin: params[:pin],
+            pin_confirmation: params[:pin_confirmation]
+          ),
+          success_status: :created
+        )
+      end
+
+      def bootstrap_restart
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :bootstrap_restart,
+            token: params[:token]
+          )
+        )
+      end
+
+      def bootstrap_confirm
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :bootstrap_confirm,
+            token: params[:token],
+            totp_code: params[:totp_code],
+            recovery_materials_acknowledged: params[:recovery_materials_acknowledged]
+          ),
+          success_status: :created
         )
       end
 
@@ -89,30 +127,66 @@ module Api
         render_authentication_result(result, success_status: :created)
       end
 
-      def authentication_options
+      def legacy_authentication_options
         render_authentication_result(
-          platform_root_authentication.call(operation: :authentication_options)
+          platform_root_authentication.call(operation: :legacy_authentication_options)
         )
+      end
+
+      def legacy_authentication_verify
+        result = platform_root_authentication.call(
+          operation: :legacy_authentication_verify,
+          ceremony_id: params[:ceremony_id],
+          credential: credential_parameter,
+          client_label: request.user_agent
+        )
+        establish_platform_root_session(result)
       end
 
       def authentication_verify
         result = platform_root_authentication.call(
           operation: :authentication_verify,
-          ceremony_id: params[:ceremony_id],
-          credential: credential_parameter,
+          account_identifier: params[:account_identifier],
+          pin: params[:pin],
+          totp_code: params[:totp_code],
           client_label: request.user_agent
         )
-        return render_authentication_result(result) unless result.success?
+        establish_platform_root_session(result)
+      end
 
-        cookies[platform_root_cookie_name] = platform_root_cookie_options.merge(
-          value: result.payload.fetch(:cookie_value)
+      def migration_initialize
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :migration_initialize,
+            context: current_platform_context,
+            account_identifier: params[:account_identifier],
+            pin: params[:pin],
+            pin_confirmation: params[:pin_confirmation]
+          ),
+          success_status: :created
         )
-        render json: {
-          session: {
-            root_identity_id: result.payload.fetch(:root_identity_id),
-            csrf_token: result.payload.fetch(:csrf_token)
-          }
-        }, status: :created
+      end
+
+      def migration_restart
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :migration_restart,
+            context: current_platform_context
+          )
+        )
+      end
+
+      def migration_confirm
+        result = platform_root_authentication.call(
+          operation: :migration_confirm,
+          context: current_platform_context,
+          totp_code: params[:totp_code],
+          recovery_materials_acknowledged: params[:recovery_materials_acknowledged]
+        )
+        if result.success?
+          cookies.delete(platform_root_cookie_name, platform_root_cookie_options.except(:value, :expires))
+        end
+        render_authentication_result(result)
       end
 
       def show
@@ -149,9 +223,54 @@ module Api
           platform_root_authentication.call(
             operation: :step_up_verify,
             context: current_platform_context,
-            ceremony_id: params[:ceremony_id],
-            credential: credential_parameter,
+            action_code: params[:action_code],
+            totp_code: params[:totp_code],
             target_id: params[:target_id]
+          )
+        )
+      end
+
+      def pin_reset_start
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :pin_reset_start,
+            account_identifier: params[:account_identifier],
+            pin_reset_key: params[:pin_reset_key]
+          ),
+          success_status: :created
+        )
+      end
+
+      def pin_reset_complete
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :pin_reset_complete,
+            ceremony_id: params[:ceremony_id],
+            ceremony_token: params[:ceremony_token],
+            new_pin: params[:new_pin],
+            new_pin_confirmation: params[:new_pin_confirmation]
+          )
+        )
+      end
+
+      def totp_recovery_start
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :totp_recovery_start,
+            account_identifier: params[:account_identifier],
+            totp_recovery_key: params[:totp_recovery_key]
+          ),
+          success_status: :created
+        )
+      end
+
+      def totp_recovery_confirm
+        render_authentication_result(
+          platform_root_authentication.call(
+            operation: :totp_recovery_confirm,
+            ceremony_id: params[:ceremony_id],
+            ceremony_token: params[:ceremony_token],
+            totp_code: params[:totp_code]
           )
         )
       end
@@ -223,6 +342,20 @@ module Api
       end
 
       private
+
+      def establish_platform_root_session(result)
+        return render_authentication_result(result) unless result.success?
+
+        cookies[platform_root_cookie_name] = platform_root_cookie_options.merge(
+          value: result.payload.fetch(:cookie_value)
+        )
+        render json: {
+          session: {
+            root_identity_id: result.payload.fetch(:root_identity_id),
+            csrf_token: result.payload.fetch(:csrf_token)
+          }
+        }, status: :created
+      end
 
       def credential_parameter
         value = params.require(:credential)

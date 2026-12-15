@@ -189,7 +189,7 @@ RSpec.describe "POS Order reads for Branch Staff", type: :request do
   def sign_in_staff
     post "/api/v1/auth/session",
       params: {
-        organization_id: @organization.id,
+        brand_id: @brand.id,
         username: @staff.username,
         password: password
       },

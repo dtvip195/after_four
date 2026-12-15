@@ -104,6 +104,80 @@ unassigned_staff.password = password
 unassigned_staff.password_confirmation = password
 unassigned_staff.save!
 
+permission_owner = Identity::Infrastructure::Persistence::OwnerIdentityRecord
+  .find_or_initialize_by(owner_code: "catalog-e2e-permission-owner")
+permission_owner.assign_attributes(
+  display_name: "Catalog E2E Permission Owner",
+  status: "active",
+  activated_at: permission_owner.activated_at || Time.current
+)
+permission_owner.password = password
+permission_owner.password_confirmation = password
+permission_owner.save!
+
+create_permission_profile = lambda do |name:, description:, capability_codes:, report_grants: []|
+  profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.find_or_create_by!(
+    brand_id: brand.id,
+    name:
+  ) do |record|
+    record.description = description
+    record.status = "active"
+  end
+  profile.update!(description:, status: "active") unless
+    profile.description == description && profile.status == "active"
+
+  revision = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
+    .find_or_create_by!(permission_profile_id: profile.id, version: 1) do |record|
+      record.brand_id = brand.id
+      record.status = "published"
+      record.created_by_owner_identity_id = permission_owner.id
+      record.published_at = Time.current
+    end
+  capability_codes.each do |capability_code|
+    AccessControl::Infrastructure::Persistence::PermissionGrantRecord.find_or_create_by!(
+      permission_profile_revision_id: revision.id,
+      capability_code:
+    )
+  end
+  report_grants.each do |grant|
+    AccessControl::Infrastructure::Persistence::ReportPermissionGrantRecord.find_or_create_by!(
+      permission_profile_revision_id: revision.id,
+      **grant
+    )
+  end
+  revision
+end
+
+full_revision = create_permission_profile.call(
+  name: "Playwright full POS operations",
+  description: "Full real-browser operational acceptance permissions",
+  capability_codes: AccessControl::Domain::PermissionCatalogue::OPERATIONAL_CAPABILITIES,
+  report_grants: [
+    { report_category: "sales", period_scope: "daily", branch_scope: "current_branch" },
+    { report_category: "inventory_cost", period_scope: "custom", branch_scope: "current_branch" }
+  ]
+)
+staff_revision = create_permission_profile.call(
+  name: "Playwright restricted Staff",
+  description: "Read-only menu and Order access for negative authorization acceptance",
+  capability_codes: %w[pos.catalog.menu.read pos.orders.read]
+)
+
+assign_permission_profile = lambda do |user:, revision:|
+  membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
+    .find_or_initialize_by(user_id: user.id, branch_id: branch.id, status: "active")
+  membership.assign_attributes(
+    brand_id: brand.id,
+    permission_profile_revision_id: revision.id,
+    assigned_at: membership.assigned_at || Time.current,
+    assigned_by_owner_identity_id: permission_owner.id
+  )
+  membership.save!
+end
+assign_permission_profile.call(user: owner, revision: full_revision)
+assign_permission_profile.call(user: reviewer, revision: full_revision)
+assign_permission_profile.call(user: staff, revision: staff_revision)
+
 Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
   user_id: staff.id,
   organization_id: organization.id,

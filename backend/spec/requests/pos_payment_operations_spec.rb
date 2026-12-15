@@ -1206,7 +1206,7 @@ RSpec.describe "POS Payment operations API", type: :request do
 
   def sign_in_user(user)
     post "/api/v1/auth/session",
-      params: { organization_id: organization.id, username: user.username, password: password },
+      params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
     cookie = response.headers.fetch("Set-Cookie").split(";", 2).first

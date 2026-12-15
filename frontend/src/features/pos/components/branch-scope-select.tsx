@@ -14,12 +14,13 @@ import { useBranchScope } from "@/features/pos/branch-scope-context"
 function BranchScopeSelect() {
   const scope = useBranchScope()
   if (scope.loading) return <span className="text-xs text-muted-foreground">Đang xác minh Branch…</span>
-  if (!scope.branch) return <span className="text-xs font-medium text-destructive">Không có Branch được cấp quyền</span>
+  const hasMemberships = scope.directory?.brands.some((brand) => brand.branches.length > 0)
+  if (!hasMemberships) return <span className="text-xs font-medium text-destructive">Không có Branch được cấp quyền</span>
   return (
-    <Select value={scope.branch.id} onValueChange={scope.selectBranch}>
+    <Select value={scope.branch?.id} onValueChange={scope.selectBranch}>
       <SelectTrigger className="min-h-target max-w-64" aria-label="Branch vận hành">
         <MapPin aria-hidden="true" />
-        <SelectValue />
+        <SelectValue placeholder="Chọn Branch được cấp quyền" />
       </SelectTrigger>
       <SelectContent align="end">
         {scope.directory?.brands.map((brand) => (

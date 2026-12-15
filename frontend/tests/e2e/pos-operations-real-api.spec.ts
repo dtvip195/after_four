@@ -131,8 +131,16 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
   await openOrder(page, orderNumber)
   const refundCard = page.getByTestId("payment-refund-card")
   await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
-  await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
-  await expect(page.getByText("Máy chủ từ chối quyền")).toBeVisible()
+  const [refundResponse] = await Promise.all([
+    page.waitForResponse((response) => (
+      response.request().method() === "POST"
+      && new URL(response.url()).pathname.endsWith("/refunds")
+    )),
+    refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click(),
+  ])
+  expect(refundResponse.status()).toBe(404)
+  await expect(page.getByText("Không tìm thấy dữ liệu yêu cầu.").last()).toBeVisible()
+  await expect(refundCard.getByText("Chưa có yêu cầu hoàn tiền.")).toBeVisible()
 
   const otherBranchStatus = await page.evaluate(async (branchId) => {
     const response = await fetch(`/api/v1/branches/${branchId}/orders?page[limit]=30`)

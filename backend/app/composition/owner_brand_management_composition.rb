@@ -1,0 +1,43 @@
+module OwnerBrandManagementComposition
+  class Branches
+    def initialize(use_case:)
+      @use_case = use_case
+    end
+
+    def call(operation:, context:, **input)
+      unless Identity::Application::Contracts::TrustedOwnerContext.trusted?(context) &&
+        context.brand_id && context.owner_brand_assignment_id
+        return BrandManagement::Application::Contracts::OwnerBrandManagementResult.failure(
+          "authentication_required"
+        )
+      end
+
+      scope = BrandManagement::Application::Contracts::TrustedOwnerScope.__send__(
+        :issue,
+        owner_identity_id: context.owner_identity_id,
+        brand_id: context.brand_id
+      )
+      @use_case.call(operation:, context: scope, **input)
+    end
+  end
+
+  module_function
+
+  def branches
+    Branches.new(use_case: BrandManagement::Application::UseCases::ManageOwnerBrand.new(
+      repository:
+        BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
+          audit_log: PlatformAdministrationAuditLog.new
+        )
+    ))
+  end
+
+  def workforce_accounts
+    Identity::Application::UseCases::ManageOwnerWorkforceAccounts.new(
+      repository:
+        Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
+          audit_log: PlatformAdministrationAuditLog.new
+        )
+    )
+  end
+end
