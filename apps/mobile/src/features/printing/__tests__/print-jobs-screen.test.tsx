@@ -2,7 +2,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native"
 import type { PrintJob } from "@after-four/contracts"
 
 import { PrintJobsScreen } from "@/features/printing/print-jobs-screen"
-import { readPrintJobs, recordPrintEvent } from "@/features/operations/frontline-api"
+import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/operations/frontline-api"
 
 const mockExecuteCommand = jest.fn(async (execution: { dispatch: (key: string) => Promise<unknown> }) => execution.dispatch("stable-key"))
 
@@ -46,6 +46,18 @@ describe("PrintJobsScreen interrupted submission recovery", () => {
       status,
       latestReason: reason,
     }))
+    jest.mocked(createPrintJob).mockReset()
+  })
+
+  it("reports a malformed source UUID locally without creating a command", async () => {
+    const screen = await render(<PrintJobsScreen />)
+    await fireEvent.changeText(screen.getByLabelText("Source UUID"), "not-a-uuid")
+
+    await fireEvent.press(screen.getByText("Tạo Print Job"))
+
+    expect(await screen.findByText("Source UUID không hợp lệ.")).toBeTruthy()
+    expect(mockExecuteCommand).not.toHaveBeenCalled()
+    expect(createPrintJob).not.toHaveBeenCalled()
   })
 
   it("restores submitted jobs and only offers an audited transition to unknown before reprint", async () => {

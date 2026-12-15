@@ -28,6 +28,7 @@ function PrintJobsScreen() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [sourceIdError, setSourceIdError] = useState<string | null>(null)
   const executeCommand = useCommandExecutor()
 
   const load = useCallback(async () => {
@@ -42,9 +43,13 @@ function PrintJobsScreen() {
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
   const create = async () => {
-    if (!branch || !sourceId.trim()) return
+    if (!branch) return
+    if (!sourceId.trim()) {
+      setSourceIdError(messages.validation.errors.required)
+      return
+    }
     if (!isCanonicalUuid(sourceId.trim())) {
-      setError(messages.files.errors.source_uuid_invalid)
+      setSourceIdError(messages.files.errors.source_uuid_invalid)
       return
     }
     setBusy("create-print")
@@ -150,8 +155,8 @@ function PrintJobsScreen() {
           <Button style={{ flex: 1 }} variant={sourceKind === "customer_receipt" ? "secondary" : "outline"} onPress={() => setSourceKind("customer_receipt")}>Biên nhận</Button>
           <Button style={{ flex: 1 }} variant={sourceKind === "preparation_ticket" ? "secondary" : "outline"} onPress={() => setSourceKind("preparation_ticket")}>Phiếu pha chế</Button>
         </View>
-        <FormField label="Source UUID" autoCapitalize="none" autoCorrect={false} onChangeText={setSourceId} value={sourceId} />
-        <Button disabled={!hasCapability("pos.print_jobs.execute") || !isCanonicalUuid(sourceId.trim())} loading={busy === "create-print"} onPress={() => void create()}>Tạo Print Job</Button>
+        <FormField error={sourceIdError} label="Source UUID" autoCapitalize="none" autoCorrect={false} onChangeText={(value) => { setSourceId(value); setSourceIdError(null) }} value={sourceId} />
+        <Button disabled={!hasCapability("pos.print_jobs.execute")} loading={busy === "create-print"} onPress={() => void create()}>Tạo Print Job</Button>
       </Card>
       {loading && jobs.length === 0 ? <LoadingState /> : null}
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}

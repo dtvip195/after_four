@@ -25,6 +25,11 @@ vi:
       session_load_failed: Không thể tải ca tiền mặt.
       session_update_failed: Không thể cập nhật ca tiền mặt.
       amount_must_be_non_negative_integer: Số tiền VND phải là số nguyên không âm.
+      cash_reason_required: Vui lòng nhập lý do nghiệp vụ tiền mặt.
+      cash_handover_actor_required: Vui lòng nhập mã người nhận bàn giao.
+      cash_evidence_required: Vui lòng nhập tham chiếu bằng chứng tiền mặt.
+      cash_discrepancy_reference_required: Vui lòng nhập mã chênh lệch cần điều chỉnh.
+      cash_source_classification_required: Vui lòng nhập phân loại nguồn tiền.
       daily_closing_blocked: Daily Closing chưa thể hoàn tất do còn dữ liệu cần xử lý.
       daily_closing_configuration_invalid: Cấu hình Daily Closing không hợp lệ.
       daily_closing_day_invalid: Ngày vận hành của Daily Closing không hợp lệ.

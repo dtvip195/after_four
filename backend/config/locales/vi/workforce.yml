@@ -5,6 +5,21 @@ vi:
       workforce_invitation_acceptance_failed: Không thể chấp nhận lời mời. Vui lòng thử lại.
       workforce_invitation_creation_failed: Không thể tạo lời mời trong phạm vi được ủy quyền. Vui lòng thử lại.
       workforce_recovery_failed: Không thể khôi phục tài khoản. Vui lòng thử lại.
+      account_id_required: Vui lòng nhập mã tài khoản.
+      account_id_invalid: Mã tài khoản phải có từ 3 đến 100 ký tự và chỉ gồm chữ cái, chữ số, dấu chấm, gạch dưới hoặc gạch nối.
+      account_name_required: Vui lòng nhập tên tài khoản.
+      account_name_invalid: Tên tài khoản không được vượt quá 120 ký tự.
+      password_required: Vui lòng nhập mật khẩu.
+      password_invalid: Mật khẩu phải có từ 12 đến 128 ký tự.
+      password_confirmation_required: Vui lòng nhập lại mật khẩu.
+      password_confirmation_mismatch: Hai lần nhập mật khẩu không khớp.
+      workforce_invitation_token_required: Vui lòng nhập mã lời mời.
+      workforce_recovery_token_required: Vui lòng nhập mã khôi phục.
+      delegation_id_required: Vui lòng nhập mã ủy quyền.
+      username_required: Vui lòng nhập tên đăng nhập Staff.
+      username_invalid: Tên đăng nhập Staff phải có từ 3 đến 100 ký tự và chỉ gồm chữ cái, chữ số, dấu chấm, gạch dưới hoặc gạch nối.
+      email_required: Vui lòng nhập email Staff.
+      email_invalid: Email Staff không hợp lệ.
       recovery_failed_title: Khôi phục không thành công
     success:
       account_created: Tạo tài khoản thành công. Hãy gán tài khoản vào Branch trong Permission Settings.

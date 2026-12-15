@@ -2,6 +2,18 @@
 vi:
   owner:
     errors:
+      id_required: Vui lòng nhập mã Owner.
+      id_invalid: Mã Owner không hợp lệ.
+      id_taken: Mã Owner đã tồn tại. Vui lòng sử dụng mã khác.
+      name_required: Vui lòng nhập tên Owner.
+      name_invalid: Tên Owner không được vượt quá 120 ký tự.
+      password_required: Vui lòng nhập mật khẩu.
+      password_invalid: Mật khẩu phải có từ 12 đến 128 ký tự.
+      password_confirmation_required: Vui lòng nhập lại mật khẩu.
+      password_confirmation_mismatch: Hai lần nhập mật khẩu không khớp.
+      owner_invitation_token_required: Vui lòng nhập mã lời mời Owner.
+      owner_recovery_token_required: Vui lòng nhập mã khôi phục Owner.
+      passkey_label_required: Vui lòng nhập tên gợi nhớ cho Passkey.
       final_owner_continuity_required: Owner cuối cùng đang hoạt động không thể rời Brand. Hãy bổ nhiệm và kích hoạt một Owner khác trước.
       owner_creation_failed: Không thể tạo tài khoản Owner. Vui lòng kiểm tra thông tin và thử lại.
       owner_invitation_acceptance_failed: Không thể chấp nhận lời mời Owner. Vui lòng thử lại.

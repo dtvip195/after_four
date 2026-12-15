@@ -53,6 +53,10 @@ function PlatformBootstrapPage() {
   const [busy, setBusy] = useState(false)
 
   async function initialize() {
+    if (!token || accountIdentifier.trim().length < 3 || !/^\d{8,32}$/.test(pin) || pin !== pinConfirmation) {
+      setMessage(pin !== pinConfirmation ? messages.validation.errors.confirmation : messages.common.errors.invalid_input)
+      return
+    }
     setBusy(true); setMessage(null); setNotice(null)
     try {
       const payload = await initializePlatformRoot({ token, accountIdentifier, pin, pinConfirmation })
@@ -96,7 +100,7 @@ function PlatformBootstrapPage() {
       <p className="text-sm text-slate-400">Use at least 8 digits. Sequential, repeated, and common PINs are rejected.</p>
       {notice && <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>{notice}</AlertTitle><AlertDescription>The incomplete ceremony was cleared. Enter the Root Account and a new PIN to generate fresh one-time recovery material.</AlertDescription></Alert>}
       {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.bootstrap_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
-      <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || token.length === 0 || accountIdentifier.trim().length < 3 || pin.length < 8 || pin !== pinConfirmation}>{busy ? "Establishing Root…" : "Create PIN and recovery credentials"}</Button>
+      <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy}>{busy ? "Establishing Root…" : "Create PIN and recovery credentials"}</Button>
       <div className="space-y-2 border-t border-white/10 pt-4"><p className="text-sm text-slate-400">Lost the one-time response from an earlier incomplete attempt? Reset it before creating fresh material.</p><Button type="button" variant="outline" className="w-full border-amber-300/30 bg-transparent text-amber-100 hover:bg-amber-300/10 hover:text-amber-50" disabled={busy || token.length === 0} onClick={() => void restart()}>Restart incomplete enrollment</Button></div>
     </form> : <div className="space-y-6">
       <Alert className="border-amber-300/35 bg-amber-300/10 text-amber-50"><KeyRound /><AlertTitle>Store both credentials offline now</AlertTitle><AlertDescription>Each key has exactly one purpose, remains reusable after ordinary recovery, and will not be displayed again after activation.</AlertDescription></Alert>

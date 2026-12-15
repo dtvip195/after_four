@@ -43,6 +43,10 @@ function PlatformRecoveryPage() {
   }
 
   async function start() {
+    if (accountIdentifier.trim().length < 3 || recoveryKey.length < 20) {
+      setMessage(messages.common.errors.invalid_input)
+      return
+    }
     setBusy(true); setMessage(null)
     try {
       const payload = mode === "pin"
@@ -65,6 +69,14 @@ function PlatformRecoveryPage() {
 
   async function finish() {
     if (!ceremony) return
+    if (mode === "pin" && (!/^\d{8,32}$/.test(newPin) || newPin !== newPinConfirmation)) {
+      setMessage(newPin !== newPinConfirmation ? messages.validation.errors.confirmation : messages.common.errors.invalid_input)
+      return
+    }
+    if (mode === "totp" && !/^\d{6}$/.test(totpCode)) {
+      setMessage(messages.platform_root.errors.totp_required)
+      return
+    }
     setBusy(true); setMessage(null)
     try {
       if (mode === "pin") {
@@ -91,17 +103,17 @@ function PlatformRecoveryPage() {
       <div className="space-y-2"><Label htmlFor="recovery-account">Root Account</Label><Input id="recovery-account" autoComplete="username" value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
       <div className="space-y-2"><Label htmlFor="recovery-key">{mode === "pin" ? "PIN Reset Key" : "TOTP Recovery Key"}</Label><Input id="recovery-key" type="password" autoComplete="off" value={recoveryKey} onChange={(event) => setRecoveryKey(event.target.value)} required /></div>
       {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.root_recovery_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
-      <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || accountIdentifier.trim().length < 3 || recoveryKey.length < 20}>{busy ? "Validating recovery credential…" : mode === "pin" ? "Continue to PIN reset" : "Continue to authenticator enrollment"}</Button>
+      <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy}>{busy ? "Validating recovery credential…" : mode === "pin" ? "Continue to PIN reset" : "Continue to authenticator enrollment"}</Button>
     </form> : mode === "pin" ? <div className="space-y-4">
       <div className="space-y-2"><Label htmlFor="new-root-pin">New Root PIN</Label><Input id="new-root-pin" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={newPin} onChange={(event) => setNewPin(event.target.value)} /></div>
       <div className="space-y-2"><Label htmlFor="new-root-pin-confirmation">Confirm new Root PIN</Label><Input id="new-root-pin-confirmation" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={newPinConfirmation} onChange={(event) => setNewPinConfirmation(event.target.value)} /></div>
       {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.pin_reset_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
-      <Button className="h-11 w-full" disabled={busy || newPin.length < 8 || newPin !== newPinConfirmation} onClick={() => void finish()}>{busy ? "Resetting PIN…" : "Reset PIN and revoke Root sessions"}</Button>
+      <Button className="h-11 w-full" disabled={busy} onClick={() => void finish()}>{busy ? "Resetting PIN…" : "Reset PIN and revoke Root sessions"}</Button>
     </div> : totpEnrollment ? <div className="space-y-5">
       <div className="grid gap-5 rounded-lg border border-white/10 p-4 md:grid-cols-[auto_1fr]"><img className="size-48 rounded bg-white p-2" src={totpEnrollment.qrCodeDataUrl} alt="Replacement Google Authenticator enrollment QR code" /><div className="space-y-3"><div className="flex items-center gap-2 text-emerald-300"><Smartphone className="size-5" /><h2 className="font-semibold">Enroll the replacement authenticator</h2></div><p className="text-sm text-slate-400">Scan the QR code, or use this manual setup key:</p><code className="block break-all rounded bg-black/25 p-3 font-mono text-sm">{totpEnrollment.manualEntryKey}</code></div></div>
       <div className="space-y-2"><Label htmlFor="recovery-totp">Confirm the replacement with its current code</Label><Input id="recovery-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
       {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.totp_recovery_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
-      <Button className="h-11 w-full" disabled={busy || totpCode.length !== 6} onClick={() => void finish()}>{busy ? "Confirming authenticator…" : "Replace authenticator and revoke Root sessions"}</Button>
+      <Button className="h-11 w-full" disabled={busy} onClick={() => void finish()}>{busy ? "Confirming authenticator…" : "Replace authenticator and revoke Root sessions"}</Button>
     </div> : null}
   </CardContent></Card></main>
 }

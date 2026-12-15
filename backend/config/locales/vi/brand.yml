@@ -4,6 +4,11 @@ vi:
       brand_administration_load_failed: Không thể tải trang quản trị Brand. Vui lòng thử lại.
       active_membership_missing: Không có Brand membership đang active.
       growth_control_plane_load_failed: Không thể tải Stage E control plane.
+      brand_name_required: Vui lòng nhập tên Brand.
+      brand_name_invalid: Tên Brand không được vượt quá 200 ký tự.
+      brand_slug_required: Vui lòng nhập Brand ID / slug.
+      brand_slug_invalid: Brand ID / slug phải có từ 2 đến 80 ký tự, bắt đầu bằng chữ hoặc số và chỉ gồm chữ thường, số hoặc dấu gạch nối.
+      owner_assignment_required: Vui lòng chọn một Owner chưa được gán.
     success:
       created: Tạo Brand độc lập thành công. Platform Root không tạo Owner hoặc Branch trong thao tác này.
       branch_settings_verified: Branch operating settings và checklist đã được đánh giá lại.

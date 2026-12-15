@@ -6,10 +6,17 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/features/auth/auth-context"
 import { ApiError } from "@/lib/api-client"
+import { useFormValidation } from "@/hooks/use-form-validation"
+
+import type { FieldErrors } from "@/components/ui/form-validation"
+
+type SignInField = "brandId" | "username" | "password"
+const fieldIds: Record<SignInField, string> = { brandId: "brand-id", username: "username", password: "password" }
 
 function SignInPage() {
   const { session, signIn } = useAuth()
@@ -20,6 +27,7 @@ function SignInPage() {
   const [password, setPassword] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const validation = useFormValidation<SignInField>()
 
   if (session) return <Navigate to="/menu" replace />
 
@@ -41,8 +49,14 @@ function SignInPage() {
         <CardContent>
           <form
             className="space-y-4"
+            noValidate
             onSubmit={(event) => {
               event.preventDefault()
+              const errors: FieldErrors<SignInField> = {}
+              if (!brandId.trim()) errors.brandId = messages.authentication.errors.sign_in_brand_required
+              if (!username.trim()) errors.username = messages.authentication.errors.sign_in_account_required
+              if (!password) errors.password = messages.authentication.errors.sign_in_password_required
+              if (!validation.applyFieldErrors(errors)) return
               setSubmitting(true)
               setError(null)
               void signIn({ brandId, username, password })
@@ -59,36 +73,46 @@ function SignInPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+            {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
             <div className="space-y-2">
               <Label htmlFor="brand-id">Brand ID</Label>
               <Input
-                id="brand-id"
+                id={fieldIds.brandId}
                 value={brandId}
-                onChange={(event) => setBrandId(event.target.value)}
+                onChange={(event) => { setBrandId(event.target.value); validation.clearFieldError("brandId") }}
                 autoComplete="organization"
                 required
+                aria-invalid={Boolean(validation.fieldErrors.brandId)}
+                aria-describedby={validation.fieldErrors.brandId ? `${fieldIds.brandId}-error` : undefined}
               />
+              <FieldErrorMessage id={`${fieldIds.brandId}-error`} error={validation.fieldErrors.brandId} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="username">Tên đăng nhập</Label>
               <Input
-                id="username"
+                id={fieldIds.username}
                 value={username}
-                onChange={(event) => setUsername(event.target.value)}
+                onChange={(event) => { setUsername(event.target.value); validation.clearFieldError("username") }}
                 autoComplete="username"
                 required
+                aria-invalid={Boolean(validation.fieldErrors.username)}
+                aria-describedby={validation.fieldErrors.username ? `${fieldIds.username}-error` : undefined}
               />
+              <FieldErrorMessage id={`${fieldIds.username}-error`} error={validation.fieldErrors.username} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Mật khẩu</Label>
               <Input
-                id="password"
+                id={fieldIds.password}
                 type="password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) => { setPassword(event.target.value); validation.clearFieldError("password") }}
                 autoComplete="current-password"
                 required
+                aria-invalid={Boolean(validation.fieldErrors.password)}
+                aria-describedby={validation.fieldErrors.password ? `${fieldIds.password}-error` : undefined}
               />
+              <FieldErrorMessage id={`${fieldIds.password}-error`} error={validation.fieldErrors.password} />
             </div>
             <Button className="min-h-target w-full" disabled={submitting}>
               <LogIn aria-hidden="true" />

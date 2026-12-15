@@ -27,6 +27,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
   const [bank, setBank] = useState<BankTransferInstructions | null>(null)
   const [cancellation, setCancellation] = useState<CancellationCase | null>(null)
   const [reason, setReason] = useState("")
+  const [reasonError, setReasonError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -144,8 +145,12 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
           </>
         ) : hasCapability("pos.orders.cancel") ? (
           <>
-            <FormField label="Lý do hủy" maxLength={500} onChangeText={setReason} value={reason} />
-            <Button disabled={busy || reason.trim().length === 0} variant="danger" onPress={async () => {
+            <FormField error={reasonError} label="Lý do hủy" maxLength={500} onChangeText={(value) => { setReason(value); setReasonError(null) }} value={reason} />
+            <Button disabled={busy} variant="danger" onPress={async () => {
+              if (!reason.trim()) {
+                setReasonError(messages.common.errors.reason_required)
+                return
+              }
               try {
                 const next = await command("order.cancellation.request", { kind: "order", orderId: order.id }, { orderId: order.id, reason: reason.trim() }, (context) =>
                   requestCancellation(branch!.id, order.id, reason.trim(), context))

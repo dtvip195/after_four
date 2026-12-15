@@ -1,4 +1,5 @@
 import { expect, test, type Route } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 
 const branchId = "11111111-1111-4111-8111-111111111111"
 const variantId = "22222222-2222-4222-8222-222222222222"
@@ -131,6 +132,37 @@ test("stockout UI exposes loading, stale, unknown, permission and recovery state
   }, 403))
   await page.reload()
   await expect(page.getByText("Máy chủ từ chối quyền")).toBeVisible()
+})
+
+test("frontline invalid reasons and print identifiers stay local and visible", async ({ page }) => {
+  let mutations = 0
+  await page.route(`**/api/v1/branches/${branchId}/preparation-handoffs`, (route) => json(route, { data: [handoff("ready", 0)] }))
+  await page.route(`**/api/v1/branches/${branchId}/print-jobs`, async (route) => {
+    if (route.request().method() !== "GET") mutations += 1
+    return json(route, { data: [] })
+  })
+  await page.route(`**/api/v1/branches/${branchId}/catalog/availability`, (route) => json(route, { data: [availability(true, 0)] }))
+  await page.route(`**/api/v1/branches/${branchId}/catalog/variants/${variantId}/availability-changes`, (route) => {
+    mutations += 1
+    return json(route, { data: availability(false, 1) })
+  })
+
+  await page.goto("/service")
+  const preview = page.getByRole("button", { name: "Tạo preview" })
+  await expect(preview).toBeEnabled()
+  await preview.click()
+  await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_required)
+  await page.getByLabel("Order UUID").fill("not-a-uuid")
+  await preview.click()
+  await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_invalid)
+
+  await page.goto("/availability")
+  await page.getByRole("button", { name: /Paginated Product 001/ }).click()
+  const stockout = page.getByRole("button", { name: "Đánh dấu tạm hết" })
+  await expect(stockout).toBeEnabled()
+  await stockout.click()
+  await expect(page.getByRole("alert")).toContainText(messages.common.errors.reason_required)
+  expect(mutations).toBe(0)
 })
 
 test("Stage C workspaces fit phone, tablet and desktop with named, touch-sized actions", async ({ page }) => {

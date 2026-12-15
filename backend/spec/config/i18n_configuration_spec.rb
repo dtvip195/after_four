@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "I18n platform configuration" do
   it "restricts locale selection to English and Vietnamese" do
     expect(I18n.available_locales).to contain_exactly(:en, :vi)
-    expect(I18n.default_locale).to eq(:en)
+    expect(I18n.default_locale).to eq(:vi)
     expect(I18n.enforce_available_locales).to be(true)
   end
 

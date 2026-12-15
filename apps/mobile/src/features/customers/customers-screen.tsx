@@ -22,11 +22,18 @@ function CustomersScreen() {
   const [phone, setPhone] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [queryError, setQueryError] = useState<string | null>(null)
+  const [displayNameError, setDisplayNameError] = useState<string | null>(null)
+  const [phoneError, setPhoneError] = useState<string | null>(null)
   const [searched, setSearched] = useState(false)
   const executeCommand = useCommandExecutor()
 
   const search = async () => {
-    if (!branch || !query.trim()) return
+    if (!branch) return
+    if (!query.trim()) {
+      setQueryError(messages.validation.errors.required)
+      return
+    }
     setLoading(true)
     setError(null)
     setSearched(true)
@@ -36,7 +43,14 @@ function CustomersScreen() {
   }
 
   const register = async () => {
-    if (!branch || !displayName.trim() || !phone.trim()) return
+    if (!branch) return
+    const nextDisplayNameError = displayName.trim() ? null : messages.validation.errors.required
+    const nextPhoneError = /^0\d{9}$/.test(phone.trim())
+      ? null
+      : phone.trim() ? messages.operations.errors.invalid_mobile_number : messages.validation.errors.required
+    setDisplayNameError(nextDisplayNameError)
+    setPhoneError(nextPhoneError)
+    if (nextDisplayNameError || nextPhoneError) return
     setLoading(true)
     setError(null)
     try {
@@ -62,14 +76,14 @@ function CustomersScreen() {
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
       <Card>
         <AppText variant="section" weight="semibold">Tìm khách hàng</AppText>
-        <FormField label="Tên hoặc số điện thoại" onChangeText={setQuery} onSubmitEditing={() => void search()} value={query} />
-        <Button disabled={!query.trim()} loading={loading} onPress={() => void search()}>Tìm kiếm</Button>
+        <FormField error={queryError} label="Tên hoặc số điện thoại" onChangeText={(value) => { setQuery(value); setQueryError(null) }} onSubmitEditing={() => void search()} value={query} />
+        <Button loading={loading} onPress={() => void search()}>Tìm kiếm</Button>
       </Card>
       <Card>
         <AppText variant="section" weight="semibold">Đăng ký tại POS</AppText>
-        <FormField label="Tên hiển thị" maxLength={120} onChangeText={setDisplayName} value={displayName} />
-        <FormField label="Số điện thoại" inputMode="tel" maxLength={20} onChangeText={setPhone} value={phone} />
-        <Button disabled={!hasCapability("pos.customers.register") || !displayName.trim() || !phone.trim()} loading={loading} onPress={() => void register()}>Đăng ký</Button>
+        <FormField error={displayNameError} label="Tên hiển thị" maxLength={120} onChangeText={(value) => { setDisplayName(value); setDisplayNameError(null) }} value={displayName} />
+        <FormField error={phoneError} label="Số điện thoại" inputMode="tel" maxLength={20} onChangeText={(value) => { setPhone(value); setPhoneError(null) }} value={phone} />
+        <Button disabled={!hasCapability("pos.customers.register")} loading={loading} onPress={() => void register()}>Đăng ký</Button>
       </Card>
       {searched && customers.length === 0 && !loading ? <EmptyState title="Không có kết quả" /> : null}
       <View style={{ gap: spacing.sm }}>

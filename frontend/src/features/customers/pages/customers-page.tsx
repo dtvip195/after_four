@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -27,9 +28,19 @@ import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { useFormValidation } from "@/hooks/use-form-validation"
 
 import type { FormEvent } from "react"
+import type { FieldErrors } from "@/components/ui/form-validation"
 import type { CustomerPrivacyCase, CustomerProfile, CustomerPurchase, CustomerSummary } from "@/features/customers/types/customer"
+
+type SearchField = "query"
+type RegistrationField = "displayName" | "phone" | "email"
+const searchFieldIds: Record<SearchField, string> = { query: "customer-search" }
+const registrationFieldIds: Record<RegistrationField, string> = { displayName: "customer-displayName", phone: "customer-phone", email: "customer-email" }
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const phonePattern = /^0\d{9}$/
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function CustomersPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
@@ -45,6 +56,8 @@ function CustomersPage() {
   const [purpose, setPurpose] = useState("marketing_email")
   const [decision, setDecision] = useState<"granted" | "withdrawn">("withdrawn")
   const [requestType, setRequestType] = useState("access")
+  const searchValidation = useFormValidation<SearchField>()
+  const registrationValidation = useFormValidation<RegistrationField>()
   const branchId = branch?.id
 
   const loadProfile = useCallback(async (customerId: string, signal?: AbortSignal) => {
@@ -69,10 +82,15 @@ function CustomersPage() {
   }, [loadProfile, selectedId])
 
   async function search() {
-    if (!branchId || !query.trim()) return
+    if (!branchId) return
+    const normalized = query.trim()
+    const errors: FieldErrors<SearchField> = {}
+    if (!normalized) errors.query = messages.customers.errors.customer_search_required
+    else if (!uuidPattern.test(normalized) && !phonePattern.test(normalized)) errors.query = messages.customers.errors.customer_search_invalid
+    if (!searchValidation.applyFieldErrors(errors)) return
     setReadError(null)
     try {
-      const found = await searchCustomers(branchId, query.trim())
+      const found = await searchCustomers(branchId, normalized)
       setResults(found)
       if (found.length === 1) setSelectedId(found[0].id)
     } catch (caught: unknown) { setReadError(caught) }
@@ -87,6 +105,13 @@ function CustomersPage() {
       phone: String(form.get("phone") ?? "").trim(),
       email: String(form.get("email") ?? "").trim() || undefined,
     }
+    const errors: FieldErrors<RegistrationField> = {}
+    if (!input.displayName) errors.displayName = messages.customers.errors.customer_name_required
+    else if (input.displayName.length > 120) errors.displayName = messages.customers.errors.customer_name_invalid
+    if (!input.phone) errors.phone = messages.customers.errors.customer_phone_required
+    else if (!phonePattern.test(input.phone)) errors.phone = messages.customers.errors.customer_phone_invalid
+    if (input.email && !emailPattern.test(input.email)) errors.email = messages.customers.errors.customer_email_invalid
+    if (!registrationValidation.applyFieldErrors(errors)) return
     void runCommand("customer:register", JSON.stringify(input), (idempotencyKey) =>
       registerCustomer(branchId, input, { idempotencyKey }),
     ).then((customer) => {
@@ -167,11 +192,11 @@ function CustomersPage() {
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <section className="space-y-4">
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Search className="size-4" />Tìm Customer</CardTitle><CardDescription>Nhập đúng UUID hoặc số di động Việt Nam canonical 10 chữ số. Hệ thống không đoán hoặc sửa số.</CardDescription></CardHeader><CardContent className="flex gap-2"><Label htmlFor="customer-search" className="sr-only">UUID hoặc số điện thoại</Label><Input id="customer-search" className="min-h-target" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void search() }} placeholder="0901234567" /><Button className="min-h-target" onClick={() => void search()} disabled={!query.trim()}>Tìm</Button></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Search className="size-4" />Tìm Customer</CardTitle><CardDescription>Nhập đúng UUID hoặc số di động Việt Nam canonical 10 chữ số. Hệ thống không đoán hoặc sửa số.</CardDescription></CardHeader><CardContent className="space-y-2">{Object.keys(searchValidation.fieldErrors).length > 0 && <FormValidationSummary errors={searchValidation.fieldErrors} fieldIds={searchFieldIds} />}<div className="flex gap-2"><Label htmlFor={searchFieldIds.query} className="sr-only">UUID hoặc số điện thoại</Label><div className="flex-1"><Input id={searchFieldIds.query} className="min-h-target" value={query} onChange={(event) => { setQuery(event.target.value); searchValidation.clearFieldError("query") }} onKeyDown={(event) => { if (event.key === "Enter") void search() }} placeholder="0901234567" aria-invalid={Boolean(searchValidation.fieldErrors.query)} aria-describedby={searchValidation.fieldErrors.query ? `${searchFieldIds.query}-error` : undefined} /><FieldErrorMessage id={`${searchFieldIds.query}-error`} error={searchValidation.fieldErrors.query} /></div><Button className="min-h-target" onClick={() => void search()}>Tìm</Button></div></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><UsersRound className="size-4" />Kết quả tối thiểu hóa</CardTitle><CardDescription>Chỉ tên hiển thị, số masked và lifecycle; không lộ contact đầy đủ.</CardDescription></CardHeader><CardContent className="space-y-2">{results.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có kết quả.</p> : results.map((customer) => <button type="button" key={customer.id} className="flex min-h-target w-full items-center justify-between rounded-lg border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setSelectedId(customer.id)}><span><strong>{customer.displayName}</strong><span className="ml-2 font-mono text-xs text-muted-foreground">{customer.phoneMasked}</span></span><Badge variant={customer.lifecycleStatus === "active" ? "default" : "secondary"}>{customer.lifecycleStatus}</Badge></button>)}</CardContent></Card>
         {profile && <CustomerDetail key={profile.id} profile={profile} history={history} purpose={purpose} setPurpose={setPurpose} decision={decision} setDecision={setDecision} requestType={requestType} setRequestType={setRequestType} disabled={busySlot !== null || !commandReady} onConsent={saveConsent} onPrivacyCase={openPrivacyCase} onCorrect={correct} onAddNote={addNote} onDecidePrivacyCase={decidePrivacyCase} onAnonymize={anonymize} />}
       </section>
-      <form className="space-y-4" onSubmit={submitRegistration}><Card><CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Đăng ký Customer</CardTitle><CardDescription>Một số hiện tại hoặc đã từng dùng không được tự động gán lại.</CardDescription></CardHeader><CardContent className="space-y-3"><Field name="displayName" label="Tên hiển thị" /><Field name="phone" label="Số di động Việt Nam" inputMode="numeric" /><Field name="email" label="Email (tùy chọn)" type="email" required={false} /><Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} type="submit"><UserPlus />Tạo Profile</Button></CardContent></Card></form>
+      <form className="space-y-4" noValidate onSubmit={submitRegistration}><Card><CardHeader><CardTitle className="flex items-center gap-2"><UserPlus className="size-4" />Đăng ký Customer</CardTitle><CardDescription>Một số hiện tại hoặc đã từng dùng không được tự động gán lại.</CardDescription></CardHeader><CardContent className="space-y-3">{Object.keys(registrationValidation.fieldErrors).length > 0 && <FormValidationSummary errors={registrationValidation.fieldErrors} fieldIds={registrationFieldIds} />}<Field name="displayName" label="Tên hiển thị" error={registrationValidation.fieldErrors.displayName} onChange={() => registrationValidation.clearFieldError("displayName")} /><Field name="phone" label="Số di động Việt Nam" inputMode="numeric" error={registrationValidation.fieldErrors.phone} onChange={() => registrationValidation.clearFieldError("phone")} /><Field name="email" label="Email (tùy chọn)" type="email" required={false} error={registrationValidation.fieldErrors.email} onChange={() => registrationValidation.clearFieldError("email")} /><Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} type="submit"><UserPlus />Tạo Profile</Button></CardContent></Card></form>
     </div>
   </div>
 }
@@ -191,20 +216,39 @@ function CustomerDetail({ profile, history, purpose, setPurpose, decision, setDe
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
   const [preferredLanguage, setPreferredLanguage] = useState(profile.preferredLanguage)
+  type DetailField = "displayName" | "phone" | "email" | "note"
+  const detailFieldIds: Record<DetailField, string> = { displayName: "customer-correct-display-name", phone: "customer-correct-phone", email: "customer-correct-email", note: "customer-service-note" }
+  const validation = useFormValidation<DetailField>()
 
   function submitCorrection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const normalizedName = displayName.trim()
+    const normalizedPhone = phone.trim()
+    const normalizedEmail = email.trim()
+    const errors: FieldErrors<DetailField> = {}
+    if (!normalizedName) errors.displayName = messages.customers.errors.customer_name_required
+    else if (normalizedName.length > 120) errors.displayName = messages.customers.errors.customer_name_invalid
+    if (normalizedPhone && !phonePattern.test(normalizedPhone)) errors.phone = messages.customers.errors.customer_phone_invalid
+    if (normalizedEmail && !emailPattern.test(normalizedEmail)) errors.email = messages.customers.errors.customer_email_invalid
+    if (!validation.applyFieldErrors(errors)) return
     onCorrect({
-      displayName: displayName.trim(), preferredLanguage,
-      ...(phone.trim() ? { phone: phone.trim() } : {}),
-      ...(email.trim() ? { email: email.trim() } : {}),
+      displayName: normalizedName, preferredLanguage,
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+      ...(normalizedEmail ? { email: normalizedEmail } : {}),
     })
+  }
+
+  function saveNote() {
+    const errors: FieldErrors<DetailField> = {}
+    if (!note.trim()) errors.note = messages.customers.errors.service_note_required
+    if (!validation.applyFieldErrors(errors)) return
+    onAddNote(note.trim()); setNote("")
   }
 
   return <div className="space-y-4"><div className="grid gap-3 md:grid-cols-3"><Metric title="Customer" value={profile.displayName} detail={profile.phoneMasked ?? "Không còn contact"} /><Metric title="Điểm khả dụng" value={String(profile.loyalty.pointsBalance)} detail={`${profile.loyalty.movementSequence} movement`} /><Metric title="Retention review" value={new Date(profile.retentionReviewDueAt).toLocaleDateString("vi-VN")} detail={profile.retentionPolicyCode} /></div>
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Pencil className="size-4" />Controlled correction</CardTitle><CardDescription>Touch ID/passkey mới là bắt buộc. Bỏ trống phone/email để giữ nguyên contact hiện tại.</CardDescription></CardHeader><CardContent><form className="space-y-3" onSubmit={submitCorrection}><Field name="correct-display-name" label="Tên hiển thị" value={displayName} onChange={(event) => setDisplayName(event.target.value)} /><Field name="correct-phone" label="Số điện thoại mới (nếu đổi)" required={false} inputMode="numeric" value={phone} onChange={(event) => setPhone(event.target.value)} /><Field name="correct-email" label="Email mới (nếu đổi)" required={false} type="email" value={email} onChange={(event) => setEmail(event.target.value)} /><Select value={preferredLanguage} onValueChange={setPreferredLanguage}><SelectTrigger aria-label="Ngôn ngữ ưu tiên"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="vi">Tiếng Việt</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select><Button type="submit" disabled={disabled || !displayName.trim()}><ShieldCheck />Verify & correct</Button></form></CardContent></Card>
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><StickyNote className="size-4" />Service note</CardTitle><CardDescription>Chỉ ghi thông tin phục vụ cần thiết; note được mã hóa và append-only.</CardDescription></CardHeader><CardContent className="space-y-3"><Label htmlFor="customer-service-note">Nội dung</Label><Input id="customer-service-note" value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} /><Button variant="outline" disabled={disabled || !note.trim()} onClick={() => { onAddNote(note.trim()); setNote("") }}><StickyNote />Ghi note</Button></CardContent></Card>
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Pencil className="size-4" />Controlled correction</CardTitle><CardDescription>Touch ID/passkey mới là bắt buộc. Bỏ trống phone/email để giữ nguyên contact hiện tại.</CardDescription></CardHeader><CardContent><form className="space-y-3" noValidate onSubmit={submitCorrection}>{Object.keys(validation.fieldErrors).some((field) => field !== "note") && <FormValidationSummary errors={validation.fieldErrors} fieldIds={detailFieldIds} />}<Field name="correct-display-name" label="Tên hiển thị" value={displayName} error={validation.fieldErrors.displayName} onChange={(event) => { setDisplayName(event.target.value); validation.clearFieldError("displayName") }} /><Field name="correct-phone" label="Số điện thoại mới (nếu đổi)" required={false} inputMode="numeric" value={phone} error={validation.fieldErrors.phone} onChange={(event) => { setPhone(event.target.value); validation.clearFieldError("phone") }} /><Field name="correct-email" label="Email mới (nếu đổi)" required={false} type="email" value={email} error={validation.fieldErrors.email} onChange={(event) => { setEmail(event.target.value); validation.clearFieldError("email") }} /><Select value={preferredLanguage} onValueChange={setPreferredLanguage}><SelectTrigger aria-label="Ngôn ngữ ưu tiên"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="vi">Tiếng Việt</SelectItem><SelectItem value="en">English</SelectItem></SelectContent></Select><Button type="submit" disabled={disabled}><ShieldCheck />Verify & correct</Button></form></CardContent></Card>
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><StickyNote className="size-4" />Service note</CardTitle><CardDescription>Chỉ ghi thông tin phục vụ cần thiết; note được mã hóa và append-only.</CardDescription></CardHeader><CardContent className="space-y-3">{validation.fieldErrors.note && <FormValidationSummary errors={{ note: validation.fieldErrors.note }} fieldIds={detailFieldIds} />}<Label htmlFor={detailFieldIds.note}>Nội dung</Label><Input id={detailFieldIds.note} value={note} maxLength={500} onChange={(event) => { setNote(event.target.value); validation.clearFieldError("note") }} aria-invalid={Boolean(validation.fieldErrors.note)} aria-describedby={validation.fieldErrors.note ? `${detailFieldIds.note}-error` : undefined} /><FieldErrorMessage id={`${detailFieldIds.note}-error`} error={validation.fieldErrors.note} /><Button variant="outline" disabled={disabled} onClick={saveNote}><StickyNote />Ghi note</Button></CardContent></Card>
     </div>
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Gift className="size-4" />Consent timeline</CardTitle><CardDescription>Không có opt-in mặc định. Grant/withdrawal là sự kiện append-only.</CardDescription></CardHeader><CardContent className="grid gap-3 md:grid-cols-3"><Select value={purpose} onValueChange={setPurpose}><SelectTrigger aria-label="Mục đích consent"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="service_contact">Service contact</SelectItem><SelectItem value="marketing_email">Marketing email</SelectItem><SelectItem value="marketing_sms">Marketing SMS</SelectItem><SelectItem value="marketing_call">Marketing call</SelectItem></SelectContent></Select><Select value={decision} onValueChange={(value) => setDecision(value as "granted" | "withdrawn")}><SelectTrigger aria-label="Quyết định consent"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="withdrawn">Withdrawn</SelectItem><SelectItem value="granted">Granted</SelectItem></SelectContent></Select><Button className="min-h-target" disabled={disabled} onClick={onConsent}>Ghi nhận quyết định</Button><div className="md:col-span-3 flex flex-wrap gap-2">{Object.entries(profile.consent).map(([key, value]) => <Badge key={key} variant="outline">{key}: {value}</Badge>)}</div></CardContent></Card>
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Clock3 className="size-4" />Yêu cầu quyền dữ liệu</CardTitle><CardDescription>Mở case với SLA; quyết định, xác minh và anonymization đều yêu cầu quyền quản lý customer phù hợp.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex gap-2"><Select value={requestType} onValueChange={setRequestType}><SelectTrigger aria-label="Loại yêu cầu"><SelectValue /></SelectTrigger><SelectContent>{["access", "correction", "restriction", "objection", "withdrawal", "export", "anonymization"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Button variant="outline" className="min-h-target" disabled={disabled} onClick={onPrivacyCase}>Mở case</Button></div><div className="space-y-3">{profile.privacyCases.map((privacyCase) => <PrivacyCaseRow key={privacyCase.id} privacyCase={privacyCase} disabled={disabled} onDecide={onDecidePrivacyCase} onAnonymize={onAnonymize} />)}{profile.privacyCases.length === 0 && <p className="text-sm text-muted-foreground">Chưa có privacy case.</p>}</div></CardContent></Card>
@@ -220,12 +264,26 @@ function PrivacyCaseRow({ privacyCase, disabled, onDecide, onAnonymize }: {
   const [decision, setDecision] = useState<"approve" | "reject">("reject")
   const [verificationState, setVerificationState] = useState<"verified" | "failed">("failed")
   const [reason, setReason] = useState("")
+  type PrivacyField = "verification" | "reason"
+  const privacyFieldIds: Record<PrivacyField, string> = { verification: `privacy-verification-${privacyCase.id}`, reason: `privacy-reason-${privacyCase.id}` }
+  const validation = useFormValidation<PrivacyField>()
   const pending = privacyCase.status === "received" || privacyCase.status === "verifying"
   const approvedAnonymization = privacyCase.requestType === "anonymization" && privacyCase.status === "approved" && privacyCase.verificationState === "verified"
-  return <div className="rounded-lg border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{privacyCase.requestType} · {privacyCase.id.slice(0, 8)}</p><p className="text-xs text-muted-foreground">Action due {new Date(privacyCase.actionDueAt).toLocaleString("vi-VN")}</p></div><div className="flex gap-2"><Badge variant="outline">{privacyCase.verificationState}</Badge><Badge>{privacyCase.status}</Badge></div></div>{pending && <div className="mt-3 grid gap-2 md:grid-cols-[10rem_10rem_minmax(0,1fr)_auto]"><Select value={verificationState} onValueChange={(value) => setVerificationState(value as "verified" | "failed")}><SelectTrigger aria-label="Trạng thái xác minh"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="failed">Failed</SelectItem><SelectItem value="verified">Verified</SelectItem></SelectContent></Select><Select value={decision} onValueChange={(value) => setDecision(value as "approve" | "reject")}><SelectTrigger aria-label="Quyết định case"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="reject">Reject</SelectItem><SelectItem value="approve">Approve</SelectItem></SelectContent></Select><Input aria-label="Lý do quyết định" placeholder="Bằng chứng và lý do" maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /><Button disabled={disabled || !reason.trim() || (decision === "approve" && verificationState !== "verified")} onClick={() => onDecide(privacyCase, { decision, verificationState, reason: reason.trim() })}>Verify & decide</Button></div>}{approvedAnonymization && <div className="mt-3 flex gap-2"><Input aria-label="Lý do anonymization" placeholder="Lý do thực thi approved case" maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /><Button variant="destructive" disabled={disabled || !reason.trim()} onClick={() => onAnonymize(privacyCase, reason.trim())}>Verify & anonymize</Button></div>}</div>
+  function decideCase() {
+    const errors: FieldErrors<PrivacyField> = {}
+    if (!reason.trim()) errors.reason = messages.customers.errors.privacy_reason_required
+    if (decision === "approve" && verificationState !== "verified") errors.verification = messages.customers.errors.privacy_verification_required
+    if (validation.applyFieldErrors(errors)) onDecide(privacyCase, { decision, verificationState, reason: reason.trim() })
+  }
+  function anonymizeCase() {
+    const errors: FieldErrors<PrivacyField> = {}
+    if (!reason.trim()) errors.reason = messages.customers.errors.anonymization_reason_required
+    if (validation.applyFieldErrors(errors)) onAnonymize(privacyCase, reason.trim())
+  }
+  return <div className="rounded-lg border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{privacyCase.requestType} · {privacyCase.id.slice(0, 8)}</p><p className="text-xs text-muted-foreground">Action due {new Date(privacyCase.actionDueAt).toLocaleString("vi-VN")}</p></div><div className="flex gap-2"><Badge variant="outline">{privacyCase.verificationState}</Badge><Badge>{privacyCase.status}</Badge></div></div>{Object.keys(validation.fieldErrors).length > 0 && <div className="mt-3"><FormValidationSummary errors={validation.fieldErrors} fieldIds={privacyFieldIds} /></div>}{pending && <div className="mt-3 grid gap-2 md:grid-cols-[10rem_10rem_minmax(0,1fr)_auto]"><div><Select value={verificationState} onValueChange={(value) => { setVerificationState(value as "verified" | "failed"); validation.clearFieldError("verification") }}><SelectTrigger id={privacyFieldIds.verification} aria-label="Trạng thái xác minh" aria-invalid={Boolean(validation.fieldErrors.verification)} aria-describedby={validation.fieldErrors.verification ? `${privacyFieldIds.verification}-error` : undefined}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="failed">Failed</SelectItem><SelectItem value="verified">Verified</SelectItem></SelectContent></Select><FieldErrorMessage id={`${privacyFieldIds.verification}-error`} error={validation.fieldErrors.verification} /></div><Select value={decision} onValueChange={(value) => setDecision(value as "approve" | "reject")}><SelectTrigger aria-label="Quyết định case"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="reject">Reject</SelectItem><SelectItem value="approve">Approve</SelectItem></SelectContent></Select><div><Input id={privacyFieldIds.reason} aria-label="Lý do quyết định" placeholder="Bằng chứng và lý do" maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); validation.clearFieldError("reason") }} aria-invalid={Boolean(validation.fieldErrors.reason)} aria-describedby={validation.fieldErrors.reason ? `${privacyFieldIds.reason}-error` : undefined} /><FieldErrorMessage id={`${privacyFieldIds.reason}-error`} error={validation.fieldErrors.reason} /></div><Button disabled={disabled} onClick={decideCase}>Verify & decide</Button></div>}{approvedAnonymization && <div className="mt-3 flex gap-2"><div className="flex-1"><Input id={privacyFieldIds.reason} aria-label="Lý do anonymization" placeholder="Lý do thực thi approved case" maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); validation.clearFieldError("reason") }} aria-invalid={Boolean(validation.fieldErrors.reason)} aria-describedby={validation.fieldErrors.reason ? `${privacyFieldIds.reason}-error` : undefined} /><FieldErrorMessage id={`${privacyFieldIds.reason}-error`} error={validation.fieldErrors.reason} /></div><Button variant="destructive" disabled={disabled} onClick={anonymizeCase}>Verify & anonymize</Button></div>}</div>
 }
 
 function Metric({ title, value, detail }: { title: string; value: string; detail: string }) { return <Card><CardHeader className="pb-2"><CardDescription>{title}</CardDescription><CardTitle>{value}</CardTitle></CardHeader><CardContent className="text-xs text-muted-foreground">{detail}</CardContent></Card> }
-function Field({ name, label, required = true, ...props }: { name: string; label: string; required?: boolean } & React.ComponentProps<"input">) { const id = `customer-${name}`; return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Input id={id} name={name} required={required} {...props} /></div> }
+function Field({ name, label, required = true, error, ...props }: { name: string; label: string; required?: boolean; error?: string } & React.ComponentProps<"input">) { const id = `customer-${name}`; const errorId = `${id}-error`; return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Input id={id} name={name} required={required} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} {...props} /><FieldErrorMessage id={errorId} error={error} /></div> }
 
 export { CustomersPage }

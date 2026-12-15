@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 
 const rootId = "00000000-0000-4000-8000-000000000001"
 const ownerId = "00000000-0000-4000-8000-000000000003"
@@ -58,7 +59,7 @@ test("Root creates an independent password Owner without invitation material", a
   page.once("dialog", (dialog) => dialog.accept("123456"))
   await page.getByRole("button", { name: "Create Owner with TOTP step-up" }).click()
 
-  await expect(page.getByRole("alert").filter({ hasText: "Independent Owner account created" })).toBeVisible()
+  await expect(page.getByRole("alert").filter({ hasText: messages.owner.success.created })).toBeVisible()
   await expect(page.getByText("Owner One", { exact: true })).toBeVisible()
   await expect(page.getByText("unassigned", { exact: true })).toBeVisible()
   await expect(page.getByText(/invitation token/i)).toHaveCount(0)

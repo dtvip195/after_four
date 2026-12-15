@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { messages } from "@after-four/contracts"
 
 import {
   drainPreparationDispatches,
@@ -139,7 +140,7 @@ test("Branch Staff cannot elevate into owner financial authority", async ({ page
     refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click(),
   ])
   expect(refundResponse.status()).toBe(404)
-  await expect(page.getByText("Không tìm thấy dữ liệu yêu cầu.").last()).toBeVisible()
+  await expect(page.getByText(messages.common.errors.resource_not_found).last()).toBeVisible()
   await expect(refundCard.getByText("Chưa có yêu cầu hoàn tiền.")).toBeVisible()
 
   const otherBranchStatus = await page.evaluate(async (branchId) => {
@@ -262,7 +263,7 @@ test("a gateway timeout before request acceptance creates no Order and permits o
   })
 
   await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
-  await expect(page.getByText("Request timed out before server acceptance.")).toBeVisible()
+  await expect(page.getByText(messages.common.errors.internal_error)).toBeVisible()
   await page.goto("/orders")
   await expect(page.getByRole("button").filter({ hasText: /^AF-/ })).toHaveCount(0)
 
@@ -421,7 +422,7 @@ test("POS renders loading, empty, and failed read states without inventing data"
 
   failMenu = true
   await page.reload()
-  await expect(page.getByText("Menu unavailable")).toBeVisible()
+  await expect(page.getByText(messages.common.errors.internal_error)).toBeVisible()
   await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toHaveCount(0)
 })
 

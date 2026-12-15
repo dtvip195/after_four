@@ -1,13 +1,11 @@
-import { useId, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Eye, FileLock2, Plus, Send, Store } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { CatalogForm, SelectField, TextField } from "@/features/catalog/components/catalog-administration-controls"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 
 import type { CatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
@@ -48,11 +46,9 @@ function CatalogCommercialPanel({
               <CardDescription>VND integer minor units; không có fallback.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form
+              <CatalogForm
                 className="grid gap-3 sm:grid-cols-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  const form = new FormData(event.currentTarget)
+                onSubmit={(form) => {
                   const utcTime = String(form.get("effective_from"))
                   void mutations.createPrice(
                     variantId,
@@ -79,10 +75,10 @@ function CatalogCommercialPanel({
                   pattern="[1-9][0-9]*"
                 />
                 <TextField name="effective_from" label="Hiệu lực từ (UTC)" type="datetime-local" />
-                <Button className="sm:col-span-2" disabled={busy || !variantId}>
+                <Button className="sm:col-span-2" disabled={busy}>
                   <Plus aria-hidden="true" />Tạo Draft Price
                 </Button>
-              </form>
+              </CatalogForm>
             </CardContent>
           </Card>
           <div className="space-y-2">
@@ -126,18 +122,16 @@ function CatalogCommercialPanel({
                     )}
                   </div>
                   {(price.lifecycle_status === "draft" || price.lifecycle_status === "submitted") && (
-                    <form
+                    <CatalogForm
                       className="flex w-full flex-col gap-2 sm:flex-row"
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        const reason = String(new FormData(event.currentTarget).get("reason") ?? "")
+                      onSubmit={(form) => {
+                        const reason = String(form.get("reason") ?? "")
                         void mutations.cancelPrice(price.id, reason, price.lock_version)
                       }}
                     >
-                      <Label className="sr-only" htmlFor={`cancel-price-${price.id}`}>Lý do cancel Price</Label>
-                      <Input id={`cancel-price-${price.id}`} name="reason" placeholder="Lý do cancel" required />
+                      <div className="flex-1"><TextField name="reason" label="Lý do cancel Price" labelClassName="sr-only" /></div>
                       <Button type="submit" size="sm" variant="outline" disabled={busy}>Cancel</Button>
-                    </form>
+                    </CatalogForm>
                   )}
                   <details className="w-full rounded-md border border-border px-3 py-2 text-xs">
                     <summary className="cursor-pointer font-medium">Provenance &amp; publication evidence</summary>
@@ -303,57 +297,6 @@ function MenuPreview({ menu }: { menu: BranchCommercialMenu }) {
         ))}
       </div>
     </section>
-  )
-}
-
-function TextField({
-  name,
-  label,
-  type = "text",
-  inputMode,
-  pattern,
-}: {
-  name: string
-  label: string
-  type?: string
-  inputMode?: "numeric"
-  pattern?: string
-}) {
-  const id = useId()
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} name={name} type={type} inputMode={inputMode} pattern={pattern} required />
-    </div>
-  )
-}
-
-function SelectField({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  options: Array<{ value: string; label: string }>
-}) {
-  const id = useId()
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder={`Chọn ${label}`} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   )
 }
 

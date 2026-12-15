@@ -3,6 +3,18 @@ vi:
     errors:
       customer_search_failed: Không thể tìm khách hàng.
       customer_registration_failed: Không thể đăng ký khách hàng.
+      customer_search_required: Vui lòng nhập UUID hoặc số điện thoại Customer.
+      customer_search_invalid: UUID hoặc số điện thoại Customer không hợp lệ.
+      customer_name_required: Vui lòng nhập tên hiển thị Customer.
+      customer_name_invalid: Tên hiển thị Customer không được vượt quá 120 ký tự.
+      customer_phone_required: Vui lòng nhập số di động Customer.
+      customer_phone_invalid: Số di động phải gồm đúng 10 chữ số.
+      customer_email_invalid: Email Customer không hợp lệ.
+      service_note_required: Vui lòng nhập nội dung service note.
+      privacy_reason_required: Vui lòng nhập lý do và bằng chứng cho quyết định quyền dữ liệu.
+      privacy_verification_required: Phải xác minh Customer trước khi phê duyệt yêu cầu.
+      anonymization_reason_required: Vui lòng nhập lý do thực thi ẩn danh hóa.
+      loyalty_points_invalid: Số điểm phải là số nguyên từ 10 đến số dư hiện có.
     success:
       profile_created: Customer Profile đã được tạo đúng một lần.
       consent_recorded: Quyết định consent mới đã được nối vào timeline; bằng chứng cũ được giữ nguyên.

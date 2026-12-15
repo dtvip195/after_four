@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertTriangle, Check, CircleHelp, HandPlatter, Printer, RefreshCw, RotateCcw, TicketCheck, X } from "lucide-react"
+import { messages } from "@after-four/contracts"
 import { useSearchParams } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -24,8 +26,14 @@ import {
 } from "@/features/pos/frontline-api"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
+import { useFormValidation } from "@/hooks/use-form-validation"
 
 import type { PreparationHandoff, PrintJob, PrintJobStatus } from "@/features/pos/types/operations"
+import type { FieldErrors } from "@/components/ui/form-validation"
+
+type ServiceField = "sourceId" | "outcomeReason" | "reprintReason"
+const serviceFieldIds: Record<ServiceField, string> = { sourceId: "print-source-id", outcomeReason: "print-outcome-reason", reprintReason: "reprint-reason" }
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function ServiceOperationsPage() {
   const [searchParams] = useSearchParams()
@@ -41,7 +49,9 @@ function ServiceOperationsPage() {
   const [reprintReason, setReprintReason] = useState("")
   const [loading, setLoading] = useState(false)
   const [readError, setReadError] = useState<unknown>(null)
+  const [issueErrors, setIssueErrors] = useState<Record<string, string>>({})
   const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
+  const validation = useFormValidation<ServiceField>()
   const branchId = branch?.id
 
   const reload = useCallback(async (signal?: AbortSignal) => {
@@ -99,7 +109,13 @@ function ServiceOperationsPage() {
   }
 
   async function createJob(kind = sourceKind, id = sourceId) {
-    if (!branchId || !id.trim()) return
+    if (!branchId) return
+    if (id === sourceId) {
+      const errors: FieldErrors<ServiceField> = {}
+      if (!id.trim()) errors.sourceId = messages.preparation.errors.print_source_required
+      else if (!uuidPattern.test(id.trim())) errors.sourceId = messages.preparation.errors.print_source_invalid
+      if (!validation.applyFieldErrors(errors)) return
+    }
     const result = await printCommand(
       "print-create",
       `${kind}:${id.trim()}`,
@@ -125,7 +141,10 @@ function ServiceOperationsPage() {
   }
 
   async function reprint() {
-    if (!branchId || !selectedJob || !reprintReason.trim()) return
+    if (!branchId || !selectedJob) return
+    const errors: FieldErrors<ServiceField> = {}
+    if (!reprintReason.trim()) errors.reprintReason = messages.preparation.errors.reprint_reason_required
+    if (!validation.applyFieldErrors(errors)) return
     const result = await printCommand(
       "print-reprint",
       `${selectedJob.id}:${reprintReason.trim()}`,
@@ -143,6 +162,26 @@ function ServiceOperationsPage() {
     setSelectedJob(job)
     setOutcomeReason("")
     setReprintReason("")
+    validation.applyFieldErrors({})
+  }
+
+  function recordReasonedOutcome(status: "failed" | "unknown" | "fallback_used") {
+    const errors: FieldErrors<ServiceField> = {}
+    if (!outcomeReason.trim()) errors.outcomeReason = messages.preparation.errors.print_outcome_reason_required
+    if (!validation.applyFieldErrors(errors)) return
+    void recordOutcome(status, outcomeReason.trim()).then((result) => { if (result) setOutcomeReason("") })
+  }
+
+  function reportIssue(handoff: PreparationHandoff) {
+    if (!branchId) return
+    const reason = (issueReasons[handoff.id] ?? "").trim()
+    if (!reason) {
+      setIssueErrors((current) => ({ ...current, [handoff.id]: messages.preparation.errors.handoff_issue_reason_required }))
+      return
+    }
+    void handoffCommand(`issue:${handoff.id}`, `${handoff.id}:${reason}`, (key) => reportHandoffIssue(branchId, handoff.id, reason, { idempotencyKey: key })).then((result) => {
+      if (result) setIssueReasons((current) => ({ ...current, [handoff.id]: "" }))
+    })
   }
 
   const openHandoffs = useMemo(() => handoffs.filter((item) => item.status !== "handed_over"), [handoffs])
@@ -158,6 +197,7 @@ function ServiceOperationsPage() {
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có CSRF trước khi bàn giao hoặc tạo lần in.</AlertDescription></Alert>}
     <OperationFeedback error={readError} />
     <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
+    {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={serviceFieldIds} />}
     {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải hàng đợi bàn giao và lịch sử in…</p>}
     {unknownOutcome && <Alert role="status"><AlertTriangle /><AlertTitle>Kết quả chưa xác định</AlertTitle><AlertDescription>Làm mới trước khi thử lại. Không tạo lần in hoặc bàn giao mới chỉ vì phản hồi mạng bị mất.</AlertDescription></Alert>}
 
@@ -173,7 +213,7 @@ function ServiceOperationsPage() {
             <Button variant="secondary" className="min-h-target" disabled={!commandReady || busySlot !== null || !handoff.tableReference} onClick={() => void handoffCommand(`handoff:${handoff.id}`, `${handoff.id}:${handoff.version}:table`, (key) => completeHandoff(branch.id, handoff, "table_reference", { idempotencyKey: key }))}><HandPlatter />Đúng bàn & đã nhận</Button>
           </div>}
           <Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void createJob("preparation_ticket", handoff.ticketId)}><Printer />Tạo phiếu pha chế</Button>
-          {handoff.status === "ready" && <div className="space-y-2 rounded-lg border p-3"><Label htmlFor={`handoff-issue-${handoff.id}`}>Ghi nhận vấn đề (không hoàn tác history)</Label><Textarea id={`handoff-issue-${handoff.id}`} maxLength={500} value={issueReasons[handoff.id] ?? ""} onChange={(event) => setIssueReasons((current) => ({ ...current, [handoff.id]: event.target.value }))} /><Button variant="destructive" className="min-h-target w-full" disabled={!(issueReasons[handoff.id] ?? "").trim() || !commandReady || busySlot !== null} onClick={() => void handoffCommand(`issue:${handoff.id}`, `${handoff.id}:${issueReasons[handoff.id] ?? ""}`, (key) => reportHandoffIssue(branch.id, handoff.id, (issueReasons[handoff.id] ?? "").trim(), { idempotencyKey: key })).then((result) => { if (result) setIssueReasons((current) => ({ ...current, [handoff.id]: "" })) })}>Ghi sự cố</Button></div>}
+          {handoff.status === "ready" && <div className="space-y-2 rounded-lg border p-3"><Label htmlFor={`handoff-issue-${handoff.id}`}>Ghi nhận vấn đề (không hoàn tác history)</Label><Textarea id={`handoff-issue-${handoff.id}`} maxLength={500} value={issueReasons[handoff.id] ?? ""} onChange={(event) => { setIssueReasons((current) => ({ ...current, [handoff.id]: event.target.value })); setIssueErrors((current) => { const next = { ...current }; delete next[handoff.id]; return next }) }} aria-invalid={Boolean(issueErrors[handoff.id])} aria-describedby={issueErrors[handoff.id] ? `handoff-issue-${handoff.id}-error` : undefined} /><FieldErrorMessage id={`handoff-issue-${handoff.id}-error`} error={issueErrors[handoff.id]} /><Button variant="destructive" className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => reportIssue(handoff)}>Ghi sự cố</Button></div>}
         </CardContent>
       </Card>)}</div>}
     </section>
@@ -183,8 +223,8 @@ function ServiceOperationsPage() {
       <div className="grid gap-5 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
         <Card><CardHeader><CardTitle>Tạo lần in</CardTitle><CardDescription>Mỗi lần thử là một Print Job riêng.</CardDescription></CardHeader><CardContent className="space-y-3">
           <div className="space-y-2"><Label>Loại chứng từ</Label><Select value={sourceKind} onValueChange={(value) => setSourceKind(value as PrintJob["sourceKind"])}><SelectTrigger className="min-h-target"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer_receipt">Biên nhận khách hàng</SelectItem><SelectItem value="preparation_ticket">Phiếu pha chế</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor="print-source-id">{sourceKind === "customer_receipt" ? "Order UUID" : "Preparation Ticket UUID"}</Label><Input id="print-source-id" className="min-h-target" value={sourceId} onChange={(event) => setSourceId(event.target.value)} autoComplete="off" /></div>
-          <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null || !sourceId.trim()} onClick={() => void createJob()}><Printer />Tạo preview</Button>
+          <div className="space-y-2"><Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "Order UUID" : "Preparation Ticket UUID"}</Label><Input id={serviceFieldIds.sourceId} className="min-h-target" value={sourceId} onChange={(event) => { setSourceId(event.target.value); validation.clearFieldError("sourceId") }} autoComplete="off" aria-invalid={Boolean(validation.fieldErrors.sourceId)} aria-describedby={validation.fieldErrors.sourceId ? `${serviceFieldIds.sourceId}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.sourceId}-error`} error={validation.fieldErrors.sourceId} /></div>
+          <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void createJob()}><Printer />Tạo preview</Button>
           <div className="border-t pt-3"><p className="mb-2 text-xs font-semibold uppercase tracking-label text-muted-foreground">50 lần gần nhất</p><div className="max-h-80 space-y-2 overflow-auto">{jobs.map((job) => <button key={job.id} type="button" className="block min-h-target w-full rounded-lg border p-2 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring" onClick={() => selectPrintJob(job)}><span className="font-medium">{job.sourceNumber}</span><span className="block text-xs text-muted-foreground">{printSourceLabel(job.sourceKind)} · {printJobStatusLabel(job.status)}</span></button>)}</div></div>
         </CardContent></Card>
 
@@ -196,12 +236,12 @@ function ServiceOperationsPage() {
             {selectedJob.status === "requested" && <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void openPrintDialog()}><Printer />Mở hộp thoại in</Button>}
             {selectedJob.status === "submitted_to_browser" && <div className="grid gap-2">
               <Button className="min-h-target" disabled={!commandReady || busySlot !== null} onClick={() => void recordOutcome("operator_confirmed")}><Check />Đã kiểm tra giấy in thành công</Button>
-              <div className="space-y-2"><Label htmlFor="print-outcome-reason">Lý do lỗi / không rõ</Label><Textarea id="print-outcome-reason" maxLength={500} value={outcomeReason} onChange={(event) => setOutcomeReason(event.target.value)} /></div>
-              <Button variant="destructive" className="min-h-target" disabled={!outcomeReason.trim() || !commandReady || busySlot !== null} onClick={() => void recordOutcome("failed", outcomeReason.trim()).then((result) => { if (result) setOutcomeReason("") })}><X />In thất bại</Button>
-              <Button variant="secondary" className="min-h-target" disabled={!outcomeReason.trim() || !commandReady || busySlot !== null} onClick={() => void recordOutcome("unknown", outcomeReason.trim()).then((result) => { if (result) setOutcomeReason("") })}><CircleHelp />Không rõ kết quả</Button>
+              <div className="space-y-2"><Label htmlFor={serviceFieldIds.outcomeReason}>Lý do lỗi / không rõ</Label><Textarea id={serviceFieldIds.outcomeReason} maxLength={500} value={outcomeReason} onChange={(event) => { setOutcomeReason(event.target.value); validation.clearFieldError("outcomeReason") }} aria-invalid={Boolean(validation.fieldErrors.outcomeReason)} aria-describedby={validation.fieldErrors.outcomeReason ? `${serviceFieldIds.outcomeReason}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.outcomeReason}-error`} error={validation.fieldErrors.outcomeReason} /></div>
+              <Button variant="destructive" className="min-h-target" disabled={!commandReady || busySlot !== null} onClick={() => recordReasonedOutcome("failed")}><X />In thất bại</Button>
+              <Button variant="secondary" className="min-h-target" disabled={!commandReady || busySlot !== null} onClick={() => recordReasonedOutcome("unknown")}><CircleHelp />Không rõ kết quả</Button>
             </div>}
-            {["requested", "submitted_to_browser", "failed", "unknown"].includes(selectedJob.status) && <Button variant="outline" className="min-h-target w-full" disabled={!outcomeReason.trim() || !commandReady || busySlot !== null} onClick={() => void recordOutcome("fallback_used", outcomeReason.trim()).then((result) => { if (result) setOutcomeReason("") })}>Dùng phiếu tay có đánh số</Button>}
-            <div className="space-y-2 border-t pt-3"><Label htmlFor="reprint-reason">Lý do reprint bắt buộc</Label><Textarea id="reprint-reason" maxLength={500} value={reprintReason} onChange={(event) => setReprintReason(event.target.value)} /><Button variant="outline" className="min-h-target w-full" disabled={!reprintReason.trim() || !commandReady || busySlot !== null} onClick={() => void reprint()}><RotateCcw />Tạo Reprint Job</Button></div>
+            {["requested", "submitted_to_browser", "failed", "unknown"].includes(selectedJob.status) && <Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => recordReasonedOutcome("fallback_used")}>Dùng phiếu tay có đánh số</Button>}
+            <div className="space-y-2 border-t pt-3"><Label htmlFor={serviceFieldIds.reprintReason}>Lý do reprint bắt buộc</Label><Textarea id={serviceFieldIds.reprintReason} maxLength={500} value={reprintReason} onChange={(event) => { setReprintReason(event.target.value); validation.clearFieldError("reprintReason") }} aria-invalid={Boolean(validation.fieldErrors.reprintReason)} aria-describedby={validation.fieldErrors.reprintReason ? `${serviceFieldIds.reprintReason}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.reprintReason}-error`} error={validation.fieldErrors.reprintReason} /><Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void reprint()}><RotateCcw />Tạo Reprint Job</Button></div>
           </>}
         </CardContent></Card>
       </div>

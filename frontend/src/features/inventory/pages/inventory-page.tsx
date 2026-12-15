@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import {
   AlertTriangle,
   ClipboardCheck,
@@ -10,11 +10,13 @@ import {
   Trash2,
   Warehouse,
 } from "lucide-react"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -37,6 +39,7 @@ import {
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+import { useFormValidation } from "@/hooks/use-form-validation"
 
 import type {
   InventoryCostReport,
@@ -44,6 +47,7 @@ import type {
   InventoryStocktake,
   InventoryWorkspace,
 } from "@/features/inventory/types/inventory"
+import type { FieldErrors } from "@/components/ui/form-validation"
 
 const stateText = {
   not_initialized: "Chưa khởi tạo",
@@ -246,7 +250,7 @@ function InventoryPage() {
           void command("recipe:create", `${requestFingerprint(form)}:${JSON.stringify(recipeComponents)}`, "Recipe Draft đã được lưu; chưa có hiệu lực.", (key) => createRecipe(branchId, input, { idempotencyKey: key }))
         }} busy={busySlot !== null || !commandReady || workspace.materials.length === 0}>
           <Field name="variantId" label="Catalog Variant UUID" /><Field name="yieldQuantity" label="Batch yield quantity" inputMode="decimal" /><SelectField name="yieldUnit" label="Yield unit" items={[["g", "g"], ["ml", "ml"], ["each", "each"]]} /><Field name="servingsYield" label="Số serving trong batch" inputMode="decimal" /><Field name="reference" label="Bằng chứng công thức" />
-          <fieldset className="space-y-3"><legend className="font-medium">Thành phần</legend>{recipeComponents.map((component, index) => <div key={index} className="grid grid-cols-[1fr_6rem_6rem_auto] gap-2"><select aria-label={`Material ${index + 1}`} className="min-h-target rounded-md border bg-background px-3 text-sm" value={component.materialId} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, materialId: event.target.value } : item))}><option value="">Chọn material</option>{workspace.materials.map((material) => <option key={material.id} value={material.id}>{material.code}</option>)}</select><Input aria-label={`Quantity ${index + 1}`} inputMode="decimal" required value={component.quantity} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} /><select aria-label={`Unit ${index + 1}`} className="min-h-target rounded-md border bg-background px-2 text-sm" value={component.unit} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))}><option>g</option><option>kg</option><option>ml</option><option>l</option><option>each</option></select><Button type="button" size="icon" variant="ghost" aria-label={`Xóa thành phần ${index + 1}`} disabled={recipeComponents.length === 1} onClick={() => setRecipeComponents((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 /></Button></div>)}<Button type="button" variant="outline" className="min-h-target" onClick={() => setRecipeComponents((current) => [...current, { materialId: "", quantity: "", unit: "g" }])}><Plus />Thêm thành phần</Button></fieldset>
+          <fieldset className="space-y-3"><legend className="font-medium">Thành phần</legend>{recipeComponents.map((component, index) => <div key={index} className="grid grid-cols-[1fr_6rem_6rem_auto] gap-2"><select id={`inventory-recipe-material-${index}`} name={`recipe-material-${index}`} required aria-label={`Material ${index + 1}`} className="min-h-target rounded-md border bg-background px-3 text-sm" value={component.materialId} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, materialId: event.target.value } : item))}><option value="">Chọn material</option>{workspace.materials.map((material) => <option key={material.id} value={material.id}>{material.code}</option>)}</select><Input id={`inventory-recipe-quantity-${index}`} name={`recipe-quantity-${index}`} aria-label={`Quantity ${index + 1}`} inputMode="decimal" required value={component.quantity} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} /><select aria-label={`Unit ${index + 1}`} className="min-h-target rounded-md border bg-background px-2 text-sm" value={component.unit} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))}><option>g</option><option>kg</option><option>ml</option><option>l</option><option>each</option></select><Button type="button" size="icon" variant="ghost" aria-label={`Xóa thành phần ${index + 1}`} disabled={recipeComponents.length === 1} onClick={() => setRecipeComponents((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 /></Button></div>)}<Button type="button" variant="outline" className="min-h-target" onClick={() => setRecipeComponents((current) => [...current, { materialId: "", quantity: "", unit: "g" }])}><Plus />Thêm thành phần</Button></fieldset>
         </FormCard>
       </TabsContent>
 
@@ -311,29 +315,76 @@ function DataCard({ title, description, children }: { title: string; description
 }
 
 function FormCard({ title, description, children, busy, onSubmit }: { title: string; description: string; children: React.ReactNode; busy: boolean; onSubmit: (form: FormData) => void }) {
-  return <Card><CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader><CardContent><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); onSubmit(new FormData(event.currentTarget)) }}>{children}<Button type="submit" className="min-h-target w-full" disabled={busy}><ClipboardCheck />Ghi nhận authoritative</Button></form></CardContent></Card>
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  function clear(name: string) { setErrors((current) => { const next = { ...current }; delete next[name]; return next }) }
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextErrors: Record<string, string> = {}
+    for (const control of Array.from(event.currentTarget.elements)) {
+      if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) continue
+      const name = control.name
+      if (!name) continue
+      if (control.required && !control.value.trim()) nextErrors[name] = messages.validation.errors.required
+      else if (control instanceof HTMLInputElement && control.inputMode === "decimal" && control.value.trim() && !/^\d+(?:\.\d+)?$/.test(control.value.trim())) nextErrors[name] = messages.common.errors.invalid_decimal
+    }
+    const form = new FormData(event.currentTarget)
+    if (formValue(form, "totalCost") && !formValue(form, "costEvidence")) nextErrors.costEvidence = messages.operations.errors.cost_evidence_missing
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
+    onSubmit(form)
+  }
+  const fieldIds = Object.fromEntries(Object.keys(errors).map((name) => [name, `inventory-${name}`]))
+  return <Card><CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader><CardContent><InventoryValidationContext.Provider value={{ clear, errors }}><form className="space-y-4" noValidate onSubmit={submit}>{Object.keys(errors).length > 0 && <FormValidationSummary errors={errors} fieldIds={fieldIds} />}{children}<Button type="submit" className="min-h-target w-full" disabled={busy}><ClipboardCheck />Ghi nhận authoritative</Button></form></InventoryValidationContext.Provider></CardContent></Card>
 }
 
+const InventoryValidationContext = createContext<{ clear: (name: string) => void; errors: Record<string, string> }>({ clear: () => undefined, errors: {} })
+
 function Field({ name, label, ...props }: { name: string; label: string } & React.ComponentProps<typeof Input>) {
-  return <div className="space-y-2"><Label htmlFor={`inventory-${name}`}>{label}</Label><Input id={`inventory-${name}`} name={name} required className="min-h-target" {...props} /></div>
+  const validation = useContext(InventoryValidationContext)
+  const id = `inventory-${name}`
+  const error = validation.errors[name]
+  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Input id={id} name={name} required className="min-h-target" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} {...props} onChange={(event) => { validation.clear(name); props.onChange?.(event) }} /><FieldErrorMessage id={`${id}-error`} error={error} /></div>
 }
 
 function TextField({ name, label }: { name: string; label: string }) {
-  return <div className="space-y-2"><Label htmlFor={`inventory-${name}`}>{label}</Label><Textarea id={`inventory-${name}`} name={name} required maxLength={500} /></div>
+  const validation = useContext(InventoryValidationContext)
+  const id = `inventory-${name}`
+  const error = validation.errors[name]
+  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Textarea id={id} name={name} required maxLength={500} onChange={() => validation.clear(name)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} /><FieldErrorMessage id={`${id}-error`} error={error} /></div>
 }
 
 function SelectField({ name, label, items }: { name: string; label: string; items: string[][] }) {
-  return <div className="space-y-2"><Label htmlFor={`inventory-${name}`}>{label}</Label><Select name={name} required><SelectTrigger id={`inventory-${name}`} className="min-h-target w-full"><SelectValue placeholder="Chọn…" /></SelectTrigger><SelectContent>{items.map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent></Select></div>
+  const validation = useContext(InventoryValidationContext)
+  const id = `inventory-${name}`
+  const error = validation.errors[name]
+  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Select name={name} required onValueChange={() => validation.clear(name)}><SelectTrigger id={id} className="min-h-target w-full" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}><SelectValue placeholder="Chọn…" /></SelectTrigger><SelectContent>{items.map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent></Select><FieldErrorMessage id={`${id}-error`} error={error} /></div>
 }
 
 function RecipeCard({ recipe, disabled, run }: { recipe: InventoryRecipe; disabled: boolean; run: (transition: "submit" | "approve" | "activate", input: Record<string, string | number | boolean | null>) => void }) {
   const [effectiveAt, setEffectiveAt] = useState("")
-  return <Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle className="font-mono text-base">{recipe.catalogVariantId}</CardTitle><CardDescription>v{recipe.versionNumber} · {recipe.components.length} components · {recipe.servingsYield} servings</CardDescription></div><Badge>{recipe.status}</Badge></div></CardHeader><CardContent className="flex flex-wrap items-end gap-2"><p className="mr-auto text-xs text-muted-foreground">Evidence: {recipe.evidenceReference}</p>{recipe.status === "draft" && <Button size="sm" className="min-h-target" disabled={disabled} onClick={() => run("submit", {})}>Submit</Button>}{recipe.status === "submitted" && <Button size="sm" className="min-h-target" disabled={disabled} onClick={() => run("approve", {})}>Approve</Button>}{recipe.status === "approved" && <><div><Label htmlFor={`effective-${recipe.id}`} className="text-xs">Có hiệu lực từ</Label><Input id={`effective-${recipe.id}`} type="datetime-local" className="min-h-target" value={effectiveAt} onChange={(event) => setEffectiveAt(event.target.value)} /></div><Button size="sm" className="min-h-target" disabled={disabled || !effectiveAt} onClick={() => run("activate", { effective_at: new Date(effectiveAt).toISOString() })}>Activate</Button></>}</CardContent></Card>
+  type RecipeField = "effectiveAt"
+  const fieldIds: Record<RecipeField, string> = { effectiveAt: `effective-${recipe.id}` }
+  const validation = useFormValidation<RecipeField>()
+  function activate() {
+    const errors: FieldErrors<RecipeField> = {}
+    if (!effectiveAt) errors.effectiveAt = messages.validation.errors.required
+    else if (Number.isNaN(new Date(effectiveAt).getTime())) errors.effectiveAt = messages.common.errors.invalid_effective_time
+    if (validation.applyFieldErrors(errors)) run("activate", { effective_at: new Date(effectiveAt).toISOString() })
+  }
+  return <Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle className="font-mono text-base">{recipe.catalogVariantId}</CardTitle><CardDescription>v{recipe.versionNumber} · {recipe.components.length} components · {recipe.servingsYield} servings</CardDescription></div><Badge>{recipe.status}</Badge></div></CardHeader><CardContent className="flex flex-wrap items-end gap-2">{Object.keys(validation.fieldErrors).length > 0 && <div className="w-full"><FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} /></div>}<p className="mr-auto text-xs text-muted-foreground">Evidence: {recipe.evidenceReference}</p>{recipe.status === "draft" && <Button size="sm" className="min-h-target" disabled={disabled} onClick={() => run("submit", {})}>Submit</Button>}{recipe.status === "submitted" && <Button size="sm" className="min-h-target" disabled={disabled} onClick={() => run("approve", {})}>Approve</Button>}{recipe.status === "approved" && <><div><Label htmlFor={fieldIds.effectiveAt} className="text-xs">Có hiệu lực từ</Label><Input id={fieldIds.effectiveAt} type="datetime-local" className="min-h-target" value={effectiveAt} onChange={(event) => { setEffectiveAt(event.target.value); validation.clearFieldError("effectiveAt") }} aria-invalid={Boolean(validation.fieldErrors.effectiveAt)} aria-describedby={validation.fieldErrors.effectiveAt ? `${fieldIds.effectiveAt}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.effectiveAt}-error`} error={validation.fieldErrors.effectiveAt} /></div><Button size="sm" className="min-h-target" disabled={disabled} onClick={activate}>Activate</Button></>}</CardContent></Card>
 }
 
 function StocktakeCard({ stocktake, disabled, onPost }: { stocktake: InventoryStocktake; disabled: boolean; onPost: (reason: string) => void }) {
   const [reason, setReason] = useState("")
-  return <Card><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{new Date(stocktake.countedAt).toLocaleString("vi-VN")}</CardTitle><CardDescription>{stocktake.lines.length} material · v{stocktake.version}</CardDescription></div><Badge>{stocktake.status}</Badge></div></CardHeader>{stocktake.status === "counted" && <CardContent className="flex flex-col gap-2 sm:flex-row"><Input aria-label="Lý do post stocktake" className="min-h-target" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Lý do điều chỉnh bắt buộc" /><Button className="min-h-target" disabled={disabled || !reason.trim()} onClick={() => onPost(reason.trim())}>Post</Button></CardContent>}</Card>
+  type StocktakeField = "reason"
+  const fieldIds: Record<StocktakeField, string> = { reason: `stocktake-reason-${stocktake.id}` }
+  const validation = useFormValidation<StocktakeField>()
+  function post() {
+    const errors: FieldErrors<StocktakeField> = {}
+    if (!reason.trim()) errors.reason = messages.common.errors.reason_required
+    if (validation.applyFieldErrors(errors)) onPost(reason.trim())
+  }
+  return <Card><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{new Date(stocktake.countedAt).toLocaleString("vi-VN")}</CardTitle><CardDescription>{stocktake.lines.length} material · v{stocktake.version}</CardDescription></div><Badge>{stocktake.status}</Badge></div></CardHeader>{stocktake.status === "counted" && <CardContent className="flex flex-col gap-2">{Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}<div className="flex flex-col gap-2 sm:flex-row"><div className="flex-1"><Input id={fieldIds.reason} aria-label="Lý do post stocktake" className="min-h-target" value={reason} onChange={(event) => { setReason(event.target.value); validation.clearFieldError("reason") }} placeholder="Lý do điều chỉnh bắt buộc" aria-invalid={Boolean(validation.fieldErrors.reason)} aria-describedby={validation.fieldErrors.reason ? `${fieldIds.reason}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.reason}-error`} error={validation.fieldErrors.reason} /></div><Button className="min-h-target" disabled={disabled} onClick={post}>Post</Button></div></CardContent>}</Card>
 }
 
 function Metric({ title, value, assurance, note }: { title: string; value: string | null; assurance: string; note?: string }) {
