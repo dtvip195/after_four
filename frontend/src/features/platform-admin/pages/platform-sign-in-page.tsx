@@ -1,6 +1,7 @@
 import { KeyRound, ShieldCheck, Smartphone } from "lucide-react"
 import { useState } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "react-router"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -27,7 +28,7 @@ function PlatformSignInPage() {
   async function authenticate() {
     setSubmitting(true); setError(null)
     try { await signIn({ accountIdentifier, pin, totpCode }); navigate(returnPath, { replace: true }) }
-    catch (reason: unknown) { setError(reason instanceof Error ? reason.message : "Authentication failed.") }
+    catch (reason: unknown) { setError(reason instanceof Error ? reason.message : messages.authentication.errors.sign_in_failed) }
     finally { setSubmitting(false) }
   }
 
@@ -40,7 +41,7 @@ function PlatformSignInPage() {
         <CardDescription className="text-slate-400">Sign in with the singleton Root Account, Root PIN, and a current Google Authenticator code.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        {error && <Alert variant="destructive"><KeyRound /><AlertTitle>Verification failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+        {error && <Alert variant="destructive"><KeyRound /><AlertTitle>{messages.authentication.errors.verification_failed_title}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void authenticate() }}>
           <div className="space-y-2"><Label htmlFor="root-account">Root Account</Label><Input id="root-account" autoComplete="username" value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
           <div className="space-y-2"><Label htmlFor="root-pin">Root PIN</Label><Input id="root-pin" type="password" inputMode="numeric" autoComplete="current-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pin} onChange={(event) => setPin(event.target.value)} required /></div>

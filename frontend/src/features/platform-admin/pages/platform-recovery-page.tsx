@@ -1,6 +1,7 @@
 import { CheckCircle2, KeyRound, ShieldCheck, Smartphone } from "lucide-react"
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,7 @@ type TotpEnrollment = Ceremony & { manualEntryKey: string; qrCodeDataUrl: string
 
 function ceremonyFrom(payload: Record<string, unknown>): Ceremony {
   if (typeof payload.ceremony_id !== "string" || typeof payload.ceremony_token !== "string") {
-    throw new Error("The server returned an invalid recovery ceremony.")
+    throw new Error(messages.platform_root.errors.recovery_ceremony_invalid)
   }
   return { id: payload.ceremony_id, token: payload.ceremony_token }
 }
@@ -52,13 +53,13 @@ function PlatformRecoveryPage() {
         setCeremony(base)
       } else {
         if (typeof payload.manual_entry_key !== "string" || typeof payload.qr_code_data_url !== "string") {
-          throw new Error("The server returned incomplete authenticator enrollment material.")
+          throw new Error(messages.platform_root.errors.recovery_enrollment_incomplete)
         }
         setCeremony({ ...base, manualEntryKey: payload.manual_entry_key, qrCodeDataUrl: payload.qr_code_data_url })
       }
       setRecoveryKey("")
     } catch (reason: unknown) {
-      setMessage(reason instanceof Error ? reason.message : "Recovery could not be started.")
+      setMessage(reason instanceof Error ? reason.message : messages.platform_root.errors.recovery_start_failed)
     } finally { setBusy(false) }
   }
 
@@ -78,28 +79,28 @@ function PlatformRecoveryPage() {
       }
       setCeremony(null); setNewPin(""); setNewPinConfirmation(""); setTotpCode(""); setComplete(true)
     } catch (reason: unknown) {
-      setMessage(reason instanceof Error ? reason.message : "Recovery confirmation failed.")
+      setMessage(reason instanceof Error ? reason.message : messages.platform_root.errors.recovery_confirmation_failed)
     } finally { setBusy(false) }
   }
 
   const totpEnrollment = mode === "totp" && ceremony && "manualEntryKey" in ceremony ? ceremony : null
   return <main className="grid min-h-svh place-items-center bg-[#101619] p-6 text-slate-100"><Card className="w-full max-w-xl border border-white/10 bg-[#172024] text-slate-100 ring-0"><CardHeader><div className="mb-3 flex size-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300"><ShieldCheck /></div><CardTitle className="text-2xl">Platform Root recovery</CardTitle><CardDescription className="text-slate-400">Use only the recovery credential for the selected purpose. Recovery never creates a Root session.</CardDescription></CardHeader><CardContent className="space-y-5">
     <div className="grid grid-cols-2 rounded-lg border border-white/10 p-1"><Button type="button" variant={mode === "pin" ? "default" : "ghost"} onClick={() => selectMode("pin")}>Reset Root PIN</Button><Button type="button" variant={mode === "totp" ? "default" : "ghost"} onClick={() => selectMode("totp")}>Recover authenticator</Button></div>
-    {complete ? <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>{mode === "pin" ? "Root PIN reset" : "Authenticator replaced"}</AlertTitle><AlertDescription className="space-y-3"><p>All prior Root sessions were revoked. The recovery key remains valid and unchanged. Complete a fresh normal sign-in.</p><Button asChild><Link to="/platform/sign-in">Return to sign in</Link></Button></AlertDescription></Alert> : !ceremony ? <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void start() }}>
+    {complete ? <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>{mode === "pin" ? messages.platform_root.success.pin_reset : messages.platform_root.success.totp_recovered}</AlertTitle><AlertDescription className="space-y-3"><p>{messages.platform_root.success.recovery_completed}</p><Button asChild><Link to="/platform/sign-in">Return to sign in</Link></Button></AlertDescription></Alert> : !ceremony ? <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void start() }}>
       <Alert><KeyRound /><AlertTitle>{mode === "pin" ? "PIN Reset Key only" : "TOTP Recovery Key only"}</AlertTitle><AlertDescription>{mode === "pin" ? "This flow changes only the PIN and preserves the current authenticator." : "This flow replaces only the authenticator secret and preserves the current PIN."}</AlertDescription></Alert>
       <div className="space-y-2"><Label htmlFor="recovery-account">Root Account</Label><Input id="recovery-account" autoComplete="username" value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
       <div className="space-y-2"><Label htmlFor="recovery-key">{mode === "pin" ? "PIN Reset Key" : "TOTP Recovery Key"}</Label><Input id="recovery-key" type="password" autoComplete="off" value={recoveryKey} onChange={(event) => setRecoveryKey(event.target.value)} required /></div>
-      {message && <Alert variant="destructive"><AlertTitle>Recovery denied</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.root_recovery_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || accountIdentifier.trim().length < 3 || recoveryKey.length < 20}>{busy ? "Validating recovery credential…" : mode === "pin" ? "Continue to PIN reset" : "Continue to authenticator enrollment"}</Button>
     </form> : mode === "pin" ? <div className="space-y-4">
       <div className="space-y-2"><Label htmlFor="new-root-pin">New Root PIN</Label><Input id="new-root-pin" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={newPin} onChange={(event) => setNewPin(event.target.value)} /></div>
       <div className="space-y-2"><Label htmlFor="new-root-pin-confirmation">Confirm new Root PIN</Label><Input id="new-root-pin-confirmation" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={newPinConfirmation} onChange={(event) => setNewPinConfirmation(event.target.value)} /></div>
-      {message && <Alert variant="destructive"><AlertTitle>PIN reset failed</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.pin_reset_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <Button className="h-11 w-full" disabled={busy || newPin.length < 8 || newPin !== newPinConfirmation} onClick={() => void finish()}>{busy ? "Resetting PIN…" : "Reset PIN and revoke Root sessions"}</Button>
     </div> : totpEnrollment ? <div className="space-y-5">
       <div className="grid gap-5 rounded-lg border border-white/10 p-4 md:grid-cols-[auto_1fr]"><img className="size-48 rounded bg-white p-2" src={totpEnrollment.qrCodeDataUrl} alt="Replacement Google Authenticator enrollment QR code" /><div className="space-y-3"><div className="flex items-center gap-2 text-emerald-300"><Smartphone className="size-5" /><h2 className="font-semibold">Enroll the replacement authenticator</h2></div><p className="text-sm text-slate-400">Scan the QR code, or use this manual setup key:</p><code className="block break-all rounded bg-black/25 p-3 font-mono text-sm">{totpEnrollment.manualEntryKey}</code></div></div>
       <div className="space-y-2"><Label htmlFor="recovery-totp">Confirm the replacement with its current code</Label><Input id="recovery-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
-      {message && <Alert variant="destructive"><AlertTitle>Authenticator recovery failed</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.totp_recovery_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <Button className="h-11 w-full" disabled={busy || totpCode.length !== 6} onClick={() => void finish()}>{busy ? "Confirming authenticator…" : "Replace authenticator and revoke Root sessions"}</Button>
     </div> : null}
   </CardContent></Card></main>

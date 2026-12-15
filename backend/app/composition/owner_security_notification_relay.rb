@@ -46,15 +46,15 @@ class OwnerSecurityNotificationRelay
   def copy_for(event)
     case event.action
     when "platform.owner.invitation.accepted"
-      { title: "Owner invitation accepted", body: "Your Owner invitation was accepted and a security factor was enrolled." }
+      { title: I18n.t("notifications.success.owner_invitation_accepted_title"), body: I18n.t("notifications.success.owner_invitation_accepted_body") }
     when "platform.owner.factor.registered"
-      { title: "Owner security factor added", body: "A security factor was added to your Owner identity." }
+      { title: I18n.t("notifications.success.owner_factor_added_title"), body: I18n.t("notifications.success.owner_factor_added_body") }
     when "platform.owner.factor.revoked"
-      { title: "Owner security factor revoked", body: "An Owner security factor was revoked and prior Owner sessions were invalidated.", severity: "critical" }
+      { title: I18n.t("notifications.success.owner_factor_revoked_title"), body: I18n.t("notifications.success.owner_factor_revoked_body"), severity: "critical" }
     when "platform.owner.recovery.completed"
-      { title: "Owner recovery completed", body: "Owner recovery completed and prior security factors and sessions are invalid.", severity: "critical" }
+      { title: I18n.t("notifications.success.owner_recovery_completed_title"), body: I18n.t("notifications.success.owner_recovery_completed_body"), severity: "critical" }
     when "platform.owner.identity_updated"
-      { title: "Owner identity updated", body: "Platform Root updated your Owner identity. Review its current status.", severity: "critical" }
+      { title: I18n.t("notifications.success.owner_identity_updated_title"), body: I18n.t("notifications.success.owner_identity_updated_body"), severity: "critical" }
     end
   end
 end

@@ -1,5 +1,6 @@
 import { LogIn, UsersRound } from "lucide-react"
 import { useState } from "react"
+import { messages } from "@after-four/contracts"
 import { Navigate, useNavigate } from "react-router"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -26,7 +27,7 @@ function OwnerSignInPage() {
       await signIn(brandId, ownerId, password)
       navigate("/owner/administration", { replace: true })
     } catch (value: unknown) {
-      setError(value instanceof Error ? value.message : "Sign-in failed.")
+      setError(value instanceof Error ? value.message : messages.authentication.errors.sign_in_failed)
     } finally {
       setBusy(false)
     }

@@ -140,7 +140,7 @@ module Api
       def render_invalid_action_intent
         render_api_error(
           code: "invalid_action_intent",
-          message: "The action authorization intent is malformed.",
+          message: "Yêu cầu xác thực thao tác không hợp lệ.",
           status: :unprocessable_content
         )
       end

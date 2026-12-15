@@ -1,3 +1,5 @@
+import { apiErrorMessage, fieldErrorMessage, messages } from "@after-four/contracts"
+
 type ApiFieldError = {
   path: string | null
   code: string | null
@@ -30,7 +32,7 @@ function decodeFieldErrors(value: unknown): ApiFieldError[] {
     return [{
       path: optionalString(entry.path),
       code: optionalString(entry.code),
-      message: entry.message,
+      message: fieldErrorMessage(optionalString(entry.code), entry.message),
     }]
   })
 }
@@ -39,7 +41,7 @@ function decodeErrorPayload(value: unknown): ApiErrorPayload {
   const error = isRecord(value) && isRecord(value.error) ? value.error : {}
   return {
     code: optionalString(error.code) ?? "unknown_error",
-    message: optionalString(error.message) ?? "Không thể hoàn tất yêu cầu.",
+    message: apiErrorMessage(optionalString(error.code), optionalString(error.message)),
     retryable: error.retryable === true,
     details: error.details,
     requestId: optionalString(error.request_id),
@@ -84,7 +86,7 @@ class ApiTransportError extends Error {
   readonly retryable = true
 
   constructor() {
-    super("Không thể xác định kết quả do kết nối bị gián đoạn. Hãy kiểm tra trạng thái trước khi thử lại.")
+    super(messages.common.errors.network_outcome_unknown)
     this.name = "ApiTransportError"
   }
 }
@@ -94,7 +96,7 @@ class ApiRepresentationError extends Error {
   readonly retryable = true
 
   constructor() {
-    super("Máy chủ trả về dữ liệu không hợp lệ. Trạng thái trước đó được giữ nguyên.")
+    super(messages.common.errors.invalid_response_state_preserved)
     this.name = "ApiRepresentationError"
   }
 }
@@ -128,7 +130,7 @@ async function apiRequestWithResponse(
       throw new ApiError(422, {
         error: {
           code: "csrf_unavailable",
-          message: "Phiên này chưa có bằng chứng CSRF. Hãy đăng nhập lại trước khi gửi lệnh.",
+          message: messages.authentication.errors.csrf_unavailable,
         },
       })
     }

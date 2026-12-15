@@ -30,7 +30,7 @@ module PlatformRootSessionAuthentication
 
     render_api_error(
       code: "invalid_request",
-      message: "The privileged request could not be verified.",
+      message: "Không thể xác minh yêu cầu đặc quyền. Vui lòng đăng nhập lại.",
       status: :unprocessable_content
     )
   end
@@ -40,7 +40,7 @@ module PlatformRootSessionAuthentication
 
     render_api_error(
       code: "invalid_request",
-      message: "The privileged request could not be verified.",
+      message: "Không thể xác minh yêu cầu đặc quyền. Vui lòng đăng nhập lại.",
       status: :unprocessable_content
     )
   end
@@ -62,7 +62,7 @@ module PlatformRootSessionAuthentication
   def render_platform_authentication_failure
     render_api_error(
       code: "authentication_required",
-      message: "Platform Root authentication is required.",
+      message: "Bạn cần đăng nhập Platform Root để tiếp tục.",
       status: :unauthorized
     )
   end

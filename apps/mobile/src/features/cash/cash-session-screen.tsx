@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { formatVnd } from "@after-four/contracts"
+import { formatVnd, messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -37,7 +37,7 @@ function CashSessionScreen() {
     setLoading(true)
     setError(null)
     try { setSession(await readCashSession(branch.id)) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải ca tiền mặt.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.cashier.errors.session_load_failed) }
     finally { setLoading(false) }
   }, [branch])
 
@@ -47,7 +47,7 @@ function CashSessionScreen() {
     if (!branch) return
     const value = canonicalVnd(amount)
     if (!value) {
-      setError("Số tiền VND phải là số nguyên không âm.")
+      setError(messages.cashier.errors.amount_must_be_non_negative_integer)
       return
     }
     const operation = session ? "cash.session.count" as const : "cash.session.open" as const
@@ -65,7 +65,7 @@ function CashSessionScreen() {
       setAmount("")
       setReason("")
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể cập nhật ca tiền mặt.")
+      setError(caught instanceof Error ? caught.message : messages.cashier.errors.session_update_failed)
     } finally { setBusy(false) }
   }
 

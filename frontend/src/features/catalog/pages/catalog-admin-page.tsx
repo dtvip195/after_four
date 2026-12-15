@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { CircleDollarSign, FileLock2, Layers3, RefreshCw, Settings2 } from "lucide-react"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -20,7 +21,7 @@ import type { BranchCommercialMenu, CatalogAdministrationSnapshot } from "@/feat
 function toApiError(caught: unknown) {
   return caught instanceof ApiError
     ? caught
-    : new ApiError(500, { error: { message: "Không thể hoàn tất yêu cầu." } })
+    : new ApiError(500, { error: { message: messages.catalog.errors.catalog_request_failed } })
 }
 
 function CatalogAdminPage() {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 import { router } from "expo-router"
+import { messages } from "@after-four/contracts"
 
 import { formatVnd, type OrderOperation } from "@after-four/contracts"
 
@@ -66,7 +67,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
     try {
       setMenu(await readBranchMenu(branch.id))
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể tải thực đơn.")
+      setError(caught instanceof Error ? caught.message : messages.pos.errors.menu_load_failed)
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -172,7 +173,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
     }
   }
 
-  if (!branch) return <ErrorState message="Chưa chọn Branch." />
+  if (!branch) return <ErrorState message={messages.branch.errors.branch_not_selected} />
 
   const cart = (
     <CartPanel

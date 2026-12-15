@@ -23,7 +23,7 @@ module NotificationInboxRendering
       }
     )
   rescue Platform::Notifications::Application::Errors::InvalidInput
-    render_api_error(code: "invalid_pagination", message: "Notification pagination is invalid.",
+    render_api_error(code: "invalid_pagination", message: "Thông tin phân trang thông báo không hợp lệ.",
       status: :unprocessable_content)
   rescue Platform::Notifications::Application::Errors::DeliveryUnavailable
     render_notification_unavailable
@@ -37,7 +37,7 @@ module NotificationInboxRendering
     )
     render_api_success(data: { notification: })
   rescue Platform::Notifications::Application::Errors::NotFound
-    render_api_error(code: "not_found", message: "Notification not found.", status: :not_found)
+    render_api_error(code: "not_found", message: "Không tìm thấy thông báo.", status: :not_found)
   rescue Platform::Notifications::Application::Errors::DeliveryUnavailable
     render_notification_unavailable
   end
@@ -55,7 +55,7 @@ module NotificationInboxRendering
   def render_notification_unavailable
     render_api_error(
       code: "notification_store_unavailable",
-      message: "Notifications are temporarily unavailable.",
+      message: "Thông báo tạm thời không khả dụng. Vui lòng thử lại sau.",
       status: :service_unavailable,
       retryable: true
     )

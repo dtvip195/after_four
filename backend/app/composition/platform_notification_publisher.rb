@@ -37,14 +37,14 @@ class PlatformNotificationPublisher
       event_type: "owner.invitation.issued",
       category: "account_access",
       severity: "important",
-      title: "Your AFTER FOUR Owner invitation",
-      body: "An Owner invitation was issued for your exact account. The invitation expires at #{invitation.expires_at.utc.iso8601}.",
+      title: notification_text("owner_invitation_issued_title"),
+      body: notification_text("owner_invitation_issued_body", expires_at: invitation.expires_at.utc.iso8601),
       action_path: "/owner/invitation",
       occurred_at: invitation.created_at,
       event_reference: invitation.id,
       email_lines: [
-        "An invitation was issued for this exact Owner email address.",
-        "It expires at #{invitation.expires_at.utc.iso8601}. If you did not expect this, do not use the link and contact the platform security operator."
+        notification_text("owner_invitation_email_recipient"),
+        notification_text("owner_invitation_email_expiry", expires_at: invitation.expires_at.utc.iso8601)
       ],
       action_label: "Accept Owner invitation",
       action_url: token_url("/owner/invitation", token)
@@ -58,14 +58,14 @@ class PlatformNotificationPublisher
       event_type: "owner.recovery.issued",
       category: "account_security",
       severity: "critical",
-      title: "Owner account recovery issued",
-      body: "Recovery was issued for your exact Owner account. All prior Owner sessions were revoked.",
+      title: notification_text("owner_recovery_issued_title"),
+      body: notification_text("owner_recovery_issued_body"),
       action_path: "/owner/recovery",
       occurred_at: grant.created_at,
       event_reference: grant.id,
       email_lines: [
-        "Recovery was issued for this exact Owner account and every prior Owner session was revoked.",
-        "The recovery link expires at #{grant.expires_at.utc.iso8601}. If you did not expect this, contact the platform security operator immediately."
+        notification_text("owner_recovery_email_recipient"),
+        notification_text("owner_recovery_email_expiry", expires_at: grant.expires_at.utc.iso8601)
       ],
       action_label: "Recover Owner account",
       action_url: token_url("/owner/recovery", token)
@@ -84,7 +84,7 @@ class PlatformNotificationPublisher
       action_path: "/owner/administration",
       occurred_at: event.occurred_at,
       event_reference: event.id,
-      email_lines: [ body, "If you did not expect this event, contact the platform security operator immediately." ]
+      email_lines: [ body, notification_text("owner_security_email_warning") ]
     )
   end
 
@@ -101,7 +101,7 @@ class PlatformNotificationPublisher
       action_path:,
       occurred_at:,
       event_reference:,
-      email_lines: [ body, "Review the current Brand Administration state before deciding." ]
+      email_lines: [ body, notification_text("owner_administration_email_instruction") ]
     )
   end
 
@@ -119,7 +119,7 @@ class PlatformNotificationPublisher
       action_path:,
       occurred_at:,
       event_reference:,
-      email_lines: [ body, "Review the current Platform Administration state." ]
+      email_lines: [ body, notification_text("root_administration_email_instruction") ]
     )
   end
 
@@ -133,13 +133,13 @@ class PlatformNotificationPublisher
       event_type: "workforce.invitation.issued",
       category: "account_access",
       severity: "important",
-      title: "Your AFTER FOUR workforce invitation",
-      body: "A #{invitation.role_code.tr('_', ' ')} invitation was issued for your exact email account.",
+      title: notification_text("workforce_invitation_issued_title"),
+      body: notification_text("workforce_invitation_issued_body", role: invitation.role_code.tr("_", " ")),
       occurred_at: invitation.created_at,
       event_reference: invitation.id,
       email_lines: [
-        "A #{invitation.role_code.tr('_', ' ')} invitation was issued for this exact email address.",
-        "It expires at #{invitation.expires_at.utc.iso8601}. If you did not expect this, do not use the link and contact your Brand Owner."
+        notification_text("workforce_invitation_email_recipient", role: invitation.role_code.tr("_", " ")),
+        notification_text("workforce_invitation_email_expiry", expires_at: invitation.expires_at.utc.iso8601)
       ],
       action_label: "Accept workforce invitation",
       action_url: token_url("/workforce/invitation", token)
@@ -153,14 +153,14 @@ class PlatformNotificationPublisher
       event_type: "workforce.recovery.issued",
       category: "account_security",
       severity: "critical",
-      title: "Workforce account recovery issued",
-      body: "Recovery was issued for your exact workforce account. All prior sessions were revoked.",
+      title: notification_text("workforce_recovery_issued_title"),
+      body: notification_text("workforce_recovery_issued_body"),
       action_path: "/workforce/recovery",
       occurred_at: user.updated_at,
       event_reference: user.id,
       email_lines: [
-        "Recovery was issued for this exact workforce account and every prior session was revoked.",
-        "If you did not expect this, contact your Brand Owner immediately."
+        notification_text("workforce_recovery_email_recipient"),
+        notification_text("workforce_recovery_email_warning")
       ],
       action_label: "Recover workforce account",
       action_url: token_url("/workforce/recovery", token)
@@ -181,7 +181,7 @@ class PlatformNotificationPublisher
       event_reference: source_event_key,
       email_lines: user.email.present? ? [
         body,
-        "If you did not expect this change, contact your Brand Owner immediately."
+        notification_text("workforce_security_email_warning")
       ] : nil
     )
   end
@@ -222,55 +222,59 @@ class PlatformNotificationPublisher
     "#{configuration.application_url}#{path}##{fragment}"
   end
 
+  def notification_text(key, **interpolations)
+    I18n.t("notifications.success.#{key}", **interpolations)
+  end
+
   def root_security_copy(event)
     request_reference = event.target_id || event.id
     case event.action
     when "platform.root.factor.added"
-      { severity: "important", title: "Root security factor added",
-        body: "A Platform Root factor was added.",
-        email_lines: [ "A Platform Root security factor was added.", "Review event #{event.id} in the Platform audit log." ] }
+      { severity: "important", title: notification_text("root_factor_added_title"),
+        body: notification_text("root_factor_added_body"),
+        email_lines: [ notification_text("root_factor_added_body"), notification_text("root_factor_added_email_audit", event_id: event.id) ] }
     when "platform.root.factor.revoked"
-      { severity: "critical", title: "Root security factor revoked",
-        body: "A Platform Root factor was revoked and Root sessions were invalidated.",
-        email_lines: [ "A Platform Root security factor was revoked.", "All affected Root sessions and assurances were invalidated. Review event #{event.id}." ] }
+      { severity: "critical", title: notification_text("root_factor_revoked_title"),
+        body: notification_text("root_factor_revoked_body"),
+        email_lines: [ notification_text("root_factor_revoked_email_summary"), notification_text("root_factor_revoked_email_audit", event_id: event.id) ] }
     when "platform.root.recovery_material.rotated"
-      { severity: "critical", title: "Root recovery codes rotated",
-        body: "Both offline Root recovery codes were rotated. No code is included in this notice.",
-        email_lines: [ "Both offline Root recovery codes were rotated.", "This notice contains no recovery code. Verify separate custody against event #{event.id}." ] }
+      { severity: "critical", title: notification_text("root_recovery_material_rotated_title"),
+        body: notification_text("root_recovery_material_rotated_body"),
+        email_lines: [ notification_text("root_recovery_material_rotated_email_summary"), notification_text("root_recovery_material_rotated_email_audit", event_id: event.id) ] }
     when "platform.root.recovery.initiated"
-      { severity: "critical", title: "Root total-factor recovery initiated",
-        body: "Root recovery #{request_reference} was initiated and every prior Root session was invalidated.",
-        email_lines: [ "Root total-factor recovery #{request_reference} was initiated.", "Every prior Root session and assurance was invalidated. This email cannot approve recovery." ] }
+      { severity: "critical", title: notification_text("root_recovery_initiated_title"),
+        body: notification_text("root_recovery_initiated_body", request_reference:),
+        email_lines: [ notification_text("root_recovery_initiated_email_summary", request_reference:), notification_text("root_recovery_initiated_email_warning") ] }
     when "platform.root.recovery.approved"
-      { severity: "critical", title: "Root recovery received second-custodian approval",
-        body: "Root recovery #{request_reference} received distinct second-custodian approval.",
-        email_lines: [ "Root recovery #{request_reference} received distinct second-custodian approval.", "The positive delay and both offline codes are still required." ] }
+      { severity: "critical", title: notification_text("root_recovery_approved_title"),
+        body: notification_text("root_recovery_approved_body", request_reference:),
+        email_lines: [ notification_text("root_recovery_approved_body", request_reference:), notification_text("root_recovery_approved_email_requirement") ] }
     when "platform.root.recovery.enrollment_authorized"
-      { severity: "critical", title: "Root recovery enrollment authorized",
-        body: "Root recovery #{request_reference} authorized short-lived enrollment. No token is included.",
-        email_lines: [ "Short-lived enrollment was authorized for Root recovery #{request_reference}.", "This notice intentionally excludes the enrollment token." ] }
+      { severity: "critical", title: notification_text("root_recovery_enrollment_authorized_title"),
+        body: notification_text("root_recovery_enrollment_authorized_body", request_reference:),
+        email_lines: [ notification_text("root_recovery_enrollment_authorized_email_summary", request_reference:), notification_text("root_recovery_enrollment_authorized_email_warning") ] }
     when "platform.root.recovery.factor_registered"
       activated = event.metadata.to_h["activated"] == true
       { severity: activated ? "critical" : "important",
-        title: activated ? "Root recovery completed" : "Root recovery factor registered",
-        body: activated ? "Root recovery #{request_reference} completed; old factors, sessions and codes are invalid." : "A replacement factor was registered for Root recovery #{request_reference}.",
-        email_lines: [ activated ? "Root recovery #{request_reference} completed." : "A replacement factor was registered for Root recovery #{request_reference}.", activated ? "Old factors, sessions and recovery codes are invalid. Separate the new offline codes." : "Root remains locked until the replacement factor policy is satisfied." ] }
+        title: notification_text(activated ? "root_recovery_completed_title" : "root_recovery_factor_registered_title"),
+        body: notification_text(activated ? "root_recovery_completed_body" : "root_recovery_factor_registered_body", request_reference:),
+        email_lines: [ notification_text(activated ? "root_recovery_completed_email_summary" : "root_recovery_factor_registered_email_summary", request_reference:), notification_text(activated ? "root_recovery_completed_email_instruction" : "root_recovery_factor_registered_email_instruction") ] }
     when "platform.root.recovery.cancelled"
-      { severity: "critical", title: "Root recovery cancelled",
-        body: "Root recovery #{request_reference} was cancelled; partial replacements were revoked and prior sessions remain revoked.",
-        email_lines: [ "Root recovery #{request_reference} was cancelled.", "Partial replacement factors were revoked, old factors were restored, and all prior sessions remain revoked." ] }
+      { severity: "critical", title: notification_text("root_recovery_cancelled_title"),
+        body: notification_text("root_recovery_cancelled_body", request_reference:),
+        email_lines: [ notification_text("root_recovery_cancelled_email_summary", request_reference:), notification_text("root_recovery_cancelled_email_instruction") ] }
     when "platform.root.pin_reset.completed"
-      { severity: "critical", title: "Root PIN reset completed",
-        body: "The Platform Root PIN was reset and every prior Root session was revoked.",
-        email_lines: [ "The Platform Root PIN was reset.", "Every prior Root session was revoked. Sign in again with the new PIN and current authenticator code." ] }
+      { severity: "critical", title: notification_text("root_pin_reset_title"),
+        body: notification_text("root_pin_reset_body"),
+        email_lines: [ notification_text("root_pin_reset_email_summary"), notification_text("root_pin_reset_email_instruction") ] }
     when "platform.root.totp_recovery.completed"
-      { severity: "critical", title: "Root authenticator recovery completed",
-        body: "The Platform Root authenticator secret was replaced and every prior Root session was revoked.",
-        email_lines: [ "The Platform Root authenticator secret was replaced.", "Every prior Root session was revoked. Sign in again with the existing PIN and the newly enrolled authenticator." ] }
+      { severity: "critical", title: notification_text("root_totp_recovery_title"),
+        body: notification_text("root_totp_recovery_body"),
+        email_lines: [ notification_text("root_totp_recovery_email_summary"), notification_text("root_totp_recovery_email_instruction") ] }
     when "platform.root.session.revoked"
-      { severity: "important", title: "Root session revoked",
-        body: "A Platform Root session was revoked.",
-        email_lines: [ "A Platform Root session was revoked.", "Review event #{event.id} if this was not expected." ] }
+      { severity: "important", title: notification_text("root_session_revoked_title"),
+        body: notification_text("root_session_revoked_body"),
+        email_lines: [ notification_text("root_session_revoked_body"), notification_text("root_session_revoked_email_audit", event_id: event.id) ] }
     end
   end
 end

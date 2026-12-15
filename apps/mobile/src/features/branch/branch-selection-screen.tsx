@@ -1,4 +1,5 @@
 import { View } from "react-native"
+import { messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -33,7 +34,7 @@ function BranchSelectionScreen() {
         </View>
       )) : null}
       {!loading && !error && !directory?.brands.length ? (
-        <ErrorState message="Tài khoản không có Branch POS được ủy quyền." />
+        <ErrorState message={messages.branch.errors.no_authorized_pos_branch} />
       ) : null}
       <Button variant="ghost" onPress={() => void signOut()}>Đăng xuất</Button>
     </Screen>

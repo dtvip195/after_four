@@ -103,8 +103,8 @@ class PlatformAdministrationRepository
       notification_publisher.root_administration_event(
         source_event_key: "platform-event:#{event.id}",
         event_type: event.action,
-        title: "Brand created",
-        body: "Platform Root created the #{created_brand.name} Brand independently of Owners and Branches.",
+        title: I18n.t("notifications.success.brand_created_title"),
+        body: I18n.t("notifications.success.brand_created_body", brand_name: created_brand.name),
         event_reference: created_brand.id,
         occurred_at: event.occurred_at,
         action_path: "/platform/administration/brands"
@@ -233,8 +233,8 @@ class PlatformAdministrationRepository
       notification_ids = notify_governance_participants!(
         proposal: record,
         event:,
-        title: "Platform Root countersigned an Owner governance proposal",
-        body: "Platform Root recorded a #{decision} countersign decision. The proposal is now #{record.status}."
+        title: I18n.t("notifications.success.governance_root_countersigned_title"),
+        body: I18n.t("notifications.success.governance_root_countersigned_body", decision:, status: record.status)
       )
       append_proposal_notification_ids!(record, notification_ids)
       record
@@ -361,8 +361,8 @@ class PlatformAdministrationRepository
       notification_publisher.root_administration_event(
         source_event_key: "platform-event:#{event.id}",
         event_type: event.action,
-        title: "Initial Owner invitation issued",
-        body: "Platform Root issued the initial Owner invitation for Brand #{brand.name}. No invitation token is included in this notice.",
+        title: I18n.t("notifications.success.initial_owner_invitation_title"),
+        body: I18n.t("notifications.success.initial_owner_invitation_body", brand_name: brand.name),
         event_reference: invite.id,
         occurred_at: event.occurred_at,
         action_path: "/platform/administration/owners"
@@ -576,8 +576,8 @@ class PlatformAdministrationRepository
       notify_active_brand_owners!(
         brand_id: brand.id,
         event:,
-        title: "Platform support access requested",
-        body: "Platform Root requested time-bounded, read-only support access. The request expires at #{record.expires_at.utc.iso8601}.",
+        title: I18n.t("notifications.success.support_requested_title"),
+        body: I18n.t("notifications.success.support_requested_body", expires_at: record.expires_at.utc.iso8601),
         severity: "critical"
       )
       record
@@ -594,8 +594,8 @@ class PlatformAdministrationRepository
       notify_active_brand_owners!(
         brand_id: record.brand_id,
         event:,
-        title: "Platform support access activated",
-        body: "Approved, time-bounded, read-only Platform support access is now active until #{record.expires_at.utc.iso8601}.",
+        title: I18n.t("notifications.success.support_activated_title"),
+        body: I18n.t("notifications.success.support_activated_body", expires_at: record.expires_at.utc.iso8601),
         severity: "critical"
       )
       record
@@ -616,8 +616,8 @@ class PlatformAdministrationRepository
       notify_active_brand_owners!(
         brand_id: record.brand_id,
         event:,
-        title: "Platform support access revoked",
-        body: "Platform Root revoked the support access grant. The grant can no longer be used.",
+        title: I18n.t("notifications.success.support_revoked_title"),
+        body: I18n.t("notifications.success.support_revoked_by_root_body"),
         severity: "critical"
       )
       record

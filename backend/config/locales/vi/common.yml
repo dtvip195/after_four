@@ -1,0 +1,60 @@
+---
+vi:
+  common:
+    errors:
+      unknown_error: Đã xảy ra lỗi trong quá trình xử lý. Vui lòng thử lại sau.
+      internal_error: Đã xảy ra lỗi trong quá trình xử lý. Vui lòng thử lại sau.
+      authorization_intent_invalid: Yêu cầu xác thực thao tác không hợp lệ. Vui lòng thử lại.
+      invalid_input: Thông tin không hợp lệ. Vui lòng kiểm tra lại.
+      invalid_pagination: Thông tin phân trang không hợp lệ.
+      invalid_cursor: Vị trí phân trang không hợp lệ.
+      invalid_filter: Bộ lọc không được hỗ trợ.
+      invalid_request: Yêu cầu không hợp lệ. Vui lòng kiểm tra thông tin và thử lại.
+      not_found: Không tìm thấy dữ liệu yêu cầu.
+      permission_denied: Bạn không có quyền thực hiện thao tác này.
+      resource_not_found: Dữ liệu không tồn tại hoặc không còn khả dụng.
+      service_unavailable: Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.
+      actor_separation_required: Thao tác này phải được thực hiện bởi một tài khoản khác.
+      concurrent_modification: Dữ liệu đã thay đổi. Vui lòng tải lại thông tin.
+      idempotency_conflict: Yêu cầu này trùng mã xử lý nhưng có nội dung khác. Vui lòng kiểm tra lại.
+      idempotency_key_required: Thiếu mã xử lý an toàn cho yêu cầu.
+      incompatible_transaction_isolation: Hệ thống chưa thể bảo đảm giao dịch an toàn. Vui lòng thử lại sau.
+      invalid_decimal: Giá trị thập phân không hợp lệ.
+      invalid_effective_time: Thời điểm có hiệu lực không hợp lệ.
+      invalid_evidence: Bằng chứng cung cấp không hợp lệ.
+      invalid_identity: Mã định danh không hợp lệ.
+      invalid_note: Nội dung ghi chú không hợp lệ.
+      invalid_quantity: Số lượng không hợp lệ.
+      invalid_state_transition: Không thể chuyển sang trạng thái yêu cầu.
+      invalid_time: Thời gian không hợp lệ.
+      reason_required: Vui lòng nhập lý do.
+      trusted_actor_required: Không thể xác minh tài khoản thực hiện thao tác.
+      conflict: Thao tác xung đột với dữ liệu hiện tại. Vui lòng tải lại thông tin.
+      dependency_unavailable: Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.
+      invalid_response: Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại sau.
+      invalid_response_state_preserved: Máy chủ trả về dữ liệu không hợp lệ. Trạng thái trước đó được giữ nguyên.
+      network_outcome_unknown: Kết nối bị gián đoạn. Vui lòng kiểm tra trạng thái trước khi thử lại.
+      network_outcome_unknown_after_dispatch: Kết nối bị gián đoạn sau khi gửi lệnh. Chưa thể xác định kết quả; không tạo lệnh mới.
+      network_unavailable: Không thể kết nối máy chủ. Kiểm tra mạng rồi thử lại.
+      request_failed: Không thể hoàn tất yêu cầu. Vui lòng thử lại.
+      request_failed_title: Không thể hoàn tất yêu cầu
+      operation_failed_title: Không thể hoàn tất
+      stale_record: Dữ liệu đã thay đổi. Vui lòng tải lại thông tin.
+      validation_failed: Thông tin không hợp lệ. Vui lòng kiểm tra lại.
+      secure_storage_unavailable: Không thể truy cập vùng lưu trữ bảo mật trên thiết bị.
+    success:
+      created: Tạo mới thành công.
+      updated: Cập nhật thành công.
+      saved: Lưu thay đổi thành công.
+  validation:
+    errors:
+      required: Thông tin này là bắt buộc.
+      invalid: Thông tin này không hợp lệ.
+      positive: Giá trị phải lớn hơn 0.
+      integer: Giá trị phải là số nguyên.
+      boolean: Giá trị phải là true hoặc false.
+      iso8601: Thời gian phải đúng định dạng ISO 8601.
+      unsupported_fields: Yêu cầu chứa trường không được hỗ trợ.
+      taken: Thông tin này đã tồn tại trong hệ thống.
+      confirmation: Hai lần nhập không khớp.
+      too_short: Thông tin này chưa đủ độ dài yêu cầu.

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { messages } from "@after-four/contracts"
 
 import type { CommandIntent, CommandScope } from "@/features/command-recovery/application/command-intent"
 import { useSession } from "@/features/auth/session-context"
@@ -60,7 +61,7 @@ function CommandRecoveryProvider({ children }: { children: ReactNode }) {
             )),
           ))
         } catch {
-          setError("Không thể đọc nhật ký lệnh an toàn trên thiết bị.")
+          setError(messages.operations.errors.command_journal_read_failed)
         }
         setLoading(false)
       }
@@ -76,7 +77,7 @@ function CommandRecoveryProvider({ children }: { children: ReactNode }) {
       await mobileCommandCoordinator.acknowledgeNewIntent(intentId)
       setAcknowledgedIntentIds((current) => new Set([ ...current, intentId ]))
     } catch {
-      setError("Không thể xác nhận ý định mới cho thao tác này.")
+      setError(messages.operations.errors.command_intent_confirmation_failed)
     }
   }, [])
 

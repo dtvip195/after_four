@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native"
 
 import { SignInScreen } from "@/features/auth/sign-in-screen"
+import { ApiError } from "@/infrastructure/api/errors"
 
 const mockSignIn = jest.fn<Promise<void>, [unknown]>()
 
@@ -37,5 +38,19 @@ describe("SignInScreen", () => {
     await fireEvent.press(screen.getByTestId("sign-in-submit"))
     expect(await screen.findByText("Nhập đầy đủ Brand ID, mã tài khoản và mật khẩu.")).toBeTruthy()
     expect(mockSignIn).not.toHaveBeenCalled()
+  })
+
+  it("renders a Vietnamese authentication error when the server sends English text", async () => {
+    mockSignIn.mockRejectedValueOnce(new ApiError(401, {
+      error: { code: "authentication_required", message: "Authentication failed." },
+    }))
+    const screen = await render(<SignInScreen />)
+    await fireEvent.changeText(screen.getByLabelText("Brand ID"), "after-four")
+    await fireEvent.changeText(screen.getByLabelText("Mã tài khoản"), "staff-user")
+    await fireEvent.changeText(screen.getByLabelText("Mật khẩu"), "wrong-password")
+    await fireEvent.press(screen.getByTestId("sign-in-submit"))
+
+    expect(await screen.findByText("Bạn cần đăng nhập để tiếp tục.")).toBeTruthy()
+    expect(screen.queryByText("Authentication failed.")).toBeNull()
   })
 })

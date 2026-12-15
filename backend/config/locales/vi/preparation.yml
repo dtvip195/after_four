@@ -1,0 +1,13 @@
+---
+vi:
+  preparation:
+    errors:
+      dispatch_already_completed: Preparation Dispatch đã hoàn tất.
+      handoff_evidence_invalid: Bằng chứng bàn giao không hợp lệ.
+      preparation_items_incomplete: Vẫn còn món chưa hoàn tất Preparation.
+      remake_not_allowed: Không thể tạo remake ở trạng thái hiện tại.
+      remake_transition_not_allowed: Không thể chuyển remake sang trạng thái yêu cầu.
+      ticket_load_failed: Không thể tải phiếu pha chế.
+      ticket_detail_load_failed: Không thể tải phiếu.
+      ticket_update_failed: Không thể cập nhật phiếu.
+      ticket_not_found: Không tìm thấy phiếu.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Clock3, Gift, History, Pencil, Search, ShieldCheck, StickyNote, UserPlus, UsersRound } from "lucide-react"
+import { message as catalogueMessage, messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -89,7 +90,7 @@ function CustomersPage() {
     void runCommand("customer:register", JSON.stringify(input), (idempotencyKey) =>
       registerCustomer(branchId, input, { idempotencyKey }),
     ).then((customer) => {
-      setResults([customer]); setSelectedId(customer.id); setMessage("Customer Profile đã được tạo đúng một lần.")
+      setResults([customer]); setSelectedId(customer.id); setMessage(messages.customers.success.profile_created)
       event.currentTarget.reset()
     }).catch(() => undefined)
   }
@@ -100,7 +101,7 @@ function CustomersPage() {
     void runCommand("customer:consent", `${profile.id}:${JSON.stringify(input)}`, (idempotencyKey) =>
       recordCustomerConsent(branchId, profile.id, input, { idempotencyKey }),
     ).then(async () => {
-      setMessage("Quyết định consent mới đã được nối vào timeline; bằng chứng cũ được giữ nguyên.")
+      setMessage(messages.customers.success.consent_recorded)
       await loadProfile(profile.id)
     }).catch(() => undefined)
   }
@@ -110,7 +111,7 @@ function CustomersPage() {
     void runCommand("customer:privacy-case", `${profile.id}:${requestType}`, (idempotencyKey) =>
       openCustomerPrivacyCase(branchId, profile.id, requestType, { idempotencyKey }),
     ).then(async (privacyCase) => {
-      setMessage(`Đã mở case ${privacyCase.id.slice(0, 8)}; phản hồi đầu tiên hạn ${new Date(privacyCase.initialResponseDueAt).toLocaleString("vi-VN")}.`)
+      setMessage(catalogueMessage("customers.success.privacy_case_opened", { case_id: privacyCase.id.slice(0, 8), due_at: new Date(privacyCase.initialResponseDueAt).toLocaleString("vi-VN") }))
       await loadProfile(profile.id)
     }).catch(() => undefined)
   }
@@ -120,7 +121,7 @@ function CustomersPage() {
     void runCommand("customer:correct", `${profile.id}:${profile.version}:${JSON.stringify(input)}`, (idempotencyKey) =>
       correctCustomer(branchId, profile.id, input, { idempotencyKey, version: profile.version }),
     ).then(async () => {
-      setMessage("Profile đã được sửa; lịch sử Order không thay đổi.")
+      setMessage(messages.customers.success.profile_updated)
       await loadProfile(profile.id)
     }).catch(() => undefined)
   }
@@ -129,7 +130,7 @@ function CustomersPage() {
     if (!branchId || !profile) return
     void runCommand("customer:note", `${profile.id}:${note}`, (idempotencyKey) =>
       addCustomerServiceNote(branchId, profile.id, note, { idempotencyKey }),
-    ).then(() => setMessage("Service note đã được mã hóa và nối append-only.")).catch(() => undefined)
+    ).then(() => setMessage(messages.customers.success.service_note_saved)).catch(() => undefined)
   }
 
   function decidePrivacyCase(privacyCase: CustomerPrivacyCase, input: {
@@ -139,7 +140,7 @@ function CustomersPage() {
     void runCommand("customer:privacy-decision", `${privacyCase.id}:${privacyCase.version}:${JSON.stringify(input)}`, (idempotencyKey) =>
       decideCustomerPrivacyCase(branchId, profile.id, privacyCase, input, { idempotencyKey }),
     ).then(async () => {
-      setMessage("Privacy case đã được quyết định với bằng chứng xác minh.")
+      setMessage(messages.customers.success.privacy_case_decided)
       await loadProfile(profile.id)
     }).catch(() => undefined)
   }
@@ -149,7 +150,7 @@ function CustomersPage() {
     void runCommand("customer:anonymize", `${profile.id}:${profile.version}:${privacyCase.id}`, (idempotencyKey) =>
       anonymizeCustomer(branchId, profile, privacyCase.id, reason, { idempotencyKey }),
     ).then(async () => {
-      setMessage("Profile đã anonymize; financial/audit evidence được giữ nguyên và Loyalty đã frozen.")
+      setMessage(messages.customers.success.profile_anonymized)
       await loadProfile(profile.id)
     }).catch(() => undefined)
   }

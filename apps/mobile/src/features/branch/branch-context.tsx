@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { messages } from "@after-four/contracts"
 
 import {
   branchHasCapability,
@@ -43,7 +44,7 @@ function BranchProvider({ children }: { children: ReactNode }) {
     } catch (caught: unknown) {
       setDirectory(null)
       setMembershipId("")
-      setError(caught instanceof Error ? caught.message : "Không thể tải Branch được ủy quyền.")
+      setError(caught instanceof Error ? caught.message : messages.branch.errors.branch_load_failed)
     } finally {
       setLoading(false)
     }
@@ -74,7 +75,7 @@ function BranchProvider({ children }: { children: ReactNode }) {
       await selectAuthorizedBranch(authorized.membershipId)
       setMembershipId(authorized.membershipId)
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể chọn Branch.")
+      setError(caught instanceof Error ? caught.message : messages.branch.errors.branch_selection_failed)
     } finally {
       setLoading(false)
     }

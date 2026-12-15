@@ -1,3 +1,5 @@
+import { messages } from "@after-four/contracts"
+
 import { createCredential } from "@/lib/webauthn"
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
@@ -10,7 +12,7 @@ async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
   if (options.csrf) {
     const token = sessionStorage.getItem(ownerCsrfKey)
-    if (!token) throw new PlatformApiError(422, "csrf_unavailable", "Sign in again before sending an Owner command.")
+    if (!token) throw new PlatformApiError(422, "csrf_unavailable", messages.authentication.errors.csrf_unavailable)
     headers.set("X-Owner-CSRF-Token", token)
   }
   const response = await fetch(path, { method: options.method ?? "GET", credentials: "include", headers,
@@ -22,14 +24,14 @@ async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "
     const error = asRecord(asRecord(payload).error ?? {})
     throw new PlatformApiError(response.status,
       typeof error.code === "string" ? error.code : "request_failed",
-      typeof error.message === "string" ? error.message : "The Owner request failed.")
+      typeof error.message === "string" ? error.message : messages.common.errors.request_failed)
   }
   return payload
 }
 
 async function readOwnerSession() {
   const session = asRecord(asRecord(await ownerRequest("/api/v1/owner/session")).session)
-  if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string") throw new PlatformApiError(502, "invalid_response", "Invalid Owner session.")
+  if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
   return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id }
 }
 
@@ -37,7 +39,7 @@ async function signInOwner(brandId: string, ownerId: string, password: string) {
   const session = asRecord(asRecord(await ownerRequest("/api/v1/owner/authentication/verification", {
     method: "POST", body: { brand_id: brandId, owner_id: ownerId, password },
   })).session)
-  if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string" || typeof session.csrf_token !== "string") throw new PlatformApiError(502, "invalid_response", "Invalid Owner session.")
+  if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string" || typeof session.csrf_token !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
   sessionStorage.setItem(ownerCsrfKey, session.csrf_token)
   return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id }
 }
@@ -61,7 +63,7 @@ async function ownerStepUp(actionCode: string, targetId?: string, intent?: Busin
     body: { action_code: actionCode, target_id: targetId, ...(intent ? { intent } : {}) },
   })
   const password = window.prompt("Enter your Owner password to authorize this sensitive change.")
-  if (!password) throw new PlatformApiError(422, "reauthentication_cancelled", "Owner password reauthentication was cancelled.")
+  if (!password) throw new PlatformApiError(422, "reauthentication_cancelled", messages.owner.errors.owner_reauthentication_cancelled)
   await ownerRequest("/api/v1/owner/step-up/verification", {
     method: "POST", csrf: true,
     body: {

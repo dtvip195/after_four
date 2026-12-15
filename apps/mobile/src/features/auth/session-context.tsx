@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { AppState, type AppStateStatus, View } from "react-native"
+import { messages } from "@after-four/contracts"
 
 import { ApiError } from "@/infrastructure/api/errors"
 import { configureApiAuthentication } from "@/infrastructure/api/api-client"
@@ -35,7 +36,7 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 function safeMessage(error: unknown) {
   if (error instanceof ApiError) return error.message
   if (error instanceof Error) return error.message
-  return "Không thể hoàn tất yêu cầu."
+  return messages.common.errors.request_failed
 }
 
 function SessionProvider({ children }: { children: ReactNode }) {
@@ -56,7 +57,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const handleUnauthorized = useCallback(() => {
-    void forgetLocalSession("Phiên đăng nhập đã hết hạn hoặc bị thu hồi.")
+    void forgetLocalSession(messages.authentication.errors.session_expired_or_revoked)
   }, [forgetLocalSession])
 
   useEffect(() => {
@@ -79,7 +80,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
       if (Date.parse(stored.absoluteExpiresAt) <= Date.now()) {
         await clearStoredSession()
         sessionRef.current = null
-        dispatch({ type: "SIGNED_OUT", message: "Phiên đăng nhập đã hết hạn." })
+        dispatch({ type: "SIGNED_OUT", message: messages.authentication.errors.session_expired })
         return
       }
 
@@ -91,20 +92,20 @@ function SessionProvider({ children }: { children: ReactNode }) {
       ) {
         await clearStoredSession()
         sessionRef.current = null
-        dispatch({ type: "SIGNED_OUT", message: "Không thể xác minh phiên đăng nhập đã lưu." })
+        dispatch({ type: "SIGNED_OUT", message: messages.authentication.errors.stored_session_invalid })
         return
       }
       sessionRef.current = stored
       dispatch({ type: "RESTORED", session: stored })
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
-        await forgetLocalSession("Phiên đăng nhập đã hết hạn hoặc bị thu hồi.")
+        await forgetLocalSession(messages.authentication.errors.session_expired_or_revoked)
         return
       }
       dispatch({
         type: "UNAVAILABLE",
         session: stored,
-        message: `${safeMessage(error)} Ứng dụng chưa mở quyền truy cập POS.`,
+        message: `${safeMessage(error)} ${messages.authentication.errors.pos_access_unavailable}`,
       })
     }
   }, [forgetLocalSession])
@@ -147,7 +148,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
     })
     if (issued.userId !== current.userId || issued.brandId !== current.brandId) {
       await revokeMobileSession(issued.token).catch(() => undefined)
-      throw new Error("Tài khoản xác thực lại không khớp với phiên đang khóa.")
+      throw new Error(messages.authentication.errors.reauthentication_identity_mismatch)
     }
 
     try {
@@ -162,7 +163,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
       await writeStoredSession(replacement)
     } catch (error: unknown) {
       await revokeMobileSession(replacement.token).catch(() => undefined)
-      await forgetLocalSession("Không thể lưu phiên xác thực mới.")
+      await forgetLocalSession(messages.authentication.errors.session_save_failed)
       throw error
     }
     sessionRef.current = replacement
@@ -181,7 +182,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
     await forgetLocalSession(revocationUnconfirmed
-      ? "Đã xóa phiên trên thiết bị; máy chủ chưa xác nhận thu hồi do mất kết nối."
+      ? messages.authentication.errors.local_session_cleared_server_unconfirmed
       : undefined)
   }, [forgetLocalSession])
 

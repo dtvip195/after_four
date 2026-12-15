@@ -1,3 +1,5 @@
+import { messages } from "@after-four/contracts"
+
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
 const platformCsrfKey = "after-four.platform-root-csrf-token"
@@ -13,7 +15,7 @@ async function platformRequest(path: string, options: RequestOptions = {}) {
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
   if (options.csrf) {
     const token = sessionStorage.getItem(platformCsrfKey)
-    if (!token) throw new PlatformApiError(422, "csrf_unavailable", "Reauthenticate before sending a privileged command.")
+    if (!token) throw new PlatformApiError(422, "csrf_unavailable", messages.authentication.errors.csrf_unavailable)
     headers.set("X-Platform-CSRF-Token", token)
   }
   const response = await fetch(path, {
@@ -24,7 +26,7 @@ async function platformRequest(path: string, options: RequestOptions = {}) {
   })
   if (response.status === 401) window.dispatchEvent(new Event("after-four:platform-session-expired"))
   if (response.status === 204) {
-    if (!response.ok) throw new PlatformApiError(response.status, "request_failed", "The request failed.")
+    if (!response.ok) throw new PlatformApiError(response.status, "request_failed", messages.common.errors.request_failed)
     return undefined
   }
   const payload: unknown = await response.json().catch(() => ({}))
@@ -33,7 +35,7 @@ async function platformRequest(path: string, options: RequestOptions = {}) {
     throw new PlatformApiError(
       response.status,
       typeof error.code === "string" ? error.code : "request_failed",
-      typeof error.message === "string" ? error.message : "The request could not be completed.",
+      typeof error.message === "string" ? error.message : messages.common.errors.request_failed,
     )
   }
   return payload
@@ -42,7 +44,7 @@ async function platformRequest(path: string, options: RequestOptions = {}) {
 async function readPlatformSession() {
   const payload = asRecord(await platformRequest("/api/v1/platform/root/session"))
   const session = asRecord(payload.session)
-  if (typeof session.root_identity_id !== "string") throw new PlatformApiError(502, "invalid_response", "Invalid Root session response.")
+  if (typeof session.root_identity_id !== "string") throw new PlatformApiError(502, "invalid_response", messages.platform_root.errors.session_invalid)
   return { rootIdentityId: session.root_identity_id }
 }
 
@@ -63,7 +65,7 @@ async function signInPlatformRoot(input: RootSignInInput) {
   }))
   const session = asRecord(payload.session)
   if (typeof session.root_identity_id !== "string" || typeof session.csrf_token !== "string") {
-    throw new PlatformApiError(502, "invalid_response", "Invalid Root session response.")
+    throw new PlatformApiError(502, "invalid_response", messages.platform_root.errors.session_invalid)
   }
   sessionStorage.setItem(platformCsrfKey, session.csrf_token)
   return { rootIdentityId: session.root_identity_id }
@@ -119,7 +121,7 @@ async function platformStepUp(actionCode: string, targetId?: string) {
   })
   const totpCode = window.prompt("Enter the current six-digit Platform Root authenticator code.")?.trim() ?? ""
   if (!/^\d{6}$/.test(totpCode)) {
-    throw new PlatformApiError(422, "totp_required", "A current six-digit authenticator code is required.")
+    throw new PlatformApiError(422, "totp_required", messages.platform_root.errors.totp_required)
   }
   await platformRequest("/api/v1/platform/root/step-up/verification", {
     method: "POST", csrf: true,

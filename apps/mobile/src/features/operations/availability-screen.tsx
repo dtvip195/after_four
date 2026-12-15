@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { View } from "react-native"
 
-import type { BranchAvailability } from "@after-four/contracts"
+import { messages, type BranchAvailability } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -30,7 +30,7 @@ function AvailabilityScreen() {
     setLoading(true)
     setError(null)
     try { setItems(await readAvailability(branch.id)) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : "Không thể tải khả dụng.") }
+    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.operations.errors.availability_load_failed) }
     finally { setLoading(false) }
   }, [branch])
 
@@ -64,7 +64,7 @@ function AvailabilityScreen() {
       setSelected(null)
       setReason("")
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể cập nhật khả dụng.")
+      setError(caught instanceof Error ? caught.message : messages.operations.errors.availability_update_failed)
     } finally { setBusy(false) }
   }
 

@@ -35,7 +35,7 @@ module Api
       def require_owner_same_origin!
         return if request.origin == Rails.configuration.x.identity.browser_origin
 
-        render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
+        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
           status: :unprocessable_content)
       end
     end

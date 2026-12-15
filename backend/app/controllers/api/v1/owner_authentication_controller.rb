@@ -200,7 +200,7 @@ module Api
       def render_invalid_command_intent
         render_api_error(
           code: "invalid_action_intent",
-          message: "The Owner command authorization intent is malformed.",
+          message: "Yêu cầu xác thực lệnh của Owner không hợp lệ.",
           status: :unprocessable_content
         )
       end
@@ -214,7 +214,7 @@ module Api
       def require_owner_same_origin!
         return if request.origin == Rails.configuration.x.identity.browser_origin
 
-        render_api_error(code: "invalid_request", message: "The Owner request could not be verified.",
+        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
           status: :unprocessable_content)
       end
 
@@ -225,7 +225,7 @@ module Api
       end
 
       def render_rate_limit_failure
-        render_api_error(code: "rate_limited", message: "Too many Owner authentication attempts.",
+        render_api_error(code: "rate_limited", message: "Quá nhiều lần xác thực Owner. Vui lòng chờ rồi thử lại.",
           status: :too_many_requests, retryable: true)
       end
     end

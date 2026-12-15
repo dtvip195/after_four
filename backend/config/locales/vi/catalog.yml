@@ -1,0 +1,5 @@
+vi:
+  catalog:
+    errors:
+      catalog_request_failed: Không thể hoàn tất yêu cầu.
+      operational_context_load_failed: Không thể tải phạm vi vận hành.

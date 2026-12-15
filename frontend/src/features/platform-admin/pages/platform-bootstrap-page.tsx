@@ -1,6 +1,7 @@
 import { CheckCircle2, KeyRound, ShieldAlert, Smartphone } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
+import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -33,7 +34,7 @@ function enrollmentFrom(payload: Record<string, unknown>): Enrollment {
     totpRecoveryKey: recovery.totp_recovery_key,
   }
   if (Object.values(values).some((value) => typeof value !== "string" || value.length === 0)) {
-    throw new Error("The server returned incomplete Root enrollment material. Stop and contact the platform security operator.")
+    throw new Error(messages.platform_root.errors.enrollment_incomplete)
   }
   return values as Enrollment
 }
@@ -58,7 +59,7 @@ function PlatformBootstrapPage() {
       setEnrollment(enrollmentFrom(payload))
       setPin(""); setPinConfirmation("")
     } catch (reason: unknown) {
-      setMessage(reason instanceof Error ? reason.message : "Root initialization failed.")
+      setMessage(reason instanceof Error ? reason.message : messages.platform_root.errors.bootstrap_failed)
     } finally { setBusy(false) }
   }
 
@@ -68,7 +69,7 @@ function PlatformBootstrapPage() {
       await confirmPlatformRootBootstrap({ token, totpCode, recoveryMaterialsAcknowledged: acknowledged })
       setEnrollment(null); setToken(""); setTotpCode(""); setActivated(true)
     } catch (reason: unknown) {
-      setMessage(reason instanceof Error ? reason.message : "Authenticator confirmation failed.")
+      setMessage(reason instanceof Error ? reason.message : messages.platform_root.errors.enrollment_confirmation_failed)
     } finally { setBusy(false) }
   }
 
@@ -83,18 +84,18 @@ function PlatformBootstrapPage() {
       setTotpCode(""); setAcknowledged(false)
       setNotice("Incomplete enrollment reset")
     } catch (reason: unknown) {
-      setMessage(reason instanceof Error ? reason.message : "Root enrollment restart failed.")
+      setMessage(reason instanceof Error ? reason.message : messages.platform_root.errors.enrollment_restart_failed)
     } finally { setBusy(false) }
   }
 
   return <main className="grid min-h-svh place-items-center bg-[#101619] p-6 text-slate-100"><Card className="w-full max-w-2xl border border-white/10 bg-[#172024] text-slate-100 ring-0"><CardHeader><div className="mb-3 flex size-11 items-center justify-center rounded-xl bg-amber-400/10 text-amber-300"><ShieldAlert aria-hidden="true" /></div><CardTitle className="text-2xl">Initialize Platform Root</CardTitle><CardDescription className="text-slate-400">This one-time ceremony establishes the Root Account, numeric PIN, two independent recovery credentials, and Google Authenticator.</CardDescription></CardHeader><CardContent className="space-y-5">
-    {activated ? <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>Platform Root activated</AlertTitle><AlertDescription className="space-y-3"><p>The recovery credentials have been cleared from this page. Sign in with the Root Account, PIN, and a fresh authenticator code.</p><Button asChild className="bg-emerald-400 text-[#102019] hover:bg-emerald-300"><Link to="/platform/sign-in">Continue to sign in</Link></Button></AlertDescription></Alert> : !enrollment ? <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void initialize() }}>
+    {activated ? <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>{messages.platform_root.success.activated}</AlertTitle><AlertDescription className="space-y-3"><p>{messages.platform_root.success.activation_completed}</p><Button asChild className="bg-emerald-400 text-[#102019] hover:bg-emerald-300"><Link to="/platform/sign-in">Continue to sign in</Link></Button></AlertDescription></Alert> : !enrollment ? <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void initialize() }}>
       <div className="space-y-2"><Label htmlFor="bootstrap-token">Server-issued bootstrap token</Label><Input id="bootstrap-token" type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} required /></div>
       <div className="space-y-2"><Label htmlFor="root-account">Root Account</Label><Input id="root-account" autoComplete="username" minLength={3} maxLength={100} value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
       <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="root-pin">Root PIN</Label><Input id="root-pin" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pin} onChange={(event) => setPin(event.target.value)} required /></div><div className="space-y-2"><Label htmlFor="root-pin-confirmation">Confirm Root PIN</Label><Input id="root-pin-confirmation" type="password" inputMode="numeric" autoComplete="new-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pinConfirmation} onChange={(event) => setPinConfirmation(event.target.value)} required /></div></div>
       <p className="text-sm text-slate-400">Use at least 8 digits. Sequential, repeated, and common PINs are rejected.</p>
       {notice && <Alert className="border-emerald-400/30 bg-emerald-400/10 text-emerald-50"><CheckCircle2 /><AlertTitle>{notice}</AlertTitle><AlertDescription>The incomplete ceremony was cleared. Enter the Root Account and a new PIN to generate fresh one-time recovery material.</AlertDescription></Alert>}
-      {message && <Alert variant="destructive"><AlertTitle>Initialization failed</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.bootstrap_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || token.length === 0 || accountIdentifier.trim().length < 3 || pin.length < 8 || pin !== pinConfirmation}>{busy ? "Establishing Root…" : "Create PIN and recovery credentials"}</Button>
       <div className="space-y-2 border-t border-white/10 pt-4"><p className="text-sm text-slate-400">Lost the one-time response from an earlier incomplete attempt? Reset it before creating fresh material.</p><Button type="button" variant="outline" className="w-full border-amber-300/30 bg-transparent text-amber-100 hover:bg-amber-300/10 hover:text-amber-50" disabled={busy || token.length === 0} onClick={() => void restart()}>Restart incomplete enrollment</Button></div>
     </form> : <div className="space-y-6">
@@ -103,7 +104,7 @@ function PlatformBootstrapPage() {
       <div className="grid gap-5 rounded-lg border border-white/10 p-4 md:grid-cols-[auto_1fr]"><img className="size-48 rounded bg-white p-2" src={enrollment.qrCodeDataUrl} alt="Google Authenticator enrollment QR code" /><div className="space-y-3"><div className="flex items-center gap-2 text-emerald-300"><Smartphone className="size-5" /><h2 className="font-semibold">Enroll Google Authenticator</h2></div><p className="text-sm text-slate-400">Scan the QR code, or enter this setup key manually:</p><code className="block break-all rounded bg-black/25 p-3 font-mono text-sm">{enrollment.manualEntryKey}</code><p className="text-xs text-slate-500">The provisioning URI is intentionally not copied to logs or browser storage.</p></div></div>
       <label className="flex items-start gap-3 rounded-lg border border-white/10 p-4 text-sm"><input className="mt-1 size-4" type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} /><span>I saved the PIN Reset Key and TOTP Recovery Key in appropriate offline custody and understand that neither key grants normal Root access.</span></label>
       <div className="space-y-2"><Label htmlFor="bootstrap-totp">Confirm with the current six-digit code</Label><Input id="bootstrap-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></div>
-      {message && <Alert variant="destructive"><AlertTitle>Confirmation failed</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
+      {message && <Alert variant="destructive"><AlertTitle>{messages.platform_root.errors.confirmation_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
       <Button className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={busy || !acknowledged || totpCode.length !== 6} onClick={() => void confirm()}>{busy ? "Confirming…" : "Confirm authenticator and activate Root"}</Button>
     </div>}
   </CardContent></Card></main>

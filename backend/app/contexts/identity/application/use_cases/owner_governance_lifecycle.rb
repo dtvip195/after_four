@@ -131,8 +131,8 @@ module Identity
               now:,
               transition:,
               outcome: "approved",
-              title: "Emergency Owner suspension ratified",
-              body: "The emergency suspension received its required Owner majority and Root security countersign."
+              title: I18n.t("notifications.success.emergency_suspension_ratified_title"),
+              body: I18n.t("notifications.success.emergency_suspension_ratified_body")
             )
           end
 
@@ -146,8 +146,8 @@ module Identity
               proposal,
               now:,
               outcome: "requested",
-              title: "Owner governance threshold reached",
-              body: "The required decisions are recorded. The membership change remains in its mandatory notice period."
+              title: I18n.t("notifications.success.governance_threshold_reached_title"),
+              body: I18n.t("notifications.success.governance_threshold_reached_body")
             )
           end
 
@@ -169,8 +169,8 @@ module Identity
             now:,
             transition:,
             outcome: "approved",
-            title: "Owner governance action executed",
-            body: "The approved #{proposal.action.tr('_', ' ')} action passed execution revalidation and was applied."
+            title: I18n.t("notifications.success.governance_action_executed_title"),
+            body: I18n.t("notifications.success.governance_action_executed_body", action: proposal.action.tr("_", " "))
           )
         end
 
@@ -195,8 +195,8 @@ module Identity
             proposal,
             now:,
             outcome: "approved",
-            title: "Emergency Owner suspension in effect",
-            body: "Root countersigned temporary containment. The non-target Owner majority must ratify it by #{review_expires_at.utc.iso8601} or the membership restores automatically."
+            title: I18n.t("notifications.success.emergency_suspension_effective_title"),
+            body: I18n.t("notifications.success.emergency_suspension_effective_body", expires_at: review_expires_at.utc.iso8601)
           )
         end
 
@@ -213,8 +213,8 @@ module Identity
             proposal,
             now:,
             outcome: "approved",
-            title: "Emergency Owner suspension ratified",
-            body: "The required non-target Owner majority ratified the emergency suspension before its review deadline."
+            title: I18n.t("notifications.success.emergency_suspension_ratified_title"),
+            body: I18n.t("notifications.success.emergency_suspension_ratified_by_owners_body")
           )
         end
 
@@ -235,10 +235,10 @@ module Identity
             proposal,
             now:,
             outcome: "failed",
-            title: "Emergency Owner suspension review expired",
+            title: I18n.t("notifications.success.emergency_suspension_review_expired_title"),
             body: restored ?
-              "The review deadline passed without the required majority. The Owner membership was restored automatically; prior sessions remain revoked." :
-              "The review deadline passed after another terminal membership transition had already taken effect."
+              I18n.t("notifications.success.emergency_suspension_review_expired_restored_body") :
+              I18n.t("notifications.success.emergency_suspension_review_expired_terminal_body")
           )
         end
 
@@ -259,10 +259,10 @@ module Identity
             proposal,
             now:,
             outcome: "denied",
-            title: "Emergency Owner suspension rejected",
+            title: I18n.t("notifications.success.emergency_suspension_rejected_title"),
             body: restored ?
-              "The required Owner majority became unreachable. The membership was restored; prior sessions remain revoked." :
-              "The required Owner majority became unreachable after another membership transition had already taken effect."
+              I18n.t("notifications.success.emergency_suspension_rejected_restored_body") :
+              I18n.t("notifications.success.emergency_suspension_rejected_terminal_body")
           )
         end
 
@@ -293,8 +293,8 @@ module Identity
             proposal,
             now:,
             outcome: status == "rejected" ? "denied" : "failed",
-            title: "Owner governance proposal #{status.tr('_', ' ')}",
-            body: "The proposal reached the terminal #{status.tr('_', ' ')} state without applying a membership change."
+            title: I18n.t("notifications.success.governance_terminal_title", status: status.tr("_", " ")),
+            body: I18n.t("notifications.success.governance_terminal_body", status: status.tr("_", " "))
           )
         end
 

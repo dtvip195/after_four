@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { View } from "react-native"
+import { messages } from "@after-four/contracts"
 
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
@@ -24,7 +25,7 @@ function LockScreen() {
       await unlock(password)
       setPassword("")
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Không thể xác thực lại.")
+      setError(caught instanceof Error ? caught.message : messages.authentication.errors.reauthentication_failed)
     } finally {
       setSubmitting(false)
     }

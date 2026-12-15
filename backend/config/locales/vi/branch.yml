@@ -1,0 +1,13 @@
+---
+vi:
+  branch:
+    errors:
+      branch_context_required: Vui lòng chọn Branch trước khi tiếp tục.
+      branch_membership_required: Tài khoản này không có quyền truy cập Branch đã chọn.
+      branch_creation_failed: Không thể tạo Branch. Vui lòng kiểm tra thông tin và thử lại.
+      branch_load_failed: Không thể tải Branch được ủy quyền.
+      branch_selection_failed: Không thể chọn Branch.
+      no_authorized_pos_branch: Tài khoản không có Branch POS được ủy quyền.
+      branch_not_selected: Chưa chọn Branch.
+    success:
+      created: Tạo Branch trực tiếp thuộc Brand thành công.

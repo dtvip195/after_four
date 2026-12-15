@@ -1,0 +1,14 @@
+vi:
+  permissions:
+    errors:
+      permission_settings_load_failed: Không thể tải Permission Settings. Vui lòng thử lại.
+      permission_settings_update_failed: Không thể hoàn tất thay đổi Permission Settings. Vui lòng thử lại.
+      policy_decision_required: Thao tác đang chờ quyết định của Owner.
+    success:
+      profile_created: Tạo Permission Profile thành công.
+      profile_updated: Cập nhật Permission Profile thành công.
+      assignment_updated: Cập nhật phân công Branch thành công.
+      draft_created: Tạo bản nháp Permission Profile thành công.
+      revision_published: Xuất bản Revision thành công.
+      account_assigned: Gán tài khoản vào Branch thành công.
+      assignment_ended: Kết thúc quyền truy cập Branch thành công; các quyền truy cập Branch khác vẫn hoạt động.

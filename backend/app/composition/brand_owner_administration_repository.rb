@@ -462,8 +462,8 @@ class BrandOwnerAdministrationRepository
         user: record,
         source_event_key: "platform-event:#{event.id}",
         event_type: "workforce.account.#{status}",
-        title: "Workforce account #{status}",
-        body: "Your AFTER FOUR workforce account was #{status}. Every prior session and effective access grant was revoked.",
+        title: I18n.t("notifications.success.workforce_#{status}_title"),
+        body: I18n.t("notifications.success.workforce_#{status}_body"),
         severity: "critical"
       )
       record
@@ -659,8 +659,8 @@ class BrandOwnerAdministrationRepository
       notification_ids = notify_governance_event!(
         proposal: record,
         event:,
-        title: "Owner governance proposal created",
-        body: "A proposal to #{record.action} an Owner membership is awaiting the recorded governance decisions."
+        title: I18n.t("notifications.success.governance_proposal_created_title"),
+        body: I18n.t("notifications.success.governance_proposal_created_body", action: record.action)
       )
       append_proposal_notification_ids!(record, notification_ids)
       record
@@ -710,8 +710,8 @@ class BrandOwnerAdministrationRepository
       notification_ids = notify_governance_event!(
         proposal: record,
         event:,
-        title: "Owner governance decision recorded",
-        body: "An Owner recorded a #{decision} decision. The proposal is now #{record.status}."
+        title: I18n.t("notifications.success.governance_decision_recorded_title"),
+        body: I18n.t("notifications.success.governance_decision_recorded_body", decision:, status: record.status)
       )
       append_proposal_notification_ids!(record, notification_ids)
       record
@@ -765,8 +765,8 @@ class BrandOwnerAdministrationRepository
       notification_ids = notify_governance_event!(
         proposal: record,
         event:,
-        title: "Owner governance proposal cancelled",
-        body: "The proposer cancelled the proposal before another required decision or Root countersign was recorded."
+        title: I18n.t("notifications.success.governance_proposal_cancelled_title"),
+        body: I18n.t("notifications.success.governance_proposal_cancelled_body")
       )
       append_proposal_notification_ids!(record, notification_ids)
       record
@@ -797,8 +797,8 @@ class BrandOwnerAdministrationRepository
       notify_support_event!(
         brand_id:,
         event:,
-        title: "Platform support access approved",
-        body: "A Brand Owner approved time-bounded, read-only Platform support access until #{record.expires_at.utc.iso8601}.",
+        title: I18n.t("notifications.success.support_approved_title"),
+        body: I18n.t("notifications.success.support_approved_body", expires_at: record.expires_at.utc.iso8601),
         severity: "critical"
       )
       record
@@ -821,8 +821,8 @@ class BrandOwnerAdministrationRepository
       notify_support_event!(
         brand_id:,
         event:,
-        title: "Platform support access revoked",
-        body: "A Brand Owner revoked the support access grant. The grant can no longer be used.",
+        title: I18n.t("notifications.success.support_revoked_title"),
+        body: I18n.t("notifications.success.support_revoked_by_owner_body"),
         severity: "critical"
       )
       record
@@ -961,8 +961,8 @@ class BrandOwnerAdministrationRepository
     published = notification_publisher.root_administration_event(
       source_event_key: "platform-event:#{event.id}",
       event_type: event.action,
-      title: "Owner governance requires Root countersign",
-      body: "An Owner governance proposal requires an independent Platform Root security countersign after its Owner threshold is reached.",
+      title: I18n.t("notifications.success.governance_root_countersign_required_title"),
+      body: I18n.t("notifications.success.governance_root_countersign_required_body"),
       event_reference: proposal.id,
       occurred_at: event.occurred_at,
       severity: "critical",

@@ -1,3 +1,5 @@
+import { apiErrorMessage, fieldErrorMessage, messages } from "@after-four/contracts"
+
 type ApiFieldError = {
   path: string | null
   code: string | null
@@ -28,7 +30,7 @@ function decodeFieldErrors(value: unknown): ApiFieldError[] {
     return [{
       path: optionalString(entry.path),
       code: optionalString(entry.code),
-      message: entry.message,
+      message: fieldErrorMessage(optionalString(entry.code), entry.message),
     }]
   })
 }
@@ -37,7 +39,7 @@ function decodeErrorPayload(value: unknown): ApiErrorPayload {
   const error = isRecord(value) && isRecord(value.error) ? value.error : {}
   return {
     code: optionalString(error.code) ?? "unknown_error",
-    message: optionalString(error.message) ?? "Không thể hoàn tất yêu cầu.",
+    message: apiErrorMessage(optionalString(error.code), optionalString(error.message)),
     retryable: error.retryable === true,
     details: error.details,
     requestId: optionalString(error.request_id),
@@ -91,8 +93,8 @@ class ApiTransportError extends Error {
 
   constructor(outcomeUnknown: boolean) {
     super(outcomeUnknown
-      ? "Kết nối bị gián đoạn sau khi gửi lệnh. Chưa thể xác định kết quả; không tạo lệnh mới."
-      : "Không thể kết nối máy chủ. Kiểm tra mạng rồi thử lại.")
+      ? messages.common.errors.network_outcome_unknown_after_dispatch
+      : messages.common.errors.network_unavailable)
     this.name = "ApiTransportError"
     this.code = outcomeUnknown ? "network_outcome_unknown" : "network_unavailable"
     this.outcomeUnknown = outcomeUnknown
@@ -104,14 +106,14 @@ class ApiRepresentationError extends Error {
   readonly retryable = true
 
   constructor() {
-    super("Máy chủ trả về dữ liệu không hợp lệ. Trạng thái trước đó được giữ nguyên.")
+    super(messages.common.errors.invalid_response_state_preserved)
     this.name = "ApiRepresentationError"
   }
 }
 
 class SecureStorageUnavailableError extends Error {
   constructor() {
-    super("Không thể truy cập vùng lưu trữ bảo mật trên thiết bị.")
+    super(messages.common.errors.secure_storage_unavailable)
     this.name = "SecureStorageUnavailableError"
   }
 }

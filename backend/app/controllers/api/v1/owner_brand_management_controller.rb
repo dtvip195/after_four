@@ -80,7 +80,7 @@ module Api
 
         render_api_error(
           code: result.error_code,
-          message: "The Brand management request could not be completed.",
+          message: "Không thể hoàn tất yêu cầu quản lý Brand.",
           status: result.error_code == "invalid_input" ? :unprocessable_content : :forbidden
         )
       end
@@ -90,7 +90,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "The Owner request could not be verified.",
+          message: "Không thể xác minh yêu cầu của Owner.",
           status: :unprocessable_content
         )
       end

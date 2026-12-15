@@ -1,5 +1,6 @@
 import { Building2, LogOut, Plus, Settings2, UsersRound } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { messages } from "@after-four/contracts"
 import { Link, useNavigate } from "react-router"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -53,7 +54,7 @@ function OwnerPlatformPage() {
       setBranches(rows(branchPayload.branches))
       setAccounts(rows(accountPayload.accounts))
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Unable to load Brand administration.")
+      setError(caught instanceof Error ? caught.message : messages.brand.errors.brand_administration_load_failed)
     }
   }, [])
 
@@ -64,10 +65,10 @@ function OwnerPlatformPage() {
     try {
       await createOwnerBrandBranch(branchName, timezoneName)
       setBranchName("")
-      setMessage("Branch created directly under this Brand.")
+      setMessage(messages.branch.success.created)
       await load()
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Unable to create Branch.")
+      setError(caught instanceof Error ? caught.message : messages.branch.errors.branch_creation_failed)
     } finally { setBusy(false) }
   }
 
@@ -78,10 +79,10 @@ function OwnerPlatformPage() {
         accountId, accountName, classification, password, passwordConfirmation,
       })
       setAccountId(""); setAccountName(""); setPassword(""); setPasswordConfirmation("")
-      setMessage("Account created. Assign it to a Branch from Permission Settings.")
+      setMessage(messages.workforce.success.account_created)
       await load()
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : "Unable to create account.")
+      setError(caught instanceof Error ? caught.message : messages.workforce.errors.workforce_account_creation_failed)
     } finally { setBusy(false) }
   }
 
