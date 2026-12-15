@@ -37,7 +37,10 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
         owner_id: owner.owner_code,
         password: "owner correct horse battery staple"
       },
-      headers: { "Origin" => "http://localhost:5173" },
+      headers: {
+        "Origin" => "http://localhost:5173",
+        "REMOTE_ADDR" => "198.51.100.#{rand(1..254)}"
+      },
       as: :json
     expect(response).to have_http_status(:created), response.body
     @csrf = response.parsed_body.dig("session", "csrf_token")
@@ -59,8 +62,12 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find(
       response.parsed_body.dig("branch", "id")
     )
-    expect(branch).to have_attributes(brand_id: brand.id)
+    expect(branch).to have_attributes(brand_id: brand.id, platform_status: "suspended")
     expect(branch.organization_id).to be_present
+    expect(Organization::Infrastructure::Persistence::BranchOperationalProfileRecord.find_by(
+      branch_id: branch.id,
+      brand_id: brand.id
+    )).to have_attributes(onboarding_status: "configuring")
 
     %w[manager staff].each do |classification|
       post "/api/v1/owner/brand/accounts",
@@ -89,6 +96,8 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       headers: owner_headers,
       as: :json
     branch_id = response.parsed_body.dig("branch", "id")
+    BrandManagement::Infrastructure::Persistence::BranchRecord
+      .where(id: branch_id).update_all(platform_status: "active")
 
     post "/api/v1/owner/brand/accounts",
       params: {
@@ -188,5 +197,128 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     branch_id = response.parsed_body.dig("branch", "id")
     expect(BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch_id).brand_id)
       .to eq(brand.id)
+  end
+
+  it "returns one Brand-scoped Owner dashboard summary from the authenticated assignment" do
+    post "/api/v1/owner/brand/branches",
+      params: { name: "Hội An", timezone_name: "Asia/Ho_Chi_Minh" },
+      headers: owner_headers,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    post "/api/v1/owner/brand/accounts",
+      params: {
+        account_id: "manager.dashboard",
+        account_name: "Dashboard Manager",
+        classification: "manager",
+        password: "manager correct horse battery staple",
+        password_confirmation: "manager correct horse battery staple"
+      },
+      headers: owner_headers,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    get "/api/v1/owner/dashboard", as: :json
+
+    expect(request.path_parameters).to include(
+      controller: "api/v1/owner_dashboard",
+      action: "show"
+    )
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("brand", "id")).to eq(brand.id)
+    expect(response.parsed_body.fetch("branches")).to include(
+      "total" => 1,
+      "active" => 0,
+      "suspended" => 1
+    )
+    expect(response.parsed_body.fetch("workforce")).to include(
+      "managers" => 1,
+      "staff" => 0,
+      "total" => 1
+    )
+  end
+
+  it "uses the same authenticated Brand context for Growth without accepting a Brand parameter" do
+    other_brand = BrandManagement::Infrastructure::Persistence::BrandRecord.create!(
+      name: "Other Growth Brand",
+      slug: "other-growth-brand",
+      platform_status: "active"
+    )
+
+    get "/api/v1/owner/administration/growth-overview", as: :json
+
+    expect(request.path_parameters).to include(
+      controller: "api/v1/owner_administration",
+      action: "growth_overview"
+    )
+    expect(response).to have_http_status(:ok), response.body
+    branch_ids = response.parsed_body.dig("data", "branches").map do |row|
+      row.dig("branch", "brand_id")
+    end
+    expect(branch_ids).not_to include(other_brand.id)
+  end
+
+  it "revokes dashboard and Growth access when the authenticated Owner assignment is no longer active" do
+    assignment.update!(status: "suspended", suspended_at: Time.current)
+
+    get "/api/v1/owner/dashboard", as: :json
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+
+    get "/api/v1/owner/administration/growth-overview", as: :json
+    expect(response).to have_http_status(:unauthorized)
+    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
+  it "allows a Manager profile assignment to satisfy suspended Branch onboarding" do
+    post "/api/v1/owner/brand/branches",
+      params: { name: "Onboarding Branch", timezone_name: "Asia/Ho_Chi_Minh" },
+      headers: owner_headers,
+      as: :json
+    branch_id = response.parsed_body.dig("branch", "id")
+
+    post "/api/v1/owner/brand/accounts",
+      params: {
+        account_id: "onboarding.manager",
+        account_name: "Onboarding Manager",
+        classification: "manager",
+        password: "manager correct horse battery staple",
+        password_confirmation: "manager correct horse battery staple"
+      },
+      headers: owner_headers,
+      as: :json
+    user_id = response.parsed_body.dig("account", "id")
+
+    post "/api/v1/owner/settings/permissions/profiles",
+      params: {
+        name: "Onboarding Manager",
+        description: "Manager assignment used by the real onboarding prerequisite.",
+        capability_codes: [ "pos.orders.read" ],
+        report_grants: []
+      },
+      headers: owner_headers,
+      as: :json
+    profile = response.parsed_body.fetch("profile")
+    revision_id = profile.fetch("revisions").first.fetch("id")
+    post "/api/v1/owner/settings/permissions/profiles/#{profile.fetch('id')}/revisions/#{revision_id}/publication",
+      headers: owner_headers,
+      as: :json
+
+    post "/api/v1/owner/settings/permissions/assignments",
+      params: {
+        user_id:,
+        branch_id:,
+        permission_profile_revision_id: revision_id
+      },
+      headers: owner_headers,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    get "/api/v1/owner/administration/branch-onboarding", as: :json
+    expect(response).to have_http_status(:ok), response.body
+    onboarding = response.parsed_body.dig("data", "onboarding").find do |row|
+      row.fetch("branch_id") == branch_id
+    end
+    expect(onboarding.dig("prerequisites", "branch_manager_assigned")).to be(true)
   end
 end

@@ -7,8 +7,9 @@ module BrandManagement
         Branch = BranchRecord
         Brand = BrandRecord
         OperationalTenant = OperationalTenantRecord
-        def initialize(audit_log:, clock: -> { Time.current })
+        def initialize(audit_log:, onboarding_registrar:, clock: -> { Time.current })
           @audit_log = audit_log
+          @onboarding_registrar = onboarding_registrar
           @clock = clock
         end
 
@@ -20,6 +21,29 @@ module BrandManagement
 
         def list_branches(owner_identity_id:, brand_id:)
           { branches: Branch.where(brand_id:).order(:name).map { |branch| snapshot(branch) } }
+        end
+
+        def dashboard_summary(owner_identity_id:, brand_id:)
+          brand = Brand.find_by(id: brand_id)
+          return unless brand
+
+          scope = Branch.where(brand_id:)
+          status_counts = scope.group(:platform_status).count
+          {
+            brand: {
+              id: brand.id,
+              name: brand.name,
+              slug: brand.slug,
+              status: brand.platform_status
+            },
+            branches: {
+              total: status_counts.values.sum,
+              active: status_counts.fetch("active", 0),
+              suspended: status_counts.fetch("suspended", 0),
+              closed: status_counts.fetch("closed", 0),
+              items: scope.order(:name).limit(12).map { |branch| snapshot(branch) }
+            }
+          }
         end
 
         def create_branch(owner_identity_id:, brand_id:, name:, timezone_name:)
@@ -34,8 +58,9 @@ module BrandManagement
               organization_id: operational_tenant.id,
               name:,
               timezone_name:,
-              platform_status: "active"
+              platform_status: "suspended"
             )
+            onboarding_registrar.register(branch: created, owner_identity_id:)
             append_event!(
               owner_identity_id:,
               action: "brand_management.branch.created",
@@ -68,7 +93,7 @@ module BrandManagement
 
         private
 
-        attr_reader :audit_log, :clock
+        attr_reader :audit_log, :onboarding_registrar, :clock
 
         def snapshot(branch)
           {

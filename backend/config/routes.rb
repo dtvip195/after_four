@@ -91,6 +91,7 @@ Rails.application.routes.draw do
         post "owner/migration/webauthn/factors/verification", to: "owner_authentication#factor_verify"
         delete "owner/migration/webauthn/factors/:id", to: "owner_authentication#factor_revoke"
         get "owner/administration/dashboard", to: "owner_administration#dashboard"
+        get "owner/dashboard", to: "owner_dashboard#show"
         get "owner/brand/branches", to: "owner_brand_management#list_branches"
         post "owner/brand/branches", to: "owner_brand_management#create_branch"
         patch "owner/brand/branches/:id/status", to: "owner_brand_management#transition_branch"

@@ -18,7 +18,7 @@ function OwnerSignInPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  if (session) return <Navigate to="/owner/administration" replace />
+  if (session) return <Navigate to="/owner/dashboard" replace />
 
   async function submit() {
     if (!brandId.trim() || !ownerId.trim() || !password) {
@@ -29,7 +29,7 @@ function OwnerSignInPage() {
     setError(null)
     try {
       await signIn(brandId, ownerId, password)
-      navigate("/owner/administration", { replace: true })
+      navigate("/owner/dashboard", { replace: true })
     } catch (value: unknown) {
       setError(value instanceof Error ? value.message : messages.authentication.errors.sign_in_failed)
     } finally {

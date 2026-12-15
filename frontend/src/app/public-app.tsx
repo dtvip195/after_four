@@ -9,6 +9,7 @@ import { OwnerProtectedRoute } from "@/features/owner-admin/components/owner-pro
 
 const SignInPage = lazy(() => import("@/features/auth/pages/sign-in-page").then((module) => ({ default: module.SignInPage })))
 const OwnerPlatformPage = lazy(() => import("@/features/owner-admin/pages/owner-platform-page").then((module) => ({ default: module.OwnerPlatformPage })))
+const OwnerDashboardPage = lazy(() => import("@/features/owner-admin/pages/owner-dashboard-page").then((module) => ({ default: module.OwnerDashboardPage })))
 const PermissionSettingsPage = lazy(() => import("@/features/owner-admin/pages/permission-settings-page").then((module) => ({ default: module.PermissionSettingsPage })))
 const OwnerInvitationPage = lazy(() => import("@/features/owner-admin/pages/owner-invitation-page").then((module) => ({ default: module.OwnerInvitationPage })))
 const OwnerRecoveryPage = lazy(() => import("@/features/owner-admin/pages/owner-recovery-page").then((module) => ({ default: module.OwnerRecoveryPage })))
@@ -43,6 +44,7 @@ function PublicApp() {
     <Route path="/workforce/migration/webauthn/invitation" element={suspended(<WorkforceInvitationPage />)} />
     <Route path="/workforce/migration/webauthn/recovery" element={suspended(<WorkforceRecoveryPage />)} />
     <Route element={<OwnerProtectedRoute />}>
+      <Route path="/owner/dashboard" element={suspended(<OwnerDashboardPage />)} />
       <Route path="/owner/administration" element={suspended(<OwnerPlatformPage />)} />
       <Route path="/owner/settings/permissions" element={suspended(<PermissionSettingsPage />)} />
       <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />

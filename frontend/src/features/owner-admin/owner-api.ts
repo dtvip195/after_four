@@ -111,6 +111,10 @@ async function readOwnerAdministration(path: string) {
   return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`)).data)
 }
 
+async function readOwnerDashboard() {
+  return asRecord(await ownerRequest("/api/v1/owner/dashboard"))
+}
+
 async function commandOwnerAdministration(path: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST", version?: number) {
   const headers = version === undefined ? undefined : { "If-Match": `"v${version}"` }
   return asRecord(asRecord(await ownerRequest(`/api/v1/owner/administration/${path}`, { method, body, csrf: true, headers })).data)
@@ -245,5 +249,6 @@ export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, comma
   commandOwnerAdministrationWithStepUp,
   endPermissionAssignment,
   hasOwnerCsrf, readOwnerAdministration, readOwnerSession, recoverOwnerIdentity,
+  readOwnerDashboard,
   publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
   recoverWorkforceAccount, registerOwnerFactor, revokeOwnerFactor, signInOwner, signOutOwner, ownerRequest }

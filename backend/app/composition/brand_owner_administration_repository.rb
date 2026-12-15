@@ -6,6 +6,7 @@ class BrandOwnerAdministrationRepository
   include Identity::Application::Ports::OwnerAdministrationRepository
 
   POLICY_VERSION = "owner-administration-v1"
+  TargetOwnerAuthority = Data.define(:id)
 
   def initialize(audit_log:, bank_beneficiary_administration:,
     governance_policy: Identity::Domain::Policies::EqualOwnerGovernancePolicy.new,
@@ -134,13 +135,13 @@ class BrandOwnerAdministrationRepository
     { branch: serialize_branch(branch), onboarding: onboarding }
   end
 
-  def list_branch_onboarding(context:, brand_id:, organization_id: nil)
-    membership_for!(context, brand_id)
-    { onboarding: branch_onboarding.list(brand_id:, organization_id:) }
+  def list_branch_onboarding(context:)
+    brand_id = target_brand_id!(context)
+    { onboarding: branch_onboarding.list(brand_id:) }
   end
 
-  def integration_status(context:, brand_id:)
-    membership_for!(context, brand_id)
+  def integration_status(context:)
+    target_brand_id!(context)
     configuration = Platform::NotificationEmailConfiguration.new
     snapshot = notification_health.call
     configuration_valid = begin
@@ -196,8 +197,8 @@ class BrandOwnerAdministrationRepository
     }
   end
 
-  def growth_overview(context:, brand_id:)
-    membership_for!(context, brand_id)
+  def growth_overview(context:)
+    brand_id = target_brand_id!(context)
     branches = directory.list_branches(brand_id:)
     organization_ids = directory.organization_ids(brand_id:)
     overview = growth_reporting.call(
@@ -210,7 +211,7 @@ class BrandOwnerAdministrationRepository
   end
 
   def configure_branch(context:, brand_id:, id:, settings:, expected_version:)
-    membership = membership_for!(context, brand_id)
+    membership = target_owner_authority!(context, brand_id)
     profile = transaction_boundary.call do
       result = branch_onboarding.configure(
         branch_id: id, brand_id:, actor_type: "brand_owner",
@@ -226,7 +227,7 @@ class BrandOwnerAdministrationRepository
   end
 
   def activate_branch(context:, brand_id:, id:, expected_version:)
-    membership = membership_for!(context, brand_id)
+    membership = target_owner_authority!(context, brand_id)
     profile = transaction_boundary.call do
       result = branch_onboarding.activate(
         branch_id: id, brand_id:, actor_type: "brand_owner",
@@ -241,7 +242,7 @@ class BrandOwnerAdministrationRepository
   end
 
   def suspend_branch(context:, brand_id:, id:, expected_version:)
-    membership = membership_for!(context, brand_id)
+    membership = target_owner_authority!(context, brand_id)
     profile = transaction_boundary.call do
       result = branch_onboarding.suspend(
         branch_id: id, brand_id:, actor_type: "brand_owner",
@@ -894,6 +895,22 @@ class BrandOwnerAdministrationRepository
     ).first || raise(KeyError, "active Owner membership not found")
   end
 
+  def target_brand_id!(context)
+    brand_id = context.brand_id
+    assignment_id = context.owner_brand_assignment_id
+    raise KeyError, "active Owner Brand assignment not found" if
+      brand_id.blank? || assignment_id.blank?
+
+    brand_id
+  end
+
+  def target_owner_authority!(context, requested_brand_id)
+    brand_id = target_brand_id!(context)
+    raise KeyError, "Owner Brand context mismatch" unless requested_brand_id == brand_id
+
+    TargetOwnerAuthority.new(id: context.owner_brand_assignment_id)
+  end
+
   def current_policy
     governance_repository.current_policy(
       version: Identity::Domain::Policies::EqualOwnerGovernancePolicy::VERSION,
@@ -994,9 +1011,17 @@ class BrandOwnerAdministrationRepository
       actor_type: "brand_owner", actor_id: context.owner_identity_id,
       session_id: context.session_id, action:, target_type:, target_id:, outcome:,
       correlation_id: SecureRandom.uuid, policy_version: POLICY_VERSION,
-      metadata: metadata.merge(actor_membership_id: membership.id),
+      metadata: metadata.merge(owner_authority_metadata(membership)),
       occurred_at: Time.current, recorded_at: Time.current
     )
+  end
+
+  def owner_authority_metadata(authority)
+    if authority.is_a?(TargetOwnerAuthority)
+      { actor_owner_brand_assignment_id: authority.id }
+    else
+      { actor_membership_id: authority.id }
+    end
   end
 
   def expire_grants!

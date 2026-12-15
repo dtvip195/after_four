@@ -26,6 +26,21 @@ module Identity
           { accounts: User.where(brand_id:).order(:account_name).map { |user| snapshot(user) } }
         end
 
+        def dashboard_summary(owner_identity_id:, brand_id:)
+          scope = User.where(brand_id:)
+          classification_counts = scope.group(:classification).count
+          status_counts = scope.group(:status).count
+          {
+            workforce: {
+              total: classification_counts.values.sum,
+              managers: classification_counts.fetch("manager", 0),
+              staff: classification_counts.fetch("staff", 0),
+              active: status_counts.fetch("active", 0),
+              inactive: status_counts.fetch("inactive", 0)
+            }
+          }
+        end
+
         def create_account(owner_identity_id:, brand_id:, account_id:, account_name:,
           classification:, password:)
           user = User.transaction do

@@ -38,7 +38,8 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
   end
   let(:branch_repository) do
     BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-      audit_log: failing_audit_log
+      audit_log: failing_audit_log,
+      onboarding_registrar: OwnerBranchOnboardingRegistrar.new
     )
   end
   let(:account_repository) do
@@ -83,7 +84,8 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
 
   it "rolls back a Branch status transition when the audit event fails" do
     branch = BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-      audit_log: PlatformAdministrationAuditLog.new
+      audit_log: PlatformAdministrationAuditLog.new,
+      onboarding_registrar: OwnerBranchOnboardingRegistrar.new
     ).call(
       operation: :create_branch,
       owner_identity_id: owner.id,
@@ -94,10 +96,10 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
     expect(call_repository(
       branch_repository,
       operation: :transition_branch,
-      input: { id: branch.fetch(:id), status: "suspended" }
+      input: { id: branch.fetch(:id), status: "active" }
     )).to be_nil
     expect(BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch.fetch(:id)))
-      .to have_attributes(platform_status: "active")
+      .to have_attributes(platform_status: "suspended")
   end
 
   it "rolls back workforce account creation when the audit event fails" do
