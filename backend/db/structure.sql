@@ -48,15 +48,17 @@ CREATE FUNCTION public.access_control_permission_profile_authority_is_current(p_
     AS $$
 DECLARE
   v_now timestamptz := clock_timestamp();
+  v_authorized boolean;
 BEGIN
   IF p_session_secret IS NULL
      OR p_capability IS NULL
-     OR p_authorized_at > v_now
+     OR p_authorized_at > v_now + interval '5 seconds'
      OR p_authorized_at < v_now - interval '5 minutes' THEN
     RETURN false;
   END IF;
 
-  PERFORM 1
+  SELECT true
+    INTO v_authorized
     FROM public.authentication_sessions AS sessions
     JOIN public.users AS users
       ON users.id = sessions.user_id
@@ -112,7 +114,7 @@ BEGIN
        )
      )
    FOR SHARE OF sessions, users, memberships, branches, revisions, profiles, grants;
-  RETURN FOUND;
+  RETURN COALESCE(v_authorized, false);
 END;
 $$;
 
