@@ -32,6 +32,7 @@ RSpec.describe "deployment security topology" do
     backend = services.fetch("backend")
     frontend = services.fetch("frontend")
     database = services.fetch("database")
+    development_environment = File.read(backend_root.join("config/environments/development.rb"))
 
     expect(database.fetch("image")).to eq("postgres:18.7")
     expect(database.fetch("ports")).to eq([ "127.0.0.1:${POSTGRES_PORT:-55432}:5432" ])
@@ -40,6 +41,7 @@ RSpec.describe "deployment security topology" do
     expect(backend.fetch("volumes")).to include("./tools:/tools:ro")
     expect(frontend.fetch("ports")).to eq([ "127.0.0.1:${FRONTEND_PORT:-5173}:5173" ])
     expect(frontend.dig("environment", "VITE_BACKEND_ORIGIN")).to eq("http://backend:3000")
+    expect(development_environment).to include('config.hosts << "backend"')
     expect(frontend.fetch("volumes")).to include("frontend_node_modules:/app/node_modules")
     expect(frontend.dig("depends_on", "backend", "condition")).to eq("service_healthy")
   end

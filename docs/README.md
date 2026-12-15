@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-14 after PR #208 integration and operational-readiness preparation
+**Last reconciled:** 2026-12-15 after local first-build runtime and Windows 11 static deployment validation
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -36,6 +36,8 @@ The registers route readers to detail instead of restating it. If a register con
 - Data model: [Data Dictionary](architecture/after_four_data_dictionary.md), [Data Integrity Rules](architecture/after_four_data_integrity_rules.md), and [ERD](architecture/after_four_erd.md).
 - Frontend design history: [`design/`](design/).
 - Testing standards: [Testing Standards](development/after_four_testing_standards.md).
+- Local macOS container setup: [Local Docker first build](development/after_four_local_docker_first_build.md).
+- Windows 11 Production environment construction: [Windows 11 Production first build](deployment/windows/after_four_windows_production_first_build.md).
 - POS-2A Gate C2 successor technical contract and current authorization boundary: [Gate C2 successor execution specification](architecture/after_four_pos_2a_gate_c2_successor_execution_specification.md).
 - POS 2E Preparation architecture and sequential implementation manifest: [ADR-0015](architecture/adr/0015-pos-2e-preparation-execution.md) and [POS 2E Preparation Execution Design](architecture/after_four_pos_2e_preparation_execution_design.md).
 - POS 2F Payment settlement, reconciliation and financial corrections: [ADR-0017](architecture/adr/0017-pos-2f-payment-settlement-and-financial-corrections.md) and [POS 2F engineering completion report](research/after_four_pos_2f_engineering_completion_report.md).
@@ -44,7 +46,7 @@ The registers route readers to detail instead of restating it. If a register con
 - Inventory ownership and append-only stock ledger: [ADR-0022](architecture/adr/0022-stage-d-inventory-context-and-ledger.md).
 - Development verification conventions: [Testing Standards](development/after_four_testing_standards.md). Production preparation remains governed by the [Production deployment checklist](development/after_four_production_deployment_checklist.md) and its explicit external gates.
 - Repository-wide architecture, code-quality, documentation and Docker modernization evidence: [Project Quality Modernization Completion Report](development/after_four_project_quality_modernization_completion_report.md).
-- Public/private deployment and café operations: [ADR-0023](architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows server runbook](development/after_four_windows_10_cafe_server_runbook.md), [MacBook build/Windows release](development/after_four_macbook_build_and_windows_release_runbook.md), [Cloudflare/Tailscale ingress](development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](development/after_four_cafe_server_reliability_monitoring_runbook.md), [Owner acceptance](development/after_four_first_branch_operational_acceptance_package.md), and [initiative completion evidence](development/after_four_post_merge_operational_readiness_completion_report.md).
+- Public/private deployment and café operations: [ADR-0023](architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows 11 Production first build](deployment/windows/after_four_windows_production_first_build.md), [MacBook build/Windows release](development/after_four_macbook_build_and_windows_release_runbook.md), [Cloudflare/Tailscale ingress](development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](development/after_four_cafe_server_reliability_monitoring_runbook.md), [Owner acceptance](development/after_four_first_branch_operational_acceptance_package.md), and [initiative completion evidence](development/after_four_post_merge_operational_readiness_completion_report.md).
 - Native tablet/mobile: [Architecture](architecture/after_four_mobile_architecture.md), [API/security](architecture/after_four_mobile_api_and_security.md), [feature parity](architecture/after_four_mobile_feature_parity.md), [hardware/offline](architecture/after_four_mobile_hardware_and_offline.md), [ADR-0024](architecture/adr/0024-native-mobile-session-adapter.md), and [development/release/acceptance](development/after_four_mobile_development_release_and_acceptance.md). Repository implementation is authorized and present; physical devices, passkeys, exact printers, signing and publication remain external gates.
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 

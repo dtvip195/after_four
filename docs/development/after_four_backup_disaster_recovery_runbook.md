@@ -36,7 +36,7 @@ cd /mnt/c/AfterFour
 export AF_RUNTIME_ROOT=/mnt/c/AfterFour
 export RESTIC_REPOSITORY='<approved-off-host-restic-repository>'
 export RESTIC_PASSWORD_FILE='<protected-restic-password-file>'
-./scripts/backup.sh
+bash ./scripts/backup.sh
 ```
 
 Success requires a non-empty `.dump.age`, matching `.sha256`, a checksummed redacted `.manifest`, a new off-host restic snapshot, captured restic snapshot JSON and a successful sampled repository check. The manifest records timestamps/duration, database and backup role, PostgreSQL client/server versions, migration head, informational pre-dump WAL LSN, archive size/checksum, logical-no-PITR recovery mode, and hashed age-recipient/repository identifiers. It contains no URL or password. The script refuses missing tools/configuration, retains no plaintext dump and uses a `.partial` file plus atomic rename. Treat this evidence as proof of backup execution, not proof of restore.
@@ -52,7 +52,7 @@ schtasks.exe /Run /TN 'AFTER FOUR Encrypted Database Backup'
 schtasks.exe /Query /TN 'AFTER FOUR Encrypted Database Backup' /V /FO LIST
 ```
 
-`run-backup.sh` is a host-controlled operations file, not a repository file: mode it `0700`, export only `AF_RUNTIME_ROOT`, `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE`, then `exec /mnt/c/AfterFour/scripts/backup.sh`. An approved monitor must page on a missed snapshot or nonzero task result. Daily scheduling supports a daily logical-backup objective only; it does not satisfy the proposed 15-minute RPO.
+`run-backup.sh` is a host-controlled operations file, not a repository file: mode it `0700`, export only `AF_RUNTIME_ROOT`, `RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE`, then `exec bash /mnt/c/AfterFour/scripts/backup.sh`. Invoking Bash explicitly avoids relying on NTFS/DrvFS executable-bit behavior. An approved monitor must page on a missed snapshot or nonzero task result. Daily scheduling supports a daily logical-backup objective only; it does not satisfy the proposed 15-minute RPO.
 
 ## 4. Automated checks
 
