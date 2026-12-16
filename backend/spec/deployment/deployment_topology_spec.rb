@@ -18,6 +18,19 @@ RSpec.describe "deployment security topology" do
     YAML.safe_load(File.read(backend_root.join("compose.production-proof.yml")), aliases: true)
   end
 
+  it "keeps the active deployment entry point same-LAN-only" do
+    deployment_guide = File.read(repository_root.join("DEPLOY.md"))
+    stable_link = "docs/development/after_four_public_private_ingress_and_vpn_runbook.md"
+    policy_text = deployment_guide.gsub(stable_link, "")
+
+    expect(policy_text).to include(
+      "same internal LAN",
+      "No public, VPN, Tailscale, remote-network, or fallback Root route is authorized."
+    )
+    expect(policy_text).not_to match(/tailscale serve|approved tailscale|tailscale\/private/i)
+    expect(policy_text).not_to match(/run the private probes only from the approved tailscale path/i)
+  end
+
   it "keeps development host bindings on loopback and mounts Gate tooling read-only" do
     backend = development_compose.fetch("services").fetch("backend")
     database = development_compose.fetch("services").fetch("database")

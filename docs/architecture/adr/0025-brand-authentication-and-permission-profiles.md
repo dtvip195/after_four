@@ -35,7 +35,10 @@ Platform Root
             └── Workforce Branch Membership → published Permission Profile revision
 ```
 
-Organization is not an Owner-facing entity, login namespace, or authorization grant. New Brand and Owner creation are independent. Platform Root assigns an existing Owner to Brand Detail but does not create Branches or workforce accounts. Active Owners within one Brand have equal governance authority.
+Organization is not an Owner-facing entity, login namespace, or authorization grant. New Brand and
+Owner creation are independent. Platform Root alone creates Owner identities and authorizes assignment
+of an eligible Owner to a Brand; existing Owners do not vote on admission. Root does not create
+Branches or workforce accounts. Active Owners within one Brand have equal standing.
 
 `BrandManagement` owns direct Branch lifecycle and `AccessControl` owns Permission Profiles, immutable revisions, explicit grants, report dimensions, and workforce Branch memberships. Identity owns credentials, opaque sessions, and trusted Brand/Branch session context.
 
@@ -93,7 +96,10 @@ The Windows physical recovery task is attached-console only and reuses the PIN R
 
 ## Supersession and retained history
 
-This ADR supersedes ADR-0020 and ADR-0021 for the active hierarchy, Owner membership cardinality, authentication, and target authorization model. Those ADRs remain historical evidence for pre-target records and migration-only WebAuthn/governance workflows. ADR-0011 remains authoritative for Layered DDD.
+This ADR supersedes ADR-0020 for the active hierarchy and supersedes ADR-0021 only for the former
+membership representation and authentication model. ADR-0021 remains current for non-admission Owner
+lifecycle governance as amended by ADR-0027. Historical governance evidence remains retained.
+ADR-0011 remains authoritative for Layered DDD.
 
 ## Consequences
 

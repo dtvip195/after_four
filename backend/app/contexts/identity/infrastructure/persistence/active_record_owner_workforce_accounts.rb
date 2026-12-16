@@ -6,10 +6,10 @@ module Identity
 
         OwnerAssignment = OwnerBrandAssignmentRecord
         User = UserRecord
-        Brand = BrandManagement::Infrastructure::Persistence::BrandRecord
 
-        def initialize(audit_log:, clock: -> { Time.current })
+        def initialize(audit_log:, brand_directory:, clock: -> { Time.current })
           @audit_log = audit_log
+          @brand_directory = brand_directory
           @clock = clock
         end
 
@@ -43,7 +43,8 @@ module Identity
         def create_account(owner_identity_id:, brand_id:, account_id:, account_name:,
           classification:, password:)
           user = User.transaction do
-            Brand.lock.find(brand_id)
+            raise ActiveRecord::RecordNotFound unless
+              brand_directory.resolve_active(identifier: brand_id, lock: true)
             created = User.create!(
               brand_id:,
               username: account_id,
@@ -93,7 +94,7 @@ module Identity
 
         private
 
-        attr_reader :audit_log, :clock
+        attr_reader :audit_log, :brand_directory, :clock
 
         def snapshot(user)
           {

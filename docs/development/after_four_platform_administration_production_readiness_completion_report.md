@@ -1,8 +1,10 @@
 # AFTER FOUR Platform Administration Production Readiness Completion Report
 
-> **2026-12-06 remediation addendum:** A later architecture-debt/governance-edge campaign supersedes the architecture-debt limitation recorded in this report. During that campaign, Rails test schema maintenance advanced the normal local test database to `20261206154000`; the development database remained unchanged. See [the remediation completion report](after_four_platform_administration_architecture_debt_remediation_completion_report.md) for current evidence and guardrail status. The body below remains the original Production Readiness Program record.
+> **2026-12-16 historical notice:** This is the original Production Readiness Program record, not
+> current acceptance evidence. ADR-0027 supersedes its Owner-admission rules and amended ADR-0021
+> retains only non-admission lifecycle governance.
 
-**Document status:** ACTIVE  
+**Document status:** SUPERSEDED
 **Overall outcome:** `COMPLETE_WITH_EXTERNAL_ACTIVATION_PENDING`  
 **Document ID:** `AF-PLATFORM-PROD-COMPLETE-001`  
 **Date:** 2026-12-06  

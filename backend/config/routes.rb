@@ -164,6 +164,8 @@ Rails.application.routes.draw do
         post "platform/administration/owners", to: "platform_administration#create_owner"
         post "platform/administration/brands/:id/owners",
           to: "platform_administration#assign_owner_to_brand"
+        delete "platform/administration/owner-invitations/:id",
+          to: "platform_administration#revoke_owner_invitation"
         post "platform/administration/owner-assignments/:id/emergency-suspension",
           to: "platform_administration#emergency_suspend_owner"
         post "platform/administration/governance-proposals/:id/decisions",

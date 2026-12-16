@@ -82,7 +82,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
   end
 
-  it "creates an unassigned Owner, issues the 72-hour initial invitation, and assigns only on acceptance" do
+  it "creates an unassigned Owner, issues a 72-hour admission invitation, and assigns only on acceptance" do
     travel_to(Time.utc(2026, 12, 15, 4, 0, 0)) do
       initialize_and_sign_in
 
@@ -111,7 +111,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
       expect(BrandManagement::Infrastructure::Persistence::BrandRecord.find(brand_id))
         .to have_attributes(name: "Independent Brand", slug: "independent-root-brand")
 
-      step_up("platform.owner.initial_invitation.create", target_id: brand_id)
+      step_up("platform.owner.assignment_invitation.create", target_id: brand_id)
       post "/api/v1/platform/administration/brands/#{brand_id}/owners",
         params: { owner_identity_id: owner_id },
         headers: root_headers,
@@ -134,6 +134,16 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
       expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.last)
         .to have_attributes(owner_identity_id: owner_id, brand_id:, status: "active")
       assignment_id = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.last.id
+      acceptance_event = Platform::Administration::Infrastructure::Persistence::EventRecord.find_by!(
+        action: "owner.invitation.accepted",
+        target_id: assignment_id
+      )
+      expect(acceptance_event).to have_attributes(
+        actor_type: "brand_owner",
+        actor_id: owner_id,
+        outcome: "succeeded",
+        policy_version: "platform-root-owner-admission-v1"
+      )
       retained_evidence = ActiveRecord::Base.connection.select_one(<<~SQL)
         SELECT id, brand_id, owner_identity_id, status, governance_policy_version
         FROM owner_assignment_history
@@ -144,7 +154,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         "brand_id" => brand_id,
         "owner_identity_id" => owner_id,
         "status" => "active",
-        "governance_policy_version" => "qualified-majority-v2"
+        "governance_policy_version" => "platform-root-owner-admission-v1"
       )
 
       post "/api/v1/owner/authentication/verification",
@@ -160,6 +170,167 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         "owner_identity_id" => owner_id,
         "brand_id" => brand_id
       )
+
+      event_count = Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "owner.invitation.accepted", target_id: assignment_id).count
+      post "/api/v1/owner/invitations/acceptance",
+        params: {
+          token:,
+          owner_id: "owner.one",
+          password: "owner correct horse battery staple"
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_invitation")
+      expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+        .where(owner_identity_id: owner_id).count).to eq(1)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord
+        .where(action: "owner.invitation.accepted", target_id: assignment_id).count)
+        .to eq(event_count)
+    end
+  end
+
+  it "lets Root admit multiple equal Owners to the same Brand without an Owner vote" do
+    travel_to(Time.utc(2026, 12, 15, 4, 15, 0)) do
+      initialize_and_sign_in
+
+      owner_ids = 3.times.map do |index|
+        step_up("platform.owner.create")
+        post "/api/v1/platform/administration/owners",
+          params: {
+            owner_id: "owner.equal.#{index + 1}",
+            owner_name: "Equal Owner #{index + 1}",
+            email: "owner.equal.#{index + 1}@example.test",
+            password: "owner correct horse battery staple",
+            password_confirmation: "owner correct horse battery staple"
+          },
+          headers: root_headers,
+          as: :json
+        expect(response).to have_http_status(:created), response.body
+        response.parsed_body.dig("data", "owner", "id")
+      end
+
+      step_up("platform.brand.create")
+      post "/api/v1/platform/administration/brands",
+        params: { name: "Equal Owners Brand", slug: "equal-owners-brand" },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
+      brand_id = response.parsed_body.dig("data", "brand", "id")
+
+      owner_ids.each_with_index do |owner_id, index|
+        step_up("platform.owner.assignment_invitation.create", target_id: brand_id)
+        post "/api/v1/platform/administration/brands/#{brand_id}/owners",
+          params: { owner_identity_id: owner_id },
+          headers: root_headers,
+          as: :json
+        expect(response).to have_http_status(:created), response.body
+
+        post "/api/v1/owner/invitations/acceptance",
+          params: {
+            token: response.parsed_body.dig("data", "delivery_token"),
+            owner_id: "owner.equal.#{index + 1}",
+            password: "owner correct horse battery staple"
+          },
+          headers: origin_headers,
+          as: :json
+        expect(response).to have_http_status(:created), response.body
+      end
+
+      assignments = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+        .where(brand_id:, status: "active")
+      expect(assignments.count).to eq(3)
+      expect(assignments.pluck(:owner_identity_id)).to contain_exactly(*owner_ids)
+
+      root_events = Platform::Administration::Infrastructure::Persistence::EventRecord.where(
+        action: "platform.owner.assignment_invitation_created",
+        target_type: "owner_invitation"
+      )
+      expect(root_events.count).to eq(3)
+      expect(root_events.pluck(:policy_version).uniq)
+        .to eq([ "platform-root-owner-admission-v1" ])
+
+      history = ActiveRecord::Base.connection.select_values(<<~SQL)
+        SELECT governance_policy_version
+        FROM owner_assignment_history
+        WHERE brand_id = #{ActiveRecord::Base.connection.quote(brand_id)}
+        ORDER BY effective_from
+      SQL
+      expect(history).to eq(Array.new(3, "platform-root-owner-admission-v1"))
+    end
+  end
+
+  it "lets only Root revoke a pending admission invitation and prevents later acceptance" do
+    travel_to(Time.utc(2026, 12, 15, 4, 20, 0)) do
+      initialize_and_sign_in
+
+      step_up("platform.owner.create")
+      post "/api/v1/platform/administration/owners",
+        params: {
+          owner_id: "owner.revoked",
+          owner_name: "Revoked Owner",
+          email: "owner.revoked@example.test",
+          password: "owner correct horse battery staple",
+          password_confirmation: "owner correct horse battery staple"
+        },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
+      owner_id = response.parsed_body.dig("data", "owner", "id")
+
+      step_up("platform.brand.create")
+      post "/api/v1/platform/administration/brands",
+        params: { name: "Revocation Brand", slug: "revocation-brand" },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
+      brand_id = response.parsed_body.dig("data", "brand", "id")
+
+      step_up("platform.owner.assignment_invitation.create", target_id: brand_id)
+      post "/api/v1/platform/administration/brands/#{brand_id}/owners",
+        params: { owner_identity_id: owner_id },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
+      invitation_id = response.parsed_body.dig("data", "invitation", "id")
+      token = response.parsed_body.dig("data", "delivery_token")
+
+      step_up("platform.owner.assignment_invitation.revoke", target_id: invitation_id)
+      delete "/api/v1/platform/administration/owner-invitations/#{invitation_id}",
+        params: { reason: "Owner admission cancelled by Platform Root" },
+        headers: root_headers,
+        as: :json
+      expect(response).to have_http_status(:ok), response.body
+      expect(response.parsed_body.dig("data", "invitation", "status")).to eq("revoked")
+
+      invitation = Identity::Infrastructure::Persistence::OwnerInvitationRecord.find(invitation_id)
+      expect(invitation).to have_attributes(status: "revoked", revoked_at: be_present)
+
+      post "/api/v1/owner/invitations/acceptance",
+        params: {
+          token:,
+          owner_id: "owner.revoked",
+          password: "owner correct horse battery staple"
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "code")).to eq("invalid_invitation")
+      expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+        .where(owner_identity_id: owner_id)).to be_empty
+
+      event = Platform::Administration::Infrastructure::Persistence::EventRecord.find_by!(
+        action: "platform.owner.assignment_invitation_revoked",
+        target_id: invitation_id
+      )
+      expect(event).to have_attributes(
+        actor_type: "platform_root",
+        actor_id: be_present,
+        outcome: "revoked",
+        policy_version: "platform-root-owner-admission-v1"
+      )
+      expect(event.metadata).to include("brand_id" => brand_id, "owner_identity_id" => owner_id)
     end
   end
 

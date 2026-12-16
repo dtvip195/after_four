@@ -11,7 +11,8 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
   ROOT_AUTHENTICATION_POLICY_VERSION = "root-pin-totp-v1"
 
   def initialize(notification_publisher:, notification_health:, directory:, identity_gateway:,
-    support_access:, audit_trail:, target_directory:, transaction_boundary:)
+    support_access:, audit_trail:, target_directory:, transaction_boundary:,
+    runtime_configuration:)
     @notification_publisher = notification_publisher
     @notification_health = notification_health
     @directory = directory
@@ -20,6 +21,7 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
     @audit_trail = audit_trail
     @target_directory = target_directory
     @transaction_boundary = transaction_boundary
+    @runtime_configuration = runtime_configuration
   end
 
   def call(operation:, context:, input:)
@@ -88,6 +90,7 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
   end
 
   def settings(context:)
+    runtime = runtime_configuration.snapshot
     {
       ownership_policy: {
         relationship: "owner_brand_assignment",
@@ -95,9 +98,9 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
         equal_owners: true
       },
       authentication: {
-        session_idle_seconds: Rails.configuration.x.platform_auth.session_idle_seconds,
-        session_absolute_seconds: Rails.configuration.x.platform_auth.session_absolute_seconds,
-        step_up_seconds: Rails.configuration.x.platform_auth.step_up_seconds,
+        session_idle_seconds: runtime.session_idle_seconds,
+        session_absolute_seconds: runtime.session_absolute_seconds,
+        step_up_seconds: runtime.step_up_seconds,
         policy_version: ROOT_AUTHENTICATION_POLICY_VERSION,
         normal_login_factors: %w[account_identifier pin totp],
         recovery_credential_count: 2
@@ -106,13 +109,14 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
   end
 
   def operations(context:)
+    runtime = runtime_configuration.snapshot
     notification_snapshot = notification_health.call
     {
       database_time: transaction_boundary.database_time,
-      process_role: ENV.fetch("AFTER_FOUR_PROCESS_ROLE", "combined"),
+      process_role: runtime.process_role,
       expired_support_grants_reconciled: expire_support_grants!,
       notifications: {
-        delivery_enabled: PlatformNotificationsComposition.delivery_enabled?,
+        delivery_enabled: runtime.notification_delivery_enabled,
         status_counts: notification_snapshot.status_counts,
         overdue_delivery_count: notification_snapshot.overdue_delivery_count,
         stale_lease_count: notification_snapshot.stale_lease_count,
@@ -127,7 +131,8 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
   private
 
   attr_reader :notification_publisher, :notification_health, :directory, :identity_gateway,
-    :support_access, :audit_trail, :target_directory, :transaction_boundary
+    :support_access, :audit_trail, :target_directory, :transaction_boundary,
+    :runtime_configuration
 
   def append_event!(context:, action:, target_type:, target_id:, outcome: "succeeded", metadata: {})
     audit_trail.append(attributes: {

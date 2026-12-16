@@ -9,9 +9,10 @@ date: 2026-12-06
 
 **Decision status:** Superseded by [ADR-0026](0026-brand-rooted-repository-architecture.md)
 
-> Historical record only. The Organization hierarchy, many-to-many Owner memberships, Owner/business
-> WebAuthn policy, and governance implementation described below were removed on 2026-12-16. Current
-> authority is ADR-0026 and the Owner Decision Baseline.
+> Historical record only. The Organization hierarchy, many-to-many current Owner membership model,
+> and Owner/business WebAuthn policy described below were removed on 2026-12-16. Governance evidence
+> and non-admission lifecycle rules were retained using the assignment model. Current authority is
+> ADR-0026, ADR-0027, the amended non-admission rules in ADR-0021, and the Owner Decision Baseline.
 
 AFTER FOUR will implement Platform Administration as a deep Platform module whose small operation-based interface coordinates explicit Organization, Identity, Workforce, and Audit contracts. Platform Root is a dedicated singleton Identity principal with its own WebAuthn credentials, opaque sessions, CSRF binding, step-up assurances, recovery state, and trusted Platform context; it is never an Organization `User`, Brand Owner, role flag, or input to business-data authorization. Brand Owners use separate platform-level Owner Identities linked to Brands through historical many-to-many Brand Owner Memberships, while Manager and Staff identities remain Organization-scoped Users linked to Workforce facts. This separation preserves existing Organization tenancy and permits one Owner Identity to participate independently in multiple Brands.
 

@@ -8,7 +8,9 @@
 ## Change approval and evidence
 
 - [ ] Explicit Production deployment and migration authorization recorded.
-- [x] Owner governance policy decision recorded: `qualified-majority-v2`, 2026-12-06, [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md); existing v1 evidence remains under v1.
+- [x] Owner admission policy recorded: Root-only `platform-root-owner-admission-v1`, 2026-12-16,
+  [ADR-0027](../architecture/adr/0027-platform-root-owner-admission-authority.md); non-admission
+  lifecycle governance remains under amended [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md), and existing v1/v2 admission evidence retains its recorded policy.
 - [ ] Release commit and both backend/frontend image digests are immutable; complete diff and dependency review approved.
 - [ ] CI passes backend suite, frontend type/lint/build, migration/structure checks, Packwerk, RuboCop, Brakeman, Bundler Audit and npm audit.
 - [ ] Known 57 Price rows and provenance gate documented; no bypass or invented actor exists.

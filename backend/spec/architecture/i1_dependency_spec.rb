@@ -4,15 +4,15 @@ require "yaml"
 RSpec.describe "I1 layered dependency boundaries" do
   let(:backend_root) { Rails.root }
 
-  it "keeps Brand Management and Identity Application code framework-independent" do
+  it "keeps Brand Management, Identity, and Platform Application code outward-dependency-free" do
     application_files = Dir[
-      backend_root.join("app/contexts/{brand_management,identity}/application/**/*.rb")
+      backend_root.join("app/contexts/{brand_management,identity,platform}/**/application/**/*.rb")
     ]
 
     expect(application_files).not_to be_empty
     application_files.each do |path|
       expect(File.read(path)).not_to match(
-        /\b(?:ActiveRecord|ApplicationRecord|Devise|Rails|PG::)\b/
+        /\b(?:ActiveRecord|ApplicationRecord|Devise|Rails|PG::|ENV)\b|\b[A-Z][A-Za-z0-9]*Composition\b/
       ), path
     end
   end

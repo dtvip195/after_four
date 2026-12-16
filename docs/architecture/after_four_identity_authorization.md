@@ -33,6 +33,16 @@ Protected Owner commands use password reauthentication bound to the current Owne
 is step-up, not mandatory MFA. Owner credentials never enter workforce Branch selection or POS
 authorization.
 
+Platform Root alone creates Owner identities and authorizes Brand assignment invitations. Existing
+Owners, Manager/Staff accounts, and public clients cannot invoke that authority and do not vote on
+admission. Invitation acceptance revalidates Root provenance, Brand/Owner binding, expiry, revocation,
+single use, and assignment eligibility inside the assignment transaction.
+
+`qualified-majority-v2` still governs voluntary departure, routine suspension, emergency
+suspension/review, permanent removal, and restoration. New proposals cannot use action `add`.
+Historical admissions keep their original proposal, decision, invitation, policy, actor, and timestamp
+evidence.
+
 ## Workforce authentication and Branch selection
 
 1. Authenticate account ID and password inside the supplied Brand login namespace.
@@ -75,6 +85,8 @@ The following never authorize an operation by themselves:
 
 - Workforce password change, suspension, or deactivation revokes active workforce sessions.
 - Owner assignment suspension blocks Owner access without converting the identity into workforce.
+- Revoked, expired, replayed, or concurrently consumed Owner assignment invitations cannot create an
+  assignment.
 - Membership/profile changes affect authorization through explicit lifecycle and revision rules.
 - Cross-Brand assignment or membership is rejected by Application validation and composite database
   constraints.

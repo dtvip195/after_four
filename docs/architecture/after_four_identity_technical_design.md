@@ -228,7 +228,10 @@ Generate secrets with the operating system CSPRNG. Compare fixed-length verifier
 
 - Preferred factor: WebAuthn discoverable/passkey or hardware security-key credential with origin/RP ID, challenge, credential ID, public key, sign counter/backup flags where available, and attestation policy reviewed separately. No vendor is selected.
 - Fallback candidate: TOTP only after specialist approval. Encrypt seed using envelope encryption with versioned key from secret management; accept a small reviewed clock window; prevent code replay; never log seed/code.
-- Initial Owner bootstrap requires a documented ceremony and at least two independent factors before ordinary Owner use. A new Branch Manager role does not become usable until MFA enrollment succeeds.
+- After Platform Root creates the Owner identity and authorizes its Brand assignment under
+  [ADR-0027](adr/0027-platform-root-owner-admission-authority.md), Owner credential activation requires
+  the documented ceremony before ordinary Owner use. A new Branch Manager role does not become usable
+  until MFA enrollment succeeds.
 - Enrollment requires recent password proof and, when any factor already exists, a current approved factor. Factor add/remove/replacement rotates Sessions as defined below, notifies through an approved channel, and appends audit.
 - Recovery codes are individually generated, shown once, stored only as verifiers, single-use, and rotated after recovery. Their count/format and whether they are acceptable for Owner proof require specialist approval.
 

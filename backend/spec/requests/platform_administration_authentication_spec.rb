@@ -117,7 +117,8 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     get "/api/v1/platform/root/session",
       headers: {
         "X-After-Four-Ingress-Plane" => "private-root",
-        "REMOTE_ADDR" => "172.28.0.10"
+        "REMOTE_ADDR" => "172.28.0.10",
+        "X-Forwarded-For" => "172.28.3.10"
       },
       as: :json
     expect(response).to have_http_status(:not_found)
@@ -129,6 +130,14 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       },
       as: :json
     expect(response).to have_http_status(:unauthorized)
+
+    get "/health/live",
+      headers: {
+        "X-After-Four-Ingress-Plane" => "public",
+        "REMOTE_ADDR" => "172.28.0.10"
+      },
+      as: :json
+    expect(response).to have_http_status(:ok)
   ensure
     Rails.configuration.x.platform_auth.private_proxy_networks = original_networks
   end

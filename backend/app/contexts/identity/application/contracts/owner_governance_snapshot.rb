@@ -57,7 +57,9 @@ module Identity
           :brand_id,
           :owner_identity_id,
           :status,
-          :suspension_proposal_id
+          :suspension_proposal_id,
+          :assigned_by_type,
+          :assigned_by_id
         )
 
         Owner = Data.define(:id, :email, :status)

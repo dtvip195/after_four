@@ -218,6 +218,8 @@ docker compose -f compose.yml images
 
 Production uses Windows 11 Education, Docker Desktop with WSL2, an Intel Core i5-10400, and approved `linux/amd64` images. Verify the actual Docker/WSL architecture every release; hardware naming alone is not proof. Run Compose only from `C:\AfterFour` with its released `compose.yml`, never the repository-root Development file.
 
+Platform Root is reachable only over HTTPS from an approved computer on the same internal LAN as the Production server. No public, VPN, Tailscale, remote-network, or fallback Root route is authorized. The private edge binds the exact static LAN address and enforces the exact approved client LAN CIDR; it must never bind every interface or a routed remote-access range.
+
 ### Recurring Production checklist
 
 1. Confirm deployment authorization, approved release SHA, recovery owner, maintenance window, and the current release record.
@@ -455,10 +457,10 @@ Confirm in order:
 
 1. `database`, `security_rate_limit`, `backend`, `authentication`, `worker`, `public_edge`, and `private_root_edge` are healthy or stable. One-shot operations have exited successfully rather than remaining active.
 2. `docker compose images` matches the approved release image IDs/references. Record the approved release SHA beside those immutable references; images do not provide a repository checkout on Windows.
-3. Final migration status and provisioning check match the release. PostgreSQL and Redis remain internal; Rails and `public_edge` have no host-published port; only `private_root_edge` maps loopback `127.0.0.1:8443`.
-4. Backend readiness succeeds through the configured public edge path. The private edge's `/health/private-edge` endpoint listens on container port `8081` only and is checked by Docker health status; it is not a private user-facing Tailscale endpoint. Public `/health/edge`, `/health/live`, and `/health/ready` are checked through the authorized public tunnel when active.
+3. Final migration status and provisioning check match the release. PostgreSQL and Redis remain internal; Rails and `public_edge` have no host-published port; only `private_root_edge` maps `${AF_PRIVATE_ROOT_LAN_BIND_ADDRESS}:8443` (or the approved `AF_PRIVATE_ROOT_EDGE_PORT`) on the server's exact static LAN address.
+4. Backend readiness succeeds through the configured public edge path. The private edge's `/health/private-edge` endpoint listens on container port `8081` only and is checked by Docker health status. The user-facing Root endpoint is the separately configured HTTPS private hostname on the exact static LAN address. Public `/health/edge`, `/health/live`, and `/health/ready` are checked through the authorized public tunnel when active.
 5. A signed-out session request returns the expected JSON `401`. That proves the route reached the application and authentication is required; it is not a deployment error.
-6. Business sign-in and a separately authorized test account work; Platform Root sign-in works only from the approved Tailscale/private endpoint. Public Root paths and private business paths remain `404`/unreachable as designed.
+6. Business sign-in and a separately authorized test account work; Platform Root sign-in works only from an approved computer on the same internal LAN. Public Root paths, off-LAN Root access, and private business paths remain `404`/unreachable as designed.
 7. Solid Queue worker health remains current and no stale leases or unexpected retry storm appears.
 8. PostgreSQL and security Redis health checks pass, with no authentication, connection-pool, grant, or disk error in logs.
 9. Exercise the approved critical POS smoke path without inventing Production data: authentication, Branch scope, menu/quote, approved Order flow, Preparation visibility, and the release-specific workflows named in the change record.
@@ -483,7 +485,7 @@ curl.exe --silent --show-error --output NUL --write-out "private_root_session=%{
 curl.exe --silent --show-error --output NUL --write-out "private_business_session=%{http_code}`n" "$PrivateRootOrigin/api/v1/auth/session"
 ```
 
-Expected signed-out results are public business session `401`, public Root `404`, private Root session `401`, and private business session `404`. A `401` is successful routing plus required authentication, not a failed deployment. Run the private probes only from the approved Tailscale path; failure from an unapproved client is expected.
+Expected signed-out results are public business session `401`, public Root `404`, private Root session `401`, and private business session `404`. A `401` is successful routing plus required authentication, not a failed deployment. Run the private probes from an approved computer on the same internal LAN. Also run the documented off-LAN negative probe; off-LAN failure is required.
 
 If public ingress is already authorized, verify it without changing its configuration.
 
@@ -494,7 +496,6 @@ If public ingress is already authorized, verify it without changing its configur
 ```powershell
 docker compose --env-file .env -f compose.yml --profile public-ingress ps
 docker compose --env-file .env -f compose.yml --profile public-ingress logs --no-color --tail 100 public_edge cloudflared
-tailscale serve status
 ```
 
 ### 9. Production failure and recovery
@@ -520,7 +521,7 @@ Do not use `docker compose down -v`, `docker volume prune`, `docker system prune
 - [Windows 11 Production first build](docs/deployment/windows/after_four_windows_production_first_build.md)
 - [MacBook build and Windows release](docs/development/after_four_macbook_build_and_windows_release_runbook.md)
 - [Backup and Disaster Recovery](docs/development/after_four_backup_disaster_recovery_runbook.md)
-- [Public/private ingress and VPN](docs/development/after_four_public_private_ingress_and_vpn_runbook.md)
+- [Same-LAN public/private ingress (stable historical filename)](docs/development/after_four_public_private_ingress_and_vpn_runbook.md)
 - [Production Deployment Checklist](docs/development/after_four_production_deployment_checklist.md)
 - [Platform Root Windows physical recovery](docs/development/after_four_platform_root_windows_physical_recovery_runbook.md)
 

@@ -1,4 +1,4 @@
-class OwnerInitialInvitationNotificationRelay
+class OwnerAdmissionInvitationNotificationRelay
   include Identity::Application::Ports::OwnerInvitationNotifications
 
   def initialize(publisher: PlatformNotificationPublisher.new)
@@ -9,7 +9,7 @@ class OwnerInitialInvitationNotificationRelay
     publisher.owner_invitation(
       invitation:,
       token:,
-      source_event_key: "platform-event:#{event.id}:initial-owner"
+      source_event_key: "platform-event:#{event.id}:owner-admission"
     )
   end
 

@@ -36,7 +36,8 @@ module OwnerBrandManagementComposition
     Identity::Application::UseCases::ManageOwnerWorkforceAccounts.new(
       repository:
         Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
-          audit_log: PlatformAdministrationAuditLog.new
+          audit_log: PlatformAdministrationAuditLog.new,
+          brand_directory: IdentityAdministrationComposition.brand_directory
         )
     )
   end

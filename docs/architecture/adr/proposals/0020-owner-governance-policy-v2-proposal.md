@@ -6,12 +6,15 @@ applied: false
 
 # ADR-0020 Owner governance policy v2 proposal
 
-**Document status:** SUPERSEDED  
-**Historical state:** Superseded by [ADR-0021](../0021-qualified-majority-owner-governance.md)  
-**Decision status:** Approved by the Owner as `qualified-majority-v2` on 2026-12-06 and recorded canonically in ADR-0021  
+**Document status:** SUPERSEDED
+**Historical state:** Superseded by [ADR-0021](../0021-qualified-majority-owner-governance.md)
+**Admission amendment:** [ADR-0027](../0027-platform-root-owner-admission-authority.md) supersedes every proposed Owner-vote admission rule below; those statements are retained as historical evidence only.
+**Decision status:** Approved by the Owner as `qualified-majority-v2` on 2026-12-06 and recorded canonically in ADR-0021
 **Applied:** This proposal record remains unapplied; ADR-0021 is applied
 
-This document preserves the pre-approval proposal and must not be read as the current decision record. Its earlier conditional wording remains historical evidence.
+This document preserves the pre-approval proposal and must not be read as the current decision record.
+Its earlier conditional and admission wording remains historical evidence. Current
+`qualified-majority-v2` behavior covers non-admission governance only.
 
 ## Proposed amendment
 

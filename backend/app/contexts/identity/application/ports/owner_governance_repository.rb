@@ -78,8 +78,12 @@ module Identity
           raise NotImplementedError
         end
 
-        def issue_initial_invitation(brand_id:, owner_identity_id:, root_identity_id:,
+        def issue_owner_admission_invitation(brand_id:, owner_identity_id:, root_identity_id:,
           policy_version:, now:)
+          raise NotImplementedError
+        end
+
+        def revoke_root_invitation(id:, root_identity_id:, now:)
           raise NotImplementedError
         end
 

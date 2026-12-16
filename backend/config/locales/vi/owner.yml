@@ -25,7 +25,7 @@ vi:
     success:
       created: Tạo tài khoản Owner thành công. Tài khoản chưa được gán vào Brand.
       assigned_to_brand: Gán Owner vào Brand thành công.
-      initial_invitation_issued: Đã cấp lời mời Owner ban đầu. Chưa tạo quyền Owner cho đến khi lời mời được chấp nhận.
+      admission_invitation_issued: Đã cấp lời mời gán Owner vào Brand. Quyền Owner chỉ được tạo sau khi lời mời được chấp nhận.
       passkey_enrolled: Đăng ký Passkey thành công
       appointment_activated: Quyền Owner đã được kích hoạt.
       recovery_completed: Khôi phục tài khoản Owner thành công

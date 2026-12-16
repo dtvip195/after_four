@@ -44,7 +44,7 @@ ownership, or authorization scope.
 | Context | Owns | Important exclusions |
 |---|---|---|
 | Brand Management | Brand, Branch, operational Branch profile, direct ancestry | Credentials and permissions |
-| Identity | Root/Owner/workforce credentials and sessions; Owner assignment access evidence | Employment and POS permission policy |
+| Identity | Root/Owner/workforce credentials and sessions; Root-authorized Owner admission; Owner assignment lifecycle/governance evidence | Employment and POS permission policy |
 | Access Control | Permission Profiles/revisions/grants and workforce Branch memberships | Authentication credentials |
 | Workforce | Employee, Employee Branch Assignment, invitations/delegation | Session and runtime authorization |
 | Catalog | Category, Product, Variant, modifiers, Price versions, assortment, menu, availability | Sold snapshots |
@@ -67,6 +67,12 @@ and so on). The collection directory `backend/app/contexts/` is not a `Contexts`
 - Root, Owner, and workforce credentials and sessions are non-interchangeable.
 - One active Root record is enforced by PostgreSQL.
 - Owner assignment is unique by Owner and may point to only one Brand.
+- Only Platform Root may create an Owner identity or authorize an Owner Brand assignment; existing
+  Owners have no admission vote or veto.
+- Multiple Owners of one Brand have equal standing. Departure, suspension, emergency suspension,
+  removal, and restoration remain governed separately from admission.
+- Historical admission proposals, decisions, invitations, and policy snapshots remain attributable
+  evidence and are not current admission authority.
 - A workforce account has one immutable Brand parent.
 - A workforce membership, its Branch, account, profile, and revision must share the same Brand.
 - A User–Employee link and Employee Branch Assignment never confer a POS capability.

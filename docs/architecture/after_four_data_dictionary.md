@@ -20,6 +20,12 @@ the current application-owned relations by domain and records the keys that matt
 | `branch_operational_profiles` | timezone/onboarding/local readiness | one per Branch |
 | `owner_identities` | Owner credentials/lifecycle | separate from workforce users |
 | `owner_brand_assignments` | sole Owner-to-Brand relation | unique Owner; many equal Owners per Brand |
+| `owner_invitations` | Root-authorized assignment lifecycle | Root/Owner/Brand provenance; expiring, revocable, single-use |
+| `owner_assignment_history` | immutable assignment lifecycle evidence | retains historical policy and actor provenance |
+| `owner_governance_policies` | versioned governance policy evidence | historical and current lifecycle policy records |
+| `owner_assignment_proposals` | departure/suspension/removal/restore workflow and historical admissions | new `add` commands rejected; legacy evidence retained |
+| `owner_assignment_decisions` | immutable proposal decisions | exact actor/assurance/assignment evidence |
+| `owner_recovery_grants` | governed Owner recovery evidence | proposal-bound where required |
 | `owner_authentication_sessions` | opaque Owner sessions | active assignment revalidated |
 | `owner_password_reauthentications` | action/session-bound Owner step-up | password reauthentication, not MFA |
 | `platform_administration_events` | append-only administration evidence | trusted platform actor/action |
@@ -87,9 +93,11 @@ All operational roots carry direct Brand/Branch scope where required for safe co
 
 ## Removed schema
 
-Organization, Brand Owner membership/governance, business WebAuthn, ordinary Session MFA/action
-assurance, Role Assignment, and notification-store compatibility relations are absent. Their former IDs
-are not accepted by current APIs or authorization.
+Organization, business WebAuthn, ordinary Session MFA/action assurance, Role Assignment, and
+notification-store compatibility relations are absent. Legacy Brand Owner membership rows were
+preserved as `owner_assignment_history`; governance proposals, decisions, policies, invitations, and
+recovery evidence remain current history stores. Their historical `add` actions are evidence only and
+cannot authorize a new admission.
 
 ## Historical link map
 

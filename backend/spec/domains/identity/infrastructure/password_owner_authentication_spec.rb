@@ -27,7 +27,7 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     )
     @assignment = PasswordOwnerAssignmentRecord.create!(
       owner_identity: @owner,
-      brand: @brand,
+      brand_id: @brand.id,
       status: "active",
       assigned_at: @now,
       assigned_by_type: "system_migration",
@@ -35,6 +35,7 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     )
     @adapter = described_class.new(
       audit_log: PlatformAdministrationAuditLog.new,
+      brand_directory: IdentityAdministrationComposition.brand_directory,
       clock: -> { @now }
     )
   end

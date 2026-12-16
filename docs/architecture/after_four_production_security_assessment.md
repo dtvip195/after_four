@@ -47,5 +47,7 @@ These tools do not prove absence of vulnerabilities. Full regression/browser and
 2. Complete real TLS/header/WAF and PostgreSQL TLS/grant/HA/PITR validation.
 3. Complete Resend account, sender DNS, exact-recipient canary, signed webhook, bounce/complaint and outage exercises.
 4. Assign Root recovery custodians/independent channels and execute a controlled physical drill.
-5. Exercise the approved `qualified-majority-v2` policy in an authorized staging operating drill and verify notification/reconciliation monitoring.
+5. Exercise Root admission under `platform-root-owner-admission-v1` and the non-admission
+   `qualified-majority-v2` lifecycle actions in an authorized staging operating drill; verify
+   notification/reconciliation monitoring and retained historical evidence.
 6. Run an independent penetration/privacy review before Production activation.

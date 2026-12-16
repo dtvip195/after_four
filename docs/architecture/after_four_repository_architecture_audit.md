@@ -34,7 +34,7 @@ Exact commands and observed results belong in the review handoff, not this durab
 | Finding | Former risk | Disposition |
 |---|---|---|
 | Organization parent/runtime tenant | Duplicate ancestry and client-visible authority | Removed; direct Brand/Branch ancestry is enforced |
-| Multiple Owner membership/governance models | Conflicting ownership truth and approval paths | Removed; `owner_brand_assignments` is authoritative |
+| Multiple current Owner relationship models | Conflicting ownership truth and approval paths | `owner_brand_assignments` is the sole current relation; legacy assignment/governance evidence is preserved immutably |
 | Owner credentials in POS | Privilege inheritance across identity planes | Removed; POS requires workforce session and membership |
 | Role Assignment/title-derived authority | Multiple authorization engines | Removed; exact Permission Profile grant is authoritative |
 | Business WebAuthn and action MFA | Unapproved ordinary-account MFA and duplicate assurance state | Removed; Root-only WebAuthn remains isolated |
@@ -58,7 +58,9 @@ The current architecture authorities are the Owner Decision Baseline, Business D
 Foundation, ADR-0026, API Contract, Data Dictionary, Data Integrity Rules, and ERD. Plans, ballots,
 completion reports, research, security-review evidence, and older ADR bodies are historical evidence.
 When their wording mentions Organization, Role Assignment, ordinary-account MFA/WebAuthn, Owner POS,
-or superseded governance, that wording describes the prior system and grants no present authority.
+or superseded admission governance, that wording describes the prior system and grants no present
+admission authority. ADR-0021 remains current for its non-admission lifecycle actions as amended by
+ADR-0027.
 
 ## Exceptions
 

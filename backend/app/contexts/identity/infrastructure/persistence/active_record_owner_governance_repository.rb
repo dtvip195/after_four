@@ -9,6 +9,10 @@ module Identity
 
         Snapshot = Application::Contracts::OwnerGovernanceSnapshot
 
+        def initialize(brand_directory:)
+          @brand_directory = brand_directory
+        end
+
         def transaction(&block)
           OwnerAssignmentProposalRecord.transaction(&block)
         end
@@ -126,18 +130,14 @@ module Identity
           ).exists?
         end
 
-        def issue_initial_invitation(brand_id:, owner_identity_id:, root_identity_id:,
+        def issue_owner_admission_invitation(brand_id:, owner_identity_id:, root_identity_id:,
           policy_version:, now:)
           token = SecureRandom.urlsafe_base64(32)
           transition = nil
           transaction do
-            brand = BrandManagement::Infrastructure::Persistence::BrandRecord.lock
-              .find_by(id: brand_id, platform_status: "active")
+            brand = brand_directory.resolve_active(identifier: brand_id, lock: true)
             owner = OwnerIdentityRecord.lock.find_by(id: owner_identity_id, status: "active")
             return nil unless brand && owner&.email.present?
-            return :already_owned if OwnerBrandAssignmentRecord.where(
-              brand_id:, status: %w[active suspended]
-            ).exists?
             return :owner_already_assigned if OwnerBrandAssignmentRecord.where(
               owner_identity_id:, status: %w[active suspended]
             ).exists?
@@ -162,6 +162,19 @@ module Identity
             )
           end
           transition
+        end
+
+        def revoke_root_invitation(id:, root_identity_id:, now:)
+          invitation = OwnerInvitationRecord.lock.find_by(
+            id:,
+            invited_by_type: "platform_root",
+            invited_by_id: root_identity_id,
+            status: "pending"
+          )
+          return unless invitation
+
+          invitation.update!(status: "revoked", revoked_at: now)
+          invitation_snapshot(invitation)
         end
 
         def accept_invitation(token:, owner_identifier:, password:, now:)
@@ -270,6 +283,8 @@ module Identity
         end
 
         private
+
+        attr_reader :brand_directory
 
         def issue_owner_invitation(proposal, now:)
           token = SecureRandom.urlsafe_base64(32)
@@ -388,7 +403,9 @@ module Identity
             brand_id: record.brand_id,
             owner_identity_id: record.owner_identity_id,
             status: record.status,
-            suspension_proposal_id: record.suspension_proposal_id
+            suspension_proposal_id: record.suspension_proposal_id,
+            assigned_by_type: record.assigned_by_type,
+            assigned_by_id: record.assigned_by_id
           )
         end
 

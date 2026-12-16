@@ -4,7 +4,7 @@ module Platform
       class Console
         OPERATIONS = %i[
           overview list_brands show_brand create_brand update_brand transition_brand
-          list_owners create_owner invite_initial_owner
+          list_owners create_owner invite_owner revoke_owner_invitation
           emergency_suspend_owner decide_owner_governance
           update_owner_identity
           list_accounts security_center revoke_root_session list_audit_events
@@ -17,7 +17,8 @@ module Platform
           update_brand: "platform.brand.update",
           transition_brand: "platform.brand.status",
           create_owner: "platform.owner.create",
-          invite_initial_owner: "platform.owner.initial_invitation.create",
+          invite_owner: "platform.owner.assignment_invitation.create",
+          revoke_owner_invitation: "platform.owner.assignment_invitation.revoke",
           emergency_suspend_owner: "platform.owner.emergency_suspend",
           decide_owner_governance: "platform.owner.governance.decide",
           update_owner_identity: "platform.owner.identity.manage",
@@ -28,7 +29,7 @@ module Platform
         }.freeze
 
         GOVERNANCE_OPERATIONS = %i[
-          invite_initial_owner emergency_suspend_owner decide_owner_governance
+          invite_owner revoke_owner_invitation emergency_suspend_owner decide_owner_governance
         ].freeze
 
         def initialize(workflow:, root_authorization:, owner_governance: nil)
@@ -73,7 +74,8 @@ module Platform
 
         def call_owner_governance(operation:, context:, input:)
           method_name = {
-            invite_initial_owner: :invite_initial_owner,
+            invite_owner: :invite_owner,
+            revoke_owner_invitation: :revoke_invitation,
             emergency_suspend_owner: :emergency_suspend,
             decide_owner_governance: :decide
           }.fetch(operation)
@@ -85,7 +87,8 @@ module Platform
             update_owner_identity revoke_root_session activate_support_access
             revoke_support_access].include?(operation)
 
-          return input[:brand_id] if operation == :invite_initial_owner
+          return input[:brand_id] if operation == :invite_owner
+          return input[:invitation_id] if operation == :revoke_owner_invitation
           return input[:target_assignment_id] if operation == :emergency_suspend_owner
           return input[:proposal_id] if operation == :decide_owner_governance
 

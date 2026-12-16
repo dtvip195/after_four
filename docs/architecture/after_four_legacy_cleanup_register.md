@@ -11,7 +11,8 @@ compatibility layer is retained.
 |---|---|---|
 | Organization hierarchy | `organizations`, Organization context/contracts/adapters, ancestry APIs, `organization_id` columns/FKs/indexes/checks | Direct Brand and Branch contracts with `brand_id`/`branch_id` |
 | Operational tenant bridge | hidden bridge records, migration-only Organization routing, mapping fallbacks | Direct Brand-rooted persistence |
-| Owner membership/governance | Brand Owner memberships, invitations, proposals, decisions, policies, recovery grants, reconciliation job/scripts | One `owner_brand_assignments` relationship managed by Platform Root |
+| Owner membership model | Mutable Brand Owner Membership as current authority | `owner_brand_assignments` as the sole current relation; legacy membership rows retained immutably as `owner_assignment_history` |
+| Owner admission voting | New `add` proposals and existing-Owner admission votes | Root-only `platform-root-owner-admission-v1` invitations; historical proposals/decisions/policies remain evidence |
 | Business WebAuthn/MFA | business/Owner WebAuthn ceremonies and credentials, Session MFA assurances, action assurance adapters/routes/UI/test helpers | Password credentials for ordinary accounts; isolated Root security only |
 | Role authorization | roles, Role Assignments, role-code policies/readers/mappers, title capability policy | Permission Profiles and exact grants pinned by workforce Branch membership |
 | Owner POS substitution | Owner authority branches, Owner-specific POS assurance, Owner-labelled operational approval states/copy | Workforce identity plus exact capability |
@@ -33,10 +34,11 @@ compatibility layer is retained.
 
 ## Historical retention rule
 
-Accepted ADRs preserve their original decision text. ADR-0020 and ADR-0021 are marked superseded;
-ADR-0025 records the expand/migrate phase and ADR-0026 records the completed contract. Other historical
-plans and evidence may contain old terminology, but only the canonical index can assign current
-authority. Reintroducing any removed family requires a new accepted ADR and explicit Owner scope.
+Accepted ADRs preserve their historical decisions and record later amendments. ADR-0020 is
+superseded. ADR-0021 remains current only for non-admission Owner lifecycle actions and is amended by
+ADR-0027. ADR-0025 records the expand/migrate phase and ADR-0026 records the completed hierarchy
+contract. Other historical plans and evidence may contain old terminology, but only the canonical
+index can assign current authority.
 
 ## Retained Branch operational evidence
 

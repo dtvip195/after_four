@@ -5,6 +5,7 @@ module Api
 
       COMMAND_ACTIONS = %i[
         create_brand update_brand transition_brand create_owner assign_owner_to_brand
+        revoke_owner_invitation
         emergency_suspend_owner decide_owner_governance
         update_owner_identity revoke_root_session
         request_support_access activate_support_access revoke_support_access
@@ -59,10 +60,18 @@ module Api
 
       def assign_owner_to_brand
         render_console(
-          :invite_initial_owner,
+          :invite_owner,
           brand_id: params[:id],
           owner_identity_id: params[:owner_identity_id],
           success_status: :created
+        )
+      end
+
+      def revoke_owner_invitation
+        render_console(
+          :revoke_owner_invitation,
+          invitation_id: params[:id],
+          reason: params[:reason]
         )
       end
 

@@ -114,8 +114,10 @@ The authorized Development reconciliation completed on 2026-12-07 against
 ## 7. Platform Administration acceptance
 
 All seven Platform Administration migrations from `20261206150000` through
-`20261206156000` are UP. `qualified-majority-v2` is the approved policy,
-`provisional-v1` is retired, `equal_owner_authority` is true, and `root_is_owner` is false.
+`20261206156000` are UP. This historical observation recorded `qualified-majority-v2` as the approved
+policy at that time. ADR-0027 now governs admission; v2 remains current for non-admission lifecycle
+actions, `provisional-v1` remains retired evidence, `equal_owner_authority` is true, and
+`root_is_owner` is false.
 
 Development has zero Platform Root identities, so no authenticated console access was
 fabricated. The backend live and ready probes returned HTTP 200. Browser acceptance verified

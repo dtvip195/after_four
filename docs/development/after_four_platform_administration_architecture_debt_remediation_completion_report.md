@@ -1,6 +1,10 @@
 # AFTER FOUR Platform Administration Architecture Debt and Governance Remediation Completion Report
 
-**Document status:** ACTIVE  
+> **2026-12-16 historical notice:** ADR-0027 supersedes every admission-voting and initial-only claim
+> below. The record remains evidence of its 2026-12-06 run; it is not current policy or current test
+> evidence. Non-admission lifecycle governance remains under amended ADR-0021.
+
+**Document status:** SUPERSEDED
 **Outcome:** `PARTIALLY_COMPLETE`  
 **Document ID:** `AF-PLATFORM-ADMIN-REMEDIATION-COMPLETE-001`  
 **Date:** 2026-12-06  

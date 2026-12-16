@@ -7,7 +7,8 @@ module OwnerDashboardComposition
         BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new,
       workforce_directory:
         Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
-          audit_log: PlatformAdministrationAuditLog.new
+          audit_log: PlatformAdministrationAuditLog.new,
+          brand_directory: IdentityAdministrationComposition.brand_directory
         ),
       permission_directory:
         AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(

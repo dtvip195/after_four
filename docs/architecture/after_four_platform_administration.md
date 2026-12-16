@@ -25,13 +25,21 @@ employee-sensitive data, or POS operations.
 ```text
 Root creates Brand
 Root creates unassigned Owner identity
-Root assigns Owner to Brand (at most one Brand per Owner)
+Root issues an expiring, revocable assignment invitation for any eligible Brand
+Owner accepts the Root-authorized invitation (at most one Brand per Owner)
 Owner administers Branches, workforce, Permission Profiles, onboarding, Growth
 Workforce executes POS operations through exact Branch membership grants
 ```
 
-There is no Organization directory, Brand Owner membership vote/governance workflow, Owner invitation,
-or business WebAuthn ceremony.
+Platform Root is the sole authority for Owner account creation and Brand assignment. Existing Owners do
+not vote on, approve, consent to, or veto admission. Multiple Root-authorized invitations may coexist
+for a Brand, and every invitation remains bound to its initiating Root, target Owner identity, Brand,
+expiry, revocation state, and single acceptance.
+
+There is no Organization directory or business WebAuthn ceremony. Owner Governance Proposals remain
+for departure, suspension, emergency suspension/review, removal, and restoration under
+`qualified-majority-v2`; action `add` is not accepted for new proposals. Historical admission proposals
+and decisions remain immutable evidence.
 
 ## Support access
 
