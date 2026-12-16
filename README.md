@@ -80,6 +80,7 @@ The native POS has its own toolchain and commands in the [mobile README](apps/mo
 
 ## Useful documentation
 
+- Manual recurring updates: [Manual deployment runbook](DEPLOY.md)
 - Project documentation entry: [Documentation index](docs/README.md)
 - Owner decisions: [Owner Decision Baseline](docs/architecture/after_four_owner_decision_baseline.md)
 - Architecture: [Architecture and ADR index](docs/architecture/after_four_architecture_and_adr_index.md), [DDD Foundation](docs/architecture/after_four_ddd_foundation.md), and [ADRs](docs/architecture/adr/)
