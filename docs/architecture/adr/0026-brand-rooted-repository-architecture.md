@@ -31,6 +31,9 @@ Platform Root → Brand → Branch → POS & Operations
 - `Identity` owns separate Root, Owner, and workforce credentials and opaque sessions.
 - `owner_brand_assignments` is the sole Owner-to-Brand relationship. It allows multiple equal Owners per
   Brand and at most one Brand per Owner.
+- Platform Root alone creates Owner identities and authorizes Brand assignment under ADR-0027.
+  Existing Owners do not vote on admission. Identity retains immutable invitation, assignment-history,
+  governance-policy, proposal, and decision evidence.
 - `AccessControl` owns published Permission Profile revisions and workforce Branch memberships.
   An exact capability on the membership's pinned revision is the sole runtime POS authority.
 - Workforce accounts belong to one Brand and may hold memberships in multiple Branches of that Brand.
@@ -56,13 +59,15 @@ Organization only as classified provenance; it is not a supported model or inter
 
 Direct `brand_id` and `branch_id` constraints replace operational-tenant derivation. Composite foreign
 keys and PostgreSQL checks reject cross-Brand relationships. Append-only audit and transaction evidence
-is Brand-scoped. Contract migrations intentionally delete obsolete local Organization/governance/MFA
-data because no compatibility or data-preservation requirement applies to development/test records.
+is Brand-scoped. Contract migrations delete obsolete local Organization/MFA compatibility structures,
+but preserve Owner assignment and governance history with its original actors, timestamps, policy
+versions, invitations, proposals, and decisions.
 
 ## Supersession
 
-This ADR supersedes the hierarchy, Owner membership/governance, and business authentication decisions
-in ADR-0020 and ADR-0021. It completes and contracts the transitional bridge described by ADR-0025.
+This ADR supersedes the hierarchy, former Owner membership representation, and business authentication
+decisions in ADR-0020 and ADR-0025. ADR-0021 remains current for non-admission lifecycle governance as
+amended by ADR-0027. It completes and contracts the transitional bridge described by ADR-0025.
 Unaffected security isolation and Layered DDD decisions remain in force.
 
 ## Consequences
@@ -76,6 +81,7 @@ Unaffected security isolation and Layered DDD decisions remain in force.
 ## References
 
 - [Owner Decision Baseline](../after_four_owner_decision_baseline.md)
+- [ADR-0027](0027-platform-root-owner-admission-authority.md)
 - [Business Domain Model](../after_four_business_domain_model.md)
 - [Repository Architecture Audit](../after_four_repository_architecture_audit.md)
 - [Legacy Cleanup Register](../after_four_legacy_cleanup_register.md)

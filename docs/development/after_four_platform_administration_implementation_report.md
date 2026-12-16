@@ -1,8 +1,11 @@
 # AFTER FOUR Platform Administration Implementation Report
 
-> **2026-12-06 remediation addendum:** This report is the earlier Production Readiness implementation record. Its Layered-DDD/frontend/WebAuthn debt and normal-test database assertions were superseded by the later [Architecture Debt and Governance Remediation Completion Report](after_four_platform_administration_architecture_debt_remediation_completion_report.md). That campaign implemented context-owned Application contracts, bounded synchronization hooks, the shared verifier and governance edge-case corrections. During its verification Rails automatic schema maintenance advanced the normal `after_four_test` database to `20261206154000`; therefore the current campaign outcome is `PARTIALLY_COMPLETE`, not the historical completion label below. The body is retained as evidence of the state when this report was issued.
+> **2026-12-16 historical notice:** This is an earlier implementation record. ADR-0027 supersedes its
+> admission-voting and initial-only claims; current admission is Root-exclusive and amended ADR-0021
+> retains only non-admission lifecycle governance. Its historical execution counts are not current
+> verification evidence.
 
-**Document status:** ACTIVE  
+**Document status:** SUPERSEDED
 **Completion status:** `COMPLETE_WITH_RECORDED_LIMITATIONS`  
 **Document ID:** `AF-PLATFORM-ADMIN-IMPL-001`  
 **Date:** 2026-12-06  

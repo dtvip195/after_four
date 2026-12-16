@@ -4078,6 +4078,7 @@ BEGIN
     NEW.id, NEW.brand_id, NEW.owner_identity_id, evidence_invitation_id,
     NEW.status, 1, NEW.assigned_at,
     CASE NEW.assigned_by_type
+      WHEN 'platform_root' THEN 'platform-root-owner-admission-v1'
       WHEN 'system_migration' THEN 'system-migration-v1'
       ELSE 'qualified-majority-v2'
     END,
@@ -11647,7 +11648,7 @@ CREATE TABLE public.owner_assignment_proposals (
     CONSTRAINT owner_assignment_proposals_execution_before_expiry CHECK (((execution_due_at IS NULL) OR (execution_due_at <= expires_at))),
     CONSTRAINT owner_assignment_proposals_notice_before_expiry CHECK (((notice_ends_at IS NULL) OR (notice_ends_at <= expires_at))),
     CONSTRAINT owner_assignment_proposals_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'awaiting_root'::character varying, 'scheduled'::character varying, 'under_review'::character varying, 'executed'::character varying, 'approved'::character varying, 'rejected'::character varying, 'expired'::character varying, 'cancelled'::character varying, 'superseded'::character varying])::text[]))),
-    CONSTRAINT owner_assignment_proposals_threshold_valid CHECK (((approval_threshold >= 0) AND (approval_threshold <= jsonb_array_length(eligible_assignment_ids))))
+    CONSTRAINT owner_assignment_proposals_threshold_valid CHECK (((approval_threshold >= 0) AND (approval_threshold <= GREATEST(jsonb_array_length(eligible_assignment_ids), jsonb_array_length(legacy_eligible_assignment_evidence_ids)))))
 );
 
 
@@ -24121,6 +24122,7 @@ INSERT INTO public.owner_governance_policies (
 ) VALUES ('796be279-26ce-4f64-9885-94f40859a70c', 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, '2026-12-16 03:20:27.958903', NULL, '2026-12-16 03:20:27.958903', '2026-12-16 03:20:27.958903');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216178000'),
 ('20261216177000'),
 ('20261216176000'),
 ('20261216175000'),

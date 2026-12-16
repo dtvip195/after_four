@@ -6,7 +6,7 @@ module Identity
       class OwnerGovernanceAdministration
         ACTIVE_PROPOSAL_STATUSES = %w[pending awaiting_root scheduled under_review].freeze
         OWNER_DECISION_STATUSES = %w[pending awaiting_root under_review].freeze
-        ACTIONS = %w[add depart suspend emergency_suspend remove restore].freeze
+        ACTIONS = %w[depart suspend emergency_suspend remove restore].freeze
         POLICY_VERSION = Domain::Policies::EqualOwnerGovernancePolicy::VERSION
 
         def initialize(repository:, lifecycle:, audit_log:,

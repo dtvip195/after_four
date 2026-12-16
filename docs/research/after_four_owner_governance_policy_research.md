@@ -1,15 +1,21 @@
 # AFTER FOUR Owner Governance Policy Research
 
-**Document status:** ACTIVE  
-**Research state:** Accepted; policy approved  
+**Document status:** SUPERSEDED
+**Research state:** Original matrix accepted on 2026-12-06; admission portion later superseded
 **Document ID:** `AF-OWNER-GOV-RESEARCH-001`  
 **Date:** 2026-12-06  
-**Current executable policy:** `qualified-majority-v2`  
+**Current executable policies:** `platform-root-owner-admission-v1` for admission;
+`qualified-majority-v2` for non-admission lifecycle proposals
 **Historical policy:** `provisional-v1` (retired for new proposals; preserved for existing proposals)
 
 ## 1. Decision to be made
 
-AFTER FOUR needs a permanent action-by-action policy for changing Brand Owner Memberships while preserving equal Owners, preventing self-dealing, protecting the final Owner and avoiding the availability failures of universal unanimity. The Owner explicitly approved `qualified-majority-v2` on 2026-12-06. [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md) is the canonical decision record; this document preserves the supporting comparison and scenario analysis.
+AFTER FOUR needed an action-by-action policy for changing Brand Owner assignments while preserving
+equal Owners, preventing self-dealing, protecting the final Owner and avoiding the availability
+failures of universal unanimity. The Owner approved `qualified-majority-v2` on 2026-12-06, then
+superseded its admission rows with Root-exclusive authority in
+[ADR-0027](../architecture/adr/0027-platform-root-owner-admission-authority.md). This document preserves
+the original supporting comparison; it is not current admission authority.
 
 All active Owners continue to hold identical Brand-level authority. The policy creates no Primary Owner, creator privilege, seniority, weighted vote or hidden tie-break.
 
@@ -95,7 +101,8 @@ Notifications are required for proposal creation, each decision, threshold reach
 ## 8. Versioning and technical implications
 
 - Existing `provisional-v1` proposals retain their policy snapshot and resolve only under v1.
-- Approval created an immutable `qualified-majority-v2` policy record and made it active only for new proposals.
+- Approval created an immutable `qualified-majority-v2` policy record. After ADR-0027 it remains active
+  only for new non-admission lifecycle proposals; historical admission proposals retain the record.
 - The policy interface must calculate eligible set, threshold, Root requirement, delay and expiry from action plus snapshot; controllers must not implement thresholds.
 - Voluntary departure becomes a delayed self-request, not a vote.
 - Emergency suspension/restoration need new action/state and automatic expiry/review handling.
@@ -104,4 +111,7 @@ Notifications are required for proposal creation, each decision, threshold reach
 
 ## 9. Recorded Owner decision
 
-The Owner approved the complete `qualified-majority-v2` matrix in §4 by name on 2026-12-06, including its target/proposer exclusions, non-response rule, 48/72-hour delays, emergency suspension review, Root boundaries, cancellation, expiry, revalidation, and final-Owner handling. Any future changed threshold or action rule constitutes a different policy version and requires a new explicit decision without rewriting v1 or v2 evidence.
+The Owner approved the complete `qualified-majority-v2` matrix in §4 by name on 2026-12-06. On
+2026-12-16, ADR-0027 superseded only its admission rules; the non-admission target/proposer exclusions,
+non-response rule, delays, emergency review, Root countersign boundaries, cancellation, expiry,
+revalidation, and final-Owner handling remain current. Neither amendment rewrites v1 or v2 evidence.

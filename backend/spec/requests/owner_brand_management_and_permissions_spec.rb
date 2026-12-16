@@ -22,7 +22,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
   let!(:assignment) do
     Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       owner_identity: owner,
-      brand: brand,
+      brand_id: brand.id,
       status: "active",
       assigned_at: Time.current,
       assigned_by_type: "system_migration",
@@ -266,7 +266,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     )
     Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       owner_identity: reserve_owner,
-      brand:,
+      brand_id: brand.id,
       status: "active",
       assigned_at: Time.current,
       assigned_by_type: "system_migration",

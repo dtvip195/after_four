@@ -22,7 +22,7 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
   let!(:owner_assignment) do
     Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       owner_identity: owner,
-      brand:,
+      brand_id: brand.id,
       status: "active",
       assigned_at: Time.current,
       assigned_by_type: "system_migration",
@@ -39,9 +39,11 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
   let(:branch_repository) do
     build_branch_service(audit_log: failing_audit_log)
   end
+  let(:brand_directory) { IdentityAdministrationComposition.brand_directory }
   let(:account_repository) do
     Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
-      audit_log: failing_audit_log
+      audit_log: failing_audit_log,
+      brand_directory:
     )
   end
 
@@ -128,7 +130,8 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
 
   it "rolls back a workforce account transition when the audit event fails" do
     user = Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
-      audit_log: PlatformAdministrationAuditLog.new
+      audit_log: PlatformAdministrationAuditLog.new,
+      brand_directory:
     ).call(
       operation: :create_account,
       owner_identity_id: owner.id,
@@ -147,7 +150,8 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
 
   it "permanently invalidates existing Sessions when an account is suspended and reactivated" do
     repository = Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
-      audit_log: PlatformAdministrationAuditLog.new
+      audit_log: PlatformAdministrationAuditLog.new,
+      brand_directory:
     )
     user_payload = repository.call(
       operation: :create_account,

@@ -10,7 +10,9 @@ RSpec.describe Identity::Application::UseCases::OwnerGovernanceAdministration do
       brand_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       owner_identity_id: "22222222-2222-4222-8222-222222222222",
       status: "active",
-      suspension_proposal_id: nil
+      suspension_proposal_id: nil,
+      assigned_by_type: "system_migration",
+      assigned_by_id: "00000000-0000-4000-8000-000000000001"
     )
   end
   let(:other_assignment) do
@@ -19,7 +21,9 @@ RSpec.describe Identity::Application::UseCases::OwnerGovernanceAdministration do
       brand_id: actor_assignment.brand_id,
       owner_identity_id: "44444444-4444-4444-8444-444444444444",
       status: "active",
-      suspension_proposal_id: nil
+      suspension_proposal_id: nil,
+      assigned_by_type: "system_migration",
+      assigned_by_id: "00000000-0000-4000-8000-000000000001"
     )
   end
   let(:target_owner) do
@@ -65,50 +69,17 @@ RSpec.describe Identity::Application::UseCases::OwnerGovernanceAdministration do
     )
   end
 
-  it "snapshots the exact active assignment electorate and records the proposer vote for an addition" do
-    allow(repository).to receive(:transaction).and_yield
-    allow(repository).to receive(:assignment).and_return(actor_assignment)
-    allow(repository).to receive(:active_assignments)
-      .with(brand_id: actor_assignment.brand_id, lock: true)
-      .and_return([ actor_assignment, other_assignment ])
-    allow(repository).to receive(:owner).with(id: target_owner.id, lock: true).and_return(target_owner)
-    allow(repository).to receive(:assignment_exists?).and_return(false)
-    allow(repository).to receive(:current_policy).and_return(policy)
-    allow(repository).to receive(:create_proposal) do |attributes:|
-      expect(attributes).to include(
+  it "rejects new Owner admission proposals before consulting governance state" do
+    expect(repository).not_to receive(:transaction)
+
+    expect do
+      use_case.create_proposal(
+        context:,
         action: "add",
-        eligible_assignment_ids: [ actor_assignment.id, other_assignment.id ],
-        approval_threshold: 2,
-        notice_ends_at: now + 48.hours,
-        expires_at: now + 7.days
+        reason: "Attempt an Owner-voted admission",
+        target_owner_identity_id: target_owner.id
       )
-      proposal(attributes)
-    end
-    expect(repository).to receive(:create_decision).with(attributes: hash_including(
-      decider_assignment_id: actor_assignment.id,
-      decider_id: actor_assignment.owner_identity_id,
-      decision: "approve"
-    ))
-    allow(lifecycle).to receive(:resolve!) do |record, now:|
-      Identity::Application::UseCases::OwnerGovernanceLifecycle::Result.new(
-        proposal: record,
-        delivery_token: nil,
-        event: nil
-      )
-    end
-
-    result = use_case.create_proposal(
-      context:,
-      action: "add",
-      reason: "Add an equal Owner",
-      target_owner_identity_id: target_owner.id
-    )
-
-    expect(result.fetch(:proposal)).to include(
-      action: "add",
-      approval_threshold: 2,
-      eligible_assignment_ids: [ actor_assignment.id, other_assignment.id ]
-    )
+    end.to raise_error(ArgumentError, "unsupported Owner governance action")
   end
 
   it "creates a signed self-departure with no Owner electorate and a 72-hour veto window" do

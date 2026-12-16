@@ -38,15 +38,21 @@ There is no Organization API and no ordinary-account WebAuthn/MFA API.
 ## Administration surfaces
 
 - Platform Root: `/api/v1/platform/administration/brands*`, `/owners*`, `/security`, `/audit-events`,
-  `/support-access`, `/settings`, and `/operations`.
+  `/owner-invitations*`, `/governance-proposals*`, `/support-access`, `/settings`, and `/operations`.
 - Owner Dashboard: `GET /api/v1/owner/dashboard`.
 - Owner Brand/workforce/onboarding: `/api/v1/owner/brand/*` and
   `/api/v1/owner/administration/*`.
 - Owner Permission Profiles: `/api/v1/owner/settings/permissions/*`.
 - Owner Growth: `GET /api/v1/owner/administration/growth-overview`.
+- Owner assignment acceptance: `POST /api/v1/owner/invitations/acceptance`.
+- Owner lifecycle governance: `/api/v1/owner/administration/governance-proposals*`.
 
 All Owner Brand context is server-derived. A resource identifier in a path never expands the active
 assignment.
+
+Only the isolated Root channel may create an Owner identity or issue/revoke an Owner assignment
+invitation. Existing Owners do not approve admission. Owner governance proposal action `add` is
+rejected; lifecycle proposal actions remain available under their separate policy.
 
 ## Catalog surfaces
 
@@ -86,7 +92,7 @@ approval identity, or final lifecycle state.
 
 ## Compatibility policy
 
-Removed Organization, Owner-governance, Role Assignment, business WebAuthn/MFA, and Owner POS endpoints
+Removed Organization, Role Assignment, business WebAuthn/MFA, and Owner POS endpoints
 return no compatibility response because they do not exist. Consumers must migrate to the Brand-rooted
 surface.
 

@@ -1,13 +1,14 @@
 # AFTER FOUR Owner Governance Edge-Case Matrix
 
-**Document status:** SUPERSEDED
-**Result:** HISTORICAL — implementation removed 2026-12-16
+**Document status:** ACTIVE
+**Result:** NON-ADMISSION GOVERNANCE CURRENT; ADMISSION ROWS HISTORICAL
 **Document ID:** `AF-OWNER-GOVERNANCE-EDGE-001`  
 **Date:** 2026-12-06  
 **Policy:** [`qualified-majority-v2`](../architecture/adr/0021-qualified-majority-owner-governance.md)
 
-> ADR-0026 superseded this policy. Governance proposals/votes and Brand Owner memberships no longer
-> exist in active source or schema; `owner_brand_assignments` is authoritative.
+> ADR-0027 supersedes only the admission rows. Root now creates Owners and authorizes assignment
+> without an existing-Owner vote. Departure, suspension, emergency review, removal, restoration,
+> final-Owner continuity, and immutable historical evidence remain active under amended ADR-0021.
 
 ## 1. Final active Owner resolution
 
@@ -19,7 +20,7 @@ When the only active Owner requests departure, the backend returns `final_owner_
 
 `n` is the immutable eligible-voter snapshot after target exclusion.
 
-| Eligible `n` | Add / remove `ceil(2n/3)` | Suspend / restore `floor(n/2)+1` |
+| Eligible `n` | Remove `ceil(2n/3)` | Suspend / restore `floor(n/2)+1` |
 |---:|---:|---:|
 | 1 | 1 | 1 |
 | 2 | 2 | 2 |
@@ -32,10 +33,10 @@ Root is never included in `n`. Duplicate and out-of-electorate identifiers canno
 
 | Case | Expected and implemented behavior | Evidence |
 |---|---|---|
-| Initial appointment | Root step-up; only when no invited/active/suspended membership; exact single-use invitation; strict `expires_at > now` admission | lifecycle/request/schema tests |
-| Unaccepted invitation expiry | At the exact deadline, pending invitation becomes `expired`; invited membership becomes `revoked` without fabricated `effective_from`/acceptance, with system audit evidence; same identity can be re-invited at the next generation with predecessor linkage | before/at-boundary, command-time and scheduled-job lifecycle tests |
-| Sole Owner adds second | `n=1`, threshold 1; proposer vote reaches threshold; 48-hour notice | table-driven policy plus lifecycle tests |
-| Subsequent addition | all active memberships snapshotted; two-thirds; 48-hour notice | lifecycle test with later fourth Owner proving snapshot immutability |
+| Root admits first or additional Owner | Root-bound step-up; existing Owners do not vote; exact expiring, revocable, single-use invitation; strict `expires_at > now` acceptance | Root admission request/application/concurrency/schema tests |
+| Multiple invitations | Multiple Root-authorized invitations may coexist for one Brand and be accepted in a valid sequence | request and acceptance tests |
+| Unaccepted invitation expiry/revocation | Expired or Root-revoked invitation cannot create an assignment; the same eligible identity may receive a later Root authorization | boundary, revocation, replay, and audit tests |
+| Historical admission proposal | Preserved with original policy, electorate, decisions, timestamps, and actor evidence; cannot be created as new work or reinterpreted as Root authorization | populated migration and policy tests |
 | Eligible voluntary departure | self only; zero votes/Root; cancellable; executes exactly at 72-hour boundary after revalidation | lifecycle boundary test |
 | Final-Owner departure | denied before proposal/decision creation for active and closed Brands | lifecycle, API and UI evidence |
 | Routine suspension | target excluded; non-target simple majority; 24-hour notice; target sessions revoked | lifecycle test |
@@ -56,7 +57,7 @@ Root is never included in `n`. Duplicate and out-of-electorate identifiers canno
 
 ## 4. Concurrency and evidence rules
 
-- Proposal, affected membership and emergency restoration paths use row locks.
+- Proposal, affected assignment, invitation acceptance, and emergency restoration paths use row locks.
 - Decisions are unique by proposal, decider type and decider identity.
 - Active proposal targets are unique per Brand and target identity.
 - Proposal evidence fields and decisions are protected from ordinary update/delete/truncate paths by PostgreSQL triggers.
@@ -68,4 +69,8 @@ Root is never included in `n`. Duplicate and out-of-electorate identifiers canno
 
 ## 5. Policy-version compatibility
 
-New proposals select only the approved v2 record. The v1 policy row remains retired and immutable. A real pre-activation v1 proposal/decision fixture was migrated through activation and both corrective migrations, then executed with its original unanimous electorate and Root countersign. It remained labelled `provisional-v1` and reached the legacy `approved` terminal state. No migration or test creates historical approval evidence for existing records.
+New lifecycle proposals select the approved v2 record and reject action `add`. New Root admissions use
+`platform-root-owner-admission-v1`. The v1 policy row and historical v1/v2 admission evidence remain
+immutable. Populated migration fixtures preserve their original electorate, decisions, actors,
+timestamps, and policy labels; no migration fabricates historical approval or rewrites it as Root
+authorization.

@@ -6,6 +6,8 @@ module BrandManagement
         def counts_for_brands(brand_ids:) = raise NotImplementedError
         def list_brands(query: nil, status: nil, limit: 200) = raise NotImplementedError
         def find_brand(id:, lock: false) = raise NotImplementedError
+        def find_brand_by_identifier(identifier:, active_only: false, lock: false) =
+          raise NotImplementedError
         def find_branch(id:, lock: false) = raise NotImplementedError
         def update_brand(id:, attributes:) = raise NotImplementedError
         def transition_brand(id:, status:) = raise NotImplementedError

@@ -153,6 +153,13 @@ class ContractBrandRootedArchitecture < ActiveRecord::Migration[8.1]
   end
 
   def preserve_owner_governance_history
+    execute <<~SQL
+      ALTER TABLE public.owner_membership_proposals
+        DISABLE TRIGGER owner_membership_proposals_protect_history;
+      ALTER TABLE public.owner_membership_decisions
+        DISABLE TRIGGER owner_membership_decisions_immutable;
+    SQL
+
     rename_column :owner_membership_proposals, :target_membership_id,
       :target_assignment_id
     rename_column :owner_membership_proposals, :eligible_membership_ids,
@@ -179,6 +186,14 @@ class ContractBrandRootedArchitecture < ActiveRecord::Migration[8.1]
       UPDATE public.owner_assignment_decisions
       SET legacy_decider_assignment_evidence_id = decider_assignment_id;
     SQL
+
+    remove_check_constraint :owner_assignment_proposals,
+      name: :owner_membership_proposals_threshold_valid
+    add_check_constraint :owner_assignment_proposals,
+      "approval_threshold >= 0 AND approval_threshold <= GREATEST(" \
+        "jsonb_array_length(eligible_assignment_ids), " \
+        "jsonb_array_length(legacy_eligible_assignment_evidence_ids))",
+      name: :owner_membership_proposals_threshold_valid
 
     execute <<~SQL
       DO $governance_mapping$
@@ -233,6 +248,13 @@ class ContractBrandRootedArchitecture < ActiveRecord::Migration[8.1]
           SELECT 1 FROM public.owner_brand_assignments AS assignments
           WHERE assignments.id = decisions.decider_assignment_id
         );
+    SQL
+
+    execute <<~SQL
+      ALTER TABLE public.owner_assignment_proposals
+        ENABLE TRIGGER owner_membership_proposals_protect_history;
+      ALTER TABLE public.owner_assignment_decisions
+        ENABLE TRIGGER owner_membership_decisions_immutable;
     SQL
 
     remove_foreign_key :owner_assignment_proposals, column: :target_assignment_id

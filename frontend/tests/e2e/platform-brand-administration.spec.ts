@@ -24,7 +24,7 @@ function rgbChannels(color: string) {
   return channels
 }
 
-test("Platform Brand administration creates Brands and invites the initial Owner", async ({ page }) => {
+test("Platform Brand administration creates Brands and exposes Root Owner admission", async ({ page }) => {
   await page.addInitScript(() => {
     sessionStorage.setItem("after-four.platform-root-csrf-token", "csrf")
   })
@@ -57,7 +57,7 @@ test("Platform Brand administration creates Brands and invites the initial Owner
   await page.goto("/platform/administration/brands")
   await expect(page.getByText("A Brand is created independently, without an Owner assignment or Branch.")).toBeVisible()
   await expect(page.getByText("Create Brand", { exact: true })).toBeVisible()
-  await expect(page.getByText("Brand Detail → Initial Owner invitation", { exact: true })).toBeVisible()
+  await expect(page.getByText("Brand Detail → Owner assignment invitation", { exact: true })).toBeVisible()
 })
 
 test("Platform administration outline actions keep readable contrast on the dark shell", async ({ page }) => {

@@ -17,7 +17,7 @@ RSpec.describe "POS Order read API", type: :request do
   let(:approver) do
     Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       owner_identity: beneficiary_owner,
-      brand:,
+      brand_id: brand.id,
       status: "active",
       assigned_at: now,
       assigned_by_type: "system_migration",

@@ -4,7 +4,7 @@ module Identity
   module Application
     module UseCases
       class RootOwnerGovernanceAdministration
-        POLICY_VERSION = Domain::Policies::EqualOwnerGovernancePolicy::VERSION
+        OWNER_ADMISSION_POLICY_VERSION = Domain::Policies::PlatformRootOwnerAdmissionPolicy::VERSION
 
         def initialize(repository:, lifecycle:, audit_log:, invitation_notifications:,
           policy: Domain::Policies::EqualOwnerGovernancePolicy.new,
@@ -18,33 +18,37 @@ module Identity
           @correlation_id = correlation_id
         end
 
-        def invite_initial_owner(context:, brand_id:, owner_identity_id:)
-          now = clock.call
-          current_policy = current_policy!
-          transition = repository.issue_initial_invitation(
-            brand_id:,
-            owner_identity_id:,
-            root_identity_id: context.root_identity_id,
-            policy_version: current_policy.version,
-            now:
-          )
-          raise KeyError, "Brand or Owner not found" unless transition
-          raise Platform::Administration::Application::Errors::Conflict if transition.is_a?(Symbol)
-
-          event = append_audit!(
-            context:,
-            action: "platform.owner.initial_invitation_created",
-            target_type: "owner_invitation",
-            target_id: transition.invitation.id,
-            outcome: "requested",
-            policy_version: current_policy.version,
-            metadata: {
+        def invite_owner(context:, brand_id:, owner_identity_id:)
+          transition = event = nil
+          repository.transaction do
+            now = clock.call
+            transition = repository.issue_owner_admission_invitation(
               brand_id:,
               owner_identity_id:,
-              expires_at: transition.invitation.expires_at
-            },
-            now:
-          )
+              root_identity_id: context.root_identity_id,
+              policy_version: OWNER_ADMISSION_POLICY_VERSION,
+              now:
+            )
+            raise KeyError, "Brand or Owner not found" unless transition
+            if transition.is_a?(Symbol)
+              raise Platform::Administration::Application::Errors::Conflict
+            end
+
+            event = append_audit!(
+              context:,
+              action: "platform.owner.assignment_invitation_created",
+              target_type: "owner_invitation",
+              target_id: transition.invitation.id,
+              outcome: "requested",
+              policy_version: OWNER_ADMISSION_POLICY_VERSION,
+              metadata: {
+                brand_id:,
+                owner_identity_id:,
+                expires_at: transition.invitation.expires_at
+              },
+              now:
+            )
+          end
           invitation_notifications.deliver(
             invitation: transition.invitation,
             token: transition.delivery_token,
@@ -54,6 +58,37 @@ module Identity
             invitation: serialize_invitation(transition.invitation),
             delivery_token: transition.delivery_token
           }
+        end
+
+        def revoke_invitation(context:, invitation_id:, reason:)
+          invitation = nil
+          repository.transaction do
+            now = clock.call
+            invitation = repository.revoke_root_invitation(
+              id: invitation_id,
+              root_identity_id: context.root_identity_id,
+              now:
+            )
+            unless invitation
+              raise Platform::Administration::Application::Errors::NotFound
+            end
+
+            append_audit!(
+              context:,
+              action: "platform.owner.assignment_invitation_revoked",
+              target_type: "owner_invitation",
+              target_id: invitation.id,
+              outcome: "revoked",
+              policy_version: OWNER_ADMISSION_POLICY_VERSION,
+              metadata: {
+                brand_id: invitation.brand_id,
+                owner_identity_id: invitation.owner_identity_id,
+                reason: required_reason(reason)
+              },
+              now:
+            )
+          end
+          { invitation: serialize_invitation(invitation) }
         end
 
         def emergency_suspend(context:, target_assignment_id:, reason:)
@@ -162,11 +197,6 @@ module Identity
 
         attr_reader :repository, :lifecycle, :audit_log, :invitation_notifications,
           :policy, :clock, :correlation_id
-
-        def current_policy!
-          repository.current_policy(version: POLICY_VERSION, status: "approved") ||
-            raise(Platform::Administration::Application::Errors::Conflict)
-        end
 
         def root_decision_attributes(proposal:, context:, decision:, reason:, now:)
           {

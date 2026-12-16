@@ -1,55 +1,82 @@
-# AFTER FOUR Modernization Remediation Executive Summary
+# AFTER FOUR Comprehensive Post-Merge Remediation — Executive Summary
 
 **Document status:** ACTIVE
 
 **Report date:** 2026-12-16 (Asia/Tokyo)
 
-**Implementation status:** COMPLETE within the repository and authorized local/container scope
+**Base SHA:** `8b8b91aea767af146d7c5544ddd52bf4279df586`
 
-**Recommendation:** READY FOR INDEPENDENT RE-REVIEW WITH NON-BLOCKING FINDINGS
+**Branch:** `fix/comprehensive-post-merge-remediation`
 
-## Result
+**Worktree:** `/private/tmp/after-four-comprehensive-post-merge-remediation`
 
-The remediation closes all 12 independent-review findings without changing their original severity: 3 Critical, 4 High, 2 Medium, 1 Low and 2 Informational. The corrected repository restores `qualified-majority-v2`, preserves Owner-governance evidence, supplies a populated and fail-closed Permission Profile migration, removes both hard Layered DDD violations, repairs the real Root/Owner/workforce E2E journey and replaces the unauthorized VPN design with a same-LAN-only private edge.
+**Result:** REPOSITORY REMEDIATION COMPLETE; READY FOR INDEPENDENT RE-REVIEW; NOT READY FOR PRODUCTION ACTIVATION
 
-The final implementation remains uncommitted on `fix/architecture-modernization-review-remediation` at base/HEAD `0bf10fab36d3665858555cb86ed700ea596c20ef`. No commit, push, merge, rebase, cherry-pick, production mutation or `development` worktree modification occurred.
+## Outcome
 
-## Original review status and scope
+All two Critical and four High findings are closed at repository scope. Of the eleven post-merge
+findings, eight are resolved, PM-C1 is reclassified and closed by the Owner's explicit replacement
+decision, and two non-blocking findings retain documented residual risk: PM-M3 mobile build-tool
+advisories and PM-L1 workflow-facade cohesion. No finding was silently dropped or severity-downgraded.
 
-The independently reviewed worktree was verified before implementation and rechecked at delivery. It remains on `refactor/repository-architecture-legacy-cleanup` at the reported SHA with 533 modified, 181 deleted and 88 untracked paths; its tracked binary-diff SHA-256 remains `498584dcf6386e32219458e265dcff6ae482bed73f448ccfdab25361a0fd12da`.
+Platform Root is now the sole authority for Owner account creation and Brand assignment. Existing
+Owners do not vote on, approve, consent to, or veto admission. Multiple equal Owners remain supported;
+there is no Primary Owner, and Root is not an Owner. Departure, suspension, emergency review,
+restoration, removal, final-Owner protection, and historical evidence remain governed separately.
 
-The authorized scope included backend, database migrations, deployment topology, authentication/authorization, frontend E2E, architecture guards, canonical documentation and local verification tooling. No new dependency was introduced.
+The active deployment authority now requires same-internal-LAN-only Root access and prohibits public,
+VPN, Tailscale, remote-network, and fallback routes. Repository, request-boundary, proxy, container,
+and topology controls pass. The actual Windows 11 firewall, router, certificate, source CIDR, same-LAN
+success, and off-LAN denial were not available to test and remain **NOT VERIFIED**.
 
-## Acceptance summary
+## Major remediation
 
-| Gate | Status | Summary |
-|---|---|---|
-| A — Owner business decision integrity | PASS | Exact policy restored; direct Root assignment restricted to the initial 72-hour invitation; immutable evidence retained. |
-| B — Root security | NOT VERIFIED | Repository/application/container controls pass. Physical Windows host firewall and actual same-LAN reachability require production-site evidence. |
-| C — Database integrity | PASS | Clean replay, populated legacy upgrade, exception preservation, no-escalation and structure consistency pass. |
-| D — Layered DDD and architecture | PASS | Both hard violations removed; Packwerk and source guards pass. |
-| E — Root E2E and runtime | PASS | Fresh-database real API/browser journey and focused Root security suite pass. |
-| F — Business regression | PASS WITH NON-BLOCKING FINDINGS | Backend, frontend, POS E2E and mobile tests pass; mobile development tooling retains moderate transitive advisories. |
-| G — Remaining findings | PASS | All Medium, Low and Info findings are closed with runtime evidence. |
-| H — Documentation and delivery | PASS | Canonical docs, localization, Git checks and reports are complete; branch remains uncommitted. |
+- Root admission uses an explicit `platform-root-owner-admission-v1` Domain policy, Root-attributed
+  invitation/assignment provenance, revocation, expiry, atomic audit, replay protection, and
+  concurrent acceptance tests. New Owner governance proposals reject `add`; historical `add` evidence
+  remains readable and immutable.
+- The populated pre-contraction governance migration fixture exposed and corrected two real defects:
+  immutable-trigger interference and a threshold constraint incompatible with filtered current
+  electorate IDs. Success and failure/rollback/repair/retry paths now pass.
+- Platform Application runtime settings now cross an Application-owned port; Identity reaches Brand
+  state through an Identity-owned port and a composition adapter backed by Brand Management
+  Application contracts. No touched Application code reads Rails/ENV/composition, and Identity no
+  longer reads Brand Management Infrastructure.
+- The real Chromium journey now covers two equal Owners admitted without a vote, Owner/workforce Root
+  denial, TOTP recovery separation, session revocation, confirmation replay rejection, reusable
+  recovery material, old-authenticator rejection, unchanged PIN, and recovery audit evidence.
+- Canonical architecture, API, data, deployment, notification, and status documents now point to
+  accepted ADR-0027 and preserve superseded records as historical evidence.
 
 ## Verification headline
 
-- Rails: 1,226 examples, 0 failures; 83.47% line and 53.31% branch coverage.
-- Real Playwright/API suite: 75 passed, 0 failed on a fresh disposable database.
-- Mock Playwright suite: 7 passed, 0 failed.
-- Root-focused security: 56 examples, 0 failures.
-- Frontend: typecheck, lint and production build passed.
-- Mobile: typecheck and lint passed; 22 suites / 87 tests passed.
-- RuboCop: 1,497 files, 0 offenses. Brakeman: 0 warnings.
-- Packwerk: no offenses or stale violations; validation passed. Zeitwerk passed.
-- Ruby and frontend dependency audits: 0 vulnerabilities.
-- Containerized production topology/security proof: passed.
-- Documentation and Vietnamese message-catalogue verification: passed.
+- Rails: 1,237 examples, 0 failures; 83.50% line and 53.40% branch coverage.
+- Playwright: 75/75 real-Rails tests passed on a fresh disposable database; 7/7 focused mocked tests
+  passed; the expanded Root-only run also passed independently.
+- Migration: populated governance and Permission Profile upgrade specs passed together, 3/3; full
+  clean replay and checked-in structure load passed inside the full Rails suite.
+- Frontend: typecheck, oxlint, and production build passed; npm audit found 0 vulnerabilities.
+- Mobile: typecheck, lint, 22/22 suites and 87/87 tests passed; Android production export succeeded.
+- Architecture/security: RuboCop 1,509 files/0 offenses; Packwerk 1,493 files/0 offenses or stale
+  violations; validation and Zeitwerk passed; Brakeman 0 warnings; Ruby audit 0 vulnerabilities.
+- Deployment proof: public Root denial, split process/database identities, secret isolation, private
+  networks, shared security counter, and frontend plane separation passed; all disposable Docker
+  resources were removed.
+- Documentation: 389 Markdown documents and 52 canonical declarations passed; `git diff --check`
+  result is recorded in the final verification report.
 
-## Remaining risks
+## Residual risk and recommendation
 
-1. Physical Windows 11 firewall binding, router state, LAN source-CIDR restriction, certificate installation and off-LAN denial are **NOT VERIFIED**. Production activation must remain blocked until the runbook evidence is captured on the real host.
-2. `npm audit` reports 22 moderate advisories in mobile Expo/Jest development-time `glob`/`minimatch` paths. Available automated fixes force breaking Expo/Jest changes; no runtime application dependency finding was identified. Reassess when the compatible upstream Expo/Jest graph is released.
+PM-M3 remains a Medium maintenance risk: the complete mobile graph reports 22 moderate advisories and
+the production-installed graph reports 20. npm offers only incompatible forced Expo/Jest changes.
+However, an Android Metro export of 1,439 source-map entries contains none of `glob`, `minimatch`, Jest,
+coverage tooling, or `@expo/fingerprint`; no application runtime bundle reachability was found.
 
-Neither item requires changing an approved Owner decision. The branch is ready for an independent code/security/database re-review, but this report does not recommend production activation.
+PM-L1 remains a Low design risk: the stable Owner administration facade still dispatches several
+cohesive workflow modules. Admission is no longer coupled to that facade, and no behavior defect or
+dependency-direction violation remains. A wholesale facade replacement would expand unrelated
+business workflow scope and is deferred to a separately authorized architecture change.
+
+Accept this branch for independent code, security, migration, and architecture review. Do not activate
+Production until an authorized operator captures the physical Windows/LAN evidence. No commit, push,
+merge, production mutation, or original-worktree modification was performed.

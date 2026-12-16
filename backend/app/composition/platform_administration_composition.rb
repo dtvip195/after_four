@@ -12,7 +12,8 @@ module PlatformAdministrationComposition
         support_access: PlatformAdministrationPersistenceComposition.support_access,
         audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
         target_directory: PlatformAdministrationPersistenceComposition.target_directory,
-        transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary
+        transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary,
+        runtime_configuration: PlatformAdministrationRuntimeConfiguration.new
       ),
       root_authorization: PlatformRootAuthorization.new
     )
@@ -26,7 +27,7 @@ module PlatformAdministrationComposition
       repository:,
       lifecycle:,
       audit_log:,
-      invitation_notifications: OwnerInitialInvitationNotificationRelay.new
+      invitation_notifications: OwnerAdmissionInvitationNotificationRelay.new
     )
   end
 end

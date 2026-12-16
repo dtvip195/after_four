@@ -14,8 +14,12 @@ module IdentityAdministrationComposition
   end
 
   def governance_repository
-    Identity::Infrastructure::Persistence::ActiveRecordOwnerGovernanceRepository.new
+    Identity::Infrastructure::Persistence::ActiveRecordOwnerGovernanceRepository.new(
+      brand_directory:
+    )
   end
+
+  def brand_directory = IdentityBrandDirectory.new
 
   def membership_administration
     AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceMembershipAdministration.new

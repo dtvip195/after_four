@@ -212,7 +212,7 @@ canonical `ODB-*` identifier or fabricate an Owner signature.
 | 51 | Stockout | PASS | full backend regression |
 | 52 | Inventory/Recipe | PASS | merged Stage D regression |
 | 53 | Staff/Manager security | PASS | full backend regression/architecture specs |
-| 54 | Owner Governance | PASS | full backend regression; unchanged `qualified-majority-v2` |
+| 54 | Owner Governance | HISTORICAL PASS | full backend regression at Stage E; admission later superseded by ADR-0027, non-admission `qualified-majority-v2` retained |
 | 55 | Historical reports/transactions | PASS | schema equivalence + backup/restore/hash regression |
 
 Automatic Customer merge/consolidation is intentionally unavailable under superior Owner policy. Its

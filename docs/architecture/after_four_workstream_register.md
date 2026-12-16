@@ -22,5 +22,6 @@
 | Deployment/operations | platform operations | ADR-0023 and deployment runbooks | separately gated; not authorized by source refactor |
 | Commercial validation | commercial governance | research registers and validators | evidence intake/external decisions remain |
 
-Older workstream records that name Organization, Role Assignment, ordinary-account MFA/WebAuthn, Owner
-POS, or Owner governance describe removed architecture. They are historical evidence only.
+Older workstream records that name Organization, Role Assignment, ordinary-account MFA/WebAuthn, or
+Owner POS describe removed architecture. Earlier Owner admission-voting rules are historical evidence;
+non-admission governance remains current under amended ADR-0021 and Root admission follows ADR-0027.

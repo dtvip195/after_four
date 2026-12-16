@@ -2,56 +2,55 @@
 
 **Document status:** ACTIVE
 
-**Report date:** 2026-12-16 (Asia/Tokyo)
+## Delivery identity
 
-## Remediation worktree
+| Item | Value |
+|---|---|
+| Base and current HEAD | `8b8b91aea767af146d7c5544ddd52bf4279df586` |
+| Branch | `fix/comprehensive-post-merge-remediation` |
+| Worktree | `/private/tmp/after-four-comprehensive-post-merge-remediation` |
+| Base subject | `Merge pull request #222 from dtvip195/fix/architecture-modernization-review-remediation` |
+| Commit created | No |
+| Push/merge/rebase/cherry-pick | None |
+| Production mutation | None |
 
-- Worktree: `/private/tmp/after_four-architecture-modernization-remediation`
-- Branch: `fix/architecture-modernization-review-remediation`
-- Base SHA: `0bf10fab36d3665858555cb86ed700ea596c20ef`
-- Final HEAD: `0bf10fab36d3665858555cb86ed700ea596c20ef`
-- Delivery form: uncommitted working-tree remediation
-- Tracked working-tree state: 571 modified/added and 168 deleted paths.
-- Tracked diff: 739 files changed, 10,351 insertions and 44,620 deletions.
-- Untracked state: 116 status paths (132 files when expanded; `reports/` is one collapsed status path containing 11 files).
-- `git diff --check`: PASS
+The remediation exists entirely as an uncommitted working-tree diff on the requested isolated branch.
+HEAD never advanced during implementation or verification.
 
-The unchanged HEAD is intentional. No commit, push, merge, rebase or cherry-pick was performed.
+## Final working-tree statistics
 
-## Reviewed source preservation
+- Tracked diff: 78 files changed, 1,127 insertions, 442 deletions.
+- Porcelain status: 77 modified, 1 deleted, 22 untracked; 100 paths total.
+- The status intentionally includes all source, migration, documentation, test, generated contract,
+  and report deliverables; dependency installs/build/test outputs are ignored and not delivery files.
 
-- Worktree: `/private/tmp/after_four-repository-architecture-legacy-cleanup`
-- Branch: `refactor/repository-architecture-legacy-cleanup`
-- HEAD: `0bf10fab36d3665858555cb86ed700ea596c20ef`
-- State at baseline and final recheck: 533 modified, 181 deleted, 88 untracked.
-- Tracked diff: 714 files, 6,735 insertions, 45,158 deletions.
-- Tracked binary-diff SHA-256: `498584dcf6386e32219458e265dcff6ae482bed73f448ccfdab25361a0fd12da`.
-- Baseline untracked-content manifest SHA-256: `a37fa3839e7a434d5af98538735f04124f11329057760e5a8a6ec9abad4c3b36`.
-- Final `git diff --check`: PASS.
+## Original development worktree
 
-The reviewed source worktree was not edited by this remediation.
+`/Users/tad/project/after_four` remains on branch `development` at the same base SHA
+`8b8b91aea767af146d7c5544ddd52bf4279df586`; no remediation command was run with that directory as its
+working tree and no remediation patch targeted it.
 
-## Development worktree preservation
+Final read-only inspection nevertheless found that original worktree is not currently clean:
+`backend/db/structure.sql` is modified (158 insertions, 192 deletions; filesystem timestamp
+2026-12-16 13:59:22 +0900). Its diff is a broad PostgreSQL dump-normalization/other-schema change and
+does not contain this worktree's admission-policy migration. It appeared outside this isolated
+remediation and was preserved without reset, checkout, overwrite, staging, or other mutation. The
+branch and HEAD are unchanged, but a claim that the original worktree is clean would be false.
 
-- Worktree: `/Users/tad/project/after_four`
-- Branch: `development`
-- HEAD: `3607810797edf0dac5e6576c48b1ab628a02e6c1`
-- Final status: clean.
+## Disposable resources and generated artifacts
 
-The development worktree was not modified.
+- Each Rails/Playwright stateful run used an invocation-owned disposable PostgreSQL database and
+  removed it after completion.
+- The deployment proof used Compose project `after_four_security_f_remediation_final`; final Docker
+  queries returned no project containers, volumes, or networks.
+- Docker Desktop remains running because four unrelated `after_four` development containers became
+  active when Docker was launched; they were not stopped or mutated by proof cleanup.
+- Android bundle diagnostics were written under `/private/tmp`, outside the repository.
+- Frontend/mobile dependencies were installed from lockfiles in this isolated worktree. `node_modules`,
+  build output, Playwright output, and coverage remain ignored.
 
-## Scope inventory
+## Handoff
 
-The remediation changes are concentrated in:
-
-- Identity Owner-governance Domain/Application/Infrastructure and presentation composition;
-- governance/history and Permission Profile authority migrations plus `structure.sql`;
-- database security provisioning/verifying and structure-dump tooling;
-- Brand Management transaction orchestration and Platform snapshot ports;
-- Root/private ingress Compose, Nginx, application guard and Windows deployment configuration;
-- Root/Owner/workforce request, migration, architecture and browser tests;
-- frontend governance flows and request-race correction;
-- canonical ADR/business/data/API/deployment documentation; and
-- this independent evidence package.
-
-No dependency was added and no production data, secret or infrastructure was changed.
+Review the uncommitted diff and the eleven numbered reports before any integration decision. If the
+Owner accepts it, commit/push/PR/merge remain separate explicitly authorized actions. Production must
+remain blocked until physical Windows/LAN evidence is captured.

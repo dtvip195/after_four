@@ -36,8 +36,10 @@ PIN-reset material is rejected by TOTP recovery and vice versa.
 - `/api/v1/platform/administration/settings`
 - `/api/v1/platform/administration/operations`
 
-Owner creation and Brand creation are independent. Assignment attaches an existing unassigned Owner to
-one Brand. There are no Organization or Owner-governance compatibility routes.
+Owner creation and Brand creation are independent. Root alone issues and revokes assignment
+invitations for an eligible unassigned Owner and any eligible Brand; existing Owners do not vote on
+admission. Acceptance attaches the Owner to at most one Brand. Owner lifecycle-governance routes remain
+for non-admission actions; there are no Organization compatibility routes.
 
 ## Owner administration
 

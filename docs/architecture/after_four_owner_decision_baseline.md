@@ -48,11 +48,20 @@ direction. Historical wording remains evidence only.
 - A Brand may have multiple equal active Owners.
 - There is no primary, senior, creator, weighted, or tie-breaking Owner.
 - An Owner may be assigned to at most one Brand.
-- Platform Root creates Owners and assigns an unassigned Owner to a Brand.
+- Platform Root is the sole authority for creating Owner accounts and assigning eligible accounts as
+  Owners of a Brand. Neither operation requires voting, approval, consent, or authorization from
+  existing Brand Owners.
+- A Root-authorized assignment is completed through a Root-attributable, expiring, revocable,
+  single-use invitation. Multiple valid Root assignment invitations may coexist for the same Brand.
+- New Root admissions use `platform-root-owner-admission-v1`; historical admission evidence retains
+  the policy and actor provenance recorded when it occurred.
 - Owner assignment status is server-derived. A suspended assignment denies Owner Dashboard, Growth,
   and Brand administration access.
-- Superseded Owner membership invitations, voting, proposals, qualified-majority governance, and
-  recovery-grant systems are removed and grant no authority.
+- `qualified-majority-v2` remains current for voluntary departure, routine suspension, emergency
+  suspension/review, permanent removal, and restoration. It no longer authorizes new Owner admission,
+  and new Owner Governance Proposals cannot use action `add`.
+- Historical Owner invitations, proposals, decisions, assignment evidence, and policy snapshots remain
+  immutable and attributable. They grant no new authority and are not rewritten as Root admissions.
 
 ## 4. Workforce authorization
 
@@ -122,7 +131,8 @@ from external readiness.
 5. Research, plans, ballots, workshops, completion reports, and superseded ADRs are historical or
    supporting evidence only.
 
-Related sources: [ADR-0026](adr/0026-brand-rooted-repository-architecture.md),
+Related sources: [ADR-0027](adr/0027-platform-root-owner-admission-authority.md),
+[ADR-0026](adr/0026-brand-rooted-repository-architecture.md),
 [Business Domain Model](after_four_business_domain_model.md),
 [Capability Inventory](after_four_current_capability_inventory.md), and
 [Legacy Cleanup Register](after_four_legacy_cleanup_register.md).

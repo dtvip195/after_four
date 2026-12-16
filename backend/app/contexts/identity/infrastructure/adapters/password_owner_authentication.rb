@@ -13,7 +13,6 @@ module Identity
         AssignmentRecord = Persistence::OwnerBrandAssignmentRecord
         SessionRecord = Persistence::OwnerAuthenticationSessionRecord
         ReauthenticationRecord = Persistence::OwnerPasswordReauthenticationRecord
-        BrandRecord = BrandManagement::Infrastructure::Persistence::BrandRecord
 
         POLICY_VERSION = "owner-password-brand-v1"
         MAX_ATTEMPTS = 5
@@ -23,8 +22,9 @@ module Identity
           cost: BCrypt::Engine::DEFAULT_COST
         ).to_s.freeze
 
-        def initialize(audit_log:, clock: -> { Time.current })
+        def initialize(audit_log:, brand_directory:, clock: -> { Time.current })
           @audit_log = audit_log
+          @brand_directory = brand_directory
           @clock = clock
         end
 
@@ -39,16 +39,17 @@ module Identity
           raw_secret = nil
           raw_csrf = nil
           issued = OwnerRecord.transaction do
-            brand = find_brand(brand_identifier)
+            brand = brand_directory.resolve_active(identifier: brand_identifier)
+            brand_id = brand&.value
             owner = find_owner(owner_identifier)
             assignment = owner && AssignmentRecord.lock.find_by(
               owner_identity_id: owner.id,
-              brand_id: brand&.id,
+              brand_id:,
               status: "active"
             )
 
             password_valid = password_matches?(owner, password)
-            unless brand&.platform_status == "active" && owner&.status == "active" &&
+            unless brand_id && owner&.status == "active" &&
               assignment && password_valid && !password_locked?(owner)
               record_failed_password!(owner) if owner && !password_valid
               break nil
@@ -60,7 +61,7 @@ module Identity
             session = SessionRecord.create!(
               owner_identity_id: owner.id,
               owner_brand_assignment_id: assignment.id,
-              brand_id: brand.id,
+              brand_id:,
               authentication_method: "password",
               secret_verifier_digest: digest(raw_secret),
               csrf_verifier_digest: digest(raw_csrf),
@@ -76,7 +77,7 @@ module Identity
               action: "platform.owner.password_authentication.succeeded",
               target_type: "owner_authentication_session",
               target_id: session.id,
-              metadata: { brand_id: brand.id, owner_brand_assignment_id: assignment.id }
+              metadata: { brand_id:, owner_brand_assignment_id: assignment.id }
             )
             { owner:, assignment:, session: }
           end
@@ -234,14 +235,7 @@ module Identity
 
         private
 
-        attr_reader :audit_log, :clock
-
-        def find_brand(identifier)
-          normalized = identifier.to_s.strip
-          scope = BrandRecord.where(platform_status: "active")
-          Application::Contracts::SafeFailureReference.valid_value?(normalized) ?
-            scope.find_by(id: normalized) : scope.find_by("lower(slug) = ?", normalized.downcase)
-        end
+        attr_reader :audit_log, :brand_directory, :clock
 
         def find_owner(identifier)
           normalized = identifier.to_s.strip
@@ -293,7 +287,7 @@ module Identity
             session.absolute_expires_at > now && owner.status == "active" &&
             owner.security_version == session.security_version &&
             assignment&.status == "active" && assignment.brand_id == session.brand_id &&
-            BrandRecord.where(id: session.brand_id, platform_status: "active").exists?
+            brand_directory.resolve_active(identifier: session.brand_id).present?
         end
 
         def valid_action_code?(value)

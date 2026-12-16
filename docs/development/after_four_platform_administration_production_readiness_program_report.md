@@ -1,6 +1,9 @@
 # AFTER FOUR Platform Administration Production Readiness Program
 
-**Document status:** ACTIVE  
+> **2026-12-16 historical notice:** This program record predates the Brand-rooted contraction and
+> ADR-0027. Its admission-voting, Organization, and execution-count claims are historical only.
+
+**Document status:** SUPERSEDED
 **Program state:** Phases 0–5 and governance activation complete locally; external activation pending  
 **Document ID:** `AF-PLATFORM-PROD-READY-001`  
 **Baseline date:** 2026-12-06  

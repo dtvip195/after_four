@@ -172,6 +172,101 @@ RSpec.describe "Platform Root PIN and TOTP authentication", type: :request do
     end
   end
 
+  it "recovers TOTP through the persistent key without changing PIN and rejects replay and expiry" do
+    travel_to(Time.utc(2026, 12, 14, 10, 0, 0)) do
+      initialized = initialize_and_activate_root
+      original_secret = initialized.fetch("manual_entry_key")
+      recovery_key = initialized.dig("recovery_credentials", "totp_recovery_key")
+      travel 30.seconds
+
+      post "/api/v1/platform/root/authentication/verification",
+        params: {
+          account_identifier: "after-four-root",
+          pin: "86420975",
+          totp_code: code_for(original_secret)
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:created)
+
+      post "/api/v1/platform/root/recovery/totp",
+        params: {
+          account_identifier: "after-four-root",
+          totp_recovery_key: recovery_key
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:created)
+      ceremony = response.parsed_body
+      replacement_secret = ceremony.fetch("manual_entry_key")
+      confirmation = {
+        ceremony_id: ceremony.fetch("ceremony_id"),
+        ceremony_token: ceremony.fetch("ceremony_token"),
+        totp_code: code_for(replacement_secret)
+      }
+
+      post "/api/v1/platform/root/recovery/totp/confirmation",
+        params: confirmation, headers: origin_headers, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include("sessions_revoked" => true)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord.where(
+        action: "platform.root.totp_recovery.completed"
+      ).count).to eq(1)
+
+      get "/api/v1/platform/root/session", as: :json
+      expect(response).to have_http_status(:unauthorized)
+
+      post "/api/v1/platform/root/recovery/totp/confirmation",
+        params: confirmation, headers: origin_headers, as: :json
+      expect(response).to have_http_status(:unauthorized)
+      expect(Platform::Administration::Infrastructure::Persistence::EventRecord.where(
+        action: "platform.root.totp_recovery.completed"
+      ).count).to eq(1)
+
+      travel 30.seconds
+      post "/api/v1/platform/root/authentication/verification",
+        params: {
+          account_identifier: "after-four-root",
+          pin: "86420975",
+          totp_code: code_for(original_secret)
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:unauthorized)
+
+      post "/api/v1/platform/root/authentication/verification",
+        params: {
+          account_identifier: "after-four-root",
+          pin: "86420975",
+          totp_code: code_for(replacement_secret)
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:created)
+
+      post "/api/v1/platform/root/recovery/totp",
+        params: {
+          account_identifier: "after-four-root",
+          totp_recovery_key: recovery_key
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:created)
+      expiring_ceremony = response.parsed_body
+      travel_to(Time.iso8601(expiring_ceremony.fetch("expires_at")) + 1.second)
+
+      post "/api/v1/platform/root/recovery/totp/confirmation",
+        params: {
+          ceremony_id: expiring_ceremony.fetch("ceremony_id"),
+          ceremony_token: expiring_ceremony.fetch("ceremony_token"),
+          totp_code: code_for(expiring_ceremony.fetch("manual_entry_key"))
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
   it "removes legacy WebAuthn login once the target policy is active" do
     travel_to(Time.utc(2026, 12, 14, 10, 0, 0)) do
       initialize_and_activate_root

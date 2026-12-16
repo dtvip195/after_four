@@ -27,6 +27,14 @@ module BrandManagement
           repository.find_brand(id: required_id(id), lock:) || raise(KeyError, "Brand not found")
         end
 
+        def find_brand_by_identifier(identifier:, active_only: false, lock: false)
+          repository.find_brand_by_identifier(
+            identifier: required_text(identifier, 100),
+            active_only:,
+            lock:
+          )
+        end
+
         def update_brand(id:, name: nil, slug: nil, **attributes)
           attributes[:name] = required_text(name, 200) if name
           attributes[:slug] = normalized_slug(slug) if slug

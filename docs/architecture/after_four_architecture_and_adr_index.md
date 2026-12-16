@@ -26,7 +26,7 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | Security boundaries | [Security Threat Model](after_four_security_threat_model.md) plus context-specific accepted reviews |
 | Core platform dependencies and integration conventions | [Core platform dependencies](after_four_core_platform_dependencies.md) |
 | Internal frontend visual and interaction system | [Design System](after_four_design_system.md), [Design Decision Register](after_four_design_decision_register.md) |
-| Platform Administration | [ADR-0026](adr/0026-brand-rooted-repository-architecture.md), [Root operational recovery](after_four_platform_root_operational_recovery.md), [notification delivery](after_four_email_delivery_architecture.md), [Production infrastructure](after_four_production_infrastructure_architecture.md), [Production security assessment](after_four_production_security_assessment.md), [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md) |
+| Platform Administration and Owner admission | [ADR-0027](adr/0027-platform-root-owner-admission-authority.md), [ADR-0026](adr/0026-brand-rooted-repository-architecture.md), [ADR-0021](adr/0021-qualified-majority-owner-governance.md), [Root operational recovery](after_four_platform_root_operational_recovery.md), [notification delivery](after_four_email_delivery_architecture.md), [Production infrastructure](after_four_production_infrastructure_architecture.md), [Production security assessment](after_four_production_security_assessment.md), [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md) |
 | Public/LAN-only ingress and café runtime | [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows 11 first-build runbook](../deployment/windows/after_four_windows_production_first_build.md), [public/LAN-only ingress runbook](../development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](../development/after_four_cafe_server_reliability_monitoring_runbook.md) |
 | Native mobile application | [Architecture](after_four_mobile_architecture.md), [API/security](after_four_mobile_api_and_security.md), [feature parity](after_four_mobile_feature_parity.md), [hardware/offline](after_four_mobile_hardware_and_offline.md), [ADR-0024](adr/0024-native-mobile-session-adapter.md), [development/release](../development/after_four_mobile_development_release_and_acceptance.md) |
 | Stage A–C launch and operational controls | [Project status](after_four_project_status_and_milestone_register.md), [Stage A completion](../development/after_four_stage_a_completion_report.md), [Stage B decisions](after_four_stage_b_delegated_owner_decisions.md), [Stage B completion](../development/after_four_stage_b_completion_report.md), [Stage C decisions](after_four_stage_c_delegated_owner_decisions.md), [Stage C completion](../development/after_four_stage_c_completion_report.md) |
@@ -57,12 +57,13 @@ The system is a Rails API modular monolith with PostgreSQL and a React/TypeScrip
 | [0018](adr/0018-pos-frontend-ux-integration.md) | POS 2B–2F frontend and UX integration |
 | [0019](adr/0019-pos-frontend-design-system-and-operational-ux.md) | POS frontend Design System and operational UX safeguards |
 | [0020](adr/0020-platform-administration-identity-and-governance.md) | **Superseded** Organization hierarchy and prior governance coordination |
-| [0021](adr/0021-qualified-majority-owner-governance.md) | **Superseded** qualified-majority Owner governance policy |
+| [0021](adr/0021-qualified-majority-owner-governance.md) | Qualified-majority non-admission Owner lifecycle governance; admission amended by ADR-0027 |
 | [0022](adr/0022-stage-d-inventory-context-and-ledger.md) | Stage D Inventory context and append-only stock ledger |
 | [0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md) | Public/LAN-only ingress separation and Windows 11 café-server runtime |
 | [0024](adr/0024-native-mobile-session-adapter.md) | Native mobile opaque Session transport and secure-storage boundary |
 | [0025](adr/0025-brand-authentication-and-permission-profiles.md) | Brand authentication and Permission Profiles; transitional bridge contracted |
 | [0026](adr/0026-brand-rooted-repository-architecture.md) | Brand-rooted repository architecture and legacy contraction |
+| [0027](adr/0027-platform-root-owner-admission-authority.md) | Root-exclusive Owner creation and Brand assignment authority |
 
 The status declared inside each ADR controls. This index does not upgrade proposed or superseded decisions.
 

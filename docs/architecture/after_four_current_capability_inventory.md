@@ -19,7 +19,8 @@ It does not mean deployed, operationally accepted, or Production-authorized.
 
 | Area | Current capability |
 |---|---|
-| Platform Administration | Brand/Owner creation and lifecycle, one-Brand Owner assignment, security/audit views, controlled support-access workflow |
+| Platform Administration | Brand/Owner creation, Root-only expiring/revocable one-Brand Owner assignment invitations, lifecycle security/audit views, controlled support-access workflow |
+| Owner governance | Equal-Owner departure, suspension, emergency review, removal, and restoration under `qualified-majority-v2`; historical admission evidence retained |
 | Owner Dashboard | Brand/Branch/workforce/permission summaries, unassigned accounts, navigation to Brand Administration, permissions, and Growth |
 | Branch onboarding | suspended initial Branch, atomic operational profile, Manager onboarding assignment, activation gates, Staff restriction until activation |
 | Permission settings | immutable profile revisions, exact capability/report grants, publication, explicit Branch membership assignment |

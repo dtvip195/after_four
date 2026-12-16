@@ -1,8 +1,10 @@
 # AFTER FOUR Platform Administration Verification Report
 
-> **2026-12-06 remediation addendum:** The Architecture Debt and Governance Edge-Case campaign added context-owned Application contracts, exact final-Owner behavior, invitation-expiry reconciliation, threshold/replay/legacy tests, frontend controller hooks and the shared WebAuthn verifier. Current evidence and the later normal-test schema-maintenance incident supersede the historical database-state assertions below and are recorded in [the remediation completion report](after_four_platform_administration_architecture_debt_remediation_completion_report.md) and [known limitations](after_four_platform_administration_known_limitations.md). The original evidence below remains the Production Readiness Program record at the time it was executed.
+> **2026-12-16 historical notice:** This is a prior execution record. Its admission-voting and
+> initial-only scenarios are superseded by ADR-0027, and its counts are not current verification
+> evidence. Non-admission lifecycle behavior remains governed by amended ADR-0021.
 
-**Document status:** ACTIVE  
+**Document status:** SUPERSEDED
 **Record state:** Execution evidence  
 **Document ID:** `AF-PLATFORM-ADMIN-VERIFY-001`  
 **Date:** 2026-12-06  

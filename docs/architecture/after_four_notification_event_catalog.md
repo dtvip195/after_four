@@ -10,11 +10,10 @@ This catalog defines the recipient and channel policy for Platform Administratio
 | Source event | Recipient | Severity | Channel | Purpose |
 |---|---|---:|---|---|
 | `platform.brand.created` | fixed Platform Root | important | Email + in-app | confirmation of new platform directory boundary |
-| `platform.owner.initial_invitation_created` | exact invited Owner; fixed Root confirmation | important | Email + in-app | purpose-bound invitation and appointment evidence |
+| `platform.owner.assignment_invitation_created` | exact invited Owner; fixed Root confirmation | important | Email + in-app | Root-authorized, purpose-bound invitation and assignment evidence |
 | `owner.governance.proposal_created` | eligible Owners and affected Owner; fixed Root only when countersign is required | important/critical for removal | Email + in-app | proposal, conflict and pending-countersign awareness |
 | `owner.governance.decision_recorded` | eligible Owners and affected Owner; fixed Root when countersign remains required | important/critical | Email + in-app | decision and resolution state |
 | `platform.owner.governance.countersigned` | eligible Owners and affected Owner | critical | Email + in-app | independent Root decision and final state |
-| approved Owner addition | exact newly invited Owner | important | Email + in-app | single-use invitation |
 | `platform.owner.invitation.accepted` | exact Owner | important | Email + in-app relay | factor enrollment/account activation confirmation |
 | Owner factor add/revoke, recovery complete, identity update | exact Owner | important/critical | Email + in-app relay | account-security detection |
 | Owner recovery issued | exact Owner | critical | Email + in-app | single-use recovery link; prior sessions revoked |
@@ -34,6 +33,6 @@ Brand/Organization/Branch edits, routine successful sign-ins, reads and list ope
 1. One source event may intentionally create one notification per affected recipient; the database unique key is source event + recipient kind + recipient reference.
 2. Root confirmation and ordinary-user messages may share a source event but never a recipient record or encrypted payload.
 3. An invitation recipient that has not yet become an account uses the invitation UUID as its reference. It cannot read another identity's inbox.
-4. Membership changes notify the affected Owner even when that change immediately removes interactive access; email remains an independent detection channel.
+4. Assignment lifecycle changes notify the affected Owner even when that change immediately removes interactive access; email remains an independent detection channel.
 5. A missing ordinary Workforce email means in-app-only account notification where the workflow permits it. It never means Root fallback.
 6. Bounced or complained addresses are suppressed without redirection. Operators must correct the intended account address through its authorized identity workflow before clearing suppression.

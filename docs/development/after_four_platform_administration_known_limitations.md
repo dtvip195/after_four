@@ -1,6 +1,10 @@
 # AFTER FOUR Platform Administration Known Limitations
 
-**Document status:** ACTIVE  
+> **2026-12-16 historical notice:** This register describes the pre-contraction implementation and is
+> superseded by ADR-0026, ADR-0027, the current capability inventory, and the current remediation
+> reports. Its Organization-anchor and admission-governance statements are not current architecture.
+
+**Document status:** SUPERSEDED
 **Register state:** Post-remediation  
 **Document ID:** `AF-PLATFORM-ADMIN-LIMITS-001`  
 **Date:** 2026-12-06

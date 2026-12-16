@@ -29,8 +29,8 @@ vi:
       brand_created_body: "Platform Root đã tạo Brand %{brand_name} độc lập với Owner và Branch."
       governance_root_countersigned_title: Platform Root đã ký đối ứng đề xuất quản trị Owner
       governance_root_countersigned_body: "Platform Root đã ghi nhận quyết định ký đối ứng %{decision}. Đề xuất hiện ở trạng thái %{status}."
-      initial_owner_invitation_title: Đã cấp lời mời Owner ban đầu
-      initial_owner_invitation_body: "Platform Root đã cấp lời mời Owner ban đầu cho Brand %{brand_name}. Thông báo này không chứa token lời mời."
+      owner_assignment_invitation_title: Đã cấp lời mời gán Owner vào Brand
+      owner_assignment_invitation_body: "Platform Root đã cấp lời mời gán Owner vào Brand %{brand_name}. Thông báo này không chứa token lời mời."
       support_requested_title: Đã yêu cầu quyền hỗ trợ của Platform
       support_requested_body: "Platform Root đã yêu cầu quyền hỗ trợ chỉ đọc, có thời hạn. Yêu cầu hết hạn lúc %{expires_at}."
       support_activated_title: Đã kích hoạt quyền hỗ trợ của Platform

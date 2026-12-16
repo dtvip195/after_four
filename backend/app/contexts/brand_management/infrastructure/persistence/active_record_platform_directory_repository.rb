@@ -33,6 +33,17 @@ module BrandManagement
           scope.find_by(id:)&.then { |record| brand_snapshot(record) }
         end
 
+        def find_brand_by_identifier(identifier:, active_only: false, lock: false)
+          scope = lock ? BrandRecord.lock : BrandRecord
+          scope = scope.where(platform_status: "active") if active_only
+          record = if identifier.match?(Application::Contracts::BrandReference::UUID_PATTERN)
+            scope.find_by(id: identifier)
+          else
+            scope.find_by("lower(slug) = ?", identifier.downcase)
+          end
+          record && brand_snapshot(record)
+        end
+
         def find_branch(id:, lock: false)
           scope = lock ? BranchRecord.lock : BranchRecord
           scope.find_by(id:)&.then { |record| branch_snapshot(record) }

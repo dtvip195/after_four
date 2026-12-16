@@ -1,8 +1,13 @@
 # AFTER FOUR Cross-Workstream Integration Verification
 
+> **2026-12-16 historical notice:** The command counts and admission/governance scenarios below are an
+> earlier verification record, not current acceptance evidence. ADR-0027 supersedes the initial-only
+> and Owner-voted addition rules. Current admission is Root-exclusive; amended ADR-0021 retains only
+> non-admission lifecycle governance. Current execution evidence belongs in the remediation reports.
+
 > **2026-12-06 remediation addendum:** The later Architecture Debt and Governance Edge-Case campaign resolved the direct cross-context Infrastructure coupling, extracted the bounded frontend synchronization hooks, and consolidated the pure WebAuthn verifier. It also added current Root business-data denial, real multi-Brand electorate isolation, invitation-expiry, concurrency and pre-v2 migration evidence. The historical counts and normal-test database state below describe the earlier Production Readiness Program run and are superseded by [the remediation completion report](after_four_platform_administration_architecture_debt_remediation_completion_report.md) and [known limitations](after_four_platform_administration_known_limitations.md).
 
-**Document status:** ACTIVE  
+**Document status:** SUPERSEDED
 **Verification state:** Local integration verified; external gates recorded  
 **Document ID:** `AF-PLATFORM-PROD-VERIFY-001`  
 **Verification date:** 2026-12-06  
