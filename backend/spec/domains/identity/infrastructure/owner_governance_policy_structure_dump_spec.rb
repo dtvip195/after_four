@@ -5,7 +5,7 @@ RSpec.describe "Owner governance policy structure dump" do
   self.use_transactional_tests = false
 
   def expect_invalid_history(rows, message)
-    connection = double(select_all: rows)
+    connection = instance_double(ActiveRecord::ConnectionAdapters::AbstractAdapter, select_all: rows)
 
     expect do
       Identity::Infrastructure::Persistence::OwnerGovernancePolicyStructureDump.dump(connection:)
@@ -21,6 +21,11 @@ RSpec.describe "Owner governance policy structure dump" do
     {
       "version" => version,
       "status" => status,
+      "addition_rule" => "platform_root_only",
+      "removal_rule" => "qualified_majority",
+      "root_countersign_removal" => true,
+      "protect_final_active_owner" => true,
+      "rules" => {},
       "effective_from" => effective_from,
       "retired_at" => retired_at
     }

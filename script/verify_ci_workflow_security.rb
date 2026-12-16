@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 
 require "pathname"
+require "yaml"
 
 ROOT = Pathname(__dir__).join("..").expand_path
 WORKFLOW = ROOT.join(".github/workflows/quality.yml")
@@ -42,12 +43,18 @@ end
 missing_actions = EXPECTED_ACTIONS.keys - observed_actions
 errors << "Reviewed actions missing from workflow: #{missing_actions.join(", ")}" unless missing_actions.empty?
 
-browser_acceptance = "      - name: Run real API browser acceptance\n" \
-  "        working-directory: backend\n" \
-  "        env:\n" \
-  "          PLATFORM_ADMIN_E2E: \"1\"\n" \
-  "        run: script/run_pos_frontend_e2e\n"
-unless workflow.include?(browser_acceptance)
+begin
+  workflow_configuration = YAML.safe_load(workflow, aliases: false)
+  browser_steps = workflow_configuration.dig("jobs", "frontend-browser", "steps")
+  browser_acceptance = Array(browser_steps).find do |step|
+    step["name"] == "Run real API browser acceptance"
+  end
+rescue Psych::Exception
+  browser_acceptance = nil
+end
+unless browser_acceptance&.fetch("working-directory", nil) == "backend" &&
+    browser_acceptance&.dig("env", "PLATFORM_ADMIN_E2E") == "1" &&
+    browser_acceptance&.fetch("run", nil) == "script/run_pos_frontend_e2e"
   errors << "Real Platform administration browser acceptance must be enabled in its isolated CI database"
 end
 

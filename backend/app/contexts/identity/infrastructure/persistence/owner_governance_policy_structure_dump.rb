@@ -5,8 +5,10 @@ module Identity
         class InvalidPolicyHistory < StandardError; end
 
         REQUIRED_VERSIONS = %w[provisional-v1 qualified-majority-v2].freeze
-        PROVISIONAL_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.763938+00'"
-        QUALIFIED_MAJORITY_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.958903+00'"
+        # These evidence-backed instants come from the pre-reconciliation structure at 544eb32b.
+        # Fresh migration replays use Time.current, so their execution time is not historical truth.
+        CANONICAL_PROVISIONAL_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.763938+00'"
+        CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.958903+00'"
 
         module_function
 
@@ -124,19 +126,19 @@ module Identity
         private_class_method :values_sql
 
         def effective_from_sql(row)
-          timeline_value(row, provisional: PROVISIONAL_EFFECTIVE_AT)
+          timeline_value(row, provisional: CANONICAL_PROVISIONAL_EFFECTIVE_AT)
         end
         private_class_method :effective_from_sql
 
         def retired_at_sql(row)
           return "NULL" unless row.fetch("version") == "provisional-v1"
 
-          QUALIFIED_MAJORITY_EFFECTIVE_AT
+          CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT
         end
         private_class_method :retired_at_sql
 
         def updated_at_sql(row)
-          timeline_value(row, provisional: QUALIFIED_MAJORITY_EFFECTIVE_AT)
+          timeline_value(row, provisional: CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT)
         end
         private_class_method :updated_at_sql
 
@@ -144,7 +146,7 @@ module Identity
           if row.fetch("version") == "provisional-v1"
             provisional
           else
-            QUALIFIED_MAJORITY_EFFECTIVE_AT
+            CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT
           end
         end
         private_class_method :timeline_value
