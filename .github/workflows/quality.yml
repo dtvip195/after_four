@@ -81,7 +81,7 @@ jobs:
         run: script/message_catalogues verify
       - run: bin/rails db:prepare
       - name: Verify migrations and SQL schema are semantically equivalent
-        run: bundle exec rspec spec/integration/catalog_schema_equivalence_spec.rb
+        run: bundle exec rspec spec/integration/catalog_schema_spec.rb
       - name: Validate Packwerk configuration
         run: bin/packwerk validate
       - name: Check Packwerk dependencies

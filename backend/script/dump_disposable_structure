@@ -3,6 +3,7 @@
 
 require "open3"
 require_relative "../config/environment"
+require_relative "../app/contexts/identity/infrastructure/persistence/owner_governance_policy_structure_dump"
 require_relative "../app/contexts/platform/audit_evidence/infrastructure/structure_sql_security_supplement"
 
 unless ENV.fetch("AFTER_FOUR_TEST_DATABASE_MODE", "") == "runner"
@@ -42,43 +43,16 @@ end
 compatible_dump = File.readlines(target).reject do |line|
   line.start_with?("\\restrict ", "\\unrestrict ", "COMMENT ON SCHEMA public IS ")
 end
-policy_rows = connection.select_all(<<~SQL)
-  SELECT id, version, status, addition_rule, removal_rule,
-         root_countersign_removal, protect_final_active_owner, rules,
-         effective_from, retired_at, created_at, updated_at
-  FROM public.owner_governance_policies
-  ORDER BY effective_from, version
-SQL
-policy_inserts = policy_rows.map do |row|
-  values = [
-    connection.quote(row.fetch("id")),
-    connection.quote(row.fetch("version")),
-    connection.quote(row.fetch("status")),
-    connection.quote(row.fetch("addition_rule")),
-    connection.quote(row.fetch("removal_rule")),
-    row.fetch("root_countersign_removal") ? "TRUE" : "FALSE",
-    row.fetch("protect_final_active_owner") ? "TRUE" : "FALSE",
-    "#{connection.quote(row.fetch('rules').is_a?(String) ? row.fetch('rules') : row.fetch('rules').to_json)}::jsonb",
-    connection.quote(row.fetch("effective_from")),
-    connection.quote(row["retired_at"]),
-    connection.quote(row.fetch("created_at")),
-    connection.quote(row.fetch("updated_at"))
-  ]
-  <<~SQL
-    INSERT INTO public.owner_governance_policies (
-      id, version, status, addition_rule, removal_rule,
-      root_countersign_removal, protect_final_active_owner, rules,
-      effective_from, retired_at, created_at, updated_at
-    ) VALUES (#{values.join(', ')});
-  SQL
-end
+policy_insert_sql = Identity::Infrastructure::Persistence::OwnerGovernancePolicyStructureDump.dump(
+  connection:
+)
 versions = ActiveRecord::Base.connection_pool.migration_context.get_all_versions.sort.reverse
 version_values = versions.map { |version| "(#{connection.quote(version.to_s)})" }.join(",\n")
 rails_metadata = <<~SQL
 
   SET search_path TO "$user", public;
 
-  #{policy_inserts.join("\n")}
+  #{policy_insert_sql}
   INSERT INTO "schema_migrations" (version) VALUES
   #{version_values};
 SQL
