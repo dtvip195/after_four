@@ -2,8 +2,13 @@ module Identity
   module Infrastructure
     module Persistence
       module OwnerGovernancePolicyStructureDump
-        PROVISIONAL_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.763938+00'"
-        QUALIFIED_MAJORITY_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.958903+00'"
+        class InvalidPolicyHistory < StandardError; end
+
+        REQUIRED_VERSIONS = %w[provisional-v1 qualified-majority-v2].freeze
+        # These evidence-backed instants come from the pre-reconciliation structure at 544eb32b.
+        # Fresh migration replays use Time.current, so their execution time is not historical truth.
+        CANONICAL_PROVISIONAL_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.763938+00'"
+        CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT = "TIMESTAMPTZ '2026-12-16 03:20:27.958903+00'"
 
         module_function
 
@@ -34,20 +39,72 @@ module Identity
         private_class_method :policy_rows
 
         def validate_policy_history!(rows)
-          policies = rows.index_by { |row| row.fetch("version") }
-          provisional = policies["provisional-v1"]
-          qualified_majority = policies["qualified-majority-v2"]
-          valid = rows.size == 2 &&
-            provisional&.fetch("status") == "retired" &&
-            qualified_majority&.fetch("status") == "approved" &&
-            provisional["effective_from"] < provisional["retired_at"] &&
-            provisional["retired_at"] == qualified_majority["effective_from"] &&
-            qualified_majority["retired_at"].nil?
-          return if valid
+          versions = rows.map do |row|
+            row.fetch("version")
+          rescue KeyError
+            raise InvalidPolicyHistory, "Owner governance policy row is missing version"
+          end
+          duplicate = versions.tally.find { |_version, count| count > 1 }&.first
+          if duplicate
+            raise InvalidPolicyHistory,
+              "Owner governance policy history contains duplicate version #{duplicate}"
+          end
 
-          raise "Migration replay is missing required Owner governance policy history or continuity"
+          missing = REQUIRED_VERSIONS - versions
+          unless missing.empty?
+            raise InvalidPolicyHistory,
+              "Owner governance policy history is missing #{missing.join(' and ')}"
+          end
+
+          unexpected = versions - REQUIRED_VERSIONS
+          unless unexpected.empty?
+            raise InvalidPolicyHistory,
+              "Owner governance policy history contains unexpected version #{unexpected.join(', ')}"
+          end
+
+          policies = rows.index_by { |row| row.fetch("version") }
+          provisional = policies.fetch("provisional-v1")
+          qualified_majority = policies.fetch("qualified-majority-v2")
+          unless provisional.fetch("status", nil) == "retired"
+            raise InvalidPolicyHistory, "provisional-v1 must be retired"
+          end
+          unless qualified_majority.fetch("status", nil) == "approved" &&
+              qualified_majority.fetch("retired_at", nil).nil?
+            raise InvalidPolicyHistory, "qualified-majority-v2 must be the approved current policy"
+          end
+
+          provisional_effective = required_timestamp!(provisional, "effective_from")
+          provisional_retired = required_timestamp!(provisional, "retired_at")
+          qualified_effective = required_timestamp!(qualified_majority, "effective_from")
+          unless provisional_effective < provisional_retired
+            raise InvalidPolicyHistory,
+              "provisional-v1 retired_at must be after effective_from"
+          end
+          if provisional_retired > qualified_effective
+            raise InvalidPolicyHistory,
+              "Owner governance policy history overlaps between provisional-v1 and qualified-majority-v2"
+          end
+          if provisional_retired < qualified_effective
+            raise InvalidPolicyHistory,
+              "Owner governance policy history has a gap between provisional-v1 and qualified-majority-v2"
+          end
         end
         private_class_method :validate_policy_history!
+
+        def required_timestamp!(policy, attribute)
+          value = policy.fetch(attribute, nil)
+          return value if timestamp?(value)
+
+          raise InvalidPolicyHistory,
+            "#{policy.fetch('version', 'unknown policy')} #{attribute} must be a timestamp"
+        end
+        private_class_method :required_timestamp!
+
+        def timestamp?(value)
+          value.is_a?(Time) || value.is_a?(DateTime) ||
+            (defined?(ActiveSupport::TimeWithZone) && value.is_a?(ActiveSupport::TimeWithZone))
+        end
+        private_class_method :timestamp?
 
         def values_sql(row, connection:)
           values = [
@@ -69,19 +126,19 @@ module Identity
         private_class_method :values_sql
 
         def effective_from_sql(row)
-          timeline_value(row, provisional: PROVISIONAL_EFFECTIVE_AT)
+          timeline_value(row, provisional: CANONICAL_PROVISIONAL_EFFECTIVE_AT)
         end
         private_class_method :effective_from_sql
 
         def retired_at_sql(row)
           return "NULL" unless row.fetch("version") == "provisional-v1"
 
-          QUALIFIED_MAJORITY_EFFECTIVE_AT
+          CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT
         end
         private_class_method :retired_at_sql
 
         def updated_at_sql(row)
-          timeline_value(row, provisional: QUALIFIED_MAJORITY_EFFECTIVE_AT)
+          timeline_value(row, provisional: CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT)
         end
         private_class_method :updated_at_sql
 
@@ -89,7 +146,7 @@ module Identity
           if row.fetch("version") == "provisional-v1"
             provisional
           else
-            QUALIFIED_MAJORITY_EFFECTIVE_AT
+            CANONICAL_QUALIFIED_MAJORITY_EFFECTIVE_AT
           end
         end
         private_class_method :timeline_value

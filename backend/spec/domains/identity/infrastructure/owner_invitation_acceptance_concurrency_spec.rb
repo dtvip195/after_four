@@ -1,9 +1,22 @@
 require "rails_helper"
+require Rails.root.join("spec/support/disposable_migration_database")
 
 RSpec.describe "Owner invitation acceptance concurrency", :concurrency do
   self.use_transactional_tests = false
 
   it "admits exactly one acceptance and records exactly one assignment and audit" do
+    assignments_before = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.ids
+
+    DisposableMigrationDatabase.open do |database|
+      database.migrate!
+      database.with_active_record_connection { exercise_concurrent_acceptance }
+    end
+
+    expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.ids)
+      .to eq(assignments_before)
+  end
+
+  def exercise_concurrent_acceptance
     now = Time.utc(2026, 12, 16, 12, 0, 0)
     brand = BrandManagement::Infrastructure::Persistence::BrandRecord.create!(
       name: "Concurrent Acceptance Brand",

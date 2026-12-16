@@ -346,7 +346,8 @@ RSpec.describe "deployment security topology" do
       'chown 999:999 /proof/database_bootstrap_password',
       'chown 999:1000 /proof/security_redis_password',
       'chown 101:101 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem',
-      'chmod 0400 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem'
+      'chmod 0444 /proof/private_root_tls_certificate.pem',
+      'chmod 0400 /proof/private_root_tls_private_key.pem'
     )
     application_secret_paths = %w[
       active_record_encryption_deterministic_key
@@ -371,7 +372,10 @@ RSpec.describe "deployment security topology" do
       [ "/proof/security_redis_password", "/proof/security_redis_url" ]
     expect(proof).to include("chmod 0400 #{expected_mode_paths.join(' ')}")
     expect(proof).to include('--user 999:999', '--user 999:1000', '--user 10001:10001')
-    expect(proof).not_to match(/chmod 0?4[4-7][4-7]/)
+    non_certificate_permission_lines = proof.lines.reject do |line|
+      line.include?('chmod 0444 /proof/private_root_tls_certificate.pem')
+    end
+    expect(non_certificate_permission_lines.join).not_to match(/chmod 0?4[4-7][4-7]/)
     expect(proof.scan("bin/container-entrypoint bin/rails runner").length).to be >= 2
 
     permission_events = [

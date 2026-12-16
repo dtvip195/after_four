@@ -244,7 +244,8 @@ docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
   --mount "type=bind,source=${proof_directory},target=/proof" \
   after-four-frontend:security-proof -euc '
     chown 101:101 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem
-    chmod 0400 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem
+    chmod 0444 /proof/private_root_tls_certificate.pem
+    chmod 0400 /proof/private_root_tls_private_key.pem
   '
 "${compose[@]}" run --rm --no-deps edge nginx -t
 "${compose[@]}" run --rm --no-deps private_root_edge nginx -t

@@ -16,6 +16,10 @@
 
 **POS Milestone 2F roadmap state:** `POS_2F_ENGINEERING_COMPLETE_WITH_RECORDED_LIMITATIONS — NOT_DEPLOYED_OR_PRODUCTION_AUTHORIZED`
 
+**Commercial campaign integration checkpoint:** The campaign verification recorded synchronized `development` at `2b94f14c297d2670d5e2e27f7919776657fc8075` after PR #178, containing PR #177 merge
+`107d7d6097c27580def51dd39d636ed1b975863c`. These identifiers preserve historical integration
+provenance; they do not claim that the repository remains at that revision.
+
 **Authority boundary:** Reports repository state only; grants no deployment, production migration,
 operational acceptance, legal approval, or Production Authorization.
 
@@ -32,6 +36,7 @@ operational acceptance, legal approval, or Production Authorization.
 | POS 2B–2F and Stage A–E software | Implemented source; production/physical acceptance remains external |
 | Native mobile | Implemented source and automated tests; device/signing/store acceptance external |
 | Catalog Price publication | Policy-gated pending exact Owner decision |
+| Commercial validation | Internal A–I documentation complete; the 29-row canonical register contains 27 current dependencies and two historical out-of-scope rows, including six operational-control activation gates; evidence intake, verified costs, external decisions, and runtime activation remain incomplete |
 
 ## Current review sources
 
