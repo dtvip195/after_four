@@ -42,27 +42,27 @@ RSpec.describe AccessControl::Domain::Policies::EffectivePermissionPolicy do
     }
 
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: base
     )).to be_allowed
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: base.merge(period_scope: "monthly")
     )).not_to be_allowed
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: base.merge(report_category: "staff")
     )).not_to be_allowed
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: base.merge(branch_id: unassigned_branch)
     )).not_to be_allowed
   end
@@ -73,21 +73,21 @@ RSpec.describe AccessControl::Domain::Policies::EffectivePermissionPolicy do
     ]
 
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: { report_category: "staff", period_scope: "daily", branch_id: assigned_branch }
     )).to be_allowed
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: { report_category: "staff", period_scope: "monthly", branch_id: assigned_branch }
     )).not_to be_allowed
     expect(decide(
-      capabilities: [ "reports.view" ],
+      capabilities: [ "pos.reporting.daily_close.read" ],
       report_grants: grants,
-      capability: "reports.view",
+      capability: "pos.reporting.daily_close.read",
       report: { report_category: "staff", period_scope: "daily", branch_id: other_assigned_branch }
     )).not_to be_allowed
   end

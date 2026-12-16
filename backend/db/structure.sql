@@ -8274,6 +8274,21 @@ $$;
 
 
 --
+-- Name: protect_deprecated_permission_grant_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_deprecated_permission_grant_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Deprecated Permission Grant evidence is immutable'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: protect_operational_recovery_history(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10518,6 +10533,23 @@ CREATE TABLE public.daily_closing_reports (
 
 
 --
+-- Name: deprecated_permission_grant_evidence; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.deprecated_permission_grant_evidence (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    permission_profile_revision_id uuid CONSTRAINT deprecated_permission_grant_permission_profile_revisio_not_null NOT NULL,
+    capability_code character varying(120) NOT NULL,
+    reconciliation_reason character varying(80) CONSTRAINT deprecated_permission_grant_evid_reconciliation_reason_not_null NOT NULL,
+    original_created_at timestamp(6) with time zone CONSTRAINT deprecated_permission_grant_eviden_original_created_at_not_null NOT NULL,
+    original_updated_at timestamp(6) with time zone CONSTRAINT deprecated_permission_grant_eviden_original_updated_at_not_null NOT NULL,
+    reconciled_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT deprecated_permission_grants_identifier CHECK (((capability_code)::text = ANY ((ARRAY['workforce.staff.read'::character varying, 'reports.view'::character varying, 'reports.export'::character varying])::text[]))),
+    CONSTRAINT deprecated_permission_grants_reason CHECK (((reconciliation_reason)::text = 'not_registered_by_runtime_authorization'::text))
+);
+
+
+--
 -- Name: employee_branch_assignments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12139,7 +12171,8 @@ CREATE TABLE public.permission_grants (
     capability_code character varying(120) NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT permission_grants_capability_format CHECK (((capability_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text))
+    CONSTRAINT permission_grants_capability_format CHECK (((capability_code)::text ~ '^[a-z][a-z0-9_.:-]{2,119}$'::text)),
+    CONSTRAINT permission_grants_inactive_identifier CHECK (((capability_code)::text <> ALL ((ARRAY['workforce.staff.read'::character varying, 'reports.view'::character varying, 'reports.export'::character varying])::text[])))
 );
 
 
@@ -14081,6 +14114,14 @@ ALTER TABLE ONLY public.customer_service_notes
 
 ALTER TABLE ONLY public.daily_closing_reports
     ADD CONSTRAINT daily_closing_reports_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: deprecated_permission_grant_evidence deprecated_permission_grant_evidence_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deprecated_permission_grant_evidence
+    ADD CONSTRAINT deprecated_permission_grant_evidence_pkey PRIMARY KEY (id);
 
 
 --
@@ -16646,6 +16687,13 @@ CREATE INDEX ix_daily_closing_reports_day_kind ON public.daily_closing_reports U
 
 
 --
+-- Name: ix_deprecated_permission_grants_revision; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_deprecated_permission_grants_revision ON public.deprecated_permission_grant_evidence USING btree (permission_profile_revision_id);
+
+
+--
 -- Name: ix_employee_branch_assignments_branch_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18575,6 +18623,13 @@ CREATE TRIGGER customer_service_notes_immutable BEFORE DELETE OR UPDATE ON publi
 --
 
 CREATE TRIGGER daily_closing_reports_immutable BEFORE DELETE OR UPDATE ON public.daily_closing_reports FOR EACH ROW EXECUTE FUNCTION public.protect_daily_closing_history();
+
+
+--
+-- Name: deprecated_permission_grant_evidence deprecated_permission_grant_evidence_immutable; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER deprecated_permission_grant_evidence_immutable BEFORE DELETE OR UPDATE ON public.deprecated_permission_grant_evidence FOR EACH ROW EXECUTE FUNCTION public.protect_deprecated_permission_grant_evidence();
 
 
 --
@@ -20940,6 +20995,14 @@ ALTER TABLE ONLY public.customer_data_access_events
 
 ALTER TABLE ONLY public.preparation_dispatch_quarantines
     ADD CONSTRAINT fk_rails_04b3a15bc4 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: deprecated_permission_grant_evidence fk_rails_05936ff863; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.deprecated_permission_grant_evidence
+    ADD CONSTRAINT fk_rails_05936ff863 FOREIGN KEY (permission_profile_revision_id) REFERENCES public.permission_profile_revisions(id) ON DELETE RESTRICT;
 
 
 --
@@ -24118,6 +24181,7 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216180000'),
 ('20261216179000'),
 ('20261216178000'),
 ('20261216177000'),
