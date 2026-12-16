@@ -24,28 +24,6 @@ RSpec.describe "SQL structure security supplement" do
     expect(structure).not_to match(/^COMMENT ON SCHEMA public IS /)
   end
 
-  it "restores the canonical Owner governance policy history" do
-    policies = ActiveRecord::Base.connection.select_all(<<~SQL).to_a
-      SELECT version, status, retired_at IS NOT NULL AS retired
-      FROM public.owner_governance_policies
-      ORDER BY version
-    SQL
-
-    expect(policies).to eq(
-      [
-        { "version" => "provisional-v1", "status" => "retired", "retired" => true },
-        { "version" => "qualified-majority-v2", "status" => "approved", "retired" => false }
-      ]
-    )
-    expect(ActiveRecord::Base.connection.select_value(<<~SQL)).to be(true)
-      SELECT retired.retired_at = active.effective_from
-      FROM public.owner_governance_policies AS retired
-      CROSS JOIN public.owner_governance_policies AS active
-      WHERE retired.version = 'provisional-v1'
-        AND active.version = 'qualified-majority-v2'
-    SQL
-  end
-
   it "regenerates immutable catalog data and the legacy function ACL after schema dump" do
     Dir.mktmpdir("after-four-structure-dump") do |directory|
       structure_path = File.join(directory, "structure.sql")

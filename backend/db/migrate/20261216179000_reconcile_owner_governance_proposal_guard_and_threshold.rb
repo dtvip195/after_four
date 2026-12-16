@@ -1,5 +1,12 @@
-class ReconcileOwnerGovernanceProposalGuard < ActiveRecord::Migration[8.1]
+class ReconcileOwnerGovernanceProposalGuardAndThreshold < ActiveRecord::Migration[8.1]
+  LOCK_TIMEOUT = "5s"
+  STATEMENT_TIMEOUT = "5min"
+  RECONCILED_CONSTRAINT = :owner_assignment_proposals_threshold_reconciled
+  CANONICAL_CONSTRAINT = :owner_assignment_proposals_threshold_valid
+
   def up
+    execute "SET LOCAL lock_timeout = '#{LOCK_TIMEOUT}'"
+    execute "SET LOCAL statement_timeout = '#{STATEMENT_TIMEOUT}'"
     replace_threshold_constraint(
       "approval_threshold >= 0 AND approval_threshold <= GREATEST(" \
         "jsonb_array_length(eligible_assignment_ids), " \
@@ -13,24 +20,23 @@ class ReconcileOwnerGovernanceProposalGuard < ActiveRecord::Migration[8.1]
   end
 
   def down
-    replace_proposal_guard(
-      scheduled_terminal_statuses:
-        "'executed', 'approved', 'expired',\n      " \
-        "'cancelled', 'superseded'"
-    )
-    replace_threshold_constraint(
-      "approval_threshold >= 0 AND " \
-        "approval_threshold <= jsonb_array_length(eligible_assignment_ids)"
-    )
+    raise ActiveRecord::IrreversibleMigration,
+      "Owner governance reconciliation cannot be rolled back without rejecting preserved evidence"
   end
 
   private
 
   def replace_threshold_constraint(expression)
-    remove_check_constraint :owner_assignment_proposals,
-      name: :owner_assignment_proposals_threshold_valid
     add_check_constraint :owner_assignment_proposals, expression,
-      name: :owner_assignment_proposals_threshold_valid
+      name: RECONCILED_CONSTRAINT, validate: false
+    validate_check_constraint :owner_assignment_proposals,
+      name: RECONCILED_CONSTRAINT
+    remove_check_constraint :owner_assignment_proposals,
+      name: CANONICAL_CONSTRAINT
+    execute <<~SQL
+      ALTER TABLE public.owner_assignment_proposals
+      RENAME CONSTRAINT #{RECONCILED_CONSTRAINT} TO #{CANONICAL_CONSTRAINT}
+    SQL
   end
 
   def replace_proposal_guard(scheduled_terminal_statuses:)
