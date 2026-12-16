@@ -106,6 +106,22 @@ The following established rules remain active unless a narrower canonical decisi
   allows; cross-Brand sharing and automatic profile merge are prohibited.
 - Inventory movements and loyalty entries are append-only ledger facts.
 
+### Commercial management-reporting scope
+
+AFTER FOUR is an operational POS and internal business-management system, not professional accounting software.
+Current Commercial reporting is limited to internal management reporting and evidence-backed
+unit economics. Missing Recipe/BOM, Ingredient or BUY price, conversion, yield/waste, allocation,
+packaging, actual reporting-data, or review evidence keeps the affected result unavailable; it is never
+invented or promoted to an approved cost.
+
+Legal-entity management, tax calculation or filing, invoice/e-invoice workflows, general ledger,
+statutory accounting, and professional accounting workflows remain outside current application scope.
+The absence of the historical `CORE-OD-03/04` Tax/Accounting conclusions therefore does not block the current Commercial Milestone A
+management-reporting scope. Those packages remain traceable and may be
+reopened only by an explicit later scope decision. Commercial Milestone A remains incomplete, and this
+scope decision grants no supplier contact, procurement, physical trial, evidence acceptance, runtime
+capability, deployment, or Production authority.
+
 ## 7. Catalog and Price policy
 
 - Catalog master data is Brand-scoped; Branch price, assortment, menu, and availability are

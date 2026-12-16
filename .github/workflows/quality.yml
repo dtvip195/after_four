@@ -205,6 +205,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Run real API browser acceptance
         working-directory: backend
+        env:
+          PLATFORM_ADMIN_E2E: "1"
         run: script/run_pos_frontend_e2e
 
   deployment-proof:

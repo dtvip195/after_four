@@ -20,7 +20,7 @@
 | Customers/Loyalty | Customers/Loyalty | executable source and Stage E evidence | implemented; legal/real-data gates external |
 | Mobile | mobile app plus API contracts | ADR-0024 and mobile source/tests | implemented; signing/device/store gates external |
 | Deployment/operations | platform operations | ADR-0023 and deployment runbooks | separately gated; not authorized by source refactor |
-| Commercial validation | commercial governance | research registers and validators | evidence intake/external decisions remain |
+| Commercial validation | commercial governance | [Commercial executive report](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md), [29-row canonical dependency register](../research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv), and validators | A–I internal work is complete while external dependencies remain: 27 current dependency rows and two preserved out-of-scope rows; six operational-control activation gates grant no runtime authority; 0/52 costs are verified or calculable and evidence intake remains empty |
 
 Older workstream records that name Organization, Role Assignment, ordinary-account MFA/WebAuthn, or
 Owner POS describe removed architecture. Earlier Owner admission-voting rules are historical evidence;

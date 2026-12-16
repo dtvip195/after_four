@@ -11,7 +11,8 @@ EXPECTED_ACTIONS = {
 }.freeze
 
 errors = []
-action_lines = WORKFLOW.readlines.grep(/^\s*- uses:/)
+workflow = WORKFLOW.read
+action_lines = workflow.lines.grep(/^\s*- uses:/)
 observed_actions = []
 
 errors << "Quality workflow contains no external actions" if action_lines.empty?
@@ -40,6 +41,15 @@ end
 
 missing_actions = EXPECTED_ACTIONS.keys - observed_actions
 errors << "Reviewed actions missing from workflow: #{missing_actions.join(", ")}" unless missing_actions.empty?
+
+browser_acceptance = "      - name: Run real API browser acceptance\n" \
+  "        working-directory: backend\n" \
+  "        env:\n" \
+  "          PLATFORM_ADMIN_E2E: \"1\"\n" \
+  "        run: script/run_pos_frontend_e2e\n"
+unless workflow.include?(browser_acceptance)
+  errors << "Real Platform administration browser acceptance must be enabled in its isolated CI database"
+end
 
 if errors.empty?
   puts "CI workflow security verification passed (#{action_lines.length} pinned action uses)."
