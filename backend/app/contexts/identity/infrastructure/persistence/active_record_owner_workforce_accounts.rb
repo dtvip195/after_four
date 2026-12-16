@@ -7,7 +7,6 @@ module Identity
         OwnerAssignment = OwnerBrandAssignmentRecord
         User = UserRecord
         Brand = BrandManagement::Infrastructure::Persistence::BrandRecord
-        OperationalTenant = BrandManagement::Infrastructure::Persistence::OperationalTenantRecord
 
         def initialize(audit_log:, clock: -> { Time.current })
           @audit_log = audit_log
@@ -44,14 +43,9 @@ module Identity
         def create_account(owner_identity_id:, brand_id:, account_id:, account_name:,
           classification:, password:)
           user = User.transaction do
-            brand = Brand.lock.find(brand_id)
-            operational_tenant = OperationalTenant.for_brand!(
-              brand_id: brand.id,
-              brand_name: brand.name
-            )
+            Brand.lock.find(brand_id)
             created = User.create!(
               brand_id:,
-              organization_id: operational_tenant.id,
               username: account_id,
               account_name:,
               classification:,
@@ -77,19 +71,10 @@ module Identity
 
             if current.status != status
               transition_time = clock.call.utc
-              invalidation_reference = SecureRandom.uuid
               current.update!(status:, security_version: current.security_version + 1)
               current.authentication_sessions.where(revoked_at: nil).update_all(
                 revoked_at: transition_time,
                 revocation_reason: "account_status_changed",
-                updated_at: transition_time
-              )
-              SessionMfaAssuranceRecord.where(
-                user_id: current.id,
-                invalidated_at: nil
-              ).update_all(
-                invalidated_at: transition_time,
-                invalidation_reference:,
                 updated_at: transition_time
               )
             end

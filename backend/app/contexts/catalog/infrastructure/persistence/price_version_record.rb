@@ -6,7 +6,7 @@ module Catalog
 
         LIFECYCLE_STATUSES = %w[draft submitted published cancelled].freeze
 
-        validates :organization_id, :brand_id, :branch_id, :variant_id,
+        validates :brand_id, :branch_id, :variant_id,
           :creation_request_id, presence: true
         validates :created_by_actor_id, presence: true, on: :create
         validates :creation_request_id, length: { in: 16..200 }, format: { with: /\A[\x21-\x7E]+\z/ }
@@ -30,7 +30,6 @@ module Catalog
         def to_domain
           Domain::Entities::PriceVersion.new(
             id: id,
-            organization_id: organization_id,
             brand_id: brand_id,
             branch_id: branch_id,
             variant_id: variant_id,

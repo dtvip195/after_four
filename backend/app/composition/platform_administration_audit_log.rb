@@ -1,5 +1,6 @@
 class PlatformAdministrationAuditLog
   include Identity::Application::Ports::PlatformSecurityAuditLog
+  include BrandManagement::Application::Ports::AuditLog
 
   def initialize(audit_trail: PlatformAdministrationPersistenceComposition.audit_trail)
     @audit_trail = audit_trail

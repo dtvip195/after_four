@@ -3,7 +3,7 @@ import type { Money } from "@/features/pos/types/operations"
 type OrderCancellationCase = {
   id: string
   orderId: string
-  status: "awaiting_owner" | "executed" | "closed"
+  status: "awaiting_approval" | "executed" | "closed"
   orderStatusSnapshot: string
   paymentStateSnapshot: "unpaid" | "paid" | "unknown"
   preparationStateSnapshot: "none" | "queued" | "in_progress" | "completed"

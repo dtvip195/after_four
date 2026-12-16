@@ -11,7 +11,6 @@ import {
   CommandPendingRecoveryError,
 } from "@/features/command-recovery/application/command-coordinator"
 import { CommandRecoveryService } from "@/features/command-recovery/application/command-recovery"
-import { commandOperations } from "@/features/command-recovery/application/command-operation"
 import { ApiTransportError } from "@/infrastructure/api/errors"
 import {
   SQLiteCommandIntentStore,
@@ -62,9 +61,10 @@ function sqlParams(values: unknown[]): SQLInputValue[] {
 
 const scope = {
   actorId: "actor-1",
-  brandId: "organization-1",
+  brandId: "brand-1",
   branchId: "11111111-1111-4111-8111-111111111111",
 }
+const removedTenantColumn = ["organization", "id"].join("_")
 
 describe("SQLiteCommandIntentStore real file lifecycle", () => {
   let directory = ""
@@ -166,130 +166,28 @@ describe("SQLiteCommandIntentStore real file lifecycle", () => {
     await third.close()
   })
 
-  it("migrates v1 logical slots conservatively without reusing their identity", async () => {
+  it.each([1, 2])("rejects obsolete version %i tenant schemas without mutating them", async (version) => {
     const legacy = new NodeFileSQLiteDatabase(databasePath)
     await legacy.execAsync(`
       CREATE TABLE command_intents (
-        actor_id TEXT NOT NULL, organization_id TEXT NOT NULL, branch_id TEXT NOT NULL,
-        operation_name TEXT NOT NULL, target_reference TEXT NOT NULL,
-        payload_fingerprint TEXT NOT NULL, idempotency_key TEXT NOT NULL PRIMARY KEY,
-        state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-      );
-    `)
-    for (const [index, operation] of commandOperations.entries()) {
-      await legacy.runAsync(
-        `INSERT INTO command_intents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        scope.actorId, scope.brandId, scope.branchId, operation, `legacy-reference-${index}`,
-        "b".repeat(64), `mobile-legacy-key-${String(index).padStart(3, "0")}`,
-        "prepared", "2026-12-14T00:00:00.000Z", "2026-12-14T00:00:00.000Z",
-      )
-    }
-    await legacy.execAsync("PRAGMA user_version = 1;")
-    await legacy.closeAsync()
-
-    let legacyIntentSequence = 0
-    const store = new SQLiteCommandIntentStore(open, () => `legacy-intent-${legacyIntentSequence += 1}`)
-    const migrated = await store.unresolved(scope)
-    expect(migrated).toHaveLength(commandOperations.length)
-    expect(migrated.map((intent) => intent.operation)).toEqual(commandOperations)
-    expect(migrated).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        operation: "print_job.reprint.create",
-        target: { kind: "legacy", reference: expect.any(String) },
-        state: "unknown",
-        dispatchPhase: "request_started",
-      }),
-      expect.objectContaining({
-        operation: "preparation.item.start",
-        target: { kind: "legacy", reference: expect.any(String) },
-      }),
-    ]))
-    await store.create({
-      ...scope,
-      intentId: "new-intent",
-      operation: "order.create",
-      target: { kind: "branch", branchId: scope.branchId },
-      payloadFingerprint: "b".repeat(64),
-      idempotencyKey: "mobile-new-key-0000001",
-    })
-    expect(await store.unresolved(scope)).toHaveLength(commandOperations.length + 1)
-    await store.close()
-  })
-
-  it("rolls back a failed legacy migration and leaves the v1 schema intact", async () => {
-    const legacy = new NodeFileSQLiteDatabase(databasePath)
-    await legacy.execAsync(`
-      CREATE TABLE command_intents (
-        actor_id TEXT NOT NULL, organization_id TEXT NOT NULL, branch_id TEXT NOT NULL,
-        operation_name TEXT NOT NULL, target_reference TEXT NOT NULL,
-        payload_fingerprint TEXT NOT NULL, idempotency_key TEXT NOT NULL PRIMARY KEY,
-        state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        actor_id TEXT NOT NULL, ${removedTenantColumn} TEXT NOT NULL, branch_id TEXT NOT NULL
       );
       INSERT INTO command_intents VALUES (
-        'actor-1', 'organization-1', 'branch-1', 'unsupported.operation', 'reference',
-        '${"c".repeat(64)}', 'mobile-invalid-legacy-key', 'unknown',
-        '2026-12-14T00:00:00.000Z', '2026-12-14T00:00:00.000Z'
+        'actor-1', 'organization-1', 'branch-1'
       );
-      PRAGMA user_version = 1;
+      PRAGMA user_version = ${version};
     `)
     await legacy.closeAsync()
 
     const store = new SQLiteCommandIntentStore(open)
-    await expect(store.unresolved(scope)).rejects.toThrow("unsupported operation")
+    await expect(store.unresolved(scope)).rejects.toThrow("obsolete tenant schema")
     const inspected = new NodeFileSQLiteDatabase(databasePath)
     await expect(inspected.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))
-      .resolves.toEqual({ user_version: 1 })
-    await expect(inspected.getFirstAsync<{ operation_name: string }>(
-      "SELECT operation_name FROM command_intents",
-    )).resolves.toEqual({ operation_name: "unsupported.operation" })
+      .resolves.toEqual({ user_version: version })
+    await expect(inspected.getFirstAsync<Record<string, string>>(
+      `SELECT ${removedTenantColumn} FROM command_intents`,
+    )).resolves.toEqual({ [removedTenantColumn]: "organization-1" })
     await inspected.closeAsync()
-  })
-
-  it("retains version 2 command evidence while renaming its tenant scope to Brand", async () => {
-    const legacy = new NodeFileSQLiteDatabase(databasePath)
-    await legacy.execAsync(`
-      CREATE TABLE command_intents (
-        intent_id TEXT NOT NULL PRIMARY KEY,
-        actor_id TEXT NOT NULL,
-        organization_id TEXT NOT NULL,
-        branch_id TEXT NOT NULL,
-        operation_name TEXT NOT NULL,
-        target_json TEXT NOT NULL,
-        payload_fingerprint TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL UNIQUE,
-        state TEXT NOT NULL,
-        dispatch_phase TEXT NOT NULL,
-        dispatch_attempt_count INTEGER NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        first_dispatch_at TEXT,
-        last_dispatch_at TEXT,
-        last_reconciled_at TEXT,
-        resolved_at TEXT,
-        resolution_kind TEXT,
-        resolution_code TEXT,
-        result_type TEXT,
-        result_id TEXT,
-        result_version INTEGER
-      );
-      CREATE INDEX index_command_intents_active_scope
-        ON command_intents (actor_id, organization_id, branch_id, state, created_at);
-      INSERT INTO command_intents VALUES (
-        'v2-intent', '${scope.actorId}', '${scope.brandId}', '${scope.branchId}',
-        'order.create', '{"kind":"branch","branchId":"${scope.branchId}"}',
-        '${"f".repeat(64)}', 'mobile-v2-key-0000001', 'unknown', 'request_started', 1,
-        '2026-12-14T00:00:00.000Z', '2026-12-14T00:00:00.000Z',
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
-      );
-      PRAGMA user_version = 2;
-    `)
-    await legacy.closeAsync()
-
-    const store = new SQLiteCommandIntentStore(open)
-    await expect(store.unresolved(scope)).resolves.toEqual([
-      expect.objectContaining({ intentId: "v2-intent", brandId: scope.brandId }),
-    ])
-    await store.close()
   })
 
   it("rejects corrupt files, unavailable storage and invalid constrained rows", async () => {

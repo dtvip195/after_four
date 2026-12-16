@@ -4,15 +4,15 @@ module Platform
       class Provisioner
         class PrerequisiteMissing < StandardError; end
 
-        AUDIT_TABLES = %w[audit_events organization_audit_event_catalog organization_audit_events].freeze
+        AUDIT_TABLES = %w[audit_events brand_audit_event_catalog brand_audit_events].freeze
         AUDIT_OWNER_FUNCTIONS = %w[
           audit_evidence_metadata_keys_well_formed
           audit_evidence_outcomes_well_formed
           audit_evidence_reject_row_mutation
           prevent_audit_event_mutation
         ].freeze
-        AUDIT_APPEND_FUNCTION = "audit_evidence_append_organization_event".freeze
-        AUDIT_SYSTEM_APPEND_FUNCTION = "audit_evidence_append_system_organization_event".freeze
+        AUDIT_APPEND_FUNCTION = "audit_evidence_append_brand_event".freeze
+        AUDIT_SYSTEM_APPEND_FUNCTION = "audit_evidence_append_system_brand_event".freeze
         AUDIT_CATALOG_RECEIPT_FUNCTION = "audit_evidence_catalog_receipt_matches".freeze
         AUDIT_CATALOG_REGISTRATION_FUNCTION = "audit_evidence_catalog_registration".freeze
         AUDIT_CATALOG_REPLAY_FUNCTION = "audit_evidence_find_catalog_append_receipt".freeze
@@ -58,22 +58,11 @@ module Platform
         BASE_IDENTITY_CREDENTIAL_FUNCTIONS = %w[
           identity_authenticate_credentials
         ].freeze
-        BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS = %w[
-          identity_issue_webauthn_session
-          identity_business_webauthn_authentication_context
-          identity_business_webauthn_authenticated_context
-          identity_business_webauthn_create_ceremony
-          identity_business_webauthn_claim_ceremony
-          identity_business_webauthn_credential
-          identity_business_webauthn_complete
-          identity_business_webauthn_mark_failed
-        ].freeze
         BRAND_IDENTITY_CREDENTIAL_FUNCTIONS = %w[
           identity_authenticate_brand_credentials
         ].freeze
         IDENTITY_CREDENTIAL_FUNCTIONS = (
-          BASE_IDENTITY_CREDENTIAL_FUNCTIONS + BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS +
-            BRAND_IDENTITY_CREDENTIAL_FUNCTIONS
+          BASE_IDENTITY_CREDENTIAL_FUNCTIONS + BRAND_IDENTITY_CREDENTIAL_FUNCTIONS
         ).freeze
         BASE_IDENTITY_SESSION_FUNCTIONS = %w[
           identity_authenticate_session identity_revoke_all_authentication_sessions
@@ -83,33 +72,19 @@ module Platform
         AUTHENTICATION_PROCESS_SESSION_FUNCTIONS = %w[
           identity_authenticate_session identity_validate_session identity_verify_session_csrf
         ].freeze
-        BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS = %w[
-          identity_consume_business_action_assurance
-          identity_revoke_business_webauthn_for_recovery
-        ].freeze
         BRAND_IDENTITY_SESSION_FUNCTIONS = %w[
           identity_authenticate_brand_session identity_select_workforce_branch
           identity_validate_brand_session identity_verify_brand_session_csrf
         ].freeze
         IDENTITY_SESSION_FUNCTIONS = (
           BASE_IDENTITY_SESSION_FUNCTIONS + NONRENEWING_IDENTITY_SESSION_FUNCTIONS +
-            BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS + BRAND_IDENTITY_SESSION_FUNCTIONS
+            BRAND_IDENTITY_SESSION_FUNCTIONS
         ).freeze
         IDENTITY_AUTHORITY_FUNCTIONS = (
           IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS
         ).freeze
         IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES = [
           "public.identity_authenticate_credentials(uuid, varchar, varchar)",
-          "public.identity_issue_webauthn_session(uuid)",
-          "public.identity_business_webauthn_authentication_context(uuid, varchar, uuid)",
-          "public.identity_business_webauthn_authenticated_context(uuid, uuid, uuid, varchar, varchar)",
-          "public.identity_business_webauthn_create_ceremony(" \
-            "uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, varchar, text, timestamptz)",
-          "public.identity_business_webauthn_claim_ceremony(uuid, varchar, uuid, uuid, uuid)",
-          "public.identity_business_webauthn_credential(uuid, varchar)",
-          "public.identity_business_webauthn_complete(" \
-            "uuid, varchar, uuid, varchar, text, bigint, varchar, varchar, jsonb, boolean, boolean)",
-          "public.identity_business_webauthn_mark_failed(uuid)",
           "public.identity_authenticate_brand_credentials(varchar, varchar, varchar)"
         ].freeze
         IDENTITY_SESSION_FUNCTION_SIGNATURES = [
@@ -118,10 +93,6 @@ module Platform
           "public.identity_revoke_authentication_session(uuid, varchar, varchar)",
           "public.identity_revoke_all_authentication_sessions(uuid, varchar, varchar)",
           "public.identity_validate_session(uuid, varchar)",
-          "public.identity_consume_business_action_assurance(" \
-            "uuid, uuid, uuid, uuid, uuid, varchar, varchar, varchar, varchar, varchar, uuid, timestamptz)",
-          "public.identity_revoke_business_webauthn_for_recovery(" \
-            "uuid, uuid, uuid, uuid, uuid, varchar, timestamptz)",
           "public.identity_authenticate_brand_session(uuid, varchar)",
           "public.identity_select_workforce_branch(uuid, varchar, uuid)",
           "public.identity_validate_brand_session(uuid, varchar)",
@@ -148,8 +119,6 @@ module Platform
           catalog_validate_active_product_category catalog_validate_active_product_default
           enforce_order_payment_contract
           enforce_payment_successful_total_from_attempt enforce_payment_successful_total_from_payment
-          identity_protect_role_assignment identity_protect_session_mfa_assurance
-          identity_protect_business_authentication_history
           identity_protect_user_employee_link identity_reject_history_truncate
           identity_revoke_sessions_after_user_security_change
           protect_terminal_payment_attempt_evidence workforce_protect_employee_branch_assignment
@@ -157,7 +126,7 @@ module Platform
         ].freeze
         POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_preparation_item_source_evidence protect_preparation_ticket_source_evidence
-          validate_preparation_item_source_evidence validate_preparation_ticket_organization
+          validate_preparation_item_source_evidence validate_preparation_ticket_brand
         ].freeze
         POS2E_EXECUTION_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_preparation_execution_receipt validate_preparation_execution_receipt_insert
@@ -211,9 +180,8 @@ module Platform
           payment_list_activity payment_review_authority_is_current
         ].freeze
         PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS = %w[
-          platform_protect_brand_owner_membership platform_protect_immutable_history
-          platform_protect_owner_governance_policy platform_protect_owner_governance_proposal
-          platform_validate_brand_anchor platform_validate_owner_decision
+          platform_protect_immutable_history platform_protect_owner_governance_policy
+          platform_protect_owner_governance_proposal
         ].freeze
         CASH_MANAGEMENT_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_cash_immutable_history protect_cash_record_deletion
@@ -241,6 +209,15 @@ module Platform
         TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS = %w[
           access_control_permission_profile_authority_is_current
         ].freeze
+        BRAND_ROOTED_ARCHITECTURE_APPLICATION_OWNER_FUNCTIONS = %w[
+          identity_protect_current_owner_assignment
+          identity_protect_owner_assignment_history
+          identity_record_owner_assignment_evidence
+          identity_validate_owner_assignment_decision
+        ].freeze
+        PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          identity_protect_legacy_authority_evidence
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -263,7 +240,9 @@ module Platform
           DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS +
           BANK_BENEFICIARY_APPLICATION_OWNER_FUNCTIONS +
           OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS +
-          TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS
+          TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS +
+          BRAND_ROOTED_ARCHITECTURE_APPLICATION_OWNER_FUNCTIONS +
+          PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -292,13 +271,14 @@ module Platform
         OPERATIONAL_RECOVERY_MIGRATION_VERSION = "20261212012000".freeze
         STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION = "20261212013000".freeze
         DAILY_CLOSING_MIGRATION_VERSION = "20261212014000".freeze
-        BUSINESS_WEBAUTHN_MIGRATION_VERSION = "20261213010000".freeze
         NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION = "20261214190000".freeze
         PLATFORM_ROOT_PIN_TOTP_MIGRATION_VERSION = "20261214200000".freeze
         BRAND_ACCOUNTS_AND_PERMISSIONS_MIGRATION_VERSION = "20261214210000".freeze
         OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION = "20261214220000".freeze
         BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION = "20261214230000".freeze
         TARGET_PERMISSION_AUTHORITY_MIGRATION_VERSION = "20261214270000".freeze
+        BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION = "20261216120000".freeze
+        PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION = "20261216170000".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -347,20 +327,20 @@ module Platform
           POS2D_TRANSITION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         AUDIT_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
-          public.audit_evidence_append_organization_event(
+          public.audit_evidence_append_brand_event(
             uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
             uuid, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
           )
         SQL
         AUDIT_SYSTEM_APPEND_SIGNATURE = (<<~SQL).gsub(/\s+/, " ").strip.freeze
-          public.audit_evidence_append_system_organization_event(
+          public.audit_evidence_append_system_brand_event(
             uuid, uuid, uuid, varchar, varchar, varchar, varchar, smallint, timestamptz,
             varchar, smallint, uuid, uuid, uuid, varchar, uuid, varchar, jsonb
           )
         SQL
         BASE_RUNTIME_READ_ONLY_TABLES = %w[
-          authentication_sessions branches brands employee_branch_assignments organizations
-          role_assignments session_mfa_assurances user_employee_links users
+          authentication_sessions branches brands employee_branch_assignments
+          user_employee_links users
         ].freeze
         RUNTIME_UPDATE_ONLY_TABLES = [].freeze
         BASE_RUNTIME_MUTABLE_TABLES = %w[
@@ -368,9 +348,8 @@ module Platform
           payment_review_cases payments preparation_dispatch_attempts preparation_dispatches
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES = %w[
-          brand_owner_memberships owner_authentication_sessions owner_governance_policies
-          owner_identities owner_invitations owner_membership_proposals owner_webauthn_ceremonies
-          owner_webauthn_credentials platform_root_authentication_sessions platform_root_identities
+          owner_brand_assignments owner_authentication_sessions owner_identities
+          platform_root_authentication_sessions platform_root_identities
           platform_root_recovery_approvals platform_root_recovery_materials
           platform_root_recovery_requests platform_root_step_up_assurances
           platform_root_webauthn_ceremonies platform_root_webauthn_credentials
@@ -390,13 +369,31 @@ module Platform
           owner_password_reauthentications
         ].freeze
         PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES = %w[
-          owner_recovery_grants workforce_invitation_delegations
+          workforce_invitation_delegations
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES = %w[
-          owner_membership_decisions platform_administration_events
+          platform_administration_events
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES = %w[
-          employee_branch_assignments role_assignments user_employee_links users
+          employee_branch_assignments user_employee_links users
+        ].freeze
+        BRAND_ROOTED_ARCHITECTURE_RUNTIME_MUTABLE_TABLES = %w[
+          owner_assignment_proposals owner_invitations
+        ].freeze
+        BRAND_ROOTED_ARCHITECTURE_RUNTIME_APPEND_ONLY_TABLES = %w[
+          owner_assignment_decisions
+        ].freeze
+        BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES = %w[
+          owner_assignment_history owner_governance_policies
+        ].freeze
+        BRAND_ROOTED_ARCHITECTURE_APPLICATION_PRIVATE_TABLES = %w[
+          owner_recovery_grants
+        ].freeze
+        PERMISSION_PROFILE_AUTHORITY_APPLICATION_PRIVATE_TABLES = %w[
+          legacy_business_action_assurances legacy_business_authentication_events
+          legacy_business_webauthn_accounts legacy_business_webauthn_ceremonies
+          legacy_business_webauthn_credentials legacy_role_assignments
+          legacy_session_mfa_assurances workforce_authority_migration_exceptions
         ].freeze
         RUNTIME_MUTABLE_TABLES = (BASE_RUNTIME_MUTABLE_TABLES + %w[
           preparation_items preparation_tickets
@@ -460,7 +457,7 @@ module Platform
           solid_queue_scheduled_executions_id_seq solid_queue_semaphores_id_seq
         ].freeze
         PREPARATION_WORKER_READ_TABLES = %w[
-          branches brands organizations orders order_items
+          branches brands brands orders order_items
         ].freeze
         PREPARATION_WORKER_INTAKE_TABLE_PRIVILEGES = {
           "outbox_events" => %w[SELECT UPDATE],
@@ -527,7 +524,7 @@ module Platform
           "public.payment_apply_settlement_transition(" \
             "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
             "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
-          "public.payment_complete_settlement_transition(uuid, uuid, uuid)",
+          "public.payment_complete_settlement_transition(uuid, uuid)",
           "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)"
         ].freeze
         POS2F_BANK_RUNTIME_FUNCTION_SIGNATURES = [
@@ -537,7 +534,7 @@ module Platform
           "public.payment_apply_settlement_transition(" \
             "uuid, uuid, varchar, varchar, bigint, bigint, varchar, varchar, uuid, " \
             "timestamptz, varchar, varchar, bigint, bigint, timestamptz)",
-          "public.payment_complete_settlement_transition(uuid, uuid, uuid)",
+          "public.payment_complete_settlement_transition(uuid, uuid)",
           "public.payment_create_order_target(uuid, bigint, varchar, timestamptz)",
           "public.payment_reconciliation_reference_state(" \
             "varchar, uuid, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
@@ -1007,8 +1004,8 @@ module Platform
             GRANT SELECT, INSERT ON public.audit_events TO #{runtime};
             GRANT SELECT ON public.audit_events TO #{application_owner};
             GRANT SELECT ON #{relation_list("public", AUDIT_TABLES)} TO #{reader};
-            GRANT SELECT ON public.organization_audit_event_catalog TO #{function_owner};
-            GRANT SELECT, INSERT ON public.organization_audit_events TO #{function_owner};
+            GRANT SELECT ON public.brand_audit_event_catalog TO #{function_owner};
+            GRANT SELECT, INSERT ON public.brand_audit_events TO #{function_owner};
             GRANT EXECUTE ON FUNCTION
               public.audit_evidence_outcomes_well_formed(text[]),
               public.audit_evidence_metadata_keys_well_formed(text[])
@@ -1025,7 +1022,8 @@ module Platform
               TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION
               public.catalog_open_runtime_mutation(
-                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar
+                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar,
+                timestamptz
               ),
               public.catalog_lock_runtime_authorization(uuid),
               public.catalog_runtime_mutation_evidence(uuid),
@@ -1083,7 +1081,6 @@ module Platform
           connection.exec(<<~SQL)
             GRANT SELECT, UPDATE ON public.users TO #{function_owner};
             GRANT SELECT, INSERT, UPDATE ON public.authentication_sessions TO #{function_owner};
-            GRANT SELECT, UPDATE ON public.session_mfa_assurances TO #{function_owner};
             GRANT EXECUTE ON FUNCTION
               #{identity_credential_function_signatures.join(",\n              ")}
               TO #{executor};
@@ -1097,21 +1094,6 @@ module Platform
               #{IDENTITY_CRYPTO_FUNCTION_SIGNATURES.join(",\n              ")}
               TO #{function_owner};
           SQL
-          if migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            connection.exec(<<~SQL)
-              GRANT SELECT ON public.branches, public.role_assignments,
-                public.business_webauthn_accounts, public.business_webauthn_credentials,
-                public.business_webauthn_ceremonies, public.business_action_assurances,
-                public.authentication_sessions, public.session_mfa_assurances
-                TO #{function_owner};
-              GRANT SELECT ON public.users TO #{function_owner};
-              GRANT INSERT, UPDATE ON public.business_webauthn_accounts,
-                public.business_webauthn_credentials, public.business_webauthn_ceremonies,
-                public.business_action_assurances TO #{function_owner};
-              GRANT INSERT ON public.business_authentication_events,
-                public.session_mfa_assurances TO #{function_owner};
-            SQL
-          end
           if migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
             connection.exec(<<~SQL)
               GRANT SELECT ON public.brands, public.branches,
@@ -1303,7 +1285,7 @@ module Platform
           end
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES)
-            tables.concat(%w[branches brands organizations])
+            tables.concat(%w[branches brands brands])
           end
           if migration_applied?(PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
@@ -1316,6 +1298,9 @@ module Platform
           end
           if migration_applied?(OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION)
             tables.concat(OWNER_PASSWORD_ASSURANCE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_MUTABLE_TABLES)
           end
           if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
@@ -1384,6 +1369,9 @@ module Platform
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
+          if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_APPEND_ONLY_TABLES)
+          end
           if migration_applied?(CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_movements cash_counts])
           end
@@ -1420,7 +1408,10 @@ module Platform
             tables.concat(%w[payment_attempts payments])
           end
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
-            tables -= %w[branches brands organizations]
+            tables -= %w[branches brands brands]
+          end
+          if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
           end
           tables
         end
@@ -1461,12 +1452,11 @@ module Platform
           if migration_applied?(STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
             tables << "payment_reconciliation_beneficiary_contexts"
           end
-          if migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            tables.concat(%w[
-              business_action_assurances business_authentication_events
-              business_webauthn_accounts business_webauthn_ceremonies
-              business_webauthn_credentials
-            ])
+          if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(BRAND_ROOTED_ARCHITECTURE_APPLICATION_PRIVATE_TABLES)
+          end
+          if migration_applied?(PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
+            tables.concat(PERMISSION_PROFILE_AUTHORITY_APPLICATION_PRIVATE_TABLES)
           end
           tables
         end
@@ -1526,9 +1516,6 @@ module Platform
 
         def application_owner_functions
           functions = BASE_APPLICATION_OWNER_FUNCTIONS.dup
-          unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            functions.delete("identity_protect_business_authentication_history")
-          end
           if migration_applied?(POS2E_FOUNDATION_MIGRATION_VERSION)
             functions.concat(POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS)
           end
@@ -1592,6 +1579,12 @@ module Platform
           if migration_applied?(TARGET_PERMISSION_AUTHORITY_MIGRATION_VERSION)
             functions.concat(TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            functions.concat(BRAND_ROOTED_ARCHITECTURE_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
+            functions.concat(PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
+          end
           if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             functions.concat(STAGE_C_APPLICATION_OWNER_FUNCTIONS)
           end
@@ -1611,9 +1604,6 @@ module Platform
           functions = IDENTITY_AUTHORITY_FUNCTIONS.dup
           functions -= NONRENEWING_IDENTITY_SESSION_FUNCTIONS unless
             migration_applied?(NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION)
-          functions -= (BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS +
-            BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS) unless
-              migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
           functions -= (BRAND_IDENTITY_CREDENTIAL_FUNCTIONS +
             BRAND_IDENTITY_SESSION_FUNCTIONS) unless
               migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
@@ -1622,11 +1612,6 @@ module Platform
 
         def identity_credential_function_signatures
           signatures = IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES.dup
-          unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            signatures.reject! do |signature|
-              BUSINESS_WEBAUTHN_CREDENTIAL_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
-            end
-          end
           unless migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
             signatures.reject! do |signature|
               BRAND_IDENTITY_CREDENTIAL_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
@@ -1639,11 +1624,6 @@ module Platform
           signatures = IDENTITY_SESSION_FUNCTION_SIGNATURES.dup
           unless migration_applied?(NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION)
             signatures.reject! { |signature| signature.include?(".identity_validate_session(") }
-          end
-          unless migration_applied?(BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            signatures.reject! do |signature|
-              BUSINESS_WEBAUTHN_RUNTIME_FUNCTIONS.any? { |name| signature.include?(".#{name}(") }
-            end
           end
           unless migration_applied?(BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION)
             signatures.reject! do |signature|

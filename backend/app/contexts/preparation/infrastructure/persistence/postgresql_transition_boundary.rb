@@ -78,11 +78,11 @@ module Preparation
           connection.raw_connection.exec_params(
             OPEN_EXECUTION_SQL,
             [
-              operation.to_s, session_secret, authorization.organization_id,
+              operation.to_s, session_secret, authorization.brand_id,
               authorization.branch_id, ticket_id, item_id, authorization.actor_id,
               authorization.session_id, authorization.correlation_id,
               authorization.capability, authorization.authority_kind.to_s,
-              authorization.role_assignment_reference, authorization.employee_reference,
+              authorization.membership_reference, authorization.employee_reference,
               authorization.assurance_reference, authorization.authorized_at.iso8601(6),
               idempotency_key, request_fingerprint, JSON.generate(before_state)
             ]

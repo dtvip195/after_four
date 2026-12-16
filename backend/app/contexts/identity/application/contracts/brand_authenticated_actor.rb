@@ -3,7 +3,6 @@ module Identity
     module Contracts
       BrandAuthenticatedActor = Data.define(
         :user_id,
-        :organization_id,
         :brand_id,
         :branch_id,
         :workforce_branch_membership_id,

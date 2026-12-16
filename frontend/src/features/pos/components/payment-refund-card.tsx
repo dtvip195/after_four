@@ -94,7 +94,7 @@ function PaymentRefundCard(props: PaymentRefundCardProps) {
             variant="outline"
             disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("approve")}
             title="Phê duyệt yêu cầu hoàn tiền?"
-            description={`Refund ${refund?.id ?? ""} sẽ được chuyển sang bước có thể thực thi. Backend vẫn kiểm tra quyền và MFA.`}
+            description={`Refund ${refund?.id ?? ""} sẽ được chuyển sang bước có thể thực thi. Backend vẫn kiểm tra Permission Profile và Branch membership.`}
             confirmLabel="Phê duyệt hoàn tiền"
             onConfirm={props.onApprove}
           ><Check />Phê duyệt</ConfirmCommandButton>

@@ -4,7 +4,6 @@ RSpec.describe Catalog::Application::Queries::QuoteVariantCommercialTerms do
   let(:contracts) { Catalog::Application::Contracts }
   let(:reader_port) { Catalog::Application::Ports::CommercialTermsReader }
 
-  let(:organization_id) { SecureRandom.uuid }
   let(:brand_id) { SecureRandom.uuid }
   let(:branch_id) { SecureRandom.uuid }
   let(:variant_id) { SecureRandom.uuid }
@@ -14,7 +13,7 @@ RSpec.describe Catalog::Application::Queries::QuoteVariantCommercialTerms do
   let(:option_id) { SecureRandom.uuid }
   let(:price_id) { SecureRandom.uuid }
   let(:at) { Time.utc(2026, 12, 20, 2) }
-  let(:scope) { contracts::CatalogScope.new(organization_id:, brand_id:, branch_id:) }
+  let(:scope) { contracts::CatalogScope.new(brand_id:, branch_id:) }
   let(:variant_reference) { contracts::VariantReference.new(variant_id) }
   let(:modifier_group) do
     contracts::CommercialModifierGroup.new(

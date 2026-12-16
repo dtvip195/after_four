@@ -17,7 +17,7 @@ module Platform
         }.freeze
 
         CATALOG_INSERT_SQL = <<~SQL.chomp.freeze
-          INSERT INTO public.organization_audit_event_catalog (
+          INSERT INTO public.brand_audit_event_catalog (
               registration_id, producer_key, event_type, event_version, actor_type,
               system_producer_key, system_producer_version, session_reference_mode,
               target_reference_mode, target_type, correlation_mode, causation_mode,
@@ -40,8 +40,8 @@ module Platform
               'required',
               'forbidden',
               ARRAY['succeeded']::varchar[],
-              ARRAY['assurance_reference', 'role_assignment_reference']::varchar[],
-              ARRAY['assurance_reference', 'role_assignment_reference']::varchar[],
+              ARRAY['assurance_reference', 'membership_reference']::varchar[],
+              ARRAY['assurance_reference', 'membership_reference']::varchar[],
               1024,
               '#{FAILURE_CLASS}',
               'SECURITY_PROGRAM_2026-12-01_WORKSTREAM_A_EMPLOYEE_CREATED',

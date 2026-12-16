@@ -43,6 +43,68 @@ when "fresh-root-totp"
     interval: 30
   ).now
   puts "E2E_TOTP=#{JSON.generate({ code: })}"
+when "seed-branch-readiness"
+  input = JSON.parse($stdin.read)
+  brand = BrandManagement::Infrastructure::Persistence::BrandRecord.find_by!(
+    slug: input.fetch("brand_slug")
+  )
+  branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find_by!(
+    brand_id: brand.id,
+    name: input.fetch("branch_name")
+  )
+  category = Catalog::Infrastructure::Persistence::CategoryRecord.find_or_create_by!(
+    brand_id: brand.id,
+    code: "E2E_READY"
+  ) do |record|
+    record.name = "E2E Readiness"
+    record.position = 0
+    record.lifecycle_status = "draft"
+  end
+  category.update!(lifecycle_status: "active") unless category.lifecycle_status == "active"
+  product = Catalog::Infrastructure::Persistence::ProductRecord.find_or_create_by!(
+    brand_id: brand.id,
+    code: "E2E_READY_PRODUCT"
+  ) do |record|
+    record.category_id = category.id
+    record.name = "E2E Readiness Product"
+    record.lifecycle_status = "draft"
+  end
+  variant = Catalog::Infrastructure::Persistence::ProductVariantRecord.find_or_create_by!(
+    brand_id: brand.id,
+    code: "E2E_READY_VARIANT"
+  ) do |record|
+    record.product_id = product.id
+    record.name = "E2E Readiness Variant"
+    record.position = 0
+    record.lifecycle_status = "draft"
+    record.is_default = false
+    record.customer_visible = true
+  end
+  unless variant.lifecycle_status == "active" && variant.is_default
+    variant.update!(lifecycle_status: "active", is_default: true, customer_visible: true)
+  end
+  product.update!(lifecycle_status: "active") unless product.lifecycle_status == "active"
+  Catalog::Infrastructure::Persistence::BranchAssortmentRecord.find_or_create_by!(
+    branch_id: branch.id,
+    variant_id: variant.id
+  ) do |record|
+    record.brand_id = brand.id
+    record.included = true
+    record.available = true
+    record.position = 0
+  end
+  Catalog::Infrastructure::Persistence::BranchMenuRecord.find_or_initialize_by(
+    branch_id: branch.id
+  ).tap do |menu|
+    menu.assign_attributes(
+      brand_id: brand.id,
+      publication_status: "published",
+      published_at: Time.current,
+      publication_revision: [ menu.publication_revision.to_i, 1 ].max
+    )
+    menu.save!
+  end
+  puts "E2E_BRANCH_READINESS=#{JSON.generate({ brand_id: brand.id, branch_id: branch.id })}"
 else
   abort "Unknown Platform Administration E2E operation"
 end

@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-**Date:** 2026-12-01; public/private edge reconciliation 2026-12-14
+**Date:** 2026-12-01; public/LAN-only edge reconciliation 2026-12-16
 
 **Authority:** Delegated Security Program implementation; no Production deployment or Production Authorization
 
@@ -27,11 +27,11 @@ public loopback ingress                 private Root loopback ingress
 
 The proof topology is [`backend/compose.production-proof.yml`](../../backend/compose.production-proof.yml). It has separate ingress, public-upstream, private-upstream and data networks plus two loopback edges:
 
-- `edge` serves the public business SPA/API and denies every Platform Root path; `private_root_edge` serves only the Root SPA/API. Each has its own non-internal proof ingress network so Docker Desktop can publish its loopback test port. They do not share an ingress network;
+- `edge` serves the public business SPA/API and denies every Platform Root path; `private_root_edge` serves only the Root SPA/API. Each edge has its own non-internal ingress network so its explicitly bound host socket is reachable, and each uses a different internal upstream network. The edges share no ingress or upstream network;
 - the internal public upstream connects only public edge, runtime and authentication; the internal private upstream connects only private edge and runtime. Authentication cannot resolve or route to private edge;
 - the internal `data` network connects runtime web, authentication, worker, migration, provisioning, PostgreSQL and Redis and has no external routing.
 
-PostgreSQL, Redis, runtime web, and authentication have no published host port. Both edges bind distinct `127.0.0.1` ports; the public tunnel and private VPN remain external to this proof. A real deployment must supply separately verified TLS, tunnel/VPN ACL, DNS, firewall, monitoring and availability evidence.
+PostgreSQL, Redis, runtime web, and authentication have no published host port. Both proof edges bind distinct `127.0.0.1` ports. The private proof edge terminates TLS with a disposable certificate and the proof client verifies its hostname/chain. The public Cloudflare account and real same-LAN boundary remain external. A real deployment must supply separately verified trusted Root TLS, internal DNS, static LAN binding, Windows Firewall source policy, router/WLAN isolation, monitoring and availability evidence. Production LAN enforcement remains **NOT VERIFIED**.
 
 ## 3. Container controls
 

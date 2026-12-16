@@ -126,7 +126,7 @@ Every row below is `EXISTING_LEGACY_BEHAVIOR`. No exact event has canonical Owne
 | `preparation.dispatch_requested` | Preparation `#dispatch_requested` | New Dispatch intent; target `PreparationDispatch` | Raw caller actor UUID; Dispatch Branch; no Organization | `order_id` | `preparation.dispatch_requested:<command key>`; Dispatch/Outbox transaction | Failure rolls back Dispatch and Outbox; verified |
 | `preparation.dispatch_retry_requested` | Preparation `#dispatch_retry_requested` | Outbox requeue; target `PreparationDispatch` | Raw caller actor UUID; Dispatch Branch; no Organization | Empty | `preparation.dispatch_retry:<dispatch id>:<command key>`; audit lookup supplies replay evidence | Failure rolls back Outbox update; concurrency spec expects one audit row |
 
-Sources: [Orders adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_audit_log.rb), [Payments adapter](../../backend/app/contexts/payments/infrastructure/adapters/active_record_audit_log.rb), [Preparation adapter](../../backend/app/contexts/preparation/infrastructure/adapters/active_record_audit_log.rb), [transaction evidence](../../backend/spec/integration/ordering_transaction_failure_evidence_spec.rb), and [Preparation recovery evidence](../../backend/spec/domains/preparation/infrastructure/transaction_recovery_spec.rb).
+Sources: [Orders Branch adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_branch_audit_log.rb), [Payments canonical adapter](../../backend/app/composition/payment_audit_adapter.rb), [Preparation adapter](../../backend/app/contexts/preparation/infrastructure/adapters/active_record_audit_log.rb), [transaction evidence](../../backend/spec/integration/ordering_transaction_failure_evidence_spec.rb), and [Preparation recovery evidence](../../backend/spec/domains/preparation/infrastructure/transaction_recovery_spec.rb).
 
 ### 3.2 Proposed candidate catalog
 
@@ -209,7 +209,7 @@ All assignments are recommendations. Existing transaction tests verify behavior 
 
 ### 5.1 Existing behavior
 
-The only discovered system audit writer is `order.payment_window_expired`, invoked through `ExpirePendingOrdersJob`. It stores `actor_type=system` and no actor ID, but records no stable producer identity, run identity, deployment/environment identity, scheduler origin, or protected assertion. This satisfies only actor-shape separation, not the confirmed provenance requirement ([job](../../backend/app/jobs/expire_pending_orders_job.rb), [adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_audit_log.rb#L43)).
+The only discovered system audit writer is `order.payment_window_expired`, invoked through `ExpirePendingOrdersJob`. It stores `actor_type=system` and no actor ID, but records no stable producer identity, run identity, deployment/environment identity, scheduler origin, or protected assertion. This satisfies only actor-shape separation, not the confirmed provenance requirement ([job](../../backend/app/jobs/expire_pending_orders_job.rb), [adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_branch_audit_log.rb)).
 
 ### 5.2 Provenance alternatives
 

@@ -31,14 +31,13 @@ function CatalogContextPanel({
   onRetry,
 }: CatalogContextPanelProps) {
   if (error) {
-    const stepUpRequired = error.status === 403
     return (
-      <Alert variant={stepUpRequired ? "default" : "destructive"}>
+      <Alert variant="destructive">
         <ShieldAlert aria-hidden="true" />
-        <AlertTitle>{stepUpRequired ? "Cần xác thực tăng cường" : "Không tải được phạm vi"}</AlertTitle>
+        <AlertTitle>Không tải được phạm vi</AlertTitle>
         <AlertDescription>
-          {stepUpRequired
-            ? "Identity chưa cung cấp bằng chứng MFA cho catalog.read. Không có phạm vi Brand/Branch nào được suy đoán ở phía trình duyệt."
+          {error.status === 403
+            ? "Phiên hiện tại không có quyền catalog.read. Không có phạm vi Brand/Branch nào được suy đoán ở phía trình duyệt."
             : error.message}
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
             <RefreshCw aria-hidden="true" /> Thử lại

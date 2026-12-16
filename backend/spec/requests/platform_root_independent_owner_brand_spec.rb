@@ -82,7 +82,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
   end
 
-  it "creates an unassigned Owner, creates an independent Brand, then assigns the existing Owner" do
+  it "creates an unassigned Owner, issues the 72-hour initial invitation, and assigns only on acceptance" do
     travel_to(Time.utc(2026, 12, 15, 4, 0, 0)) do
       initialize_and_sign_in
 
@@ -91,6 +91,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         params: {
           owner_id: "owner.one",
           owner_name: "Owner One",
+          email: "owner.one@example.test",
           password: "owner correct horse battery staple",
           password_confirmation: "owner correct horse battery staple"
         },
@@ -107,20 +108,44 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         as: :json
       expect(response).to have_http_status(:created), response.body
       brand_id = response.parsed_body.dig("data", "brand", "id")
-      brand = BrandManagement::Infrastructure::Persistence::BrandRecord.find(brand_id)
-      expect(brand.organization_id).to be_nil
-      ActiveRecord::Base.connection.execute(
-        "SET CONSTRAINTS brands_validate_compatibility_anchor IMMEDIATE"
-      )
+      expect(BrandManagement::Infrastructure::Persistence::BrandRecord.find(brand_id))
+        .to have_attributes(name: "Independent Brand", slug: "independent-root-brand")
 
-      step_up("platform.owner.brand_assignment.create", target_id: brand_id)
+      step_up("platform.owner.initial_invitation.create", target_id: brand_id)
       post "/api/v1/platform/administration/brands/#{brand_id}/owners",
         params: { owner_identity_id: owner_id },
         headers: root_headers,
         as: :json
       expect(response).to have_http_status(:created), response.body
+      token = response.parsed_body.dig("data", "delivery_token")
+      expect(response.parsed_body.dig("data", "invitation", "expires_at"))
+        .to eq(72.hours.from_now.iso8601(3))
+      expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.count).to eq(0)
+
+      post "/api/v1/owner/invitations/acceptance",
+        params: {
+          token:,
+          owner_id: "owner.one",
+          password: "owner correct horse battery staple"
+        },
+        headers: origin_headers,
+        as: :json
+      expect(response).to have_http_status(:created), response.body
       expect(Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.last)
         .to have_attributes(owner_identity_id: owner_id, brand_id:, status: "active")
+      assignment_id = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.last.id
+      retained_evidence = ActiveRecord::Base.connection.select_one(<<~SQL)
+        SELECT id, brand_id, owner_identity_id, status, governance_policy_version
+        FROM owner_assignment_history
+        WHERE id = #{ActiveRecord::Base.connection.quote(assignment_id)}
+      SQL
+      expect(retained_evidence).to include(
+        "id" => assignment_id,
+        "brand_id" => brand_id,
+        "owner_identity_id" => owner_id,
+        "status" => "active",
+        "governance_policy_version" => "qualified-majority-v2"
+      )
 
       post "/api/v1/owner/authentication/verification",
         params: {
@@ -156,6 +181,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
           params: {
             owner_id: "owner.blocked",
             owner_name: "Blocked Owner",
+            email: "owner.blocked@example.test",
             password: "owner correct horse battery staple",
             password_confirmation: "owner correct horse battery staple"
           },
@@ -174,6 +200,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
           params: {
             owner_id: "owner.expired",
             owner_name: "Expired Owner",
+            email: "owner.expired@example.test",
             password: "owner correct horse battery staple",
             password_confirmation: "owner correct horse battery staple"
           },
@@ -198,6 +225,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         params: {
           owner_id: "??",
           owner_name: "",
+          email: "not-an-email",
           password: "short",
           password_confirmation: "different"
         },
@@ -214,6 +242,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         params: {
           owner_id: "owner.corrected",
           owner_name: "Corrected Owner",
+          email: "owner.corrected@example.test",
           password: "owner correct horse battery staple",
           password_confirmation: "owner correct horse battery staple"
         },
@@ -233,6 +262,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
       input = {
         owner_id: "owner.duplicate",
         owner_name: "Duplicate Owner",
+        email: "owner.duplicate@example.test",
         password: "owner correct horse battery staple",
         password_confirmation: "owner correct horse battery staple"
       }
@@ -255,7 +285,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
     end
   end
 
-  it "does not expose Root Branch or Organization mutation routes" do
+  it "does not expose Root Branch mutation routes" do
     travel_to(Time.utc(2026, 12, 15, 5, 0, 0)) do
       initialize_and_sign_in
 
@@ -264,36 +294,6 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
         headers: root_headers,
         as: :json
       expect(response).to have_http_status(:not_found)
-
-      post "/api/v1/platform/administration/organizations",
-        params: {},
-        headers: root_headers,
-        as: :json
-      expect(response).to have_http_status(:not_found)
-
-      get "/api/v1/platform/administration/organizations",
-        headers: root_headers,
-        as: :json
-      expect(response).to have_http_status(:not_found)
     end
-  end
-
-  it "keeps legacy Owner Organization mutations outside the target API namespace" do
-    post "/api/v1/owner/administration/organizations", params: {}, as: :json
-    expect(response).to have_http_status(:not_found)
-
-    post "/api/v1/owner/administration/branches", params: {}, as: :json
-    expect(response).to have_http_status(:not_found)
-
-    post "/api/v1/owner/migration/organization/administration/organizations",
-      params: {}, as: :json
-    expect(response).to have_http_status(:unauthorized)
-
-    post "/api/v1/owner/migration/organization/administration/branches",
-      params: {}, as: :json
-    expect(response).to have_http_status(:unauthorized)
-
-    get "/api/v1/platform/migration/organization/administration/organizations", as: :json
-    expect(response).to have_http_status(:unauthorized)
   end
 end

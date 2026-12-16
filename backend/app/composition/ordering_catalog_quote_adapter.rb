@@ -31,7 +31,7 @@ class OrderingCatalogQuoteAdapter
 
     map_quote(result.quote, selections)
   rescue ArgumentError, Catalog::Application::Errors::UnexpectedFailure,
-    Organization::Application::Errors::UnexpectedFailure
+    BrandManagement::Application::Errors::UnexpectedFailure
     OrdersPort::Result.inconsistent
   end
 
@@ -40,15 +40,14 @@ class OrderingCatalogQuoteAdapter
   attr_reader :scope_resolver, :quote_query
 
   def resolve_scope(authorization)
-    result = Organization::Application::Queries::ResolveBranchAncestry.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
-    ).call(Organization::Application::Contracts::BranchReference.new(authorization.branch_id))
-    unless result.resolved? && result.ancestry.organization_id.value == authorization.organization_id
+    result = BrandManagement::Application::Queries::ResolveBranchAncestry.new(
+      reader: BrandManagement::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
+    ).call(BrandManagement::Application::Contracts::BranchReference.new(authorization.branch_id))
+    unless result.resolved? && result.ancestry.brand_id.value == authorization.brand_id
       raise ArgumentError, "Order authorization Branch ancestry is invalid"
     end
 
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: authorization.organization_id,
       brand_id: result.ancestry.brand_id.value,
       branch_id: authorization.branch_id
     )

@@ -3,30 +3,22 @@ require "rails_helper"
 RSpec.describe "POS Order operations API", type: :request do
   self.use_transactional_tests = false
 
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "pos-order-operations-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
 
   after do
@@ -34,7 +26,7 @@ RSpec.describe "POS Order operations API", type: :request do
     truncate_guards.each do |table, trigger|
       connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}")
     end
-    connection.execute("TRUNCATE TABLE public.organizations CASCADE")
+    connection.execute("TRUNCATE TABLE public.brands CASCADE")
   ensure
     truncate_guards.reverse_each do |table, trigger|
       connection&.execute("ALTER TABLE public.#{table} ENABLE TRIGGER #{trigger}")
@@ -44,7 +36,7 @@ RSpec.describe "POS Order operations API", type: :request do
   it "creates, edits, and confirms an Order using only server-derived commercial terms" do
     variant = create_sellable_variant
     cookie, csrf = sign_in_owner
-    %w[pos.orders.create pos.orders.update pos.orders.confirm].each { |capability| grant_owner_mfa(capability) }
+    %w[pos.orders.create pos.orders.update pos.orders.confirm].each { |capability| grant_workforce_capability(capability) }
     headers = mutation_headers(cookie, csrf)
 
     post "/api/v1/branches/#{branch.id}/orders",
@@ -98,8 +90,8 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(payment).to have_attributes(target_amount: 66_000, currency_code: "VND")
     expect(response.parsed_body.dig("meta", "payment_reference")).to eq(payment.id)
 
-    audit_events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
-      .where(organization_id: organization.id, target_id: order_id)
+    audit_events = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord
+      .where(brand_id: brand.id, target_id: order_id)
       .order(:occurred_at)
     expect(audit_events.pluck(:producer_key).uniq).to eq([ "orders.pos_operations" ])
     expect(audit_events.pluck(:event_version).uniq).to eq([ 1 ])
@@ -123,7 +115,8 @@ RSpec.describe "POS Order operations API", type: :request do
       as: :json
     expect(response).to have_http_status(:created)
     token = response.parsed_body.dig("session", "token")
-    grant_owner_mfa("pos.orders.create")
+    select_permission_profile_branch_with_bearer(membership: workforce_membership, token:)
+    grant_workforce_capability("pos.orders.create")
 
     post "/api/v1/branches/#{branch.id}/orders",
       params: { data: { channel: "takeaway", currency_code: "VND" } },
@@ -142,7 +135,8 @@ RSpec.describe "POS Order operations API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       as: :json
     token = response.parsed_body.dig("session", "token")
-    grant_owner_mfa("pos.orders.create")
+    select_permission_profile_branch_with_bearer(membership: workforce_membership, token:)
+    grant_workforce_capability("pos.orders.create")
     headers = {
       "Authorization" => "Bearer #{token}",
       "Idempotency-Key" => "mobile-order-lost-response-001"
@@ -169,8 +163,9 @@ RSpec.describe "POS Order operations API", type: :request do
       as: :json
     token = response.parsed_body.dig("session", "token")
     session_id = response.parsed_body.dig("session", "id")
-    grant_owner_mfa("pos.orders.create")
-    grant_owner_mfa("pos.catalog.menu.read")
+    select_permission_profile_branch_with_bearer(membership: workforce_membership, token:)
+    grant_workforce_capability("pos.orders.create")
+    grant_workforce_capability("pos.catalog.menu.read")
     idempotency_key = "mobile-order-reconcile-001"
     authorization = { "Authorization" => "Bearer #{token}" }
 
@@ -219,9 +214,9 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(response.parsed_body.dig("data", 0, "attributes", "outcome")).to eq("unknown")
   end
 
-  it "rejects client prices, missing mutation proofs, and another Organization Branch" do
+  it "rejects client prices, missing mutation proofs, and another Brand Branch" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.orders.create")
+    grant_workforce_capability("pos.orders.create")
     headers = mutation_headers(cookie, csrf)
 
     post "/api/v1/branches/#{branch.id}/orders",
@@ -236,7 +231,7 @@ RSpec.describe "POS Order operations API", type: :request do
         data: {
           channel: "takeaway",
           actor_id: SecureRandom.uuid,
-          organization_id: organization.id,
+          brand_id: brand.id,
           capability: "pos.orders.create"
         }
       },
@@ -262,7 +257,7 @@ RSpec.describe "POS Order operations API", type: :request do
   it "returns structured validation errors for missing fields and non-integer quantities" do
     variant = create_sellable_variant
     cookie, csrf = sign_in_owner
-    %w[pos.orders.create pos.orders.update].each { |capability| grant_owner_mfa(capability) }
+    %w[pos.orders.create pos.orders.update].each { |capability| grant_workforce_capability(capability) }
     headers = mutation_headers(cookie, csrf)
 
     post "/api/v1/branches/#{branch.id}/orders",
@@ -308,7 +303,7 @@ RSpec.describe "POS Order operations API", type: :request do
 
   it "keeps an optional dine-in table reference across reloads and records attributable corrections" do
     cookie, csrf = sign_in_owner
-    %w[pos.orders.create pos.orders.update pos.orders.read].each { |capability| grant_owner_mfa(capability) }
+    %w[pos.orders.create pos.orders.update pos.orders.read].each { |capability| grant_workforce_capability(capability) }
     headers = mutation_headers(cookie, csrf)
 
     post "/api/v1/branches/#{branch.id}/orders",
@@ -373,24 +368,14 @@ RSpec.describe "POS Order operations API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def mutation_headers(cookie, csrf)
@@ -429,7 +414,6 @@ RSpec.describe "POS Order operations API", type: :request do
       publication_decision_reference: SecureRandom.uuid
     )
     Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       publication_status: "published",
@@ -443,18 +427,11 @@ RSpec.describe "POS Order operations API", type: :request do
     [
       %w[audit_events audit_events_reject_truncate],
       %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
-      %w[business_action_assurances business_action_assurances_reject_truncate],
-      %w[business_authentication_events business_authentication_events_reject_truncate],
-      %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],
-      %w[owner_membership_decisions owner_membership_decisions_reject_truncate],
-      %w[owner_membership_proposals owner_membership_proposals_reject_truncate],
-      %w[organization_audit_events organization_audit_events_reject_truncate],
+      %w[brand_audit_events brand_audit_events_reject_truncate],
       %w[platform_administration_events platform_administration_events_reject_truncate],
-      %w[role_assignments role_assignments_reject_truncate],
-      %w[session_mfa_assurances session_mfa_assurances_reject_truncate],
       %w[user_employee_links user_employee_links_reject_truncate]
-    ]
+    ] + immutable_authority_truncate_guards
   end
 end

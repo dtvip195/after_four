@@ -59,11 +59,16 @@ module AccessControl
           )
           return unless report_dimension_allowed?(revision.id, capability_code)
 
+          granted_capabilities = Grant.where(permission_profile_revision_id: revision.id)
+            .order(:capability_code)
+            .pluck(:capability_code)
+
           {
-            organization_id: membership.branch.organization_id,
+            brand_id: membership.branch.brand_id,
             branch_id: membership.branch_id,
             membership_id: membership.id,
-            classification: user.classification
+            classification: user.classification,
+            granted_capabilities:
           }.freeze
         end
 

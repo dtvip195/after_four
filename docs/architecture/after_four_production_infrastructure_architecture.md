@@ -1,7 +1,7 @@
 # AFTER FOUR Production Infrastructure Architecture
 
 **Document status:** ACTIVE  
-**Implementation state:** Public/private container baseline implemented; hosting activation pending
+**Implementation state:** Public/LAN-only container baseline implemented; physical-host activation pending
 **Document ID:** `AF-PLATFORM-INFRA-001`  
 **Date:** 2026-12-06
 
@@ -14,8 +14,8 @@ Internet → Cloudflare Tunnel (outbound, no router forwarding)
       ├→ runtime Rails API
       └→ authentication Rails API
 
-authorized private device → Tailscale HTTPS/VPN
-  → private_root_edge (exact private host; Root surfaces only)
+authorized computer on the same internal LAN → trusted HTTPS on static server LAN address
+  → private_root_edge (exact internal host; Root surfaces only; TLS terminated here)
       ├→ Platform Root SPA
       ├→ Root runtime API
       └→ Root authentication/bootstrap/recovery API
@@ -32,21 +32,21 @@ private data network
   → one-shot provisioning job (provisioning authority; no Rails secret)
 ```
 
-The checked Rails production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. The separate frontend image builds with Node and runs only compiled assets in Nginx as UID/GID 101; Node/npm are absent from that runtime. PostgreSQL is unpublished. Only `public_edge` joins the public-tunnel network; the cloudflared connector has no route to `private_root_edge`. Public edge/authentication share `public_application`. Private Root edge uses a dedicated host-ingress network for its loopback-published port and shares only `private_root` with backend runtime. No other service joins `private_ingress`, and authentication has no private-edge route. The local proof topology separates those networks and runtime, authentication, migration, provisioning and database credentials.
+The checked Rails production image is multi-stage, runs as UID/GID 10001, has a read-only root, drops all Linux capabilities, enables `no-new-privileges`, and uses bounded `noexec,nosuid` tmpfs mounts. The separate frontend image builds with Node and runs only compiled assets in Nginx as UID/GID 101; Node/npm are absent from that runtime. PostgreSQL is unpublished. Only `public_edge` joins the public-tunnel network; the cloudflared connector has no route to `private_root_edge`. Public edge/authentication share `public_application`. Private Root edge alone joins its non-internal `private_ingress` network for the explicitly bound LAN TLS listener and separately shares the internal `private_root` network with backend runtime. Authentication has no private-edge route. The local proof topology separates those networks and runtime, authentication, migration, provisioning and database credentials.
 
-The initial runtime target is Windows 10 Education with WSL2 and Docker Desktop. Images are built on the MacBook and pulled/imported by immutable reference; the runtime host does not contain application source or build toolchains. Actual Windows support/ESU, architecture, resource allocation and hardware acceptance remain external gates.
+The initial runtime target is Windows 11 with WSL2 and Docker Desktop. Images are built on the MacBook and pulled/imported by immutable reference; the runtime host does not contain application source or build toolchains. Exact edition/build support, architecture, resource allocation and hardware acceptance remain external gates.
 
-The reverse proxy must terminate or receive trusted managed TLS, preserve the exact `Host`, set `X-Forwarded-Proto=https`, replace rather than trust client forwarding headers, and impose request/header/body/time limits. Password and business WebAuthn credential operations route only to the authentication process. Platform Root, Owner and Workforce credential workflows use their existing direct persistence adapters and therefore remain on the least-privilege runtime process; they do not grant the authentication database principal direct table access. Production Rails forces SSL/HSTS, authorizes explicit hosts, uses `__Host-` secure cookies, returns defensive frame/content/referrer/permissions headers, and keeps privileged responses uncached.
+The public proxy receives trusted managed TLS from Cloudflare. The private Root edge terminates TLS directly from file-backed certificate/key secrets, permits only TLS 1.2/1.3, preserves the exact `Host`, sets `X-Forwarded-Proto=https`, replaces rather than trusts client forwarding headers, and imposes request/header/body/time limits. Password and business WebAuthn credential operations route only to the authentication process. Platform Root, Owner and Workforce credential workflows use their existing direct persistence adapters and therefore remain on the least-privilege runtime process; they do not grant the authentication database principal direct table access. Production Rails forces SSL/HSTS, authorizes explicit hosts, uses `__Host-` secure cookies, returns defensive frame/content/referrer/permissions headers, and keeps privileged responses uncached.
 
 ## 2. Network and administrative boundaries
 
-- Publish no router port. Cloudflare Tunnel supplies public HTTPS outbound through a dedicated Docker network and an unpublished public edge; Tailscale supplies private Root HTTPS through the only loopback-published edge.
+- Publish no router port. Cloudflare Tunnel supplies public HTTPS outbound through a dedicated Docker network and an unpublished public edge. Private Root HTTPS binds only the server's static LAN address; Windows Firewall permits the exact internal LAN CIDR on the Private profile and denies other inbound sources by default.
 - Require TLS 1.2 or newer and prefer TLS 1.3; automate certificate renewal and expiry alerts.
 - Keep Rails, workers and PostgreSQL on private subnets/security groups. PostgreSQL accepts only named application/migration/backup sources.
 - Do not expose Rails consoles, database consoles, Solid Queue administration or provider dashboards publicly.
-- Administrative access uses named private-network identities, phishing-resistant MFA, short-lived elevation, device controls and audit logs. No shared SSH/RDP/database accounts.
+- Host administration remains on-site console only. No VPN, Tailscale, shared SSH/RDP/database account, or remote Root exception is authorized.
 - Public Nginx denies normalized `/platform` and `/api/v1/platform` routes and unknown hosts. Private Nginx denies all non-Root application routes. Rails independently requires the private Root origin, ingress-plane marker and raw immediate TCP peer inside the exact private proxy CIDR in Production; a public proxy cannot forge the marker into Root access.
-- Business and Root WebAuthn use independent exact origins/RP IDs so the private tailnet HTTPS name does not widen public credential authority.
+- Business and Root WebAuthn use independent exact origins/RP IDs so the internal LAN hostname does not widen public credential authority.
 - Runtime roles cannot create/alter/drop schema, bypass RLS-style scope rules, own tables or grant privileges. Migration and provisioning credentials are one-shot release secrets, not mounted into runtime.
 - Controlled Support Access remains application-mediated, Brand-approved, scoped, time-limited, read-only and auditable; infrastructure access does not create a hidden business-data bypass.
 
@@ -88,4 +88,4 @@ External log, metrics, tracing, dashboard and paging products are not selected b
 
 ## 7. Unverified external controls
 
-No Production cloud account, café PC, TLS endpoint, firewall, secret manager, WAF, SIEM, alert receiver, provider account, VPN device or DNS record was accessed. The architecture is locally testable configuration, not evidence that those external controls exist. See [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md).
+No Production cloud account, café server, trusted Root TLS endpoint, effective Windows Firewall policy, secret manager, WAF, SIEM, alert receiver, provider account, internal DNS record or router/WLAN configuration was accessed. Production LAN enforcement is **NOT VERIFIED**. The architecture is locally testable configuration, not evidence that those external controls exist. See [ADR-0023](adr/0023-public-private-ingress-and-cafe-server-runtime.md).

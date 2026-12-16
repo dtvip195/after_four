@@ -98,7 +98,7 @@ No pre-existing table, column, constraint, trigger, index, function, or data def
 
 ### 4.1 Employee identity and reconstitution
 
-[`employee_id.rb`](../../../backend/app/contexts/workforce/domain/value_objects/employee_id.rb) lines 5–15 and [`organization_reference.rb`](../../../backend/app/contexts/workforce/domain/value_objects/organization_reference.rb) lines 5–15 accept only lowercase canonical UUID text, duplicate and freeze the supplied string, and freeze the Value Object.
+[`employee_id.rb`](../../../backend/app/contexts/workforce/domain/value_objects/employee_id.rb) lines 5–15 and the historical `organization_reference.rb` lines 5–15 accepted only lowercase canonical UUID text, duplicated and froze the supplied string, and froze the Value Object. The latter was removed by ADR-0026.
 
 [`employee.rb`](../../../backend/app/contexts/workforce/domain/aggregates/employee.rb) lines 8–18 requires new identity version zero. Lines 20–51 require the two context-local Value Object types and a nonnegative integer version during reconstitution, expose no mutation, and freeze the Aggregate. No Employee existence predicate is interpreted as employment, Branch eligibility, or authorization.
 

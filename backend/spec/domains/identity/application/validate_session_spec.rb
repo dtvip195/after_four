@@ -4,7 +4,7 @@ RSpec.describe Identity::Application::UseCases::ValidateSession do
   it "issues a trusted context only from a non-renewing verified-session result" do
     actor = Identity::Application::Contracts::AuthenticatedActor.new(
       user_id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       session_id: SecureRandom.uuid
     )
     session_store = instance_double(Identity::Application::Ports::SessionStore)
@@ -14,7 +14,7 @@ RSpec.describe Identity::Application::UseCases::ValidateSession do
 
     expect(context).to have_attributes(
       user_id: actor.user_id,
-      organization_id: actor.organization_id,
+      brand_id: actor.brand_id,
       session_id: actor.session_id
     )
     expect(Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)).to be(true)

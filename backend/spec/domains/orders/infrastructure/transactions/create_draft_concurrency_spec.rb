@@ -63,7 +63,7 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
   end
 
   def creation_attributes(branch_id:, idempotency_key:)
-    branch = Organization::Infrastructure::Persistence::BranchRecord.find(branch_id)
+    branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch_id)
     now = Time.utc(2026, 11, 14, 10, 0, 0)
     {
       authorization: issue_order_command_authorization(
@@ -151,17 +151,17 @@ RSpec.describe "concurrent draft creation idempotency", :concurrency do
 
     delete_audit_events_as_database_owner(AuditEvent.where(branch_id: branch_id))
     truncate_order_aggregates_as_database_owner
-    branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
-    organization = branch&.brand&.organization
-    delete_order_organization_audit_events(organization.id) if organization
+    branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
+    brand = branch&.brand
+    delete_order_brand_audit_events(brand.id) if brand
     delete_order_reference_fixture(branch_id)
   end
 
 
   def order_audit_events(branch_id)
-    branch = Organization::Infrastructure::Persistence::BranchRecord.find(branch_id)
-    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-      organization_id: branch.brand.organization_id,
+    branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch_id)
+    Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+      brand_id: branch.brand_id,
       producer_key: "orders.pos_operations",
       event_type: "orders.order.created"
     )

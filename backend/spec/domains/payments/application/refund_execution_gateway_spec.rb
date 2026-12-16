@@ -9,7 +9,7 @@ RSpec.describe PaymentRefundExecutionAdapter do
   def refund(method)
     Payments::Application::Ports::RefundRepository::Refund.new(
       id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid,
       order_id: SecureRandom.uuid,
       payment_id: SecureRandom.uuid,

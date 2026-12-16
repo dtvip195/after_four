@@ -35,7 +35,7 @@ RSpec.describe "Preparation Dispatch intake" do
         .pluck(:status)
     ).to eq(%w[succeeded succeeded])
 
-    audit = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by!(
+    audit = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find_by!(
       producer_key: "preparation.dispatch_consumer",
       event_type: "preparation.ticket.created",
       target_id: first.ticket.id
@@ -71,7 +71,7 @@ RSpec.describe "Preparation Dispatch intake" do
     expect(source.fetch(:dispatch).reload.status).to eq("pending")
     expect(source.fetch(:event).reload.status).to eq("pending")
     expect(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
         producer_key: "preparation.dispatch_consumer"
       )
     ).to be_empty
@@ -151,7 +151,7 @@ RSpec.describe "Preparation Dispatch intake" do
     expect(Preparation::Infrastructure::Persistence::PreparationTicketRecord.count).to eq(1)
     expect(Preparation::Infrastructure::Persistence::PreparationItemRecord.count).to eq(1)
     expect(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
         producer_key: "preparation.dispatch_consumer"
       ).count
     ).to eq(1)
@@ -468,14 +468,14 @@ RSpec.describe "Preparation Dispatch intake" do
       END;
       $$ LANGUAGE plpgsql;
       CREATE TRIGGER fail_preparation_system_audit
-      BEFORE INSERT ON public.organization_audit_events
+      BEFORE INSERT ON public.brand_audit_events
       FOR EACH ROW EXECUTE FUNCTION fail_preparation_system_audit();
     SQL
   end
 
   def remove_audit_failure!
     ActiveRecord::Base.connection.execute(
-      "DROP TRIGGER IF EXISTS fail_preparation_system_audit ON public.organization_audit_events"
+      "DROP TRIGGER IF EXISTS fail_preparation_system_audit ON public.brand_audit_events"
     )
     ActiveRecord::Base.connection.execute("DROP FUNCTION IF EXISTS fail_preparation_system_audit()")
   end
@@ -484,14 +484,14 @@ RSpec.describe "Preparation Dispatch intake" do
   def cleanup_intake_evidence!
     remove_audit_failure!
     ActiveRecord::Base.connection.execute <<~SQL
-      ALTER TABLE public.organization_audit_events
-        DISABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE public.brand_audit_events
+        DISABLE TRIGGER brand_audit_events_reject_truncate;
       ALTER TABLE public.audit_events DISABLE TRIGGER audit_events_reject_truncate;
-      TRUNCATE TABLE public.organization_audit_events, public.audit_events,
+      TRUNCATE TABLE public.brand_audit_events, public.audit_events,
         public.outbox_events, public.orders CASCADE;
       ALTER TABLE public.audit_events ENABLE TRIGGER audit_events_reject_truncate;
-      ALTER TABLE public.organization_audit_events
-        ENABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE public.brand_audit_events
+        ENABLE TRIGGER brand_audit_events_reject_truncate;
     SQL
   end
 end

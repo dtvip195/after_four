@@ -2,12 +2,12 @@ module Identity
   module Application
     module Contracts
       class EmployeeBranchScopeEvidence
-        attr_reader :employee_id, :organization_id, :branch_id, :assignment_reference
+        attr_reader :employee_id, :brand_id, :branch_id, :assignment_reference
 
-        def initialize(employee_id:, organization_id:, branch_id:, assignment_reference:)
+        def initialize(employee_id:, brand_id:, branch_id:, assignment_reference:)
           @employee_id = uuid(employee_id, :employee_id)
-          unless organization_id.is_a?(IdentityOrganizationReference)
-            raise ArgumentError, "organization_id must be an IdentityOrganizationReference"
+          unless brand_id.is_a?(IdentityBrandReference)
+            raise ArgumentError, "brand_id must be an IdentityBrandReference"
           end
           unless branch_id.is_a?(IdentityBranchReference)
             raise ArgumentError, "branch_id must be an IdentityBranchReference"
@@ -16,7 +16,7 @@ module Identity
             raise ArgumentError, "assignment_reference must be a SafeFailureReference"
           end
 
-          @organization_id = organization_id
+          @brand_id = brand_id
           @branch_id = branch_id
           @assignment_reference = assignment_reference
           freeze

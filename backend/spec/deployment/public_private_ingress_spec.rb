@@ -71,8 +71,16 @@ RSpec.describe "public/private production ingress" do
     expect(private_nginx).to include("proxy_set_header X-After-Four-Ingress-Plane private-root;")
     expect(private_nginx).to include('Strict-Transport-Security "max-age=31536000" always')
     expect(private_nginx).to include("root /usr/share/nginx/private-root;")
-    expect(private_nginx).to include("listen 8080 proxy_protocol;")
-    expect(private_nginx).to include("proxy_set_header X-Forwarded-For $proxy_protocol_addr;")
+    expect(private_nginx).to include("listen 8080 ssl;")
+    expect(private_nginx).to include(
+      "ssl_certificate /run/secrets/private_root_tls_certificate;",
+      "ssl_certificate_key /run/secrets/private_root_tls_private_key;",
+      "ssl_protocols TLSv1.2 TLSv1.3;"
+    )
+    expect(private_nginx).to include("${PRIVATE_ROOT_LAN_CIDR} 1;")
+    expect(private_nginx).to include("if ($after_four_lan_client = 0) { return 404; }")
+    expect(private_nginx).to include("proxy_set_header X-Forwarded-For $remote_addr;")
+    expect(private_nginx).not_to include("proxy_protocol", "$proxy_protocol_addr")
     expect(private_nginx).not_to include("$proxy_add_x_forwarded_for")
     expect(private_nginx).to include("log_format after_four_json escape=json", '"uri":"$uri"')
     expect(private_nginx).to include('Referrer-Policy "no-referrer"')
@@ -96,7 +104,18 @@ RSpec.describe "public/private production ingress" do
     expect(database).not_to have_key("ports")
     expect(redis).not_to have_key("ports")
     expect(public_edge).not_to have_key("ports")
-    expect(private_edge.fetch("ports")).to eq([ "127.0.0.1:${AF_PRIVATE_ROOT_EDGE_PORT:-8443}:8080" ])
+    expect(private_edge.fetch("ports")).to eq(
+      [ "${AF_PRIVATE_ROOT_LAN_BIND_ADDRESS:?set AF_PRIVATE_ROOT_LAN_BIND_ADDRESS}:" \
+        "${AF_PRIVATE_ROOT_EDGE_PORT:-8443}:8080" ]
+    )
+    expect(private_edge.dig("environment", "PRIVATE_ROOT_LAN_CIDR"))
+      .to eq("${AF_PRIVATE_ROOT_LAN_CIDR:?set AF_PRIVATE_ROOT_LAN_CIDR}")
+    expect(private_edge.fetch("secrets"))
+      .to contain_exactly("private_root_tls_certificate", "private_root_tls_private_key")
+    expect(windows_compose.dig("secrets", "private_root_tls_certificate", "file"))
+      .to eq("${AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE:-./secrets/private_root_tls_certificate.pem}")
+    expect(windows_compose.dig("secrets", "private_root_tls_private_key", "file"))
+      .to eq("${AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE:-./secrets/private_root_tls_private_key.pem}")
     expect(tunnel.fetch("networks")).to eq([ "public_ingress" ])
     expect(private_edge.fetch("networks")).not_to include("public_ingress")
     expect(private_edge.fetch("networks")).to contain_exactly("private_ingress", "private_root")
@@ -205,8 +224,11 @@ RSpec.describe "public/private production ingress" do
       "parsed.userinfo.nil?",
       "parsed.query.nil?",
       "parsed.fragment.nil?",
-      "business and Platform Root WebAuthn RP IDs must have independent hostname scope"
+      '"PLATFORM_WEBAUTHN_ORIGINS"',
+      '"PLATFORM_WEBAUTHN_RP_ID"',
+      'name: "AFTER FOUR Platform Administration"'
     )
+    expect(webauthn_initializer).not_to include("BUSINESS_WEBAUTHN")
   end
 
   it "prepares least-privilege encrypted backup and isolated restore commands" do

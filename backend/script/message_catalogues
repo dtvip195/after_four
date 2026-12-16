@@ -259,11 +259,10 @@ class MessageCatalogues
 
     notification_files = %w[
       app/composition/platform_notification_publisher.rb
-      app/composition/platform_administration_repository.rb
-      app/composition/brand_owner_administration_repository.rb
+      app/contexts/platform/administration/application/workflows/administration_workflow.rb
+      app/contexts/identity/application/workflows/owner_administration_workflow.rb
       app/composition/owner_security_notification_relay.rb
       app/composition/workforce_security_notification_relay.rb
-      app/contexts/identity/application/use_cases/owner_governance_lifecycle.rb
     ]
     notification_files.each do |relative_path|
       file = File.join(ROOT, relative_path)

@@ -14,7 +14,6 @@ class CustomerLoyaltyPaymentGateway
     repository.earn_for_payment(
       customer: {
         id: customer.id,
-        organization_id: customer.organization_id,
         brand_id: customer.brand_id,
         lifecycle_status: customer.lifecycle_status
       },

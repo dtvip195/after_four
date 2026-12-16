@@ -5,7 +5,7 @@ module Workforce
         def to_domain(record)
           Domain::Aggregates::Employee.reconstitute(
             id: Domain::ValueObjects::EmployeeId.new(record.id),
-            organization_reference: Domain::ValueObjects::OrganizationReference.new(record.organization_id),
+            brand_reference: Domain::ValueObjects::BrandReference.new(record.brand_id),
             lock_version: record.lock_version
           )
         end
@@ -13,7 +13,7 @@ module Workforce
         def build_record(employee)
           EmployeeRecord.new(
             id: employee.id.to_s,
-            organization_id: employee.organization_reference.to_s,
+            brand_id: employee.brand_reference.to_s,
             lock_version: employee.lock_version
           )
         end

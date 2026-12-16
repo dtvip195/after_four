@@ -6,11 +6,11 @@ module AuditEvidenceComposition
   end
 
   def read_use_case(reader:)
-    Platform::AuditEvidence::Application::ReadOrganizationEvents.new(reader: validated_reader(reader))
+    Platform::AuditEvidence::Application::ReadBrandEvents.new(reader: validated_reader(reader))
   end
 
   def export_use_case(reader:)
-    Platform::AuditEvidence::Application::BuildOrganizationExport.new(reader: validated_reader(reader))
+    Platform::AuditEvidence::Application::BuildBrandExport.new(reader: validated_reader(reader))
   end
 
   def integrity_manifest_use_case(reader:)

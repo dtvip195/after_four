@@ -5,11 +5,11 @@ module Platform
         module EventReader
           class Unavailable < StandardError; end
 
-          def read_page(organization_reference:, cursor:, limit:)
+          def read_page(brand_reference:, cursor:, limit:)
             raise NotImplementedError
           end
 
-          def read_bounded_range(organization_reference:, from_recorded_at:, through_recorded_at:, maximum:)
+          def read_bounded_range(brand_reference:, from_recorded_at:, through_recorded_at:, maximum:)
             raise NotImplementedError
           end
         end

@@ -14,20 +14,20 @@ module Workforce
           authorization = require_authorization!(authorization, :employee_create)
           employee_id = normalize(employee_id, Domain::ValueObjects::EmployeeId)
           existing = employee_repository.find(
-            organization_reference: authorization.organization_reference,
+            brand_reference: authorization.brand_reference,
             employee_id: employee_id
           )
           return Result.new(employee: existing, replayed: true) if existing
 
           employee = Domain::Aggregates::Employee.create_identity(
             id: employee_id,
-            organization_reference: authorization.organization_reference
+            brand_reference: authorization.brand_reference
           )
           employee_repository.add(employee)
           Result.new(employee: employee, replayed: false)
         rescue Ports::EmployeeRepository::DuplicateEmployeeId
           existing = employee_repository.find(
-            organization_reference: authorization.organization_reference,
+            brand_reference: authorization.brand_reference,
             employee_id: employee_id
           )
           raise unless existing

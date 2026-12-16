@@ -8,7 +8,7 @@ module Workforce
           raise NotImplementedError
         end
 
-        def find(organization_reference:, employee_id:)
+        def find(brand_reference:, employee_id:)
           raise NotImplementedError
         end
       end

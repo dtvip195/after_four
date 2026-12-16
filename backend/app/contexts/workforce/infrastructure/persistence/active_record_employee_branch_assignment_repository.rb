@@ -45,9 +45,9 @@ module Workforce
           raise_statement(error)
         end
 
-        def lock(organization_reference:, assignment_id:)
+        def lock(brand_reference:, assignment_id:)
           record = EmployeeBranchAssignmentRecord.lock.find_by(
-            organization_id: organization_reference.to_s,
+            brand_id: brand_reference.to_s,
             id: assignment_id.to_s
           )
           raise Application::Ports::EmployeeBranchAssignmentRepository::NotFound unless record

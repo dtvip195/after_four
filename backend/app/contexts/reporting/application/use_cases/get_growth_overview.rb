@@ -6,12 +6,12 @@ module Reporting
           @projection = projection
         end
 
-        def call(branch_ids:, organization_ids:)
+        def call(branch_ids:, brand_ids:)
           normalized_branch_ids = normalize_ids(branch_ids, "branch_ids")
-          normalized_organization_ids = normalize_ids(organization_ids, "organization_ids")
+          normalized_brand_ids = normalize_ids(brand_ids, "brand_ids")
           projection.call(
             branch_ids: normalized_branch_ids,
-            organization_ids: normalized_organization_ids
+            brand_ids: normalized_brand_ids
           )
         end
 

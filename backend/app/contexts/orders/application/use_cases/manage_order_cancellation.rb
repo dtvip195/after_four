@@ -13,7 +13,7 @@ module Orders
         def show(authorization:, order_id:)
           ensure_authorized!(authorization, :exception_read)
           repository.find(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             order_id: uuid!(order_id)
           )
@@ -24,20 +24,20 @@ module Orders
           unit_of_work.call do
             order = lock_order(authorization, order_id)
             financial = financial_reader.call(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id)
             )
             preparation = preparation_gateway.snapshot(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id),
               lock: true
             )
-            owner_required = %w[in_progress completed].include?(preparation.state)
+            approval_required = %w[in_progress completed].include?(preparation.state)
             result = repository.request(
               order:, financial:, preparation:, reason: reason!(reason), authorization:,
-              idempotency_key: idempotency_key!(idempotency_key), owner_required:, now: clock.call
+              idempotency_key: idempotency_key!(idempotency_key), approval_required:, now: clock.call
             )
             if result.fetch(:status) == "executed"
               preparation_gateway.apply(case_snapshot: result, authorization:, now: clock.call)
@@ -48,18 +48,15 @@ module Orders
 
         def approve(authorization:, order_id:, case_id:, idempotency_key:)
           ensure_authorized!(authorization, :cancel_approve)
-          unless authorization.authority_kind == :owner
-            raise Domain::Errors::RuleViolation.new("forbidden", "Owner cancellation approval is required")
-          end
           unit_of_work.call do
             order = lock_order(authorization, order_id)
             financial = financial_reader.call(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id)
             )
             preparation = preparation_gateway.snapshot(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id),
               lock: true
@@ -75,13 +72,10 @@ module Orders
 
         def close(authorization:, order_id:, case_id:, idempotency_key:)
           ensure_authorized!(authorization, :exception_close)
-          unless %i[owner branch_manager].include?(authorization.authority_kind)
-            raise Domain::Errors::RuleViolation.new("forbidden", "Manager case-close authority is required")
-          end
           unit_of_work.call do
             order = lock_order(authorization, order_id)
             current = repository.find(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id)
             )
@@ -89,7 +83,7 @@ module Orders
               raise Domain::Errors::RuleViolation.new("resource_not_found", "Cancellation case was not found")
             end
             financial = financial_reader.call(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.fetch(:id)
             )
@@ -117,7 +111,7 @@ module Orders
 
         def lock_order(authorization, order_id)
           repository.lock_order(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             order_id: uuid!(order_id)
           )

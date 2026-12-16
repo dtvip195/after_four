@@ -4,43 +4,19 @@ module Api
       include OwnerSessionAuthentication
 
       COMMANDS = %i[
-        create_organization create_branch configure_branch activate_branch suspend_branch
-        invite_workforce invite_owner_workforce
-        configure_bank_beneficiary revoke_bank_beneficiary_configuration create_governance_proposal
-        decide_governance_proposal cancel_governance_proposal approve_support_access revoke_support_access
+        configure_branch activate_branch suspend_branch
+        invite_workforce
+        configure_bank_beneficiary revoke_bank_beneficiary_configuration
+        approve_support_access revoke_support_access
         transition_workforce cancel_workforce_invitation create_workforce_delegation
         revoke_workforce_delegation issue_workforce_recovery
+        create_governance_proposal decide_governance_proposal cancel_governance_departure
       ].freeze
 
       before_action { response.headers["Cache-Control"] = "no-store" }
       before_action :authenticate_owner!
       before_action :require_owner_same_origin!, only: COMMANDS
       before_action :verify_owner_csrf!, only: COMMANDS
-
-      def dashboard
-        render_owner_operation(:dashboard)
-      end
-
-      def list_organizations
-        render_owner_operation(:list_organizations, brand_id: params[:brand_id])
-      end
-
-      def create_organization
-        render_owner_operation(:create_organization,
-          { brand_id: params[:brand_id], name: params[:name] }, status: :created)
-      end
-
-      def list_branches
-        render_owner_operation(:list_branches, brand_id: params[:brand_id],
-          organization_id: params[:organization_id])
-      end
-
-      def create_branch
-        render_owner_operation(:create_branch, {
-          brand_id: params[:brand_id], organization_id: params[:organization_id],
-          name: params[:name], timezone_name: params[:timezone_name]
-        }, status: :created)
-      end
 
       def list_branch_onboarding
         render_owner_operation(:list_branch_onboarding)
@@ -85,46 +61,28 @@ module Api
       end
 
       def list_workforce
-        render_owner_operation(:list_workforce, brand_id: params[:brand_id],
-          organization_id: params[:organization_id])
+        render_owner_operation(:list_workforce, brand_id: current_owner_context.brand_id)
       end
 
       def invite_workforce
         render_owner_operation(:invite_workforce, {
-          brand_id: params[:brand_id], organization_id: params[:organization_id],
-          branch_id: params[:branch_id], role_code: params[:role_code],
+          brand_id: current_owner_context.brand_id,
+          branch_id: params[:branch_id], classification: params[:classification],
+          permission_profile_revision_id: params[:permission_profile_revision_id],
           email: params[:email], username: params[:username]
         }, status: :created)
-      end
-
-      def invite_owner_workforce
-        input = {
-          brand_id: params[:brand_id], organization_id: params[:organization_id],
-          branch_id: params[:branch_id], username: params[:username]
-        }
-        return unless require_owner_step_up!(
-          action_code: "platform.owner.business_access.invite",
-          target_id: params[:brand_id],
-          intent: owner_command_intent(
-            resource_type: "owner_business_access_invitation",
-            resource_reference: params[:brand_id],
-            decision: "invite",
-            attributes: input
-          )
-        )
-        render_owner_operation(:invite_owner_workforce, input, status: :created)
       end
 
       def list_bank_beneficiary_configurations
         render_owner_operation(
           :list_bank_beneficiary_configurations,
-          brand_id: params[:brand_id]
+          brand_id: current_owner_context.brand_id
         )
       end
 
       def configure_bank_beneficiary
         input = {
-          brand_id: params[:brand_id], organization_id: params[:organization_id],
+          brand_id: current_owner_context.brand_id,
           branch_id: params[:branch_id], bank_name: params[:bank_name],
           account_holder: params[:account_holder], account_number: params[:account_number],
           qr_payload: params[:qr_payload]
@@ -143,7 +101,7 @@ module Api
       end
 
       def revoke_bank_beneficiary_configuration
-        input = { brand_id: params[:brand_id], id: params[:id], reason: params[:reason] }
+        input = { brand_id: current_owner_context.brand_id, id: params[:id], reason: params[:reason] }
         return unless require_owner_step_up!(
           action_code: "platform.owner.bank_beneficiary.revoke",
           target_id: params[:id],
@@ -151,7 +109,7 @@ module Api
             resource_type: "bank_beneficiary_configuration",
             resource_reference: params[:id],
             decision: "revoke",
-            attributes: { "brand_id" => params[:brand_id], "reason" => params[:reason] }
+            attributes: { "brand_id" => current_owner_context.brand_id, "reason" => params[:reason] }
           )
         )
         render_owner_operation(:revoke_bank_beneficiary_configuration, input)
@@ -159,32 +117,33 @@ module Api
 
       def transition_workforce
         render_owner_operation(:transition_workforce, {
-          brand_id: params[:brand_id], user_id: params[:id],
+          brand_id: current_owner_context.brand_id, user_id: params[:id],
           status: params[:status], reason: params[:reason]
         })
       end
 
       def cancel_workforce_invitation
         render_owner_operation(:cancel_workforce_invitation,
-          brand_id: params[:brand_id], id: params[:id], reason: params[:reason])
+          brand_id: current_owner_context.brand_id, id: params[:id], reason: params[:reason])
       end
 
       def create_workforce_delegation
         render_owner_operation(:create_workforce_delegation, {
-          brand_id: params[:brand_id], organization_id: params[:organization_id],
+          brand_id: current_owner_context.brand_id,
           branch_id: params[:branch_id], manager_user_id: params[:manager_user_id],
+          permission_profile_revision_id: params[:permission_profile_revision_id],
           duration_hours: params[:duration_hours]
         }, status: :created)
       end
 
       def revoke_workforce_delegation
         render_owner_operation(:revoke_workforce_delegation,
-          brand_id: params[:brand_id], id: params[:id], reason: params[:reason])
+          brand_id: current_owner_context.brand_id, id: params[:id], reason: params[:reason])
       end
 
       def issue_workforce_recovery
         input = {
-          brand_id: params[:brand_id], user_id: params[:id], reason: params[:reason]
+          brand_id: current_owner_context.brand_id, user_id: params[:id], reason: params[:reason]
         }
         intent = owner_command_intent(
           resource_type: "workforce_account_recovery",
@@ -209,43 +168,52 @@ module Api
         )
       end
 
+      def list_support_access
+        render_owner_operation(:list_support_access, brand_id: current_owner_context.brand_id)
+      end
+
       def list_governance_proposals
-        render_owner_operation(:list_governance_proposals, brand_id: params[:brand_id])
+        render_owner_operation(:list_governance_proposals)
       end
 
       def create_governance_proposal
-        render_owner_operation(:create_governance_proposal, {
-          brand_id: params[:brand_id], action: params[:action_code], reason: params[:reason],
-          target_email: params[:target_email], target_display_name: params[:target_display_name],
-          target_membership_id: params[:target_membership_id]
-        }, status: :created)
+        render_owner_operation(
+          :create_governance_proposal,
+          {
+            action: params[:action],
+            reason: params[:reason],
+            target_owner_identity_id: params[:target_owner_identity_id],
+            target_assignment_id: params[:target_assignment_id]
+          },
+          status: :created
+        )
       end
 
       def decide_governance_proposal
-        render_owner_operation(:decide_governance_proposal, {
-          brand_id: params[:brand_id], proposal_id: params[:id],
-          decision: params[:decision], reason: params[:reason]
-        })
+        render_owner_operation(
+          :decide_governance_proposal,
+          proposal_id: params[:id],
+          decision: params[:decision],
+          reason: params[:reason]
+        )
       end
 
-      def cancel_governance_proposal
-        render_owner_operation(:cancel_governance_proposal, {
-          brand_id: params[:brand_id], proposal_id: params[:id], reason: params[:reason]
-        })
-      end
-
-      def list_support_access
-        render_owner_operation(:list_support_access, brand_id: params[:brand_id])
+      def cancel_governance_departure
+        render_owner_operation(
+          :cancel_governance_departure,
+          proposal_id: params[:id],
+          reason: params[:reason]
+        )
       end
 
       def approve_support_access
         render_owner_operation(:approve_support_access,
-          brand_id: params[:brand_id], id: params[:id])
+          brand_id: current_owner_context.brand_id, id: params[:id])
       end
 
       def revoke_support_access
         render_owner_operation(:revoke_support_access,
-          brand_id: params[:brand_id], id: params[:id], reason: params[:reason])
+          brand_id: current_owner_context.brand_id, id: params[:id], reason: params[:reason])
       end
 
       private
@@ -278,16 +246,10 @@ module Api
         failure_status = { "authentication_required" => :unauthorized,
                            "not_found" => :not_found,
                            "conflict" => :conflict,
-                           "final_owner_continuity_required" => :conflict,
                            "dependency_unavailable" => :service_unavailable,
                            "invalid_input" => :unprocessable_content }.fetch(result.error_code, :bad_request)
-        message = if result.error_code == "final_owner_continuity_required"
-          "Owner cuối cùng đang hoạt động không thể rời Brand. Hãy bổ nhiệm và kích hoạt một Owner khác trước."
-        else
-          "Không thể hoàn tất yêu cầu quản trị Brand của Owner."
-        end
         render_api_error(code: result.error_code,
-          message:,
+          message: "Không thể hoàn tất yêu cầu quản trị Brand của Owner.",
           status: failure_status,
           retryable: result.error_code == "dependency_unavailable")
       end

@@ -392,9 +392,9 @@ module Platform
           if name == "audit_events"
             expected[manifest.fetch(:runtime)] = %w[INSERT SELECT]
             expected[manifest.fetch(:application_owner)] = %w[SELECT]
-          elsif name == "organization_audit_event_catalog"
+          elsif name == "brand_audit_event_catalog"
             expected[manifest.fetch(:audit_function_owner)] = %w[SELECT]
-          elsif name == "organization_audit_events"
+          elsif name == "brand_audit_events"
             expected[manifest.fetch(:audit_function_owner)] = %w[INSERT SELECT]
           elsif runtime_read_only_tables.include?(name)
             expected[manifest.fetch(:runtime)] = %w[SELECT]
@@ -418,23 +418,6 @@ module Platform
             expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
           when "authentication_sessions"
             expected[manifest.fetch(:identity_function_owner)] = %w[INSERT SELECT UPDATE]
-          when "session_mfa_assurances"
-            expected[manifest.fetch(:identity_function_owner)] = %w[SELECT UPDATE]
-          end
-          if migration_applied?(Provisioner::BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            function_owner = manifest.fetch(:identity_function_owner)
-            if name == "session_mfa_assurances"
-              expected[function_owner] = (expected.fetch(function_owner, []) + %w[INSERT]).uniq.sort
-            end
-            case name
-            when "branches", "role_assignments"
-              expected[function_owner] = (expected.fetch(function_owner, []) + %w[SELECT]).uniq.sort
-            when "business_webauthn_accounts", "business_webauthn_credentials",
-              "business_webauthn_ceremonies", "business_action_assurances"
-              expected[function_owner] = %w[INSERT SELECT UPDATE]
-            when "business_authentication_events"
-              expected[function_owner] = %w[INSERT]
-            end
           end
           if migration_applied?(Provisioner::BRAND_WORKFORCE_AUTHENTICATION_MIGRATION_VERSION) &&
               %w[
@@ -678,7 +661,7 @@ module Platform
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_MUTABLE_TABLES)
-            tables.concat(%w[branches brands organizations])
+            tables.concat(%w[branches brands brands])
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_LIFECYCLE_RUNTIME_MUTABLE_TABLES)
@@ -691,6 +674,9 @@ module Platform
           end
           if migration_applied?(Provisioner::OWNER_PASSWORD_ASSURANCE_MIGRATION_VERSION)
             tables.concat(Provisioner::OWNER_PASSWORD_ASSURANCE_RUNTIME_MUTABLE_TABLES)
+          end
+          if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_MUTABLE_TABLES)
           end
           if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_drawers cash_sessions cash_handovers cash_discrepancies])
@@ -754,6 +740,9 @@ module Platform
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
+          if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_APPEND_ONLY_TABLES)
+          end
           if migration_applied?(Provisioner::CASH_MANAGEMENT_MIGRATION_VERSION)
             tables.concat(%w[cash_movements cash_counts])
           end
@@ -790,7 +779,10 @@ module Platform
             tables.concat(%w[payment_attempts payments])
           end
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
-            tables -= %w[branches brands organizations]
+            tables -= %w[branches brands brands]
+          end
+          if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
           end
           tables
         end
@@ -831,12 +823,11 @@ module Platform
           if migration_applied?(Provisioner::STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
             tables << "payment_reconciliation_beneficiary_contexts"
           end
-          if migration_applied?(Provisioner::BUSINESS_WEBAUTHN_MIGRATION_VERSION)
-            tables.concat(%w[
-              business_action_assurances business_authentication_events
-              business_webauthn_accounts business_webauthn_ceremonies
-              business_webauthn_credentials
-            ])
+          if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
+            tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_APPLICATION_PRIVATE_TABLES)
+          end
+          if migration_applied?(Provisioner::PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
+            tables.concat(Provisioner::PERMISSION_PROFILE_AUTHORITY_APPLICATION_PRIVATE_TABLES)
           end
           tables
         end

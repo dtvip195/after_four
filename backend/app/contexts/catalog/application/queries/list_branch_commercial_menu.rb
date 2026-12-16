@@ -41,7 +41,7 @@ module Catalog
           next_cursor = if read_result.items.length > page_request.limit
             last = rows.last
             Contracts::BranchCommercialMenuCursor.new(
-              organization_id: read_result.snapshot.organization_id,
+              brand_id: read_result.snapshot.brand_id,
               branch_id: read_result.snapshot.branch_id,
               publication_revision: read_result.snapshot.publication_revision,
               publication_status: read_result.snapshot.publication_status,
@@ -88,7 +88,7 @@ module Catalog
 
         def valid_snapshot?(snapshot, scope)
           snapshot.instance_of?(Reader::Snapshot) &&
-            snapshot.organization_id == scope.organization_id &&
+            snapshot.brand_id == scope.brand_id &&
             snapshot.branch_id == scope.branch_id &&
             snapshot.publication_revision.is_a?(Integer) && snapshot.publication_revision >= 0 &&
             Contracts::BranchCommercialMenuCursor::PUBLICATION_STATUSES.include?(snapshot.publication_status) &&

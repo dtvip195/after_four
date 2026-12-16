@@ -2,7 +2,9 @@ require_relative "../../app/contexts/platform/audit_evidence/infrastructure/cata
 
 class RegisterCatalogCommercialAuditEvents < ActiveRecord::Migration[8.1]
   def up
-    execute Platform::AuditEvidence::Infrastructure::CatalogCommercialRegistrations.catalog_insert_sql
+    execute Platform::AuditEvidence::Infrastructure::CatalogCommercialRegistrations.catalog_insert_sql(
+      catalog_table: "public.organization_audit_event_catalog"
+    )
   end
 
   def down

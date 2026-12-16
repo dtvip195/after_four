@@ -28,25 +28,24 @@ module Workforce
           record && invitation_snapshot(record)
         end
 
-        def accept_invitation(id:, user_id:, role_assignment_id:, now:)
+        def accept_invitation(id:, user_id:, membership_id:, now:)
           record = AccessInvitationRecord.lock.find(id)
           record.update!(
             status: "accepted",
             accepted_at: now,
             created_user_id: user_id,
-            created_role_assignment_id: role_assignment_id
+            created_membership_id: membership_id
           )
           invitation_snapshot(record)
         end
 
-        def create_employee(organization_id:)
-          EmployeeRecord.create!(organization_id:).id
+        def create_employee(brand_id:)
+          EmployeeRecord.create!(brand_id:).id
         end
 
-        def create_primary_assignment(organization_id:, brand_id:, employee_id:, branch_id:,
-          owner_membership_id:, now:)
+        def create_primary_assignment(brand_id:, employee_id:, branch_id:,
+          owner_assignment_id:, now:)
           EmployeeBranchAssignmentRecord.create!(
-            organization_id:,
             brand_id:,
             employee_id:,
             branch_id:,
@@ -54,7 +53,7 @@ module Workforce
             effective_from: now,
             reason: "Accepted Brand Owner workforce invitation",
             owner_approval_reference: SecureRandom.uuid,
-            approved_by_actor_reference: owner_membership_id
+            approved_by_actor_reference: owner_assignment_id
           )
         end
 
@@ -77,12 +76,12 @@ module Workforce
           end
         end
 
-        def delegation(id:, manager_user_id:, organization_id:, active_at:, lock: false)
+        def delegation(id:, manager_user_id:, brand_id:, active_at:, lock: false)
           scope = lock ? InvitationDelegationRecord.lock : InvitationDelegationRecord
           record = scope.find_by(
             id:,
             manager_user_id:,
-            organization_id:,
+            brand_id:,
             status: "active",
             expires_at: active_at..
           )
@@ -106,10 +105,10 @@ module Workforce
             .update_all(status: "expired", updated_at: now)
         end
 
-        def terminate_assignments(organization_id:, employee_ids:, approval_reference:,
+        def terminate_assignments(brand_id:, employee_ids:, approval_reference:,
           actor_reference:, now:)
           EmployeeBranchAssignmentRecord.where(
-            organization_id:,
+            brand_id:,
             employee_id: employee_ids,
             terminated_at: nil
           ).where("effective_from <= ? AND (effective_until IS NULL OR effective_until > ?)", now, now)
@@ -128,9 +127,9 @@ module Workforce
           Snapshot::Invitation.new(
             id: record.id,
             brand_id: record.brand_id,
-            organization_id: record.organization_id,
             branch_id: record.branch_id,
-            role_code: record.role_code,
+            classification: record.classification,
+            permission_profile_revision_id: record.permission_profile_revision_id,
             email: record.email,
             username: record.username,
             status: record.status,
@@ -138,7 +137,7 @@ module Workforce
             accepted_at: record.accepted_at,
             issued_by_user_id: record.issued_by_user_id,
             invitation_delegation_id: record.invitation_delegation_id,
-            invited_by_membership_id: record.invited_by_membership_id,
+            invited_by_owner_brand_assignment_id: record.invited_by_owner_brand_assignment_id,
             created_at: record.created_at
           )
         end
@@ -147,11 +146,11 @@ module Workforce
           Snapshot::Delegation.new(
             id: record.id,
             brand_id: record.brand_id,
-            organization_id: record.organization_id,
             branch_id: record.branch_id,
             manager_user_id: record.manager_user_id,
+            permission_profile_revision_id: record.permission_profile_revision_id,
             status: record.status,
-            granted_by_membership_id: record.granted_by_membership_id,
+            granted_by_owner_brand_assignment_id: record.granted_by_owner_brand_assignment_id,
             expires_at: record.expires_at,
             revoked_at: record.revoked_at,
             created_at: record.created_at

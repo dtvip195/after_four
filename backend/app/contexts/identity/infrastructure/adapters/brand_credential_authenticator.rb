@@ -16,7 +16,6 @@ module Identity
 
           actor = Application::Contracts::BrandAuthenticatedActor.new(
             user_id: row.fetch("user_id"),
-            organization_id: nil,
             brand_id: row.fetch("brand_id"),
             branch_id: nil,
             workforce_branch_membership_id: nil,

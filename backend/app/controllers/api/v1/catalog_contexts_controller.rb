@@ -22,7 +22,7 @@ module Api
             type: "catalog_context_directory",
             id: directory.id,
             attributes: {
-              organization_name: directory.name,
+              brand_name: directory.name,
               brands: directory.brands.map do |brand|
                 {
                   id: brand.id,

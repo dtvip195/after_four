@@ -10,7 +10,7 @@ class CreatePaymentReconciliationFoundation < ActiveRecord::Migration[8.1]
         public.payment_attempts IN SHARE ROW EXCLUSIVE MODE
     SQL
     execute Platform::AuditEvidence::Infrastructure::PosPaymentReconciliationRegistrations
-      .catalog_insert_sql
+      .catalog_insert_sql(catalog_table: "public.organization_audit_event_catalog")
 
     create_evidence!
     create_cases!

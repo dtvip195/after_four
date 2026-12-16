@@ -7,7 +7,7 @@ module Payments
         MAXIMUM_QR_BYTES = 512
 
         Plan = Data.define(
-          :configuration_id, :brand_id, :organization_id, :branch_id, :version,
+          :configuration_id, :brand_id, :branch_id, :version,
           :supersedes_configuration_id, :bank_name, :account_holder,
           :account_number, :qr_payload
         ) do
@@ -23,13 +23,12 @@ module Payments
           end
         end
 
-        def plan(configuration_id:, brand_id:, organization_id:, branch_id:, current_version:,
+        def plan(configuration_id:, brand_id:, branch_id:, current_version:,
           current_configuration_id:, bank_name:, account_holder:, account_number:,
           qr_payload: nil)
           Plan.new(
             configuration_id:,
             brand_id:,
-            organization_id:,
             branch_id:,
             version: current_version ? Integer(current_version) + 1 : 1,
             supersedes_configuration_id: current_configuration_id,

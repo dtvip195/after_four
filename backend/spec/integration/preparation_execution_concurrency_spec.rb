@@ -178,13 +178,13 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       :issue,
       operation: operation,
       actor_id: source.fetch(:actor).id,
-      organization_id: source.fetch(:organization).id,
+      brand_id: source.fetch(:brand).id,
       branch_id: source.fetch(:branch).id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       capability: "pos.preparation.work.execute",
-      authority_kind: :owner,
-      role_assignment_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile,
+      membership_reference: SecureRandom.uuid,
       employee_reference: nil,
       assurance_reference: SecureRandom.uuid,
       authorized_at: now - 60
@@ -192,11 +192,10 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
   end
 
   def create_execution_source(label)
-    organization = create(:organization_record)
-    (@created_organization_ids ||= []) << organization.id
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
+    (@created_brand_ids ||= []) << brand.id
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
+    actor = create(:identity_user_record, brand_id: brand.id)
     order = create_order_draft_record(
       actor_id: actor.id,
       branch_id: branch.id,
@@ -228,7 +227,7 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       id: SecureRandom.uuid,
       dispatch_id: dispatch.id,
       order_id: order.id,
-      organization_id: organization.id,
+      brand_id: brand.id,
       branch_id: branch.id,
       order_number: order.order_number,
       source_snapshot_fingerprint: "c" * 64,
@@ -238,7 +237,7 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
     Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketRepository.new.add(ticket)
     record = Preparation::Infrastructure::Persistence::PreparationTicketRecord.find(ticket.id)
     {
-      organization: organization,
+      brand: brand,
       branch: branch,
       actor: actor,
       ticket: record,
@@ -306,32 +305,20 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
 
   def cleanup_execution_evidence!
     ActiveRecord::Base.connection.execute <<~SQL
-      ALTER TABLE public.organization_audit_events
-        DISABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE public.brand_audit_events
+        DISABLE TRIGGER brand_audit_events_reject_truncate;
       ALTER TABLE public.audit_events DISABLE TRIGGER audit_events_reject_truncate;
-      TRUNCATE TABLE public.organization_audit_events, public.audit_events,
+      TRUNCATE TABLE public.brand_audit_events, public.audit_events,
         public.outbox_events, public.orders CASCADE;
       ALTER TABLE public.audit_events ENABLE TRIGGER audit_events_reject_truncate;
-      ALTER TABLE public.organization_audit_events
-        ENABLE TRIGGER organization_audit_events_reject_truncate;
+      ALTER TABLE public.brand_audit_events
+        ENABLE TRIGGER brand_audit_events_reject_truncate;
     SQL
-    organization_ids = @created_organization_ids || []
-    brand_ids = Organization::Infrastructure::Persistence::BrandRecord
-      .where(organization_id: organization_ids)
-      .pluck(:id)
-    Identity::Infrastructure::Persistence::UserRecord.where(organization_id: organization_ids).delete_all
-    Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: brand_ids).delete_all
-    connection = ActiveRecord::Base.connection
-    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
-    begin
-      ActiveRecord::Base.transaction do
-        Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
-        Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
-      end
-    ensure
-      connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
-    end
-    @created_organization_ids = []
+    brand_ids = @created_brand_ids || []
+    Identity::Infrastructure::Persistence::UserRecord.where(brand_id: brand_ids).delete_all
+    BrandManagement::Infrastructure::Persistence::BranchRecord.where(brand_id: brand_ids).delete_all
+    BrandManagement::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
+    @created_brand_ids = []
   end
 
   class NoopExecutionAudit

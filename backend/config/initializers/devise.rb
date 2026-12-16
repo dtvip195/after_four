@@ -2,7 +2,7 @@ Devise.setup do |config|
   config.mailer_sender = ENV.fetch("AUTH_MAILER_SENDER", "no-reply@invalid.after-four.local")
   config.parent_controller = "ApplicationController"
 
-  config.authentication_keys = [ :organization_id, :username ]
+  config.authentication_keys = [ :brand_id, :username ]
   config.case_insensitive_keys = [ :username ]
   config.strip_whitespace_keys = [ :username ]
   config.paranoid = true

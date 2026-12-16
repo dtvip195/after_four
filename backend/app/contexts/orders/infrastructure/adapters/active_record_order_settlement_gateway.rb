@@ -6,7 +6,7 @@ module Orders
 
         def initialize(
           order_repository: Persistence::ActiveRecordOrderRepository.new,
-          audit_log: ActiveRecordAuditLog.new
+          audit_log: ActiveRecordBranchAuditLog.new
         )
           @order_repository = order_repository
           @audit_log = audit_log

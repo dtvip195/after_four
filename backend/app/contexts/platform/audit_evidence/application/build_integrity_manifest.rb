@@ -6,7 +6,7 @@ module Platform
       class BuildIntegrityManifest
         include AccessGuard
 
-        MAXIMUM_EVENTS = BuildOrganizationExport::MAXIMUM_EVENTS
+        MAXIMUM_EVENTS = BuildBrandExport::MAXIMUM_EVENTS
 
         def initialize(reader:, serializer: CanonicalEventSerializer.new, bounded_range: nil)
           @bounded_range = bounded_range || BoundedEventRange.new(reader: reader)
@@ -16,7 +16,7 @@ module Platform
         def call(authorization:, from_recorded_at:, through_recorded_at:, maximum_events: MAXIMUM_EVENTS)
           authorization = require_access!(authorization, :integrity_manifest)
           events = bounded_range.call(
-            organization_reference: authorization.organization_reference,
+            brand_reference: authorization.brand_reference,
             from_recorded_at: from_recorded_at,
             through_recorded_at: through_recorded_at,
             maximum_events: maximum_events
@@ -25,7 +25,7 @@ module Platform
           canonical = events.map { |event| serializer.call(event) }.join("\n")
           canonical = "#{canonical}\n" unless canonical.empty?
           Contracts::IntegrityManifest.new(
-            organization_reference: authorization.organization_reference,
+            brand_reference: authorization.brand_reference,
             from_recorded_at: from_recorded_at,
             through_recorded_at: through_recorded_at,
             event_count: events.length,

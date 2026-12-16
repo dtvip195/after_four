@@ -7,8 +7,8 @@ module Catalog
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :operation, :organization_id, :actor_id, :session_id,
-          :correlation_id, :assurance_reference, :role_assignment_reference,
+        attr_reader :operation, :brand_id, :actor_id, :session_id,
+          :correlation_id, :assurance_reference, :membership_reference,
           :authorized_at
 
         def self.trusted?(value, operation: nil)
@@ -29,13 +29,13 @@ module Catalog
         private
 
         def initialize(
-          operation:, organization_id:, actor_id:, session_id:, correlation_id:,
-          assurance_reference:, role_assignment_reference:, authorized_at:, issuance_marker:
+          operation:, brand_id:, actor_id:, session_id:, correlation_id:,
+          assurance_reference:, membership_reference:, authorized_at:, issuance_marker:
         )
           raise ArgumentError, "untrusted Catalog authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
           raise ArgumentError, "Catalog operation is not registered" unless OPERATIONS.include?(operation)
-          identifiers = [ organization_id, actor_id, session_id, correlation_id,
-            assurance_reference, role_assignment_reference ]
+          identifiers = [ brand_id, actor_id, session_id, correlation_id,
+            assurance_reference, membership_reference ]
           unless identifiers.all? { |value| value.is_a?(String) && value.match?(UUID_PATTERN) }
             raise ArgumentError, "Catalog authorization identifiers must be canonical UUIDs"
           end
@@ -44,12 +44,12 @@ module Catalog
           end
 
           @operation = operation
-          @organization_id = organization_id.dup.freeze
+          @brand_id = brand_id.dup.freeze
           @actor_id = actor_id.dup.freeze
           @session_id = session_id.dup.freeze
           @correlation_id = correlation_id.dup.freeze
           @assurance_reference = assurance_reference.dup.freeze
-          @role_assignment_reference = role_assignment_reference.dup.freeze
+          @membership_reference = membership_reference.dup.freeze
           @authorized_at = authorized_at.dup.freeze
           @issuance_marker = issuance_marker
           freeze

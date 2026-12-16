@@ -7,7 +7,7 @@ import type { OrderCancellationCase, PreparationRemake } from "@/features/pos/ty
 
 type CommandOptions = { idempotencyKey: string }
 
-const cancellationStatuses = ["awaiting_owner", "executed", "closed"] as const
+const cancellationStatuses = ["awaiting_approval", "executed", "closed"] as const
 const paymentStates = ["unpaid", "paid", "unknown"] as const
 const preparationStates = ["none", "queued", "in_progress", "completed"] as const
 const remakeStatuses = ["requested", "approved", "queued", "completed", "cancelled"] as const

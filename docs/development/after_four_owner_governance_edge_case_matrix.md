@@ -1,10 +1,13 @@
 # AFTER FOUR Owner Governance Edge-Case Matrix
 
-**Document status:** ACTIVE  
-**Result:** VERIFIED LOCALLY  
+**Document status:** SUPERSEDED
+**Result:** HISTORICAL — implementation removed 2026-12-16
 **Document ID:** `AF-OWNER-GOVERNANCE-EDGE-001`  
 **Date:** 2026-12-06  
 **Policy:** [`qualified-majority-v2`](../architecture/adr/0021-qualified-majority-owner-governance.md)
+
+> ADR-0026 superseded this policy. Governance proposals/votes and Brand Owner memberships no longer
+> exist in active source or schema; `owner_brand_assignments` is authoritative.
 
 ## 1. Final active Owner resolution
 

@@ -24,7 +24,7 @@ module Orders
         def map(record)
           Application::Ports::TableReferenceChangeRepository::Change.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             order_id: record.order_id.to_s,
             previous_reference: record.previous_reference,

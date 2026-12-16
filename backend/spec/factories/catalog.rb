@@ -45,11 +45,10 @@ FactoryBot.define do
         )
       end
       actor_record do
-        association(:identity_user_record, organization_id: branch_record.brand.organization_id)
+        association(:identity_user_record, brand_id: branch_record.brand_id)
       end
     end
 
-    organization_id { branch_record.brand.organization_id }
     brand_id { branch_record.brand_id }
     branch_id { branch_record.id }
     variant_id { variant_record.id }
@@ -76,7 +75,6 @@ FactoryBot.define do
         record.created_by_actor_id,
         record.effective_from.utc.iso8601(6),
         record.effective_until&.utc&.iso8601(6),
-        record.organization_id,
         record.variant_id
       ]
       record.creation_request_fingerprint = Digest::SHA256.hexdigest(
@@ -84,7 +82,6 @@ FactoryBot.define do
       )
       record.creation_result = {
         "id" => record.id,
-        "organization_id" => record.organization_id,
         "brand_id" => record.brand_id,
         "branch_id" => record.branch_id,
         "variant_id" => record.variant_id,
@@ -119,7 +116,6 @@ FactoryBot.define do
       end
     end
 
-    organization_id { branch_record.brand.organization_id }
     brand_id { branch_record.brand_id }
     branch_id { branch_record.id }
     variant_id { variant_record.id }

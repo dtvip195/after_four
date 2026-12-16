@@ -33,7 +33,7 @@ module Api
         def show
           request_record = Identity::Application::Contracts::AuthorizationRequest.new(
             capability: Identity::Application::Contracts::CapabilityIdentifier::SESSION_READ_SELF,
-            organization_id: current_authorization_context.organization_id,
+            brand_id: current_authorization_context.brand_id,
             branch_id: nil,
             resource_owner_user_id: current_authorization_context.user_id,
             resource_session_id: current_authorization_context.session_id

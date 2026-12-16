@@ -7,7 +7,7 @@ module Platform
           ISSUANCE_MARKER = Object.new.freeze
           private_constant :ISSUANCE_MARKER
 
-          attr_reader :operation, :organization_reference, :actor_user_id,
+          attr_reader :operation, :brand_reference, :actor_user_id,
             :actor_session_id, :authorization_reference, :assurance_reference,
             :authorized_at
 
@@ -30,7 +30,7 @@ module Platform
 
           def initialize(
             operation:,
-            organization_reference:,
+            brand_reference:,
             actor_user_id:,
             actor_session_id:,
             authorization_reference:,
@@ -40,15 +40,15 @@ module Platform
           )
             raise ArgumentError, "untrusted access authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
             raise ArgumentError, "operation is not registered" unless OPERATIONS.include?(operation)
-            unless organization_reference.is_a?(Domain::OrganizationReference)
-              raise ArgumentError, "organization_reference must be Audit-owned"
+            unless brand_reference.is_a?(Domain::BrandReference)
+              raise ArgumentError, "brand_reference must be Audit-owned"
             end
             unless authorized_at.instance_of?(Time) && authorized_at.utc?
               raise ArgumentError, "authorized_at must be a UTC Time"
             end
 
             @operation = operation
-            @organization_reference = organization_reference
+            @brand_reference = brand_reference
             @actor_user_id = Domain::UuidReference.new(actor_user_id)
             @actor_session_id = Domain::UuidReference.new(actor_session_id)
             @authorization_reference = Domain::UuidReference.new(authorization_reference)

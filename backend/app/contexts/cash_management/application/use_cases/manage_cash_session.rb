@@ -13,7 +13,7 @@ module CashManagement
         def current(authorization:)
           authorize!(authorization, :read)
           repository.current(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id
           )
         end
@@ -23,7 +23,7 @@ module CashManagement
           repository.open(
             authorization: authorization,
             operating_day: operating_day_resolver.call(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               at: clock.call
             ),
@@ -47,9 +47,6 @@ module CashManagement
 
         def close(authorization:, idempotency_key:)
           authorize!(authorization, :close)
-          unless %i[owner branch_manager].include?(authorization.authority_kind)
-            raise Domain::Errors::RuleViolation.new("forbidden", "Cash Session close authority is required")
-          end
           repository.close(
             authorization: authorization,
             idempotency_key: idempotency_key!(idempotency_key),
@@ -59,9 +56,6 @@ module CashManagement
 
         def force_close(authorization:, actual_amount:, reason:, idempotency_key:)
           authorize!(authorization, :force_close)
-          unless authorization.authority_kind == :owner
-            raise Domain::Errors::RuleViolation.new("forbidden", "Owner forced-close authority is required")
-          end
           repository.force_close(
             authorization: authorization,
             actual_amount: integer_money!(actual_amount),
@@ -73,9 +67,6 @@ module CashManagement
 
         def dispose(authorization:, classification:, reason:, idempotency_key:)
           authorize!(authorization, :dispose)
-          unless authorization.authority_kind == :owner
-            raise Domain::Errors::RuleViolation.new("forbidden", "Owner disposition is required")
-          end
           repository.dispose(
             authorization: authorization,
             classification: classification,
@@ -114,9 +105,6 @@ module CashManagement
           evidence_digest:, discrepancy_id:, idempotency_key:
         )
           authorize!(authorization, :authorize_movement)
-          unless authorization.authority_kind == :owner
-            raise Domain::Errors::RuleViolation.new("forbidden", "Owner movement authorization is required")
-          end
           repository.authorize_movement(
             authorization: authorization,
             movement_type: movement_type,

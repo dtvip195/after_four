@@ -13,8 +13,8 @@ module CashManagement
           @audit_log = audit_log
         end
 
-        def current(organization_id:, branch_id:)
-          record = active_scope(organization_id:, branch_id:).includes(
+        def current(brand_id:, branch_id:)
+          record = active_scope(brand_id:, branch_id:).includes(
             :cash_movement_records, :cash_discrepancy_records
           ).first
           record && snapshot(record)
@@ -38,7 +38,7 @@ module CashManagement
             require_reason!(reason) unless variance.zero?
             record = CashSessionRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               cash_drawer_id: drawer.id,
               previous_cash_session_id: previous&.id,
@@ -318,7 +318,7 @@ module CashManagement
             )
             CashHandoverRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               outgoing_cash_session_id: record.id,
               outgoing_actor_id: authorization.actor_id,
@@ -367,7 +367,7 @@ module CashManagement
           transaction do
             handover = CashHandoverRecord.lock.find_by!(
               id: handover_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id
             )
             if handover.status == "accepted"
@@ -394,7 +394,7 @@ module CashManagement
             )
             successor = CashSessionRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               cash_drawer_id: outgoing.cash_drawer_id,
               previous_cash_session_id: outgoing.id,
@@ -464,7 +464,7 @@ module CashManagement
             )
             movement = CashMovementAuthorizationRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               cash_session_id: record.id,
               cash_discrepancy_id: discrepancy_id,
@@ -510,7 +510,7 @@ module CashManagement
           transaction do
             movement = CashMovementAuthorizationRecord.lock.find_by!(
               id: authorization_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id
             )
             if movement.status == "executed"
@@ -529,7 +529,7 @@ module CashManagement
             )
             CashMovementRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: movement.organization_id,
+              brand_id: movement.brand_id,
               branch_id: movement.branch_id,
               cash_session_id: movement.cash_session_id,
               movement_type: movement.movement_type,
@@ -559,14 +559,14 @@ module CashManagement
         end
 
         def append_source_movement(
-          organization_id:, branch_id:, actor_id:, movement_type:, amount:, source_type:,
+          brand_id:, branch_id:, actor_id:, movement_type:, amount:, source_type:,
           source_id:, evidence_digest:, occurred_at:, authority_kind:
         )
           within_transaction do
             existing = CashMovementRecord.find_by(source_type: source_type, source_id: source_id)
             return replay_source_movement!(
               existing,
-              organization_id:,
+              brand_id:,
               branch_id:,
               actor_id:,
               movement_type:,
@@ -576,7 +576,7 @@ module CashManagement
               evidence_digest:,
               occurred_at:
             ) if existing
-            record = active_scope(organization_id:, branch_id:).lock.first
+            record = active_scope(brand_id:, branch_id:).lock.first
             unless record
               raise Domain::Errors::RuleViolation.new(
                 "cash_session_required", "An open Cash Session is required for cash movement"
@@ -592,7 +592,7 @@ module CashManagement
             )
             CashMovementRecord.create!(
               id: movement.id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               cash_session_id: record.id,
               movement_type: movement_type,
@@ -611,7 +611,7 @@ module CashManagement
           existing = CashMovementRecord.find_by(source_type: source_type, source_id: source_id)
           return replay_source_movement!(
             existing,
-            organization_id:,
+            brand_id:,
             branch_id:,
             actor_id:,
             movement_type:,
@@ -643,9 +643,9 @@ module CashManagement
           end
         end
 
-        def active_scope(organization_id:, branch_id:)
+        def active_scope(brand_id:, branch_id:)
           CashSessionRecord.where(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             status: ACTIVE_STATUSES
           )
@@ -653,7 +653,7 @@ module CashManagement
 
         def active_for_update!(authorization)
           active_scope(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id
           ).lock.first || raise(
             Domain::Errors::RuleViolation.new("cash_session_required", "An active Cash Session is required")
@@ -662,7 +662,7 @@ module CashManagement
 
         def discrepancy_session_for_update!(authorization)
           CashSessionRecord.joins(:cash_discrepancy_records).where(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             cash_discrepancies: { status: "open" }
           ).lock.first || raise(
@@ -672,7 +672,7 @@ module CashManagement
 
         def ensure_no_active!(authorization)
           return unless active_scope(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id
           ).lock.exists?
 
@@ -682,7 +682,7 @@ module CashManagement
         def drawer_for!(authorization, now)
           CashDrawerRecord.find_or_create_by!(branch_id: authorization.branch_id) do |drawer|
             drawer.id = SecureRandom.uuid
-            drawer.organization_id = authorization.organization_id
+            drawer.brand_id = authorization.brand_id
             drawer.code = "SHARED"
             drawer.currency_code = "VND"
             drawer.status = "active"
@@ -695,7 +695,7 @@ module CashManagement
           now:, id: SecureRandom.uuid)
           CashCountRecord.create!(
             id:,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             cash_session_id: record.id,
             count_type: type,
@@ -713,7 +713,7 @@ module CashManagement
         def append_discrepancy!(record:, count:, kind:, variance:, reason:, now:)
           CashDiscrepancyRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             cash_session_id: record.id,
             cash_count_id: count.id,
@@ -745,7 +745,7 @@ module CashManagement
           end
           Domain::Aggregates::CashSession.new(
             id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             drawer_id: record.cash_drawer_id,
             operating_day: record.operating_day,
@@ -776,7 +776,7 @@ module CashManagement
           handover = CashHandoverRecord.find_by(outgoing_cash_session_id: record.id, status: "pending")
           Application::Contracts::SessionSnapshot.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             drawer_id: record.cash_drawer_id.to_s,
             operating_day: record.operating_day,
@@ -814,7 +814,7 @@ module CashManagement
             session_id: record.id,
             command_key: idempotency_key,
             metadata: {
-              organization_id: record.organization_id,
+              brand_id: record.brand_id,
               capability: authorization.capability,
               authority_kind: authorization.authority_kind,
               correlation_id: authorization.correlation_id
@@ -847,7 +847,7 @@ module CashManagement
             idempotency_key: idempotency_key
           )
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.custodian_actor_id.to_s == authorization.actor_id.to_s &&
               record.operating_day == operating_day &&
               record.opening_counted_amount == opening_amount &&
@@ -860,7 +860,7 @@ module CashManagement
 
         def replay_count!(count, authorization:, actual_amount:, reason:)
           ensure_replay_matches!(
-            count.organization_id.to_s == authorization.organization_id.to_s &&
+            count.brand_id.to_s == authorization.brand_id.to_s &&
               count.actor_id.to_s == authorization.actor_id.to_s &&
               count.actual_amount == actual_amount &&
               count.reason == normalized_reason(reason)
@@ -870,7 +870,7 @@ module CashManagement
 
         def replay_close!(record, authorization:, forced:)
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.closed_by_actor_id.to_s == authorization.actor_id.to_s &&
               record.forced_close == forced
           )
@@ -879,7 +879,7 @@ module CashManagement
 
         def replay_force_close!(record, authorization:, actual_amount:, reason:)
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.closed_by_actor_id.to_s == authorization.actor_id.to_s &&
               record.forced_close &&
               record.closing_counted_amount == actual_amount &&
@@ -890,7 +890,7 @@ module CashManagement
 
         def replay_disposition!(record, authorization:, classification:, reason:)
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.disposed_by_actor_id.to_s == authorization.actor_id.to_s &&
               record.disposition == classification &&
               record.disposition_reason == normalized_reason(reason)
@@ -900,7 +900,7 @@ module CashManagement
 
         def replay_handover_request!(record, authorization:, incoming_actor_id:, actual_amount:, reason:)
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.outgoing_actor_id.to_s == authorization.actor_id.to_s &&
               record.incoming_actor_id.to_s == incoming_actor_id.to_s.downcase &&
               record.actual_amount == actual_amount &&
@@ -914,7 +914,7 @@ module CashManagement
           reason:, evidence_digest:, discrepancy_id:
         )
           ensure_replay_matches!(
-            record.organization_id.to_s == authorization.organization_id.to_s &&
+            record.brand_id.to_s == authorization.brand_id.to_s &&
               record.approved_by_actor_id.to_s == authorization.actor_id.to_s &&
               record.movement_type == movement_type &&
               record.direction == direction &&
@@ -928,12 +928,12 @@ module CashManagement
         end
 
         def replay_source_movement!(
-          record, organization_id:, branch_id:, actor_id:, movement_type:, amount:,
+          record, brand_id:, branch_id:, actor_id:, movement_type:, amount:,
           source_type:, source_id:, evidence_digest:, occurred_at:
         )
           direction = movement_type == "cash_refund" ? -1 : 1
           ensure_replay_matches!(
-            record.organization_id.to_s == organization_id.to_s &&
+            record.brand_id.to_s == brand_id.to_s &&
               record.branch_id.to_s == branch_id.to_s &&
               record.actor_id.to_s == actor_id.to_s &&
               record.movement_type == movement_type &&

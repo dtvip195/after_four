@@ -6,24 +6,24 @@ RSpec.describe "Identity authentication database integrity" do
     Identity::Infrastructure::Persistence::AuthenticationSessionRecord
   end
 
-  it "enforces normalized username uniqueness within an Organization only" do
-    organization = create(:organization_record)
-    create(:identity_user_record, organization_id: organization.id, username: "Cafe.Owner")
+  it "enforces normalized username uniqueness within a Brand only" do
+    brand = create(:brand_record)
+    create(:identity_user_record, brand_id: brand.id, username: "Cafe.Manager")
 
     expect do
-      create(:identity_user_record, organization_id: organization.id, username: "cafe.owner")
+      create(:identity_user_record, brand_id: brand.id, username: "cafe.manager")
     end.to raise_error(ActiveRecord::RecordNotUnique)
 
-    other_organization = create(:organization_record)
+    other_brand = create(:brand_record)
     expect do
-      create(:identity_user_record, organization_id: other_organization.id, username: "CAFE.OWNER")
+      create(:identity_user_record, brand_id: other_brand.id, username: "CAFE.MANAGER")
     end.not_to raise_error
   end
 
   it "restricts User deletion while authentication evidence exists" do
     user = create(:identity_user_record)
     Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
-      organization_id: user.organization_id,
+      brand_id: user.brand_id,
       username: user.username,
       password: "correct horse battery staple"
     )

@@ -17,7 +17,7 @@ module Payments
             result = refund_repository.approve(
               transaction: transaction,
               refund_id: refund_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               idempotency_key: idempotency_key,
@@ -48,7 +48,7 @@ module Payments
         def validate!(idempotency_key, authorization)
           return if Contracts::FinancialOperationAuthorization.trusted?(authorization) &&
             authorization.capability == "pos.payments.refund.approve" &&
-            authorization.authority_kind == :owner &&
+            authorization.authority_kind == :permission_profile &&
             idempotency_key.is_a?(String) && idempotency_key.length.between?(16, 200)
 
           raise Domain::Errors::RuleViolation.new("forbidden", "Refund approval is not authorized")

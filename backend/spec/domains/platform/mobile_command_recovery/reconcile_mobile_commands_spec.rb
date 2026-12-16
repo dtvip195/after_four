@@ -55,21 +55,21 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
   it "returns only committed receipt metadata and forwards exact authenticated scope" do
     branch_id = SecureRandom.uuid
     actor_id = SecureRandom.uuid
-    organization_id = SecureRandom.uuid
+    brand_id = SecureRandom.uuid
     result = use_case.call(
       commands: [ {
         "intent_id" => "intent-1", "operation" => "order.confirm",
         "target" => { "kind" => "order", "order_id" => SecureRandom.uuid },
         "idempotency_key" => "mobile-command-key-0001"
       } ],
-      organization_id:, branch_id:, actor_id:
+      brand_id:, branch_id:, actor_id:
     ).first
 
     expect(result).to have_attributes(
       intent_id: "intent-1", outcome: "committed", resource: include(type: "order", version: 3)
     )
     expect(lookup.calls).to contain_exactly(include(
-      operation: "order.confirm", organization_id:, branch_id:, actor_id:,
+      operation: "order.confirm", brand_id:, branch_id:, actor_id:,
       idempotency_key: "mobile-command-key-0001"
     ))
   end
@@ -83,7 +83,7 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
         "target" => { "kind" => "branch", "branch_id" => branch_id },
         "idempotency_key" => "mobile-command-key-0001"
       } ],
-      organization_id: SecureRandom.uuid, branch_id:, actor_id: SecureRandom.uuid
+      brand_id: SecureRandom.uuid, branch_id:, actor_id: SecureRandom.uuid
     ).first
 
     expect(result).to have_attributes(outcome: "unknown", resource: nil, committed_at: nil)
@@ -95,7 +95,7 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
       "target" => { "kind" => "order", "order_id" => SecureRandom.uuid },
       "idempotency_key" => "mobile-command-key-0001"
     }
-    scope = { organization_id: SecureRandom.uuid, branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid }
+    scope = { brand_id: SecureRandom.uuid, branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid }
 
     expect { use_case.call(commands: [ base.merge("operation" => "invented") ], **scope) }
       .to raise_error(Platform::MobileCommandRecovery::Application::Errors::InvalidRequest)
@@ -117,7 +117,7 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
           "target" => { "kind" => "branch", "branch_id" => SecureRandom.uuid },
           "idempotency_key" => "mobile-command-key-0001"
         } ],
-        organization_id: SecureRandom.uuid, branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid
+        brand_id: SecureRandom.uuid, branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid
       )
     }.to raise_error(Platform::MobileCommandRecovery::Application::Errors::InvalidRequest)
   end
@@ -131,7 +131,7 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
     )
     lookup = Orders::Infrastructure::Persistence::ActiveRecordMobileCommandLookup.new
     attributes = {
-      operation: "order.item.remove", organization_id: SecureRandom.uuid,
+      operation: "order.item.remove", brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid,
       idempotency_key: "mobile-command-key-0001"
     }
@@ -153,42 +153,42 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
         result_order_version occurred_at
       ],
       Orders::Infrastructure::Persistence::OrderCancellationCaseRecord => %w[
-        organization_id branch_id requested_by_actor_id request_idempotency_key order_id requested_at lock_version
+        brand_id branch_id requested_by_actor_id request_idempotency_key order_id requested_at lock_version
       ],
       Payments::Infrastructure::Persistence::PaymentSettlementTransitionContextRecord => %w[
-        organization_id branch_id actor_id order_id idempotency_key payment_method payment_attempt_id completed_at
+        brand_id branch_id actor_id order_id idempotency_key payment_method payment_attempt_id completed_at
       ],
       CashManagement::Infrastructure::Persistence::CashSessionRecord => %w[
-        organization_id branch_id custodian_actor_id open_idempotency_key opened_at lock_version
+        brand_id branch_id custodian_actor_id open_idempotency_key opened_at lock_version
       ],
       CashManagement::Infrastructure::Persistence::CashCountRecord => %w[
-        organization_id branch_id actor_id idempotency_key cash_session_id counted_at
+        brand_id branch_id actor_id idempotency_key cash_session_id counted_at
       ],
       Preparation::Infrastructure::Persistence::PreparationExecutionReceiptRecord => %w[
-        organization_id branch_id actor_id idempotency_key operation_type preparation_ticket_id
+        brand_id branch_id actor_id idempotency_key operation_type preparation_ticket_id
         preparation_item_id result_ticket_version occurred_at
       ],
       Preparation::Infrastructure::Persistence::PreparationHandoffEventRecord => %w[
-        organization_id branch_id actor_id idempotency_key event_type preparation_handoff_id occurred_at
+        brand_id branch_id actor_id idempotency_key event_type preparation_handoff_id occurred_at
       ],
       Preparation::Infrastructure::Persistence::PreparationHandoffRecord => %w[
-        organization_id branch_id preparation_ticket_id lock_version
+        brand_id branch_id preparation_ticket_id lock_version
       ],
       Catalog::Infrastructure::Persistence::BranchAvailabilityEventRecord => %w[
-        organization_id branch_id actor_id idempotency_key catalog_variant_id catalog_branch_assortment_id occurred_at
+        brand_id branch_id actor_id idempotency_key catalog_variant_id catalog_branch_assortment_id occurred_at
       ],
       Catalog::Infrastructure::Persistence::BranchAssortmentRecord => %w[
-        organization_id branch_id variant_id lock_version
+        brand_id branch_id variant_id lock_version
       ],
       Customers::Infrastructure::Persistence::CustomerProfileRecord => %w[
-        organization_id created_branch_id created_by_actor_id creation_idempotency_key lock_version created_at
+        brand_id created_branch_id created_by_actor_id creation_idempotency_key lock_version created_at
       ],
       Operations::Infrastructure::Persistence::PrintJobRecord => %w[
-        organization_id branch_id requested_by_actor_id request_idempotency_key source_kind source_id
+        brand_id branch_id requested_by_actor_id request_idempotency_key source_kind source_id
         original_print_job_id requested_at lock_version
       ],
       Operations::Infrastructure::Persistence::PrintJobEventRecord => %w[
-        organization_id branch_id actor_id idempotency_key event_type operations_print_job_id occurred_at
+        brand_id branch_id actor_id idempotency_key event_type operations_print_job_id occurred_at
       ]
     }
 
@@ -199,7 +199,7 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
 
   it "binds financially and physically significant lookups to authenticated scope and target identity" do
     scope = {
-      organization_id: SecureRandom.uuid, branch_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid, branch_id: SecureRandom.uuid,
       actor_id: SecureRandom.uuid, idempotency_key: "mobile-command-key-0001"
     }
     order_id = SecureRandom.uuid

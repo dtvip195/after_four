@@ -3,7 +3,7 @@ module Identity
     module Contracts
       AuthorizationRequest = Data.define(
         :capability,
-        :organization_id,
+        :brand_id,
         :branch_id,
         :resource_owner_user_id,
         :resource_session_id

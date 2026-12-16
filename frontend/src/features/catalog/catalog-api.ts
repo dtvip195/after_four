@@ -38,7 +38,7 @@ async function readPosCatalogContexts(): Promise<CatalogContextDirectory> {
 function decodeContextDirectory(value: unknown): CatalogContextDirectory {
   const attributes = resource(envelope(value).data).attributes
   return {
-    scopeName: string(attributes.organization_name),
+    scopeName: string(attributes.brand_name),
     brands: array(attributes.brands).map(decodeContextBrand),
   }
 }
@@ -249,7 +249,7 @@ function decodePriceVersion(value: unknown): PriceVersionRecord {
   const status = priceLifecycleStatus(item.lifecycle_status)
   const provenance = priceProvenanceStatus(item.creation_provenance_status)
   return {
-    id: string(item.id), organization_id: string(item.organization_id), brand_id: string(item.brand_id),
+    id: string(item.id), brand_id: string(item.brand_id),
     branch_id: string(item.branch_id), variant_id: string(item.variant_id),
     created_by_actor_id: item.created_by_actor_id === null ? null : string(item.created_by_actor_id),
     creation_request_id: string(item.creation_request_id), creation_provenance_status: provenance,
@@ -283,7 +283,7 @@ function priceLifecycleStatus(value: unknown): PriceVersionRecord["lifecycle_sta
 function decodeBranchAssortment(value: unknown): BranchAssortmentRecord {
   const item = record(value)
   return {
-    id: string(item.id), organization_id: string(item.organization_id), brand_id: string(item.brand_id),
+    id: string(item.id), brand_id: string(item.brand_id),
     branch_id: string(item.branch_id), variant_id: string(item.variant_id), included: boolean(item.included),
     available: boolean(item.available), position: integer(item.position), lock_version: integer(item.lock_version),
   }

@@ -3,9 +3,9 @@ module PosCatalogReadComposition
 
   def query
     Catalog::Application::Queries::ListBranchActiveCatalog.new(
-      branch_brand_resolver: Catalog::Infrastructure::Adapters::OrganizationBranchBrandResolver.new(
-        organization_query: Organization::Application::Queries::ResolveBranchAncestry.new(
-          reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
+      branch_brand_resolver: Catalog::Infrastructure::Adapters::BrandBranchBrandResolver.new(
+        brand_query: BrandManagement::Application::Queries::ResolveBranchAncestry.new(
+          reader: BrandManagement::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
         )
       ),
       catalog_query: Catalog::Application::Queries::ListBrandActiveCatalog.new(

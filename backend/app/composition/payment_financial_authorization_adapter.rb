@@ -14,13 +14,15 @@ class PaymentFinancialAuthorizationAdapter
     Payments::Application::Contracts::FinancialOperationAuthorization.__send__(
       :issue,
       actor_id: identity_authorization.user_id,
-      organization_id: identity_authorization.organization_id,
+      brand_id: identity_authorization.brand_id,
       branch_id: identity_authorization.branch_id,
       session_id: identity_authorization.session_id,
       correlation_id: identity_authorization.correlation_reference.to_s,
       capability: identity_authorization.capability.value,
       authority_kind: identity_authorization.authority_kind,
-      role_assignment_reference: identity_authorization.role_assignment_id,
+      membership_reference: identity_authorization.membership_id,
+      granted_capabilities: identity_authorization.granted_capabilities &
+        Payments::Application::Contracts::FinancialOperationAuthorization::CAPABILITIES,
       employee_reference: identity_authorization.employee_id,
       assurance_reference: identity_authorization.assurance_reference&.to_s,
       authorized_at: identity_authorization.evaluated_at

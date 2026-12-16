@@ -38,37 +38,22 @@ class PlatformNotificationPublisher
       category: "account_access",
       severity: "important",
       title: notification_text("owner_invitation_issued_title"),
-      body: notification_text("owner_invitation_issued_body", expires_at: invitation.expires_at.utc.iso8601),
+      body: notification_text(
+        "owner_invitation_issued_body",
+        expires_at: invitation.expires_at.utc.iso8601
+      ),
       action_path: "/owner/invitation",
       occurred_at: invitation.created_at,
       event_reference: invitation.id,
       email_lines: [
         notification_text("owner_invitation_email_recipient"),
-        notification_text("owner_invitation_email_expiry", expires_at: invitation.expires_at.utc.iso8601)
+        notification_text(
+          "owner_invitation_email_expiry",
+          expires_at: invitation.expires_at.utc.iso8601
+        )
       ],
       action_label: "Accept Owner invitation",
       action_url: token_url("/owner/invitation", token)
-    )
-  end
-
-  def owner_recovery(owner:, grant:, token:, source_event_key:)
-    publish(
-      recipient: Recipient.owner(id: owner.id, email: owner.email),
-      source_event_key:,
-      event_type: "owner.recovery.issued",
-      category: "account_security",
-      severity: "critical",
-      title: notification_text("owner_recovery_issued_title"),
-      body: notification_text("owner_recovery_issued_body"),
-      action_path: "/owner/recovery",
-      occurred_at: grant.created_at,
-      event_reference: grant.id,
-      email_lines: [
-        notification_text("owner_recovery_email_recipient"),
-        notification_text("owner_recovery_email_expiry", expires_at: grant.expires_at.utc.iso8601)
-      ],
-      action_label: "Recover Owner account",
-      action_url: token_url("/owner/recovery", token)
     )
   end
 
@@ -134,11 +119,17 @@ class PlatformNotificationPublisher
       category: "account_access",
       severity: "important",
       title: notification_text("workforce_invitation_issued_title"),
-      body: notification_text("workforce_invitation_issued_body", role: invitation.role_code.tr("_", " ")),
+      body: notification_text(
+        "workforce_invitation_issued_body",
+        role: invitation.classification
+      ),
       occurred_at: invitation.created_at,
       event_reference: invitation.id,
       email_lines: [
-        notification_text("workforce_invitation_email_recipient", role: invitation.role_code.tr("_", " ")),
+        notification_text(
+          "workforce_invitation_email_recipient",
+          role: invitation.classification
+        ),
         notification_text("workforce_invitation_email_expiry", expires_at: invitation.expires_at.utc.iso8601)
       ],
       action_label: "Accept workforce invitation",

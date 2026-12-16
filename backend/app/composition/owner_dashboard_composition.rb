@@ -4,17 +4,15 @@ module OwnerDashboardComposition
   def use_case
     BrandManagement::Application::UseCases::ReadOwnerDashboard.new(
       brand_directory:
-        BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-          audit_log: PlatformAdministrationAuditLog.new,
-          onboarding_registrar: OwnerBranchOnboardingRegistrar.new
-        ),
+        BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new,
       workforce_directory:
         Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
           audit_log: PlatformAdministrationAuditLog.new
         ),
       permission_directory:
         AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
-          audit_log: PlatformAdministrationAuditLog.new
+          audit_log: PlatformAdministrationAuditLog.new,
+          branch_onboarding: BranchOnboardingComposition.use_case
         )
     )
   end

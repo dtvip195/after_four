@@ -11,12 +11,12 @@ module CatalogCommercialComposition
 
     def resolve(operation:)
       capability = CatalogAdministrationAuthorizationAdapter.capability_for(operation)
-      request = Identity::Application::Contracts::OrganizationAuthorizationRequest.new(
+      request = Identity::Application::Contracts::BrandAuthorizationRequest.new(
         context:,
         capability:,
         correlation_reference:
       )
-      result = IdentityComposition.organization_authorization_use_case.call(context:, request:)
+      result = IdentityComposition.brand_authorization_use_case.call(context:, request:)
       raise Catalog::Application::Errors::AuthorizationDependencyUnavailable if result.dependency_unavailable?
       raise Catalog::Application::Errors::UnauthorizedAdministration unless result.allowed?
 
@@ -36,30 +36,29 @@ module CatalogCommercialComposition
   module_function
 
   def scope_for(identity_authorization:, brand_id:, branch_id: nil)
-    unless Identity::Application::Contracts::OrganizationAuthorization.trusted?(identity_authorization)
+    unless Identity::Application::Contracts::BrandAuthorization.trusted?(identity_authorization)
       raise Catalog::Application::Errors::UnauthorizedAdministration
     end
 
-    brand_result = brand_query.call(Organization::Application::Contracts::BrandReference.new(brand_id))
+    brand_result = brand_query.call(BrandManagement::Application::Contracts::BrandReference.new(brand_id))
     unless brand_result.resolved? &&
-        brand_result.ancestry.organization_id.value == identity_authorization.organization_id
+        brand_result.ancestry.brand_id.value == identity_authorization.brand_id
       raise Catalog::Application::Errors::ResourceNotFound
     end
 
     if branch_id
-      branch_result = branch_query.call(Organization::Application::Contracts::BranchReference.new(branch_id))
+      branch_result = branch_query.call(BrandManagement::Application::Contracts::BranchReference.new(branch_id))
       unless branch_result.resolved? && branch_result.ancestry.brand_id.value == brand_id &&
-          branch_result.ancestry.organization_id.value == identity_authorization.organization_id
+          branch_result.ancestry.brand_id.value == identity_authorization.brand_id
         raise Catalog::Application::Errors::ResourceNotFound
       end
     end
 
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: identity_authorization.organization_id,
       brand_id:,
       branch_id:
     )
-  rescue ArgumentError, Organization::Application::Errors::UnexpectedFailure
+  rescue ArgumentError, BrandManagement::Application::Errors::UnexpectedFailure
     raise Catalog::Application::Errors::ResourceNotFound
   end
 
@@ -75,24 +74,23 @@ module CatalogCommercialComposition
     unless Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)
       raise Catalog::Application::Errors::UnauthorizedAdministration
     end
-    brand_result = brand_query.call(Organization::Application::Contracts::BrandReference.new(brand_id))
-    unless brand_result.resolved? && brand_result.ancestry.organization_id.value == context.organization_id
+    brand_result = brand_query.call(BrandManagement::Application::Contracts::BrandReference.new(brand_id))
+    unless brand_result.resolved? && brand_result.ancestry.brand_id.value == context.brand_id
       raise Catalog::Application::Errors::ResourceNotFound
     end
     if branch_id
-      branch_result = branch_query.call(Organization::Application::Contracts::BranchReference.new(branch_id))
+      branch_result = branch_query.call(BrandManagement::Application::Contracts::BranchReference.new(branch_id))
       unless branch_result.resolved? &&
-          branch_result.ancestry.organization_id.value == context.organization_id &&
+          branch_result.ancestry.brand_id.value == context.brand_id &&
           branch_result.ancestry.brand_id.value == brand_id
         raise Catalog::Application::Errors::ResourceNotFound
       end
     end
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: context.organization_id,
       brand_id:,
       branch_id:
     )
-  rescue ArgumentError, Organization::Application::Errors::UnexpectedFailure
+  rescue ArgumentError, BrandManagement::Application::Errors::UnexpectedFailure
     raise Catalog::Application::Errors::ResourceNotFound
   end
 
@@ -173,19 +171,18 @@ module CatalogCommercialComposition
     end
 
     branch_result = branch_query.call(
-      Organization::Application::Contracts::BranchReference.new(authorization.branch_id)
+      BrandManagement::Application::Contracts::BranchReference.new(authorization.branch_id)
     )
     unless branch_result.resolved? &&
-        branch_result.ancestry.organization_id.value == authorization.organization_id
+        branch_result.ancestry.brand_id.value == authorization.brand_id
       raise Catalog::Application::Errors::ResourceNotFound
     end
 
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: authorization.organization_id,
       brand_id: branch_result.ancestry.brand_id.value,
       branch_id: authorization.branch_id
     )
-  rescue ArgumentError, Organization::Application::Errors::UnexpectedFailure
+  rescue ArgumentError, BrandManagement::Application::Errors::UnexpectedFailure
     raise Catalog::Application::Errors::ResourceNotFound
   end
   private_class_method :scope_for_business_authorization
@@ -201,15 +198,15 @@ module CatalogCommercialComposition
   private_class_method :authorization_adapter
 
   def brand_query
-    Organization::Application::Queries::ResolveBrandAncestry.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordBrandAncestryReader.new
+    BrandManagement::Application::Queries::ResolveBrandAncestry.new(
+      reader: BrandManagement::Infrastructure::Persistence::ActiveRecordBrandAncestryReader.new
     )
   end
   private_class_method :brand_query
 
   def branch_query
-    Organization::Application::Queries::ResolveBranchAncestry.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
+    BrandManagement::Application::Queries::ResolveBranchAncestry.new(
+      reader: BrandManagement::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
     )
   end
   private_class_method :branch_query

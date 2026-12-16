@@ -1,9 +1,11 @@
 # AFTER FOUR Post-Merge Operational Readiness Completion Report
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 **Engineering outcome:** Repository preparation complete with external blockers
 **Evidence date:** 2026-12-14 (Asia/Tokyo)
 **Base:** `development` at `72add9c4cda2fbd20cb457027eacccb4d4efab75`
+
+> This report records the evidence and recommendations as they existed on 2026-12-14. Its Tailscale/VPN and Windows 10 statements are not current authority. The Owner's 2026-12-16 same-internal-LAN-only Root decision is canonical in [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md) and the [active ingress runbook](after_four_public_private_ingress_and_vpn_runbook.md). Historical text below is preserved rather than rewritten as if it never existed.
 
 ## 1. Scope result
 

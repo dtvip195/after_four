@@ -4,9 +4,9 @@ module Platform
       class PostgresqlEventReader
         include Application::Ports::EventReader
 
-        def read_page(organization_reference:, cursor:, limit:)
-          validate_common!(organization_reference, limit)
-          relation = scoped(organization_reference)
+        def read_page(brand_reference:, cursor:, limit:)
+          validate_common!(brand_reference, limit)
+          relation = scoped(brand_reference)
           if cursor
             relation = relation.where(
               "(recorded_at, id) < (?, ?)",
@@ -19,13 +19,13 @@ module Platform
           raise Application::Ports::EventReader::Unavailable
         end
 
-        def read_bounded_range(organization_reference:, from_recorded_at:, through_recorded_at:, maximum:)
-          validate_common!(organization_reference, maximum)
+        def read_bounded_range(brand_reference:, from_recorded_at:, through_recorded_at:, maximum:)
+          validate_common!(brand_reference, maximum)
           unless from_recorded_at.instance_of?(Time) && through_recorded_at.instance_of?(Time)
             raise ArgumentError, "range boundaries must be Times"
           end
 
-          scoped(organization_reference)
+          scoped(brand_reference)
             .where(recorded_at: from_recorded_at..through_recorded_at)
             .order(recorded_at: :asc, id: :asc)
             .limit(maximum)
@@ -36,21 +36,21 @@ module Platform
 
         private
 
-        def scoped(organization_reference)
-          Persistence::OrganizationEventRecord.where(organization_id: organization_reference.to_s)
+        def scoped(brand_reference)
+          Persistence::BrandEventRecord.where(brand_id: brand_reference.to_s)
         end
 
-        def validate_common!(organization_reference, limit)
-          unless organization_reference.is_a?(Domain::OrganizationReference) &&
+        def validate_common!(brand_reference, limit)
+          unless brand_reference.is_a?(Domain::BrandReference) &&
               limit.is_a?(Integer) && limit.positive?
-            raise ArgumentError, "invalid Organization audit read"
+            raise ArgumentError, "invalid Brand audit read"
           end
         end
 
         def to_event(record)
-          Application::Contracts::OrganizationEvent.new(
+          Application::Contracts::BrandEvent.new(
             event_id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             registration_id: record.registration_id,
             producer_key: record.producer_key,
             event_type: record.event_type,

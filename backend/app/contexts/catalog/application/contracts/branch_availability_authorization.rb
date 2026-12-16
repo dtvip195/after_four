@@ -6,7 +6,7 @@ module Catalog
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :organization_id, :branch_id, :actor_id
+        attr_reader :brand_id, :branch_id, :actor_id
 
         def self.trusted?(value)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
@@ -24,15 +24,15 @@ module Catalog
 
         private
 
-        def initialize(organization_id:, branch_id:, actor_id:, issuance_marker:)
+        def initialize(brand_id:, branch_id:, actor_id:, issuance_marker:)
           raise ArgumentError, "untrusted Branch availability authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
 
-          identifiers = [ organization_id, branch_id, actor_id ]
+          identifiers = [ brand_id, branch_id, actor_id ]
           unless identifiers.all? { |value| value.is_a?(String) && value.match?(UUID_PATTERN) }
             raise ArgumentError, "Branch availability authorization identifiers must be canonical UUIDs"
           end
 
-          @organization_id = organization_id.dup.freeze
+          @brand_id = brand_id.dup.freeze
           @branch_id = branch_id.dup.freeze
           @actor_id = actor_id.dup.freeze
           @issuance_marker = issuance_marker

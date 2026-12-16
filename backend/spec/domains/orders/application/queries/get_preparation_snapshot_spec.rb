@@ -4,7 +4,7 @@ RSpec.describe Orders::Application::Queries::GetPreparationSnapshot do
   let(:port) { Orders::Application::Ports::PreparationSnapshotReader }
   let(:order_id) { "11111111-1111-4111-8111-111111111111" }
   let(:branch_id) { "22222222-2222-4222-8222-222222222222" }
-  let(:organization_id) { "99999999-9999-4999-8999-999999999999" }
+  let(:brand_id) { "99999999-9999-4999-8999-999999999999" }
   let(:confirmed_at) { Time.utc(2026, 12, 5, 8, 0, 0) }
   let(:item_fact) do
     port::ItemFact.new(
@@ -40,13 +40,13 @@ RSpec.describe Orders::Application::Queries::GetPreparationSnapshot do
 
     result = described_class.new(
       reader: reader,
-      branch_organization_resolver: organization_resolver
+      branch_brand_resolver: brand_resolver
     ).call(order_id: order_id)
 
     expect(result).to be_found
     expect(result.snapshot).to have_attributes(
       order_id: order_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: branch_id,
       order_number: "AF-PREP-001",
       source_snapshot_fingerprint: match(/\A[0-9a-f]{64}\z/)
@@ -81,14 +81,14 @@ RSpec.describe Orders::Application::Queries::GetPreparationSnapshot do
     reader = instance_double(port, find: result)
     described_class.new(
       reader: reader,
-      branch_organization_resolver: organization_resolver
+      branch_brand_resolver: brand_resolver
     ).call(order_id: order_id)
   end
 
-  def organization_resolver
+  def brand_resolver
     instance_double(
-      Orders::Application::Ports::BranchOrganizationResolver,
-      resolve: Orders::Application::Ports::BranchOrganizationResolver::Result.found(organization_id)
+      Orders::Application::Ports::BranchBrandResolver,
+      resolve: Orders::Application::Ports::BranchBrandResolver::Result.found(brand_id)
     )
   end
 end

@@ -3,47 +3,38 @@ require "rails_helper"
 RSpec.describe "Audited Catalog administration", type: :integration do
   self.use_transactional_tests = false
 
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
   let(:now) { Time.utc(2026, 12, 3, 6) }
 
   after do
     connection = ActiveRecord::Base.connection
     connection.execute(
-      "ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_update_delete"
+      "ALTER TABLE brand_audit_events DISABLE TRIGGER brand_audit_events_reject_update_delete"
     )
-    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
-      .where(organization_id: organization.id).delete_all
+    Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord
+      .where(brand_id: brand.id).delete_all
     connection.execute(
-      "ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_update_delete"
+      "ALTER TABLE brand_audit_events ENABLE TRIGGER brand_audit_events_reject_update_delete"
     )
     connection.execute("ALTER TABLE categories DISABLE TRIGGER categories_purge_forbidden")
     Catalog::Infrastructure::Persistence::CategoryRecord.where(brand_id: brand.id).delete_all
     connection.execute("ALTER TABLE categories ENABLE TRIGGER categories_purge_forbidden")
-    Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: brand.id).delete_all
-    Organization::Infrastructure::Persistence::BranchRecord.where(brand_id: @other_brand_id).delete_all if @other_brand_id
-    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
-    begin
-      ActiveRecord::Base.transaction do
-        Organization::Infrastructure::Persistence::OrganizationRecord
-          .where(id: [ organization.id, @other_organization_id ].compact).delete_all
-        Organization::Infrastructure::Persistence::BrandRecord
-          .where(id: [ brand.id, @other_brand_id ].compact).delete_all
-      end
-    ensure
-      connection.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
-    end
+    BrandManagement::Infrastructure::Persistence::BranchRecord.where(brand_id: brand.id).delete_all
+    BrandManagement::Infrastructure::Persistence::BranchRecord
+      .where(brand_id: @other_brand_id).delete_all if @other_brand_id
+    BrandManagement::Infrastructure::Persistence::BrandRecord
+      .where(id: [ brand.id, @other_brand_id ].compact).delete_all
   end
 
   def identity_authorization(capability)
-    Identity::Application::Contracts::OrganizationAuthorization.__send__(
+    Identity::Application::Contracts::BrandAuthorization.__send__(
       :issue,
       user_id: SecureRandom.uuid,
       session_id: SecureRandom.uuid,
-      organization_id: organization.id,
+      brand_id: brand.id,
       capability:,
-      role_assignment_id: SecureRandom.uuid,
+      membership_id: SecureRandom.uuid,
       evaluated_at: now,
       assurance_reference: SecureRandom.uuid,
       correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
@@ -52,9 +43,9 @@ RSpec.describe "Audited Catalog administration", type: :integration do
     )
   end
 
-  it "commits a material Catalog change and its registered Organization Audit event atomically" do
+  it "commits a material Catalog change and its registered Brand Audit event atomically" do
     identity = identity_authorization(
-      Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_CATEGORY_MANAGE
+      Identity::Domain::ValueObjects::BrandCapability::CATALOG_CATEGORY_MANAGE
     )
     scope = CatalogCommercialComposition.scope_for(
       identity_authorization: identity,
@@ -70,12 +61,12 @@ RSpec.describe "Audited Catalog administration", type: :integration do
     )
 
     category = Catalog::Infrastructure::Persistence::CategoryRecord.find(result.change.target_id)
-    event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find(
+    event = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find(
       result.audit_receipt.event_id
     )
     expect(category).to have_attributes(brand_id: brand.id, lifecycle_status: "draft")
     expect(event).to have_attributes(
-      organization_id: organization.id,
+      brand_id: brand.id,
       producer_key: "catalog.commercial_administration",
       event_type: "catalog.category.changed",
       target_type: "catalog.category",
@@ -92,10 +83,9 @@ RSpec.describe "Audited Catalog administration", type: :integration do
 
   it "rolls back the business mutation when Audit registration is unavailable" do
     identity = identity_authorization(
-      Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_CATEGORY_MANAGE
+      Identity::Domain::ValueObjects::BrandCapability::CATALOG_CATEGORY_MANAGE
     )
     scope = Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id
     )
@@ -116,14 +106,12 @@ RSpec.describe "Audited Catalog administration", type: :integration do
     expect(Catalog::Infrastructure::Persistence::CategoryRecord.where(brand_id: brand.id)).to be_empty
   end
 
-  it "conceals a Brand or Branch outside the trusted Organization" do
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+  it "conceals a Brand or Branch outside the trusted Brand" do
+    other_brand = create(:brand_record)
     other_branch = create(:branch_record, brand: other_brand)
-    @other_organization_id = other_organization.id
     @other_brand_id = other_brand.id
     identity = identity_authorization(
-      Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_READ
+      Identity::Domain::ValueObjects::BrandCapability::CATALOG_READ
     )
 
     expect do

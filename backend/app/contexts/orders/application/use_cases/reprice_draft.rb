@@ -223,12 +223,12 @@ module Orders
           before_state:, after_state:
         )
           acceptance.with(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             operation_receipt_id: receipt.id,
             session_id: authorization.session_id,
             capability: authorization.capability,
             authority_kind: authorization.authority_kind.to_s,
-            role_assignment_reference: authorization.role_assignment_reference,
+            membership_reference: authorization.membership_reference,
             employee_reference: authorization.employee_reference,
             assurance_reference: authorization.assurance_reference,
             request_fingerprint: request_fingerprint,

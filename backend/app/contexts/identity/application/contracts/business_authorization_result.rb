@@ -5,7 +5,7 @@ module Identity
         STATUSES = %i[allowed denied dependency_unavailable not_implemented].freeze
         REASONS = %i[
           unsupported_capability
-          organization_scope_denied
+          brand_scope_denied
           authority_absent
           workforce_ineligible
           assurance_insufficient

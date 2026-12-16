@@ -5,14 +5,14 @@ module Operations
         include Application::Ports::PrintJobRepository
         Port = Application::Ports::PrintJobRepository
 
-        def list(organization_id:, branch_id:, limit: 50)
-          PrintJobRecord.where(organization_id: organization_id, branch_id: branch_id)
+        def list(brand_id:, branch_id:, limit: 50)
+          PrintJobRecord.where(brand_id: brand_id, branch_id: branch_id)
             .order(requested_at: :desc, id: :desc).limit(limit).map { |record| snapshot(record) }
         end
 
-        def find(organization_id:, branch_id:, id:)
+        def find(brand_id:, branch_id:, id:)
           record = PrintJobRecord.find_by(
-            organization_id: organization_id, branch_id: branch_id, id: id
+            brand_id: brand_id, branch_id: branch_id, id: id
           )
           record && snapshot(record)
         end
@@ -31,7 +31,7 @@ module Operations
         end
 
         def create(
-          id:, organization_id:, branch_id:, original_print_job_id:, source_kind:, source_id:,
+          id:, brand_id:, branch_id:, original_print_job_id:, source_kind:, source_id:,
           source_number:, intended_destination:, document_snapshot:, document_fingerprint:,
           reprint_reason:, actor_id:, idempotency_key:, occurred_at:
         )
@@ -39,7 +39,7 @@ module Operations
           PrintJobRecord.transaction do
             record = PrintJobRecord.create!(
               id: id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               original_print_job_id: original_print_job_id,
               source_kind: source_kind,
@@ -68,13 +68,13 @@ module Operations
         end
 
         def transition(
-          organization_id:, branch_id:, id:, event_type:, actor_id:, reason:,
+          brand_id:, branch_id:, id:, event_type:, actor_id:, reason:,
           expected_version:, idempotency_key:, occurred_at:
         )
           result = nil
           PrintJobRecord.transaction do
             record = PrintJobRecord.lock.find_by(
-              organization_id: organization_id, branch_id: branch_id, id: id
+              brand_id: brand_id, branch_id: branch_id, id: id
             )
             raise Port::NotFound unless record
             raise Port::Stale.new(record.lock_version) unless record.lock_version == expected_version
@@ -134,7 +134,7 @@ module Operations
         def append_event(record:, event_type:, actor_id:, idempotency_key:, reason:, occurred_at:)
           PrintJobEventRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             operations_print_job_id: record.id,
             event_type: event_type,
@@ -151,7 +151,7 @@ module Operations
             .where.not(reason: nil).order(occurred_at: :desc, id: :desc).pick(:reason)
           Port::Snapshot.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             original_print_job_id: record.original_print_job_id&.to_s,
             source_kind: record.source_kind,

@@ -1,30 +1,22 @@
 require "rails_helper"
 
 RSpec.describe "Catalog commercial read API", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization:) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand:) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "commercial-read-owner",
       password:,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
   let(:category) do
     create(:category_record, brand_record: brand, name: "Coffee").tap do |record|
@@ -45,7 +37,7 @@ RSpec.describe "Catalog commercial read API", type: :request do
   it "serves the real bounded Branch menu with authoritative published price evidence" do
     create_complete_commercial_terms
     cookie, = sign_in_owner
-    grant_owner_mfa
+    grant_workforce_capability
 
     get "/api/v1/branches/#{branch.id}/menu",
       params: { page: { limit: 1 } },
@@ -81,7 +73,7 @@ RSpec.describe "Catalog commercial read API", type: :request do
       available: true
     )
     cookie, = sign_in_owner
-    grant_owner_mfa
+    grant_workforce_capability
 
     get "/api/v1/branches/#{branch.id}/menu", headers: { "Cookie" => cookie }
 
@@ -98,7 +90,7 @@ RSpec.describe "Catalog commercial read API", type: :request do
   it "validates supplied modifiers without accepting a client price" do
     group, option = create_complete_commercial_terms(with_modifier: true)
     cookie, csrf = sign_in_owner
-    grant_owner_mfa
+    grant_workforce_capability
 
     post "/api/v1/branches/#{branch.id}/catalog-quotes",
       params: {
@@ -124,16 +116,15 @@ RSpec.describe "Catalog commercial read API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_quote")
   end
 
-  it "requires exact MFA and conceals another Organization Branch" do
+  it "requires an explicit Permission Profile grant and conceals another Brand Branch" do
     cookie, = sign_in_owner
 
     get "/api/v1/branches/#{branch.id}/menu", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+    other_brand = create(:brand_record)
     other_branch = create(:branch_record, brand: other_brand)
-    grant_owner_mfa
+    grant_workforce_capability
     get "/api/v1/branches/#{other_branch.id}/menu", headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:not_found)
@@ -147,23 +138,16 @@ RSpec.describe "Catalog commercial read API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
-  def grant_owner_mfa
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: "pos.catalog.menu.read",
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
+  def grant_workforce_capability
+    grant_permission_profile_capability(
+      membership: workforce_membership,
+      capability: "pos.catalog.menu.read"
     )
   end
 
@@ -194,7 +178,6 @@ RSpec.describe "Catalog commercial read API", type: :request do
       publication_decision_reference: SecureRandom.uuid
     )
     Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       publication_status: "published",

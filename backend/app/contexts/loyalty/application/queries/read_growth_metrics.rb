@@ -6,8 +6,8 @@ module Loyalty
           @reader = reader
         end
 
-        def call(organization_ids:)
-          reader.call(organization_ids: normalize_ids(organization_ids))
+        def call(brand_ids:)
+          reader.call(brand_ids: normalize_ids(brand_ids))
         end
 
         private
@@ -17,7 +17,7 @@ module Loyalty
         def normalize_ids(values)
           ids = Array(values).map { |value| String(value) }.uniq.freeze
           if ids.any? { |id| id.strip.empty? }
-            raise ArgumentError, "organization_ids contains a blank identifier"
+            raise ArgumentError, "brand_ids contains a blank identifier"
           end
 
           ids

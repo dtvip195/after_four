@@ -10,7 +10,7 @@ module Api
           type: "cash_session",
           id: snapshot.id,
           attributes: {
-            organization_id: snapshot.organization_id,
+            brand_id: snapshot.brand_id,
             branch_id: snapshot.branch_id,
             drawer_id: snapshot.drawer_id,
             operating_day: snapshot.operating_day.iso8601,

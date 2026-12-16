@@ -204,7 +204,7 @@ module Orders
           Ports::RepricingAcceptanceRepository::Acceptance.new(
             id: id,
             transition_id: id,
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: order.branch_id,
             order_id: order.id.to_s,
             order_item_id: item.id,
@@ -232,7 +232,7 @@ module Orders
             session_id: authorization.session_id,
             capability: authorization.capability,
             authority_kind: authorization.authority_kind.to_s,
-            role_assignment_reference: authorization.role_assignment_reference,
+            membership_reference: authorization.membership_reference,
             employee_reference: authorization.employee_reference,
             assurance_reference: authorization.assurance_reference,
             request_fingerprint: request_fingerprint,

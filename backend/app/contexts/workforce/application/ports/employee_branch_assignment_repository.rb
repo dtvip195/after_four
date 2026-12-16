@@ -18,7 +18,7 @@ module Workforce
           raise NotImplementedError
         end
 
-        def lock(organization_reference:, assignment_id:)
+        def lock(brand_reference:, assignment_id:)
           raise NotImplementedError
         end
 

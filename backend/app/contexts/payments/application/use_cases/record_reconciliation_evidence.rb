@@ -32,7 +32,7 @@ module Payments
             payment = payment_repository.lock_by_order_id(order.id.to_s)
             reference_digest = Digest::SHA256.hexdigest(external_reference)
             reference_state = reconciliation_repository.reference_state(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               payment_id: payment.id.to_s,
               external_reference_digest: reference_digest,
               authorization: authorization,
@@ -51,7 +51,7 @@ module Payments
             now = clock.call
             result = reconciliation_repository.record_evidence(
               transaction: transaction,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.id.to_s,
               payment_id: payment.id.to_s,

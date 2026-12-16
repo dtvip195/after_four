@@ -82,24 +82,24 @@ RSpec.describe "Stage C frontline service operations schema" do
   it "extends the existing Catalog runtime boundary without weakening other operations" do
     open_definition = function_definition(
       "public.catalog_open_runtime_mutation(" \
-        "varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar)"
+        "varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar,timestamptz)"
     )
     guard_definition = function_definition("public.catalog_guard_runtime_mutation()")
     current_definition = function_definition("public.catalog_runtime_authorization_is_current(uuid)")
 
     expect(open_definition).to include(
       "WHEN 'availability_transition' THEN 'pos.catalog.availability.manage'",
-      "role_code = 'branch_manager'",
-      "branch_id = p_branch_id"
+      "access_control_permission_profile_authority_is_current",
+      "p_assurance_reference IS DISTINCT FROM p_membership_reference"
     )
     expect(guard_definition).to include(
       "WHEN 'availability_transition' THEN",
       "ARRAY['available', 'lock_version', 'updated_at']"
     )
     expect(current_definition).to include(
-      "contexts.operation = 'availability_transition'",
-      "roles.role_code = 'branch_manager'",
-      "assurances.branch_id = contexts.branch_id"
+      "workforce_branch_memberships AS memberships",
+      "permission_grants AS grants",
+      "contexts.assurance_reference = contexts.membership_reference"
     )
     expect(open_definition).to include(
       "WHEN 'assortment_upsert' THEN 'catalog.branch_assortment.manage'",

@@ -4,7 +4,7 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
   subject(:session) do
     described_class.open(
       id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid,
       drawer_id: SecureRandom.uuid,
       operating_day: Date.new(2026, 12, 12),
@@ -34,7 +34,7 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
     expect(session.movements.map(&:movement_type)).to eq(%w[customer_receipt cash_refund])
   end
 
-  it "keeps every nonzero variance visible until Owner disposition" do
+  it "keeps every nonzero variance visible until explicitly authorized disposition" do
     session.begin_count!(actor_id: session.custodian_actor_id, at: now + 1.hour)
     session.record_count!(
       count_id: SecureRandom.uuid,
@@ -49,17 +49,17 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
       variance_amount: -1_000,
       discrepancy_disposition: nil
     )
-    expect { session.close!(actor_id: SecureRandom.uuid, authority_kind: :branch_manager, at: now + 2.hours) }
-      .to raise_error(CashManagement::Domain::Errors::RuleViolation, /Owner disposition/)
+    expect { session.close!(actor_id: SecureRandom.uuid, authority_kind: :permission_profile, at: now + 2.hours) }
+      .to raise_error(CashManagement::Domain::Errors::RuleViolation, /cash-disposition grant/)
 
     session.disposition!(
       actor_id: SecureRandom.uuid,
-      authority_kind: :owner,
+      authority_kind: :permission_profile,
       classification: "custody_exception",
-      reason: "Owner reviewed retained variance",
+      reason: "Authorized reviewer retained the variance",
       at: now + 2.hours
     )
-    session.close!(actor_id: SecureRandom.uuid, authority_kind: :owner, at: now + 2.hours + 1.minute)
+    session.close!(actor_id: SecureRandom.uuid, authority_kind: :permission_profile, at: now + 2.hours + 1.minute)
 
     expect(session).to have_attributes(
       status: "closed",
@@ -95,12 +95,12 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
     expect do
       session.force_close!(
         actor_id: SecureRandom.uuid,
-        authority_kind: :branch_manager,
+        authority_kind: nil,
         actual_amount: 2_000_000,
-        reason: "Manager cannot force close",
+        reason: "Caller lacks force-close authority",
         at: now + 1.hour
       )
-    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /Owner/)
+    end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /force-close grant/)
 
     incoming_actor_id = SecureRandom.uuid
     session.request_handover!(
@@ -151,7 +151,7 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
         movement_type: "cash_refund",
         amount: 10_000,
         actor_id: SecureRandom.uuid,
-        authority_kind: :staff,
+        authority_kind: nil,
         occurred_at: now + 1.minute
       )
     end.to raise_error(CashManagement::Domain::Errors::RuleViolation, /current custodian/)
@@ -161,7 +161,7 @@ RSpec.describe CashManagement::Domain::Aggregates::CashSession do
       movement_type: "cash_refund",
       amount: 10_000,
       actor_id: SecureRandom.uuid,
-      authority_kind: :owner,
+      authority_kind: :permission_profile,
       occurred_at: now + 1.minute
     )
     expect(session.expected_amount).to eq(1_990_000)

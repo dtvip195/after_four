@@ -31,7 +31,7 @@ RSpec.describe Preparation::Domain::Aggregates::PreparationTicket do
       id: ticket_id,
       dispatch_id: "60000000-0000-4000-8000-000000000001",
       order_id: "70000000-0000-4000-8000-000000000001",
-      organization_id: "80000000-0000-4000-8000-000000000001",
+      brand_id: "80000000-0000-4000-8000-000000000001",
       branch_id: "90000000-0000-4000-8000-000000000001",
       order_number: "AF-PREP-001",
       source_snapshot_fingerprint: "a" * 64,

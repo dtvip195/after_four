@@ -25,11 +25,10 @@ module OwnerBrandManagementComposition
 
   def branches
     Branches.new(use_case: BrandManagement::Application::UseCases::ManageOwnerBrand.new(
-      repository:
-        BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-          audit_log: PlatformAdministrationAuditLog.new,
-          onboarding_registrar: OwnerBranchOnboardingRegistrar.new
-        )
+      repository: BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new,
+      unit_of_work: BrandManagement::Infrastructure::Persistence::ActiveRecordUnitOfWork.new,
+      onboarding_registrar: OwnerBranchOnboardingRegistrar.new,
+      audit_log: PlatformAdministrationAuditLog.new
     ))
   end
 

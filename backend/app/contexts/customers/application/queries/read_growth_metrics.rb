@@ -6,10 +6,10 @@ module Customers
           @reader = reader
         end
 
-        def call(branch_ids:, organization_ids:)
+        def call(branch_ids:, brand_ids:)
           reader.call(
             branch_ids: normalize_ids(branch_ids, "branch_ids"),
-            organization_ids: normalize_ids(organization_ids, "organization_ids")
+            brand_ids: normalize_ids(brand_ids, "brand_ids")
           )
         end
 

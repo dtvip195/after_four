@@ -348,21 +348,21 @@ RSpec.describe "POS API dependency boundary" do
     end
   end
 
-  it "keeps Catalog cross-context orchestration in Application with an Organization contract adapter" do
+  it "keeps Catalog cross-context orchestration in Application with a Brand Management contract adapter" do
     composition = File.read(backend_root.join("app/composition/pos_catalog_read_composition.rb"))
     query = File.read(
       backend_root.join("app/contexts/catalog/application/queries/list_branch_active_catalog.rb")
     )
     adapter = File.read(
-      backend_root.join("app/contexts/catalog/infrastructure/adapters/organization_branch_brand_resolver.rb")
+      backend_root.join("app/contexts/catalog/infrastructure/adapters/brand_branch_brand_resolver.rb")
     )
 
     expect(composition).to include("ListBranchActiveCatalog.new")
     expect(composition).not_to include("def call")
     expect(query).to include("BranchBrandResolver")
-    expect(query).not_to match(/Organization::|Infrastructure::/)
-    expect(adapter).to include("Organization::Application::Contracts")
-    expect(adapter).not_to include("Organization::Infrastructure")
+    expect(query).not_to match(/BrandManagement::|Infrastructure::/)
+    expect(adapter).to include("BrandManagement::Application::Contracts")
+    expect(adapter).not_to include("BrandManagement::Infrastructure")
   end
 
   it "keeps offset pagination out of the exposed mutable read contracts" do

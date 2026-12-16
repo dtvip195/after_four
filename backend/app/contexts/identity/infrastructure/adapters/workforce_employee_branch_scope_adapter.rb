@@ -12,14 +12,14 @@ module Identity
           @workforce_query = workforce_query
         end
 
-        def call(employee_id:, organization_id:, branch_id:, evaluated_at:)
+        def call(employee_id:, brand_id:, branch_id:, evaluated_at:)
           workforce_result = workforce_query.call(
-            organization_reference: organization_id,
+            brand_reference: brand_id,
             employee_id: employee_id,
             branch_reference: branch_id,
             evaluated_at: evaluated_at
           )
-          map_result(workforce_result, employee_id, organization_id, branch_id)
+          map_result(workforce_result, employee_id, brand_id, branch_id)
         rescue ArgumentError
           IdentityResult.inconsistent
         rescue StandardError
@@ -33,12 +33,12 @@ module Identity
 
         attr_reader :workforce_query
 
-        def map_result(result, employee_id, organization_id, branch_id)
+        def map_result(result, employee_id, brand_id, branch_id)
           unless result.is_a?(WorkforceContracts::ResolveEffectiveEmployeeBranchAccessResult)
             return IdentityResult.inconsistent
           end
 
-          return map_effective(result.access, employee_id, organization_id, branch_id) if result.effective?
+          return map_effective(result.access, employee_id, brand_id, branch_id) if result.effective?
           return IdentityResult.not_effective if result.not_effective?
           return IdentityResult.inconsistent if result.invalid? || result.inconsistent?
           return map_unavailable(result.failure_reference) if result.unavailable?
@@ -46,15 +46,15 @@ module Identity
           IdentityResult.inconsistent
         end
 
-        def map_effective(access, employee_id, organization_id, branch_id)
+        def map_effective(access, employee_id, brand_id, branch_id)
           return IdentityResult.inconsistent unless access.is_a?(WorkforceContracts::EffectiveEmployeeBranchAccess)
           return IdentityResult.inconsistent unless access.employee_id.to_s == employee_id
-          return IdentityResult.inconsistent unless access.organization_reference.to_s == organization_id
+          return IdentityResult.inconsistent unless access.brand_reference.to_s == brand_id
           return IdentityResult.inconsistent unless access.branch_reference.to_s == branch_id
 
           evidence = IdentityContracts::EmployeeBranchScopeEvidence.new(
             employee_id: employee_id,
-            organization_id: IdentityContracts::IdentityOrganizationReference.new(organization_id),
+            brand_id: IdentityContracts::IdentityBrandReference.new(brand_id),
             branch_id: IdentityContracts::IdentityBranchReference.new(branch_id),
             assignment_reference: IdentityContracts::SafeFailureReference.new(access.assignment_id.to_s)
           )

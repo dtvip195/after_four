@@ -6,7 +6,7 @@ RSpec.describe Catalog::Application::Queries::ListBranchActiveCatalog do
 
   let(:scope) do
     Contracts::BranchCatalogScope.new(
-      organization_id: "11111111-1111-1111-1111-111111111111",
+      brand_id: "11111111-1111-1111-1111-111111111111",
       branch_id: "22222222-2222-2222-2222-222222222222"
     )
   end

@@ -4,7 +4,7 @@ module Platform
       module Errors
         class AccessDenied < StandardError
           def initialize
-            super("trusted Organization audit access authorization is required")
+            super("trusted Brand audit access authorization is required")
           end
         end
       end

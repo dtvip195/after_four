@@ -7,7 +7,7 @@ module Loyalty
         def ensure_account(customer:, now:, id: SecureRandom.uuid)
           account = LoyaltyAccountRecord.find_or_create_by!(customer_profile_id: customer.fetch(:id)) do |row|
             row.id = id
-            row.organization_id = customer.fetch(:organization_id)
+            row.brand_id = customer.fetch(:brand_id)
             row.brand_id = customer.fetch(:brand_id)
             row.status = customer.fetch(:lifecycle_status) == "anonymized" ? "frozen" : "active"
             row.points_balance = 0
@@ -18,9 +18,9 @@ module Loyalty
           account_view(account)
         end
 
-        def snapshot(organization_id:, customer_id:)
+        def snapshot(brand_id:, customer_id:)
           account = LoyaltyAccountRecord.find_by!(
-            organization_id: organization_id, customer_profile_id: customer_id
+            brand_id: brand_id, customer_profile_id: customer_id
           )
           entries = LoyaltyLedgerEntryRecord.where(loyalty_account_id: account.id)
             .order(sequence_number: :desc).limit(100)
@@ -29,14 +29,14 @@ module Loyalty
           raise_not_found!
         end
 
-        def redeem(organization_id:, branch_id:, actor_id:, customer_id:, order_id:, points:,
+        def redeem(brand_id:, branch_id:, actor_id:, customer_id:, order_id:, points:,
           order_total:, idempotency_key:, now:, redemption_id: SecureRandom.uuid,
           entry_id: SecureRandom.uuid)
           requested = Integer(points)
           key = command_key(idempotency_key)
           result = LoyaltyAccountRecord.transaction do
             account = LoyaltyAccountRecord.lock.find_by!(
-              organization_id: organization_id, customer_profile_id: customer_id
+              brand_id: brand_id, customer_profile_id: customer_id
             )
             ensure_active!(account)
             replay = LoyaltyLedgerEntryRecord.find_by(
@@ -47,7 +47,7 @@ module Loyalty
               expected_amount = Domain::Policies::PointsPolicy.redemption_value(
                 points: requested, order_total: order_total
               )
-              unless redemption.organization_id == organization_id &&
+              unless redemption.brand_id == brand_id &&
                   redemption.branch_id == branch_id && redemption.order_id == order_id &&
                   redemption.actor_id == actor_id && redemption.requested_points == requested &&
                   redemption.amount_vnd == expected_amount
@@ -85,7 +85,7 @@ module Loyalty
               order_id: order_id,
               loyalty_account_id: account.id,
               ledger_entry_id: entry.id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               requested_points: requested,
               points: applied_points,
@@ -186,17 +186,17 @@ module Loyalty
           nil
         end
 
-        def request_adjustment(organization_id:, branch_id:, actor_id:, customer_id:, points_delta:,
+        def request_adjustment(brand_id:, branch_id:, actor_id:, customer_id:, points_delta:,
           reason:, idempotency_key:, now:, id: SecureRandom.uuid)
           account = LoyaltyAccountRecord.find_by!(
-            organization_id: organization_id, customer_profile_id: customer_id
+            brand_id: brand_id, customer_profile_id: customer_id
           )
           delta = Integer(points_delta)
           raise_invalid! if delta.zero?
           text = required_text(reason, 500)
           key = command_key(idempotency_key)
           replay = LoyaltyAdjustmentRequestRecord.find_by(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           if replay
             unless replay.loyalty_account_id == account.id && replay.branch_id == branch_id &&
@@ -211,7 +211,7 @@ module Loyalty
           record = LoyaltyAdjustmentRequestRecord.create!(
             id: id,
             loyalty_account_id: account.id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             points_delta: delta,
             reason: text,
@@ -226,26 +226,26 @@ module Loyalty
           raise_not_found!
         rescue ActiveRecord::RecordNotUnique
           replay_adjustment!(
-            organization_id:, account_id: account.id, branch_id:, points_delta: delta,
+            brand_id:, account_id: account.id, branch_id:, points_delta: delta,
             reason: text, actor_id:, idempotency_key: key
           )
         rescue ArgumentError, TypeError
           raise_invalid!
         end
 
-        def decide_adjustment(organization_id:, actor_id:, authority_kind:, request_id:, decision:,
+        def decide_adjustment(brand_id:, actor_id:, authority_kind:, request_id:, decision:,
           expected_version:, idempotency_key:, now:)
           decision_text = decision.to_s
-          unless authority_kind == :owner && %w[approve reject].include?(decision_text)
+          unless authority_kind == :permission_profile && %w[approve reject].include?(decision_text)
             raise Domain::Errors::RuleViolation.new(
-              "forbidden", "Only an Owner may decide a Loyalty adjustment"
+              "forbidden", "An explicit Loyalty adjustment decision grant is required"
             )
           end
           version = Integer(expected_version)
           key = command_key(idempotency_key)
           LoyaltyAdjustmentRequestRecord.transaction do
             request = LoyaltyAdjustmentRequestRecord.lock.find_by!(
-              id: request_id, organization_id: organization_id
+              id: request_id, brand_id: brand_id
             )
             if request.decision_idempotency_key
               next replay_adjustment_decision!(
@@ -290,7 +290,7 @@ module Loyalty
           raise_not_found!
         rescue ActiveRecord::RecordNotUnique
           replay_adjustment_decision_by_key!(
-            organization_id:, request_id:, actor_id:, decision: decision_text,
+            brand_id:, request_id:, actor_id:, decision: decision_text,
             expected_version: version, idempotency_key: key
           )
         rescue ArgumentError, TypeError
@@ -312,7 +312,7 @@ module Loyalty
           entry = LoyaltyLedgerEntryRecord.create!(
             id: id,
             loyalty_account_id: account.id,
-            organization_id: account.organization_id,
+            brand_id: account.brand_id,
             branch_id: branch_id,
             sequence_number: sequence,
             movement_type: movement_type,
@@ -386,10 +386,10 @@ module Loyalty
           }
         end
 
-        def replay_adjustment!(organization_id:, account_id:, branch_id:, points_delta:,
+        def replay_adjustment!(brand_id:, account_id:, branch_id:, points_delta:,
           reason:, actor_id:, idempotency_key:)
           record = LoyaltyAdjustmentRequestRecord.find_by!(
-            organization_id: organization_id, idempotency_key: idempotency_key
+            brand_id: brand_id, idempotency_key: idempotency_key
           )
           unless record.loyalty_account_id == account_id && record.branch_id == branch_id &&
               record.points_delta == points_delta && record.reason == reason &&
@@ -405,10 +405,10 @@ module Loyalty
           )
         end
 
-        def replay_adjustment_decision_by_key!(organization_id:, request_id:, actor_id:, decision:,
+        def replay_adjustment_decision_by_key!(brand_id:, request_id:, actor_id:, decision:,
           expected_version:, idempotency_key:)
           request = LoyaltyAdjustmentRequestRecord.find_by!(
-            organization_id: organization_id, decision_idempotency_key: idempotency_key
+            brand_id: brand_id, decision_idempotency_key: idempotency_key
           )
           unless request.id == request_id
             raise Domain::Errors::RuleViolation.new(

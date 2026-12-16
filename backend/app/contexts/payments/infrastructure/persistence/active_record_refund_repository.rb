@@ -31,7 +31,7 @@ module Payments
         end
 
         def request(
-          payment:, organization_id:, branch_id:, order_id:, amount:, refund_method:,
+          payment:, brand_id:, branch_id:, order_id:, amount:, refund_method:,
           idempotency_key:, authorization:, session_secret:, now:, **
         )
           if guarded_runtime?
@@ -46,7 +46,7 @@ module Payments
           end
 
           existing = RefundRecord.find_by(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             request_idempotency_key: idempotency_key
           )
@@ -61,7 +61,7 @@ module Payments
           end
           record = RefundRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id,
             payment_id: payment.id.to_s,
@@ -78,7 +78,7 @@ module Payments
           Result.new(refund: snapshot(record), replayed: false, audit_recorded: false)
         rescue ActiveRecord::RecordNotUnique
           existing = RefundRecord.find_by!(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             request_idempotency_key: idempotency_key
           )
@@ -90,7 +90,7 @@ module Payments
         end
 
         def approve(
-          refund_id:, organization_id:, branch_id:, order_id:, idempotency_key:,
+          refund_id:, brand_id:, branch_id:, order_id:, idempotency_key:,
           authorization:, session_secret:, now:, **
         )
           if guarded_runtime?
@@ -103,7 +103,7 @@ module Payments
             return result_from_row(row)
           end
 
-          record = scoped_refund(refund_id, organization_id, branch_id, order_id)
+          record = scoped_refund(refund_id, brand_id, branch_id, order_id)
           existing = RefundApprovalRecord.find_by(payment_refund_id: record.id)
           if existing
             unless existing.idempotency_key == idempotency_key &&
@@ -135,7 +135,7 @@ module Payments
         end
 
         def find_for_execution(
-          refund_id:, organization_id:, branch_id:, order_id:, authorization:,
+          refund_id:, brand_id:, branch_id:, order_id:, authorization:,
           session_secret:, **
         )
           if guarded_runtime?
@@ -146,7 +146,7 @@ module Payments
             return snapshot_from_row(row)
           end
 
-          snapshot(scoped_refund(refund_id, organization_id, branch_id, order_id))
+          snapshot(scoped_refund(refund_id, brand_id, branch_id, order_id))
         rescue ActiveRecord::RecordNotFound => error
           raise Application::Ports::RefundRepository::NotFound, cause: error
         rescue PG::Error => error
@@ -154,7 +154,7 @@ module Payments
         end
 
         def record_execution(
-          refund_id:, organization_id:, branch_id:, order_id:, decision:, idempotency_key:,
+          refund_id:, brand_id:, branch_id:, order_id:, decision:, idempotency_key:,
           authorization:, session_secret:, now:, **
         )
           if guarded_runtime?
@@ -169,7 +169,7 @@ module Payments
             return result_from_row(row)
           end
 
-          record = scoped_refund(refund_id, organization_id, branch_id, order_id)
+          record = scoped_refund(refund_id, brand_id, branch_id, order_id)
           approval = RefundApprovalRecord.find_by!(payment_refund_id: record.id)
           if approval.actor_id == authorization.actor_id
             raise Domain::Errors::RuleViolation.new(
@@ -230,10 +230,10 @@ module Payments
 
         attr_reader :payment_mapper
 
-        def scoped_refund(id, organization_id, branch_id, order_id)
+        def scoped_refund(id, brand_id, branch_id, order_id)
           RefundRecord.lock.find_by!(
             id: id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id
           )
@@ -267,7 +267,7 @@ module Payments
             actor_id: authorization.actor_id,
             session_id: authorization.session_id,
             correlation_id: authorization.correlation_id,
-            role_assignment_reference: authorization.role_assignment_reference,
+            membership_reference: authorization.membership_reference,
             employee_reference: authorization.employee_reference,
             assurance_reference: authorization.assurance_reference,
             capability: authorization.capability,
@@ -278,7 +278,7 @@ module Payments
         def snapshot(record)
           Application::Ports::RefundRepository::Refund.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             order_id: record.order_id.to_s,
             payment_id: record.payment_id.to_s,
@@ -320,7 +320,7 @@ module Payments
         def snapshot_from_row(row)
           Application::Ports::RefundRepository::Refund.new(
             id: row.fetch("refund_id"),
-            organization_id: row.fetch("organization_id"),
+            brand_id: row.fetch("brand_id"),
             branch_id: row.fetch("branch_id"),
             order_id: row.fetch("order_id"),
             payment_id: row.fetch("payment_id"),
@@ -345,10 +345,10 @@ module Payments
             )
           end
           [
-            session_secret, authorization.actor_id, authorization.organization_id,
+            session_secret, authorization.actor_id, authorization.brand_id,
             authorization.branch_id, authorization.session_id, authorization.correlation_id,
             authorization.capability, authorization.authority_kind.to_s,
-            authorization.role_assignment_reference, authorization.employee_reference,
+            authorization.membership_reference, authorization.employee_reference,
             authorization.assurance_reference, authorization.authorized_at.iso8601(6)
           ]
         end

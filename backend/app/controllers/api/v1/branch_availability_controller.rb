@@ -13,7 +13,7 @@ module Api
         return unless branch
 
         snapshots = FrontlineOperationsComposition.availability_repository.list(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value
         )
         render_api_success(data: snapshots.map { |snapshot| BranchAvailabilityPresenter.render(snapshot) })

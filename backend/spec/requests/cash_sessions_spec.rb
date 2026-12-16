@@ -3,45 +3,37 @@ require "rails_helper"
 RSpec.describe "Cash Session API", type: :request do
   self.use_transactional_tests = false
 
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand, timezone_name: "Asia/Ho_Chi_Minh") }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "cash-session-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
 
   after do
     connection = ActiveRecord::Base.connection
     truncate_guards.each { |table, trigger| connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}") }
-    connection.execute("TRUNCATE TABLE public.audit_events, public.organizations CASCADE")
+    connection.execute("TRUNCATE TABLE public.audit_events, public.brands CASCADE")
   ensure
     truncate_guards.reverse_each do |table, trigger|
       connection&.execute("ALTER TABLE public.#{table} ENABLE TRIGGER #{trigger}")
     end
   end
 
-  it "opens, counts, retains a variance, requires Owner disposition, and closes" do
+  it "opens, counts, retains a variance, requires an explicit disposition grant, and closes" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
 
     post sessions_path,
       params: { data: { opening_amount: "2000000" } },
@@ -58,7 +50,7 @@ RSpec.describe "Cash Session API", type: :request do
       "movement_count" => 0
     )
 
-    grant_owner_mfa("pos.cash.sessions.count")
+    grant_workforce_capability("pos.cash.sessions.count")
     post "#{session_path}/counts",
       params: { data: { actual_amount: 1_999_000, reason: "Thiếu 1.000 VND khi kiểm đếm" } },
       headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "cash-count-request-0001"),
@@ -71,32 +63,22 @@ RSpec.describe "Cash Session API", type: :request do
       "discrepancy_disposition" => nil
     )
 
-    grant_owner_mfa("pos.cash.sessions.close")
+    grant_workforce_capability("pos.cash.sessions.close")
     post "#{session_path}/closes", params: {},
       headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "cash-close-blocked-0001"),
       as: :json
     expect(response).to have_http_status(:conflict)
     expect(response.parsed_body.dig("error", "code")).to eq("cash_disposition_required")
 
-    grant_owner_mfa("pos.cash.discrepancies.dispose")
-    disposition_intent = action_intent(
-      resource_type: "cash_drawer",
-      resource_reference: branch.id,
-      decision: "custody_exception",
-      attributes: { "reason" => "Owner reviewed and retained the discrepancy" }
-    )
+    grant_workforce_capability("pos.cash.discrepancies.dispose")
     post "#{session_path}/discrepancy-dispositions",
       params: {
         data: {
           classification: "custody_exception",
-          reason: "Owner reviewed and retained the discrepancy"
+          reason: "Authorized review retained the discrepancy"
         }
       },
       headers: mutation_headers(cookie, csrf).merge(
-        grant_action_assurance(
-          user: owner, branch: branch, action_code: "pos.cash.discrepancies.dispose",
-          intent: disposition_intent, evaluated_at: now
-        ),
         "Idempotency-Key" => "cash-disposition-request-0001"
       ),
       as: :json
@@ -127,10 +109,11 @@ RSpec.describe "Cash Session API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
     token = response.parsed_body.dig("session", "token")
+    select_permission_profile_branch_with_bearer(membership: workforce_membership, token:)
     authorization = { "Authorization" => "Bearer #{token}" }
-    grant_owner_mfa("pos.cash.sessions.open")
-    grant_owner_mfa("pos.cash.sessions.count")
-    grant_owner_mfa("pos.catalog.menu.read")
+    grant_workforce_capability("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.count")
+    grant_workforce_capability("pos.catalog.menu.read")
 
     open_key = "mobile-cash-reconcile-open-001"
     post sessions_path,
@@ -180,7 +163,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   it "prevents a second active Session and conceals another Branch" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     headers = mutation_headers(cookie, csrf)
 
     post sessions_path,
@@ -196,8 +179,7 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:conflict)
     expect(response.parsed_body.dig("error", "code")).to eq("cash_session_already_active")
 
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+    other_brand = create(:brand_record)
     other_branch = create(:branch_record, brand: other_brand)
     get "/api/v1/branches/#{other_branch.id}/cash-session", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:not_found)
@@ -205,7 +187,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   it "preserves a canonical decimal-string amount beyond JavaScript's safe integer range" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
 
     post sessions_path,
       params: {
@@ -227,7 +209,7 @@ RSpec.describe "Cash Session API", type: :request do
   it "replays exact lifecycle commands after terminal transitions and rejects changed input" do
     cookie, csrf = sign_in_owner
     headers = mutation_headers(cookie, csrf)
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     open_key = "cash-terminal-replay-open-0001"
 
     2.times do
@@ -246,7 +228,7 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:conflict)
     expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
 
-    grant_owner_mfa("pos.cash.sessions.count")
+    grant_workforce_capability("pos.cash.sessions.count")
     count_key = "cash-terminal-replay-count-0001"
     post "#{session_path}/counts",
       params: { data: { actual_amount: "2000000" } },
@@ -254,7 +236,7 @@ RSpec.describe "Cash Session API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
 
-    grant_owner_mfa("pos.cash.sessions.close")
+    grant_workforce_capability("pos.cash.sessions.close")
     close_key = "cash-terminal-replay-close-0001"
     2.times do
       post "#{session_path}/closes", params: {},
@@ -283,7 +265,7 @@ RSpec.describe "Cash Session API", type: :request do
 
   it "replays a source movement only when every authoritative input matches" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     post sessions_path,
       params: { data: { opening_amount: "2000000" } },
       headers: mutation_headers(cookie, csrf).merge(
@@ -294,7 +276,7 @@ RSpec.describe "Cash Session API", type: :request do
 
     source_id = SecureRandom.uuid
     inputs = {
-      organization_id: organization.id,
+      brand_id: brand.id,
       branch_id: branch.id,
       actor_id: owner.id,
       movement_type: "customer_receipt",
@@ -303,7 +285,7 @@ RSpec.describe "Cash Session API", type: :request do
       source_id: source_id,
       evidence_digest: nil,
       occurred_at: now,
-      authority_kind: :owner
+      authority_kind: :permission_profile
     }
     repository = CashManagementComposition.repository
     expect(repository.append_source_movement(**inputs).id).to eq(
@@ -321,10 +303,10 @@ RSpec.describe "Cash Session API", type: :request do
     ).to eq(1)
   end
 
-  it "hands custody to another Staff actor and executes one Owner-authorized top-up" do
+  it "hands custody to another Staff actor and executes one explicitly authorized top-up" do
     staff = create_branch_staff
     owner_cookie, owner_csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     post sessions_path,
       params: { data: { opening_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -333,7 +315,7 @@ RSpec.describe "Cash Session API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
 
-    grant_owner_mfa("pos.cash.sessions.handover")
+    grant_workforce_capability("pos.cash.sessions.handover")
     post "#{session_path}/handovers",
       params: { data: { incoming_actor_id: staff.id, actual_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -353,35 +335,22 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "attributes", "custodian_actor_id")).to eq(staff.id)
 
-    grant_owner_mfa("pos.cash.movements.authorize")
-    digest = Digest::SHA256.hexdigest("Owner top-up approval evidence")
+    grant_workforce_capability("pos.cash.movements.authorize")
+    digest = Digest::SHA256.hexdigest("Authorized top-up approval evidence")
     movement_data = {
       movement_type: "top_up",
       direction: 1,
       amount: 100_000,
       source_classification: "approved_float_increase",
-      reason: "Owner approved additional operating float",
+      reason: "Authorized additional operating float",
       evidence_digest: digest
     }
     movement_headers = mutation_headers(owner_cookie, owner_csrf).merge(
-      grant_action_assurance(
-        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
-        intent: action_intent(
-          resource_type: "cash_drawer", resource_reference: branch.id,
-          decision: "authorize", attributes: movement_data.stringify_keys
-        ), evaluated_at: now
-      ),
       "Idempotency-Key" => "cash-top-up-approval-0001"
     )
     post "#{session_path}/movement-authorizations",
       params: { data: movement_data },
-      headers: movement_headers.merge(grant_action_assurance(
-        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
-        intent: action_intent(
-          resource_type: "cash_drawer", resource_reference: branch.id,
-          decision: "authorize", attributes: movement_data.stringify_keys
-        ), evaluated_at: now
-      )), as: :json
+      headers: movement_headers, as: :json
     expect(response).to have_http_status(:created), response.body
     authorization_id = response.parsed_body.dig("data", "id")
 
@@ -392,14 +361,7 @@ RSpec.describe "Cash Session API", type: :request do
 
     post "#{session_path}/movement-authorizations",
       params: { data: movement_data.merge(amount: 100_001) },
-      headers: movement_headers.merge(grant_action_assurance(
-        user: owner, branch: branch, action_code: "pos.cash.movements.authorize",
-        intent: action_intent(
-          resource_type: "cash_drawer", resource_reference: branch.id,
-          decision: "authorize",
-          attributes: movement_data.merge(amount: 100_001).stringify_keys
-        ), evaluated_at: now
-      )),
+      headers: movement_headers,
       as: :json
     expect(response).to have_http_status(:conflict), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
@@ -434,7 +396,7 @@ RSpec.describe "Cash Session API", type: :request do
   it "serializes simultaneous exact handover acceptances into one successor Session" do
     staff = create_branch_staff
     owner_cookie, owner_csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     post sessions_path,
       params: { data: { opening_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -444,7 +406,7 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:created), response.body
     outgoing_session_id = response.parsed_body.dig("data", "id")
 
-    grant_owner_mfa("pos.cash.sessions.handover")
+    grant_workforce_capability("pos.cash.sessions.handover")
     post "#{session_path}/handovers",
       params: { data: { incoming_actor_id: staff.id, actual_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -493,7 +455,7 @@ RSpec.describe "Cash Session API", type: :request do
   it "serializes concurrent exact movement executions into one immutable movement" do
     staff = create_branch_staff
     owner_cookie, owner_csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     post sessions_path,
       params: { data: { opening_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -502,7 +464,7 @@ RSpec.describe "Cash Session API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
 
-    grant_owner_mfa("pos.cash.sessions.handover")
+    grant_workforce_capability("pos.cash.sessions.handover")
     post "#{session_path}/handovers",
       params: { data: { incoming_actor_id: staff.id, actual_amount: 2_000_000 } },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
@@ -525,25 +487,13 @@ RSpec.describe "Cash Session API", type: :request do
       direction: 1,
       amount: 100_000,
       source_classification: "approved_float_increase",
-      reason: "Owner approved one concurrent movement rehearsal",
+      reason: "Authorized one concurrent movement rehearsal",
       evidence_digest: Digest::SHA256.hexdigest("concurrent movement approval")
     }
-    grant_owner_mfa("pos.cash.movements.authorize")
+    grant_workforce_capability("pos.cash.movements.authorize")
     post "#{session_path}/movement-authorizations",
       params: { data: movement_data },
       headers: mutation_headers(owner_cookie, owner_csrf).merge(
-        grant_action_assurance(
-          user: owner,
-          branch: branch,
-          action_code: "pos.cash.movements.authorize",
-          intent: action_intent(
-            resource_type: "cash_drawer",
-            resource_reference: branch.id,
-            decision: "authorize",
-            attributes: movement_data.stringify_keys
-          ),
-          evaluated_at: now
-        ),
         "Idempotency-Key" => "cash-concurrent-movement-authorize"
       ),
       as: :json
@@ -584,28 +534,21 @@ RSpec.describe "Cash Session API", type: :request do
     ).to have_attributes(status: "executed", executed_by_actor_id: staff.id)
   end
 
-  it "force-closes with immutable variance evidence and permits later Owner disposition" do
+  it "force-closes with immutable variance evidence and permits later authorized disposition" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.cash.sessions.open")
+    grant_workforce_capability("pos.cash.sessions.open")
     post sessions_path,
       params: { data: { opening_amount: 2_000_000 } },
       headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-open-0001"),
       as: :json
     session_id = response.parsed_body.dig("data", "id")
 
-    grant_owner_mfa("pos.cash.sessions.force_close")
+    grant_workforce_capability("pos.cash.sessions.force_close")
     force_close_data = { "actual_amount" => 1_990_000,
                          "reason" => "Custodian unavailable during recovery" }
     post "#{session_path}/forced-closes",
       params: { data: force_close_data },
       headers: mutation_headers(cookie, csrf).merge(
-        grant_action_assurance(
-          user: owner, branch: branch, action_code: "pos.cash.sessions.force_close",
-          intent: action_intent(
-            resource_type: "cash_drawer", resource_reference: branch.id,
-            decision: "force_close", attributes: force_close_data
-          ), evaluated_at: now
-        ),
         "Idempotency-Key" => "force-close-request-0001"
       ),
       as: :json
@@ -616,18 +559,11 @@ RSpec.describe "Cash Session API", type: :request do
       "variance" => { "amount" => "-10000", "currency" => "VND" }
     )
 
-    grant_owner_mfa("pos.cash.discrepancies.dispose")
-    recovery_reason = "Owner reviewed recovery count"
+    grant_workforce_capability("pos.cash.discrepancies.dispose")
+    recovery_reason = "Authorized review of recovery count"
     post "#{session_path}/discrepancy-dispositions",
       params: { data: { classification: "custody_exception", reason: recovery_reason } },
       headers: mutation_headers(cookie, csrf).merge(
-        grant_action_assurance(
-          user: owner, branch: branch, action_code: "pos.cash.discrepancies.dispose",
-          intent: action_intent(
-            resource_type: "cash_drawer", resource_reference: branch.id,
-            decision: "custody_exception", attributes: { "reason" => recovery_reason }
-          ), evaluated_at: now
-        ),
         "Idempotency-Key" => "force-close-disposition-0001"
       ),
       as: :json
@@ -643,10 +579,10 @@ RSpec.describe "Cash Session API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
   def sign_in(user)
@@ -654,43 +590,43 @@ RSpec.describe "Cash Session API", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created), response.body
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.find_by!(
+      user_id: user.id,
+      branch_id: branch.id,
+      status: "active"
+    )
+    select_permission_profile_branch(membership:, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
   def create_branch_staff
     staff = create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "cash-session-staff",
       password: password,
       password_confirmation: password
     )
     employee = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(
-      organization_id: organization.id
+      brand_id: brand.id
     )
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: staff.id,
-      organization_id: organization.id,
-      brand_id: brand.id,
-      branch_id: branch.id,
-      role_code: "staff",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: owner.id
-    )
+    membership = create_permission_profile_membership(user: staff, branch:)
+    %w[
+      pos.cash.sessions.read pos.cash.sessions.handover pos.cash.movements.execute
+    ].each do |capability|
+      grant_permission_profile_capability(membership:, capability:)
+    end
     Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.create!(
       user_id: staff.id,
       employee_id: employee.id,
-      organization_id: organization.id,
+      brand_id: brand.id,
       effective_from: now - 1.hour,
       owner_approval_reference: SecureRandom.uuid,
       approved_by_user_id: owner.id
     )
     Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       employee_id: employee.id,
       branch_id: branch.id,
@@ -703,18 +639,8 @@ RSpec.describe "Cash Session API", type: :request do
     staff
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def mutation_headers(cookie, csrf)
@@ -737,18 +663,11 @@ RSpec.describe "Cash Session API", type: :request do
     [
       %w[audit_events audit_events_reject_truncate],
       %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
-      %w[business_action_assurances business_action_assurances_reject_truncate],
-      %w[business_authentication_events business_authentication_events_reject_truncate],
-      %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],
-      %w[owner_membership_decisions owner_membership_decisions_reject_truncate],
-      %w[owner_membership_proposals owner_membership_proposals_reject_truncate],
-      %w[organization_audit_events organization_audit_events_reject_truncate],
+      %w[brand_audit_events brand_audit_events_reject_truncate],
       %w[platform_administration_events platform_administration_events_reject_truncate],
-      %w[role_assignments role_assignments_reject_truncate],
-      %w[session_mfa_assurances session_mfa_assurances_reject_truncate],
       %w[user_employee_links user_employee_links_reject_truncate]
-    ]
+    ] + immutable_authority_truncate_guards
   end
 end

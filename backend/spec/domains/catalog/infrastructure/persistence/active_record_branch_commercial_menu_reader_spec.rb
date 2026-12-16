@@ -1,14 +1,12 @@
 require "rails_helper"
 
 RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercialMenuReader do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization:) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand:) }
   let(:category) { create(:category_record, brand_record: brand) }
   let(:product) { create(:product_record, category:) }
   let(:scope) do
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id
     )
@@ -42,7 +40,7 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercia
 
     page = described_class.new.read(scope:, cursor: nil, limit: 2)
     cursor = Catalog::Application::Contracts::BranchCommercialMenuCursor.new(
-      organization_id: page.snapshot.organization_id,
+      brand_id: page.snapshot.brand_id,
       branch_id: page.snapshot.branch_id,
       publication_revision: page.snapshot.publication_revision,
       publication_status: page.snapshot.publication_status,
@@ -75,7 +73,6 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercia
       position: 2
     )
     menu = Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       publication_status: "published",
@@ -94,9 +91,8 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordBranchCommercia
     expect(described_class.new.read(scope:, cursor:, limit: 2)).to be_snapshot_changed
   end
 
-  it "cannot read assortment rows from another Organization scope" do
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+  it "cannot read assortment rows from another Brand scope" do
+    other_brand = create(:brand_record)
     other_branch = create(:branch_record, brand: other_brand)
     other_category = create(:category_record, brand_record: other_brand)
     other_product = create(:product_record, category: other_category)

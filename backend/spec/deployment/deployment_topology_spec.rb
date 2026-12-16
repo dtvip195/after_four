@@ -67,14 +67,17 @@ RSpec.describe "deployment security topology" do
     expect(authentication).not_to have_key("ports")
     expect(edge.fetch("networks")).to contain_exactly("public_ingress", "public_edge")
     expect(edge.fetch("ports")).to eq([ "127.0.0.1:${AF_PROOF_PORT:-3000}:8080" ])
-    expect(private_root_edge.fetch("networks")).to contain_exactly("private_ingress", "private_root")
+    expect(private_root_edge.fetch("networks"))
+      .to contain_exactly("private_ingress", "private_root")
     expect(private_root_edge.fetch("ports"))
       .to eq([ "127.0.0.1:${AF_PROOF_PRIVATE_ROOT_PORT:-3001}:8080" ])
+    expect(private_root_edge.fetch("secrets"))
+      .to contain_exactly("private_root_tls_certificate", "private_root_tls_private_key")
     expect(proof_compose.dig("networks", "data", "internal")).to be(true)
     expect(proof_compose.dig("networks", "public_edge", "internal")).to be(true)
     expect(proof_compose.dig("networks", "private_root", "internal")).to be(true)
-    expect(proof_compose.dig("networks", "public_ingress", "internal")).to be(false)
     expect(proof_compose.dig("networks", "private_ingress", "internal")).to be(false)
+    expect(proof_compose.dig("networks", "public_ingress", "internal")).to be(false)
   end
 
   it "separates provisioning, migration, and runtime credential inputs" do
@@ -226,6 +229,12 @@ RSpec.describe "deployment security topology" do
         },
         "security_redis_url" => {
           "file" => "${AF_SECURITY_REDIS_URL_FILE:?set AF_SECURITY_REDIS_URL_FILE}"
+        },
+        "private_root_tls_certificate" => {
+          "file" => "${AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE:?set AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE}"
+        },
+        "private_root_tls_private_key" => {
+          "file" => "${AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE:?set AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE}"
         }
       }
     )
@@ -245,12 +254,7 @@ RSpec.describe "deployment security topology" do
       "GET:/api/v1/mobile/session",
       "DELETE:/api/v1/mobile/session"
     )
-    %w[registration session action].each do |purpose|
-      expect(nginx).to include(
-        "POST:/api/v1/auth/migration/webauthn/#{purpose}/options\" \"authentication:3000",
-        "POST:/api/v1/auth/migration/webauthn/#{purpose}/verification\" \"authentication:3000"
-      )
-    end
+    expect(nginx).not_to include("/api/v1/auth/migration/webauthn")
     expect(nginx).not_to include("POST:/api/v1/owner/")
     expect(nginx).not_to include("POST:/api/v1/workforce-")
     expect(private_nginx).not_to include('"authentication:3000"')
@@ -298,6 +302,7 @@ RSpec.describe "deployment security topology" do
       'verify_plane_specific_frontend_artifacts',
       'expect_process_route "$authentication_container"',
       'expect_process_route "$backend_container"',
+      '[[ "$actual" == "api/v1/errors" ]] && actual="missing"',
       'expect_post_status 401 "$proof_port"',
       'http://private_root_edge:8081/health/private-edge',
       'X-After-Four-Ingress-Plane: private-root',
@@ -305,11 +310,14 @@ RSpec.describe "deployment security topology" do
     )
   end
 
-  it "uses an HTTPS browser trust origin even though the local proof endpoint is loopback HTTP" do
+  it "uses HTTPS for the private Root proof endpoint and its browser trust origin" do
     proof = File.read(backend_root.join("script/verify_deployment_topology"))
 
     expect(proof).to include('export BROWSER_ORIGIN="https://pos.after-four.invalid"')
     expect(proof).to include('export PLATFORM_ROOT_BROWSER_ORIGIN="https://root.after-four.invalid"')
+    expect(proof).to include('openssl req -x509 -newkey rsa:2048')
+    expect(proof).to include('--cacert "$proof_directory/private_root_tls_certificate.pem"')
+    expect(proof).to include('"https://${host}:${port}${path}"')
     expect(proof).to include('--header "Host: pos.after-four.invalid"')
     expect(proof).to include(
       '! grep -R -E "/api/v1/(owner|workforce)/|after_four_(owner_)?csrf" '
@@ -323,7 +331,9 @@ RSpec.describe "deployment security topology" do
 
     expect(proof).to include(
       'chown 999:999 /proof/database_bootstrap_password',
-      'chown 999:1000 /proof/security_redis_password'
+      'chown 999:1000 /proof/security_redis_password',
+      'chown 101:101 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem',
+      'chmod 0400 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem'
     )
     application_secret_paths = %w[
       active_record_encryption_deterministic_key

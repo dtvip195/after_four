@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 
-API-only Rails modular-monolith backend for AFTER FOUR. The current application implements bounded Organization, Workforce, Identity, Catalog, Orders, Payments, Preparation, Operations, Cash Management, Inventory, Customers, Loyalty, Reporting, and Platform capabilities behind authenticated, Branch- or Organization-scoped interfaces. Source completion does not imply Production activation, real provider configuration, legal certification, or operational acceptance.
+API-only Rails modular-monolith backend for AFTER FOUR. The current application implements bounded Brand Management, Access Control, Workforce, Identity, Catalog, Orders, Payments, Preparation, Operations, Cash Management, Inventory, Customers, Loyalty, Reporting, and Platform capabilities behind authenticated Brand- and Branch-scoped interfaces. Source completion does not imply Production activation, real provider configuration, legal certification, or operational acceptance.
 
 ## Runtime baseline
 
@@ -105,13 +105,11 @@ Use `db:migrate` for local Development initialization. Rails development `db:pre
 
 ## Bank-transfer beneficiary configuration
 
-Bank instructions are disabled by default. Supply only Owner-approved real details through the runtime environment; never commit account details:
+Bank instructions are disabled by default. An authenticated Owner configures exact Branch-scoped beneficiary details through Owner administration; the application stores immutable encrypted versions and never reads account details from process environment variables.
 
-```text
-AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON={"<branch-uuid>":{"bank_name":"<approved-bank-name>","account_holder":"<approved-account-holder>","account_number":"<approved-account-number>"}}
-```
+The runtime must receive `AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY` as a base64-encoded, independently generated 32-byte secret before configuration is written or read. Keep that key outside Git and preserve it across deploys; losing it makes stored account details unreadable.
 
-The JSON object is keyed by exact Branch UUID and rejects missing, extra, oversized or control-character fields. When the target Branch is absent, the API returns `configuration_required` without substitute details. A settled Payment never receives instructions. QR data remains absent until a separately approved artifact and rendering contract exist. Displaying instructions is not settlement evidence; customer claims cannot settle a Payment.
+When the target Branch has no active configuration, the API returns `configuration_required` without substitute details. A settled Payment never receives instructions. Displaying instructions is not settlement evidence; customer claims cannot settle a Payment.
 
 To reset only the development database, stop the backend and workers, verify `RAILS_ENV` is not `production`, then run:
 

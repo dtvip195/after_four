@@ -153,7 +153,12 @@ module Payments
               latest_failure_code: attempts.first&.failure_code,
               available_actions: Domain::Policies::RefundPolicy.recovery_actions(
                 status: status,
-                authority_kind: authorization.authority_kind
+                approval_authorized: authorization.granted_capabilities.include?(
+                  "pos.payments.refund.approve"
+                ),
+                execution_authorized: authorization.granted_capabilities.include?(
+                  "pos.payments.refund.execute"
+                )
               ).freeze,
               intervention_required: Domain::Policies::RefundPolicy.intervention_required?(status)
             )

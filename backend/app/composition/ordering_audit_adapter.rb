@@ -8,11 +8,11 @@ class OrderingAuditAdapter
   def initialize(
     registration_registry: Platform::AuditEvidence::Infrastructure::PosOrderRegistrationRegistry.new,
     identifier_source: -> { SecureRandom.uuid },
-    legacy_audit_log: Orders::Infrastructure::Adapters::ActiveRecordAuditLog.new
+    branch_audit_log: Orders::Infrastructure::Adapters::ActiveRecordBranchAuditLog.new
   )
     @registration_registry = registration_registry
     @identifier_source = identifier_source
-    @legacy_audit_log = legacy_audit_log
+    @branch_audit_log = branch_audit_log
   end
 
   def order_created(transaction:, order:, authorization:, now:)
@@ -103,16 +103,16 @@ class OrderingAuditAdapter
   end
 
   def order_held(order:, actor_id:, reason:, now:)
-    legacy_audit_log.order_held(order: order, actor_id: actor_id, reason: reason, now: now)
+    branch_audit_log.order_held(order: order, actor_id: actor_id, reason: reason, now: now)
   end
 
   def order_expired(order:, now:)
-    legacy_audit_log.order_expired(order: order, now: now)
+    branch_audit_log.order_expired(order: order, now: now)
   end
 
   private
 
-  attr_reader :registration_registry, :identifier_source, :legacy_audit_log
+  attr_reader :registration_registry, :identifier_source, :branch_audit_log
 
   def append(
     transaction:, producer_operation:, operation:, order:, authorization:, idempotency_key:,
@@ -122,8 +122,8 @@ class OrderingAuditAdapter
     after_json = Orders::Application::OrderEvidence.canonical_json(after_state)
     append_use_case(transaction).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-        organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-          authorization.organization_id
+        brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+          authorization.brand_id
         ),
         actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(
           user_id: authorization.actor_id,
@@ -143,7 +143,7 @@ class OrderingAuditAdapter
             "branch_reference" => authorization.branch_id,
             "capability" => authorization.capability,
             "authority_kind" => authorization.authority_kind.to_s,
-            "role_assignment_reference" => authorization.role_assignment_reference,
+            "membership_reference" => authorization.membership_reference,
             "employee_reference" => authorization.employee_reference || "none",
             "assurance_reference" => authorization.assurance_reference || "none",
             "authorization_reference" => authorization.correlation_id,

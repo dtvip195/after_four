@@ -45,7 +45,7 @@ module Preparation
         def to_receipt(record)
           Application::Ports::ExecutionReceiptRepository::Receipt.new(
             id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             ticket_id: record.preparation_ticket_id,
             item_id: record.preparation_item_id,

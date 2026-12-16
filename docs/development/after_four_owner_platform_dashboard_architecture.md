@@ -1,6 +1,7 @@
 # AFTER FOUR Owner Platform dashboard architecture
 
-**Status:** Implemented source architecture; no Production activation  
+**Document status:** ACTIVE
+**Implementation status:** Implemented source architecture; no Production activation
 **Date:** 2026-12-16 (Asia/Tokyo)  
 **Canonical policy:** [Owner Decision Baseline](../architecture/after_four_owner_decision_baseline.md), [ADR-0025](../architecture/adr/0025-brand-authentication-and-permission-profiles.md), [ADR-0011](../architecture/adr/0011-project-wide-layered-ddd.md)
 
@@ -8,7 +9,7 @@
 
 `/owner/dashboard` is the primary Owner landing route. It summarizes the authenticated Owner's one active Brand and links to detailed Brand administration, Permission Settings, and Growth & Platform Maturity. The dashboard is an aggregation and navigation surface; it does not duplicate creation forms or turn visibility into mutation authority.
 
-The target hierarchy remains `Platform Root → Brand → Branch → POS & Operations`. Organization identifiers retained in operational rows are migration keys only. The dashboard neither displays nor accepts an Organization identifier.
+The target hierarchy remains `Platform Root → Brand → Branch → POS & Operations`. Organization is absent from the active schema and API.
 
 Platform Root remains responsible for independent Owner and Brand creation and assigning an existing Owner in Brand Detail. It does not create Branches, provision workforce accounts, assign Permission Profiles, or execute Brand operations. None of those Root functions appears on the Owner dashboard.
 
@@ -19,7 +20,7 @@ Platform Root remains responsible for independent Owner and Brand creation and a
 | A — manage | Branch directory | Owner creates direct Brand Branches. New Branches are `suspended` and receive real onboarding evidence in the same transaction. | `/api/v1/owner/brand/branches`, Brand Management repository | Brand summary, Branch list, Administration link |
 | A — manage | Manager/Staff accounts | Create and change accounts within the session Brand. Classification grants no capability. | `/api/v1/owner/brand/accounts` | Workforce counts, Administration link |
 | A — manage | Permission Profiles | Create immutable revisions, publish, archive, and assign a published revision to an account/Branch membership. | `/api/v1/owner/settings/permissions/*` | Profile/assignment counts, Permission Settings link |
-| A — manage | Branch onboarding | Configure settings and activate/suspend only after authoritative prerequisites. Legacy Branches receive no fabricated onboarding history. | Owner administration onboarding API and `BranchOnboardingService` | Growth detail link; suspended Branch attention count |
+| A — manage | Branch onboarding | Configure settings and activate/suspend only after authoritative prerequisites. Existing Branches receive no fabricated onboarding history. | Owner administration onboarding API and `BrandManagement::Application::UseCases::ManageBranchOnboarding` | Growth detail link; suspended Branch attention count |
 | A — manage | Account/assignment lifecycle | Account status and explicit Branch membership/profile assignment are separate. | Owner Brand account and Permission Settings APIs | Administration and Permission Settings links |
 | B — monitor | Brand and Branch state | Brand-wide status and bounded Branch directory. | `GET /api/v1/owner/dashboard` | Brand header, counts, up to 12 Branch summaries |
 | B — monitor | Customer/privacy/Loyalty totals | Aggregated authoritative totals without customer PII. | Reporting Growth projection | Growth detail, not duplicated in the first dashboard summary |
@@ -30,7 +31,6 @@ Platform Root remains responsible for independent Owner and Brand creation and a
 | D — Root only | Create Brand/Owner and assign Owner | Global platform administration, independent of Brand operations. | Platform Administration target routes | Excluded |
 | D — Root only | Root bootstrap, PIN/TOTP recovery and platform security | Singleton platform security boundary. | Platform Root authentication APIs | Excluded |
 | E — gated/read-only | Customer marketing SMS, e-invoice and accounting export | No named provider/consumer or required review; cannot execute. | Stage E integration projection | Growth shows gated status only |
-| E — transitional | Legacy Owner governance/membership and Organization-shaped workflows | Historical/migration evidence, not target authorization. | `brand_owner_memberships` and `/owner/migration/organization/*` | Excluded from target dashboard authority |
 
 ## 3. Audit findings and remediation
 
@@ -71,7 +71,7 @@ The dashboard presents summary first, attention count second, management categor
 - Manager/Staff and account-status counts;
 - Permission Profile, published Profile, active membership, and unassigned-account counts.
 
-The query uses database `COUNT`/`GROUP BY` and bounded ordering rather than loading complete tables. It does not return customer identity, financial detail, secrets, Organization keys, Root controls, roadmap metrics, or fabricated targets. Refresh performs one bounded summary request. Detailed Growth data remains lazy on `/owner/growth` because it crosses Reporting and integration-health seams and is not required for initial navigation.
+The query uses database `COUNT`/`GROUP BY` and bounded ordering rather than loading complete tables. It does not return customer identity, financial detail, secrets, Root controls, roadmap metrics, or fabricated targets. Refresh performs one bounded summary request. Detailed Growth data remains lazy on `/owner/growth` because it crosses Reporting and integration-health seams and is not required for initial navigation.
 
 Brand Management owns the dashboard application coordinator. Its injected read seams are implemented by the owning Brand Management, Identity, and Access Control infrastructure. Composition wires them; Presentation only adapts the request/response. Reporting continues to own the Growth projection, so Owner Administration does not query Reporting persistence directly.
 
@@ -84,7 +84,7 @@ Dashboard statuses are stored facts: `active`, `suspended`, and `closed`. “Nee
 ## 7. Remaining boundaries and risks
 
 - The initial dashboard deliberately omits daily sales and financial totals. Those are available in the existing Reporting-owned Growth projection; adding a period-aware dashboard financial tile requires an explicit time window and freshness contract.
-- Existing legacy Branches have no invented onboarding checklist. Only newly created target Branches receive a profile.
-- The legacy Owner Administration repository still supports migration-era governance, workforce invitation and support workflows based on historical membership identifiers. Those workflows require a separate target-model contraction; they are not used as dashboard Brand authority.
+- Existing Branches without onboarding evidence have no invented checklist. Only newly created Branches receive a profile.
+- Owner Administration orchestrates workforce invitation and support workflows through explicit Application contracts; Brand authority comes only from the trusted Owner session assignment.
 - Resend worker readiness still requires independent process-health evidence. Configuration presence is not delivery readiness.
 - Production deployment, data migration, credentials, provider activation and operating rehearsal remain separately authorized work.

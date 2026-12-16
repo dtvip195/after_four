@@ -10,16 +10,16 @@ module Reporting
           @audit_log = audit_log
         end
 
-        def history(organization_id:, branch_id:, operating_day:)
+        def history(brand_id:, branch_id:, operating_day:)
           DailyClosingReportRecord.where(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             operating_day: operating_day
           ).order(:revision).map { |record| snapshot(record) }.freeze
         end
 
         def append(
-          organization_id:, branch_id:, operating_day:, report_kind:, projection:,
+          brand_id:, branch_id:, operating_day:, report_kind:, projection:,
           source_fingerprint:, prepared_by_actor_id:, finalized_by_actor_id:,
           supersedes_report_id:, idempotency_key:, authorization:, now:
         )
@@ -33,7 +33,7 @@ module Reporting
               branch_id: branch_id, idempotency_key: idempotency_key
             )
             if existing
-              unless existing.organization_id.to_s == organization_id.to_s &&
+              unless existing.brand_id.to_s == brand_id.to_s &&
                   existing.operating_day == operating_day &&
                   existing.report_kind == report_kind &&
                   existing.source_fingerprint == source_fingerprint &&
@@ -54,7 +54,7 @@ module Reporting
             ).maximum(:revision).to_i + 1
             record = DailyClosingReportRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               operating_day: operating_day,
               revision: revision,
@@ -83,7 +83,7 @@ module Reporting
               report_id: record.id,
               command_key: idempotency_key,
               metadata: {
-                organization_id: organization_id,
+                brand_id: brand_id,
                 operating_day: operating_day.iso8601,
                 revision: revision,
                 source_fingerprint: source_fingerprint,
@@ -113,7 +113,7 @@ module Reporting
         def snapshot(record)
           Application::Contracts::DailyClosingReport.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             operating_day: record.operating_day,
             revision: record.revision,

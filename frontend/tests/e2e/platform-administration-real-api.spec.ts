@@ -1,15 +1,18 @@
 import { expect, test } from "@playwright/test"
 import { messages } from "@after-four/contracts"
 
-import { freshRootTotp, seedPlatformFixture, totpCode } from "./platform-administration-test-support"
+import { freshRootTotp, seedBranchReadiness, seedPlatformFixture, totpCode } from "./platform-administration-test-support"
 
-test.skip(process.env.PLATFORM_ADMIN_E2E !== "1", "Set PLATFORM_ADMIN_E2E=1 with a fresh disposable test database")
+const disposableDatabaseMode = process.env.AFTER_FOUR_TEST_DATABASE_MODE
+const disposableE2E = process.env.PLATFORM_ADMIN_E2E === "1" && ["runner", "ci"].includes(disposableDatabaseMode ?? "")
+test.skip(!disposableE2E, "Run only through backend/script/run_disposable_tests with PLATFORM_ADMIN_E2E=1")
 test.describe.configure({ retries: 0 })
 
 const rootAccount = "after-four-root-e2e"
 const rootPin = "86420975"
 const brandSlug = "e2e-platform-brand"
 const ownerId = "owner.e2e"
+const ownerEmail = "owner.e2e@example.test"
 const ownerPassword = "E2E Owner password 2026!"
 const workforcePassword = "E2E workforce password 2026!"
 
@@ -56,17 +59,21 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await createOwner.click()
   await expect(page.getByRole("alert")).toContainText(messages.owner.errors.id_required)
   await expect(page.locator("#field-owner-name-error")).toHaveText(messages.owner.errors.name_required)
+  await expect(page.locator("#field-owner-email-error")).toHaveText(messages.owner.errors.owner_email_required)
 
   await page.getByLabel("Owner ID").fill("??")
+  await page.getByLabel("Owner email").fill("not-an-email")
   await page.getByLabel("Initial password").fill("short")
   await page.getByLabel("Confirm password").fill("different")
   await createOwner.click()
   await expect(page.locator("#field-owner-id-error")).toHaveText(messages.owner.errors.id_invalid)
+  await expect(page.locator("#field-owner-email-error")).toHaveText(messages.owner.errors.owner_email_invalid)
   await expect(page.locator("#field-initial-password-error")).toHaveText(messages.owner.errors.password_invalid)
   await expect(page.locator("#field-confirm-password-error")).toHaveText(messages.owner.errors.password_confirmation_mismatch)
 
   await page.getByLabel("Owner ID").fill(ownerId)
   await page.getByLabel("Owner name").fill("E2E Equal Owner")
+  await page.getByLabel("Owner email").fill(ownerEmail)
   await page.getByLabel("Initial password").fill(ownerPassword)
   await page.getByLabel("Confirm password").fill(ownerPassword)
   page.once("dialog", (dialog) => void dialog.accept("000000"))
@@ -99,6 +106,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
 
   await page.getByLabel("Owner ID").fill(ownerId)
   await page.getByLabel("Owner name").fill("Duplicate E2E Owner")
+  await page.getByLabel("Owner email").fill("owner.duplicate@example.test")
   await page.getByLabel("Initial password").fill(ownerPassword)
   await page.getByLabel("Confirm password").fill(ownerPassword)
   await acceptRootStepUp(page)
@@ -113,14 +121,23 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await acceptRootStepUp(page)
   await page.getByRole("button", { name: "Create Brand with TOTP step-up" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.brand.success.created })).toBeVisible()
-  const brandDetail = page.getByText("Brand Detail → Owner assignment", { exact: true })
+  const brandDetail = page.getByText("Brand Detail → Initial Owner invitation", { exact: true })
     .locator("xpath=ancestor::*[@data-slot='card']")
   await expect(brandDetail.getByText("E2E Platform Brand", { exact: true })).toBeVisible()
 
   await page.getByLabel("Existing unassigned Owner").selectOption({ label: `E2E Equal Owner · ${ownerId}` })
   await acceptRootStepUp(page)
-  await page.getByRole("button", { name: "Assign existing Owner" }).click()
-  await expect(page.getByRole("alert").filter({ hasText: messages.owner.success.assigned_to_brand })).toBeVisible()
+  await page.getByRole("button", { name: "Invite initial Owner" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: messages.owner.success.initial_invitation_issued })).toBeVisible()
+  const invitationToken = await page.getByTestId("initial-owner-invitation-token").textContent()
+  if (!invitationToken) throw new Error("Initial Owner invitation token was not shown")
+
+  await page.goto(`/owner/invitation#token=${encodeURIComponent(invitationToken)}`)
+  await page.getByLabel("Owner ID").fill(ownerId)
+  await page.getByLabel("Password", { exact: true }).fill(ownerPassword)
+  await page.getByLabel("Confirm password").fill(ownerPassword)
+  await page.getByRole("button", { name: "Accept Owner appointment" }).click()
+  await expect(page.getByText(messages.owner.success.appointment_activated, { exact: true })).toBeVisible()
 
   await page.goto("/owner/sign-in")
   await page.getByLabel("Brand ID").fill(brandSlug)
@@ -132,6 +149,9 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Sign in" }).click()
   const signInResponse = await ownerSignInResponse
   expect(signInResponse.status(), await signInResponse.text()).toBe(201)
+  await expect(page).toHaveURL(/\/owner\/dashboard$/)
+  await expect(page.getByText("Owner Dashboard", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Open administration" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
 
   await page.getByLabel("Branch name").fill("E2E Branch")
@@ -139,17 +159,17 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Create Branch" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.branch.success.created })).toBeVisible()
 
-  await page.getByLabel("Account ID").fill("staff.e2e")
-  await page.getByLabel("Account name").fill("E2E Staff")
-  await page.getByLabel("Classification").selectOption("staff")
+  await page.getByLabel("Account ID").fill("manager.e2e")
+  await page.getByLabel("Account name").fill("E2E Manager")
+  await page.getByLabel("Classification").selectOption("manager")
   await page.getByLabel("Password", { exact: true }).fill(workforcePassword)
   await page.getByLabel("Confirm password").fill(workforcePassword)
   await page.getByRole("button", { name: "Create account" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.workforce.success.account_created })).toBeVisible()
 
   await page.getByRole("link", { name: "Permission Settings" }).click()
-  await page.getByLabel("Profile name").fill("E2E POS Staff")
-  await page.getByLabel("Description").fill("Read menu and orders at the assigned Branch")
+  await page.getByLabel("Profile name").fill("E2E Branch Manager")
+  await page.getByLabel("Description").fill("Manager onboarding access at the assigned Branch")
   await page.getByText("pos.catalog.menu.read", { exact: true }).click()
   await page.getByText("pos.orders.read", { exact: true }).click()
   await page.getByRole("button", { name: "Create draft" }).click()
@@ -157,15 +177,25 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Publish" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.permissions.success.revision_published })).toBeVisible()
 
-  await page.getByLabel("Account").selectOption({ label: "E2E Staff" })
+  await page.getByLabel("Account").selectOption({ label: "E2E Manager" })
   await page.getByLabel("Branch", { exact: true }).selectOption({ label: "E2E Branch" })
-  await page.getByLabel("Published profile").selectOption({ label: "E2E POS Staff" })
+  await page.getByLabel("Published profile").selectOption({ label: "E2E Branch Manager" })
   await page.getByRole("button", { name: "Assign account" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.permissions.success.account_assigned })).toBeVisible()
 
+  seedBranchReadiness(brandSlug, "E2E Branch")
+  await page.goto("/owner/growth")
+  await expect(page.getByText("manager assigned", { exact: true })).toBeVisible()
+  page.once("dialog", (dialog) => void dialog.accept(ownerPassword))
+  await page.getByRole("button", { name: "Verify & save" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: messages.brand.success.branch_settings_verified })).toBeVisible()
+  page.once("dialog", (dialog) => void dialog.accept(ownerPassword))
+  await page.getByRole("button", { name: "Activate" }).click()
+  await expect(page.getByRole("alert").filter({ hasText: messages.brand.success.branch_activated })).toBeVisible()
+
   await page.goto("/sign-in")
   await page.getByLabel("Brand ID").fill(brandSlug)
-  await page.getByLabel("Tên đăng nhập").fill("staff.e2e")
+  await page.getByLabel("Tên đăng nhập").fill("manager.e2e")
   await page.getByLabel("Mật khẩu").fill(workforcePassword)
   await page.getByRole("button", { name: "Đăng nhập" }).click()
   await expect(page).toHaveURL(/\/menu$/)

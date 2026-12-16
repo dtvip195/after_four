@@ -11,7 +11,9 @@ class BindCanonicalPaymentAuditEvidence < ActiveRecord::Migration[8.1]
         public.payment_settlement_transition_contexts IN SHARE ROW EXCLUSIVE MODE
     SQL
 
-    execute Platform::AuditEvidence::Infrastructure::PosPaymentRegistrations.catalog_insert_sql
+    execute Platform::AuditEvidence::Infrastructure::PosPaymentRegistrations.catalog_insert_sql(
+      catalog_table: "public.organization_audit_event_catalog"
+    )
     add_column :payment_settlement_transition_contexts, :organization_audit_event_id, :uuid
     add_foreign_key :payment_settlement_transition_contexts, :organization_audit_events,
       column: :organization_audit_event_id,

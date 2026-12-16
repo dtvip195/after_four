@@ -9,6 +9,21 @@ RSpec.describe "SQL structure security supplement" do
     ).to respond_to(:apply!)
   end
 
+  it "keeps the disposable structure generator coupled to the mandatory supplement" do
+    generator = Rails.root.join("script/dump_disposable_structure").read
+
+    expect(generator).to include(
+      'require_relative "../app/contexts/platform/audit_evidence/infrastructure/structure_sql_security_supplement"',
+      "Platform::AuditEvidence::Infrastructure::StructureSqlSecuritySupplement.apply!(target)"
+    )
+  end
+
+  it "does not require the restricted migration executor to own the public schema" do
+    structure = Rails.root.join("db/structure.sql").read
+
+    expect(structure).not_to match(/^COMMENT ON SCHEMA public IS /)
+  end
+
   it "regenerates immutable catalog data and the legacy function ACL after schema dump" do
     Dir.mktmpdir("after-four-structure-dump") do |directory|
       structure_path = File.join(directory, "structure.sql")
@@ -68,7 +83,7 @@ RSpec.describe "SQL structure security supplement" do
   it "rejects duplicate security supplement insertion" do
     structure = <<~SQL
       CREATE FUNCTION public.prevent_audit_event_mutation() RETURNS trigger
-      CREATE TABLE public.organization_audit_event_catalog (
+      CREATE TABLE public.brand_audit_event_catalog (
       ('20261201110000')
       #{described_supplement::SUPPLEMENT_MARKER}
       --

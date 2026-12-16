@@ -24,11 +24,10 @@ module Workforce
         )
           authorization = require_authorization!(authorization, :assignment_create)
           employee_id = normalize(employee_id, Domain::ValueObjects::EmployeeId)
-          ensure_employee!(authorization.organization_reference, employee_id)
+          ensure_employee!(authorization.brand_reference, employee_id)
 
           assignment = Domain::Aggregates::EmployeeBranchAssignment.create(
             id: normalize(assignment_id, Domain::ValueObjects::EmployeeBranchAssignmentId),
-            organization_reference: authorization.organization_reference,
             brand_reference: normalize(brand_reference, Domain::ValueObjects::BrandReference),
             employee_id: employee_id,
             branch_reference: normalize(branch_reference, Domain::ValueObjects::BranchReference),
@@ -48,9 +47,9 @@ module Workforce
 
         attr_reader :employee_repository, :assignment_repository
 
-        def ensure_employee!(organization_reference, employee_id)
+        def ensure_employee!(brand_reference, employee_id)
           return if employee_repository.find(
-            organization_reference: organization_reference,
+            brand_reference: brand_reference,
             employee_id: employee_id
           )
 

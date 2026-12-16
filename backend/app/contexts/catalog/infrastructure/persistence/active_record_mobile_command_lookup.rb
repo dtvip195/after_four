@@ -4,15 +4,15 @@ module Catalog
       class ActiveRecordMobileCommandLookup
         SUPPORTED_OPERATIONS = %w[catalog.availability.change].freeze
 
-        def call(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+        def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           return unless operation == "catalog.availability.change"
           event = BranchAvailabilityEventRecord.find_by(
-            organization_id:, branch_id:, actor_id:, idempotency_key:,
+            brand_id:, branch_id:, actor_id:, idempotency_key:,
             catalog_variant_id: target["variant_id"]
           )
           return unless event
           assortment = BranchAssortmentRecord.find_by(
-            id: event.catalog_branch_assortment_id, organization_id:, branch_id:, variant_id: target["variant_id"]
+            id: event.catalog_branch_assortment_id, brand_id:, branch_id:, variant_id: target["variant_id"]
           )
           return unless assortment
 

@@ -36,38 +36,20 @@ parse_rp_id = lambda do |environment_name, origins|
   rp_id
 end
 
-business_origins = parse_origins.call(
-  "BUSINESS_WEBAUTHN_ORIGINS",
-  Rails.configuration.x.identity.browser_origin
-)
-business_rp_id = parse_rp_id.call("BUSINESS_WEBAUTHN_RP_ID", business_origins)
-
-WebAuthn.configure do |config|
-  config.allowed_origins = business_origins
-  config.allowed_top_origins = []
-  config.verify_cross_origin = true
-  config.rp_id = business_rp_id
-  config.rp_name = "AFTER FOUR"
-  config.credential_options_timeout = 300_000
-  config.encoding = :base64url
-end
-
 platform_origins = parse_origins.call(
   "PLATFORM_WEBAUTHN_ORIGINS",
   Rails.configuration.x.platform_auth.browser_origin
 )
 platform_rp_id = parse_rp_id.call("PLATFORM_WEBAUTHN_RP_ID", platform_origins)
-if Rails.env.production?
-  origin_within_rp = lambda do |origin, rp_id|
-    host = URI.parse(origin).host
-    host == rp_id || host.end_with?(".#{rp_id}")
-  end
-  cross_plane_scope = business_rp_id == platform_rp_id ||
-    platform_origins.any? { |origin| origin_within_rp.call(origin, business_rp_id) } ||
-    business_origins.any? { |origin| origin_within_rp.call(origin, platform_rp_id) }
-  if cross_plane_scope
-    raise "business and Platform Root WebAuthn RP IDs must have independent hostname scope"
-  end
+
+WebAuthn.configure do |config|
+  config.allowed_origins = platform_origins
+  config.allowed_top_origins = []
+  config.verify_cross_origin = true
+  config.rp_id = platform_rp_id
+  config.rp_name = "AFTER FOUR Platform Administration"
+  config.credential_options_timeout = 300_000
+  config.encoding = :base64url
 end
 Rails.configuration.x.platform_auth.webauthn_relying_party = WebAuthn::RelyingParty.new(
   allowed_origins: platform_origins,

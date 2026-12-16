@@ -2,14 +2,11 @@ require "rails_helper"
 
 RSpec.describe "Workforce administration persistence" do
   let(:recorded_at) { Time.utc(2026, 12, 1, 10, 0, 0) }
-  let(:organization) do
-    create(:organization_record, name: "Administration Org")
-  end
   let(:brand) do
-    organization.owning_brand.tap { |record| record.update!(name: "Administration Brand") }
+    create(:brand_record, name: "Administration Brand")
   end
   let(:branch) do
-    create(:branch_record, brand:, organization:, name: "Administration Branch", timezone_name: "UTC")
+    create(:branch_record, brand:, name: "Administration Branch", timezone_name: "UTC")
   end
   let(:employee_repository) do
     Workforce::Infrastructure::Persistence::ActiveRecordEmployeeRepository.new
@@ -19,7 +16,7 @@ RSpec.describe "Workforce administration persistence" do
   end
   let(:employee_id) { SecureRandom.uuid }
 
-  it "creates an Employee idempotently only through sealed Organization authority" do
+  it "creates an Employee idempotently only through sealed Brand authority" do
     use_case = Workforce::Application::UseCases::CreateEmployee.new(
       employee_repository: employee_repository
     )
@@ -119,7 +116,7 @@ RSpec.describe "Workforce administration persistence" do
     expect(result.successor.supersession_generation).to eq(1)
     mapper = Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentMapper.new
     lineage = Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord
-      .where(organization_id: organization.id, employee_id: employee_id)
+      .where(brand_id: brand.id, employee_id: employee_id)
       .order(:supersession_generation)
       .map { |record| mapper.to_domain(record) }
     expect(lineage.map(&:supersession_generation)).to eq([ 0, 1 ])
@@ -213,12 +210,12 @@ RSpec.describe "Workforce administration persistence" do
     Workforce::Application::Contracts::AdministrationAuthorization.__send__(
       :issue,
       operation: operation,
-      organization_reference: Workforce::Domain::ValueObjects::OrganizationReference.new(organization.id),
+      brand_reference: Workforce::Domain::ValueObjects::BrandReference.new(brand.id),
       approving_actor_reference: Workforce::Domain::ValueObjects::ApprovingActorReference.new(SecureRandom.uuid),
       session_reference: SecureRandom.uuid,
       owner_approval_reference: Workforce::Domain::ValueObjects::OwnerApprovalReference.new(SecureRandom.uuid),
       assurance_reference: SecureRandom.uuid,
-      role_assignment_reference: SecureRandom.uuid,
+      membership_reference: SecureRandom.uuid,
       authorized_at: at
     )
   end

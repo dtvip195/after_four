@@ -47,7 +47,7 @@ function OwnerSignInPage() {
       <CardContent>
         <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submit() }}>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <div className="space-y-2"><Label htmlFor="owner-brand-id">Brand ID</Label><Input id="owner-brand-id" autoComplete="organization" value={brandId} onChange={(event) => setBrandId(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="owner-brand-id">Brand ID</Label><Input id="owner-brand-id" autoComplete="brand" value={brandId} onChange={(event) => setBrandId(event.target.value)} required /></div>
           <div className="space-y-2"><Label htmlFor="owner-id">Owner ID</Label><Input id="owner-id" autoComplete="username" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} required /></div>
           <div className="space-y-2"><Label htmlFor="owner-password">Password</Label><Input id="owner-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
           <Button className="h-11 w-full" disabled={busy}>

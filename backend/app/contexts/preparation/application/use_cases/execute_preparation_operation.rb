@@ -150,7 +150,7 @@ module Preparation
         end
 
         def ensure_scope!(authorization, ticket)
-          return if authorization.organization_id == ticket.organization_id &&
+          return if authorization.brand_id == ticket.brand_id &&
             authorization.branch_id == ticket.branch_id
 
           raise Domain::Errors::RuleViolation.new(
@@ -228,7 +228,7 @@ module Preparation
 
         def build_receipt(ticket, snapshot, authorization, input, request_fingerprint, occurred_at)
           Ports::ExecutionReceiptRepository::Receipt.new(
-            organization_id: ticket.organization_id,
+            brand_id: ticket.brand_id,
             branch_id: ticket.branch_id,
             ticket_id: ticket.id,
             item_id: input.fetch(:item_id),

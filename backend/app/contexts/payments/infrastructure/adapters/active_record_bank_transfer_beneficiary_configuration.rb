@@ -38,12 +38,6 @@ module Payments
           Result.invalid
         end
 
-        def history_exists?(branch_reference:)
-          Record.where(branch_id: branch_reference.value).exists?
-        rescue ActiveRecord::ActiveRecordError
-          true
-        end
-
         private
 
         attr_reader :clock

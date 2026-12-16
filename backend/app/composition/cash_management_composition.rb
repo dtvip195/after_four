@@ -14,12 +14,12 @@ module CashManagementComposition
     )
   end
 
-  def operating_day(organization_id:, branch_id:, at:)
-    query = Organization::Application::Queries::ReadOperationalContextDirectory.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordOperationalContextDirectoryReader.new
+  def operating_day(brand_id:, branch_id:, at:)
+    query = BrandManagement::Application::Queries::ReadOperationalContextDirectory.new(
+      reader: BrandManagement::Infrastructure::Persistence::ActiveRecordOperationalContextDirectoryReader.new
     )
     result = query.call(
-      organization_reference: Organization::Application::Contracts::OrganizationReference.new(organization_id)
+      brand_reference: BrandManagement::Application::Contracts::BrandReference.new(brand_id)
     )
     branch = result.directory&.brands&.flat_map(&:branches)&.find { |candidate| candidate.id == branch_id }
     unless result.found? && branch
@@ -27,7 +27,7 @@ module CashManagementComposition
     end
 
     at.in_time_zone(branch.timezone_name).to_date
-  rescue Organization::Application::Errors::UnexpectedFailure
+  rescue BrandManagement::Application::Errors::UnexpectedFailure
     raise CashManagement::Domain::Errors::RuleViolation.new("service_unavailable", "Branch context is unavailable")
   end
 end

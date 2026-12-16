@@ -12,12 +12,6 @@ module Identity
           inverse_of: :user,
           dependent: :restrict_with_exception
 
-        has_many :role_assignments,
-          class_name: "Identity::Infrastructure::Persistence::RoleAssignmentRecord",
-          foreign_key: :user_id,
-          inverse_of: :user,
-          dependent: :restrict_with_exception
-
         has_many :user_employee_links,
           class_name: "Identity::Infrastructure::Persistence::UserEmployeeLinkRecord",
           foreign_key: :user_id,
@@ -32,7 +26,6 @@ module Identity
         validates :email, length: { maximum: 254 }, allow_nil: true
         validates :status, inclusion: { in: %w[invited active suspended deactivated] }
 
-        before_validation :populate_brand_account_defaults, on: :create
         after_update :revoke_sessions_after_security_change, if: :security_state_changed?
 
         def password=(new_password)
@@ -52,19 +45,6 @@ module Identity
         end
 
         private
-
-        def populate_brand_account_defaults
-          self.account_name ||= username
-          self.classification ||= "staff"
-          return if brand_id.present? || organization_id.blank?
-
-          self.brand_id = ApplicationRecord.connection.select_value(
-            ApplicationRecord.sanitize_sql_array([
-              "SELECT brand_id FROM organizations WHERE id = ?",
-              organization_id
-            ])
-          )
-        end
 
         def normalize_password(value)
           value.is_a?(String) ? value.unicode_normalize(:nfc) : value

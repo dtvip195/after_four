@@ -139,8 +139,7 @@ RSpec.describe "ADR-0012 Ordering, Payment, and Preparation dependency baseline"
 
   TECHNICAL_FACILITY_ADAPTER_FILES = {
     audit: %w[
-      app/contexts/orders/infrastructure/adapters/active_record_audit_log.rb
-      app/contexts/payments/infrastructure/adapters/active_record_audit_log.rb
+      app/contexts/orders/infrastructure/adapters/active_record_branch_audit_log.rb
       app/contexts/preparation/infrastructure/adapters/active_record_audit_log.rb
     ],
     outbox: %w[

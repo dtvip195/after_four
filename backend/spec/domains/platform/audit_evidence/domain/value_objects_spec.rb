@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Platform audit evidence value objects" do
   it "requires canonical UUID references without normalization" do
     expect do
-      Platform::AuditEvidence::Domain::OrganizationReference.new(" NOT-A-UUID ")
+      Platform::AuditEvidence::Domain::BrandReference.new(" NOT-A-UUID ")
     end.to raise_error(ArgumentError, "value must be a canonical UUID")
   end
 

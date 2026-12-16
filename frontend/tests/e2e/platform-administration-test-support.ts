@@ -7,7 +7,7 @@ type PlatformFixture = {
 
 const backendDirectory = path.resolve(import.meta.dirname, "../../../backend")
 
-function railsRunner(operation: "seed" | "totp-code" | "fresh-root-totp", input?: unknown) {
+function railsRunner(operation: "seed" | "totp-code" | "fresh-root-totp" | "seed-branch-readiness", input?: unknown) {
   const executable = process.env.CI ? "bundle" : "rbenv"
   const arguments_ = process.env.CI
     ? ["exec", "rails", "runner", "script/platform_administration_e2e.rb", operation]
@@ -48,5 +48,12 @@ function freshRootTotp() {
   ).code
 }
 
-export { freshRootTotp, seedPlatformFixture, totpCode }
+function seedBranchReadiness(brandSlug: string, branchName: string) {
+  return outputPayload<{ brand_id: string; branch_id: string }>(
+    railsRunner("seed-branch-readiness", { brand_slug: brandSlug, branch_name: branchName }),
+    "E2E_BRANCH_READINESS=",
+  )
+}
+
+export { freshRootTotp, seedBranchReadiness, seedPlatformFixture, totpCode }
 export type { PlatformFixture }

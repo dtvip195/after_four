@@ -63,7 +63,7 @@ The approval schema identifies a custodian only by a free-form label and an appr
 
 The repository has Rails Action Mailer loaded and locked at Rails 8.1.4.1, and Solid Queue is configured. It has no application mailer, invitation mailer/templates, production `action_mailer` delivery configuration, mail-provider dependency, mail environment variables, delivery-event model, or provider webhook. The only sender setting is Devise's development-safe default, `no-reply@invalid.after-four.local`.
 
-Initial Owner and workforce invitations generate high-entropy, digest-stored, expiring tokens, but [PlatformAdministrationRepository](../../backend/app/composition/platform_administration_repository.rb) returns the raw `delivery_token`, and the current Owner administration UI displays it. This is a development/manual handoff, not completed production delivery. No mail provider or mail infrastructure is approved in the repository.
+Initial Owner and workforce invitations generate high-entropy, digest-stored, expiring tokens, but [the administration workflow](../../backend/app/contexts/platform/administration/application/workflows/administration_workflow.rb) returns the raw `delivery_token`, and the current Owner administration UI displays it. This is a development/manual handoff, not completed production delivery. No mail provider or mail infrastructure is approved in the repository.
 
 ## P0 total-factor-loss recovery design
 

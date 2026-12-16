@@ -8,7 +8,7 @@ module Customers
           :open_privacy_cases
         )
 
-        def call(branch_ids:, organization_ids:)
+        def call(branch_ids:, brand_ids:)
           raise NotImplementedError
         end
       end

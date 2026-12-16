@@ -191,7 +191,7 @@ canonical `ODB-*` identifier or fabricate an Owner signature.
 | 30 | Integration status/failure visibility | PASS | bounded health spec + Owner UI |
 | 31 | No false external success | PASS | delivery lifecycle and UI status tests |
 | 32 | Authorized Branch creation | PASS | Owner Administration regression; suspended default |
-| 33 | Onboarding prerequisites | PASS | BranchOnboardingService spec + Playwright |
+| 33 | Onboarding prerequisites | PASS | `ManageBranchOnboarding` integration spec + Playwright |
 | 34 | Assign Manager | PASS | active Manager prerequisite fixture and policy |
 | 35 | Assign Staff to correct Branch | PASS | existing workforce/Identity authorization regression |
 | 36 | Reject cross-Branch access | PASS | POS authorization/full regression |

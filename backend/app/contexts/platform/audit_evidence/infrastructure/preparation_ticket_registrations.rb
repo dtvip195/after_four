@@ -43,7 +43,7 @@ module Platform
         }.freeze
         HUMAN_METADATA_KEYS = %w[
           operation branch_reference ticket_reference item_reference capability authority_kind
-          role_assignment_reference employee_reference assurance_reference authorization_reference
+          membership_reference employee_reference assurance_reference authorization_reference
           idempotency_reference before_state before_state_digest after_state after_state_digest
         ].freeze
         HUMAN_REGISTRATIONS = HUMAN_EVENTS.transform_values do |registration_id, event_type, _target_type|
@@ -57,8 +57,11 @@ module Platform
         end.freeze
         REGISTRATIONS = SYSTEM_REGISTRATIONS.merge(HUMAN_REGISTRATIONS).freeze
 
-        CATALOG_INSERT_SQL = <<~SQL.chomp.freeze
-          INSERT INTO public.organization_audit_event_catalog (
+        module_function
+
+        def system_catalog_insert_sql(catalog_table:)
+          <<~SQL.chomp
+          INSERT INTO #{catalog_table} (
             registration_id, producer_key, event_type, event_version, actor_type,
             system_producer_key, system_producer_version, session_reference_mode,
             target_reference_mode, target_type, correlation_mode, causation_mode,
@@ -75,14 +78,13 @@ module Platform
             ARRAY[#{METADATA_KEYS.map { |key| "'#{key}'" }.join(', ')}]::varchar[],
             65536, '#{FAILURE_CLASS}', '#{OWNER_DECISION_REFERENCE}', DATE '#{OWNER_DECISION_DATE}'
           );
-        SQL
+          SQL
+        end
 
-        module_function
-
-        def human_catalog_insert_sql
+        def human_catalog_insert_sql(catalog_table:)
           HUMAN_EVENTS.map do |_operation, (registration_id, event_type, target_type)|
             <<~SQL.chomp
-              INSERT INTO public.organization_audit_event_catalog (
+              INSERT INTO #{catalog_table} (
                 registration_id, producer_key, event_type, event_version, actor_type,
                 system_producer_key, system_producer_version, session_reference_mode,
                 target_reference_mode, target_type, correlation_mode, causation_mode,

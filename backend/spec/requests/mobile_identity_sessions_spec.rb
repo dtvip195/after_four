@@ -1,13 +1,12 @@
 require "rails_helper"
 
 RSpec.describe "Mobile Identity sessions", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
+  let(:brand) { create(:brand_record) }
   let(:password) { "correct horse battery staple" }
   let!(:user) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "mobile-staff",
       password: password,
       password_confirmation: password

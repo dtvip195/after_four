@@ -67,8 +67,8 @@ RSpec.describe "CreateDraft PostgreSQL persistence" do
     expect(result.order).to have_attributes(branch_id: branch_id, status: "draft")
     expect(AuditEvent.where(branch_id: branch_id).count).to eq(1)
     expect(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-        organization_id: branch.brand.organization_id,
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+        brand_id: branch.brand_id,
         event_type: "orders.order.created",
         target_id: result.order.id.to_s
       ).count

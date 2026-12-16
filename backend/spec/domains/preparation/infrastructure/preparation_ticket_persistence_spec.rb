@@ -9,7 +9,7 @@ RSpec.describe "Preparation Ticket persistence" do
       id: SecureRandom.uuid,
       dispatch_id: source.fetch(:dispatch).id,
       order_id: source.fetch(:order).id,
-      organization_id: source.fetch(:organization_id),
+      brand_id: source.fetch(:brand_id),
       branch_id: source.fetch(:order).branch_id,
       order_number: source.fetch(:order).order_number,
       source_snapshot_fingerprint: "c" * 64,
@@ -42,7 +42,7 @@ RSpec.describe "Preparation Ticket persistence" do
       id: ticket.id,
       dispatch_id: ticket.dispatch_id,
       order_id: ticket.order_id,
-      organization_id: ticket.organization_id,
+      brand_id: ticket.brand_id,
       branch_id: ticket.branch_id,
       status: "queued",
       source_snapshot_fingerprint: "c" * 64
@@ -114,8 +114,8 @@ RSpec.describe "Preparation Ticket persistence" do
       updated_at: now - 1
     )
     {
-      organization_id: Organization::Infrastructure::Persistence::BranchRecord.find(order.branch_id)
-        .brand.organization_id.to_s,
+      brand_id: BrandManagement::Infrastructure::Persistence::BranchRecord.find(order.branch_id)
+        .brand_id.to_s,
       order: order,
       item: item,
       dispatch: dispatch

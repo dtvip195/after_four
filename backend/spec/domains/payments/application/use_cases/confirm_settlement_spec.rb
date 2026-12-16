@@ -78,7 +78,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
   class RecordingPaymentAuditLog
     include Payments::Application::Ports::AuditLog
 
-    Receipt = Data.define(:id, :organization_event_id)
+    Receipt = Data.define(:brand_event_id)
 
     attr_reader :confirmed_attempt
 
@@ -88,7 +88,7 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
 
     def payment_confirmed(attempt:, **)
       @confirmed_attempt = attempt
-      Receipt.new(id: SecureRandom.uuid, organization_event_id: nil)
+      Receipt.new(brand_event_id: SecureRandom.uuid)
     end
   end
 

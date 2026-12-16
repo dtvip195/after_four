@@ -22,7 +22,6 @@ class CustomerLoyaltyOperations
     ActiveRecord::Base.transaction do
       branch = branch!(authorization)
       data, replayed = customer_repository.register(
-        organization_id: authorization.organization_id,
         brand_id: branch.brand_id,
         branch_id: authorization.branch_id,
         actor_id: authorization.actor_id,
@@ -32,7 +31,7 @@ class CustomerLoyaltyOperations
       )
       loyalty_repository.ensure_account(
         customer: customer_repository.profile_for_operation(
-          organization_id: authorization.organization_id, customer_id: data.fetch(:id)
+          brand_id: authorization.brand_id, customer_id: data.fetch(:id)
         ),
         now: now
       )
@@ -43,7 +42,7 @@ class CustomerLoyaltyOperations
   def search(authorization:, query:)
     authorize_customer!(authorization, :read)
     Result.new(data: customer_repository.search(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       query: query,
@@ -54,7 +53,7 @@ class CustomerLoyaltyOperations
   def profile(authorization:, customer_id:, reveal_contact: false)
     authorize_customer!(authorization, reveal_contact ? :manage : :read)
     customer = customer_repository.find(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -62,7 +61,7 @@ class CustomerLoyaltyOperations
       reveal_contact: reveal_contact
     )
     loyalty = loyalty_repository.snapshot(
-      organization_id: authorization.organization_id, customer_id: customer_id
+      brand_id: authorization.brand_id, customer_id: customer_id
     )
     Result.new(data: customer.merge(loyalty: loyalty), replayed: false)
   end
@@ -70,7 +69,7 @@ class CustomerLoyaltyOperations
   def purchase_history(authorization:, customer_id:)
     authorize_customer!(authorization, :read)
     customer_repository.profile_for_operation(
-      organization_id: authorization.organization_id, customer_id: customer_id
+      brand_id: authorization.brand_id, customer_id: customer_id
     )
     Result.new(data: history_reader.call(authorization: authorization, customer_id: customer_id), replayed: false)
   end
@@ -78,7 +77,7 @@ class CustomerLoyaltyOperations
   def correct(authorization:, customer_id:, attributes:, expected_version:)
     authorize_customer!(authorization, :manage)
     Result.new(data: customer_repository.correct(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -91,7 +90,7 @@ class CustomerLoyaltyOperations
   def record_consent(authorization:, customer_id:, attributes:, idempotency_key:)
     authorize_customer!(authorization, :service)
     data, replayed = customer_repository.record_consent(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -110,7 +109,7 @@ class CustomerLoyaltyOperations
   def add_note(authorization:, customer_id:, note:, idempotency_key:)
     authorize_customer!(authorization, :service)
     data, replayed = customer_repository.add_note(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -124,7 +123,7 @@ class CustomerLoyaltyOperations
   def open_privacy_case(authorization:, customer_id:, request_type:, idempotency_key:)
     authorize_customer!(authorization, :service)
     data, replayed = customer_repository.open_privacy_case(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
       request_type: request_type,
@@ -139,7 +138,7 @@ class CustomerLoyaltyOperations
     reason:, expected_version:)
     authorize_customer!(authorization, :manage)
     Result.new(data: customer_repository.decide_privacy_case(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -158,7 +157,7 @@ class CustomerLoyaltyOperations
     data = nil
     ActiveRecord::Base.transaction do
       data = customer_repository.anonymize(
-        organization_id: authorization.organization_id,
+        brand_id: authorization.brand_id,
         branch_id: authorization.branch_id,
         actor_id: authorization.actor_id,
         customer_id: customer_id,
@@ -174,7 +173,7 @@ class CustomerLoyaltyOperations
   def associate_order(authorization:, customer_id:, order_id:, expected_version:)
     authorize_customer!(authorization, :associate)
     customer = customer_repository.profile_for_operation(
-      organization_id: authorization.organization_id, customer_id: customer_id
+      brand_id: authorization.brand_id, customer_id: customer_id
     )
     unless customer.fetch(:lifecycle_status) == "active"
       raise Customers::Domain::Errors::RuleViolation.new(
@@ -190,7 +189,7 @@ class CustomerLoyaltyOperations
         now: clock.call
       )
       customer_repository.record_order_association(
-        organization_id: authorization.organization_id,
+        brand_id: authorization.brand_id,
         branch_id: authorization.branch_id,
         actor_id: authorization.actor_id,
         customer_id: customer_id,
@@ -204,14 +203,14 @@ class CustomerLoyaltyOperations
   def loyalty(authorization:, customer_id:)
     authorize_loyalty!(authorization, :read)
     Result.new(data: loyalty_repository.snapshot(
-      organization_id: authorization.organization_id, customer_id: customer_id
+      brand_id: authorization.brand_id, customer_id: customer_id
     ), replayed: false)
   end
 
   def redeem(authorization:, customer_id:, order_id:, points:, expected_version:, idempotency_key:)
     authorize_loyalty!(authorization, :redeem)
     customer = customer_repository.profile_for_operation(
-      organization_id: authorization.organization_id, customer_id: customer_id
+      brand_id: authorization.brand_id, customer_id: customer_id
     )
     unless customer.fetch(:lifecycle_status) == "active"
       raise Loyalty::Domain::Errors::RuleViolation.new("loyalty_account_frozen", "Customer is not active")
@@ -227,7 +226,7 @@ class CustomerLoyaltyOperations
         now: now
       ) do |order|
         redemption, was_replayed = loyalty_repository.redeem(
-          organization_id: authorization.organization_id,
+          brand_id: authorization.brand_id,
           branch_id: authorization.branch_id,
           actor_id: authorization.actor_id,
           customer_id: customer_id,
@@ -247,7 +246,7 @@ class CustomerLoyaltyOperations
   def request_adjustment(authorization:, customer_id:, points_delta:, reason:, idempotency_key:)
     authorize_loyalty!(authorization, :adjust_request)
     data, replayed = loyalty_repository.request_adjustment(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       customer_id: customer_id,
@@ -262,7 +261,7 @@ class CustomerLoyaltyOperations
   def decide_adjustment(authorization:, request_id:, decision:, expected_version:, idempotency_key:)
     authorize_loyalty!(authorization, :adjust_approve)
     data, replayed = loyalty_repository.decide_adjustment(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       actor_id: authorization.actor_id,
       authority_kind: authorization.authority_kind,
       request_id: request_id,
@@ -279,8 +278,8 @@ class CustomerLoyaltyOperations
   attr_reader :customer_repository, :loyalty_repository, :order_gateway, :history_reader, :clock
 
   def branch!(authorization)
-    Organization::Infrastructure::Persistence::BranchRecord.find_by!(
-      id: authorization.branch_id, organization_id: authorization.organization_id
+    BrandManagement::Infrastructure::Persistence::BranchRecord.find_by!(
+      id: authorization.branch_id, brand_id: authorization.brand_id
     )
   rescue ActiveRecord::RecordNotFound
     raise Customers::Domain::Errors::RuleViolation.new("resource_not_found", "Branch was not found")

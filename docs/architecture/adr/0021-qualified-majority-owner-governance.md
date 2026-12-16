@@ -1,14 +1,17 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-06
 applied: true
 ---
 
 # ADR-0021: Qualified-majority equal Owner governance
 
-**Document status:** CANONICAL
+**Document status:** SUPERSEDED
 
-**Decision status:** Accepted
+**Decision status:** Superseded by [ADR-0026](0026-brand-rooted-repository-architecture.md)
+
+> Historical record only. The proposal/voting/governance persistence described below was removed on
+> 2026-12-16. `owner_brand_assignments` is now the sole Owner-to-Brand relationship.
 
 ## Context
 

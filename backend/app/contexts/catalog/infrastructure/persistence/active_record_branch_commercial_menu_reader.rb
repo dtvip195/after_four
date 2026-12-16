@@ -47,7 +47,6 @@ module Catalog
 
         def locked_menu(scope)
           BranchMenuRecord.lock("FOR SHARE").find_by(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id
           )
@@ -55,7 +54,6 @@ module Catalog
 
         def canonical_assortment_for(scope)
           BranchAssortmentRecord.where(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             included: true
@@ -64,7 +62,7 @@ module Catalog
 
         def snapshot_for(scope, menu:, canonical_assortment:)
           Port::Snapshot.new(
-            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             publication_revision: menu&.publication_revision || 0,
             publication_status: menu&.publication_status || "absent",
@@ -74,7 +72,7 @@ module Catalog
         end
 
         def same_snapshot?(cursor, snapshot)
-          cursor.organization_id == snapshot.organization_id &&
+          cursor.brand_id == snapshot.brand_id &&
             cursor.branch_id == snapshot.branch_id &&
             cursor.publication_revision == snapshot.publication_revision &&
             cursor.publication_status == snapshot.publication_status &&
@@ -85,7 +83,7 @@ module Catalog
         def validate_input!(scope, cursor, limit)
           unless scope.instance_of?(Application::Contracts::CatalogScope) && scope.branch_id &&
               (cursor.nil? || cursor.instance_of?(Application::Contracts::BranchCommercialMenuCursor)) &&
-              (cursor.nil? || (cursor.organization_id == scope.organization_id && cursor.branch_id == scope.branch_id)) &&
+              (cursor.nil? || (cursor.brand_id == scope.brand_id && cursor.branch_id == scope.branch_id)) &&
               limit.is_a?(Integer) &&
               limit.between?(1, Application::Contracts::BranchCommercialMenuPageRequest::MAX_LIMIT + 1)
             raise ArgumentError, "invalid Branch commercial menu read"

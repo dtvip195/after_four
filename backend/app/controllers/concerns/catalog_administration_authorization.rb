@@ -9,14 +9,14 @@ module CatalogAdministrationAuthorization
 
   def authorize_catalog_administration!(operation:)
     capability = CatalogAdministrationAuthorizationAdapter.capability_for(operation)
-    authorization_request = Identity::Application::Contracts::OrganizationAuthorizationRequest.new(
+    authorization_request = Identity::Application::Contracts::BrandAuthorizationRequest.new(
       context: current_authorization_context,
       capability:,
       correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
         catalog_correlation_reference
       )
     )
-    result = IdentityComposition.organization_authorization_use_case.call(
+    result = IdentityComposition.brand_authorization_use_case.call(
       context: current_authorization_context,
       request: authorization_request
     )

@@ -14,7 +14,7 @@ RSpec.describe Platform::AuditEvidence::Application::Append do
   let(:appender) { instance_double(Platform::AuditEvidence::Application::Ports::Appender) }
   let(:request) do
     Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-      organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
+      brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
         "00000000-0000-4000-8000-000000000001"
       ),
       actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(

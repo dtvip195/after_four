@@ -3,7 +3,7 @@ module Orders
     module Ports
       module TableReferenceChangeRepository
         Change = Data.define(
-          :id, :organization_id, :branch_id, :order_id, :previous_reference,
+          :id, :brand_id, :branch_id, :order_id, :previous_reference,
           :new_reference, :reason, :actor_id, :idempotency_key, :occurred_at
         )
 

@@ -65,7 +65,7 @@ module PaymentComposition
       ),
       payment_status_query: payment_status_query,
       beneficiary_configuration:
-        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
+        Payments::Infrastructure::Adapters::ActiveRecordBankTransferBeneficiaryConfiguration.new
     )
   end
 
@@ -92,7 +92,7 @@ module PaymentComposition
       unit_of_work: PaymentTransactionAdapter.new,
       clock: clock,
       beneficiary_configuration:
-        Payments::Infrastructure::Adapters::CompositeBankTransferBeneficiaryConfiguration.new
+        Payments::Infrastructure::Adapters::ActiveRecordBankTransferBeneficiaryConfiguration.new
     ).call(
       source_type: source_type,
       order_id: order_id,

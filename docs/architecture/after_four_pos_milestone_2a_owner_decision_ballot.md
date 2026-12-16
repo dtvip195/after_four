@@ -333,7 +333,7 @@ The source design expresses each “question” as a decision-topic label rather
 
 **Plain-language meaning:** Identity asks Organization and Workforce through small published Application interfaces. Identity never loads their Active Record records or depends on their Infrastructure.
 
-**Why this fits:** It is the only option consistent with ADR-0011 and the explicit 2026-11-26 ownership decision. It follows the existing Organization-to-Identity ancestry adapter pattern ([Organization scope adapter](../../backend/app/contexts/identity/infrastructure/adapters/organization_scope_adapter.rb)).
+**Why this fit at the time:** It was consistent with ADR-0011 and the 2026-11-26 decision. The referenced historical Organization-to-Identity ancestry adapter was removed by ADR-0026.
 
 **Consequences:**
 

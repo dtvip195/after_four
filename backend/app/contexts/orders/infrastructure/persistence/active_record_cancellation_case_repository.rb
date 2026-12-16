@@ -4,7 +4,7 @@ module Orders
       class ActiveRecordCancellationCaseRepository
         include Application::Ports::CancellationCaseRepository
 
-        def lock_order(organization_id:, branch_id:, order_id:)
+        def lock_order(brand_id:, branch_id:, order_id:)
           order = OrderRecord.lock.find_by!(id: order_id, branch_id: branch_id)
           {
             id: order.id.to_s,
@@ -17,27 +17,27 @@ module Orders
           raise Domain::Errors::RuleViolation.new("resource_not_found", "Order was not found")
         end
 
-        def find(organization_id:, branch_id:, order_id:)
+        def find(brand_id:, branch_id:, order_id:)
           record = OrderCancellationCaseRecord.find_by(
-            organization_id: organization_id, branch_id: branch_id, order_id: order_id
+            brand_id: brand_id, branch_id: branch_id, order_id: order_id
           )
           record && snapshot(record)
         end
 
         def request(
           order:, financial:, preparation:, reason:, authorization:, idempotency_key:,
-          owner_required:, now:
+          approval_required:, now:
         )
           existing = OrderCancellationCaseRecord.find_by(
             branch_id: authorization.branch_id,
             request_idempotency_key: idempotency_key
           )
           return replay_request!(existing, order:, reason:, authorization:) if existing
-          status = owner_required || financial.state == "unknown" ? "awaiting_owner" : "executed"
+          status = approval_required || financial.state == "unknown" ? "awaiting_approval" : "executed"
           cancel_order!(order.fetch(:id), now) if status == "executed"
           record = OrderCancellationCaseRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             order_id: order.fetch(:id),
             status: status,
@@ -69,7 +69,7 @@ module Orders
 
         def approve(case_id:, financial:, preparation:, authorization:, idempotency_key:, now:)
           record = scoped_lock!(case_id, authorization)
-          if record.status != "awaiting_owner"
+          if record.status != "awaiting_approval"
             if record.approval_idempotency_key == idempotency_key &&
                 record.approved_by_actor_id.to_s == authorization.actor_id.to_s
               return snapshot(record)
@@ -131,7 +131,7 @@ module Orders
         private
 
         def replay_request!(record, order:, reason:, authorization:)
-          unless record.organization_id.to_s == authorization.organization_id.to_s &&
+          unless record.brand_id.to_s == authorization.brand_id.to_s &&
               record.order_id.to_s == order.fetch(:id).to_s &&
               record.requested_by_actor_id.to_s == authorization.actor_id.to_s &&
               record.reason == reason
@@ -152,7 +152,7 @@ module Orders
         def scoped_lock!(case_id, authorization)
           OrderCancellationCaseRecord.lock.find_by!(
             id: case_id,
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id
           )
         rescue ActiveRecord::RecordNotFound
@@ -162,7 +162,7 @@ module Orders
         def append_event!(record:, authorization:, event_type:, idempotency_key:, now:)
           OrderOperationalCaseEventRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             order_cancellation_case_id: record.id,
             event_type: event_type,
@@ -181,7 +181,7 @@ module Orders
         def snapshot(record)
           {
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             order_id: record.order_id.to_s,
             status: record.status,

@@ -52,7 +52,6 @@ RSpec.describe OrderingCatalogQuoteAdapter do
       def call(**) = result
     end.new(Catalog::Application::Contracts::CommercialQuoteResult.found(quote))
     scope = Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: SecureRandom.uuid,
       brand_id: SecureRandom.uuid,
       branch_id: branch_id
     )
@@ -60,13 +59,13 @@ RSpec.describe OrderingCatalogQuoteAdapter do
       :issue,
       operation: :item_add,
       actor_id: SecureRandom.uuid,
-      organization_id: scope.organization_id,
+      brand_id: scope.brand_id,
       branch_id: branch_id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       capability: "pos.orders.update",
-      authority_kind: :owner,
-      role_assignment_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile,
+      membership_reference: SecureRandom.uuid,
       employee_reference: nil,
       assurance_reference: SecureRandom.uuid,
       authorized_at: now

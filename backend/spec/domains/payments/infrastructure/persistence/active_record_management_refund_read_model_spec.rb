@@ -2,10 +2,9 @@ require "rails_helper"
 
 RSpec.describe Payments::Infrastructure::Persistence::ActiveRecordManagementRefundReadModel do
   it "returns only succeeded refunds before the requested historical cutoff" do
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
+    actor = create(:identity_user_record, brand_id: brand.id)
     order = Orders::Infrastructure::Persistence::OrderRecord.create!(
       id: SecureRandom.uuid,
       branch_id: branch.id,
@@ -36,17 +35,17 @@ RSpec.describe Payments::Infrastructure::Persistence::ActiveRecordManagementRefu
       updated_at: Time.utc(2026, 12, 13, 11)
     )
     create_refund(
-      organization: organization, branch: branch, actor: actor, order: order,
+      brand: brand, branch: branch, actor: actor, order: order,
       payment: payment, amount: 20_000, status: "succeeded",
       approved_at: Time.utc(2026, 12, 13, 8), succeeded_at: Time.utc(2026, 12, 13, 9)
     )
     create_refund(
-      organization: organization, branch: branch, actor: actor, order: order,
+      brand: brand, branch: branch, actor: actor, order: order,
       payment: payment, amount: 5_000, status: "failed",
       approved_at: Time.utc(2026, 12, 13, 9), succeeded_at: nil
     )
     create_refund(
-      organization: organization, branch: branch, actor: actor, order: order,
+      brand: brand, branch: branch, actor: actor, order: order,
       payment: payment, amount: 10_000, status: "succeeded",
       approved_at: Time.utc(2026, 12, 13, 10), succeeded_at: Time.utc(2026, 12, 13, 11)
     )
@@ -65,10 +64,10 @@ RSpec.describe Payments::Infrastructure::Persistence::ActiveRecordManagementRefu
 
   private
 
-  def create_refund(organization:, branch:, actor:, order:, payment:, amount:, status:, approved_at:, succeeded_at:)
+  def create_refund(brand:, branch:, actor:, order:, payment:, amount:, status:, approved_at:, succeeded_at:)
     Payments::Infrastructure::Persistence::RefundRecord.create!(
       id: SecureRandom.uuid,
-      organization_id: organization.id,
+      brand_id: brand.id,
       branch_id: branch.id,
       order_id: order.id,
       payment_id: payment.id,

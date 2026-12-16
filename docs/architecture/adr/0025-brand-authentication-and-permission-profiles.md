@@ -10,6 +10,11 @@ date: 2026-12-15
 **Owner classification:** `OWNER_CONFIRMED`
 **Implementation status:** Source implementation; not Production acceptance
 
+> **2026-12-16 contraction:** [ADR-0026](0026-brand-rooted-repository-architecture.md) completed the
+> expand–migrate–contract work. Organization bridges, columns, routes, packages, and authority are now
+> absent from active source and schema. The transitional sections below are retained as migration
+> history and do not describe the current runtime.
+
 ## Context
 
 The Owner's 2026-12-15 authorization replaces the application hierarchy and authentication policy approved on 2026-12-06. The former runtime model used `Brand → Organization → Branch`, WebAuthn for Root/Owner and elevated business roles, title-derived capabilities, and Organization-scoped workforce credentials. It could not express the approved direct Brand hierarchy or Branch-specific Permission Profiles.

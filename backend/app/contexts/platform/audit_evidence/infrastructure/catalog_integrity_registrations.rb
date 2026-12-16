@@ -9,7 +9,7 @@ module Platform
         OWNER_DECISION_DATE = "2026-12-03"
         METADATA_KEYS = %w[
           operation brand_reference branch_reference capability assurance_reference
-          role_assignment_reference mutation_attempt_id before_state before_state_digest
+          membership_reference mutation_attempt_id before_state before_state_digest
           after_state after_state_digest reason
         ].freeze
 
@@ -37,10 +37,10 @@ module Platform
 
         module_function
 
-        def catalog_insert_sql
+        def catalog_insert_sql(catalog_table:)
           TARGETS.map do |_operation, (registration_id, event_type, target_type)|
             <<~SQL.chomp
-              INSERT INTO public.organization_audit_event_catalog (
+              INSERT INTO #{catalog_table} (
                 registration_id, producer_key, event_type, event_version, actor_type,
                 system_producer_key, system_producer_version, session_reference_mode,
                 target_reference_mode, target_type, correlation_mode, causation_mode,

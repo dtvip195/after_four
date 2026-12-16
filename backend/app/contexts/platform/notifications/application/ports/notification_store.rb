@@ -46,10 +46,6 @@ module Platform
           def published?(source_event_key:, recipient_kind: nil, recipient_reference: nil)
             raise NotImplementedError
           end
-
-          def supersede_pending_owner_invitation_delivery(event_reference:, now:)
-            raise NotImplementedError
-          end
         end
       end
     end

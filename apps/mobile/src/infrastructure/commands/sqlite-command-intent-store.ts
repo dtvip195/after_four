@@ -50,25 +50,11 @@ type CommandIntentRow = {
   result_version: number | null
 }
 
-type LegacyCommandIntentRow = {
-  actor_id: string
-  organization_id: string
-  branch_id: string
-  operation_name: string
-  target_reference: string
-  payload_fingerprint: string
-  idempotency_key: string
-  state: string
-  created_at: string
-  updated_at: string
-}
-
 class SQLiteCommandIntentStore implements CommandJournal {
   private databasePromise: Promise<SQLiteDatabaseLike> | null = null
 
   constructor(
     private readonly openDatabase: () => Promise<SQLiteDatabaseLike> = () => openDatabaseAsync(databaseName) as unknown as Promise<SQLiteDatabaseLike>,
-    private readonly createLegacyIntentId: () => string = defaultIntentId,
   ) {}
 
   async create(candidate: NewCommandIntent): Promise<CommandIntent> {
@@ -194,7 +180,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
   }
 
   private database() {
-    this.databasePromise ??= initializeDatabase(this.openDatabase, this.createLegacyIntentId)
+    this.databasePromise ??= initializeDatabase(this.openDatabase)
     return this.databasePromise
   }
 }
@@ -208,19 +194,16 @@ FROM command_intents`
 
 async function initializeDatabase(
   openDatabase: () => Promise<SQLiteDatabaseLike>,
-  createLegacyIntentId: () => string,
 ) {
   const database = await openDatabase()
   try {
     const versionRow = await database.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
     const version = versionRow?.user_version ?? 0
-    if (version > schemaVersion) throw new Error("Command journal schema is newer than this application")
+    if (![0, schemaVersion].includes(version)) {
+      throw new Error("Command journal uses an obsolete tenant schema")
+    }
     if (version === 0) {
       await database.execAsync(`PRAGMA journal_mode = WAL; ${createTableSql} PRAGMA user_version = ${schemaVersion};`)
-    } else if (version === 1) {
-      await migrateVersionOne(database, createLegacyIntentId)
-    } else if (version === 2) {
-      await migrateVersionTwo(database)
     }
     const integrity = await database.getFirstAsync<{ quick_check: string }>("PRAGMA quick_check")
     if (integrity?.quick_check !== "ok") throw new Error("Command journal integrity check failed")
@@ -229,44 +212,6 @@ async function initializeDatabase(
     await database.closeAsync().catch(() => undefined)
     throw error
   }
-}
-
-async function migrateVersionOne(database: SQLiteDatabaseLike, createLegacyIntentId: () => string) {
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    const rows = await transaction.getAllAsync<LegacyCommandIntentRow>(`SELECT
-      actor_id, organization_id, branch_id, operation_name, target_reference,
-      payload_fingerprint, idempotency_key, state, created_at, updated_at
-      FROM command_intents`)
-    await transaction.execAsync(`ALTER TABLE command_intents RENAME TO command_intents_v1; ${createTableSql}`)
-    for (const row of rows) {
-      if (!isCommandOperation(row.operation_name)) throw new Error("Legacy command journal contains an unsupported operation")
-      const target = legacyTarget(row.operation_name, row.target_reference)
-      await transaction.runAsync(
-        `INSERT INTO command_intents (
-          intent_id, actor_id, brand_id, branch_id, operation_name, target_json,
-          payload_fingerprint, idempotency_key, state, dispatch_phase, dispatch_attempt_count,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 'request_started', 1, ?, ?)`,
-        createLegacyIntentId(), row.actor_id, row.organization_id, row.branch_id, row.operation_name,
-        JSON.stringify(target), row.payload_fingerprint, row.idempotency_key, row.created_at, row.updated_at,
-      )
-    }
-    await transaction.execAsync(`DROP TABLE command_intents_v1; PRAGMA user_version = ${schemaVersion};`)
-  })
-}
-
-async function migrateVersionTwo(database: SQLiteDatabaseLike) {
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    // Version 2 stored the previous tenant scope. Retain those rows for audit and
-    // recovery evidence while moving all new commands to explicit Brand scope.
-    await transaction.execAsync(
-      `ALTER TABLE command_intents RENAME COLUMN organization_id TO brand_id;
-       DROP INDEX IF EXISTS index_command_intents_active_scope;
-       CREATE INDEX index_command_intents_active_scope
-         ON command_intents (actor_id, brand_id, branch_id, state, created_at);
-       PRAGMA user_version = ${schemaVersion};`,
-    )
-  })
 }
 
 const operationSql = commandOperations.map((operation) => `'${operation}'`).join(", ")
@@ -345,10 +290,6 @@ function parseTargetJson(value: string): unknown {
   try { return JSON.parse(value) } catch { throw new Error("Command journal target is invalid") }
 }
 
-function legacyTarget(_operation: CommandIntent["operation"], reference: string): CommandIntent["target"] {
-  return { kind: "legacy", reference }
-}
-
 function isIntentState(value: string): value is CommandIntentState {
   return ["prepared", "dispatching", "unknown", "reconciling", "resolved"].includes(value)
 }
@@ -360,7 +301,5 @@ function isResolutionKind(value: string | null): value is CommandResolutionKind 
 }
 function validTime(value: string) { return Number.isFinite(Date.parse(value)) }
 function nullableTime(value: string | null) { return value === null || validTime(value) }
-function defaultIntentId() { return `legacy-${Date.now()}-${Math.random().toString(16).slice(2)}` }
-
 export { SQLiteCommandIntentStore, databaseName, schemaVersion }
 export type { SQLiteDatabaseLike }

@@ -24,23 +24,21 @@ module AccessControl
             capability_code: request.capability.value
           )
           return Result.denied(:authority_absent) unless evidence
-          return Result.dependency_unavailable unless evidence.fetch(:organization_id)
+          return Result.dependency_unavailable unless evidence.fetch(:brand_id)
 
           authorization = Authorization.__send__(
             :issue,
             user_id: context.user_id,
             session_id: context.session_id,
-            organization_id: evidence.fetch(:organization_id),
+            brand_id: evidence.fetch(:brand_id),
             branch_id: evidence.fetch(:branch_id),
             capability: request.capability,
-            authority_kind: Domain::PermissionCatalogue.legacy_authority_kind(
-              request.capability.value
-            ),
-            role_assignment_id: evidence.fetch(:membership_id),
+            authority_kind: :permission_profile,
+            membership_id: evidence.fetch(:membership_id),
+            granted_capabilities: evidence.fetch(:granted_capabilities),
             employee_id: nil,
             evaluated_at: clock.call.utc,
             assurance_reference: evidence.fetch(:membership_id),
-            action_assurance_reference: nil,
             correlation_reference: request.correlation_reference.value
           )
           Result.allowed(authorization)

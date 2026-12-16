@@ -12,8 +12,6 @@ x-application-service: &application-service
     AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
     BROWSER_ORIGIN: ${BROWSER_ORIGIN:-https://pos.after-four.invalid}
     PLATFORM_ROOT_BROWSER_ORIGIN: ${PLATFORM_ROOT_BROWSER_ORIGIN:-https://root.after-four.invalid}
-    BUSINESS_WEBAUTHN_ORIGINS: ${BROWSER_ORIGIN:-https://pos.after-four.invalid}
-    BUSINESS_WEBAUTHN_RP_ID: ${BUSINESS_WEBAUTHN_RP_ID:-pos.after-four.invalid}
     PLATFORM_WEBAUTHN_ORIGINS: ${PLATFORM_ROOT_BROWSER_ORIGIN:-https://root.after-four.invalid}
     PLATFORM_WEBAUTHN_RP_ID: ${PLATFORM_WEBAUTHN_RP_ID:-root.after-four.invalid}
     APPLICATION_HOSTS: ${APPLICATION_HOSTS:-pos.after-four.invalid,root.after-four.invalid}
@@ -90,11 +88,15 @@ services:
       - /etc/nginx/conf.d:rw,noexec,nosuid,size=1m,uid=101,gid=101,mode=0750
     environment:
       PRIVATE_ROOT_HOST: root.after-four.invalid
+      PRIVATE_ROOT_LAN_CIDR: ${AF_PROOF_PRIVATE_INGRESS_CIDR:-172.29.243.0/24}
       NGINX_ENVSUBST_TEMPLATE_DIR: /opt/after-four/nginx/private
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
     networks:
       - private_ingress
       - private_root
+    secrets:
+      - private_root_tls_certificate
+      - private_root_tls_private_key
     ports:
       - "127.0.0.1:${AF_PROOF_PRIVATE_ROOT_PORT:-3001}:8080"
     depends_on:
@@ -395,3 +397,7 @@ secrets:
     file: ${AF_SECURITY_REDIS_PASSWORD_FILE:?set AF_SECURITY_REDIS_PASSWORD_FILE}
   security_redis_url:
     file: ${AF_SECURITY_REDIS_URL_FILE:?set AF_SECURITY_REDIS_URL_FILE}
+  private_root_tls_certificate:
+    file: ${AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE:?set AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE}
+  private_root_tls_private_key:
+    file: ${AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE:?set AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE}

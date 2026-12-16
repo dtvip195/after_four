@@ -26,11 +26,11 @@ test("client-side navigation cannot cross the compiled application plane", async
 test("public invitation pages consume a secret fragment and clear browser history", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "public-plane")
 
-  await page.goto("/owner/invitation#token=fragment-secret")
+  await page.goto("/workforce/invitation#token=fragment-secret")
   await expect(page.getByLabel("Invitation token")).toHaveValue("fragment-secret")
-  await expect(page).toHaveURL(/\/owner\/invitation$/)
+  await expect(page).toHaveURL(/\/workforce\/invitation$/)
 
-  await page.goto("/owner/invitation?token=legacy-secret")
-  await expect(page.getByLabel("Invitation token")).toHaveValue("legacy-secret")
-  await expect(page).toHaveURL(/\/owner\/invitation$/)
+  await page.goto("/workforce/invitation?token=query-secret")
+  await expect(page.getByLabel("Invitation token")).toHaveValue("query-secret")
+  await expect(page).toHaveURL(/\/workforce\/invitation$/)
 })

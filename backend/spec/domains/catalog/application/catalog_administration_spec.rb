@@ -1,30 +1,28 @@
 require "rails_helper"
 
 RSpec.describe "Catalog administration Application" do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
   let(:scope) do
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id
     )
   end
   let(:repository) { Catalog::Infrastructure::Persistence::ActiveRecordCatalogAdministration.new }
-  let(:actor) { create(:identity_user_record, organization_id: organization.id) }
+  let(:actor) { create(:identity_user_record, brand_id: brand.id) }
   let(:now) { Time.utc(2026, 12, 3, 5) }
 
   def authorization(operation)
     Catalog::Application::Contracts::AdministrationAuthorization.__send__(
       :issue,
       operation:,
-      organization_id: organization.id,
+      brand_id: brand.id,
       actor_id: actor.id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       assurance_reference: SecureRandom.uuid,
-      role_assignment_reference: SecureRandom.uuid,
+      membership_reference: SecureRandom.uuid,
       authorized_at: now
     )
   end

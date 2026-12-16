@@ -30,7 +30,6 @@ RSpec.describe "Brand permission settings and Branch assignment" do
       owner_code: "owner-access",
       email: "owner-access@example.test",
       display_name: "Access Owner",
-      webauthn_user_handle: SecureRandom.urlsafe_base64(32),
       password: "correct horse battery staple",
       password_confirmation: "correct horse battery staple",
       status: "active",
@@ -43,7 +42,7 @@ RSpec.describe "Brand permission settings and Branch assignment" do
       brand_id: brand.id,
       status: "active",
       assigned_at: Time.current,
-      assigned_by_type: "platform_root",
+      assigned_by_type: "system_migration",
       assigned_by_id: root_id
     )
   end
@@ -59,6 +58,7 @@ RSpec.describe "Brand permission settings and Branch assignment" do
     AccessControl::Application::UseCases::ManagePermissionSettings.new(
       repository: AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
         audit_log: PlatformAdministrationAuditLog.new,
+        branch_onboarding: BranchOnboardingComposition.use_case,
         clock: -> { Time.utc(2026, 12, 15, 9, 0, 0) }
       )
     )
@@ -252,7 +252,7 @@ RSpec.describe "Brand permission settings and Branch assignment" do
         brand_id: other_brand.id,
         status: "active",
         assigned_at: Time.current,
-        assigned_by_type: "platform_root",
+        assigned_by_type: "system_migration",
         assigned_by_id: root_id
       )
     end.to raise_error(ActiveRecord::RecordNotUnique)
@@ -269,7 +269,8 @@ RSpec.describe "Brand permission settings and Branch assignment" do
     end
     failing_use_case = AccessControl::Application::UseCases::ManagePermissionSettings.new(
       repository: AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
-        audit_log: failing_audit_log
+        audit_log: failing_audit_log,
+        branch_onboarding: BranchOnboardingComposition.use_case
       )
     )
 

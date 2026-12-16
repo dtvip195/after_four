@@ -4,7 +4,7 @@ module Catalog
       module BranchCommercialMenuReader
         Item = Data.define(:variant_id, :position, :assortment_id)
         Snapshot = Data.define(
-          :organization_id,
+          :brand_id,
           :branch_id,
           :publication_revision,
           :publication_status,

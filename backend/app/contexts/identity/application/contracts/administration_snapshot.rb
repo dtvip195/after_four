@@ -44,56 +44,27 @@ module Identity
           :revoked_at
         )
 
+        OwnerBrandAssignment = Data.define(:id, :owner_identity_id, :brand_id)
+
         Membership = Data.define(
           :id,
           :brand_id,
-          :owner_identity,
-          :status,
-          :generation,
-          :effective_from,
-          :ended_at,
-          :governance_policy_version,
-          :invitation,
-          :created_at
-        )
-
-        Invitation = Data.define(
-          :id,
-          :brand_id,
-          :owner_identity_id,
-          :email,
-          :status,
-          :token_generation,
-          :expires_at,
-          :created_at
-        )
-
-        InvitationExpiration = Data.define(
-          :invitation_id,
-          :brand_id,
-          :owner_identity_id,
-          :membership_id,
-          :expired_at
-        )
-
-        RecoveryGrant = Data.define(:id, :owner_identity_id, :status, :expires_at, :created_at)
-
-        Role = Data.define(
-          :id,
-          :role_code,
-          :brand_id,
           :branch_id,
-          :effective_from,
-          :effective_until
+          :permission_profile_revision_id,
+          :permission_profile_name,
+          :permission_profile_version,
+          :status,
+          :assigned_at,
+          :ended_at
         )
 
         WorkforceUser = Data.define(
           :id,
-          :organization_id,
+          :brand_id,
           :username,
           :email,
           :status,
-          :roles,
+          :memberships,
           :updated_at
         )
 
@@ -104,7 +75,7 @@ module Identity
         )
 
         WorkforceRecovery = Data.define(:user, :delivery_token)
-        ProvisionedWorkforceIdentity = Data.define(:user, :role_assignment_id)
+        ProvisionedWorkforceIdentity = Data.define(:user, :membership_id)
       end
     end
   end

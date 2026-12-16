@@ -12,8 +12,8 @@ module Orders
         }.freeze
         SUPPORTED_OPERATIONS = [ *OPERATION_TYPES.keys, "order.cancellation.request" ].freeze
 
-        def call(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
-          return cancellation(branch_id:, organization_id:, actor_id:, target:, idempotency_key:) if operation == "order.cancellation.request"
+        def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
+          return cancellation(branch_id:, brand_id:, actor_id:, target:, idempotency_key:) if operation == "order.cancellation.request"
 
           operation_type = OPERATION_TYPES.fetch(operation)
           receipt = OrderOperationReceiptRecord.find_by(
@@ -35,9 +35,9 @@ module Orders
 
         private
 
-        def cancellation(branch_id:, organization_id:, actor_id:, target:, idempotency_key:)
+        def cancellation(branch_id:, brand_id:, actor_id:, target:, idempotency_key:)
           record = OrderCancellationCaseRecord.find_by(
-            organization_id:, branch_id:, requested_by_actor_id: actor_id,
+            brand_id:, branch_id:, requested_by_actor_id: actor_id,
             request_idempotency_key: idempotency_key, order_id: target["order_id"]
           )
           return unless record

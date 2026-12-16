@@ -12,9 +12,9 @@ module Orders
         FINGERPRINT_FORMAT = /\A[0-9a-f]{64}\z/
         SUPPORTED_SCHEMA_VERSION = 2
 
-        def initialize(reader:, branch_organization_resolver:)
+        def initialize(reader:, branch_brand_resolver:)
           @reader = reader
-          @branch_organization_resolver = branch_organization_resolver
+          @branch_brand_resolver = branch_brand_resolver
         end
 
         def call(order_id:, lock: false)
@@ -29,7 +29,7 @@ module Orders
 
         private
 
-        attr_reader :reader, :branch_organization_resolver
+        attr_reader :reader, :branch_brand_resolver
 
         def map_result(read_result, requested_order_id)
           return Result.inconsistent unless read_result.is_a?(Port::Result)
@@ -42,23 +42,23 @@ module Orders
           return Result.unsupported if unsupported?(read_result.fact)
           return Result.inconsistent unless valid_order_fact?(read_result.fact)
 
-          organization_result = branch_organization_resolver.resolve(branch_id: read_result.fact.branch_id)
-          return Result.inconsistent unless organization_result.is_a?(Ports::BranchOrganizationResolver::Result)
-          return Result.not_found if organization_result.not_found?
-          return Result.inconsistent if organization_result.inconsistent?
-          return unavailable(organization_result.failure_reference) if organization_result.unavailable?
-          return Result.inconsistent unless organization_result.found?
-          organization_id = canonical_uuid(organization_result.organization_id)
-          return Result.inconsistent unless organization_id
+          brand_result = branch_brand_resolver.resolve(branch_id: read_result.fact.branch_id)
+          return Result.inconsistent unless brand_result.is_a?(Ports::BranchBrandResolver::Result)
+          return Result.not_found if brand_result.not_found?
+          return Result.inconsistent if brand_result.inconsistent?
+          return unavailable(brand_result.failure_reference) if brand_result.unavailable?
+          return Result.inconsistent unless brand_result.found?
+          brand_id = canonical_uuid(brand_result.brand_id)
+          return Result.inconsistent unless brand_id
 
           items = read_result.fact.items.map { |item| build_item(item) }
           return Result.inconsistent if items.any?(&:nil?)
 
-          fingerprint = snapshot_fingerprint(read_result.fact, organization_id, items)
+          fingerprint = snapshot_fingerprint(read_result.fact, brand_id, items)
           Result.found(
             Contracts::PreparationOrderSnapshot.new(
               order_id: requested_order_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: read_result.fact.branch_id.downcase,
               order_number: read_result.fact.order_number,
               channel: read_result.fact.channel,
@@ -124,11 +124,11 @@ module Orders
             item.quote_evidence_fingerprint.match?(FINGERPRINT_FORMAT)
         end
 
-        def snapshot_fingerprint(fact, organization_id, items)
+        def snapshot_fingerprint(fact, brand_id, items)
           payload = [
             "after_four.orders.preparation_snapshot.v2",
             fact.order_id.downcase,
-            organization_id,
+            brand_id,
             fact.branch_id.downcase,
             fact.order_number,
             fact.channel,

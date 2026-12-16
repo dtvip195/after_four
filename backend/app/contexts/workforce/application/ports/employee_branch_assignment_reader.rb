@@ -17,7 +17,7 @@ module Workforce
 
         class InvalidPersistedGraph < StandardError; end
 
-        def read_complete_lineage(organization_reference:, employee_id:, branch_reference:)
+        def read_complete_lineage(brand_reference:, employee_id:, branch_reference:)
           raise NotImplementedError
         end
       end

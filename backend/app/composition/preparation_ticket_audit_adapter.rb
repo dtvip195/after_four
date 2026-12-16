@@ -38,8 +38,8 @@ class PreparationTicketAuditAdapter
     )
     append_use_case(transaction, transition_context).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-        organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-          ticket.organization_id
+        brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+          ticket.brand_id
         ),
         actor_evidence: Platform::AuditEvidence::Domain::SystemActorEvidence.new(
           producer_key: Registrations::SYSTEM_PRODUCER_KEY,

@@ -1,9 +1,9 @@
 class CancellationPreparationGatewayAdapter
   Snapshot = Orders::Application::Ports::CancellationPreparationGateway::Snapshot
 
-  def snapshot(organization_id:, branch_id:, order_id:, lock: false)
+  def snapshot(brand_id:, branch_id:, order_id:, lock: false)
     scope = Preparation::Infrastructure::Persistence::PreparationTicketRecord.where(
-      organization_id: organization_id, branch_id: branch_id, order_id: order_id
+      brand_id: brand_id, branch_id: branch_id, order_id: order_id
     )
     ticket = lock ? scope.lock.first : scope.first
     return Snapshot.new(state: "none", ticket_id: nil, item_count: 0) unless ticket
@@ -27,14 +27,14 @@ class CancellationPreparationGatewayAdapter
       order_id: order_id
     ) do |fence|
       fence.id = SecureRandom.uuid
-      fence.organization_id = authorization.organization_id
+      fence.brand_id = authorization.brand_id
       fence.branch_id = authorization.branch_id
       fence.order_cancellation_case_id = case_snapshot.fetch(:id)
       fence.fenced_at = now
       fence.created_at = now
     end
     ticket = Preparation::Infrastructure::Persistence::PreparationTicketRecord.lock.find_by(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       order_id: order_id
     )
@@ -50,7 +50,7 @@ class CancellationPreparationGatewayAdapter
         preparation_item_id: item.id
       ) do |record|
         record.id = SecureRandom.uuid
-        record.organization_id = authorization.organization_id
+        record.brand_id = authorization.brand_id
         record.branch_id = authorization.branch_id
         record.order_id = order_id
         record.preparation_ticket_id = ticket.id

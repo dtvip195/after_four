@@ -66,30 +66,15 @@ module AccessControl
         workforce.staff.manage
         reports.view
         reports.export
-      ].freeze
-
-      # Retained operational contexts still express a few business guards through the
-      # historical `owner` authority kind. In the target model that semantic authority
-      # comes from the explicit Permission Profile grant, never from the account's
-      # Manager/Staff classification.
-      OWNER_SEMANTIC_CAPABILITIES = %w[
-        pos.orders.cancel.approve
-        pos.orders.exceptions.close
-        pos.payments.reconciliation.approve
-        pos.payments.review.read
-        pos.payments.refund.approve
-        pos.payments.refund.execute
-        pos.cash.sessions.close
-        pos.cash.sessions.force_close
-        pos.cash.discrepancies.dispose
-        pos.cash.movements.authorize
-        pos.preparation.remakes.approve
-        pos.reporting.daily_close.read
-        pos.reporting.daily_close.prepare
-        pos.reporting.daily_close.finalize
-        pos.inventory.approve
-        pos.customers.manage
-        pos.loyalty.adjust.approve
+        catalog.read
+        catalog.category.manage
+        catalog.product.manage
+        catalog.variant.manage
+        catalog.modifier.manage
+        catalog.price.manage
+        catalog.price.publish
+        catalog.branch_assortment.manage
+        catalog.branch_menu.publish
       ].freeze
 
       REPORT_CATEGORIES = %w[
@@ -106,10 +91,6 @@ module AccessControl
 
       def grouped
         OPERATIONAL_CAPABILITIES.group_by { |code| code.split(".").first(2).join(".") }.freeze
-      end
-
-      def legacy_authority_kind(value)
-        OWNER_SEMANTIC_CAPABILITIES.include?(value) ? :owner : :staff
       end
     end
   end

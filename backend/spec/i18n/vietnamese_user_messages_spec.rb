@@ -20,11 +20,10 @@ RSpec.describe "Vietnamese user message catalogue" do
   it "keeps structured notification copy behind I18n keys" do
     files = %w[
       app/composition/platform_notification_publisher.rb
-      app/composition/platform_administration_repository.rb
-      app/composition/brand_owner_administration_repository.rb
+      app/contexts/platform/administration/application/workflows/administration_workflow.rb
+      app/contexts/identity/application/workflows/owner_administration_workflow.rb
       app/composition/owner_security_notification_relay.rb
       app/composition/workforce_security_notification_relay.rb
-      app/contexts/identity/application/use_cases/owner_governance_lifecycle.rb
     ]
     hardcoded = files.flat_map do |relative_path|
       Rails.root.join(relative_path).read.lines.filter_map.with_index(1) do |line, number|

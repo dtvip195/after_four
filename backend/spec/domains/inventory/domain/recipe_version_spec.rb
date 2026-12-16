@@ -5,7 +5,7 @@ RSpec.describe Inventory::Domain::RecipeVersion do
   let(:attributes) do
     {
       id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid,
       catalog_variant_id: SecureRandom.uuid,
       version_number: 1,

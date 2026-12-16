@@ -9,7 +9,7 @@ class ActivateQualifiedMajorityOwnerGovernance < ActiveRecord::Migration[8.1]
       "depart" => { "threshold" => "signed_self_request", "notice_hours" => 72 },
       "suspend" => { "threshold" => "floor(n/2)+1", "notice_hours" => 24 },
       "emergency_suspend" => {
-        "initial_threshold" => "one_non_target_owner_plus_root",
+        "initial_threshold" => "root_containment_then_owner_review",
         "review_threshold" => "floor(n/2)+1",
         "review_hours" => 72
       },

@@ -22,7 +22,7 @@ module Payments
             decision = reconciliation_repository.approve(
               transaction: transaction,
               case_id: case_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               authorization: authorization,

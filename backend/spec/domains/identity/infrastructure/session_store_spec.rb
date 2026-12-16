@@ -14,7 +14,7 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
 
   def issue_session
     Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
-      organization_id: user.organization_id,
+      brand_id: user.brand_id,
       username: user.username,
       password:
     )
@@ -54,30 +54,12 @@ RSpec.describe Identity::Infrastructure::Adapters::ActiveRecordSessionStore do
     ).to have_attributes(revocation_reason: "account_suspended")
   end
 
-  it "revokes every Session and invalidates retained MFA assurance evidence atomically" do
+  it "revokes every Session for the workforce account" do
     first = issue_session
     second = issue_session
-    now = Time.now.utc
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: first.actor.session_id,
-      user_id: user.id,
-      organization_id: user.organization_id,
-      action_code: "pos.orders.create",
-      factor_class: "test",
-      verified_at: now,
-      expires_at: now + 5.minutes,
-      created_at: now,
-      updated_at: now
-    )
-
     expect(store.revoke_all(cookie_value: first.cookie_value, reason: "user_revoked_all")).to eq(2)
     expect(store.authenticate(cookie_value: first.cookie_value)).to be_nil
     expect(store.authenticate(cookie_value: second.cookie_value)).to be_nil
-    assurance = Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.find_by!(
-      session_id: first.actor.session_id,
-      action_code: "pos.orders.create"
-    )
-    expect(assurance.invalidated_at).to be >= now
   end
 
   it "renews idle expiry without extending the immutable absolute lifetime" do

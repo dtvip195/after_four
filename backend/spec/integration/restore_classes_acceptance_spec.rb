@@ -12,7 +12,7 @@ RSpec.describe "Disposable restore classes" do
       expect(result).to be_success
       expect(target.server_version).to start_with("18.7")
       expect(target.query_value("SHOW server_encoding")).to eq("UTF8")
-      expect(target.query_value("SELECT to_regclass('public.organization_audit_events') IS NOT NULL")).to eq("t")
+      expect(target.query_value("SELECT to_regclass('public.brand_audit_events') IS NOT NULL")).to eq("t")
     end
 
     DisposableMigrationDatabase.open do |failed_target|
@@ -34,20 +34,20 @@ RSpec.describe "Disposable restore classes" do
       DisposableMigrationDatabase.open do |source|
         source_name = source.name
         source.load_structure!
-        insert_synthetic_organization(source, expected_id)
+        insert_synthetic_brand(source, expected_id)
         expect(run_command("pg_dump", "--format=custom", "--file", archive, source.name)).to be_success
       end
 
       DisposableMigrationDatabase.open do |target|
         expect(run_command("pg_restore", "--exit-on-error", "--dbname", target.name, archive)).to be_success
-        expect(target.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'")).to eq(expected_id)
+        expect(target.query_value("SELECT id::text FROM brands WHERE id = '#{expected_id}'")).to eq(expected_id)
       end
 
       File.binwrite(altered, File.binread(archive).byteslice(0, 128))
       DisposableMigrationDatabase.open do |failed_target|
         result = run_command("pg_restore", "--exit-on-error", "--dbname", failed_target.name, altered)
         expect(result).not_to be_success
-        expect(failed_target.query_value("SELECT to_regclass('public.organizations') IS NULL")).to eq("t")
+        expect(failed_target.query_value("SELECT to_regclass('public.brands') IS NULL")).to eq("t")
       end
       expect(source_name).to start_with(DisposableMigrationDatabase::DATABASE_PREFIX)
     end
@@ -62,7 +62,7 @@ RSpec.describe "Disposable restore classes" do
       expected_id = SecureRandom.uuid
       begin
         source.load_structure!
-        insert_synthetic_organization(source, expected_id)
+        insert_synthetic_brand(source, expected_id)
         expect(run_command("pg_dump", "--format=custom", "--create", "--file", archive, source.name)).to be_success
         File.binwrite(altered, File.binread(archive).byteslice(0, 128))
         source.drop!
@@ -73,30 +73,22 @@ RSpec.describe "Disposable restore classes" do
 
         expect(run_command("pg_restore", "--exit-on-error", "--create", "--dbname", "postgres", archive)).to be_success
         expect(source.query_value("SELECT current_database() = '#{source.name}'")).to eq("t")
-        expect(source.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'")).to eq(expected_id)
+        expect(source.query_value("SELECT id::text FROM brands WHERE id = '#{expected_id}'")).to eq(expected_id)
       ensure
         source.drop!
       end
     end
   end
 
-  def insert_synthetic_organization(database, id)
-    brand_id = SecureRandom.uuid
+  def insert_synthetic_brand(database, id)
     database.with_sql_connection do |connection|
       connection.exec("BEGIN")
       connection.exec_params(
-        "INSERT INTO brands (id, organization_id, name, slug, platform_status, " \
+        "INSERT INTO brands (id, name, slug, platform_status, " \
         "platform_metadata, lock_version, created_at, updated_at) VALUES " \
-        "($1, $2, 'Synthetic Restore Brand', $3, 'active', '{}', 0, " \
+        "($1, 'Synthetic Restore Brand', $2, 'active', '{}', 0, " \
         "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        [ brand_id, id, "synthetic-restore-#{brand_id.delete('-')}" ]
-      )
-      connection.exec_params(
-        "INSERT INTO organizations (id, brand_id, name, platform_status, platform_metadata, " \
-        "lock_version, created_at, updated_at) VALUES " \
-        "($1, $2, 'Synthetic Restore Evidence', 'active', '{}', 0, " \
-        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        [ id, brand_id ]
+        [ id, "synthetic-restore-#{id.delete('-')}" ]
       )
       connection.exec("COMMIT")
     rescue StandardError

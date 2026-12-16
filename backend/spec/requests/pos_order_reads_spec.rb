@@ -3,30 +3,40 @@ require "rails_helper"
 RSpec.describe "POS Order read API", type: :request do
   include ActiveSupport::Testing::TimeHelpers
 
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:beneficiary_owner) do
+    Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
+      owner_code: "pos-read-beneficiary-owner",
+      email: "pos-read-beneficiary-owner@example.test",
+      display_name: "POS Read Beneficiary Owner",
+      status: "active",
+      activated_at: now
+    )
+  end
+  let(:approver) do
+    Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
+      owner_identity: beneficiary_owner,
+      brand:,
+      status: "active",
+      assigned_at: now,
+      assigned_by_type: "system_migration",
+      assigned_by_id: SecureRandom.uuid
+    )
+  end
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "pos-read-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
   let!(:order) do
     Orders::Infrastructure::Persistence::OrderRecord.create!(
@@ -44,9 +54,9 @@ RSpec.describe "POS Order read API", type: :request do
     )
   end
 
-  it "returns an explicit Order DTO to an authenticated Owner with exact MFA evidence" do
+  it "returns an explicit Order DTO to an authenticated workforce user with the exact capability" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
 
@@ -78,29 +88,21 @@ RSpec.describe "POS Order read API", type: :request do
     )
   end
 
-  it "publishes non-sensitive Owner POS capabilities only after Session MFA" do
+  it "publishes non-sensitive POS capabilities from the selected Permission Profile" do
     cookie = sign_in_owner
 
     get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:not_found)
     expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
-    grant_owner_mfa("pos.catalog.menu.read")
+    grant_workforce_capability("pos.catalog.menu.read")
     get "/api/v1/pos/catalog-contexts", headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:ok)
     capabilities = response.parsed_body.dig(
       "data", "attributes", "brands", 0, "branches", 0, "capabilities"
     )
-    expect(capabilities).to include(
-      "pos.catalog.availability.manage",
-      "pos.orders.create",
-      "pos.payments.refund.request"
-    )
-    expect(capabilities).not_to include(
-      "pos.orders.cancel.approve",
-      "pos.payments.refund.execute"
-    )
+    expect(capabilities).to eq([ "pos.catalog.menu.read" ])
   end
 
   it "rejects an unauthenticated or revoked Session with the canonical envelope" do
@@ -110,7 +112,7 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
 
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
     Identity::Infrastructure::Persistence::AuthenticationSessionRecord
       .find_by!(user_id: owner.id)
       .update!(revoked_at: now, revocation_reason: "request_spec")
@@ -123,7 +125,7 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "rejects an idle-expired Session before issuing a trusted authorization context" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
     expire_owner_session_by_idle_timeout!
 
     expect_expired_session_rejected_without_authorization(cookie)
@@ -131,47 +133,42 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "rejects a Session at its absolute expiry boundary before issuing a trusted authorization context" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     at_owner_session_absolute_expiry do
       expect_expired_session_rejected_without_authorization(cookie)
     end
   end
 
-  it "fails closed when Owner MFA evidence is missing or bound to another action" do
+  it "fails closed when the selected Permission Profile lacks the exact capability" do
     cookie = sign_in_owner
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
 
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
-    grant_owner_mfa(
-      "pos.orders.read",
-      verified_at: now - 10.minutes,
-      expires_at: now - 5.minutes
-    )
+    grant_workforce_capability("pos.payments.read")
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
 
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
-    grant_owner_mfa("pos.payments.read")
+    grant_workforce_capability("pos.orders.read")
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}", headers: { "Cookie" => cookie }
 
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:ok)
   end
 
-  it "ignores client-supplied actor, role, Organization, and capability claims" do
+  it "ignores client-supplied actor, role, Brand, and capability claims" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}",
       params: {
         actor_id: SecureRandom.uuid,
         role: "staff",
-        organization_id: SecureRandom.uuid,
+        brand_id: SecureRandom.uuid,
         capability: "pos.payments.read"
       },
       headers: { "Cookie" => cookie }
@@ -197,7 +194,7 @@ RSpec.describe "POS Order read API", type: :request do
       updated_at: now - 10.minutes
     )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/orders",
       params: { page: { limit: 2 } },
@@ -230,7 +227,7 @@ RSpec.describe "POS Order read API", type: :request do
       updated_at: now - 1.minute
     )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
     get "/api/v1/branches/#{branch.id}/orders",
       params: { page: { limit: 1 }, filter: { status: "confirmed" } },
       headers: { "Cookie" => cookie }
@@ -245,9 +242,15 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
 
     other_branch = create(:branch_record, brand: brand)
+    other_membership = create_permission_profile_membership(user: owner, branch: other_branch)
+    grant_permission_profile_capability(
+      membership: other_membership,
+      capability: "pos.orders.read"
+    )
+    other_cookie = sign_in_owner(membership: other_membership)
     get "/api/v1/branches/#{other_branch.id}/orders",
       params: { page: { limit: 1, after: cursor }, filter: { status: "confirmed" } },
-      headers: { "Cookie" => cookie }
+      headers: { "Cookie" => other_cookie }
     expect(response).to have_http_status(:bad_request)
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
 
@@ -260,7 +263,7 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "rejects offset pagination and returns an explicit empty terminal page" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/orders", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
@@ -308,7 +311,7 @@ RSpec.describe "POS Order read API", type: :request do
       updated_at: now - 3.minutes
     )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.payments.read")
+    grant_workforce_capability("pos.payments.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment", headers: { "Cookie" => cookie }
 
@@ -331,7 +334,7 @@ RSpec.describe "POS Order read API", type: :request do
     )
     expect(response.body).not_to include("lock_version", "provider", "idempotency", payment.id)
 
-    grant_owner_mfa("pos.preparation.dispatch.read")
+    grant_workforce_capability("pos.preparation.dispatch.read")
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/preparation", headers: { "Cookie" => cookie }
 
     expect(response).to have_http_status(:ok)
@@ -365,18 +368,18 @@ RSpec.describe "POS Order read API", type: :request do
       created_at: now - 5.minutes,
       updated_at: now - 4.minutes
     )
-    configuration_key = Payments::Infrastructure::Adapters::
-      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
-    original_configuration = ENV[configuration_key]
-    ENV[configuration_key] = {
-      branch.id => {
-        bank_name: "Test Bank",
-        account_holder: "TEST BENEFICIARY",
-        account_number: "000011112222"
-      }
-    }.to_json
+    original_encryption_key = ENV["AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY"]
+    ENV["AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY"] = Base64.strict_encode64("b" * 32)
+    PaymentComposition.beneficiary_configuration_administration.configure(
+      brand_id: brand.id,
+      branch_id: branch.id,
+      owner_assignment_id: approver.id,
+      bank_name: "Test Bank",
+      account_holder: "TEST BENEFICIARY",
+      account_number: "000011112222"
+    )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.payments.read")
+    grant_workforce_capability("pos.payments.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/bank-transfer-instructions",
       headers: { "Cookie" => cookie }
@@ -406,8 +409,7 @@ RSpec.describe "POS Order read API", type: :request do
     )
     expect(response.body).not_to include("configuration_digest")
   ensure
-    original_configuration.nil? ? ENV.delete(configuration_key) :
-      ENV[configuration_key] = original_configuration
+    ENV["AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY"] = original_encryption_key
   end
 
   it "reports missing bank configuration without exposing invented beneficiary data" do
@@ -420,11 +422,8 @@ RSpec.describe "POS Order read API", type: :request do
       refunded_amount: 0,
       currency_code: "VND"
     )
-    configuration_key = Payments::Infrastructure::Adapters::
-      EnvironmentBankTransferBeneficiaryConfiguration::ENVIRONMENT_KEY
-    original_configuration = ENV.delete(configuration_key)
     cookie = sign_in_owner
-    grant_owner_mfa("pos.payments.read")
+    grant_workforce_capability("pos.payments.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/bank-transfer-instructions",
       headers: { "Cookie" => cookie }
@@ -435,21 +434,19 @@ RSpec.describe "POS Order read API", type: :request do
       "beneficiary" => nil,
       "qr" => nil
     )
-  ensure
-    ENV[configuration_key] = original_configuration if original_configuration
   end
 
   it "does not substitute another read capability for Payment or Preparation authorization" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
     get "/api/v1/branches/#{branch.id}/orders/#{order.id}/preparation", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
   end
 
   it "conceals Payment and Preparation when the Order is outside the requested Branch" do
@@ -484,8 +481,8 @@ RSpec.describe "POS Order read API", type: :request do
       requested_at: now
     )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.payments.read")
-    grant_owner_mfa("pos.preparation.dispatch.read")
+    grant_workforce_capability("pos.payments.read")
+    grant_workforce_capability("pos.preparation.dispatch.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{other_order.id}/payment", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:not_found)
@@ -531,7 +528,7 @@ RSpec.describe "POS Order read API", type: :request do
     other_variant.update!(lifecycle_status: "active")
     other_product.update!(lifecycle_status: "active")
     cookie = sign_in_owner
-    grant_owner_mfa("pos.catalog.menu.read")
+    grant_workforce_capability("pos.catalog.menu.read")
 
     get "/api/v1/branches/#{branch.id}/catalog",
       params: { page: { limit: 20 } },
@@ -604,7 +601,7 @@ RSpec.describe "POS Order read API", type: :request do
       name: "Z Last"
     )
     cookie = sign_in_owner
-    grant_owner_mfa("pos.catalog.menu.read")
+    grant_workforce_capability("pos.catalog.menu.read")
 
     get "/api/v1/branches/#{branch.id}/catalog",
       params: { page: { limit: 2 } },
@@ -625,9 +622,15 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.parsed_body.dig("meta", "page", "next_cursor")).to be_nil
 
     other_branch = create(:branch_record, brand: brand)
+    other_membership = create_permission_profile_membership(user: owner, branch: other_branch)
+    grant_permission_profile_capability(
+      membership: other_membership,
+      capability: "pos.catalog.menu.read"
+    )
+    other_cookie = sign_in_owner(membership: other_membership)
     get "/api/v1/branches/#{other_branch.id}/catalog",
       params: { page: { limit: 2, after: cursor } },
-      headers: { "Cookie" => cookie }
+      headers: { "Cookie" => other_cookie }
     expect(response).to have_http_status(:bad_request)
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
 
@@ -640,13 +643,13 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "requires the exact Catalog capability and rejects offset pagination" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
 
     get "/api/v1/branches/#{branch.id}/catalog", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("forbidden")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
-    grant_owner_mfa("pos.catalog.menu.read")
+    grant_workforce_capability("pos.catalog.menu.read")
     get "/api/v1/branches/#{branch.id}/catalog", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.dig("meta", "page", "limit")).to eq(25)
@@ -658,9 +661,9 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "uses canonical safe errors for absent resources and invalid read parameters" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
-    grant_owner_mfa("pos.payments.read")
-    grant_owner_mfa("pos.preparation.dispatch.read")
+    grant_workforce_capability("pos.orders.read")
+    grant_workforce_capability("pos.payments.read")
+    grant_workforce_capability("pos.preparation.dispatch.read")
 
     get "/api/v1/branches/#{branch.id}/orders/#{SecureRandom.uuid}", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:not_found)
@@ -688,7 +691,7 @@ RSpec.describe "POS Order read API", type: :request do
 
   it "maps unavailable Application results but does not hide programming defects with a blanket rescue" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.read")
+    grant_workforce_capability("pos.orders.read")
     failure = Orders::Application::Contracts::SafeFailureReference.new(
       "77777777-7777-4777-8777-777777777777"
     )
@@ -717,7 +720,7 @@ RSpec.describe "POS Order read API", type: :request do
     end
   end
 
-  def sign_in_owner
+  def sign_in_owner(membership: workforce_membership)
     post "/api/v1/auth/session",
       params: {
         brand_id: brand.id,
@@ -726,22 +729,14 @@ RSpec.describe "POS Order read API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-
-    response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership:, csrf_token: csrf, cookie:)
+    cookie
   end
 
-  def grant_owner_mfa(action_code, verified_at: now - 1.minute, expires_at: now + 5.minutes)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: verified_at,
-      expires_at: expires_at
-    )
+  def grant_workforce_capability(action_code, **)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def expire_owner_session_by_idle_timeout!

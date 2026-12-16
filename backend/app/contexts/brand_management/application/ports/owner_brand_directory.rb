@@ -2,7 +2,23 @@ module BrandManagement
   module Application
     module Ports
       module OwnerBrandDirectory
-        def call(operation:, owner_identity_id:, brand_id:, input:)
+        def list_branches(brand_id:)
+          raise NotImplementedError
+        end
+
+        def dashboard_summary(brand_id:)
+          raise NotImplementedError
+        end
+
+        def lock_brand(brand_id:)
+          raise NotImplementedError
+        end
+
+        def create_branch(brand_id:, name:, timezone_name:)
+          raise NotImplementedError
+        end
+
+        def transition_branch(brand_id:, id:, status:)
           raise NotImplementedError
         end
       end

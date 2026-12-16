@@ -38,8 +38,7 @@ RSpec.describe "Stage B initial-branch peak-load rehearsal", :concurrency do
   private
 
   def run_peak_profile(database)
-    organization = create(:organization_record, name: "Stage B Peak Organization")
-    brand = create(:brand_record, organization:, name: "Stage B Peak Brand")
+    brand = create(:brand_record, name: "Stage B Peak Brand")
     branch = create(
       :branch_record,
       brand:,
@@ -49,7 +48,7 @@ RSpec.describe "Stage B initial-branch peak-load rehearsal", :concurrency do
     actors = CONCURRENT_ACTORS.times.map do |index|
       create(
         :identity_user_record,
-        organization_id: organization.id,
+        brand_id: brand.id,
         username: "stage-b-peak-actor-#{index}"
       )
     end

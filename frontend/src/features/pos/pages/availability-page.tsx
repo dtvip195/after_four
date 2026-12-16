@@ -87,7 +87,7 @@ function AvailabilityPage() {
       <div><p className="text-meta font-bold tracking-label text-brand-clay">AVAILABILITY · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tạm hết món nhanh</h1><p className="mt-1 text-sm text-muted-foreground">Trạng thái Branch authoritative; không gỡ menu published và không thay đổi các Order đã nhận.</p></div>
       <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
     </header>
-    {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để gửi lệnh. Staff vẫn có thể xem trạng thái; chỉ Owner/Manager được thay đổi.</AlertDescription></Alert>}
+    {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để gửi lệnh. Khả năng xem hoặc thay đổi phụ thuộc Permission Profile tại Branch đang chọn.</AlertDescription></Alert>}
     <OperationFeedback error={readError} />
     <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
     {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải availability authoritative của Branch…</p>}
@@ -105,7 +105,7 @@ function AvailabilityPage() {
           {selected.available && <div className="space-y-2"><Label htmlFor={fieldIds.reason}>Lý do bắt buộc</Label><Textarea id={fieldIds.reason} maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); clearFieldError("reason") }} placeholder="Ví dụ: hết nguyên liệu trong ca" aria-invalid={Boolean(fieldErrors.reason)} aria-describedby={fieldErrors.reason ? `${fieldIds.reason}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.reason}-error`} error={fieldErrors.reason} /></div>}
           {selected.available && <div className="space-y-2"><Label htmlFor="stockout-expected">Dự kiến bán lại (tùy chọn)</Label><Input id="stockout-expected" type="datetime-local" className="min-h-target" value={expectedRestoredAt} onChange={(event) => setExpectedRestoredAt(event.target.value)} /></div>}
           {selected.available ? <Button variant="destructive" className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void transition(false)}><PackageX />Đánh dấu tạm hết</Button> : <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void transition(true)}><Check />Khôi phục bán</Button>}
-          <p className="text-xs text-muted-foreground">Quyền thay đổi: Branch Manager hoặc Owner có Session MFA. Staff chỉ xem.</p>
+          <p className="text-xs text-muted-foreground">Quyền thay đổi được kiểm tra từ Permission Profile tại Branch đang chọn.</p>
         </CardContent></Card>}
       </aside>
     </div>

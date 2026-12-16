@@ -1,12 +1,13 @@
 class OwnerBranchOnboardingRegistrar <
   BrandManagement::Application::Ports::BranchOnboardingRegistrar
-  def initialize(service: BranchOnboardingService.new)
+  def initialize(service: BranchOnboardingComposition.use_case)
     @service = service
   end
 
-  def register(branch:, owner_identity_id:)
+  def register(branch_id:, brand_id:, owner_identity_id:)
     service.create(
-      branch:,
+      branch_id:,
+      brand_id:,
       actor_type: "brand_owner",
       actor_id: owner_identity_id
     )

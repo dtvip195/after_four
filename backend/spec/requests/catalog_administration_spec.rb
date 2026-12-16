@@ -5,26 +5,18 @@ RSpec.describe "Catalog administration API", type: :request do
 
   before do
     @now = Time.now.utc.change(usec: 0)
-    @organization = create(:organization_record)
-    @organization_ids = [ @organization.id ]
-    @brand = create(:brand_record, organization: @organization)
+    @brand = create(:brand_record)
+    @brand_ids = [ @brand.id ]
     @branch = create(:branch_record, brand: @brand)
-    @approver = create(:identity_user_record, organization_id: @organization.id)
+    @approver = create(:identity_user_record, brand_id: @brand.id)
     @owner = create(
       :identity_user_record,
-      organization_id: @organization.id,
+      brand_id: @brand.id,
       username: "catalog-owner-#{SecureRandom.hex(4)}",
       password: password,
       password_confirmation: password
     )
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: @owner.id,
-      organization_id: @organization.id,
-      role_code: "owner",
-      effective_from: @now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: @approver.id
-    )
+    @workforce_membership = create_permission_profile_membership(user: @owner, branch: @branch)
     @cookie, @csrf = sign_in_owner
   end
 
@@ -33,7 +25,7 @@ RSpec.describe "Catalog administration API", type: :request do
   end
 
   it "creates a Draft Category from trusted Owner authority and atomic audit" do
-    grant_mfa("catalog.category.manage")
+    grant_workforce_capability("catalog.category.manage")
 
     post "/api/v1/brands/#{@brand.id}/catalog/categories",
       params: { data: { code: " coffee ", name: "Coffee", position: 1 } },
@@ -47,16 +39,16 @@ RSpec.describe "Catalog administration API", type: :request do
     )
     event_id = response.parsed_body.dig("meta", "audit_event_id")
     expect(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find(event_id)
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find(event_id)
     ).to have_attributes(event_type: "catalog.category.changed", actor_user_id: @owner.id)
   end
 
-  it "ignores client actor, role, Organization, and capability claims" do
+  it "ignores client actor, role, Brand, and capability claims" do
     post "/api/v1/brands/#{@brand.id}/catalog/categories",
       params: {
         actor_id: SecureRandom.uuid,
         role: "owner",
-        organization_id: @organization.id,
+        brand_id: @brand.id,
         capability: "catalog.category.manage",
         data: { code: "TEA", name: "Tea" }
       },
@@ -66,12 +58,11 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(Catalog::Infrastructure::Persistence::CategoryRecord.where(code: "TEA")).to be_empty
   end
 
-  it "conceals cross-Organization Brand and Branch resources" do
-    other_organization = create(:organization_record)
-    @organization_ids << other_organization.id
-    other_brand = create(:brand_record, organization: other_organization)
+  it "conceals cross-Brand Brand and Branch resources" do
+    other_brand = create(:brand_record)
+    @brand_ids << other_brand.id
     other_branch = create(:branch_record, brand: other_brand)
-    grant_mfa("catalog.read")
+    grant_workforce_capability("catalog.read")
 
     get "/api/v1/brands/#{other_brand.id}/catalog-administration",
       params: { branch_id: other_branch.id },
@@ -81,13 +72,13 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
   end
 
-  it "returns only the authenticated Organization's bounded Brand and Branch context" do
-    grant_mfa("catalog.read")
+  it "returns only the authenticated Brand's bounded Brand and Branch context" do
+    grant_workforce_capability("catalog.read")
 
     get "/api/v1/catalog-contexts", headers: { "Cookie" => @cookie }
 
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body.dig("data", "id")).to eq(@organization.id)
+    expect(response.parsed_body.dig("data", "id")).to eq(@brand.id)
     expect(response.parsed_body.dig("data", "attributes", "brands")).to eq([
       {
         "id" => @brand.id,
@@ -113,7 +104,7 @@ RSpec.describe "Catalog administration API", type: :request do
       variant_record: variant,
       actor_record: @owner
     )
-    grant_mfa("catalog.read")
+    grant_workforce_capability("catalog.read")
 
     get "/api/v1/brands/#{@brand.id}/catalog-administration",
       params: { branch_id: @branch.id },
@@ -134,7 +125,7 @@ RSpec.describe "Catalog administration API", type: :request do
     product = create(:product_record, category: category)
     variant = create(:product_variant_record, product: product)
     request_id = SecureRandom.uuid
-    grant_mfa("catalog.price.manage")
+    grant_workforce_capability("catalog.price.manage")
     payload = {
       data: {
         variant_id: variant.id,
@@ -151,8 +142,8 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(response.headers["Idempotent-Replayed"]).to eq("false")
     expect(response.parsed_body.dig("data", "attributes", "amount_minor")).to eq("9007199254740993")
     creation_audit_event_id = response.parsed_body.dig("meta", "audit_event_id")
-    creation_audit_event_count = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-      organization_id: @organization.id
+    creation_audit_event_count = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+      brand_id: @brand.id
     ).count
     price = Catalog::Infrastructure::Persistence::PriceVersionRecord.find_by!(
       creation_request_id: request_id
@@ -172,8 +163,8 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(response.headers["ETag"]).to eq('"v0"')
     expect(response.parsed_body.dig("meta", "audit_event_id")).to eq(creation_audit_event_id)
     expect(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-        organization_id: @organization.id
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+        brand_id: @brand.id
       ).count
     ).to eq(creation_audit_event_count + 1)
     expect(response.parsed_body.dig("data", "attributes")).to include(
@@ -182,7 +173,7 @@ RSpec.describe "Catalog administration API", type: :request do
       "lock_version" => 0
     )
 
-    grant_mfa("catalog.price.publish")
+    grant_workforce_capability("catalog.price.publish")
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/publications",
       headers: mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
 
@@ -195,7 +186,7 @@ RSpec.describe "Catalog administration API", type: :request do
     category = create(:category_record, brand_record: @brand)
     product = create(:product_record, category: category)
     variant = create(:product_variant_record, product: product)
-    grant_mfa("catalog.price.manage")
+    grant_workforce_capability("catalog.price.manage")
     path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions"
     base = { variant_id: variant.id, effective_from: (@now + 2.days).iso8601 }
 
@@ -221,7 +212,7 @@ RSpec.describe "Catalog administration API", type: :request do
     category = create(:category_record, brand_record: @brand)
     product = create(:product_record, category: category)
     variant = create(:product_variant_record, product: product)
-    grant_mfa("catalog.price.manage")
+    grant_workforce_capability("catalog.price.manage")
     path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions"
     payload = {
       data: {
@@ -249,7 +240,7 @@ RSpec.describe "Catalog administration API", type: :request do
 
   it "requires the canonical quoted If-Match precondition and rejects stale versions" do
     category = create(:category_record, brand_record: @brand)
-    grant_mfa("catalog.category.manage")
+    grant_workforce_capability("catalog.category.manage")
     path = "/api/v1/brands/#{@brand.id}/catalog/categories/#{category.id}"
 
     patch path,
@@ -283,7 +274,7 @@ RSpec.describe "Catalog administration API", type: :request do
       branch_record: @branch,
       variant_record: variant
     )
-    grant_mfa("catalog.price.manage")
+    grant_workforce_capability("catalog.price.manage")
 
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/cancellations",
       params: { data: { reason: "Incorrect amount requires replacement" } },
@@ -293,7 +284,7 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(response.parsed_body.dig("data", "attributes")).to include(
       "lifecycle_status" => "cancelled"
     )
-    event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find(
+    event = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find(
       response.parsed_body.dig("meta", "audit_event_id")
     )
     expect(event.metadata).to include(
@@ -317,37 +308,28 @@ RSpec.describe "Catalog administration API", type: :request do
     )
     path = "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions/#{price.id}/cancellations"
     headers = mutation_headers.merge("If-Match" => %Q("v#{price.lock_version}"))
-    grant_mfa("catalog.price.manage")
+    grant_workforce_capability("catalog.price.manage")
 
     post path, params: { data: { reason: "Withdraw" } }, headers: headers
     expect(response).to have_http_status(:forbidden)
     expect(price.reload.lifecycle_status).to eq("published")
 
-    grant_mfa("catalog.price.publish")
+    grant_workforce_capability("catalog.price.publish")
     post path, params: { data: { reason: "Withdraw" } }, headers: headers
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body.dig("error", "code")).to eq("policy_decision_required")
     expect(price.reload.lifecycle_status).to eq("published")
   end
 
-  it "denies Branch Staff commercial mutation even with exact-action MFA evidence" do
+  it "denies a Staff account when its Permission Profile lacks the capability" do
     staff = create(
       :identity_user_record,
-      organization_id: @organization.id,
+      brand_id: @brand.id,
       username: "catalog-staff-#{SecureRandom.hex(4)}",
       password: password,
       password_confirmation: password
     )
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: staff.id,
-      organization_id: @organization.id,
-      brand_id: @brand.id,
-      branch_id: @branch.id,
-      role_code: "staff",
-      effective_from: @now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: @owner.id
-    )
+    staff_membership = create_permission_profile_membership(user: staff, branch: @branch)
     post "/api/v1/auth/session",
       params: {
         brand_id: @brand.id,
@@ -357,19 +339,10 @@ RSpec.describe "Catalog administration API", type: :request do
       headers: { "Origin" => "http://localhost:5173" }
     staff_cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
     staff_csrf = response.parsed_body.dig("session", "csrf_token")
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(
-      user_id: staff.id,
-      revoked_at: nil
-    )
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: staff.id,
-      organization_id: @organization.id,
-      branch_id: nil,
-      action_code: "catalog.price.manage",
-      factor_class: "test",
-      verified_at: @now - 1.minute,
-      expires_at: @now + 10.minutes
+    select_permission_profile_branch(
+      membership: staff_membership,
+      csrf_token: staff_csrf,
+      cookie: staff_cookie
     )
 
     post "/api/v1/brands/#{@brand.id}/branches/#{@branch.id}/catalog/price-versions",
@@ -392,7 +365,7 @@ RSpec.describe "Catalog administration API", type: :request do
   end
 
   it "requires same-origin CSRF evidence for mutations" do
-    grant_mfa("catalog.category.manage")
+    grant_workforce_capability("catalog.category.manage")
 
     post "/api/v1/brands/#{@brand.id}/catalog/categories",
       params: { data: { code: "TEA", name: "Tea" } },
@@ -415,28 +388,18 @@ RSpec.describe "Catalog administration API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(
+      membership: @workforce_membership,
+      csrf_token: csrf,
+      cookie:
+    )
+    [ cookie, csrf ]
   end
 
-  def grant_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(
-      user_id: @owner.id,
-      revoked_at: nil
-    )
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.find_or_create_by!(
-      session_id: session.id,
-      user_id: @owner.id,
-      organization_id: @organization.id,
-      branch_id: nil,
-      action_code:
-    ) do |assurance|
-      assurance.factor_class = "test"
-      assurance.verified_at = @now - 1.minute
-      assurance.expires_at = @now + 10.minutes
-    end
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: @workforce_membership, capability: action_code)
   end
 
   def mutation_headers
@@ -448,23 +411,23 @@ RSpec.describe "Catalog administration API", type: :request do
   end
 
   def clean_catalog_request_fixture
-    return unless @organization
+    return unless @brand
 
     connection = ActiveRecord::Base.connection
     protected_triggers.each do |table, trigger|
       connection.execute("ALTER TABLE #{table} DISABLE TRIGGER #{trigger}")
     end
 
-    organization_ids = @organization_ids.uniq
-    brand_ids = Organization::Infrastructure::Persistence::BrandRecord
-      .where(organization_id: organization_ids).pluck(:id)
-    branch_ids = Organization::Infrastructure::Persistence::BranchRecord
+    brand_ids = @brand_ids.uniq
+    branch_ids = BrandManagement::Infrastructure::Persistence::BranchRecord
       .where(brand_id: brand_ids).pluck(:id)
     user_ids = Identity::Infrastructure::Persistence::UserRecord
-      .where(organization_id: organization_ids).pluck(:id)
+      .where(brand_id: brand_ids).pluck(:id)
+    revision_ids = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
+      .where(brand_id: brand_ids).pluck(:id)
 
-    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
-      .where(organization_id: organization_ids).delete_all
+    Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord
+      .where(brand_id: brand_ids).delete_all
     Catalog::Infrastructure::Persistence::BranchMenuRecord.where(branch_id: branch_ids).delete_all
     Catalog::Infrastructure::Persistence::PriceVersionRecord.where(branch_id: branch_ids).delete_all
     Catalog::Infrastructure::Persistence::BranchAssortmentRecord.where(branch_id: branch_ids).delete_all
@@ -474,14 +437,22 @@ RSpec.describe "Catalog administration API", type: :request do
     Catalog::Infrastructure::Persistence::ProductVariantRecord.where(brand_id: brand_ids).delete_all
     Catalog::Infrastructure::Persistence::ProductRecord.where(brand_id: brand_ids).delete_all
     Catalog::Infrastructure::Persistence::CategoryRecord.where(brand_id: brand_ids).delete_all
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.where(organization_id: organization_ids).delete_all
     Identity::Infrastructure::Persistence::AuthenticationSessionRecord.where(user_id: user_ids).delete_all
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.where(organization_id: organization_ids).delete_all
+    AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
+      .where(user_id: user_ids).delete_all
+    AccessControl::Infrastructure::Persistence::PermissionGrantRecord
+      .where(permission_profile_revision_id: revision_ids).delete_all
+    AccessControl::Infrastructure::Persistence::ReportPermissionGrantRecord
+      .where(permission_profile_revision_id: revision_ids).delete_all
+    AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
+      .where(id: revision_ids).delete_all
+    AccessControl::Infrastructure::Persistence::PermissionProfileRecord
+      .where(brand_id: brand_ids).delete_all
     Identity::Infrastructure::Persistence::UserRecord.where(id: user_ids).delete_all
-    Organization::Infrastructure::Persistence::BranchRecord.where(id: branch_ids).delete_all
+    BrandManagement::Infrastructure::Persistence::BranchRecord.where(id: branch_ids).delete_all
     ActiveRecord::Base.transaction do
-      Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_ids).delete_all
-      Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
+      BrandManagement::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
+      BrandManagement::Infrastructure::Persistence::BrandRecord.where(id: brand_ids).delete_all
     end
   ensure
     protected_triggers.reverse_each do |table, trigger|
@@ -491,7 +462,7 @@ RSpec.describe "Catalog administration API", type: :request do
 
   def protected_triggers
     [
-      %w[organization_audit_events organization_audit_events_reject_update_delete],
+      %w[brand_audit_events brand_audit_events_reject_update_delete],
       %w[catalog_branch_menus catalog_branch_menus_purge_forbidden],
       %w[catalog_price_versions catalog_price_versions_purge_forbidden],
       %w[catalog_branch_assortments catalog_branch_assortments_purge_forbidden],
@@ -501,9 +472,7 @@ RSpec.describe "Catalog administration API", type: :request do
       %w[product_variants product_variants_purge_forbidden],
       %w[products products_purge_forbidden],
       %w[categories categories_purge_forbidden],
-      %w[session_mfa_assurances session_mfa_assurances_protect_history],
-      %w[role_assignments role_assignments_protect_history],
-      %w[organizations ALL]
+      %w[brands ALL]
     ]
   end
 end

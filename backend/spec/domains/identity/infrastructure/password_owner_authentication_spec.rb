@@ -19,7 +19,6 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
       email: "owner@example.test",
       display_name: "Brand Owner",
       owner_code: "owner.hoian",
-      webauthn_user_handle: SecureRandom.urlsafe_base64(32),
       password: "correct horse battery staple",
       password_confirmation: "correct horse battery staple",
       password_changed_at: @now,
@@ -31,7 +30,7 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
       brand: @brand,
       status: "active",
       assigned_at: @now,
-      assigned_by_type: "platform_root",
+      assigned_by_type: "system_migration",
       assigned_by_id: SecureRandom.uuid
     )
     @adapter = described_class.new(
@@ -66,8 +65,7 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     expect(PasswordOwnerSessionRecord.last).to have_attributes(
       authentication_method: "password",
       brand_id: @brand.id,
-      owner_brand_assignment_id: @assignment.id,
-      authenticated_credential_id: nil
+        owner_brand_assignment_id: @assignment.id
     )
 
     authenticated = call(:authenticate_session, cookie_value: result.payload.fetch(:cookie_value))
@@ -87,14 +85,16 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     )
 
     expect(sign_in(brand_identifier: other_brand.id)).not_to be_success
-    @assignment.update!(status: "ended", ended_at: @now, end_reason: "test")
+    set_assignment_state_for_authentication_fixture!(
+      status: "ended", ended_at: @now, end_reason: "test"
+    )
     expect(sign_in).not_to be_success
     expect(PasswordOwnerSessionRecord.count).to eq(0)
   end
 
   it "invalidates the session when the Brand assignment is no longer active" do
     result = sign_in
-    @assignment.update!(status: "suspended", suspended_at: @now)
+    set_assignment_state_for_authentication_fixture!(status: "suspended", suspended_at: @now)
 
     expect(call(
       :authenticate_session,
@@ -119,6 +119,20 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
       cookie_value: result.payload.fetch(:cookie_value),
       token: "wrong-token"
     )).not_to be_success
+  end
+
+  def set_assignment_state_for_authentication_fixture!(attributes)
+    connection = ActiveRecord::Base.connection
+    connection.execute(<<~SQL)
+      ALTER TABLE owner_brand_assignments
+        DISABLE TRIGGER owner_brand_assignments_protect_governance
+    SQL
+    @assignment.update!(attributes)
+  ensure
+    connection&.execute(<<~SQL)
+      ALTER TABLE owner_brand_assignments
+        ENABLE TRIGGER owner_brand_assignments_protect_governance
+    SQL
   end
 
   it "uses fresh password reauthentication for a bound sensitive command and consumes it once" do

@@ -9,7 +9,7 @@ module Api
           type: "order_cancellation_case",
           id: snapshot.fetch(:id),
           attributes: {
-            organization_id: snapshot.fetch(:organization_id),
+            brand_id: snapshot.fetch(:brand_id),
             branch_id: snapshot.fetch(:branch_id),
             order_id: snapshot.fetch(:order_id),
             status: snapshot.fetch(:status),

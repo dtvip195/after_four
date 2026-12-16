@@ -6,12 +6,14 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-06
+**Last reconciled:** 2026-12-16
 
 **Scope:** Identifies authoritative artifacts and source originals; does not accept evidence or authorize data publication
 
 | Artifact family | Canonical or original source | Classification and boundary |
 |---|---|---|
+| Repository target architecture | [ADR-0026](adr/0026-brand-rooted-repository-architecture.md), [Business Domain Model](after_four_business_domain_model.md) | Current Brand-rooted architecture. Supersedes Organization and duplicate-authorization designs. |
+| Repository modernization audit | [Repository Architecture Audit](after_four_repository_architecture_audit.md), [Legacy Cleanup Register](after_four_legacy_cleanup_register.md), [Current Capability Inventory](after_four_current_capability_inventory.md) | Canonical review routing for the 2026-12-16 modernization. |
 | Domain data definitions | [Data Dictionary](after_four_data_dictionary.md), [Data Integrity Rules](after_four_data_integrity_rules.md), [ERD](after_four_erd.md) | Canonical design detail subject to accepted ADRs and actual schema evidence. |
 | PostgreSQL schema | `backend/db/structure.sql` and migrations under `backend/db/migrate/` | Executable repository state. Historical or detached B2 migrations are not active schema. |
 | API payloads | [API Contract](after_four_api_contract.md) and [API Error Catalog](after_four_api_error_catalog.md) | Canonical documented interface, reconciled against implementation when changed. |

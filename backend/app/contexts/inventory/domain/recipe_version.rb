@@ -7,7 +7,7 @@ module Inventory
       UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
       STATUSES = %w[draft submitted approved effective superseded withdrawn rejected].freeze
 
-      attr_reader :id, :organization_id, :branch_id, :catalog_variant_id, :version_number,
+      attr_reader :id, :brand_id, :branch_id, :catalog_variant_id, :version_number,
         :yield_quantity, :yield_unit, :components, :evidence_reference, :status,
         :servings_yield,
         :created_by_actor_id, :submitted_by_actor_id, :approved_by_actor_id,
@@ -20,13 +20,13 @@ module Inventory
       end
 
       def initialize(
-        id:, organization_id:, branch_id:, catalog_variant_id:, version_number:,
+        id:, brand_id:, branch_id:, catalog_variant_id:, version_number:,
         yield_quantity:, yield_unit:, servings_yield:, components:, evidence_reference:, created_by_actor_id:,
         created_at:, status:, submitted_by_actor_id:, approved_by_actor_id:, effective_at:,
         superseded_at:, lock_version:, updated_at:
       )
         @id = uuid(id)
-        @organization_id = uuid(organization_id)
+        @brand_id = uuid(brand_id)
         @branch_id = uuid(branch_id)
         @catalog_variant_id = uuid(catalog_variant_id)
         @version_number = positive_integer(version_number)

@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
   let(:now) { Time.utc(2026, 12, 5, 12, 0, 0) }
-  let(:organization_id) { "11111111-1111-4111-8111-111111111111" }
+  let(:brand_id) { "11111111-1111-4111-8111-111111111111" }
   let(:branch_id) { "22222222-2222-4222-8222-222222222222" }
   let(:order_id) { "33333333-3333-4333-8333-333333333333" }
   let(:dispatch_id) { "44444444-4444-4444-8444-444444444444" }
@@ -63,7 +63,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     expect(result.ticket).to have_attributes(
       id: "88888888-8888-4888-8888-888888888888",
       dispatch_id: dispatch_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: branch_id,
       status: "queued"
     )
@@ -464,7 +464,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
     )
     Preparation::Application::Ports::OrderSnapshotSource::Snapshot.new(
       order_id: order_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: branch_id,
       order_number: "AF-PREP-001",
       source_snapshot_fingerprint: "d" * 64,
@@ -479,7 +479,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       id: "88888888-8888-4888-8888-888888888888",
       dispatch_id: dispatch_id,
       order_id: snapshot.order_id,
-      organization_id: snapshot.organization_id,
+      brand_id: snapshot.brand_id,
       branch_id: snapshot.branch_id,
       order_number: snapshot.order_number,
       source_snapshot_fingerprint: source_snapshot_fingerprint,

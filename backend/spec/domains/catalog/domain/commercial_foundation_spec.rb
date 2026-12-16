@@ -8,7 +8,6 @@ RSpec.describe "Catalog commercial foundation" do
     def build_price(**overrides)
       described_class.new(
         id: SecureRandom.uuid,
-        organization_id: SecureRandom.uuid,
         brand_id: SecureRandom.uuid,
         branch_id: SecureRandom.uuid,
         variant_id: SecureRandom.uuid,

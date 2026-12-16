@@ -6,13 +6,13 @@ module Preparation
         UUID_FORMAT = Entities::PreparationItem::UUID_FORMAT
         FINGERPRINT_FORMAT = /\A[0-9a-f]{64}\z/
 
-        attr_reader :id, :dispatch_id, :order_id, :organization_id, :branch_id, :order_number,
+        attr_reader :id, :dispatch_id, :order_id, :brand_id, :branch_id, :order_number,
           :service_channel, :table_reference,
           :source_snapshot_fingerprint, :items, :status, :started_at, :completed_by_actor_id,
           :completed_at, :lock_version, :accepted_at, :created_at, :updated_at
 
         def self.queued(
-          id:, dispatch_id:, order_id:, organization_id:, branch_id:, order_number:,
+          id:, dispatch_id:, order_id:, brand_id:, branch_id:, order_number:,
           service_channel: "takeaway", table_reference: nil,
           source_snapshot_fingerprint:, items:, accepted_at:
         )
@@ -20,7 +20,7 @@ module Preparation
             id: id,
             dispatch_id: dispatch_id,
             order_id: order_id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_number: order_number,
             service_channel: service_channel,
@@ -39,7 +39,7 @@ module Preparation
         end
 
         def initialize(
-          id:, dispatch_id:, order_id:, organization_id:, branch_id:, order_number:,
+          id:, dispatch_id:, order_id:, brand_id:, branch_id:, order_number:,
           service_channel: "takeaway", table_reference: nil,
           source_snapshot_fingerprint:, items:, status:, started_at:, completed_by_actor_id:,
           completed_at:, lock_version:, accepted_at:, created_at:, updated_at:
@@ -47,7 +47,7 @@ module Preparation
           @id = uuid(id, "Preparation Ticket identity")
           @dispatch_id = uuid(dispatch_id, "Preparation Dispatch identity")
           @order_id = uuid(order_id, "Order identity")
-          @organization_id = uuid(organization_id, "Organization identity")
+          @brand_id = uuid(brand_id, "Brand identity")
           @branch_id = uuid(branch_id, "Branch identity")
           @order_number = required_text(order_number, "Preparation Ticket order number")
           location = ValueObjects::ServiceLocation.new(

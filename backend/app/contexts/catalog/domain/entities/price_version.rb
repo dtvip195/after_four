@@ -5,13 +5,12 @@ module Catalog
         LIFECYCLE_STATUSES = %w[draft submitted published cancelled].freeze
         CURRENCY_CODE = "VND"
 
-        attr_reader :id, :organization_id, :brand_id, :branch_id, :variant_id, :creation_request_id,
+        attr_reader :id, :brand_id, :branch_id, :variant_id, :creation_request_id,
           :amount_minor, :currency_code, :lifecycle_status, :effective_from,
           :effective_until, :published_at, :lock_version
 
         def initialize(
           id:,
-          organization_id:,
           brand_id:,
           branch_id:,
           variant_id:,
@@ -44,7 +43,7 @@ module Catalog
           end
 
           @id = id
-          @organization_id = organization_id
+          @brand_id = brand_id
           @brand_id = brand_id
           @branch_id = branch_id
           @variant_id = variant_id

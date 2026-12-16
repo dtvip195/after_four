@@ -1,30 +1,22 @@
 require "rails_helper"
 
 RSpec.describe "POS Preparation Ticket read API", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "preparation-read-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
   let!(:first_ticket) do
     create_preparation_ticket(
@@ -54,18 +46,18 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
 
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.dispatch.read")
+    grant_workforce_capability("pos.preparation.dispatch.read")
     get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
   end
 
   it "lists only Branch Tickets oldest-first with stable encrypted keyset pagination" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
 
     get "/api/v1/branches/#{branch.id}/preparation-tickets",
       params: { page: { limit: 2 }, filter: { status: "QUEUED" } },
@@ -101,7 +93,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "removes fenced cancelled work from the active KDS while retaining its source records" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.orders.cancel")
+    grant_workforce_capability("pos.orders.cancel")
 
     post "/api/v1/branches/#{branch.id}/orders/#{first_ticket.order_id}/cancellations",
       params: { data: { reason: "Customer cancelled before preparation started" } },
@@ -119,7 +111,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       )
     ).to be_present
 
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
@@ -134,7 +126,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "returns immutable instructions, lifecycle state, and a version ETag from an allowlisted DTO" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
 
     get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
       headers: { "Cookie" => cookie }
@@ -172,7 +164,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "rejects tampered and cross-scope cursor replay without disclosing queue state" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     get "/api/v1/branches/#{branch.id}/preparation-tickets",
       params: { page: { limit: 1 }, filter: { status: "queued" } },
       headers: { "Cookie" => cookie }
@@ -189,8 +181,8 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     get "/api/v1/branches/#{other_branch.id}/preparation-tickets",
       params: { page: { limit: 1, after: cursor }, filter: { status: "queued" } },
       headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:bad_request)
-    expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
+    expect(response).to have_http_status(:not_found)
+    expect(response.body).not_to include(first_ticket.id, second_ticket.id, third_ticket.id)
 
     get "/api/v1/branches/#{branch.id}/preparation-tickets",
       params: { page: { limit: 1, after: cursor }, filter: { status: "completed" } },
@@ -199,9 +191,9 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_cursor")
   end
 
-  it "conceals cross-Branch and cross-Organization Tickets and rejects unsupported filters" do
+  it "conceals cross-Branch and cross-Brand Tickets and rejects unsupported filters" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     other_branch = create(:branch_record, brand: brand)
 
     get "/api/v1/branches/#{other_branch.id}/preparation-tickets/#{first_ticket.id}",
@@ -209,8 +201,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     expect(response).to have_http_status(:not_found)
     expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
 
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+    other_brand = create(:brand_record)
     foreign_branch = create(:branch_record, brand: other_brand)
     get "/api/v1/branches/#{foreign_branch.id}/preparation-tickets/#{first_ticket.id}",
       headers: { "Cookie" => cookie }
@@ -234,7 +225,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "maps explicit unavailable results and does not hide programming defects" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     failure = Preparation::Application::Contracts::SafeFailureReference.new(SecureRandom.uuid)
     unavailable = application_query_returning(
       Preparation::Application::Contracts::GetPreparationTicketResult.unavailable(failure)
@@ -256,7 +247,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "starts and completes an Item, then explicitly completes its Ticket with canonical human Audit" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.execute")
+    grant_workforce_capability("pos.preparation.work.execute")
     item = first_ticket.preparation_item_records.first
     payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by!(order_id: first_ticket.order_id)
     payment_updated_at = payment.updated_at
@@ -327,8 +318,8 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     expect(item.reload).to have_attributes(status: "completed")
     expect(Preparation::Infrastructure::Persistence::PreparationExecutionReceiptRecord
       .where(preparation_ticket_id: first_ticket.id).count).to eq(3)
-    events = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord
-      .where(producer_key: "preparation.pos_operations", organization_id: organization.id)
+    events = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord
+      .where(producer_key: "preparation.pos_operations", brand_id: brand.id)
       .order(:occurred_at)
     expect(events.pluck(:event_type)).to contain_exactly(
       "preparation.item.started",
@@ -349,7 +340,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
   it "rejects missing mutation proofs, client provenance, stale versions, conflicts, and wrong scope" do
     cookie = sign_in_owner
     item = first_ticket.preparation_item_records.first
-    grant_owner_mfa("pos.preparation.work.read")
+    grant_workforce_capability("pos.preparation.work.read")
     path = "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}/items/#{item.id}/starts"
 
     post path,
@@ -360,9 +351,9 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
         etag: %Q("v0")
       ),
       as: :json
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    grant_owner_mfa("pos.preparation.work.execute")
+    grant_workforce_capability("pos.preparation.work.execute")
     post path, params: {}, headers: { "Cookie" => cookie }, as: :json
     expect(response).to have_http_status(:unprocessable_content)
 
@@ -426,7 +417,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
 
   it "rolls business state and receipts back when canonical Audit append fails" do
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.work.execute")
+    grant_workforce_capability("pos.preparation.work.execute")
     item = first_ticket.preparation_item_records.first
     install_preparation_audit_failure!
 
@@ -452,7 +443,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
   it "shows partial work, records explicit readiness, and completes one whole-ticket handoff idempotently" do
     complete_ticket!(first_ticket)
     cookie = sign_in_owner
-    grant_owner_mfa("pos.preparation.handoff.read")
+    grant_workforce_capability("pos.preparation.handoff.read")
 
     get "/api/v1/branches/#{branch.id}/preparation-handoffs", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
@@ -466,7 +457,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       "product_name" => "Cold Brew", "quantity" => 2, "status" => "completed"
     )
 
-    grant_owner_mfa("pos.preparation.handoff.execute")
+    grant_workforce_capability("pos.preparation.handoff.execute")
     headers = mutation_headers(
       cookie,
       idempotency_key: "stage-c-handoff-ready-0001",
@@ -541,7 +532,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     complete_ticket!(first_ticket)
     dispatch_count = Preparation::Infrastructure::Persistence::DispatchRecord.count
     cookie = sign_in_owner
-    grant_owner_mfa("pos.print_jobs.execute")
+    grant_workforce_capability("pos.print_jobs.execute")
 
     post "/api/v1/branches/#{branch.id}/print-jobs",
       params: { data: { source_kind: "preparation_ticket", source_id: first_ticket.id } },
@@ -639,10 +630,14 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
     @csrf_token = response.parsed_body.dig("session", "csrf_token")
-
-    response.headers.fetch("Set-Cookie").split(";", 2).first
+    select_permission_profile_branch(
+      membership: workforce_membership,
+      csrf_token: @csrf_token,
+      cookie:
+    )
+    cookie
   end
 
   def mutation_headers(cookie, idempotency_key:, etag:)
@@ -666,30 +661,20 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       END;
       $$ LANGUAGE plpgsql;
       CREATE TRIGGER fail_preparation_human_audit
-      BEFORE INSERT ON public.organization_audit_events
+      BEFORE INSERT ON public.brand_audit_events
       FOR EACH ROW EXECUTE FUNCTION fail_preparation_human_audit();
     SQL
   end
 
   def remove_preparation_audit_failure!
     ActiveRecord::Base.connection.execute(
-      "DROP TRIGGER IF EXISTS fail_preparation_human_audit ON public.organization_audit_events"
+      "DROP TRIGGER IF EXISTS fail_preparation_human_audit ON public.brand_audit_events"
     )
     ActiveRecord::Base.connection.execute("DROP FUNCTION IF EXISTS fail_preparation_human_audit()")
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def create_preparation_ticket(id:, order_number:, created_at:)
@@ -725,7 +710,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       id: id,
       dispatch_id: dispatch.id,
       order_id: order.id,
-      organization_id: organization.id,
+      brand_id: brand.id,
       branch_id: branch.id,
       order_number: order_number,
       source_snapshot_fingerprint: "c" * 64,

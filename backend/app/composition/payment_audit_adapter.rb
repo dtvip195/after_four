@@ -5,29 +5,20 @@ require "securerandom"
 class PaymentAuditAdapter
   include Payments::Application::Ports::AuditLog
 
-  Receipt = Data.define(:id, :organization_event_id)
+  Receipt = Data.define(:brand_event_id)
 
   def initialize(
     registration_registry: Platform::AuditEvidence::Infrastructure::PosPaymentRegistrationRegistry.new,
-    identifier_source: -> { SecureRandom.uuid },
-    legacy_audit_log: Payments::Infrastructure::Adapters::ActiveRecordAuditLog.new
+    identifier_source: -> { SecureRandom.uuid }
   )
     @registration_registry = registration_registry
     @identifier_source = identifier_source
-    @legacy_audit_log = legacy_audit_log
   end
 
   def amount_mismatch(
     transaction:, order:, payment:, attempt:, authorization:, settlement_reference: nil,
-    actor_id:, correlation_id: nil, now:
+    now:
   )
-    legacy = legacy_audit_log.amount_mismatch(
-      order: order,
-      attempt: attempt,
-      actor_id: actor_id,
-      correlation_id: correlation_id,
-      now: now
-    )
     canonical = append_if_authorized(
       transaction: transaction,
       producer_operation: :settlement_amount_mismatch,
@@ -42,22 +33,13 @@ class PaymentAuditAdapter
       outcome: "rejected",
       now: now
     )
-    Receipt.new(id: legacy.id, organization_event_id: canonical&.event_id)
+    Receipt.new(brand_event_id: canonical&.event_id)
   end
 
   def payment_confirmed(
     transaction:, order:, payment:, attempt:, dispatch:, review_case:, authorization:,
-    settlement_reference: nil, actor_id:, correlation_id: nil, now:
+    settlement_reference: nil, now:
   )
-    legacy = legacy_audit_log.payment_confirmed(
-      order: order,
-      attempt: attempt,
-      dispatch: dispatch,
-      review_case: review_case,
-      actor_id: actor_id,
-      correlation_id: correlation_id,
-      now: now
-    )
     canonical = append_if_authorized(
       transaction: transaction,
       producer_operation: producer_operation(attempt, review_case),
@@ -72,12 +54,12 @@ class PaymentAuditAdapter
       outcome: "succeeded",
       now: now
     )
-    Receipt.new(id: legacy.id, organization_event_id: canonical&.event_id)
+    Receipt.new(brand_event_id: canonical&.event_id)
   end
 
   private
 
-  attr_reader :registration_registry, :identifier_source, :legacy_audit_log
+  attr_reader :registration_registry, :identifier_source
 
   def append_if_authorized(
     transaction:, producer_operation:, operation:, order:, payment:, attempt:, dispatch:,
@@ -95,8 +77,8 @@ class PaymentAuditAdapter
     )
     append_use_case(transaction).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-        organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-          authorization.organization_id
+        brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+          authorization.brand_id
         ),
         actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(
           user_id: authorization.actor_id,
@@ -176,7 +158,7 @@ class PaymentAuditAdapter
       "branch_reference" => authorization.branch_id,
       "capability" => authorization.capability,
       "authority_kind" => authorization.authority_kind.to_s,
-      "role_assignment_reference" => authorization.role_assignment_reference,
+      "membership_reference" => authorization.membership_reference,
       "employee_reference" => authorization.employee_reference || "none",
       "assurance_reference" => authorization.assurance_reference || "none",
       "authorization_reference" => authorization.correlation_id,

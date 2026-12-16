@@ -88,7 +88,7 @@ The native POS has its own toolchain and commands in the [mobile README](apps/mo
 - Windows Production: [Windows 11 Production first build](docs/deployment/windows/after_four_windows_production_first_build.md)
 - Authentication and recovery: [Platform Root bootstrap/recovery](docs/development/after_four_platform_root_bootstrap_and_recovery.md) and [Windows physical Root recovery](docs/development/after_four_platform_root_windows_physical_recovery_runbook.md)
 - Backup/restore: [Backup and Disaster Recovery](docs/development/after_four_backup_disaster_recovery_runbook.md)
-- Ingress/security: [Public/private ingress and VPN](docs/development/after_four_public_private_ingress_and_vpn_runbook.md) and [Production Deployment Checklist](docs/development/after_four_production_deployment_checklist.md)
+- Ingress/security: [Public and LAN-only Root ingress](docs/development/after_four_public_private_ingress_and_vpn_runbook.md) and [Production Deployment Checklist](docs/development/after_four_production_deployment_checklist.md)
 - Troubleshooting: [Local guide troubleshooting](docs/development/after_four_local_docker_first_build.md#9-troubleshooting) and [Windows acceptance/open items](docs/deployment/windows/after_four_windows_production_first_build.md#12-pending-windows-11-validation)
 - Testing: [Testing Standards](docs/development/after_four_testing_standards.md) and [Playwright Setup](docs/testing/playwright-setup.md)
 - Contribution/development workflow: [Repository agent guide](AGENTS.md)

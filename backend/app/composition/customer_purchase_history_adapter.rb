@@ -1,8 +1,7 @@
 class CustomerPurchaseHistoryAdapter
   def call(authorization:, customer_id:)
-    branch_scope = Organization::Infrastructure::Persistence::BranchRecord
-      .where(organization_id: authorization.organization_id)
-    branch_scope = branch_scope.where(id: authorization.branch_id) unless authorization.authority_kind == :owner
+    branch_scope = BrandManagement::Infrastructure::Persistence::BranchRecord
+      .where(brand_id: authorization.brand_id, id: authorization.branch_id)
     branch_ids = branch_scope.pluck(:id)
     orders = Orders::Infrastructure::Persistence::OrderRecord
       .where(customer_profile_id: customer_id, branch_id: branch_ids)

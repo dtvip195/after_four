@@ -3,30 +3,22 @@ require "rails_helper"
 RSpec.describe "Branch availability API", type: :request do
   self.use_transactional_tests = false
 
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "stage-c-availability-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
   let!(:variant) { create_sellable_variant }
 
@@ -35,7 +27,7 @@ RSpec.describe "Branch availability API", type: :request do
     truncate_guards.each do |table, trigger|
       connection.execute("ALTER TABLE public.#{table} DISABLE TRIGGER #{trigger}")
     end
-    connection.execute("TRUNCATE TABLE public.organizations CASCADE")
+    connection.execute("TRUNCATE TABLE public.brands CASCADE")
   ensure
     truncate_guards.reverse_each do |table, trigger|
       connection&.execute("ALTER TABLE public.#{table} ENABLE TRIGGER #{trigger}")
@@ -46,24 +38,24 @@ RSpec.describe "Branch availability API", type: :request do
     cookie, = sign_in_owner
 
     get "/api/v1/branches/#{branch.id}/catalog/availability", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    grant_owner_mfa("pos.catalog.availability.read")
+    grant_workforce_capability("pos.catalog.availability.read")
     get "/api/v1/branches/#{branch.id}/catalog/availability", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.dig("data", 0, "id")).to eq(variant.id)
 
     other_branch = create(:branch_record, brand: brand)
     get "/api/v1/branches/#{other_branch.id}/catalog/availability", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body.fetch("data")).to be_empty
+    expect(response).to have_http_status(:not_found)
+    expect(response.body).not_to include(variant.id)
   end
 
   it "stockouts and restores authoritatively while preserving accepted and recoverable Draft Orders" do
     cookie, csrf = sign_in_owner
     %w[
       pos.catalog.availability.manage pos.orders.create pos.orders.update pos.orders.confirm
-    ].each { |capability| grant_owner_mfa(capability) }
+    ].each { |capability| grant_workforce_capability(capability) }
 
     accepted_order = create_order_with_item(cookie, csrf, "accepted")
     confirm_order(cookie, csrf, accepted_order.fetch(:id), accepted_order.fetch(:version), "accepted")
@@ -167,24 +159,14 @@ RSpec.describe "Branch availability API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def create_order_with_item(cookie, csrf, label)
@@ -267,7 +249,6 @@ RSpec.describe "Branch availability API", type: :request do
       publication_decision_reference: SecureRandom.uuid
     )
     Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       publication_status: "published",
@@ -281,18 +262,11 @@ RSpec.describe "Branch availability API", type: :request do
     [
       %w[audit_events audit_events_reject_truncate],
       %w[bank_transfer_beneficiary_configurations bank_beneficiary_configurations_reject_truncate],
-      %w[business_action_assurances business_action_assurances_reject_truncate],
-      %w[business_authentication_events business_authentication_events_reject_truncate],
-      %w[brand_owner_memberships brand_owner_memberships_reject_truncate],
       %w[employee_branch_assignments employee_branch_assignments_reject_truncate],
       %w[employees employees_reject_truncate],
-      %w[owner_membership_decisions owner_membership_decisions_reject_truncate],
-      %w[owner_membership_proposals owner_membership_proposals_reject_truncate],
-      %w[organization_audit_events organization_audit_events_reject_truncate],
+      %w[brand_audit_events brand_audit_events_reject_truncate],
       %w[platform_administration_events platform_administration_events_reject_truncate],
-      %w[role_assignments role_assignments_reject_truncate],
-      %w[session_mfa_assurances session_mfa_assurances_reject_truncate],
       %w[user_employee_links user_employee_links_reject_truncate]
-    ]
+    ] + immutable_authority_truncate_guards
   end
 end

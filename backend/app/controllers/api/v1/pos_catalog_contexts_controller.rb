@@ -17,7 +17,7 @@ module Api
             type: "pos_catalog_context_directory",
             id: directory.fetch(:id),
             attributes: {
-              organization_name: directory.fetch(:name),
+              brand_name: directory.fetch(:name),
               brands: directory.fetch(:brands).map do |brand|
                 {
                   id: brand.fetch(:id),

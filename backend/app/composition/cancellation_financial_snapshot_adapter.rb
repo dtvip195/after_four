@@ -1,7 +1,7 @@
 class CancellationFinancialSnapshotAdapter
   Snapshot = Orders::Application::Ports::CancellationFinancialReader::Snapshot
 
-  def call(organization_id:, branch_id:, order_id:)
+  def call(brand_id:, branch_id:, order_id:)
     payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by(order_id: order_id)
     return Snapshot.new(
       state: "unpaid", refundable_amount: 0, currency_code: "VND",

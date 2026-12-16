@@ -4,9 +4,9 @@ name: Staff POS happy path
 - launchApp:
     clearState: true
 - assertVisible: "Đăng nhập POS"
-- tapOn: "Mã tổ chức"
-- inputText: ${ORGANIZATION_ID}
-- tapOn: "Tên đăng nhập"
+- tapOn: "Brand ID"
+- inputText: ${BRAND_ID}
+- tapOn: "Mã tài khoản"
 - inputText: ${STAFF_USERNAME}
 - tapOn: "Mật khẩu"
 - inputText: ${STAFF_PASSWORD}

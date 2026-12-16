@@ -2,4 +2,4 @@ enforce_dependencies: strict
 
 dependencies:
   - .
-  - app/contexts/organization
+  - app/contexts/brand_management

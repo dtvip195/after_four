@@ -19,7 +19,7 @@ RSpec.describe "Unified restore class orchestration" do
           source_path:, source_kind: "structure_sql", source_identity: "repository.structure_sql",
           storage_identity: "database.#{target.name}",
           preflight: -> { target.query_value("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") },
-          postflight: -> { target.query_value("SELECT to_regclass('public.organization_audit_events')::text") }
+          postflight: -> { target.query_value("SELECT to_regclass('public.brand_audit_events')::text") }
         )
 
         result = orchestrator(control, authenticator, "structure_sql", tool).execute(**request)
@@ -69,7 +69,7 @@ RSpec.describe "Unified restore class orchestration" do
       expected_id = SecureRandom.uuid
       DisposableMigrationDatabase.open do |source|
         source.load_structure!
-        insert_synthetic_organization(source, expected_id)
+        insert_synthetic_brand(source, expected_id)
         run_command!("pg_dump", "--format=custom", "--file", archive, source.name)
       end
 
@@ -81,14 +81,14 @@ RSpec.describe "Unified restore class orchestration" do
             command: [ "pg_restore", "--exit-on-error", "--dbname", target.name, archive ],
             source_path: archive, source_kind: "logical_archive", source_identity: "acceptance.logical_existing",
             storage_identity: "database.#{target.name}",
-            preflight: -> { target.query_value("SELECT to_regclass('public.organizations') IS NULL") },
-            postflight: -> { target.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'") }
+            preflight: -> { target.query_value("SELECT to_regclass('public.brands') IS NULL") },
+            postflight: -> { target.query_value("SELECT id::text FROM brands WHERE id = '#{expected_id}'") }
           )
 
           result = orchestrator(control, authenticator, "logical_existing", tool).execute(**request)
 
           expect(result.status).to eq(:accepted)
-          expect(target.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'")).to eq(expected_id)
+          expect(target.query_value("SELECT id::text FROM brands WHERE id = '#{expected_id}'")).to eq(expected_id)
           expect_bound_manifest(control, request)
         end
       end
@@ -103,7 +103,7 @@ RSpec.describe "Unified restore class orchestration" do
       expected_id = SecureRandom.uuid
       begin
         source.load_structure!
-        insert_synthetic_organization(source, expected_id)
+        insert_synthetic_brand(source, expected_id)
         run_command!("pg_dump", "--format=custom", "--create", "--file", archive, source.name)
         source.drop!
 
@@ -115,7 +115,7 @@ RSpec.describe "Unified restore class orchestration" do
             source_path: archive, source_kind: "logical_archive", source_identity: "acceptance.logical_create",
             storage_identity: "database.#{source.name}",
             preflight: -> { database_exists?(source.name).to_s },
-            postflight: -> { source.query_value("SELECT id::text FROM organizations WHERE id = '#{expected_id}'") }
+            postflight: -> { source.query_value("SELECT id::text FROM brands WHERE id = '#{expected_id}'") }
           )
 
           result = orchestrator(control, authenticator, "logical_create", tool).execute(**request)
@@ -231,23 +231,15 @@ RSpec.describe "Unified restore class orchestration" do
     expect(execution.fetch("content_digest")).to match(/\A[0-9a-f]{64}\z/)
   end
 
-  def insert_synthetic_organization(database, id)
-    brand_id = SecureRandom.uuid
+  def insert_synthetic_brand(database, id)
     database.with_sql_connection do |connection|
       connection.exec("BEGIN")
       connection.exec_params(
-        "INSERT INTO brands (id, organization_id, name, slug, platform_status, " \
+        "INSERT INTO brands (id, name, slug, platform_status, " \
         "platform_metadata, lock_version, created_at, updated_at) VALUES " \
-        "($1, $2, 'Synthetic Unified Restore Brand', $3, 'active', '{}', 0, " \
+        "($1, 'Synthetic Unified Restore Brand', $2, 'active', '{}', 0, " \
         "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        [ brand_id, id, "synthetic-restore-#{brand_id.delete('-')}" ]
-      )
-      connection.exec_params(
-        "INSERT INTO organizations (id, brand_id, name, platform_status, platform_metadata, " \
-        "lock_version, created_at, updated_at) VALUES " \
-        "($1, $2, 'Synthetic Unified Restore Evidence', 'active', '{}', 0, " \
-        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        [ id, brand_id ]
+        [ id, "synthetic-restore-#{id.delete('-')}" ]
       )
       connection.exec("COMMIT")
     rescue StandardError

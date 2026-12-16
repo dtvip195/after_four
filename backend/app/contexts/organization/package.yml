@@ -1,4 +1,0 @@
-enforce_dependencies: strict
-
-dependencies:
-  - .

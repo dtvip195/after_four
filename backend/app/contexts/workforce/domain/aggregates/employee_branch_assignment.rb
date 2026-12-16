@@ -6,7 +6,7 @@ module Workforce
         TEMPORARY_MAXIMUM_SECONDS = 90 * 24 * 60 * 60
         MAX_GENERATION = 2_147_483_647
 
-        attr_reader :id, :organization_reference, :brand_reference, :employee_id,
+        attr_reader :id, :brand_reference, :employee_id,
           :branch_reference, :assignment_kind, :effective_from, :effective_until,
           :terminated_at, :reason, :owner_approval_reference,
           :approved_by_actor_reference, :termination_approval_reference,
@@ -16,13 +16,12 @@ module Workforce
 
         class << self
           def create(
-            id:, organization_reference:, brand_reference:, employee_id:, branch_reference:,
+            id:, brand_reference:, employee_id:, branch_reference:,
             assignment_kind:, effective_from:, effective_until:, reason:,
             owner_approval_reference:, approved_by_actor_reference:, recorded_at:
           )
             new(
               id: id,
-              organization_reference: organization_reference,
               brand_reference: brand_reference,
               employee_id: employee_id,
               branch_reference: branch_reference,
@@ -81,7 +80,6 @@ module Workforce
           successor = self.class.__send__(
             :new,
             id: successor_id,
-            organization_reference: organization_reference,
             brand_reference: brand_reference,
             employee_id: employee_id,
             branch_reference: branch_reference,
@@ -126,7 +124,6 @@ module Workforce
             :new,
             **{
               id: id,
-              organization_reference: organization_reference,
               brand_reference: brand_reference,
               employee_id: employee_id,
               branch_reference: branch_reference,
@@ -150,7 +147,7 @@ module Workforce
         end
 
         def initialize(
-          id:, organization_reference:, brand_reference:, employee_id:, branch_reference:,
+          id:, brand_reference:, employee_id:, branch_reference:,
           assignment_kind:, effective_from:, effective_until:, terminated_at:, reason:,
           owner_approval_reference:, approved_by_actor_reference:,
           termination_approval_reference:, ended_by_actor_reference:,
@@ -158,7 +155,7 @@ module Workforce
           lock_version:, created_at:, updated_at:
         )
           @id = exact(id, ValueObjects::EmployeeBranchAssignmentId, :id)
-          @organization_reference = exact(organization_reference, ValueObjects::OrganizationReference, :organization_reference)
+          @brand_reference = exact(brand_reference, ValueObjects::BrandReference, :brand_reference)
           @brand_reference = exact(brand_reference, ValueObjects::BrandReference, :brand_reference)
           @employee_id = exact(employee_id, ValueObjects::EmployeeId, :employee_id)
           @branch_reference = exact(branch_reference, ValueObjects::BranchReference, :branch_reference)

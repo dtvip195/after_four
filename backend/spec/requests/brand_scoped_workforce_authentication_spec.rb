@@ -1,14 +1,12 @@
 require "rails_helper"
 
 RSpec.describe "Brand-scoped workforce authentication", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
+  let(:brand) { create(:brand_record) }
   let(:owner) do
     Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
       email: "branch-owner@example.test",
       display_name: "Branch Owner",
       owner_code: "branch-owner",
-      webauthn_user_handle: SecureRandom.urlsafe_base64(32),
       password: "owner password for test",
       password_confirmation: "owner password for test",
       status: "active",
@@ -18,7 +16,6 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
   let(:user) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
       brand_id: brand.id,
       username: "shift.manager",
       account_name: "Shift Manager",
@@ -26,8 +23,8 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
       password: "correct horse battery staple"
     )
   end
-  let(:first_branch) { create(:branch_record, organization:, brand:, name: "Hội An") }
-  let(:second_branch) { create(:branch_record, organization:, brand:, name: "Đà Nẵng") }
+  let(:first_branch) { create(:branch_record, brand:, name: "Hội An") }
+  let(:second_branch) { create(:branch_record, brand:, name: "Đà Nẵng") }
   let(:profile) do
     AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
       brand_id: brand.id,
@@ -123,9 +120,9 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
   end
 
   it "denies incorrect Brand/account combinations" do
-    other_organization = create(:organization_record)
+    other_brand = create(:brand_record)
 
-    sign_in(brand_id: other_organization.owning_brand.slug)
+    sign_in(brand_id: other_brand.slug)
 
     expect(response).to have_http_status(:unauthorized)
     expect(
@@ -148,7 +145,6 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
   it "rejects a Branch membership belonging to another account" do
     other_user = create(
       :identity_user_record,
-      organization_id: organization.id,
       brand_id: brand.id,
       username: "other.staff",
       password: "other correct horse battery staple"

@@ -6,7 +6,7 @@
 
 **Owner:** AFTER FOUR repository maintainers
 
-**Last reconciled:** 2026-12-15 after local first-build runtime and Windows 11 static deployment validation
+**Last reconciled:** 2026-12-16 after Brand-rooted repository modernization
 
 **Scope:** Navigation and source-of-truth routing; this index grants no implementation or operational authority
 
@@ -17,6 +17,9 @@ Start here. Detailed documents remain authoritative only for the responsibility 
 | Need | Authoritative source |
 |---|---|
 | Owner-confirmed business and architecture decisions | [Owner Decision Baseline](architecture/after_four_owner_decision_baseline.md) |
+| Current target architecture | [ADR-0026](architecture/adr/0026-brand-rooted-repository-architecture.md) and [Business Domain Model](architecture/after_four_business_domain_model.md) |
+| Repository modernization audit and removals | [Repository Architecture Audit](architecture/after_four_repository_architecture_audit.md) and [Legacy Cleanup Register](architecture/after_four_legacy_cleanup_register.md) |
+| Implemented capability summary | [Current Capability Inventory](architecture/after_four_current_capability_inventory.md) |
 | Current project and milestone state | [Project status and milestone register](architecture/after_four_project_status_and_milestone_register.md) |
 | Workstream ownership, active source and next gate | [Workstream register](architecture/after_four_workstream_register.md) |
 | Evidence location, provenance and verification boundary | [Evidence provenance index](architecture/after_four_evidence_provenance_index.md) |
@@ -25,7 +28,7 @@ Start here. Detailed documents remain authoritative only for the responsibility 
 | Superseded and noncanonical historical material | [Controlled historical archive](archive/README.md) |
 | Removed-document provenance and canonical replacements | [Documentation disposition manifest](archive/document-disposition-2026-11-30.csv) |
 
-The registers route readers to detail instead of restating it. If a register conflicts with the Owner Decision Baseline, the baseline controls Owner-confirmed decisions. If implementation evidence conflicts with an older plan, the implementation and its verified evidence control implementation state, while the older plan remains historical.
+The registers route readers to detail instead of restating it. If a register conflicts with the Owner Decision Baseline, the baseline controls Owner-confirmed decisions. ADR-0026 controls the current hierarchy and authority model. Organization, Role Assignment, ordinary-account MFA/WebAuthn, Owner POS, and prior Owner-governance wording in older documents is classified historical and grants no current authority.
 
 ## Product and engineering detail
 
@@ -47,7 +50,7 @@ The registers route readers to detail instead of restating it. If a register con
 - Inventory ownership and append-only stock ledger: [ADR-0022](architecture/adr/0022-stage-d-inventory-context-and-ledger.md).
 - Development verification conventions: [Testing Standards](development/after_four_testing_standards.md). Production preparation remains governed by the [Production deployment checklist](development/after_four_production_deployment_checklist.md) and its explicit external gates.
 - Repository-wide architecture, code-quality, documentation and Docker modernization evidence: [Project Quality Modernization Completion Report](development/after_four_project_quality_modernization_completion_report.md).
-- Public/private deployment and café operations: [ADR-0023](architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows 11 Production first build](deployment/windows/after_four_windows_production_first_build.md), [MacBook build/Windows release](development/after_four_macbook_build_and_windows_release_runbook.md), [Cloudflare/Tailscale ingress](development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](development/after_four_cafe_server_reliability_monitoring_runbook.md), [Owner acceptance](development/after_four_first_branch_operational_acceptance_package.md), and [initiative completion evidence](development/after_four_post_merge_operational_readiness_completion_report.md).
+- Public/LAN-only deployment and café operations: [ADR-0023](architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md), [Windows 11 Production first build](deployment/windows/after_four_windows_production_first_build.md), [MacBook build/Windows release](development/after_four_macbook_build_and_windows_release_runbook.md), [Cloudflare public and LAN-only Root ingress](development/after_four_public_private_ingress_and_vpn_runbook.md), [reliability/monitoring](development/after_four_cafe_server_reliability_monitoring_runbook.md), [Owner acceptance](development/after_four_first_branch_operational_acceptance_package.md), and [initiative completion evidence](development/after_four_post_merge_operational_readiness_completion_report.md).
 - Native tablet/mobile: [Architecture](architecture/after_four_mobile_architecture.md), [API/security](architecture/after_four_mobile_api_and_security.md), [feature parity](architecture/after_four_mobile_feature_parity.md), [hardware/offline](architecture/after_four_mobile_hardware_and_offline.md), [ADR-0024](architecture/adr/0024-native-mobile-session-adapter.md), and [development/release/acceptance](development/after_four_mobile_development_release_and_acceptance.md). Repository implementation is authorized and present; physical devices, passkeys, exact printers, signing and publication remain external gates.
 - Research and gated preparation: [`research/`](research/). Research is evidence or preparation, not authority unless an authoritative decision source explicitly accepts it.
 

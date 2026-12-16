@@ -19,7 +19,7 @@ module Reporting
           authorize!(:read, authorization)
           day = parse_day(operating_day)
           history = repository.history(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             operating_day: day
           )
@@ -76,7 +76,7 @@ module Reporting
           end
 
           history = repository.history(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             operating_day: day
           )
@@ -90,7 +90,7 @@ module Reporting
 
           kind = report_kind || (prior_official ? "correction" : "final")
           result = repository.append(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             operating_day: day,
             report_kind: kind,
@@ -104,7 +104,7 @@ module Reporting
             now: now
           )
           updated_history = repository.history(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             operating_day: day
           )

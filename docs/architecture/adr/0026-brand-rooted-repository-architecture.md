@@ -1,0 +1,82 @@
+---
+status: accepted
+date: 2026-12-16
+---
+
+# ADR-0026: Brand-rooted repository architecture
+
+**Document status:** CANONICAL
+
+**Decision status:** Accepted
+
+**Implementation status:** Implemented in source; not Production acceptance
+
+## Context
+
+Earlier repository generations treated Organization as a business parent, runtime tenant, audit scope,
+and authorization scope. They also contained competing Owner-membership/governance systems,
+title-derived roles, business WebAuthn/MFA evidence, and Owner credentials accepted by POS workflows.
+The Owner has replaced that architecture with one direct hierarchy and authorized destructive cleanup of
+local development/test compatibility structures.
+
+## Decision
+
+The only active business hierarchy is:
+
+```text
+Platform Root → Brand → Branch → POS & Operations
+```
+
+- `BrandManagement` owns Brand and direct Branch lifecycle/directory facts.
+- `Identity` owns separate Root, Owner, and workforce credentials and opaque sessions.
+- `owner_brand_assignments` is the sole Owner-to-Brand relationship. It allows multiple equal Owners per
+  Brand and at most one Brand per Owner.
+- `AccessControl` owns published Permission Profile revisions and workforce Branch memberships.
+  An exact capability on the membership's pinned revision is the sole runtime POS authority.
+- Workforce accounts belong to one Brand and may hold memberships in multiple Branches of that Brand.
+- Owner credentials never authorize a POS operation and never imply a workforce membership.
+- Request Brand and Branch identifiers locate resources only. Server-side session, assignment,
+  membership, profile, and ancestry checks establish authority.
+
+Organization tables, columns, APIs, packages, policies, events, permission keys, and compatibility
+bridges are removed from active source and schema. Historical Git/ADR text may retain the word
+Organization only as classified provenance; it is not a supported model or interface.
+
+## Authentication boundary
+
+- Platform Root is a singleton with isolated PIN, TOTP, recovery, step-up, and Root-only WebAuthn
+  migration/security controls. The reusable TOTP Recovery Key can recover only TOTP. PIN reset is a
+  separate ceremony.
+- Owner authenticates with Owner ID, Brand assignment, and password. Owner step-up is password
+  reauthentication for protected Brand-administration commands.
+- Manager and Staff authenticate with Brand, account ID, and password. Neither classification grants a
+  capability. Ordinary accounts have no mandatory MFA.
+
+## Database consequences
+
+Direct `brand_id` and `branch_id` constraints replace operational-tenant derivation. Composite foreign
+keys and PostgreSQL checks reject cross-Brand relationships. Append-only audit and transaction evidence
+is Brand-scoped. Contract migrations intentionally delete obsolete local Organization/governance/MFA
+data because no compatibility or data-preservation requirement applies to development/test records.
+
+## Supersession
+
+This ADR supersedes the hierarchy, Owner membership/governance, and business authentication decisions
+in ADR-0020 and ADR-0021. It completes and contracts the transitional bridge described by ADR-0025.
+Unaffected security isolation and Layered DDD decisions remain in force.
+
+## Consequences
+
+- Consumers must use Brand/Application contracts; an Organization adapter is an architecture failure.
+- Authorization code must not branch on Manager/Staff titles or Owner identity.
+- A new capability requires a Permission Profile catalogue entry, exact operation mapping, and tests.
+- Production migration and deployment remain separately gated. This source refactor did not connect to
+  or mutate a Production database.
+
+## References
+
+- [Owner Decision Baseline](../after_four_owner_decision_baseline.md)
+- [Business Domain Model](../after_four_business_domain_model.md)
+- [Repository Architecture Audit](../after_four_repository_architecture_audit.md)
+- [Legacy Cleanup Register](../after_four_legacy_cleanup_register.md)
+
