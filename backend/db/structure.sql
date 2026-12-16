@@ -24113,15 +24113,12 @@ INSERT INTO public.owner_governance_policies (
   id, version, status, addition_rule, removal_rule,
   root_countersign_removal, protect_final_active_owner, rules,
   effective_from, retired_at, created_at, updated_at
-) VALUES ('9d063787-37e3-4ba6-a5e5-2d34f7e1ba41', 'provisional-v1', 'retired', 'unanimous_active_owners', 'unanimous_non_target_owners', TRUE, TRUE, '{"policy_version": "provisional-v1", "removal_threshold": "unanimous_non_target_owners", "addition_threshold": "unanimous_active_owners", "root_countersign_removal": true, "protect_final_active_owner": true}'::jsonb, '2026-12-16 03:20:27.763938', '2026-12-16 03:20:27.958903', '2026-12-16 03:20:27.763938', '2026-12-16 03:20:27.958903');
-
-INSERT INTO public.owner_governance_policies (
-  id, version, status, addition_rule, removal_rule,
-  root_countersign_removal, protect_final_active_owner, rules,
-  effective_from, retired_at, created_at, updated_at
-) VALUES ('796be279-26ce-4f64-9885-94f40859a70c', 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, '2026-12-16 03:20:27.958903', NULL, '2026-12-16 03:20:27.958903', '2026-12-16 03:20:27.958903');
+) VALUES
+  (gen_random_uuid(), 'provisional-v1', 'retired', 'unanimous_active_owners', 'unanimous_non_target_owners', TRUE, TRUE, '{"policy_version": "provisional-v1", "removal_threshold": "unanimous_non_target_owners", "addition_threshold": "unanimous_active_owners", "root_countersign_removal": true, "protect_final_active_owner": true}'::jsonb, statement_timestamp(), statement_timestamp(), statement_timestamp(), statement_timestamp()),
+  (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, statement_timestamp(), NULL, statement_timestamp(), statement_timestamp());
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216179000'),
 ('20261216178000'),
 ('20261216177000'),
 ('20261216176000'),
