@@ -9,8 +9,9 @@ module Catalog
         )
         OPEN_SQL = <<~SQL.freeze
           SELECT public.catalog_open_runtime_mutation(
-            $1::varchar, $2::varchar, $3::uuid, $4::uuid, $5::uuid,
-            $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid, $12::varchar
+            $1::varchar, $2::varchar, $3::uuid, $4::uuid,
+            $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::varchar,
+            $12::timestamptz
           ) AS context_id
         SQL
         COMPLETE_SQL = <<~SQL.freeze
@@ -31,22 +32,25 @@ module Catalog
           unless session_secret.instance_of?(String) && !session_secret.empty?
             raise Application::Errors::UnauthorizedAdministration
           end
+          unless authorization.brand_id == scope.brand_id
+            raise Application::Errors::UnauthorizedAdministration
+          end
 
           row = connection.raw_connection.exec_params(
             OPEN_SQL,
             [
               Application::OperationRegistry.fetch(operation).code,
               session_secret,
-              authorization.organization_id,
-              scope.brand_id,
+              authorization.brand_id,
               scope.branch_id,
               authorization.actor_id,
               authorization.session_id,
               authorization.correlation_id,
               authorization.assurance_reference,
-              authorization.role_assignment_reference,
+              authorization.membership_reference,
               target_id,
-              replay_key
+              replay_key,
+              authorization.authorized_at
             ]
           ).first
           context_id = row.fetch("context_id")

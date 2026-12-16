@@ -5,7 +5,7 @@ import { envelope, oneOf, optionalString, resource, string } from "@/infrastruct
 import { decodeMoney } from "@/features/orders/money"
 import type { CommandDispatchContext } from "@/features/command-recovery/application/command-intent"
 
-const statuses = ["awaiting_owner", "executed", "closed"] as const
+const statuses = ["awaiting_approval", "executed", "closed"] as const
 const paymentStates = ["unpaid", "paid", "unknown"] as const
 const preparationStates = ["none", "queued", "in_progress", "completed"] as const
 

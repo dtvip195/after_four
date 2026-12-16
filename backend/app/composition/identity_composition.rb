@@ -37,47 +37,16 @@ module IdentityComposition
     Identity::Application::UseCases::Authorize.new
   end
 
-  def business_authorization_use_case(
-    role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
-    user_employee_link_reader: Identity::Infrastructure::Adapters::ActiveRecordUserEmployeeLinkReader.new,
-    session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
-    business_action_assurance: Identity::Infrastructure::Adapters::ActiveRecordBusinessActionAssurance.new,
-    clock: -> { Time.now.utc }
-  )
-    organization_query = Organization::Application::Queries::ResolveBranchAncestry.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordBranchAncestryReader.new
-    )
-    workforce_query = Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAccess.new(
-      reader: Workforce::Infrastructure::Persistence::ActiveRecordEmployeeBranchAssignmentReader.new
-    )
-
-    legacy = Identity::Application::UseCases::AuthorizeBusinessOperation.new(
-      branch_scope: Identity::Infrastructure::Adapters::OrganizationBranchScopeAdapter.new(
-        organization_query: organization_query
-      ),
-      role_assignment_reader: role_assignment_reader,
-      user_employee_link_reader: user_employee_link_reader,
-      employee_branch_scope: Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeAdapter.new(
-        workforce_query: workforce_query
-      ),
-      session_mfa_assurance: session_mfa_assurance,
-      business_action_assurance: business_action_assurance,
-      clock: clock
-    )
-    Identity::Application::UseCases::TransitionalBusinessAuthorization.new(
-      brand_authorization: AccessControlComposition.business_authorization,
-      legacy_authorization: legacy
-    )
+  def business_authorization_use_case
+    AccessControlComposition.business_authorization
   end
 
-  def organization_authorization_use_case(
-    role_assignment_reader: Identity::Infrastructure::Adapters::ActiveRecordRoleAssignmentReader.new,
-    session_mfa_assurance: Identity::Infrastructure::Adapters::ActiveRecordSessionMfaAssurance.new,
+  def brand_authorization_use_case(
+    authority: AccessControl::Infrastructure::Adapters::ActiveRecordBranchPermissionAuthority.new,
     clock: -> { Time.now.utc }
   )
-    Identity::Application::UseCases::AuthorizeOrganizationOperation.new(
-      role_assignment_reader: role_assignment_reader,
-      session_mfa_assurance: session_mfa_assurance,
+    Identity::Application::UseCases::AuthorizeBrandOperation.new(
+      authority:,
       clock: clock
     )
   end
@@ -91,12 +60,6 @@ module IdentityComposition
       membership_reader:
         AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceBranchMembershipReader.new,
       session_store: dependencies.session_store
-    )
-  end
-
-  def effective_role_assignments_query
-    Identity::Application::Queries::ListEffectiveRoleAssignments.new(
-      reader: Identity::Infrastructure::Adapters::ActiveRecordEffectiveRoleAssignmentsReader.new
     )
   end
 end

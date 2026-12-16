@@ -11,7 +11,7 @@ module Operations
         end
 
         def call(
-          organization_id:, branch_id:, job_id:, event_type:, actor_id:, reason:,
+          brand_id:, branch_id:, job_id:, event_type:, actor_id:, reason:,
           expected_version:, idempotency_key:
         )
           raise ArgumentError, "Print event is invalid" unless EVENTS.include?(event_type)
@@ -24,10 +24,10 @@ module Operations
           existing = repository.find_event(
             branch_id: branch_id, event_type: event_type, idempotency_key: key
           )
-          return replay(existing, organization_id, branch_id, job_id, actor_id, normalized_reason) if existing
+          return replay(existing, brand_id, branch_id, job_id, actor_id, normalized_reason) if existing
 
           snapshot = repository.transition(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             id: job_id,
             event_type: event_type,
@@ -42,16 +42,16 @@ module Operations
           existing = repository.find_event(
             branch_id: branch_id, event_type: event_type, idempotency_key: key
           )
-          replay(existing, organization_id, branch_id, job_id, actor_id, normalized_reason)
+          replay(existing, brand_id, branch_id, job_id, actor_id, normalized_reason)
         end
 
         private
 
         attr_reader :repository, :clock
 
-        def replay(event, organization_id, branch_id, job_id, actor_id, reason)
+        def replay(event, brand_id, branch_id, job_id, actor_id, reason)
           snapshot = event && repository.find(
-            organization_id: organization_id, branch_id: branch_id, id: event.job_id
+            brand_id: brand_id, branch_id: branch_id, id: event.job_id
           )
           unless snapshot && snapshot.id == job_id && event.actor_id == actor_id && event.reason == reason
             raise ArgumentError, "Print event key has different input"

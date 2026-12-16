@@ -37,7 +37,7 @@ RSpec.describe Identity::Infrastructure::Persistence::UserRecord do
       password_confirmation: decomposed_password
     )
     issued = Identity::Infrastructure::Adapters::DeviseCredentialAuthenticator.new.call(
-      organization_id: user.organization_id,
+      brand_id: user.brand_id,
       username: user.username,
       password: decomposed_password
     )

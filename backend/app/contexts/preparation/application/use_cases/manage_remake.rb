@@ -26,9 +26,6 @@ module Preparation
 
         def approve(authorization:, order_id:, case_id:, remake_id:, idempotency_key:)
           ensure_authorized!(authorization, :approve)
-          unless authorization.authority_kind == :owner
-            raise Domain::Errors::RuleViolation.new("forbidden", "Owner remake approval is required")
-          end
           operational_case!(authorization, order_id, case_id)
           repository.approve(
             remake_id: remake_id, case_id: case_id, idempotency_key: key!(idempotency_key),
@@ -60,7 +57,7 @@ module Preparation
 
         def operational_case!(authorization, order_id, case_id)
           result = case_gateway.find(
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             order_id: order_id,
             case_id: case_id

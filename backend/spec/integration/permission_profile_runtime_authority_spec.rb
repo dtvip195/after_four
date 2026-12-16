@@ -2,9 +2,8 @@ require "rails_helper"
 require "digest"
 
 RSpec.describe "Permission Profile PostgreSQL runtime authority" do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
-  let(:branch) { create(:branch_record, organization:, brand:) }
+  let(:brand) { create(:brand_record) }
+  let(:branch) { create(:branch_record, brand:) }
   let(:owner) do
     Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
       owner_code: "runtime-authority-owner",
@@ -15,7 +14,6 @@ RSpec.describe "Permission Profile PostgreSQL runtime authority" do
   let(:user) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
       brand_id: brand.id,
       classification: "staff"
     )
@@ -82,7 +80,7 @@ RSpec.describe "Permission Profile PostgreSQL runtime authority" do
       SQL
       session_secret,
       user.id,
-      organization.id,
+      brand.id,
       requested_branch,
       session.id,
       capability,

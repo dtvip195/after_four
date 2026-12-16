@@ -4,10 +4,10 @@ module Payments
       class ActiveRecordMobileCommandLookup
         SUPPORTED_OPERATIONS = %w[payment.cash.confirm].freeze
 
-        def call(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+        def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           return unless operation == "payment.cash.confirm"
           record = PaymentSettlementTransitionContextRecord.find_by(
-            organization_id:, branch_id:, actor_id:, order_id: target["order_id"],
+            brand_id:, branch_id:, actor_id:, order_id: target["order_id"],
             idempotency_key:, payment_method: "cash"
           )
           return unless record&.completed_at

@@ -36,9 +36,9 @@ No metrics, Docker socket, database console or dashboard is public. Send redacte
 | Disk/SSD | free space trend, volume/physical health | warn at approved runway, page on critical/health change |
 | CPU/memory/thermal | sustained pressure and OOM/restart | investigate capacity/thermal cause |
 | Cloudflare tunnel | connector health and public synthetic transaction | page on outage or unexpected route |
-| Tailscale/private Root | server device/Serve reachability from private probe | alert privately; never add public fallback |
+| LAN-only private Root | trusted TLS/DNS reachability from an approved same-LAN probe; firewall rule drift | alert on-site; never add public or remote fallback |
 | Security | repeated auth failure, Root/Owner recovery, privilege/support change, unknown Host/path probes | security review with redacted metadata |
-| Domain/certificates | domain, Cloudflare and tailnet HTTPS expiry/renewal | alert well before expiry |
+| Domain/certificates | public domain/Cloudflare and internal Root TLS expiry/renewal | alert well before expiry |
 | Queues/email | oldest due job, stale lease, terminal delivery/provider error | bounded operational escalation |
 
 Logs must be structured and redacted. Exclude cookies, authorization headers, tokens, credentials, WebAuthn payloads, recovery material, recipient content, connection URLs and provider secrets. The checked Windows Compose applies Docker `json-file` rotation to every long-running service, defaulting to five 10 MiB files per container (`AF_LOG_MAX_SIZE` and `AF_LOG_MAX_FILES`). Treat this as a local disk-safety ceiling, not durable audit retention: monitor Docker disk use, export only approved redacted security evidence, and define external retention/access before collection. Validate rendered `logging.options` and rehearse rotation before launch; never disable the bound merely to preserve incident logs.
@@ -47,7 +47,7 @@ Logs must be structured and redacted. Exclude cookies, authorization headers, to
 
 - **Power/PC/SSD loss:** preserve failed media, restore images/secrets/database onto a clean verified host, validate offline, then cut over.
 - **ISP/router/tunnel loss:** public application is unavailable; restore outbound connectivity. Never expose inbound router ports.
-- **VPN loss:** Root is unavailable by design; use named VPN recovery administrators.
+- **LAN/DNS/Root TLS loss:** Root is unavailable by design; recover on-site without creating a VPN, Tailscale or public fallback.
 - **Windows/WSL/Docker failure:** capture versions/events/storage, controlled restart, then verify every service and database ledger.
 - **Bad release/migration:** stop writers, preserve recovery point and evidence; prefer compatible rollback/forward repair. Irreversible schema change requires the DR/change process.
 - **Compromise:** isolate public/private connectors, revoke identities/keys, retain logs/storage, determine recovery point and rotate secrets before restoration.

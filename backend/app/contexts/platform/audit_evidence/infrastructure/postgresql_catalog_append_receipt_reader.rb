@@ -18,7 +18,7 @@ module Platform
           row = connection.raw_connection.exec_params(
             SQL,
             [
-              lookup.organization_id, lookup.actor_id, lookup.target_type, lookup.target_id,
+              lookup.brand_id, lookup.actor_id, lookup.target_type, lookup.target_id,
               lookup.operation, lookup.stable_attempt_key
             ]
           ).first

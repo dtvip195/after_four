@@ -220,14 +220,14 @@ module Preparation
         def validate_snapshot!(snapshot, dispatch)
           unless snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot) &&
               snapshot.order_id == dispatch.order_id && snapshot.branch_id == dispatch.branch_id &&
-              canonical_uuid(snapshot.organization_id) && !snapshot.items.empty?
+              canonical_uuid(snapshot.brand_id) && !snapshot.items.empty?
             fail_intake!("order_snapshot_scope_inconsistent", :evidence_integrity)
           end
         end
 
         def validate_existing!(ticket, dispatch, snapshot)
           unless ticket.dispatch_id == dispatch.id.to_s && ticket.order_id == dispatch.order_id &&
-              ticket.organization_id == snapshot.organization_id &&
+              ticket.brand_id == snapshot.brand_id &&
               ticket.branch_id == dispatch.branch_id && dispatch.status == "dispatched" &&
               ticket.order_number == snapshot.order_number &&
               ticket.service_channel == snapshot.channel &&
@@ -265,7 +265,7 @@ module Preparation
             id: id_generator.call,
             dispatch_id: dispatch.id.to_s,
             order_id: snapshot.order_id,
-            organization_id: snapshot.organization_id,
+            brand_id: snapshot.brand_id,
             branch_id: snapshot.branch_id,
             order_number: snapshot.order_number,
             service_channel: snapshot.channel,

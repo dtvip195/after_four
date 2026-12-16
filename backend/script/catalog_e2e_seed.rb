@@ -1,108 +1,15 @@
-require "json"
 require "digest"
+require "json"
 
 abort("Catalog E2E seed is forbidden in production") if Rails.env.production?
 
 password = "playwright catalog password"
-directory = OrganizationPlatformDirectoryComposition.use_case
-brand = Organization::Infrastructure::Persistence::BrandRecord.find_by(slug: "af-playwright")
-unless brand
-  created = PlatformAdministrationPersistenceComposition.transaction_boundary.call do
-    directory.create_brand(
-      id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
-      name: "AF Playwright",
-      slug: "af-playwright",
-      organization_name: "AFTER FOUR Playwright"
-    )
-  end
-  brand = Organization::Infrastructure::Persistence::BrandRecord.find(created.id)
-end
-organization = Organization::Infrastructure::Persistence::OrganizationRecord.find_by!(
-  id: brand.organization_id,
-  brand_id: brand.id
-)
-find_or_create_branch = lambda do |name|
-  existing = Organization::Infrastructure::Persistence::BranchRecord.find_by(
-    brand_id: brand.id,
-    organization_id: organization.id,
-    name:
-  )
-  next existing if existing
-
-  created = directory.create_branch(
-    brand_id: brand.id,
-    organization_id: organization.id,
-    name:,
-    timezone_name: "Asia/Ho_Chi_Minh"
-  )
-  Organization::Infrastructure::Persistence::BranchRecord.find(created.id)
-end
-branch = find_or_create_branch.call("Playwright Branch")
-other_branch = find_or_create_branch.call("Playwright Other Branch")
-approver = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
-  organization_id: organization.id,
-  username: "catalog-e2e-approver"
-)
-approver.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
-approver.password = password
-approver.password_confirmation = password
-approver.save!
-owner = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
-  organization_id: organization.id,
-  username: "catalog-e2e-owner"
-)
-owner.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
-owner.password = password
-owner.password_confirmation = password
-owner.save!
-reviewer = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
-  organization_id: organization.id,
-  username: "catalog-e2e-reviewer"
-)
-reviewer.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
-reviewer.password = password
-reviewer.password_confirmation = password
-reviewer.save!
-Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
-  user_id: owner.id,
-  organization_id: organization.id,
-  role_code: "owner",
-  branch_id: nil,
-  terminated_at: nil
+brand = BrandManagement::Infrastructure::Persistence::BrandRecord.find_or_create_by!(
+  slug: "af-playwright"
 ) do |record|
-  record.effective_from = 1.hour.ago
-  record.owner_approval_reference = SecureRandom.uuid
-  record.approved_by_user_id = approver.id
+  record.name = "AF Playwright"
+  record.platform_status = "active"
 end
-Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
-  user_id: reviewer.id,
-  organization_id: organization.id,
-  role_code: "owner",
-  branch_id: nil,
-  terminated_at: nil
-) do |record|
-  record.effective_from = 1.hour.ago
-  record.owner_approval_reference = SecureRandom.uuid
-  record.approved_by_user_id = approver.id
-end
-
-staff = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
-  organization_id: organization.id,
-  username: "catalog-e2e-staff"
-)
-staff.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
-staff.password = password
-staff.password_confirmation = password
-staff.save!
-unassigned_staff = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
-  organization_id: organization.id,
-  username: "catalog-e2e-unassigned"
-)
-unassigned_staff.assign_attributes(status: "active", failed_attempts: 0, locked_at: nil)
-unassigned_staff.password = password
-unassigned_staff.password_confirmation = password
-unassigned_staff.save!
 
 permission_owner = Identity::Infrastructure::Persistence::OwnerIdentityRecord
   .find_or_initialize_by(owner_code: "catalog-e2e-permission-owner")
@@ -114,6 +21,107 @@ permission_owner.assign_attributes(
 permission_owner.password = password
 permission_owner.password_confirmation = password
 permission_owner.save!
+owner_assignment = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+  .find_or_create_by!(owner_identity_id: permission_owner.id) do |record|
+    record.brand_id = brand.id
+    record.status = "active"
+    record.assigned_at = Time.current
+    record.assigned_by_type = "system_migration"
+    record.assigned_by_id = permission_owner.id
+  end
+raise "E2E Owner belongs to another Brand" unless owner_assignment.brand_id == brand.id
+
+branch_management = BrandManagement::Application::UseCases::ManageOwnerBrand.new(
+  repository: BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new,
+  unit_of_work: BrandManagement::Infrastructure::Persistence::ActiveRecordUnitOfWork.new,
+  onboarding_registrar: OwnerBranchOnboardingRegistrar.new,
+  audit_log: PlatformAdministrationAuditLog.new
+)
+owner_scope = BrandManagement::Application::Contracts::TrustedOwnerScope.__send__(
+  :issue,
+  owner_identity_id: permission_owner.id,
+  brand_id: brand.id
+)
+find_or_create_branch = lambda do |name|
+  existing = BrandManagement::Infrastructure::Persistence::BranchRecord.find_by(
+    brand_id: brand.id,
+    name:
+  )
+  next existing if existing
+
+  result = branch_management.call(
+    operation: :create_branch,
+    context: owner_scope,
+    name:,
+    timezone_name: "Asia/Ho_Chi_Minh"
+  )
+  raise "E2E Branch creation failed: #{result.error_code}" unless result.success?
+
+  BrandManagement::Infrastructure::Persistence::BranchRecord.find(
+    result.payload.fetch(:branch).fetch(:id)
+  )
+end
+branch = find_or_create_branch.call("Playwright Branch")
+other_branch = find_or_create_branch.call("Playwright Other Branch")
+
+beneficiary_configuration =
+  Payments::Infrastructure::Adapters::ActiveRecordBankTransferBeneficiaryConfiguration.new.fetch(
+    branch_reference: Payments::Application::Contracts::BranchReference.new(branch.id)
+  )
+unless beneficiary_configuration.configured?
+  PaymentComposition.beneficiary_configuration_administration.configure(
+    brand_id: brand.id,
+    branch_id: branch.id,
+    owner_assignment_id: owner_assignment.id,
+    bank_name: "Disposable Test Bank",
+    account_holder: "DISPOSABLE TEST BENEFICIARY",
+    account_number: "000011112222"
+  )
+end
+beneficiary_configuration =
+  Payments::Infrastructure::Adapters::ActiveRecordBankTransferBeneficiaryConfiguration.new.fetch(
+    branch_reference: Payments::Application::Contracts::BranchReference.new(branch.id)
+  )
+raise "E2E bank beneficiary configuration is not readable" unless beneficiary_configuration.configured?
+
+create_user = lambda do |username:, account_name:, classification:|
+  user = Identity::Infrastructure::Persistence::UserRecord.find_or_initialize_by(
+    brand_id: brand.id,
+    username:
+  )
+  user.assign_attributes(
+    account_name:,
+    classification:,
+    status: "active",
+    failed_attempts: 0,
+    locked_at: nil
+  )
+  user.password = password
+  user.password_confirmation = password
+  user.save!
+  user
+end
+
+manager = create_user.call(
+  username: "catalog-e2e-manager",
+  account_name: "Catalog E2E Manager",
+  classification: "manager"
+)
+reviewer = create_user.call(
+  username: "catalog-e2e-reviewer",
+  account_name: "Catalog E2E Reviewer",
+  classification: "manager"
+)
+staff = create_user.call(
+  username: "catalog-e2e-staff",
+  account_name: "Catalog E2E Staff",
+  classification: "staff"
+)
+unassigned_staff = create_user.call(
+  username: "catalog-e2e-unassigned",
+  account_name: "Catalog E2E Unassigned Staff",
+  classification: "staff"
+)
 
 create_permission_profile = lambda do |name:, description:, capability_codes:, report_grants: []|
   profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.find_or_create_by!(
@@ -165,60 +173,51 @@ staff_revision = create_permission_profile.call(
 
 assign_permission_profile = lambda do |user:, revision:|
   membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
-    .find_or_initialize_by(user_id: user.id, branch_id: branch.id, status: "active")
+    .find_or_initialize_by(user_id: user.id, branch_id: branch.id)
   membership.assign_attributes(
     brand_id: brand.id,
     permission_profile_revision_id: revision.id,
+    status: "active",
     assigned_at: membership.assigned_at || Time.current,
     assigned_by_owner_identity_id: permission_owner.id
   )
   membership.save!
 end
-assign_permission_profile.call(user: owner, revision: full_revision)
+assign_permission_profile.call(user: manager, revision: full_revision)
 assign_permission_profile.call(user: reviewer, revision: full_revision)
 assign_permission_profile.call(user: staff, revision: staff_revision)
 
-Identity::Infrastructure::Persistence::RoleAssignmentRecord.find_or_create_by!(
-  user_id: staff.id,
-  organization_id: organization.id,
-  brand_id: brand.id,
-  branch_id: branch.id,
-  role_code: "staff",
-  terminated_at: nil
-) do |record|
-  record.effective_from = 1.hour.ago
-  record.owner_approval_reference = SecureRandom.uuid
-  record.approved_by_user_id = approver.id
-end
-employee_link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.find_by(
-  user_id: staff.id,
-  organization_id: organization.id,
-  terminated_at: nil
-)
-unless employee_link
-  employee = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(organization_id: organization.id)
-  employee_link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.create!(
-    user_id: staff.id,
-    employee_id: employee.id,
-    organization_id: organization.id,
-    effective_from: 1.hour.ago,
-    owner_approval_reference: SecureRandom.uuid,
-    approved_by_user_id: approver.id
+ensure_employee_assignment = lambda do |user|
+  link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.find_by(
+    user_id: user.id,
+    brand_id: brand.id,
+    terminated_at: nil
   )
+  unless link
+    employee = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(brand_id: brand.id)
+    link = Identity::Infrastructure::Persistence::UserEmployeeLinkRecord.create!(
+      user_id: user.id,
+      employee_id: employee.id,
+      brand_id: brand.id,
+      effective_from: 1.hour.ago,
+      owner_approval_reference: SecureRandom.uuid,
+      approved_by_owner_assignment_id: owner_assignment.id
+    )
+  end
+  Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord.find_or_create_by!(
+    employee_id: link.employee_id,
+    branch_id: branch.id,
+    terminated_at: nil
+  ) do |record|
+    record.brand_id = brand.id
+    record.assignment_kind = "primary"
+    record.effective_from = 1.hour.ago
+    record.reason = "Playwright workforce acceptance"
+    record.owner_approval_reference = SecureRandom.uuid
+    record.approved_by_actor_reference = owner_assignment.id
+  end
 end
-Workforce::Infrastructure::Persistence::EmployeeBranchAssignmentRecord.find_or_create_by!(
-  organization_id: organization.id,
-  employee_id: employee_link.employee_id,
-  branch_id: branch.id,
-  terminated_at: nil
-) do |record|
-  record.brand_id = brand.id
-  record.assignment_kind = "primary"
-  record.effective_from = 1.hour.ago
-  record.reason = "Playwright Staff POS acceptance"
-  record.owner_approval_reference = SecureRandom.uuid
-  record.approved_by_actor_reference = approver.id
-end
+[ manager, reviewer, staff ].each { |user| ensure_employee_assignment.call(user) }
 
 pagination_category = Catalog::Infrastructure::Persistence::CategoryRecord.find_or_create_by!(
   brand_id: brand.id,
@@ -261,54 +260,48 @@ last_product_name = nil
 
   creation_key = format("playwright-pagination-price-%03d", sequence)
   price = Catalog::Infrastructure::Persistence::PriceVersionRecord.find_or_initialize_by(
-    organization_id: organization.id,
-    created_by_actor_id: owner.id,
+    brand_id: brand.id,
+    created_by_actor_id: manager.id,
     creation_request_id: creation_key
   )
   unless price.persisted?
     price.id = SecureRandom.uuid
     amount_minor = 9_007_199_254_740_992 + sequence
     effective_from = 1.day.ago
-    canonical_values = [
-      amount_minor,
-      branch.id,
-      brand.id,
-      owner.id,
-      effective_from.utc.iso8601(6),
-      nil,
-      organization.id,
-      variant.id
-    ]
-    price.assign_attributes(
+    normalized = {
       brand_id: brand.id,
       branch_id: branch.id,
+      created_by_actor_id: manager.id,
       variant_id: variant.id,
       amount_minor:,
+      effective_from:,
+      effective_until: nil
+    }
+    canonical = normalized.sort.map do |_key, value|
+      value.is_a?(Time) ? value.utc.iso8601(6) : value
+    end
+    creation_result = normalized.transform_keys(&:to_s).merge(
+      "id" => price.id,
+      "creation_request_id" => creation_key,
+      "amount_minor" => amount_minor.to_s,
+      "currency_code" => "VND",
+      "lifecycle_status" => "draft",
+      "effective_from" => effective_from.utc.iso8601(6),
+      "effective_until" => nil,
+      "submitted_at" => nil,
+      "published_at" => nil,
+      "cancelled_at" => nil,
+      "publication_decision_reference" => nil,
+      "lock_version" => 0
+    )
+    price.assign_attributes(
+      **normalized.except(:brand_id),
       currency_code: "VND",
       lifecycle_status: "draft",
-      effective_from:,
       creation_request_fingerprint: Digest::SHA256.hexdigest(
-        canonical_values.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F")
+        canonical.map { |value| value.nil? ? "<null>" : value.to_s }.join("\u001F")
       ),
-      creation_result: {
-        "id" => price.id,
-        "organization_id" => organization.id,
-        "brand_id" => brand.id,
-        "branch_id" => branch.id,
-        "variant_id" => variant.id,
-        "created_by_actor_id" => owner.id,
-        "creation_request_id" => creation_key,
-        "amount_minor" => amount_minor.to_s,
-        "currency_code" => "VND",
-        "lifecycle_status" => "draft",
-        "effective_from" => effective_from.utc.iso8601(6),
-        "effective_until" => nil,
-        "submitted_at" => nil,
-        "published_at" => nil,
-        "cancelled_at" => nil,
-        "publication_decision_reference" => nil,
-        "lock_version" => 0
-      }
+      creation_result:
     )
     price.save!
     price.update!(lifecycle_status: "submitted", submitted_at: 2.days.ago)
@@ -318,37 +311,64 @@ last_product_name = nil
       publication_decision_reference: SecureRandom.uuid
     )
   end
-  assortment = Catalog::Infrastructure::Persistence::BranchAssortmentRecord.find_or_initialize_by(
+  Catalog::Infrastructure::Persistence::BranchAssortmentRecord.find_or_initialize_by(
     branch_id: branch.id,
     variant_id: variant.id
-  )
-  assortment.assign_attributes(
-    organization_id: organization.id,
-    brand_id: brand.id,
-    included: true,
-    available: true,
-    position: sequence
-  )
-  assortment.save!
+  ).tap do |assortment|
+    assortment.assign_attributes(
+      brand_id: brand.id,
+      included: true,
+      available: true,
+      position: sequence
+    )
+    assortment.save!
+  end
   last_product_name = product_name
 end
 
-menu = Catalog::Infrastructure::Persistence::BranchMenuRecord.find_or_initialize_by(branch_id: branch.id)
-menu.assign_attributes(
-  organization_id: organization.id,
-  brand_id: brand.id,
-  publication_status: "published",
-  published_at: Time.now.utc,
-  publication_revision: [ menu.publication_revision.to_i, 1 ].max
-)
-menu.save!
+Catalog::Infrastructure::Persistence::BranchMenuRecord.find_or_initialize_by(
+  branch_id: branch.id
+).tap do |menu|
+  menu.assign_attributes(
+    brand_id: brand.id,
+    publication_status: "published",
+    published_at: Time.current,
+    publication_revision: [ menu.publication_revision.to_i, 1 ].max
+  )
+  menu.save!
+end
+
+onboarding = BranchOnboardingComposition.use_case
+profile = onboarding.list(brand_id: brand.id).find { |candidate| candidate.fetch(:branch_id) == branch.id }
+raise "E2E Branch onboarding profile is missing" unless profile
+unless profile.fetch(:onboarding_status) == "active"
+  profile = onboarding.configure(
+    branch_id: branch.id,
+    brand_id: brand.id,
+    actor_type: "brand_owner",
+    actor_id: permission_owner.id,
+    settings: {
+      service_mode: "counter",
+      opening_time: "07:00",
+      closing_time: "22:00"
+    },
+    expected_version: profile.fetch(:version)
+  )
+  profile = onboarding.activate(
+    branch_id: branch.id,
+    brand_id: brand.id,
+    actor_type: "brand_owner",
+    actor_id: permission_owner.id,
+    expected_version: profile.fetch(:version)
+  )
+end
+raise "E2E Branch activation failed" unless profile.fetch(:onboarding_status) == "active"
 
 puts "E2E_FIXTURE=#{JSON.generate(
-  organization_id: organization.id,
   brand_id: brand.id,
   branch_id: branch.id,
   other_branch_id: other_branch.id,
-  username: owner.username,
+  username: manager.username,
   reviewer_username: reviewer.username,
   staff_username: staff.username,
   unassigned_username: unassigned_staff.username,

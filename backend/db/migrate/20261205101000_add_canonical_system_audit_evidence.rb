@@ -48,7 +48,8 @@ class AddCanonicalSystemAuditEvidence < ActiveRecord::Migration[8.1]
         );
     SQL
 
-    execute Platform::AuditEvidence::Infrastructure::PreparationTicketRegistrations::CATALOG_INSERT_SQL
+    execute Platform::AuditEvidence::Infrastructure::PreparationTicketRegistrations
+      .system_catalog_insert_sql(catalog_table: "public.organization_audit_event_catalog")
     execute system_append_function_sql
   end
 

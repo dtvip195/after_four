@@ -1,36 +1,28 @@
 require "rails_helper"
 
 RSpec.describe "Inventory API", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "stage-d-inventory-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id,
-      organization_id: organization.id,
-      role_code: "owner",
-      effective_from: now - 1.hour,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
 
   it "creates a Branch-scoped material and returns an explicitly uninitialized position" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.inventory.manage")
-    grant_owner_mfa("pos.inventory.read")
+    grant_workforce_capability("pos.inventory.manage")
+    grant_workforce_capability("pos.inventory.read")
 
     post "/api/v1/branches/#{branch.id}/inventory/materials",
       params: {
@@ -72,7 +64,7 @@ RSpec.describe "Inventory API", type: :request do
 
   it "rejects malformed or oversized movement pagination input" do
     cookie, = sign_in_owner
-    grant_owner_mfa("pos.inventory.read")
+    grant_workforce_capability("pos.inventory.read")
 
     get "/api/v1/branches/#{branch.id}/inventory?movement_cursor=invalid",
       headers: { "Cookie" => cookie }
@@ -85,20 +77,20 @@ RSpec.describe "Inventory API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_request")
   end
 
-  it "fails closed without Session MFA and keeps cost visibility separately authorized" do
+  it "fails closed without grants and keeps cost visibility separately authorized" do
     cookie, = sign_in_owner
 
     get "/api/v1/branches/#{branch.id}/inventory", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    grant_owner_mfa("pos.inventory.read")
+    grant_workforce_capability("pos.inventory.read")
     get "/api/v1/branches/#{branch.id}/inventory", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
 
     get "/api/v1/branches/#{branch.id}/inventory/cost-report", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:forbidden)
+    expect(response).to have_http_status(:not_found)
 
-    grant_owner_mfa("pos.inventory.cost.read")
+    grant_workforce_capability("pos.inventory.cost.read")
     get "/api/v1/branches/#{branch.id}/inventory/cost-report", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.dig("data", "attributes")).to include(
@@ -107,9 +99,9 @@ RSpec.describe "Inventory API", type: :request do
     )
   end
 
-  it "requires action-bound step-up before Recipe approval" do
+  it "uses the Permission Profile capability without a separate workforce MFA step" do
     cookie, csrf = sign_in_owner
-    grant_owner_mfa("pos.inventory.approve")
+    grant_workforce_capability("pos.inventory.approve")
 
     post "/api/v1/branches/#{branch.id}/inventory/recipes/#{SecureRandom.uuid}/approvals",
       params: { data: {} },
@@ -118,8 +110,8 @@ RSpec.describe "Inventory API", type: :request do
       ),
       as: :json
 
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body.dig("error", "code")).to eq("action_step_up_required")
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
   end
 
   private
@@ -129,24 +121,14 @@ RSpec.describe "Inventory API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [
-      response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token")
-    ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id,
-      user_id: owner.id,
-      organization_id: organization.id,
-      branch_id: nil,
-      action_code: action_code,
-      factor_class: "test",
-      verified_at: now - 1.minute,
-      expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def mutation_headers(cookie, csrf, idempotency_key)

@@ -11,7 +11,7 @@ module Customers
           @protection = protection
         end
 
-        def register(organization_id:, brand_id:, branch_id:, actor_id:, attributes:,
+        def register(brand_id:, branch_id:, actor_id:, attributes:,
           idempotency_key:, now:, id: SecureRandom.uuid)
           phone = Domain::ValueObjects::VietnameseMobileNumber.parse(attributes.fetch(:phone))
           payload = profile_payload(attributes, phone: phone.to_s)
@@ -21,7 +21,7 @@ module Customers
 
           CustomerProfileRecord.transaction do
             replay = CustomerProfileRecord.find_by(
-              organization_id: organization_id,
+              brand_id: brand_id,
               creation_idempotency_key: key
             )
             if replay
@@ -32,7 +32,7 @@ module Customers
             end
 
             admission = CustomerPhoneAdmissionRecord.lock.find_by(
-              organization_id: organization_id, phone_digest: digest
+              brand_id: brand_id, phone_digest: digest
             )
             if admission
               raise Domain::Errors::RuleViolation.new(
@@ -43,7 +43,6 @@ module Customers
 
             profile = CustomerProfileRecord.create!(
               id: id,
-              organization_id: organization_id,
               brand_id: brand_id,
               created_branch_id: branch_id,
               lifecycle_status: "active",
@@ -62,7 +61,7 @@ module Customers
             )
             CustomerPhoneAdmissionRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: organization_id,
+              brand_id: brand_id,
               phone_digest: digest,
               admission_state: "current",
               customer_profile_id: profile.id,
@@ -74,7 +73,7 @@ module Customers
           result
         rescue ActiveRecord::RecordNotUnique
           replay = CustomerProfileRecord.find_by(
-            organization_id: organization_id, creation_idempotency_key: key
+            brand_id: brand_id, creation_idempotency_key: key
           )
           return replay_registration!(
             replay, brand_id:, branch_id:, actor_id:, phone_digest: digest, payload:
@@ -88,9 +87,9 @@ module Customers
           raise Domain::Errors::RuleViolation.new("invalid_request", "Customer registration is invalid")
         end
 
-        def search(organization_id:, branch_id:, actor_id:, query:, now:)
+        def search(brand_id:, branch_id:, actor_id:, query:, now:)
           text = query.to_s.strip
-          scope = CustomerProfileRecord.where(organization_id: organization_id)
+          scope = CustomerProfileRecord.where(brand_id: brand_id)
             .where.not(lifecycle_status: "anonymized")
           records = if uuid?(text)
             scope.where(id: text.downcase).limit(10).to_a
@@ -107,8 +106,8 @@ module Customers
           []
         end
 
-        def find(organization_id:, branch_id:, actor_id:, customer_id:, now:, reveal_contact: false)
-          record = profile!(organization_id, customer_id)
+        def find(brand_id:, branch_id:, actor_id:, customer_id:, now:, reveal_contact: false)
+          record = profile!(brand_id, customer_id)
           payload = protection.decrypt(record.profile_ciphertext)
           fields = %w[id display_name preferred_language lifecycle_status]
           fields.concat(%w[phone email]) if reveal_contact
@@ -117,11 +116,11 @@ module Customers
           detail(record, payload, reveal_contact: reveal_contact)
         end
 
-        def correct(organization_id:, branch_id:, actor_id:, customer_id:, attributes:,
+        def correct(brand_id:, branch_id:, actor_id:, customer_id:, attributes:,
           expected_version:, now:)
           result = nil
           CustomerProfileRecord.transaction do
-            record = CustomerProfileRecord.lock.find_by!(id: customer_id, organization_id: organization_id)
+            record = CustomerProfileRecord.lock.find_by!(id: customer_id, brand_id: brand_id)
             ensure_mutable!(record)
             ensure_version!(record, expected_version)
             current = protection.decrypt(record.profile_ciphertext)
@@ -155,7 +154,7 @@ module Customers
           raise Domain::Errors::RuleViolation.new("invalid_request", "Customer correction is invalid")
         end
 
-        def record_consent(organization_id:, branch_id:, actor_id:, customer_id:, purpose_code:,
+        def record_consent(brand_id:, branch_id:, actor_id:, customer_id:, purpose_code:,
           decision:, notice_version:, collection_context:, idempotency_key:, now:)
           purpose = purpose_code.to_s
           outcome = decision.to_s
@@ -164,10 +163,10 @@ module Customers
           notice = required_text(notice_version, 80)
           context = required_text(collection_context, 80)
           key = command_key(idempotency_key)
-          profile = profile!(organization_id, customer_id)
+          profile = profile!(brand_id, customer_id)
           ensure_mutable!(profile)
           existing = CustomerConsentEventRecord.find_by(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           return replay_consent!(existing, profile_id: profile.id, branch_id:, actor_id:,
             purpose:, outcome:, notice:, context:) if existing
@@ -175,7 +174,7 @@ module Customers
           event = CustomerConsentEventRecord.create!(
             id: SecureRandom.uuid,
             customer_profile_id: profile.id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             purpose_code: purpose,
             decision: outcome,
@@ -190,27 +189,27 @@ module Customers
           raise_not_found!
         rescue ActiveRecord::RecordNotUnique
           existing = CustomerConsentEventRecord.find_by!(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           replay_consent!(existing, profile_id: profile.id, branch_id:, actor_id:,
             purpose:, outcome:, notice:, context:)
         end
 
-        def add_note(organization_id:, branch_id:, actor_id:, customer_id:, note:,
+        def add_note(brand_id:, branch_id:, actor_id:, customer_id:, note:,
           idempotency_key:, now:)
-          profile = profile!(organization_id, customer_id)
+          profile = profile!(brand_id, customer_id)
           ensure_mutable!(profile)
           text = required_text(note, 500)
           key = command_key(idempotency_key)
           existing = CustomerServiceNoteRecord.find_by(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           return replay_note!(existing, profile_id: profile.id, branch_id:, actor_id:, text:) if existing
 
           record = CustomerServiceNoteRecord.create!(
             id: SecureRandom.uuid,
             customer_profile_id: profile.id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             note_ciphertext: protection.encrypt("note" => text),
             actor_id: actor_id,
@@ -222,18 +221,18 @@ module Customers
           raise_not_found!
         rescue ActiveRecord::RecordNotUnique
           existing = CustomerServiceNoteRecord.find_by!(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           replay_note!(existing, profile_id: profile.id, branch_id:, actor_id:, text:)
         end
 
-        def open_privacy_case(organization_id:, actor_id:, customer_id:, request_type:,
+        def open_privacy_case(brand_id:, actor_id:, customer_id:, request_type:,
           policy_code:, idempotency_key:, now:, id: SecureRandom.uuid)
-          profile = profile!(organization_id, customer_id)
+          profile = profile!(brand_id, customer_id)
           key = command_key(idempotency_key)
           policy = required_text(policy_code, 80)
           existing = CustomerPrivacyCaseRecord.find_by(
-            organization_id: organization_id, idempotency_key: key
+            brand_id: brand_id, idempotency_key: key
           )
           if existing
             unless existing.customer_profile_id == profile.id && existing.request_type == request_type.to_s &&
@@ -247,7 +246,7 @@ module Customers
           record = CustomerPrivacyCaseRecord.create!(
             id: id,
             customer_profile_id: profile.id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             request_type: request_type,
             status: "received",
             verification_state: "pending",
@@ -264,15 +263,15 @@ module Customers
           raise_not_found!
         rescue ActiveRecord::RecordNotUnique
           replay_privacy_case!(
-            organization_id:, customer_id:, request_type:, actor_id:, policy_code: policy,
+            brand_id:, customer_id:, request_type:, actor_id:, policy_code: policy,
             idempotency_key: key
           )
         end
 
-        def decide_privacy_case(organization_id:, branch_id:, actor_id:, customer_id:,
+        def decide_privacy_case(brand_id:, branch_id:, actor_id:, customer_id:,
           case_id:, decision:, verification_state:, reason:, expected_version:, now:)
           record = CustomerPrivacyCaseRecord.lock.find_by!(
-            id: case_id, customer_profile_id: customer_id, organization_id: organization_id
+            id: case_id, customer_profile_id: customer_id, brand_id: brand_id
           )
           unless record.status.in?(%w[received verifying]) &&
               verification_state.to_s.in?(%w[verified failed]) &&
@@ -293,7 +292,7 @@ module Customers
             completed_at: decision.to_s == "reject" ? now : nil,
             updated_at: now
           )
-          profile = profile!(organization_id, customer_id)
+          profile = profile!(brand_id, customer_id)
           record_access!(profile, branch_id:, actor_id:, access_kind: "privacy_case_decision",
             purpose_code: "privacy_rights_review", field_set: %w[verification_state decision], now:)
           privacy_case_view(record)
@@ -303,23 +302,23 @@ module Customers
           raise_invalid!
         end
 
-        def anonymize(organization_id:, branch_id:, actor_id:, customer_id:, privacy_case_id:,
+        def anonymize(brand_id:, branch_id:, actor_id:, customer_id:, privacy_case_id:,
           expected_version:, now:)
           result = nil
           CustomerProfileRecord.transaction do
-            record = CustomerProfileRecord.lock.find_by!(id: customer_id, organization_id: organization_id)
+            record = CustomerProfileRecord.lock.find_by!(id: customer_id, brand_id: brand_id)
             ensure_mutable!(record)
             ensure_version!(record, expected_version)
             privacy_case = CustomerPrivacyCaseRecord.lock.find_by!(
               id: privacy_case_id,
               customer_profile_id: record.id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               request_type: "anonymization",
               status: "approved",
               verification_state: "verified"
             )
             admission = CustomerPhoneAdmissionRecord.lock.find_by!(
-              organization_id: organization_id,
+              brand_id: brand_id,
               customer_profile_id: record.id,
               admission_state: "current"
             )
@@ -355,18 +354,17 @@ module Customers
           raise_not_found!
         end
 
-        def profile_for_operation(organization_id:, customer_id:)
-          record = profile!(organization_id, customer_id)
+        def profile_for_operation(brand_id:, customer_id:)
+          record = profile!(brand_id, customer_id)
           {
             id: record.id,
-            organization_id: record.organization_id,
             brand_id: record.brand_id,
             lifecycle_status: record.lifecycle_status
           }
         end
 
-        def record_order_association(organization_id:, branch_id:, actor_id:, customer_id:, now:)
-          record = profile!(organization_id, customer_id)
+        def record_order_association(brand_id:, branch_id:, actor_id:, customer_id:, now:)
+          record = profile!(brand_id, customer_id)
           record_access!(record, branch_id:, actor_id:, access_kind: "order_association",
             purpose_code: "customer_service", field_set: %w[customer_profile_id order_id], now:)
         end
@@ -392,7 +390,7 @@ module Customers
         def change_phone!(record, phone, now)
           digest = protection.digest(phone.to_s)
           conflict = CustomerPhoneAdmissionRecord.lock.find_by(
-            organization_id: record.organization_id, phone_digest: digest
+            brand_id: record.brand_id, phone_digest: digest
           )
           if conflict
             raise Domain::Errors::RuleViolation.new(
@@ -401,7 +399,7 @@ module Customers
             )
           end
           current = CustomerPhoneAdmissionRecord.lock.find_by!(
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             customer_profile_id: record.id,
             admission_state: "current"
           )
@@ -414,7 +412,7 @@ module Customers
           )
           CustomerPhoneAdmissionRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             phone_digest: digest,
             admission_state: "current",
             customer_profile_id: record.id,
@@ -465,10 +463,10 @@ module Customers
             .map { |record| privacy_case_view(record) }
         end
 
-        def replay_privacy_case!(organization_id:, customer_id:, request_type:, actor_id:,
+        def replay_privacy_case!(brand_id:, customer_id:, request_type:, actor_id:,
           policy_code:, idempotency_key:)
           existing = CustomerPrivacyCaseRecord.find_by!(
-            organization_id: organization_id, idempotency_key: idempotency_key
+            brand_id: brand_id, idempotency_key: idempotency_key
           )
           unless existing.customer_profile_id == customer_id && existing.request_type == request_type.to_s &&
               existing.opened_by_actor_id == actor_id && existing.policy_code == policy_code
@@ -553,8 +551,8 @@ module Customers
           [ note_view(record), true ]
         end
 
-        def profile!(organization_id, customer_id)
-          CustomerProfileRecord.find_by!(id: customer_id, organization_id: organization_id)
+        def profile!(brand_id, customer_id)
+          CustomerProfileRecord.find_by!(id: customer_id, brand_id: brand_id)
         rescue ActiveRecord::RecordNotFound
           raise_not_found!
         end
@@ -563,7 +561,7 @@ module Customers
           CustomerDataAccessEventRecord.create!(
             id: SecureRandom.uuid,
             customer_profile_id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: branch_id,
             actor_id: actor_id,
             access_kind: access_kind,

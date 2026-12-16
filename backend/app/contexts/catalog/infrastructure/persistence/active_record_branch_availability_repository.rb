@@ -5,14 +5,14 @@ module Catalog
         include Application::Ports::BranchAvailabilityRepository
         Port = Application::Ports::BranchAvailabilityRepository
 
-        def list(organization_id:, branch_id:)
+        def list(brand_id:, branch_id:)
           rows = BranchAssortmentRecord
             .joins("JOIN product_variants ON product_variants.id = catalog_branch_assortments.variant_id")
             .joins("JOIN products ON products.id = product_variants.product_id")
-            .where(organization_id: organization_id, branch_id: branch_id, included: true)
+            .where(brand_id: brand_id, branch_id: branch_id, included: true)
             .order("products.name", "product_variants.name", "catalog_branch_assortments.id")
             .pluck(
-              "catalog_branch_assortments.id", "catalog_branch_assortments.organization_id",
+              "catalog_branch_assortments.id", "catalog_branch_assortments.brand_id",
               "catalog_branch_assortments.branch_id", "catalog_branch_assortments.variant_id",
               "products.name", "product_variants.name",
               "catalog_branch_assortments.available", "catalog_branch_assortments.lock_version"
@@ -44,7 +44,7 @@ module Catalog
         def snapshot(row, latest)
           Port::Snapshot.new(
             assortment_id: row[0].to_s,
-            organization_id: row[1].to_s,
+            brand_id: row[1].to_s,
             branch_id: row[2].to_s,
             variant_id: row[3].to_s,
             product_name: row[4],
@@ -61,7 +61,7 @@ module Catalog
         def event(record)
           Port::Event.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             assortment_id: record.catalog_branch_assortment_id.to_s,
             variant_id: record.catalog_variant_id.to_s,

@@ -70,7 +70,7 @@ RSpec.describe Payments::Application::UseCases::ExecuteRefund do
 
   def refund(status:, attempts:, succeeded_at: nil)
     Port::Refund.new(
-      id: SecureRandom.uuid, organization_id: SecureRandom.uuid,
+      id: SecureRandom.uuid, brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid, order_id: SecureRandom.uuid,
       payment_id: SecureRandom.uuid, amount: 50_000, currency_code: "VND",
       refund_method: "bank_manual", status: status,
@@ -83,10 +83,10 @@ RSpec.describe Payments::Application::UseCases::ExecuteRefund do
   def financial_authorization(now)
     Payments::Application::Contracts::FinancialOperationAuthorization.__send__(
       :issue,
-      actor_id: SecureRandom.uuid, organization_id: SecureRandom.uuid,
+      actor_id: SecureRandom.uuid, brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid, session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid, capability: "pos.payments.refund.execute",
-      authority_kind: :owner, role_assignment_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile, membership_reference: SecureRandom.uuid,
       employee_reference: nil, assurance_reference: SecureRandom.uuid,
       authorized_at: now
     )

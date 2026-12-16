@@ -48,7 +48,7 @@ module Payments
         SQL
 
         def reference_state(
-          organization_id:, payment_id:, external_reference_digest:, authorization: nil,
+          brand_id:, payment_id:, external_reference_digest:, authorization: nil,
           session_secret: nil
         )
           if guarded_runtime?(ReconciliationEvidenceRecord.connection)
@@ -64,7 +64,7 @@ module Payments
           end
 
           matches = ReconciliationEvidenceRecord.where(
-            organization_id: organization_id,
+            brand_id: brand_id,
             external_reference_digest: external_reference_digest,
             source_type: "bank_observation"
           )
@@ -77,7 +77,7 @@ module Payments
         end
 
         def record_evidence(
-          organization_id:, branch_id:, order_id:, payment_id:, source_type:, classification:,
+          brand_id:, branch_id:, order_id:, payment_id:, source_type:, classification:,
           amount:, currency_code:, external_reference_digest:, evidence_digest:,
           idempotency_key:, actor_id:, observed_at:, now:, authorization: nil,
           session_secret: nil, beneficiary_configuration_version: nil,
@@ -94,7 +94,7 @@ module Payments
             ).first
             beneficiary_context = bind_beneficiary_context(
               evidence_id: row.fetch("evidence_id"), source_type: source_type,
-              organization_id: organization_id, branch_id: branch_id,
+              brand_id: brand_id, branch_id: branch_id,
               actor_id: actor_id, authorization: authorization, session_secret: session_secret,
               configuration_version: beneficiary_configuration_version,
               configuration_digest: beneficiary_configuration_digest, now: now,
@@ -108,18 +108,18 @@ module Payments
           end
 
           existing = ReconciliationEvidenceRecord.find_by(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             idempotency_key: idempotency_key
           )
           return replay(
             existing, source_type:, amount:, currency_code:, evidence_digest:,
-            organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+            brand_id:, branch_id:, actor_id:, authorization:, session_secret:,
             beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
           ) if existing
 
           evidence = ReconciliationEvidenceRecord.create!(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id,
             payment_id: payment_id,
@@ -136,7 +136,7 @@ module Payments
             updated_at: now
           )
           record = ReconciliationCaseRecord.create!(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id,
             payment_id: payment_id,
@@ -150,7 +150,7 @@ module Payments
           )
           bind_beneficiary_context(
             evidence_id: evidence.id, source_type: source_type,
-            organization_id: organization_id, branch_id: branch_id, actor_id: actor_id,
+            brand_id: brand_id, branch_id: branch_id, actor_id: actor_id,
             authorization: authorization, session_secret: session_secret,
             configuration_version: beneficiary_configuration_version,
             configuration_digest: beneficiary_configuration_digest, now: now,
@@ -159,13 +159,13 @@ module Payments
           Result.new(reconciliation_case: snapshot(record), replayed: false, audit_recorded: false)
         rescue ActiveRecord::RecordNotUnique
           existing = ReconciliationEvidenceRecord.find_by!(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             idempotency_key: idempotency_key
           )
           replay(
             existing, source_type:, amount:, currency_code:, evidence_digest:,
-            organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+            brand_id:, branch_id:, actor_id:, authorization:, session_secret:,
             beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
           )
         rescue ActiveRecord::RecordNotFound => error
@@ -175,7 +175,7 @@ module Payments
         end
 
         def approve(
-          case_id:, organization_id:, branch_id:, order_id:, authorization:, idempotency_key:,
+          case_id:, brand_id:, branch_id:, order_id:, authorization:, idempotency_key:,
           now:, transaction: nil, session_secret: nil, **
         )
           if guarded_runtime?(ReconciliationCaseRecord.connection)
@@ -193,7 +193,7 @@ module Payments
 
           record = ReconciliationCaseRecord.lock.find_by!(
             id: case_id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id
           )
@@ -208,7 +208,7 @@ module Payments
             )
           end
           if ReconciliationEvidenceRecord.where(
-            organization_id: organization_id,
+            brand_id: brand_id,
             external_reference_digest: evidence.external_reference_digest,
             source_type: "bank_observation"
           ).where.not(id: evidence.id).exists?
@@ -250,7 +250,7 @@ module Payments
             actor_id: authorization.actor_id,
             session_id: authorization.session_id,
             correlation_id: authorization.correlation_id,
-            role_assignment_reference: authorization.role_assignment_reference,
+            membership_reference: authorization.membership_reference,
             employee_reference: authorization.employee_reference,
             assurance_reference: authorization.assurance_reference,
             capability: authorization.capability,
@@ -269,7 +269,7 @@ module Payments
         end
 
         def decide(
-          decision:, reason_digest:, case_id:, organization_id:, branch_id:, order_id:,
+          decision:, reason_digest:, case_id:, brand_id:, branch_id:, order_id:,
           authorization:, idempotency_key:, now:, transaction: nil, session_secret: nil, **
         )
           if guarded_runtime?(ReconciliationCaseRecord.connection)
@@ -288,7 +288,7 @@ module Payments
 
           record = ReconciliationCaseRecord.lock.find_by!(
             id: case_id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             order_id: order_id
           )
@@ -331,7 +331,7 @@ module Payments
             actor_id: authorization.actor_id,
             session_id: authorization.session_id,
             correlation_id: authorization.correlation_id,
-            role_assignment_reference: authorization.role_assignment_reference,
+            membership_reference: authorization.membership_reference,
             employee_reference: authorization.employee_reference,
             assurance_reference: authorization.assurance_reference,
             capability: authorization.capability,
@@ -357,7 +357,7 @@ module Payments
 
         def replay(
           existing, source_type:, amount:, currency_code:, evidence_digest:,
-          organization_id:, branch_id:, actor_id:, authorization:, session_secret:,
+          brand_id:, branch_id:, actor_id:, authorization:, session_secret:,
           beneficiary_configuration_version:, beneficiary_configuration_digest:, now:
         )
           unless existing.source_type == source_type && existing.amount == amount &&
@@ -369,7 +369,7 @@ module Payments
 
           bind_beneficiary_context(
             evidence_id: existing.id, source_type: source_type,
-            organization_id: organization_id, branch_id: branch_id, actor_id: actor_id,
+            brand_id: brand_id, branch_id: branch_id, actor_id: actor_id,
             authorization: authorization, session_secret: session_secret,
             configuration_version: beneficiary_configuration_version,
             configuration_digest: beneficiary_configuration_digest, now: now,
@@ -380,7 +380,7 @@ module Payments
         end
 
         def bind_beneficiary_context(
-          evidence_id:, source_type:, organization_id:, branch_id:, actor_id:, authorization:,
+          evidence_id:, source_type:, brand_id:, branch_id:, actor_id:, authorization:,
           session_secret:, configuration_version:, configuration_digest:, now:, guarded:
         )
           return nil unless source_type == "bank_observation"
@@ -408,7 +408,7 @@ module Payments
             payment_reconciliation_evidence_id: evidence_id
           )
           if existing
-            unless existing.organization_id.to_s == organization_id.to_s &&
+            unless existing.brand_id.to_s == brand_id.to_s &&
                 existing.branch_id.to_s == branch_id.to_s &&
                 existing.recorded_by_actor_id.to_s == actor_id.to_s &&
                 existing.configuration_version == configuration_version &&
@@ -422,7 +422,7 @@ module Payments
 
           context = ReconciliationBeneficiaryContextRecord.create!(
             payment_reconciliation_evidence_id: evidence_id,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             recorded_by_actor_id: actor_id,
             configuration_version: configuration_version,
@@ -439,13 +439,13 @@ module Payments
           )
           Application::Ports::ReconciliationRepository::Case.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             order_id: record.order_id.to_s,
             payment_id: record.payment_id.to_s,
             evidence: Application::Ports::ReconciliationRepository::Evidence.new(
               id: evidence.id.to_s,
-              organization_id: evidence.organization_id.to_s,
+              brand_id: evidence.brand_id.to_s,
               branch_id: evidence.branch_id.to_s,
               order_id: evidence.order_id.to_s,
               payment_id: evidence.payment_id.to_s,
@@ -471,7 +471,7 @@ module Payments
         def snapshot_from_row(row, beneficiary_context: nil)
           evidence = Application::Ports::ReconciliationRepository::Evidence.new(
             id: row.fetch("evidence_id"),
-            organization_id: row.fetch("organization_id"),
+            brand_id: row.fetch("brand_id"),
             branch_id: row.fetch("branch_id"),
             order_id: row.fetch("order_id"),
             payment_id: row.fetch("payment_id"),
@@ -488,7 +488,7 @@ module Payments
           )
           Application::Ports::ReconciliationRepository::Case.new(
             id: row.fetch("case_id"),
-            organization_id: row.fetch("organization_id"),
+            brand_id: row.fetch("brand_id"),
             branch_id: row.fetch("branch_id"),
             order_id: row.fetch("order_id"),
             payment_id: row.fetch("payment_id"),
@@ -510,10 +510,10 @@ module Payments
           end
 
           [
-            session_secret, authorization.actor_id, authorization.organization_id,
+            session_secret, authorization.actor_id, authorization.brand_id,
             authorization.branch_id, authorization.session_id, authorization.correlation_id,
             authorization.capability, authorization.authority_kind.to_s,
-            authorization.role_assignment_reference, authorization.employee_reference,
+            authorization.membership_reference, authorization.employee_reference,
             authorization.assurance_reference, authorization.authorized_at.iso8601(6)
           ]
         end

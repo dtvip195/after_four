@@ -1,9 +1,15 @@
 import { messages } from "@after-four/contracts"
 
-import { createCredential } from "@/lib/webauthn"
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
-import type { BusinessActionIntent } from "@/features/auth/business-webauthn-api"
+type IntentValue = boolean | number | string | null | IntentValue[] | { [key: string]: IntentValue }
+
+type BusinessActionIntent = {
+  resource_type: string
+  resource_reference: string
+  approval_decision: string
+  attributes: Record<string, IntentValue>
+}
 
 const ownerCsrfKey = "after-four.owner-csrf-token"
 
@@ -49,14 +55,6 @@ async function signOutOwner() {
   sessionStorage.removeItem(ownerCsrfKey)
 }
 
-async function acceptOwnerInvitation(token: string, nickname: string) {
-  const options = asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/invitation/options", { method: "POST", body: { token } }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/invitation/verification", {
-    method: "POST", body: { token, ceremony_id: options.ceremony_id, nickname, ...created },
-  }))
-}
-
 async function ownerStepUp(actionCode: string, targetId?: string, intent?: BusinessActionIntent) {
   await ownerRequest("/api/v1/owner/step-up/options", {
     method: "POST", csrf: true,
@@ -73,38 +71,6 @@ async function ownerStepUp(actionCode: string, targetId?: string, intent?: Busin
       ...(intent ? { intent } : {}),
     },
   })
-}
-
-async function registerOwnerFactor(nickname: string) {
-  await ownerStepUp("platform.owner.factor.manage")
-  const options = asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/factors/options", {
-    method: "POST", csrf: true, body: {},
-  }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/factors/verification", {
-    method: "POST", csrf: true,
-    body: { ceremony_id: options.ceremony_id, nickname, ...created },
-  }))
-}
-
-async function revokeOwnerFactor(credentialId: string, reason: string) {
-  await ownerStepUp("platform.owner.factor.revoke", credentialId)
-  const result = asRecord(await ownerRequest(`/api/v1/owner/migration/webauthn/factors/${credentialId}`, {
-    method: "DELETE", csrf: true, body: { reason },
-  }))
-  clearOwnerCsrf()
-  window.dispatchEvent(new Event("after-four:owner-session-expired"))
-  return result
-}
-
-async function recoverOwnerIdentity(token: string, nickname: string) {
-  const options = asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/recovery/options", {
-    method: "POST", body: { token },
-  }))
-  const created = await createCredential(options.public_key)
-  return asRecord(await ownerRequest("/api/v1/owner/migration/webauthn/recovery/verification", {
-    method: "POST", body: { token, ceremony_id: options.ceremony_id, nickname, ...created },
-  }))
 }
 
 async function readOwnerAdministration(path: string) {
@@ -134,13 +100,19 @@ async function commandOwnerAdministrationWithStepUp(
 }
 
 async function acceptWorkforceInvitation(token: string, password: string, passwordConfirmation: string) {
-  return asRecord(asRecord(await ownerRequest("/api/v1/workforce/migration/webauthn/invitations/acceptance", {
+  return asRecord(asRecord(await ownerRequest("/api/v1/workforce/invitations/acceptance", {
     method: "POST", body: { token, password, password_confirmation: passwordConfirmation },
   })).data)
 }
 
+async function acceptOwnerInvitation(token: string, ownerId: string, password: string) {
+  return asRecord(asRecord(await ownerRequest("/api/v1/owner/invitations/acceptance", {
+    method: "POST", body: { token, owner_id: ownerId, password },
+  })).data)
+}
+
 async function recoverWorkforceAccount(token: string, password: string, passwordConfirmation: string) {
-  return asRecord(asRecord(await ownerRequest("/api/v1/workforce/migration/webauthn/recoveries", {
+  return asRecord(asRecord(await ownerRequest("/api/v1/workforce/recoveries", {
     method: "POST", body: { token, password, password_confirmation: passwordConfirmation },
   })).data)
 }
@@ -248,7 +220,7 @@ export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, comma
   assignPermissionProfile, createOwnerBrandAccount, createOwnerBrandBranch, createPermissionProfile,
   commandOwnerAdministrationWithStepUp,
   endPermissionAssignment,
-  hasOwnerCsrf, readOwnerAdministration, readOwnerSession, recoverOwnerIdentity,
+  hasOwnerCsrf, readOwnerAdministration, readOwnerSession,
   readOwnerDashboard,
   publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
-  recoverWorkforceAccount, registerOwnerFactor, revokeOwnerFactor, signInOwner, signOutOwner, ownerRequest }
+  recoverWorkforceAccount, signInOwner, signOutOwner, ownerRequest }

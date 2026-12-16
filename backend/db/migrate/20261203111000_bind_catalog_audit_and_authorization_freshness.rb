@@ -7,7 +7,9 @@ class BindCatalogAuditAndAuthorizationFreshness < ActiveRecord::Migration[8.1]
   ].freeze
 
   def up
-    execute Platform::AuditEvidence::Infrastructure::CatalogIntegrityRegistrations.catalog_insert_sql
+    execute Platform::AuditEvidence::Infrastructure::CatalogIntegrityRegistrations.catalog_insert_sql(
+      catalog_table: "public.organization_audit_event_catalog"
+    )
     prepare_evidence_tables!
     create_authorization_functions!
     create_audit_registration_function!

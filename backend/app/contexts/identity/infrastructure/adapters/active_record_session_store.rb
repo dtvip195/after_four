@@ -73,7 +73,7 @@ module Identity
 
           Application::Contracts::AuthenticatedActor.new(
             user_id: row.fetch("user_id"),
-            organization_id: row.fetch("organization_id"),
+            brand_id: row.fetch("brand_id"),
             session_id: row.fetch("session_id")
           )
         end
@@ -81,7 +81,7 @@ module Identity
         def split_cookie(value)
           session_id, secret, extra = value.to_s.split(".", 3)
           return [ nil, nil ] if extra || secret.to_s.empty?
-          return [ nil, nil ] unless session_id.to_s.match?(Application::Contracts::IdentityOrganizationReference::UUID_PATTERN)
+          return [ nil, nil ] unless session_id.to_s.match?(Application::Contracts::IdentityBrandReference::UUID_PATTERN)
 
           [ session_id, secret ]
         end

@@ -22,11 +22,6 @@ development: &order_lifecycle
     class: SchedulePlatformNotificationEmailsJob
     queue: default
     schedule: every minute
-  reconcile_owner_governance:
-    class: ReconcileOwnerGovernanceJob
-    queue: default
-    schedule: every minute
-
 production:
   <<: *order_lifecycle
   clear_solid_queue_finished_jobs:

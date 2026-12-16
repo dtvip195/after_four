@@ -7,7 +7,7 @@ module Inventory
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :operation, :organization_id, :branch_id, :actor_id,
+        attr_reader :operation, :brand_id, :branch_id, :actor_id,
           :authority_kind, :capability, :session_id, :authorized_at
 
         def self.trusted?(value, operation: nil)
@@ -29,21 +29,21 @@ module Inventory
         private
 
         def initialize(
-          operation:, organization_id:, branch_id:, actor_id:, authority_kind:,
+          operation:, brand_id:, branch_id:, actor_id:, authority_kind:,
           capability:, session_id:, authorized_at:, issuance_marker:
         )
           raise ArgumentError, "Inventory authorization is untrusted" unless issuance_marker.equal?(ISSUANCE_MARKER)
           raise ArgumentError, "Inventory operation is invalid" unless OPERATIONS.include?(operation)
-          values = [ organization_id, branch_id, actor_id, session_id ]
+          values = [ brand_id, branch_id, actor_id, session_id ]
           unless values.all? { |value| value.is_a?(String) && value.match?(UUID_PATTERN) }
             raise ArgumentError, "Inventory authorization identities are invalid"
           end
-          raise ArgumentError, "Inventory authority is invalid" unless %i[owner branch_manager staff].include?(authority_kind)
+          raise ArgumentError, "Inventory authority is invalid" unless authority_kind == :permission_profile
           raise ArgumentError, "Inventory capability is invalid" unless capability.is_a?(String) && !capability.empty?
           raise ArgumentError, "Inventory authorization time is invalid" unless authorized_at.respond_to?(:to_time)
 
           @operation = operation
-          @organization_id = organization_id.dup.freeze
+          @brand_id = brand_id.dup.freeze
           @branch_id = branch_id.dup.freeze
           @actor_id = actor_id.dup.freeze
           @authority_kind = authority_kind

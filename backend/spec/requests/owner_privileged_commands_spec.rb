@@ -1,44 +1,38 @@
 require "rails_helper"
-require "webauthn/fake_client"
 
 RSpec.describe "Owner privileged command authorization", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
-  let(:branch) { create(:branch_record, brand:, organization:) }
+  let(:brand) { create(:brand_record) }
+  let(:branch) { create(:branch_record, brand:) }
+  let(:owner_password) { "owner correct horse battery staple" }
   let(:owner) do
     Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
       email: "privileged-owner@example.test",
       display_name: "Privileged Owner",
-      webauthn_user_handle: WebAuthn.generate_user_id,
+      owner_code: "privileged-owner",
+      password: owner_password,
+      password_confirmation: owner_password,
       status: "active",
       activated_at: Time.current
     )
   end
-  let!(:membership) do
-    Identity::Infrastructure::Persistence::BrandOwnerMembershipRecord.create!(
+  let!(:assignment) do
+    Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       brand_id: brand.id,
       owner_identity_id: owner.id,
       status: "active",
-      generation: 1,
-      effective_from: Time.current,
-      governance_policy_version: "qualified-majority-v2",
-      transition_actor_type: "platform_root",
-      transition_actor_id: SecureRandom.uuid
+      assigned_at: Time.current,
+      assigned_by_type: "system_migration",
+      assigned_by_id: SecureRandom.uuid
     )
   end
-  let(:client) do
-    WebAuthn::FakeClient.new(
-      "http://localhost:5173",
-      authenticator: WebAuthn::FakeAuthenticator.new
-    )
-  end
-  let!(:credential) { create_real_credential }
   let(:session_secret) { SecureRandom.urlsafe_base64(32) }
   let(:csrf_token) { SecureRandom.urlsafe_base64(32) }
   let!(:session) do
     Identity::Infrastructure::Persistence::OwnerAuthenticationSessionRecord.create!(
       owner_identity_id: owner.id,
-      authenticated_credential_id: credential.id,
+      owner_brand_assignment_id: assignment.id,
+      brand_id: brand.id,
+      authentication_method: "password",
       secret_verifier_digest: Digest::SHA256.hexdigest(session_secret),
       csrf_verifier_digest: Digest::SHA256.hexdigest(csrf_token),
       authenticated_at: Time.current,
@@ -60,7 +54,6 @@ RSpec.describe "Owner privileged command authorization", type: :request do
   it "binds a bank configuration assertion to the exact payload and consumes it once" do
     input = {
       "brand_id" => brand.id,
-      "organization_id" => organization.id,
       "branch_id" => branch.id,
       "bank_name" => "Disposable Test Bank",
       "account_holder" => "DISPOSABLE BENEFICIARY",
@@ -68,7 +61,7 @@ RSpec.describe "Owner privileged command authorization", type: :request do
       "qr_payload" => nil
     }
     intent = command_intent(input)
-    ceremony_id = complete_step_up(intent:)
+    reauthentication_id = complete_step_up(intent:)
     changed = input.merge("account_number" => "999988887777")
 
     expect do
@@ -96,9 +89,9 @@ RSpec.describe "Owner privileged command authorization", type: :request do
     expect(response.body).to include("••••2222")
     expect(response.body).not_to include("000011112222")
 
-    ceremony = Identity::Infrastructure::Persistence::OwnerWebauthnCeremonyRecord.find(ceremony_id)
-    expect(ceremony).to have_attributes(
-      outcome: "succeeded",
+    reauthentication = Identity::Infrastructure::Persistence::OwnerPasswordReauthenticationRecord
+      .find(reauthentication_id)
+    expect(reauthentication).to have_attributes(
       command_intent_digest: Identity::Application::Contracts::BusinessActionIntent.new(
         resource_type: intent.fetch("resource_type"),
         resource_reference: intent.fetch("resource_reference"),
@@ -106,25 +99,8 @@ RSpec.describe "Owner privileged command authorization", type: :request do
         attributes: intent.fetch("attributes")
       ).digest
     )
-    expect(ceremony.assurance_consumed_at).to be_present
-    expect(ceremony.assurance_consumption_reference).to be_present
-    expect do
-      ApplicationRecord.transaction(requires_new: true) do
-        ceremony.update_columns(
-          command_intent_digest: "0" * 64,
-          updated_at: ceremony.updated_at + 0.000001
-        )
-      end
-    end.to raise_error(ActiveRecord::StatementInvalid, /Owner command intent is immutable/)
-    expect do
-      ApplicationRecord.transaction(requires_new: true) do
-        ceremony.update_columns(
-          assurance_consumed_at: nil,
-          assurance_consumption_reference: nil,
-          updated_at: ceremony.updated_at + 0.000001
-        )
-      end
-    end.to raise_error(ActiveRecord::StatementInvalid, /consumed Owner assurance is immutable/)
+    expect(reauthentication.consumed_at).to be_present
+    expect(reauthentication.consumption_reference).to be_present
 
     expect do
       post "/api/v1/owner/administration/bank-beneficiary-configurations",
@@ -138,8 +114,8 @@ RSpec.describe "Owner privileged command authorization", type: :request do
     expect(response).to have_http_status(:forbidden), response.body
   end
 
-  it "rejects malformed Owner command intents before invoking WebAuthn" do
-    initial_count = Identity::Infrastructure::Persistence::OwnerWebauthnCeremonyRecord.count
+  it "rejects malformed Owner command intents before password reauthentication" do
+    initial_count = Identity::Infrastructure::Persistence::OwnerPasswordReauthenticationRecord.count
 
     post "/api/v1/owner/step-up/options",
       params: {
@@ -157,14 +133,14 @@ RSpec.describe "Owner privileged command authorization", type: :request do
 
     expect(response).to have_http_status(:unprocessable_content), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("invalid_action_intent")
-    expect(Identity::Infrastructure::Persistence::OwnerWebauthnCeremonyRecord.count)
+    expect(Identity::Infrastructure::Persistence::OwnerPasswordReauthenticationRecord.count)
       .to eq(initial_count)
   end
 
   it "requires and consumes exact Owner step-up before issuing workforce recovery" do
     workforce_user = create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "privileged-recovery-target",
       email: "privileged-recovery-target@example.test"
     )
@@ -187,7 +163,7 @@ RSpec.describe "Owner privileged command authorization", type: :request do
     expect(response).to have_http_status(:forbidden), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("reauthentication_required")
 
-    ceremony_id = complete_step_up(
+    reauthentication_id = complete_step_up(
       action_code: "platform.owner.workforce.recovery.issue",
       target_id: workforce_user.id,
       intent:
@@ -198,15 +174,20 @@ RSpec.describe "Owner privileged command authorization", type: :request do
     end.to change { workforce_user.reload.reset_password_sent_at }.from(nil)
     expect(response).to have_http_status(:created), response.body
     expect(response.parsed_body.dig("data", "delivery_token")).to be_present
-    ceremony = Identity::Infrastructure::Persistence::OwnerWebauthnCeremonyRecord.find(ceremony_id)
-    expect(ceremony.assurance_consumed_at).to be_present
-    expect(Identity::Infrastructure::Persistence::BusinessAuthenticationEventRecord.where(
-      user_id: workforce_user.id,
-      action: "identity.business.webauthn.recovery_authority.consumed",
-      target_type: "workforce_user",
-      target_reference: workforce_user.id,
-      outcome: "consumed"
-    )).to exist
+    reauthentication = Identity::Infrastructure::Persistence::OwnerPasswordReauthenticationRecord
+      .find(reauthentication_id)
+    expect(reauthentication).to have_attributes(
+      action_code: "platform.owner.workforce.recovery.issue",
+      target_id: workforce_user.id,
+      command_intent_digest: Identity::Application::Contracts::BusinessActionIntent.new(
+        resource_type: intent.fetch("resource_type"),
+        resource_reference: intent.fetch("resource_reference"),
+        approval_decision: intent.fetch("approval_decision"),
+        attributes: intent.fetch("attributes")
+      ).digest
+    )
+    expect(reauthentication.consumed_at).to be_present
+    expect(reauthentication.consumption_reference).to be_present
 
     issued_at = workforce_user.reload.reset_password_sent_at
     expect do
@@ -241,48 +222,18 @@ RSpec.describe "Owner privileged command authorization", type: :request do
       headers: owner_headers,
       as: :json
     expect(response).to have_http_status(:ok), response.body
-    options = response.parsed_body
-    assertion = client.get(
-      challenge: options.fetch("public_key").fetch("challenge"),
-      user_verified: true
-    )
-
     post "/api/v1/owner/step-up/verification",
       params: {
         action_code:,
-        ceremony_id: options.fetch("ceremony_id"),
-        credential: assertion,
+        password: owner_password,
         target_id:,
         intent:
       },
       headers: owner_headers,
       as: :json
     expect(response).to have_http_status(:ok), response.body
-    options.fetch("ceremony_id")
-  end
-
-  def create_real_credential
-    options = WebAuthn::Credential.options_for_create(
-      user: {
-        id: owner.webauthn_user_handle,
-        name: owner.email,
-        display_name: owner.display_name
-      },
-      authenticator_selection: { user_verification: "required" }
-    )
-    created = client.create(challenge: options.challenge, user_verified: true)
-    verified = WebAuthn::Credential.from_create(created)
-    verified.verify(options.challenge, user_verification: true)
-    Identity::Infrastructure::Persistence::OwnerWebauthnCredentialRecord.create!(
-      owner_identity_id: owner.id,
-      credential_id: verified.id,
-      public_key: verified.public_key,
-      sign_count: verified.sign_count,
-      nickname: "Owner command passkey",
-      transports: [],
-      backup_eligible: verified.backup_eligible? == true,
-      backed_up: verified.backed_up? == true
-    )
+    Identity::Infrastructure::Persistence::OwnerPasswordReauthenticationRecord
+      .order(created_at: :desc).pick(:id)
   end
 
   def owner_headers

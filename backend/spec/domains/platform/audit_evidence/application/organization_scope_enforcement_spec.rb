@@ -1,24 +1,24 @@
 require "rails_helper"
 
-RSpec.describe "Organization audit Application scope enforcement" do
-  HostileOrganizationEventReader = Struct.new(:events) do
+RSpec.describe "Brand audit Application scope enforcement" do
+  HostileBrandEventReader = Struct.new(:events) do
     def read_page(**) = events
     def read_bounded_range(**) = events
   end
-  MalformedScopedOrganizationEvent = Class.new(
-    Platform::AuditEvidence::Application::Contracts::OrganizationEvent
+  MalformedScopedBrandEvent = Class.new(
+    Platform::AuditEvidence::Application::Contracts::BrandEvent
   ) do
-    def organization_reference = nil
+    def brand_reference = nil
   end
 
-  let(:organization_id) { uuid(1) }
-  let(:other_organization_id) { uuid(2) }
+  let(:brand_id) { uuid(1) }
+  let(:other_brand_id) { uuid(2) }
   let(:from_recorded_at) { Time.utc(2026, 12, 1, 8, 0, 0) }
   let(:through_recorded_at) { Time.utc(2026, 12, 1, 9, 0, 0) }
-  it "rejects a read result containing an event from another Organization" do
-    events = [ organization_event(organization_id: other_organization_id) ]
-    use_case = Platform::AuditEvidence::Application::ReadOrganizationEvents.new(
-      reader: HostileOrganizationEventReader.new(events)
+  it "rejects a read result containing an event from another Brand" do
+    events = [ brand_event(brand_id: other_brand_id) ]
+    use_case = Platform::AuditEvidence::Application::ReadBrandEvents.new(
+      reader: HostileBrandEventReader.new(events)
     )
 
     expect do
@@ -26,13 +26,13 @@ RSpec.describe "Organization audit Application scope enforcement" do
     end.to raise_error(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
   end
 
-  it "rejects a mixed-Organization read result without filtering it" do
+  it "rejects a mixed-Brand read result without filtering it" do
     events = [
-      organization_event(organization_id: organization_id, event_number: 20),
-      organization_event(organization_id: other_organization_id, event_number: 30)
+      brand_event(brand_id: brand_id, event_number: 20),
+      brand_event(brand_id: other_brand_id, event_number: 30)
     ]
-    use_case = Platform::AuditEvidence::Application::ReadOrganizationEvents.new(
-      reader: HostileOrganizationEventReader.new(events)
+    use_case = Platform::AuditEvidence::Application::ReadBrandEvents.new(
+      reader: HostileBrandEventReader.new(events)
     )
 
     expect do
@@ -40,12 +40,12 @@ RSpec.describe "Organization audit Application scope enforcement" do
     end.to raise_error(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
   end
 
-  it "rejects a read event with a missing Organization identity" do
-    malformed = MalformedScopedOrganizationEvent.new(
-      **organization_event_attributes(organization_id: organization_id, event_number: 40)
+  it "rejects a read event with a missing Brand identity" do
+    malformed = MalformedScopedBrandEvent.new(
+      **brand_event_attributes(brand_id: brand_id, event_number: 40)
     )
-    use_case = Platform::AuditEvidence::Application::ReadOrganizationEvents.new(
-      reader: HostileOrganizationEventReader.new([ malformed ])
+    use_case = Platform::AuditEvidence::Application::ReadBrandEvents.new(
+      reader: HostileBrandEventReader.new([ malformed ])
     )
 
     expect do
@@ -53,10 +53,10 @@ RSpec.describe "Organization audit Application scope enforcement" do
     end.to raise_error(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
   end
 
-  it "rejects an export result containing an event from another Organization" do
-    use_case = Platform::AuditEvidence::Application::BuildOrganizationExport.new(
-      reader: HostileOrganizationEventReader.new([
-        organization_event(organization_id: other_organization_id)
+  it "rejects an export result containing an event from another Brand" do
+    use_case = Platform::AuditEvidence::Application::BuildBrandExport.new(
+      reader: HostileBrandEventReader.new([
+        brand_event(brand_id: other_brand_id)
       ])
     )
 
@@ -69,11 +69,11 @@ RSpec.describe "Organization audit Application scope enforcement" do
     end.to raise_error(Platform::AuditEvidence::Application::Errors::StorageUnavailable)
   end
 
-  it "rejects an integrity result containing mixed Organizations" do
+  it "rejects an integrity result containing mixed Brands" do
     use_case = Platform::AuditEvidence::Application::BuildIntegrityManifest.new(
-      reader: HostileOrganizationEventReader.new([
-        organization_event(organization_id: organization_id, event_number: 20),
-        organization_event(organization_id: other_organization_id, event_number: 30)
+      reader: HostileBrandEventReader.new([
+        brand_event(brand_id: brand_id, event_number: 20),
+        brand_event(brand_id: other_brand_id, event_number: 30)
       ])
     )
 
@@ -90,7 +90,7 @@ RSpec.describe "Organization audit Application scope enforcement" do
     Platform::AuditEvidence::Application::Contracts::AccessAuthorization.__send__(
       :issue,
       operation: operation,
-      organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(organization_id),
+      brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(brand_id),
       actor_user_id: uuid(10),
       actor_session_id: uuid(11),
       authorization_reference: uuid(12),
@@ -99,16 +99,16 @@ RSpec.describe "Organization audit Application scope enforcement" do
     )
   end
 
-  def organization_event(organization_id:, event_number: 20)
-    Platform::AuditEvidence::Application::Contracts::OrganizationEvent.new(
-      **organization_event_attributes(organization_id: organization_id, event_number: event_number)
+  def brand_event(brand_id:, event_number: 20)
+    Platform::AuditEvidence::Application::Contracts::BrandEvent.new(
+      **brand_event_attributes(brand_id: brand_id, event_number: event_number)
     )
   end
 
-  def organization_event_attributes(organization_id:, event_number:)
+  def brand_event_attributes(brand_id:, event_number:)
     {
       event_id: uuid(event_number),
-      organization_id: organization_id,
+      brand_id: brand_id,
       registration_id: uuid(event_number + 1),
       producer_key: "workforce.employee_administration",
       event_type: "workforce.employee.created",
@@ -125,7 +125,7 @@ RSpec.describe "Organization audit Application scope enforcement" do
       idempotency_key: "workforce.employee.create/#{uuid(event_number + 3)}",
       metadata: {
         "assurance_reference" => uuid(13),
-        "role_assignment_reference" => uuid(event_number + 4)
+        "membership_reference" => uuid(event_number + 4)
       }
     }
   end

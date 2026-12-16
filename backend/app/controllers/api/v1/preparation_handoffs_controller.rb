@@ -16,7 +16,7 @@ module Api
         return unless branch
 
         snapshots = FrontlineOperationsComposition.handoff_repository.list(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value
         )
         render_api_success(
@@ -30,7 +30,7 @@ module Api
         ensure_empty_data!
 
         result = FrontlineOperationsComposition.mark_handoff_ready_use_case.call(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           ticket_id: params[:ticket_id],
           actor_id: current_business_authorization.user_id,
@@ -48,7 +48,7 @@ module Api
         return unless data
 
         result = FrontlineOperationsComposition.complete_handoff_use_case.call(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           handoff_id: params[:handoff_id],
           actor_id: current_business_authorization.user_id,
@@ -78,7 +78,7 @@ module Api
         return unless data
 
         result = FrontlineOperationsComposition.report_handoff_issue_use_case.call(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           handoff_id: params[:handoff_id],
           actor_id: current_business_authorization.user_id,

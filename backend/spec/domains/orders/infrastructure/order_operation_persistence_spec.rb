@@ -2,15 +2,15 @@ require "rails_helper"
 require_relative "../application/support/application_fakes"
 
 RSpec.describe "Order operation persistence" do
-  it "makes the legacy Audit adapter selectable only for the recorded Hold and Expire limitation" do
-    legacy = Orders::Infrastructure::Adapters::ActiveRecordAuditLog
+  it "limits the Branch Audit adapter to the recorded Hold and Expire contract" do
+    branch_audit = Orders::Infrastructure::Adapters::ActiveRecordBranchAuditLog
     human_command_methods = %i[
       order_created order_item_added order_item_quantity_changed
       order_item_removed order_draft_repriced order_confirmed
     ]
 
-    expect(legacy.public_instance_methods(false)).to contain_exactly(:order_held, :order_expired)
-    expect(human_command_methods).to all(satisfy { |method| !legacy.new.respond_to?(method) })
+    expect(branch_audit.public_instance_methods(false)).to contain_exactly(:order_held, :order_expired)
+    expect(human_command_methods).to all(satisfy { |method| !branch_audit.new.respond_to?(method) })
     expect(OrderingComposition.dependencies.audit_log).to be_a(OrderingAuditAdapter)
   end
 
@@ -21,7 +21,7 @@ RSpec.describe "Order operation persistence" do
     create_authorization = issue_order_command_authorization(
       operation: :draft_create,
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      branch: Organization::Infrastructure::Persistence::BranchRecord.find(branch_id),
+      branch: BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch_id),
       authorized_at: now
     )
     create_result = OrderingComposition.create_draft_use_case(clock: -> { now }).call(
@@ -33,7 +33,7 @@ RSpec.describe "Order operation persistence" do
     authorization = issue_order_command_authorization(
       operation: :item_add,
       actor_id: OrderingApplicationSpecSupport::ACTOR_ID,
-      branch: Organization::Infrastructure::Persistence::BranchRecord.find(branch_id),
+      branch: BrandManagement::Infrastructure::Persistence::BranchRecord.find(branch_id),
       authorized_at: now
     )
     quotes = OrderingApplicationSpecSupport::CommercialQuoteGatewayFake.new
@@ -63,7 +63,7 @@ RSpec.describe "Order operation persistence" do
     expect(result).to have_attributes(replayed: false)
     expect(Orders::Infrastructure::Persistence::OrderItemRecord.where(order_id: result.order.id.to_s).count).to eq(1)
     expect(Orders::Infrastructure::Persistence::OrderOperationReceiptRecord.where(order_id: result.order.id.to_s).count).to eq(2)
-    event = Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.find_by!(
+    event = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find_by!(
       target_id: result.order.id.to_s,
       producer_key: "orders.pos_operations",
       event_type: "orders.order.item_added"

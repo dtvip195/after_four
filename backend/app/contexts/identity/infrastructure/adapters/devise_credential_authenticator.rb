@@ -8,9 +8,9 @@ module Identity
           @authority = authority
         end
 
-        def call(organization_id:, username:, password:)
+        def call(brand_id:, username:, password:)
           row = authority.sign_in(
-            organization_id:,
+            brand_id:,
             username: username.to_s.strip,
             password: password.to_s.unicode_normalize(:nfc)
           )
@@ -18,7 +18,7 @@ module Identity
 
           actor = Application::Contracts::AuthenticatedActor.new(
             user_id: row.fetch("user_id"),
-            organization_id: row.fetch("organization_id"),
+            brand_id: row.fetch("brand_id"),
             session_id: row.fetch("session_id")
           )
           Application::Contracts::IssuedSession.new(

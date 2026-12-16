@@ -2,7 +2,6 @@
 # frozen_string_literal: true
 
 require "net/http"
-require "json"
 require "open3"
 require "socket"
 require "timeout"
@@ -49,8 +48,9 @@ AfterFour::TestDatabaseSafety.verify_boot!(arguments: [])
 
 backend_root = File.expand_path("..", __dir__)
 frontend_root = File.expand_path("../../frontend", __dir__)
+test_beneficiary_key = "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
 seed_output, seed_error, seed_status = Open3.capture3(
-  ENV.to_h,
+  ENV.to_h.merge("AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key),
   File.join(backend_root, "bin/rails"),
   "runner",
   "script/catalog_e2e_seed.rb",
@@ -61,14 +61,6 @@ raise "POS E2E seed failed: #{seed_error}" unless seed_status.success?
 fixture_line = seed_output.lines.find { |line| line.start_with?("E2E_FIXTURE=") }
 raise "POS E2E seed did not provide fixture evidence" unless fixture_line
 
-fixture = JSON.parse(fixture_line.delete_prefix("E2E_FIXTURE="))
-test_beneficiaries = JSON.generate(
-  fixture.fetch("branch_id") => {
-    "bank_name" => "Disposable Test Bank",
-    "account_holder" => "DISPOSABLE TEST BENEFICIARY",
-    "account_number" => "000011112222"
-  }
-)
 backend_port = configured_loopback_port("PLAYWRIGHT_BACKEND_PORT")
 frontend_port = configured_loopback_port("PLAYWRIGHT_FRONTEND_PORT")
 frontend_port = available_loopback_port while frontend_port == backend_port
@@ -76,9 +68,7 @@ backend_origin = "http://127.0.0.1:#{backend_port}"
 frontend_origin = "http://localhost:#{frontend_port}"
 backend_environment = ENV.to_h.merge(
   "BROWSER_ORIGIN" => frontend_origin,
-  "AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON" => test_beneficiaries,
-  "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" =>
-    "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
+  "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key
 )
 backend_pid = Process.spawn(
   backend_environment,
@@ -91,6 +81,7 @@ begin
   wait_for_health!(URI("#{backend_origin}/health/live"), backend_pid)
   playwright_environment = ENV.to_h.merge(
     "CI" => "true",
+    "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key,
     "PLAYWRIGHT_EXTERNAL_BACKEND_URL" => backend_origin,
     "PLAYWRIGHT_FRONTEND_PORT" => frontend_port.to_s,
     "VITE_BACKEND_ORIGIN" => backend_origin

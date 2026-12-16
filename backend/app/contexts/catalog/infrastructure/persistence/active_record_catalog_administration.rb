@@ -287,7 +287,7 @@ module Catalog
           normalized = normalized_price_creation(scope:, actor_id:, variant:, attributes:)
           fingerprint = price_creation_fingerprint(normalized)
           existing = PriceVersionRecord.find_by(
-            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
             created_by_actor_id: actor_id,
             creation_request_id: request_id
           )
@@ -309,12 +309,12 @@ module Catalog
           creation_result[:effective_from] = normalized.fetch(:effective_from).utc.iso8601(6)
           creation_result[:effective_until] = normalized[:effective_until]&.utc&.iso8601(6)
           record = PriceVersionRecord.create_or_find_by!(
-            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
             created_by_actor_id: actor_id,
             creation_request_id: request_id
           ) do |candidate|
             candidate.assign_attributes(
-              **normalized.except(:organization_id),
+              **normalized.except(:brand_id),
               id:,
               currency_code: "VND",
               lifecycle_status: "draft",
@@ -392,7 +392,6 @@ module Catalog
           )
           before = record.persisted? ? serialize(record) : nil
           record.assign_attributes(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             included: boolean(attributes.fetch(:included)),
             available: boolean(attributes.fetch(:available)),
@@ -414,7 +413,6 @@ module Catalog
           validate_branch_scope!(scope)
           record = BranchAssortmentRecord.lock.find_by!(
             id: canonical_uuid(attributes.fetch(:id)),
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             variant_id: canonical_uuid(attributes.fetch(:variant_id)),
@@ -431,7 +429,7 @@ module Catalog
           record.update!(available: attributes.fetch(:available))
           BranchAvailabilityEventRecord.create!(
             id: canonical_uuid(attributes.fetch(:event_id)),
-            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             catalog_branch_assortment_id: record.id,
             catalog_variant_id: record.variant_id,
@@ -467,7 +465,6 @@ module Catalog
           before = record.persisted? ? serialize(record) : nil
           enforce_version!(record, expected_version) if record.persisted?
           record.assign_attributes(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             publication_status: "published",
             published_at: at,
@@ -482,7 +479,6 @@ module Catalog
         def branch_menu_commercial_facts(scope:, at:)
           validate_branch_scope!(scope)
           BranchAssortmentRecord.where(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             included: true,
@@ -497,7 +493,6 @@ module Catalog
               product_status: variant.product.lifecycle_status,
               variant_status: variant.lifecycle_status,
               effective_published_price: PriceVersionRecord.where(
-                organization_id: scope.organization_id,
                 brand_id: scope.brand_id,
                 branch_id: scope.branch_id,
                 variant_id: variant.id,
@@ -534,7 +529,6 @@ module Catalog
 
           bounded_records(
             PriceVersionRecord.where(
-              organization_id: scope.organization_id,
               brand_id: scope.brand_id,
               branch_id: scope.branch_id
             ).order(effective_from: :desc, id: :desc),
@@ -552,7 +546,6 @@ module Catalog
 
           serialized_collection(
             BranchAssortmentRecord.where(
-              organization_id: scope.organization_id,
               brand_id: scope.brand_id,
               branch_id: scope.branch_id
             ).order(:position, :id),
@@ -565,7 +558,6 @@ module Catalog
           return unless scope.branch_id
 
           record = BranchMenuRecord.find_by(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id
           )
@@ -613,7 +605,6 @@ module Catalog
 
         def normalized_price_creation(scope:, actor_id:, variant:, attributes:)
           {
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             created_by_actor_id: actor_id,
@@ -654,7 +645,6 @@ module Catalog
         def apply_menu_transition(scope, transition)
           record = BranchMenuRecord.lock.find_or_initialize_by(branch_id: scope.branch_id)
           record.assign_attributes(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             publication_status: transition.status.to_s,
             published_at: transition.published_at
@@ -673,7 +663,6 @@ module Catalog
           validate_branch_scope!(scope)
           PriceVersionRecord.find_by!(
             id:,
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id
           )
@@ -689,7 +678,7 @@ module Catalog
         end
 
         def validate_scope!(scope)
-          unless scope.is_a?(Scope) && canonical_uuid(scope.organization_id) && canonical_uuid(scope.brand_id)
+          unless scope.is_a?(Scope) && canonical_uuid(scope.brand_id)
             raise Errors::ResourceNotFound
           end
         end

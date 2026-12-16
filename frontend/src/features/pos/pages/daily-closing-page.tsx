@@ -15,7 +15,7 @@ import type { DailyClosingReport, DailyClosingSnapshot } from "@/features/pos/ty
 
 const blockerLabels: Record<string, string> = {
   cash_session_open: "Cash Session chưa đóng",
-  cash_discrepancy_open: "Cash discrepancy chưa được Owner disposition",
+  cash_discrepancy_open: "Cash discrepancy chưa có disposition",
   cash_handover_open: "Handover đang chờ",
   payment_outcome_unknown: "Payment outcome chưa xác định",
   reconciliation_open: "Reconciliation Case chưa xử lý",
@@ -52,22 +52,25 @@ function DailyClosingPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const selectedDay = operatingDay || (branch ? dateInTimezone(branch.timezone_name, -1) : "")
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (signal?: AbortSignal) => {
     if (!branch || !selectedDay) return
     setLoading(true)
     setError(null)
     try {
-      setSnapshot(await readDailyClosing(branch.id, selectedDay))
+      const nextSnapshot = await readDailyClosing(branch.id, selectedDay, signal)
+      if (!signal?.aborted) setSnapshot(nextSnapshot)
     } catch (caught: unknown) {
-      setError(caught)
+      if (!(caught instanceof DOMException && caught.name === "AbortError")) setError(caught)
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }, [branch, selectedDay])
 
   useEffect(() => {
     if (!selectedDay) return
-    queueMicrotask(() => { void reload() })
+    const controller = new AbortController()
+    queueMicrotask(() => { void reload(controller.signal) })
+    return () => controller.abort()
   }, [selectedDay, reload])
 
   async function run(label: string, operation: () => Promise<DailyClosingSnapshot>) {
@@ -98,10 +101,10 @@ function DailyClosingPage() {
     </header>
     <OperationFeedback error={error} />
     {notice && <Alert><ShieldCheck /><AlertTitle>Đã ghi nhận</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}
-    <Alert><CalendarCheck2 /><AlertTitle>Provisional và final là hai trạng thái khác nhau</AlertTitle><AlertDescription>Branch Manager hoặc Owner có thể chuẩn bị provisional. Chỉ Owner có thể phát hành final/correction khi không còn blocker.</AlertDescription></Alert>
+    <Alert><CalendarCheck2 /><AlertTitle>Provisional và final là hai trạng thái khác nhau</AlertTitle><AlertDescription>Mỗi thao tác yêu cầu capability tương ứng trong Permission Profile tại Branch; final/correction chỉ được phát hành khi không còn blocker.</AlertDescription></Alert>
     <div className="flex flex-wrap gap-2">
       <Button disabled={loading || !selectedDay} onClick={() => void run("Provisional Daily Closing đã được lưu.", () => prepareDailyClosing(branch.id, selectedDay, { idempotencyKey: requestKey("daily-close-provisional") }))}>Tạo provisional</Button>
-      <Button variant="secondary" disabled={loading || !selectedDay} onClick={() => void run("Official Daily Closing revision đã được lưu.", () => finalizeDailyClosing(branch.id, selectedDay, { idempotencyKey: requestKey("daily-close-final") }))}>Owner finalize</Button>
+      <Button variant="secondary" disabled={loading || !selectedDay} onClick={() => void run("Official Daily Closing revision đã được lưu.", () => finalizeDailyClosing(branch.id, selectedDay, { idempotencyKey: requestKey("daily-close-final") }))}>Phát hành final</Button>
     </div>
     {!latest ? <Card><CardHeader><CardTitle>Chưa có revision</CardTitle><CardDescription>Chọn Operating Day rồi tạo provisional để kiểm tra blocker.</CardDescription></CardHeader></Card> : <ReportDetails report={latest} />}
     <Card>

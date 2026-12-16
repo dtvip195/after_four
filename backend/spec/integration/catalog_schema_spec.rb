@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Package B Catalog schema" do
-  let(:brand_record_class) { Organization::Infrastructure::Persistence::BrandRecord }
+  let(:brand_record_class) { BrandManagement::Infrastructure::Persistence::BrandRecord }
 
   it "defines the exact empty Category, Product, and Variant tables" do
     expect(table_shape("categories")).to include(

@@ -34,7 +34,7 @@ module Payments
             result = refund_repository.request(
               transaction: transaction,
               payment: payment,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order.id.to_s,
               amount: amount,

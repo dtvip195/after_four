@@ -7,7 +7,7 @@ RSpec.describe "Ordering Application composition" do
   after do
     next unless @branch
 
-    delete_order_organization_audit_events(@branch.brand.organization_id)
+    delete_order_brand_audit_events(@branch.brand_id)
     delete_audit_events_as_database_owner(AuditEvent.where(branch_id: @branch.id))
     truncate_order_aggregates_as_database_owner
     delete_order_reference_fixture(@branch.id)

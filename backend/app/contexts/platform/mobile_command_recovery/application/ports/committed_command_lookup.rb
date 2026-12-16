@@ -3,7 +3,7 @@ module Platform
     module Application
       module Ports
         class CommittedCommandLookup
-          def call(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+          def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
             raise NotImplementedError
           end
         end

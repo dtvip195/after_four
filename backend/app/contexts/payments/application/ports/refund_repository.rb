@@ -9,7 +9,7 @@ module Payments
           :external_reference_digest, :failure_code, :actor_id, :executed_at
         )
         Refund = Data.define(
-          :id, :organization_id, :branch_id, :order_id, :payment_id, :amount,
+          :id, :brand_id, :branch_id, :order_id, :payment_id, :amount,
           :currency_code, :refund_method, :status, :requested_by_actor_id,
           :requested_at, :approved_at, :succeeded_at, :latest_failure_code,
           :execution_attempts

@@ -14,14 +14,6 @@ map "$request_method:$uri" $after_four_public_upstream {
   default "backend:3000";
   "POST:/api/v1/auth/session" "authentication:3000";
   "POST:/api/v1/mobile/session" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/authentication/options" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/authentication/verification" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/registration/options" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/registration/verification" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/session/options" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/session/verification" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/action/options" "authentication:3000";
-  "POST:/api/v1/auth/migration/webauthn/action/verification" "authentication:3000";
 }
 
 server {

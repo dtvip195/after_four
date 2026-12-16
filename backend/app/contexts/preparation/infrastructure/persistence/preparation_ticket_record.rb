@@ -11,7 +11,7 @@ module Preparation
           inverse_of: :preparation_ticket_record,
           dependent: :restrict_with_exception
 
-        validates :preparation_dispatch_id, :order_id, :organization_id, :branch_id,
+        validates :preparation_dispatch_id, :order_id, :brand_id, :branch_id,
           :order_number_snapshot, :source_snapshot_fingerprint, :accepted_at,
           :service_channel,
           presence: true

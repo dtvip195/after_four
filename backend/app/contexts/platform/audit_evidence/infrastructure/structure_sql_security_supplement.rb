@@ -20,7 +20,7 @@ module Platform
 
         REQUIRED_DUMP_FRAGMENTS = [
           "CREATE FUNCTION public.prevent_audit_event_mutation() RETURNS trigger",
-          "CREATE TABLE public.organization_audit_event_catalog ("
+          "CREATE TABLE public.brand_audit_event_catalog ("
         ].freeze
         ACTIVATION_MIGRATION_VERSION = "('20261201110000')".freeze
         PLATFORM_ADMINISTRATION_MIGRATION_VERSION = "('20261206150000')".freeze
@@ -35,58 +35,24 @@ module Platform
 
           #{WorkforceEmployeeCreatedRegistration::CATALOG_INSERT_SQL}
 
-          #{CatalogCommercialRegistrations.catalog_insert_sql}
+          #{CatalogCommercialRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{CatalogIntegrityRegistrations.catalog_insert_sql}
+          #{CatalogIntegrityRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PosOrderRegistrations.catalog_insert_sql}
+          #{PosOrderRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PosPaymentRegistrations.catalog_insert_sql}
+          #{PosPaymentRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PosPaymentReconciliationRegistrations.catalog_insert_sql}
+          #{PosPaymentReconciliationRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PosPaymentBankSettlementRegistration::CATALOG_INSERT_SQL}
+          #{PosPaymentBankSettlementRegistration.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PosPaymentRefundRegistrations.catalog_insert_sql}
+          #{PosPaymentRefundRegistrations.catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PreparationTicketRegistrations::CATALOG_INSERT_SQL}
+          #{PreparationTicketRegistrations.system_catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
 
-          #{PreparationTicketRegistrations.human_catalog_insert_sql}
+          #{PreparationTicketRegistrations.human_catalog_insert_sql(catalog_table: "public.brand_audit_event_catalog")}
         SQL
-        PLATFORM_GOVERNANCE_POLICY = <<~SQL.chomp.freeze
-          INSERT INTO public.owner_governance_policies (
-            id, version, status, addition_rule, removal_rule,
-            root_countersign_removal, protect_final_active_owner,
-            rules, effective_from, retired_at, created_at, updated_at
-          )
-          SELECT
-            gen_random_uuid(), 'provisional-v1', 'retired',
-            'unanimous_active_owners', 'unanimous_non_target_owners',
-            TRUE, TRUE,
-            '{"policy_version":"provisional-v1","addition_threshold":"unanimous_active_owners","removal_threshold":"unanimous_non_target_owners","root_countersign_removal":true,"protect_final_active_owner":true}'::jsonb,
-            statement_timestamp(), statement_timestamp(), statement_timestamp(), statement_timestamp()
-          WHERE NOT EXISTS (
-            SELECT 1 FROM public.owner_governance_policies
-            WHERE version = 'provisional-v1'
-          );
-
-          INSERT INTO public.owner_governance_policies (
-            id, version, status, addition_rule, removal_rule,
-            root_countersign_removal, protect_final_active_owner,
-            rules, effective_from, created_at, updated_at
-          )
-          SELECT
-            gen_random_uuid(), 'qualified-majority-v2', 'approved',
-            'two_thirds_active_owners', 'two_thirds_non_target_owners',
-            TRUE, TRUE,
-            '{"policy_version":"qualified-majority-v2","equal_owner_authority":true,"non_response":"abstention","proposal_expiry_hours":168,"actions":{"add":{"threshold":"ceil(2n/3)","notice_hours":48},"depart":{"threshold":"signed_self_request","notice_hours":72},"suspend":{"threshold":"floor(n/2)+1","notice_hours":24},"emergency_suspend":{"initial_threshold":"one_non_target_owner_plus_root","review_threshold":"floor(n/2)+1","review_hours":72},"remove":{"threshold":"ceil(2n/3)","root_countersign":true,"notice_hours":72},"restore":{"threshold":"floor(n/2)+1","root_countersign_if_root_suspended":true,"notice_hours":0}},"protect_final_active_owner":true,"root_is_owner":false}'::jsonb,
-            statement_timestamp(), statement_timestamp(), statement_timestamp()
-          WHERE NOT EXISTS (
-            SELECT 1 FROM public.owner_governance_policies
-            WHERE version = 'qualified-majority-v2'
-          );
-        SQL
-
         module_function
 
         def apply!(path)
@@ -103,7 +69,6 @@ module Platform
 
           supplement = SUPPLEMENT
           if structure.include?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
-            supplement = "#{supplement}\n\n#{PLATFORM_GOVERNANCE_POLICY}"
           end
           File.write(path, structure.sub(DUMP_COMPLETE, "#{supplement}\n\n#{DUMP_COMPLETE}"))
         end

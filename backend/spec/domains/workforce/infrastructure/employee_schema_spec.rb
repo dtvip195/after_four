@@ -17,10 +17,10 @@ RSpec.describe "Workforce Employee PostgreSQL schema" do
       "key_columns" => "id"
     )
 
-    organization = create(:organization_record)
+    brand = create(:brand_record)
     generated_id = connection.select_value(<<~SQL)
-      INSERT INTO employees (organization_id, created_at, updated_at)
-      VALUES (#{connection.quote(organization.id)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      INSERT INTO employees (brand_id, created_at, updated_at)
+      VALUES (#{connection.quote(brand.id)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING id::text
     SQL
 
@@ -42,20 +42,20 @@ RSpec.describe "Workforce Employee PostgreSQL schema" do
     )
   end
 
-  it "uses the named restrictive Organization foreign key" do
-    organization_column = employee_columns.fetch("organization_id")
-    foreign_key = employee_constraints.fetch("fk_employees_organization")
+  it "uses the named restrictive Brand foreign key" do
+    brand_column = employee_columns.fetch("brand_id")
+    foreign_key = employee_constraints.fetch("fk_employees_brand")
 
-    expect(organization_column).to include(
+    expect(brand_column).to include(
       "data_type" => "uuid",
       "not_null" => true,
       "default_expression" => ""
     )
     expect(foreign_key).to include(
       "constraint_type" => "f",
-      "referenced_table" => "organizations",
+      "referenced_table" => "brands",
       "delete_action" => "r",
-      "key_columns" => "organization_id",
+      "key_columns" => "brand_id",
       "referenced_columns" => "id"
     )
   end
@@ -74,11 +74,11 @@ RSpec.describe "Workforce Employee PostgreSQL schema" do
       "definition" => "CHECK (lock_version >= 0)"
     )
 
-    organization = create(:organization_record)
+    brand = create(:brand_record)
     expect do
       connection.execute(<<~SQL)
-        INSERT INTO employees (organization_id, lock_version, created_at, updated_at)
-        VALUES (#{connection.quote(organization.id)}, -1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        INSERT INTO employees (brand_id, lock_version, created_at, updated_at)
+        VALUES (#{connection.quote(brand.id)}, -1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       SQL
     end.to raise_error(ActiveRecord::StatementInvalid) do |error|
       expect(error.cause).to be_a(PG::CheckViolation)
@@ -88,13 +88,13 @@ RSpec.describe "Workforce Employee PostgreSQL schema" do
     end
   end
 
-  it "uses the named non-unique Organization index" do
-    index = employee_indexes.fetch("index_employees_on_organization_id")
+  it "uses the named non-unique Brand index" do
+    index = employee_indexes.fetch("index_employees_on_brand_id")
 
     expect(index).to include(
       "is_unique" => false,
       "is_primary" => false,
-      "key_columns" => "organization_id"
+      "key_columns" => "brand_id"
     )
   end
 

@@ -16,7 +16,7 @@ class LoyaltyAuthorizationAdapter
     Loyalty::Application::Contracts::Authorization.__send__(
       :issue,
       operation: operation,
-      organization_id: identity_authorization.organization_id,
+      brand_id: identity_authorization.brand_id,
       branch_id: identity_authorization.branch_id,
       actor_id: identity_authorization.user_id,
       authority_kind: identity_authorization.authority_kind,

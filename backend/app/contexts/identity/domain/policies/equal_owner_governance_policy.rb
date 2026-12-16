@@ -13,20 +13,22 @@ module Identity
         Plan = Data.define(
           :policy_version,
           :action,
-          :eligible_membership_ids,
+          :eligible_assignment_ids,
           :approval_threshold,
           :decision_rule,
           :root_countersign_required,
+          :root_veto_permitted,
           :notice_period,
           :review_period,
           :proposal_lifetime
         )
 
-        def plan(action:, active_membership_ids:, target_membership_id: nil,
+        def plan(action:, active_assignment_ids:, target_assignment_id: nil,
           suspension_root_countersigned: false)
           action = action.to_s
-          active = canonical_values(active_membership_ids)
-          eligible = target_membership_id ? active.reject { |id| id == target_membership_id.to_s } : active
+          active = canonical_values(active_assignment_ids)
+          eligible = target_assignment_id ?
+            active.reject { |id| id == target_assignment_id.to_s } : active
 
           attributes = case action
           when "add"
@@ -34,7 +36,7 @@ module Identity
               rule: "two_thirds", notice: 48 * HOUR_SECONDS)
           when "depart"
             plan_attributes(eligible: [], threshold: 0, rule: "signed_self_request",
-              notice: 72 * HOUR_SECONDS)
+              veto: true, notice: 72 * HOUR_SECONDS)
           when "suspend"
             plan_attributes(eligible:, threshold: simple_majority(eligible.length),
               rule: "simple_majority", notice: 24 * HOUR_SECONDS)
@@ -55,22 +57,26 @@ module Identity
             **attributes)
         end
 
-        def decision(policy_version: VERSION, action: nil, eligible_membership_ids:,
-          approving_membership_ids:, rejecting_membership_ids:, root_decision: nil,
+        def decision(policy_version: VERSION, action: nil, eligible_assignment_ids:,
+          approving_assignment_ids:, rejecting_assignment_ids:, root_decision: nil,
           root_approved: nil, root_required:, approval_threshold: nil)
           root_decision ||= "approve" if root_approved
-          eligible = canonical_set(eligible_membership_ids)
-          approvals = canonical_set(approving_membership_ids) & eligible
-          rejections = canonical_set(rejecting_membership_ids) & eligible
+          eligible = canonical_set(eligible_assignment_ids)
+          approvals = canonical_set(approving_assignment_ids) & eligible
+          rejections = canonical_set(rejecting_assignment_ids) & eligible
 
           return legacy_decision(eligible:, approvals:, rejections:, root_decision:,
             root_required:) if policy_version == LEGACY_VERSION
-          raise ArgumentError, "unsupported Owner governance policy version" unless policy_version == VERSION
+          unless policy_version == VERSION
+            raise ArgumentError, "unsupported Owner governance policy version"
+          end
 
           return :rejected if root_decision == "reject"
 
           threshold = Integer(approval_threshold)
-          raise ArgumentError, "invalid Owner governance approval threshold" if threshold.negative? || threshold > eligible.length
+          if threshold.negative? || threshold > eligible.length
+            raise ArgumentError, "invalid Owner governance approval threshold"
+          end
 
           undecided_count = eligible.length - approvals.length - rejections.length
           threshold_met = approvals.length >= threshold
@@ -79,9 +85,7 @@ module Identity
           if action.to_s == "emergency_suspend"
             return :awaiting_root unless root_decision == "approve"
             return :approved if threshold_met
-            return :emergency_containment if approvals.any?
-
-            return :pending
+            return :emergency_containment
           end
 
           return :pending unless threshold_met
@@ -92,13 +96,14 @@ module Identity
 
         private
 
-        def plan_attributes(eligible:, threshold:, rule:, root: false, notice: 0,
+        def plan_attributes(eligible:, threshold:, rule:, root: false, veto: false, notice: 0,
           review: nil)
           {
-            eligible_membership_ids: eligible.freeze,
+            eligible_assignment_ids: eligible.freeze,
             approval_threshold: threshold,
             decision_rule: rule,
             root_countersign_required: root,
+            root_veto_permitted: veto,
             notice_period: notice,
             review_period: review
           }

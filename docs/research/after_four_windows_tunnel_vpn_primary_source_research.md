@@ -1,9 +1,11 @@
 # AFTER FOUR Windows, Tunnel, VPN, and Image Distribution Research
 
-**Document status:** ACTIVE
-**Research status:** Current primary-source research
+**Document status:** SUPERSEDED
+**Research status:** Retained primary-source evidence; not current implementation authority
 **Reviewed:** 2026-12-14 (Asia/Tokyo)
 **Purpose:** Evidence for the post-merge operational-readiness architecture. This note is not proof that the café PC, a domain, Cloudflare, Tailscale, or GHCR has been configured.
+
+> The Tailscale/VPN recommendation below was research for an earlier architecture. The Owner's 2026-12-16 decision prohibits VPN/Tailscale as an assumed Root exception and requires access only from the same internal LAN as the Windows 11 server. Use [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md) and the [active LAN-only runbook](../development/after_four_public_private_ingress_and_vpn_runbook.md). Historical research is preserved to show what was considered, not to authorize it.
 
 ## 1. Windows 10 Education and Docker Desktop
 

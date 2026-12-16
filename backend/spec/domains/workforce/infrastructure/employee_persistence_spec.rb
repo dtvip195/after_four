@@ -2,25 +2,25 @@ require "rails_helper"
 
 RSpec.describe "Workforce Employee foundation persistence" do
   let(:employee_id) { SecureRandom.uuid }
-  let(:organization) do
-    create(:organization_record, name: "Workforce Test Organization")
+  let(:brand) do
+    create(:brand_record, name: "Workforce Test Brand")
   end
-  let(:organization_reference) do
-    Workforce::Domain::ValueObjects::OrganizationReference.new(organization.id)
+  let(:brand_reference) do
+    Workforce::Domain::ValueObjects::BrandReference.new(brand.id)
   end
   let(:mapper) { Workforce::Infrastructure::Persistence::EmployeeMapper.new }
   let(:repository) do
     Workforce::Infrastructure::Persistence::ActiveRecordEmployeeRepository.new(mapper: mapper)
   end
 
-  def build_employee(id: employee_id, organization: organization_reference)
+  def build_employee(id: employee_id, brand: brand_reference)
     Workforce::Domain::Aggregates::Employee.create_identity(
       id: Workforce::Domain::ValueObjects::EmployeeId.new(id),
-      organization_reference: organization
+      brand_reference: brand
     )
   end
 
-  it "round-trips only identity, Organization ownership, and lock version" do
+  it "round-trips only identity, Brand ownership, and lock version" do
     employee = build_employee
     record = mapper.build_record(employee)
     record.save!
@@ -28,12 +28,12 @@ RSpec.describe "Workforce Employee foundation persistence" do
 
     expect(record).to have_attributes(
       id: employee_id,
-      organization_id: organization.id,
+      brand_id: brand.id,
       lock_version: 0
     )
     expect(reconstituted).to have_attributes(
       id: employee.id,
-      organization_reference: employee.organization_reference,
+      brand_reference: employee.brand_reference,
       lock_version: 0
     )
     expect(reconstituted).not_to respond_to(:created_at)
@@ -41,59 +41,59 @@ RSpec.describe "Workforce Employee foundation persistence" do
   end
 
   it "rejects malformed persisted identity and version instead of repairing them" do
-    persisted_fact = Struct.new(:id, :organization_id, :lock_version)
+    persisted_fact = Struct.new(:id, :brand_id, :lock_version)
 
     expect do
-      mapper.to_domain(persisted_fact.new("INVALID", organization.id, 0))
+      mapper.to_domain(persisted_fact.new("INVALID", brand.id, 0))
     end.to raise_error(ArgumentError, "Employee ID must be a canonical UUID")
     expect do
       mapper.to_domain(persisted_fact.new(employee_id, "INVALID", 0))
-    end.to raise_error(ArgumentError, "Organization reference must be a canonical UUID")
+      end.to raise_error(ArgumentError, "Brand reference must be a canonical nonzero UUID")
     expect do
-      mapper.to_domain(persisted_fact.new(employee_id, organization.id, -1))
+      mapper.to_domain(persisted_fact.new(employee_id, brand.id, -1))
     end.to raise_error(ArgumentError, "Employee lock version must be a nonnegative integer")
   end
 
-  it "adds and finds an Employee only through Organization scope" do
+  it "adds and finds an Employee only through Brand scope" do
     employee = build_employee
     repository.add(employee)
 
     found = repository.find(
-      organization_reference: organization_reference,
+      brand_reference: brand_reference,
       employee_id: employee.id
     )
 
-    expect(found).to have_attributes(id: employee.id, organization_reference: organization_reference)
+    expect(found).to have_attributes(id: employee.id, brand_reference: brand_reference)
     expect(repository).not_to respond_to(:find_unscoped)
     expect(repository).not_to respond_to(:all)
   end
 
-  it "makes wrong-Organization and unknown-Employee lookups indistinguishable" do
+  it "makes wrong-Brand and unknown-Employee lookups indistinguishable" do
     employee = build_employee
-    other_organization = create(:organization_record, name: "Other Workforce Test Organization")
+    other_brand = create(:brand_record, name: "Other Workforce Test Brand")
     repository.add(employee)
 
-    wrong_organization = repository.find(
-      organization_reference: Workforce::Domain::ValueObjects::OrganizationReference.new(other_organization.id),
+    wrong_brand = repository.find(
+      brand_reference: Workforce::Domain::ValueObjects::BrandReference.new(other_brand.id),
       employee_id: employee.id
     )
     unknown_employee = repository.find(
-      organization_reference: organization_reference,
+      brand_reference: brand_reference,
       employee_id: Workforce::Domain::ValueObjects::EmployeeId.new(SecureRandom.uuid)
     )
 
-    expect(wrong_organization).to be_nil
+    expect(wrong_brand).to be_nil
     expect(unknown_employee).to be_nil
   end
 
-  it "isolates Employees with known identifiers across Organizations" do
+  it "isolates Employees with known identifiers across Brands" do
     employee = build_employee
-    other_organization = create(:organization_record, name: "Isolated Workforce Test Organization")
+    other_brand = create(:brand_record, name: "Isolated Workforce Test Brand")
     repository.add(employee)
 
     expect(
       repository.find(
-        organization_reference: Workforce::Domain::ValueObjects::OrganizationReference.new(other_organization.id),
+        brand_reference: Workforce::Domain::ValueObjects::BrandReference.new(other_brand.id),
         employee_id: employee.id
       )
     ).to be_nil
@@ -107,32 +107,32 @@ RSpec.describe "Workforce Employee foundation persistence" do
       .to raise_error(Workforce::Application::Ports::EmployeeRepository::DuplicateEmployeeId)
   end
 
-  it "relies on the real Organization foreign key and restrictive deletion" do
-    unknown_organization = Workforce::Domain::ValueObjects::OrganizationReference.new(SecureRandom.uuid)
+  it "relies on the real Brand foreign key and restrictive deletion" do
+    unknown_brand = Workforce::Domain::ValueObjects::BrandReference.new(SecureRandom.uuid)
 
-    expect { repository.add(build_employee(organization: unknown_organization)) }
+    expect { repository.add(build_employee(brand: unknown_brand)) }
       .to raise_error(ActiveRecord::InvalidForeignKey)
 
     repository.add(build_employee)
-    expect { organization.delete }.to raise_error(ActiveRecord::StatementInvalid) { |error|
+    expect { brand.delete }.to raise_error(ActiveRecord::StatementInvalid) { |error|
       expect(error.cause).to be_a(PG::RestrictViolation)
     }
   end
 
-  it "has the approved non-unique Organization index" do
+  it "has the approved non-unique Brand index" do
     index = ActiveRecord::Base.connection.indexes(:employees).find do |candidate|
-      candidate.name == "index_employees_on_organization_id"
+      candidate.name == "index_employees_on_brand_id"
     end
 
     expect(index).not_to be_nil
-    expect(index.columns).to eq([ "organization_id" ])
+    expect(index.columns).to eq([ "brand_id" ])
     expect(index.unique).to be(false)
   end
 
   it "defaults lock version to zero and enforces the nonnegative database check" do
     record = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(
       id: employee_id,
-      organization_id: organization.id
+      brand_id: brand.id
     )
 
     expect(record.lock_version).to eq(0)
@@ -140,7 +140,7 @@ RSpec.describe "Workforce Employee foundation persistence" do
       Workforce::Infrastructure::Persistence::EmployeeRecord.insert_all!([
         {
           id: SecureRandom.uuid,
-          organization_id: organization.id,
+          brand_id: brand.id,
           lock_version: -1,
           created_at: Time.current,
           updated_at: Time.current

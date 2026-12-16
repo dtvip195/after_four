@@ -151,7 +151,7 @@ RSpec.describe Inventory::Infrastructure::Persistence::ActiveRecordRepository do
     expect(Inventory::Infrastructure::Persistence::MovementRecord.count).to eq(4)
     expect(Inventory::Infrastructure::Persistence::ConsumptionRecord.count).to eq(1)
     report = repository.cost_report(
-      organization_id: scope.fetch(:organization_id),
+      brand_id: scope.fetch(:brand_id),
       branch_id: scope.fetch(:branch_id),
       from: nil,
       to: nil
@@ -184,14 +184,14 @@ RSpec.describe Inventory::Infrastructure::Persistence::ActiveRecordRepository do
     ).first
 
     workspace = repository.dashboard(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       from: nil, to: nil
     )
     expect(workspace.dig(:positions, 0)).to include(
       material_id: material.fetch(:id), state: "not_initialized", quantity: "0.0"
     )
     expect(repository.cost_report(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       from: nil, to: nil
     )).to include(inventory_value_vnd: nil, inventory_value_assurance: "missing_input")
   end
@@ -389,7 +389,7 @@ RSpec.describe Inventory::Infrastructure::Persistence::ActiveRecordRepository do
     205.times do |index|
       Inventory::Infrastructure::Persistence::MovementRecord.create!(
         id: SecureRandom.uuid,
-        organization_id: scope.fetch(:organization_id),
+        brand_id: scope.fetch(:brand_id),
         branch_id: scope.fetch(:branch_id),
         inventory_material_id: material.fetch(:id),
         sequence_number: index + 1,
@@ -410,11 +410,11 @@ RSpec.describe Inventory::Infrastructure::Persistence::ActiveRecordRepository do
     end
 
     first = repository.dashboard(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       from: nil, to: nil, movement_limit: 200
     )
     second = repository.dashboard(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       from: nil, to: nil, movement_limit: 200,
       movement_cursor: first.dig(:movement_page, :next_cursor)
     )
@@ -428,11 +428,10 @@ RSpec.describe Inventory::Infrastructure::Persistence::ActiveRecordRepository do
   private
 
   def create_scope
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
-    { organization_id: organization.id, branch_id: branch.id, actor_id: actor.id }
+    actor = create(:identity_user_record, brand_id: brand.id)
+    { brand_id: brand.id, branch_id: branch.id, actor_id: actor.id }
   end
 
   def position(material)

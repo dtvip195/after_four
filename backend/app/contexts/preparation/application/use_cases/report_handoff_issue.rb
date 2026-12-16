@@ -10,7 +10,7 @@ module Preparation
         end
 
         def call(
-          organization_id:, branch_id:, handoff_id:, actor_id:, reason:, idempotency_key:
+          brand_id:, branch_id:, handoff_id:, actor_id:, reason:, idempotency_key:
         )
           key = idempotency_key.to_s
           raise ArgumentError, "Idempotency key is invalid" unless key.length.between?(16, 200)
@@ -20,12 +20,12 @@ module Preparation
           )
           if existing
             return replay(
-              existing, organization_id, branch_id, handoff_id, actor_id, normalized_reason
+              existing, brand_id, branch_id, handoff_id, actor_id, normalized_reason
             )
           end
 
           snapshot = repository.report_issue(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             handoff_id: handoff_id,
             actor_id: actor_id,
@@ -38,15 +38,15 @@ module Preparation
           existing = repository.find_event(
             branch_id: branch_id, event_type: "issue_reported", idempotency_key: key
           )
-          replay(existing, organization_id, branch_id, handoff_id, actor_id, normalized_reason)
+          replay(existing, brand_id, branch_id, handoff_id, actor_id, normalized_reason)
         end
 
         private
 
         attr_reader :repository, :clock
 
-        def replay(event, organization_id, branch_id, handoff_id, actor_id, reason)
-          snapshot = event && repository.list(organization_id: organization_id, branch_id: branch_id)
+        def replay(event, brand_id, branch_id, handoff_id, actor_id, reason)
+          snapshot = event && repository.list(brand_id: brand_id, branch_id: branch_id)
             .find { |candidate| candidate.id == event.handoff_id }
           unless snapshot && snapshot.id == handoff_id && event.actor_id == actor_id &&
               event.reason == reason

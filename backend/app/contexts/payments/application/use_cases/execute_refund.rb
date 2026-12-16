@@ -26,7 +26,7 @@ module Payments
             refund = refund_repository.find_for_execution(
               transaction: transaction,
               refund_id: refund_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               authorization: authorization,
@@ -42,7 +42,7 @@ module Payments
             result = refund_repository.record_execution(
               transaction: transaction,
               refund_id: refund_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               decision: decision,

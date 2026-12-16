@@ -3,7 +3,7 @@ module Platform
     module Application
       module Contracts
         IntegrityManifest = Data.define(
-          :organization_reference,
+          :brand_reference,
           :from_recorded_at,
           :through_recorded_at,
           :event_count,

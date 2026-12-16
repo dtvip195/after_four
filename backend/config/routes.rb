@@ -20,14 +20,6 @@ Rails.application.routes.draw do
         namespace :mobile do
           post "session", to: "sessions#create"
         end
-        post "auth/migration/webauthn/authentication/options", to: "business_webauthn#authentication_options"
-        post "auth/migration/webauthn/authentication/verification", to: "business_webauthn#authentication_verify"
-        post "auth/migration/webauthn/registration/options", to: "business_webauthn#registration_options"
-        post "auth/migration/webauthn/registration/verification", to: "business_webauthn#registration_verify"
-        post "auth/migration/webauthn/session/options", to: "business_webauthn#session_options"
-        post "auth/migration/webauthn/session/verification", to: "business_webauthn#session_verify"
-        post "auth/migration/webauthn/action/options", to: "business_webauthn#action_options"
-        post "auth/migration/webauthn/action/verification", to: "business_webauthn#action_verify"
       end
 
       if %w[runtime combined].include?(process_role)
@@ -67,16 +59,10 @@ Rails.application.routes.draw do
           to: "platform_root_authentication#recovery_options"
         post "platform/root/migration/webauthn/recovery/verification",
           to: "platform_root_authentication#recovery_verify"
-        post "owner/migration/webauthn/invitation/options", to: "owner_authentication#invitation_options"
-        post "owner/migration/webauthn/invitation/verification", to: "owner_authentication#invitation_verify"
-        post "owner/migration/webauthn/authentication/options", to: "owner_authentication#authentication_options"
-        post "owner/migration/webauthn/authentication/verification",
-          to: "owner_authentication#legacy_authentication_verify"
         post "owner/authentication/verification", to: "owner_authentication#authentication_verify"
-        post "owner/migration/webauthn/recovery/options", to: "owner_authentication#recovery_options"
-        post "owner/migration/webauthn/recovery/verification", to: "owner_authentication#recovery_verify"
-        post "workforce/migration/webauthn/invitations/acceptance", to: "workforce_invitations#accept"
-        post "workforce/migration/webauthn/recoveries", to: "workforce_recoveries#create"
+        post "owner/invitations/acceptance", to: "owner_invitations#accept"
+        post "workforce/invitations/acceptance", to: "workforce_invitations#accept"
+        post "workforce/recoveries", to: "workforce_recoveries#create"
 
         get "platform/root/session", to: "platform_root_authentication#show"
         delete "platform/root/session", to: "platform_root_authentication#destroy"
@@ -87,10 +73,6 @@ Rails.application.routes.draw do
         delete "owner/session", to: "owner_authentication#destroy"
         post "owner/step-up/options", to: "owner_authentication#step_up_options"
         post "owner/step-up/verification", to: "owner_authentication#step_up_verify"
-        post "owner/migration/webauthn/factors/options", to: "owner_authentication#factor_options"
-        post "owner/migration/webauthn/factors/verification", to: "owner_authentication#factor_verify"
-        delete "owner/migration/webauthn/factors/:id", to: "owner_authentication#factor_revoke"
-        get "owner/administration/dashboard", to: "owner_administration#dashboard"
         get "owner/dashboard", to: "owner_dashboard#show"
         get "owner/brand/branches", to: "owner_brand_management#list_branches"
         post "owner/brand/branches", to: "owner_brand_management#create_branch"
@@ -113,16 +95,6 @@ Rails.application.routes.draw do
           to: "owner_permission_settings#assign_account"
         delete "owner/settings/permissions/assignments/:membership_id",
           to: "owner_permission_settings#end_assignment"
-        # The Organization-shaped directory remains available only as an explicit
-        # compatibility bridge while historical rows are contracted.
-        get "owner/migration/organization/administration/organizations",
-          to: "owner_administration#list_organizations"
-        post "owner/migration/organization/administration/organizations",
-          to: "owner_administration#create_organization"
-        get "owner/migration/organization/administration/branches",
-          to: "owner_administration#list_branches"
-        post "owner/migration/organization/administration/branches",
-          to: "owner_administration#create_branch"
         get "owner/administration/branch-onboarding", to: "owner_administration#list_branch_onboarding"
         patch "owner/administration/branches/:id/onboarding", to: "owner_administration#configure_branch"
         post "owner/administration/branches/:id/activation", to: "owner_administration#activate_branch"
@@ -131,8 +103,6 @@ Rails.application.routes.draw do
         get "owner/administration/growth-overview", to: "owner_administration#growth_overview"
         get "owner/administration/workforce", to: "owner_administration#list_workforce"
         post "owner/administration/workforce-invitations", to: "owner_administration#invite_workforce"
-        post "owner/administration/owner-business-access-invitations",
-          to: "owner_administration#invite_owner_workforce"
         delete "owner/administration/workforce-invitations/:id",
           to: "owner_administration#cancel_workforce_invitation"
         post "owner/administration/workforce/:id/status",
@@ -149,19 +119,19 @@ Rails.application.routes.draw do
           to: "owner_administration#configure_bank_beneficiary"
         delete "owner/administration/bank-beneficiary-configurations/:id",
           to: "owner_administration#revoke_bank_beneficiary_configuration"
+        get "owner/administration/support-access", to: "owner_administration#list_support_access"
+        post "owner/administration/support-access/:id/approval",
+          to: "owner_administration#approve_support_access"
+        delete "owner/administration/support-access/:id",
+          to: "owner_administration#revoke_support_access"
         get "owner/administration/governance-proposals",
           to: "owner_administration#list_governance_proposals"
         post "owner/administration/governance-proposals",
           to: "owner_administration#create_governance_proposal"
         post "owner/administration/governance-proposals/:id/decisions",
           to: "owner_administration#decide_governance_proposal"
-        post "owner/administration/governance-proposals/:id/cancellation",
-          to: "owner_administration#cancel_governance_proposal"
-        get "owner/administration/support-access", to: "owner_administration#list_support_access"
-        post "owner/administration/support-access/:id/approval",
-          to: "owner_administration#approve_support_access"
-        delete "owner/administration/support-access/:id",
-          to: "owner_administration#revoke_support_access"
+        delete "owner/administration/governance-proposals/:id/departure",
+          to: "owner_administration#cancel_governance_departure"
         post "platform/root/step-up/options", to: "platform_root_authentication#step_up_options"
         post "platform/root/step-up/verification", to: "platform_root_authentication#step_up_verify"
         post "platform/root/migration/webauthn/factors/options", to: "platform_root_authentication#factor_options"
@@ -194,21 +164,12 @@ Rails.application.routes.draw do
         post "platform/administration/owners", to: "platform_administration#create_owner"
         post "platform/administration/brands/:id/owners",
           to: "platform_administration#assign_owner_to_brand"
-        post "platform/administration/brands/:brand_id/initial-owner-invitations",
-          to: "platform_administration#invite_initial_owner"
-        post "platform/administration/owner-invitations/:id/token-reissue",
-          to: "platform_administration#reissue_owner_invitation_token"
-        post "platform/administration/owner-governance-proposals/:id/decision",
+        post "platform/administration/owner-assignments/:id/emergency-suspension",
+          to: "platform_administration#emergency_suspend_owner"
+        post "platform/administration/governance-proposals/:id/decisions",
           to: "platform_administration#decide_owner_governance"
         patch "platform/administration/owners/:id",
           to: "platform_administration#update_owner_identity"
-        post "platform/administration/owners/:id/recovery",
-          to: "platform_administration#issue_owner_recovery"
-        get "platform/migration/organization/administration/organizations",
-          to: "platform_administration#list_organizations"
-        # Organization mutation routes were removed from the target control plane.
-        get "platform/administration/branches", to: "platform_administration#list_branches"
-        # Branch mutations belong to the assigned Brand Owner control plane.
         get "platform/administration/accounts", to: "platform_administration#list_accounts"
         get "platform/administration/security", to: "platform_administration#security_center"
         delete "platform/administration/security/sessions/:id",

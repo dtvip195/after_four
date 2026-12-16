@@ -2,16 +2,16 @@ require "rails_helper"
 
 RSpec.describe WorkforceAdministrationAuthorizationAdapter do
   let(:capability) do
-    Identity::Domain::ValueObjects::OrganizationCapability::WORKFORCE_ASSIGNMENT_CREATE
+    Identity::Domain::ValueObjects::BrandCapability::WORKFORCE_ASSIGNMENT_CREATE
   end
   let(:identity_authorization) do
-    Identity::Application::Contracts::OrganizationAuthorization.__send__(
+    Identity::Application::Contracts::BrandAuthorization.__send__(
       :issue,
       user_id: uuid(1),
       session_id: uuid(2),
-      organization_id: uuid(3),
+      brand_id: uuid(3),
       capability: capability,
-      role_assignment_id: uuid(4),
+      membership_id: uuid(4),
       evaluated_at: Time.utc(2026, 12, 1, 10, 0, 0),
       assurance_reference: safe_reference(5),
       correlation_reference: safe_reference(6)
@@ -30,12 +30,12 @@ RSpec.describe WorkforceAdministrationAuthorizationAdapter do
         operation: :assignment_create
       )
     ).to be(true)
-    expect(authorization.organization_reference.to_s).to eq(uuid(3))
+    expect(authorization.brand_reference.to_s).to eq(uuid(3))
     expect(authorization.approving_actor_reference.to_s).to eq(uuid(1))
     expect(authorization.session_reference).to eq(uuid(2))
     expect(authorization.owner_approval_reference.to_s).to eq(uuid(6))
     expect(authorization.assurance_reference).to eq(uuid(5))
-    expect(authorization.role_assignment_reference).to eq(uuid(4))
+    expect(authorization.membership_reference).to eq(uuid(4))
     expect { authorization.dup }.to raise_error(TypeError, /cannot be copied/)
     expect { authorization.clone(freeze: false) }.to raise_error(TypeError, /cannot be copied/)
   end
@@ -57,7 +57,7 @@ RSpec.describe WorkforceAdministrationAuthorizationAdapter do
   it "rejects copy-based scope forgery before adapter translation" do
     expect do
       forged = identity_authorization.dup
-      forged.instance_variable_set(:@organization_id, uuid(99))
+      forged.instance_variable_set(:@brand_id, uuid(99))
       described_class.new.call(identity_authorization: forged, operation: :assignment_create)
     end.to raise_error(TypeError, /cannot be copied/)
   end

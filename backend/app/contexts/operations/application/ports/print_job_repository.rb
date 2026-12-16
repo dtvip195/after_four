@@ -3,7 +3,7 @@ module Operations
     module Ports
       module PrintJobRepository
         Snapshot = Data.define(
-          :id, :organization_id, :branch_id, :original_print_job_id, :source_kind,
+          :id, :brand_id, :branch_id, :original_print_job_id, :source_kind,
           :source_id, :source_number, :intended_destination, :document_snapshot,
           :document_fingerprint, :reprint_reason, :status, :requested_by_actor_id,
           :requested_at, :submitted_at, :completed_at, :version, :latest_reason

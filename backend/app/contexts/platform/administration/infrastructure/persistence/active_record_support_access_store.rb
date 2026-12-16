@@ -26,7 +26,7 @@ module Platform
 
             record.update!(
               status: "approved",
-              approved_by_membership_id: membership_id,
+              approved_by_owner_brand_assignment_id: membership_id,
               approved_at: now
             )
             snapshot(record)
@@ -34,7 +34,7 @@ module Platform
 
           def activate(id:, now:)
             record = SupportAccessGrantRecord.lock.find_by(id:, status: "approved")
-            return unless record&.approved_by_membership_id && record.expires_at > now
+            return unless record&.approved_by_owner_brand_assignment_id && record.expires_at > now
 
             record.update!(status: "active", activated_at: [ now, record.starts_at ].max)
             snapshot(record)
@@ -69,7 +69,7 @@ module Platform
               read_only: record.read_only,
               starts_at: record.starts_at,
               expires_at: record.expires_at,
-              approved_by_membership_id: record.approved_by_membership_id,
+              approved_by_owner_brand_assignment_id: record.approved_by_owner_brand_assignment_id,
               approved_at: record.approved_at,
               activated_at: record.activated_at,
               revoked_at: record.revoked_at,

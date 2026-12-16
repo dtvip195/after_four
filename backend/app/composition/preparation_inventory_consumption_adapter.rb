@@ -5,7 +5,7 @@ class PreparationInventoryConsumptionAdapter < Preparation::Application::Ports::
 
   def consume(ticket:, item:, actor_id:, idempotency_key:, recognized_at:)
     repository.consume_preparation_item(
-      organization_id: ticket.organization_id,
+      brand_id: ticket.brand_id,
       branch_id: ticket.branch_id,
       actor_id: actor_id,
       ticket_id: ticket.id,

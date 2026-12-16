@@ -11,25 +11,19 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
   after { cleanup_database! }
 
   def cleanup_database!
-    ActiveRecord::Base.connection.execute(<<~SQL)
-      ALTER TABLE organization_audit_events DISABLE TRIGGER organization_audit_events_reject_truncate;
-      ALTER TABLE brand_owner_memberships DISABLE TRIGGER brand_owner_memberships_reject_truncate;
-      ALTER TABLE owner_membership_decisions DISABLE TRIGGER owner_membership_decisions_reject_truncate;
-      ALTER TABLE owner_membership_proposals DISABLE TRIGGER owner_membership_proposals_reject_truncate;
-      ALTER TABLE role_assignments DISABLE TRIGGER role_assignments_reject_truncate;
+    connection = ActiveRecord::Base.connection
+    immutable_authority_truncate_guards.each do |table, trigger|
+      connection.execute("ALTER TABLE #{table} DISABLE TRIGGER #{trigger}")
+    end
+    connection.execute(<<~SQL)
+      ALTER TABLE brand_audit_events DISABLE TRIGGER brand_audit_events_reject_truncate;
       ALTER TABLE user_employee_links DISABLE TRIGGER user_employee_links_reject_truncate;
-      ALTER TABLE session_mfa_assurances DISABLE TRIGGER session_mfa_assurances_reject_truncate;
       ALTER TABLE employee_branch_assignments DISABLE TRIGGER employee_branch_assignments_reject_truncate;
       ALTER TABLE employees DISABLE TRIGGER employees_reject_truncate;
       ALTER TABLE bank_transfer_beneficiary_configurations
         DISABLE TRIGGER bank_beneficiary_configurations_reject_truncate;
-      ALTER TABLE business_action_assurances
-        DISABLE TRIGGER business_action_assurances_reject_truncate;
-      ALTER TABLE business_authentication_events
-        DISABLE TRIGGER business_authentication_events_reject_truncate;
-      TRUNCATE TABLE business_action_assurances, business_authentication_events,
-        bank_transfer_beneficiary_configurations, organization_audit_events,
-        session_mfa_assurances, role_assignments, user_employee_links, authentication_sessions, users,
+      TRUNCATE TABLE bank_transfer_beneficiary_configurations, brand_audit_events,
+        user_employee_links, authentication_sessions, users,
         employee_branch_assignments, employees, preparation_transition_contexts,
         payment_settlement_transition_contexts, preparation_dispatch_failure_evidence,
         preparation_settlement_contexts,
@@ -45,23 +39,18 @@ RSpec.describe "Package B Catalog concurrency", :concurrency do
         outbox_events, orders, catalog_branch_menus,
         catalog_price_versions, catalog_branch_assortments, catalog_modifier_applications,
         catalog_modifier_options, catalog_modifier_groups, product_variants, products,
-        categories, branches, brands, organizations CASCADE;
-      ALTER TABLE session_mfa_assurances ENABLE TRIGGER session_mfa_assurances_reject_truncate;
+        categories, branches, brands CASCADE;
       ALTER TABLE user_employee_links ENABLE TRIGGER user_employee_links_reject_truncate;
-      ALTER TABLE role_assignments ENABLE TRIGGER role_assignments_reject_truncate;
       ALTER TABLE employee_branch_assignments ENABLE TRIGGER employee_branch_assignments_reject_truncate;
       ALTER TABLE employees ENABLE TRIGGER employees_reject_truncate;
-      ALTER TABLE organization_audit_events ENABLE TRIGGER organization_audit_events_reject_truncate;
-      ALTER TABLE owner_membership_decisions ENABLE TRIGGER owner_membership_decisions_reject_truncate;
-      ALTER TABLE owner_membership_proposals ENABLE TRIGGER owner_membership_proposals_reject_truncate;
-      ALTER TABLE brand_owner_memberships ENABLE TRIGGER brand_owner_memberships_reject_truncate;
+      ALTER TABLE brand_audit_events ENABLE TRIGGER brand_audit_events_reject_truncate;
       ALTER TABLE bank_transfer_beneficiary_configurations
         ENABLE TRIGGER bank_beneficiary_configurations_reject_truncate;
-      ALTER TABLE business_action_assurances
-        ENABLE TRIGGER business_action_assurances_reject_truncate;
-      ALTER TABLE business_authentication_events
-        ENABLE TRIGGER business_authentication_events_reject_truncate;
     SQL
+  ensure
+    immutable_authority_truncate_guards.reverse_each do |table, trigger|
+      connection&.execute("ALTER TABLE #{table} ENABLE TRIGGER #{trigger}")
+    end
   end
 
   it "serializes duplicate Brand/type Codes" do

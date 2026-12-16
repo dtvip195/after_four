@@ -9,12 +9,12 @@ module Workforce
           @reader = reader
         end
 
-        def call(organization_reference:, employee_id:, branch_reference:, evaluated_at:)
+        def call(brand_reference:, employee_id:, branch_reference:, evaluated_at:)
           return Result.invalid unless evaluated_at.instance_of?(Time) && evaluated_at.utc?
 
           begin
-            organization_reference = normalize_reference(
-              organization_reference, Domain::ValueObjects::OrganizationReference
+            brand_reference = normalize_reference(
+              brand_reference, Domain::ValueObjects::BrandReference
             )
             employee_id = normalize_reference(employee_id, Domain::ValueObjects::EmployeeId)
             branch_reference = normalize_reference(branch_reference, Domain::ValueObjects::BranchReference)
@@ -23,13 +23,13 @@ module Workforce
           end
 
           rows = reader.read_complete_lineage(
-            organization_reference: organization_reference,
+            brand_reference: brand_reference,
             employee_id: employee_id,
             branch_reference: branch_reference
           )
           return Result.inconsistent unless valid_graph?(
             rows,
-            organization_reference: organization_reference,
+            brand_reference: brand_reference,
             employee_id: employee_id,
             branch_reference: branch_reference
           )
@@ -63,12 +63,12 @@ module Workforce
           type.new(value)
         end
 
-        def valid_graph?(rows, organization_reference:, employee_id:, branch_reference:)
+        def valid_graph?(rows, brand_reference:, employee_id:, branch_reference:)
           return false unless rows.instance_of?(Array)
           return true if rows.empty?
           return false unless rows.all? { |row| row.instance_of?(Assignment) }
           return false unless rows.all? do |row|
-            row.organization_reference == organization_reference && row.employee_id == employee_id
+            row.brand_reference == brand_reference && row.employee_id == employee_id
           end
           return false unless rows.any? { |row| row.branch_reference == branch_reference }
 

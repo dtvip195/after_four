@@ -21,14 +21,13 @@ module Payments
           repository.list(brand_id:)
         end
 
-        def configure(brand_id:, organization_id:, branch_id:, owner_membership_id:,
+        def configure(brand_id:, branch_id:, owner_assignment_id:,
           bank_name:, account_holder:, account_number:, qr_payload: nil)
           unit_of_work.call do
             current = repository.latest_for_branch(branch_id:, lock: true)
             plan = policy.plan(
               configuration_id: id_generator.call,
               brand_id:,
-              organization_id:,
               branch_id:,
               current_version: current&.version,
               current_configuration_id: current&.id,
@@ -40,13 +39,13 @@ module Payments
             now = clock.call
             repository.revoke(
               configuration: current,
-              owner_membership_id:,
+              owner_assignment_id:,
               revoked_at: now
             ) if current&.status == "active"
             repository.create(
               plan:,
               protected_values: protection.protect(plan:),
-              owner_membership_id:,
+              owner_assignment_id:,
               effective_from: now
             )
           end
@@ -55,14 +54,14 @@ module Payments
           raise Ports::BeneficiaryConfigurationAdministration::InvalidConfiguration, error.message
         end
 
-        def revoke(id:, brand_id:, owner_membership_id:)
+        def revoke(id:, brand_id:, owner_assignment_id:)
           unit_of_work.call do
             configuration = repository.find_active(id:, brand_id:, lock: true)
             raise Ports::BeneficiaryConfigurationAdministration::NotFound unless configuration
 
             repository.revoke(
               configuration:,
-              owner_membership_id:,
+              owner_assignment_id:,
               revoked_at: clock.call
             )
           end

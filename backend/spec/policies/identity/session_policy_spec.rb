@@ -4,7 +4,7 @@ RSpec.describe Identity::SessionPolicy do
   let(:actor) do
     Identity::Application::Contracts::AuthenticatedActor.new(
       user_id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       session_id: SecureRandom.uuid
     )
   end
@@ -15,7 +15,7 @@ RSpec.describe Identity::SessionPolicy do
   let(:request) do
     Identity::Application::Contracts::AuthorizationRequest.new(
       capability: Identity::Application::Contracts::CapabilityIdentifier::SESSION_READ_SELF,
-      organization_id: actor.organization_id,
+      brand_id: actor.brand_id,
       branch_id: nil,
       resource_owner_user_id: actor.user_id,
       resource_session_id: actor.session_id

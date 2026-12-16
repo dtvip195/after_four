@@ -37,10 +37,10 @@ module Payments
 
         def authority_parameters(session_secret, authorization)
           [
-            session_secret, authorization.actor_id, authorization.organization_id,
+            session_secret, authorization.actor_id, authorization.brand_id,
             authorization.branch_id, authorization.session_id, authorization.correlation_id,
             authorization.capability, authorization.authority_kind.to_s,
-            authorization.role_assignment_reference, authorization.employee_reference,
+            authorization.membership_reference, authorization.employee_reference,
             authorization.assurance_reference, authorization.authorized_at.iso8601(6)
           ]
         end

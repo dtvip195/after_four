@@ -2,7 +2,7 @@ module Workforce
   module Application
     module Contracts
       class EffectiveEmployeeBranchAccess
-        attr_reader :assignment_id, :organization_reference, :brand_reference,
+        attr_reader :assignment_id, :brand_reference,
           :employee_id, :branch_reference, :assignment_kind, :effective_from,
           :effective_upper_bound, :owner_approval_reference,
           :approved_by_actor_reference, :supersession_generation, :evaluated_at
@@ -21,7 +21,6 @@ module Workforce
 
             new(
               assignment_id: assignment.id,
-              organization_reference: assignment.organization_reference,
               brand_reference: assignment.brand_reference,
               employee_id: assignment.employee_id,
               branch_reference: assignment.branch_reference,

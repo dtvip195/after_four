@@ -87,7 +87,6 @@ type ModifierApplicationRecord = {
 
 type PriceVersionRecord = {
   id: string
-  organization_id: string
   brand_id: string
   branch_id: string
   variant_id: string
@@ -111,7 +110,6 @@ type PriceVersionRecord = {
 
 type BranchAssortmentRecord = {
   id: string
-  organization_id: string
   brand_id: string
   branch_id: string
   variant_id: string

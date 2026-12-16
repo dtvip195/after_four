@@ -7,13 +7,13 @@ class PaymentReconciliationSettlementAdapter
     settlement_authorization = Payments::Application::Contracts::SettlementAuthorization.__send__(
       :issue,
       actor_id: authorization.actor_id,
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       session_id: authorization.session_id,
       correlation_id: authorization.correlation_id,
       capability: authorization.capability,
       authority_kind: authorization.authority_kind,
-      role_assignment_reference: authorization.role_assignment_reference,
+      membership_reference: authorization.membership_reference,
       employee_reference: authorization.employee_reference,
       assurance_reference: authorization.assurance_reference,
       authorized_at: authorization.authorized_at

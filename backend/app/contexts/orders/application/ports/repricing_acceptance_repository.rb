@@ -5,7 +5,7 @@ module Orders
         Acceptance = Data.define(
           :id,
           :transition_id,
-          :organization_id,
+          :brand_id,
           :branch_id,
           :order_id,
           :order_item_id,
@@ -31,7 +31,7 @@ module Orders
           :session_id,
           :capability,
           :authority_kind,
-          :role_assignment_reference,
+          :membership_reference,
           :employee_reference,
           :assurance_reference,
           :request_fingerprint,
@@ -43,18 +43,18 @@ module Orders
           :event_version
         ) do
           def initialize(
-            transition_id: nil, organization_id: nil, before_quantity: nil,
+            transition_id: nil, brand_id: nil, before_quantity: nil,
             after_quantity: nil, operation_receipt_id: nil, session_id: nil,
-            capability: nil, authority_kind: nil, role_assignment_reference: nil,
+            capability: nil, authority_kind: nil, membership_reference: nil,
             employee_reference: nil, assurance_reference: nil, request_fingerprint: nil,
             before_state_digest: nil, after_state_digest: nil, audit_event_id: nil,
             producer_key: nil, event_type: nil, event_version: nil, **attributes
           )
             super(
               transition_id: transition_id || attributes.fetch(:id),
-              organization_id:, before_quantity: before_quantity || attributes.fetch(:quantity),
+              brand_id:, before_quantity: before_quantity || attributes.fetch(:quantity),
               after_quantity: after_quantity || attributes.fetch(:quantity), operation_receipt_id:,
-              session_id:, capability:, authority_kind:, role_assignment_reference:,
+              session_id:, capability:, authority_kind:, membership_reference:,
               employee_reference:, assurance_reference:, request_fingerprint:,
               before_state_digest:, after_state_digest:, audit_event_id:, producer_key:,
               event_type:, event_version:, **attributes

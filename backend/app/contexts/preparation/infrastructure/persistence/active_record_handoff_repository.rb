@@ -5,10 +5,10 @@ module Preparation
         include Application::Ports::HandoffRepository
         Port = Application::Ports::HandoffRepository
 
-        def list(organization_id:, branch_id:)
+        def list(brand_id:, branch_id:)
           tickets = PreparationTicketRecord
             .includes(:preparation_item_records)
-            .where(organization_id: organization_id, branch_id: branch_id)
+            .where(brand_id: brand_id, branch_id: branch_id)
             .where(ActiveRecordPreparationTicketReadModel::OPERATIONAL_VISIBILITY_SQL)
             .order(completed_at: :asc, id: :asc)
           handoffs = PreparationHandoffRecord.where(preparation_ticket_id: tickets.select(:id))
@@ -42,18 +42,18 @@ module Preparation
         end
 
         def mark_ready(
-          organization_id:, branch_id:, ticket_id:, actor_id:, idempotency_key:, handoff_id:, occurred_at:
+          brand_id:, branch_id:, ticket_id:, actor_id:, idempotency_key:, handoff_id:, occurred_at:
         )
           result = nil
           PreparationTicketRecord.transaction do
             ticket = PreparationTicketRecord.lock.find_by(
-              id: ticket_id, organization_id: organization_id, branch_id: branch_id
+              id: ticket_id, brand_id: brand_id, branch_id: branch_id
             )
             raise Port::NotFound unless ticket && ticket.status == "completed"
 
             record = PreparationHandoffRecord.create!(
               id: handoff_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               order_id: ticket.order_id,
               preparation_ticket_id: ticket.id,
@@ -77,13 +77,13 @@ module Preparation
         end
 
         def hand_over(
-          organization_id:, branch_id:, handoff_id:, actor_id:, linkage_basis:,
+          brand_id:, branch_id:, handoff_id:, actor_id:, linkage_basis:,
           confirmation_method:, expected_version:, idempotency_key:, occurred_at:
         )
           result = nil
           PreparationHandoffRecord.transaction do
             record = PreparationHandoffRecord.lock.find_by(
-              id: handoff_id, organization_id: organization_id, branch_id: branch_id
+              id: handoff_id, brand_id: brand_id, branch_id: branch_id
             )
             raise Port::NotFound unless record
             raise Port::Stale.new(record.lock_version) unless record.lock_version == expected_version
@@ -139,10 +139,10 @@ module Preparation
         end
 
         def report_issue(
-          organization_id:, branch_id:, handoff_id:, actor_id:, reason:, idempotency_key:, occurred_at:
+          brand_id:, branch_id:, handoff_id:, actor_id:, reason:, idempotency_key:, occurred_at:
         )
           record = PreparationHandoffRecord.find_by(
-            id: handoff_id, organization_id: organization_id, branch_id: branch_id
+            id: handoff_id, brand_id: brand_id, branch_id: branch_id
           )
           raise Port::NotFound unless record
           normalized_reason = reason.to_s.strip.gsub(/\s+/, " ")
@@ -164,7 +164,7 @@ module Preparation
         def append_event(record:, type:, actor_id:, idempotency_key:, metadata:, reason:, occurred_at:)
           PreparationHandoffEventRecord.create!(
             id: SecureRandom.uuid,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             preparation_handoff_id: record.id,
             event_type: type,
@@ -193,7 +193,7 @@ module Preparation
         def awaiting_ready_snapshot(ticket)
           Port::Snapshot.new(
             id: nil,
-            organization_id: ticket.organization_id.to_s,
+            brand_id: ticket.brand_id.to_s,
             branch_id: ticket.branch_id.to_s,
             ticket_id: ticket.id.to_s,
             order_id: ticket.order_id.to_s,
@@ -223,7 +223,7 @@ module Preparation
         def snapshot(record, ticket, counts, issues)
           Port::Snapshot.new(
             id: record.id.to_s,
-            organization_id: record.organization_id.to_s,
+            brand_id: record.brand_id.to_s,
             branch_id: record.branch_id.to_s,
             ticket_id: record.preparation_ticket_id.to_s,
             order_id: record.order_id.to_s,

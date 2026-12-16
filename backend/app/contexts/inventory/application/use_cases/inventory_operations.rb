@@ -32,7 +32,7 @@ module Inventory
           authorize!(authorization, :read)
           Result.new(
             data: repository.dashboard(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               from: from,
               to: to,
@@ -46,7 +46,7 @@ module Inventory
         def cost_report(authorization:, from: nil, to: nil)
           authorize!(authorization, :cost_read)
           scope = {
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             from: from,
             to: to
@@ -67,7 +67,7 @@ module Inventory
         def create_material(authorization:, attributes:, idempotency_key:)
           command(:manage, authorization) do
             repository.create_material(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               id: id_generator.call,
@@ -81,7 +81,7 @@ module Inventory
         def create_supplier(authorization:, attributes:, idempotency_key:)
           command(:manage, authorization) do
             repository.create_supplier(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               id: id_generator.call,
@@ -95,7 +95,7 @@ module Inventory
         def create_recipe(authorization:, attributes:, idempotency_key:)
           command(:manage, authorization) do
             repository.create_recipe(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               id: id_generator.call,
@@ -114,7 +114,7 @@ module Inventory
           required_operation = %i[approve activate].include?(transition) ? :approve : :manage
           command(required_operation, authorization) do
             repository.transition_recipe(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               recipe_id: recipe_id,
@@ -130,7 +130,7 @@ module Inventory
         def receive_goods(authorization:, attributes:, idempotency_key:)
           command(:record, authorization) do
             repository.receive_goods(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               receipt_id: id_generator.call,
@@ -146,7 +146,7 @@ module Inventory
         def create_stocktake(authorization:, attributes:, idempotency_key:)
           command(:record, authorization) do
             repository.create_stocktake(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               stocktake_id: id_generator.call,
@@ -163,7 +163,7 @@ module Inventory
         )
           command(:approve, authorization) do
             repository.post_stocktake(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               stocktake_id: stocktake_id,
@@ -179,7 +179,7 @@ module Inventory
         def record_waste(authorization:, attributes:, idempotency_key:)
           command(:record, authorization) do
             repository.record_waste(
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               actor_id: authorization.actor_id,
               waste_id: id_generator.call,

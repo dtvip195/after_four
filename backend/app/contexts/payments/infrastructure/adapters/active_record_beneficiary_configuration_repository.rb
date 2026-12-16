@@ -23,11 +23,10 @@ module Payments
           record && snapshot(record)
         end
 
-        def create(plan:, protected_values:, owner_membership_id:, effective_from:)
+        def create(plan:, protected_values:, owner_assignment_id:, effective_from:)
           record = Record.create!(
             id: plan.configuration_id,
             brand_id: plan.brand_id,
-            organization_id: plan.organization_id,
             branch_id: plan.branch_id,
             version: plan.version,
             bank_name: plan.bank_name,
@@ -41,19 +40,19 @@ module Payments
             status: "active",
             effective_from:,
             supersedes_configuration_id: plan.supersedes_configuration_id,
-            configured_by_owner_membership_id: owner_membership_id,
+            configured_by_owner_assignment_id: owner_assignment_id,
             created_at: effective_from,
             updated_at: effective_from
           )
           snapshot(record)
         end
 
-        def revoke(configuration:, owner_membership_id:, revoked_at:)
+        def revoke(configuration:, owner_assignment_id:, revoked_at:)
           updated_at = [ revoked_at, configuration.updated_at + 0.000001 ].max
           updated = Record.where(id: configuration.id, status: "active").update_all(
             status: "revoked",
             revoked_at:,
-            revoked_by_owner_membership_id: owner_membership_id,
+            revoked_by_owner_assignment_id: owner_assignment_id,
             updated_at:
           )
           raise ActiveRecord::RecordNotSaved, "bank beneficiary revocation was not persisted" unless updated == 1
@@ -67,7 +66,6 @@ module Payments
           Snapshot.new(
             id: record.id,
             brand_id: record.brand_id,
-            organization_id: record.organization_id,
             branch_id: record.branch_id,
             version: record.version,
             bank_name: record.bank_name,
@@ -79,8 +77,8 @@ module Payments
             effective_from: record.effective_from,
             revoked_at: record.revoked_at,
             supersedes_configuration_id: record.supersedes_configuration_id,
-            configured_by_owner_membership_id: record.configured_by_owner_membership_id,
-            revoked_by_owner_membership_id: record.revoked_by_owner_membership_id,
+            configured_by_owner_assignment_id: record.configured_by_owner_assignment_id,
+            revoked_by_owner_assignment_id: record.revoked_by_owner_assignment_id,
             created_at: record.created_at,
             updated_at: record.updated_at
           )

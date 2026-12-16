@@ -17,8 +17,6 @@ x-application-service: &application-service
     AUTH_UNLOCK_IN_SECONDS: ${AUTH_UNLOCK_IN_SECONDS:-900}
     BROWSER_ORIGIN: ${AF_PUBLIC_APPLICATION_ORIGIN:?set AF_PUBLIC_APPLICATION_ORIGIN}
     PLATFORM_ROOT_BROWSER_ORIGIN: ${AF_PRIVATE_ROOT_ORIGIN:?set AF_PRIVATE_ROOT_ORIGIN}
-    BUSINESS_WEBAUTHN_ORIGINS: ${AF_PUBLIC_APPLICATION_ORIGIN:?set AF_PUBLIC_APPLICATION_ORIGIN}
-    BUSINESS_WEBAUTHN_RP_ID: ${AF_BUSINESS_WEBAUTHN_RP_ID:?set AF_BUSINESS_WEBAUTHN_RP_ID}
     PLATFORM_WEBAUTHN_ORIGINS: ${AF_PRIVATE_ROOT_ORIGIN:?set AF_PRIVATE_ROOT_ORIGIN}
     PLATFORM_WEBAUTHN_RP_ID: ${AF_PLATFORM_ROOT_WEBAUTHN_RP_ID:?set AF_PLATFORM_ROOT_WEBAUTHN_RP_ID}
     APPLICATION_HOSTS: ${AF_PUBLIC_APPLICATION_HOST:?set AF_PUBLIC_APPLICATION_HOST},${AF_PRIVATE_ROOT_HOST:?set AF_PRIVATE_ROOT_HOST}
@@ -83,14 +81,18 @@ services:
     <<: *edge-service
     environment:
       PRIVATE_ROOT_HOST: ${AF_PRIVATE_ROOT_HOST:?set AF_PRIVATE_ROOT_HOST}
+      PRIVATE_ROOT_LAN_CIDR: ${AF_PRIVATE_ROOT_LAN_CIDR:?set AF_PRIVATE_ROOT_LAN_CIDR}
       NGINX_ENVSUBST_TEMPLATE_DIR: /opt/after-four/nginx/private
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
     networks: [ private_ingress, private_root ]
+    secrets:
+      - private_root_tls_certificate
+      - private_root_tls_private_key
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${AF_PRIVATE_ROOT_EDGE_PORT:-8443}:8080"
+      - "${AF_PRIVATE_ROOT_LAN_BIND_ADDRESS:?set AF_PRIVATE_ROOT_LAN_BIND_ADDRESS}:${AF_PRIVATE_ROOT_EDGE_PORT:-8443}:8080"
     healthcheck:
       test:
         - CMD-SHELL
@@ -413,7 +415,7 @@ networks:
   private_ingress:
     internal: false
     ipam:
-      config: [ { subnet: "${AF_PRIVATE_INGRESS_CIDR:-172.28.4.0/24}" } ]
+      config: [ { subnet: "${AF_PRIVATE_ROOT_INGRESS_CIDR:-172.28.4.0/24}" } ]
   private_root:
     internal: true
     ipam:
@@ -476,3 +478,7 @@ secrets:
     file: ${AF_SECURITY_REDIS_URL_FILE:-./secrets/security_redis_url}
   cloudflared_tunnel_credentials:
     file: ${AF_CLOUDFLARED_TUNNEL_CREDENTIALS_FILE:-./secrets/cloudflared_tunnel_credentials.json}
+  private_root_tls_certificate:
+    file: ${AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE:-./secrets/private_root_tls_certificate.pem}
+  private_root_tls_private_key:
+    file: ${AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE:-./secrets/private_root_tls_private_key.pem}

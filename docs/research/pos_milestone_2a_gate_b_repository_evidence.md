@@ -108,7 +108,7 @@ Organization currently publishes Brand ancestry, not Branch ancestry:
 - `ActiveRecordBrandAncestryReader` is the Infrastructure Adapter and maps timeout/connection failures to an opaque safe failure reference.
 - `Identity::Infrastructure::Adapters::OrganizationScopeAdapter` translates the Organization result into Identity-owned evidence without referencing Organization Infrastructure.
 
-Primary sources: [published query](../../backend/app/contexts/organization/application/queries/resolve_brand_ancestry.rb), [result contract](../../backend/app/contexts/organization/application/contracts/resolve_brand_ancestry_result.rb), [reader Interface](../../backend/app/contexts/organization/application/ports/brand_ancestry_reader.rb), [reader Adapter](../../backend/app/contexts/organization/infrastructure/persistence/active_record_brand_ancestry_reader.rb), [Identity Adapter](../../backend/app/contexts/identity/infrastructure/adapters/organization_scope_adapter.rb), [provider specs](../../backend/spec/domains/organization/application/queries/resolve_brand_ancestry_spec.rb), and [consumer Adapter specs](../../backend/spec/domains/identity/infrastructure/adapters/organization_scope_adapter_spec.rb).
+Primary sources at this historical checkpoint were the Organization ancestry query/contracts/adapter and Identity scope adapter plus their specs. ADR-0026 removed those paths; Brand Management contracts now provide direct Brand/Branch ancestry.
 
 No `ResolveBranchAncestry` query, Branch ancestry contract, reader Interface, Identity Branch Adapter, or provider/consumer contract spec was found. The physical Branch record is not a published Application Interface and must not be queried by Identity.
 
@@ -120,7 +120,7 @@ No `ResolveBranchAncestry` query, Branch ancestry contract, reader Interface, Id
 
 `Workforce::Application::Ports::EmployeeRepository` exposes `add` and Organization-scoped `find`. `ActiveRecordEmployeeRepository` and `EmployeeMapper` are Infrastructure Adapters. No composition root exposes a general production Employee write workflow ([repository Interface](../../backend/app/contexts/workforce/application/ports/employee_repository.rb), [repository Adapter](../../backend/app/contexts/workforce/infrastructure/persistence/active_record_employee_repository.rb), [mapper](../../backend/app/contexts/workforce/infrastructure/persistence/employee_mapper.rb), [persistence specs](../../backend/spec/domains/workforce/infrastructure/employee_persistence_spec.rb)).
 
-The `employees` table contains only `id`, `organization_id`, `lock_version`, and timestamps. It has a restrictive Organization FK, Organization index, and nonnegative-lock check. Existing specs cover schema details, scoped lookup, duplicate identity, FK restriction, optimistic locking, transaction rollback, and migration down/up parity ([Workforce migration](../../backend/db/migrate/20261126120000_create_workforce_employee_foundation.rb), [schema specs](../../backend/spec/domains/workforce/infrastructure/employee_schema_spec.rb), [migration lifecycle spec](../../backend/spec/integration/workforce_employee_migration_lifecycle_spec.rb)).
+At this historical checkpoint, `employees` contained `organization_id`; the former migration lifecycle spec was later removed. The [schema specs](../../backend/spec/domains/workforce/infrastructure/employee_schema_spec.rb) now verify Brand-rooted employment integrity.
 
 ### 5.2 Missing assignment and eligibility capability
 
@@ -166,7 +166,7 @@ The database has no temporal-overlap exclusion constraints for the approved assi
 | `app/contexts/identity` | root and Organization | Existing Identity→Organization dependency supports the Brand ancestry Adapter; no Workforce dependency is declared. |
 | `app/contexts/platform` | none declared | Platform contains only database-readiness implementation; no Audit Evidence implementation exists. |
 
-Sources: [Organization package](../../backend/app/contexts/organization/package.yml), [Workforce package](../../backend/app/contexts/workforce/package.yml), [Identity package](../../backend/app/contexts/identity/package.yml), and [Platform package](../../backend/app/contexts/platform/package.yml).
+Sources at this checkpoint included the historical Organization package plus the current [Workforce package](../../backend/app/contexts/workforce/package.yml), [Identity package](../../backend/app/contexts/identity/package.yml), and [Platform package](../../backend/app/contexts/platform/package.yml).
 
 The architecture spec enforces framework-independent Application/Domain layers, prevents cross-context persistence access, requires inward-owned ports, keeps Identity behind future Workforce Application contracts, confirms Workforce is root-only, detects Membership/Employee-write shortcuts, and keeps Pundit at the HTTP edge ([I1 dependency spec](../../backend/spec/architecture/i1_dependency_spec.rb)).
 
@@ -202,13 +202,13 @@ Consequently:
 | Self-session authorization and fail-closed input | [`authorize_spec.rb`](../../backend/spec/domains/identity/application/authorize_spec.rb) |
 | Session issue/expiry/revocation/CSRF | [`session_store_spec.rb`](../../backend/spec/domains/identity/infrastructure/session_store_spec.rb) |
 | Session HTTP behavior | [`identity_sessions_spec.rb`](../../backend/spec/requests/identity_sessions_spec.rb) |
-| Organization Brand ancestry provider contract | [`resolve_brand_ancestry_spec.rb`](../../backend/spec/domains/organization/application/queries/resolve_brand_ancestry_spec.rb) |
-| Identity Organization Adapter mapping | [`organization_scope_adapter_spec.rb`](../../backend/spec/domains/identity/infrastructure/adapters/organization_scope_adapter_spec.rb) |
+| Organization Brand ancestry provider contract | Historical `resolve_brand_ancestry_spec.rb`; removed by ADR-0026 |
+| Identity Organization Adapter mapping | Historical `organization_scope_adapter_spec.rb`; removed by ADR-0026 |
 | Architecture/Packwerk-shaped dependency rules | [`i1_dependency_spec.rb`](../../backend/spec/architecture/i1_dependency_spec.rb) |
 | Employee Domain identity | [`employee_spec.rb`](../../backend/spec/domains/workforce/domain/employee_spec.rb) |
 | Employee persistence and concurrency | [`employee_persistence_spec.rb`](../../backend/spec/domains/workforce/infrastructure/employee_persistence_spec.rb) |
 | Employee PostgreSQL schema | [`employee_schema_spec.rb`](../../backend/spec/domains/workforce/infrastructure/employee_schema_spec.rb) |
-| Employee migration lifecycle | [`workforce_employee_migration_lifecycle_spec.rb`](../../backend/spec/integration/workforce_employee_migration_lifecycle_spec.rb) |
+| Employee migration lifecycle | Historical `workforce_employee_migration_lifecycle_spec.rb`; removed by schema contraction |
 
 ### 9.2 Missing required test surfaces
 
@@ -384,7 +384,7 @@ The current migration enforces:
 - UUID primary keys on Branch, Brand, and Organization; and
 - one parent reference per child row.
 
-These constraints prevent a normally committed Branch with no Brand, a Brand with no Organization, and duplicate/ambiguous parent rows. Rails associations mirror the relations, but the database constraints—not the associations—provide committed relational integrity ([reference migration](../../backend/db/migrate/20261115200000_create_reference_foundation.rb), [Branch record](../../backend/app/contexts/organization/infrastructure/persistence/branch_record.rb), [Brand record](../../backend/app/contexts/organization/infrastructure/persistence/brand_record.rb)).
+At this historical checkpoint these constraints protected the former hierarchy. The [reference migration](../../backend/db/migrate/20261115200000_create_reference_foundation.rb) remains provenance; the former Organization persistence records were removed by ADR-0026.
 
 A single joined SQL statement provides one statement-level read under PostgreSQL semantics. It does not itself prove integrity, prevent privileged constraint bypass/corruption, or solve future Employee/Branch Organization consistency.
 
@@ -402,7 +402,7 @@ A single joined SQL statement provides one statement-level read under PostgreSQL
 | Connection timeout/failure or statement timeout | Not an ancestry fact | `unavailable` with opaque safe failure reference |
 | Unexpected query/Adapter defect | Not a normal dependency-unavailable result | Sanitized Organization error, then sanitized Identity error; no partial evidence |
 
-The proposed reader should follow the existing [`ActiveRecordBrandAncestryReader`](../../backend/app/contexts/organization/infrastructure/persistence/active_record_brand_ancestry_reader.rb) pattern: left joins for inconsistency detection, exact picked row shape, typed mapping, a narrow allowlist of availability exceptions, and sanitized unexpected failures in the published query. Provider and consumer tests must cover every row above.
+The proposed reader was to follow the then-existing `ActiveRecordBrandAncestryReader` pattern. That implementation was removed; current Brand Management ancestry readers retain the fail-closed mapping intent without Organization.
 
 ## 19. Exhaustive B1 manifest path verification
 

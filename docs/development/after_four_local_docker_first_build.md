@@ -55,12 +55,12 @@ FRONTEND_PORT=5173
 BACKEND_PORT=3000
 POSTGRES_PORT=55432
 PLATFORM_ROOT_DEV_SINGLE_FACTOR_ENABLED=false
-# AFTER_FOUR_BANK_TRANSFER_BENEFICIARIES_JSON={}
+# AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY=<base64-32-byte-key>
 ```
 
 - Change a port only to an unused loopback port.
 - Keep `PLATFORM_ROOT_DEV_SINGLE_FACTOR_ENABLED=false` unless following the [Platform Root Development policy](after_four_platform_root_development_single_factor_policy.md).
-- Leave the optional beneficiary map unset unless an Owner-approved Development fixture requires it.
+- Set the beneficiary encryption key only when exercising Owner-managed bank configuration in Development.
 - Do not put Production database URLs, application keys, API keys, recovery keys, or provider credentials in this file.
 - `.env` is ignored by Git; confirm with `git check-ignore .env`. Never force-add it.
 

@@ -13,8 +13,9 @@ module AccessControl
         User = Identity::Infrastructure::Persistence::UserRecord
         Branch = BrandManagement::Infrastructure::Persistence::BranchRecord
 
-        def initialize(audit_log:, clock: -> { Time.current })
+        def initialize(audit_log:, branch_onboarding:, clock: -> { Time.current })
           @audit_log = audit_log
+          @branch_onboarding = branch_onboarding
           @clock = clock
         end
 
@@ -47,7 +48,11 @@ module AccessControl
           {
             accounts: User.where(brand_id:).order(:account_name).map { |user| user_snapshot(user) },
             branches: Branch.where(brand_id:).order(:name).map { |branch| branch_snapshot(branch) },
-            published_revisions: Revision.where(brand_id:, status: "published")
+            published_revisions: Revision.joins(:permission_profile).where(
+              brand_id:,
+              status: "published",
+              permission_profiles: { brand_id:, status: "active" }
+            )
               .includes(:permission_profile).order(:created_at).map { |revision| revision_snapshot(revision) }
           }
         end
@@ -176,7 +181,7 @@ module AccessControl
             )
             break nil unless user && branch && revision &&
               assignment_branch_eligible?(user:, branch:)
-            break nil unless user.organization_id == branch.organization_id
+            break nil unless user.brand_id == branch.brand_id
             break nil unless revision.permission_profile.status == "active"
 
             current = Membership.lock.find_by(
@@ -246,17 +251,16 @@ module AccessControl
 
         private
 
-        attr_reader :audit_log, :clock
+        attr_reader :audit_log, :branch_onboarding, :clock
 
         def assignment_branch_eligible?(user:, branch:)
           return true if branch.platform_status == "active"
           return false unless branch.platform_status == "suspended" &&
             user.classification == "manager"
 
-          Organization::Infrastructure::Persistence::BranchOperationalProfileRecord.exists?(
+          branch_onboarding.manager_assignment_allowed?(
             branch_id: branch.id,
-            brand_id: branch.brand_id,
-            onboarding_status: %w[configuring ready suspended]
+            brand_id: branch.brand_id
           )
         end
 

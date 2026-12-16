@@ -47,7 +47,6 @@ RSpec.describe "payment settlement transaction recovery" do
     expect(payment_for(order).payment_attempt_records).to be_empty
     expect(preparation_dispatch_for(order)).to be_nil
     expect(OutboxEvent.where(event_type: "preparation.dispatch_requested")).to be_empty
-    expect(AuditEvent.where(event_type: "payment.confirmed")).to be_empty
 
     connection.execute("DROP TRIGGER fail_phase1_outbox_insert ON outbox_events")
     result = PaymentComposition.confirm_cash(
@@ -62,7 +61,6 @@ RSpec.describe "payment settlement transaction recovery" do
     expect(result.preparation_dispatch).to be_present
     expect(payment_for(order).payment_attempt_records.where(status: "succeeded").count).to eq(1)
     expect(OutboxEvent.where(aggregate_id: result.preparation_dispatch.id).count).to eq(1)
-    expect(AuditEvent.where(event_type: "payment.confirmed", subject_id: result.payment_attempt.id).count).to eq(1)
   ensure
     connection&.execute("DROP TRIGGER IF EXISTS fail_phase1_outbox_insert ON outbox_events")
     connection&.execute("DROP FUNCTION IF EXISTS fail_phase1_outbox_insert()")

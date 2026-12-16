@@ -19,7 +19,7 @@ module OrderingApplicationTestSupport
   end
 
   def ensure_order_branch_record(branch_id)
-    Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id) ||
+    BrandManagement::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id) ||
       create(:branch_record, id: branch_id)
   end
 
@@ -29,7 +29,7 @@ module OrderingApplicationTestSupport
       return confirm_legacy_fixture_order(order:, now:, **attributes)
     end
 
-    branch = Organization::Infrastructure::Persistence::BranchRecord.find(order.branch_id)
+    branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find(order.branch_id)
     authorization = issue_order_command_authorization(
       operation: :confirm,
       actor_id: attributes.fetch(:actor_id),
@@ -84,28 +84,26 @@ module OrderingApplicationTestSupport
   end
 
   def delete_order_reference_fixture(branch_id)
-    branch = Organization::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
+    branch = BrandManagement::Infrastructure::Persistence::BranchRecord.find_by(id: branch_id)
     return unless branch
 
     brand = branch.brand
-    organization = brand.organization
     branch.delete
     return if brand.branches.exists?
 
     connection = ActiveRecord::Base.connection
-    connection.execute("ALTER TABLE public.organizations DISABLE TRIGGER ALL")
+    connection.execute("ALTER TABLE public.brands DISABLE TRIGGER ALL")
     ActiveRecord::Base.transaction do
-      organization.delete
       brand.delete
     end
   ensure
-    connection&.execute("ALTER TABLE public.organizations ENABLE TRIGGER ALL")
+    connection&.execute("ALTER TABLE public.brands ENABLE TRIGGER ALL")
   end
 
-  def delete_order_organization_audit_events(organization_id)
-    delete_organization_audit_events_as_database_owner(
-      Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-        organization_id: organization_id,
+  def delete_order_brand_audit_events(brand_id)
+    delete_brand_audit_events_as_database_owner(
+      Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+        brand_id: brand_id,
         producer_key: "orders.pos_operations"
       )
     )
@@ -122,13 +120,13 @@ module OrderingApplicationTestSupport
       :issue,
       operation: operation,
       actor_id: actor_id,
-      organization_id: branch.brand.organization_id,
+      brand_id: branch.brand_id,
       branch_id: branch.id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       capability: Orders::Application::Contracts::CommandAuthorization::OPERATION_CAPABILITIES.fetch(operation),
-      authority_kind: :owner,
-      role_assignment_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile,
+      membership_reference: SecureRandom.uuid,
       employee_reference: nil,
       assurance_reference: SecureRandom.uuid,
       authorized_at: authorized_at

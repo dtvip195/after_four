@@ -1,11 +1,14 @@
 # AFTER FOUR Brand, Authentication, and Permissions Implementation Plan
 
-**Document status:** ACTIVE
-**Implementation status:** ACTIVE IMPLEMENTATION PLAN
+**Document status:** SUPERSEDED
+**Implementation status:** COMPLETED AND CONTRACTED BY ADR-0026
 **Authorization:** Direct Owner authorization supplied 2026-12-14
 **Branch:** `feature/platform-root-brand-auth-permissions`
 **Worktree:** `/private/tmp/after_four-platform-root-brand-auth-permissions`
 **Starting SHA:** `28cb7f57b480fbed7df99dc15b94a497059151a2`
+
+> Historical implementation plan. The 2026-12-16 repository modernization completed the Brand-rooted
+> contract and removed its transitional Organization/authentication compatibility mechanisms.
 
 ## Baseline findings
 

@@ -2,7 +2,8 @@ class EnableControlledBankSettlement < ActiveRecord::Migration[8.1]
   def up
     execute "SET LOCAL lock_timeout = '5s'"
     execute "SET LOCAL statement_timeout = '30s'"
-    execute Platform::AuditEvidence::Infrastructure::PosPaymentBankSettlementRegistration::CATALOG_INSERT_SQL
+    execute Platform::AuditEvidence::Infrastructure::PosPaymentBankSettlementRegistration
+      .catalog_insert_sql(catalog_table: "public.organization_audit_event_catalog")
     alter_settlement_context!
     create_financial_authority_helper!
     create_reconciliation_functions!

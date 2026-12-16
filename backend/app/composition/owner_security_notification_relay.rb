@@ -1,11 +1,5 @@
 class OwnerSecurityNotificationRelay
-  ACTIONS = %w[
-    platform.owner.invitation.accepted
-    platform.owner.factor.registered
-    platform.owner.factor.revoked
-    platform.owner.recovery.completed
-    platform.owner.identity_updated
-  ].freeze
+  ACTIONS = %w[platform.owner.identity_updated].freeze
 
   def initialize(publisher: PlatformNotificationPublisher.new,
     audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
@@ -45,14 +39,6 @@ class OwnerSecurityNotificationRelay
 
   def copy_for(event)
     case event.action
-    when "platform.owner.invitation.accepted"
-      { title: I18n.t("notifications.success.owner_invitation_accepted_title"), body: I18n.t("notifications.success.owner_invitation_accepted_body") }
-    when "platform.owner.factor.registered"
-      { title: I18n.t("notifications.success.owner_factor_added_title"), body: I18n.t("notifications.success.owner_factor_added_body") }
-    when "platform.owner.factor.revoked"
-      { title: I18n.t("notifications.success.owner_factor_revoked_title"), body: I18n.t("notifications.success.owner_factor_revoked_body"), severity: "critical" }
-    when "platform.owner.recovery.completed"
-      { title: I18n.t("notifications.success.owner_recovery_completed_title"), body: I18n.t("notifications.success.owner_recovery_completed_body"), severity: "critical" }
     when "platform.owner.identity_updated"
       { title: I18n.t("notifications.success.owner_identity_updated_title"), body: I18n.t("notifications.success.owner_identity_updated_body"), severity: "critical" }
     end

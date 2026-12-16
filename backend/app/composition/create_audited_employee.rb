@@ -57,8 +57,8 @@ class CreateAuditedEmployee
 
   def append_request(employee, authorization)
     Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-      organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-        authorization.organization_reference.to_s
+      brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+        authorization.brand_reference.to_s
       ),
       actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(
         user_id: authorization.approving_actor_reference.to_s,
@@ -75,7 +75,7 @@ class CreateAuditedEmployee
         outcome: "succeeded",
         metadata: {
           "assurance_reference" => authorization.assurance_reference,
-          "role_assignment_reference" => authorization.role_assignment_reference
+          "membership_reference" => authorization.membership_reference
         }
       )
     )

@@ -3,5 +3,6 @@ enforce_dependencies: strict
 dependencies:
   - .
   - app/contexts/brand_management
-  - app/contexts/organization
+  - app/contexts/payments
+  - app/contexts/platform
   - app/contexts/workforce

@@ -2,16 +2,16 @@ module CatalogContextDirectoryComposition
   module_function
 
   def read(identity_authorization:)
-    unless Identity::Application::Contracts::OrganizationAuthorization.trusted?(identity_authorization) &&
+    unless Identity::Application::Contracts::BrandAuthorization.trusted?(identity_authorization) &&
         identity_authorization.capability.equal?(
-          Identity::Domain::ValueObjects::OrganizationCapability::CATALOG_READ
+          Identity::Domain::ValueObjects::BrandCapability::CATALOG_READ
         )
       raise Catalog::Application::Errors::UnauthorizedAdministration
     end
 
     query.call(
-      organization_reference: Organization::Application::Contracts::OrganizationReference.new(
-        identity_authorization.organization_id
+      brand_reference: BrandManagement::Application::Contracts::BrandReference.new(
+        identity_authorization.brand_id
       )
     )
   rescue ArgumentError
@@ -24,8 +24,8 @@ module CatalogContextDirectoryComposition
     end
 
     query.call(
-      organization_reference: Organization::Application::Contracts::OrganizationReference.new(
-        context.organization_id
+      brand_reference: BrandManagement::Application::Contracts::BrandReference.new(
+        context.brand_id
       )
     )
   rescue ArgumentError
@@ -33,8 +33,8 @@ module CatalogContextDirectoryComposition
   end
 
   def query
-    Organization::Application::Queries::ReadOperationalContextDirectory.new(
-      reader: Organization::Infrastructure::Persistence::ActiveRecordOperationalContextDirectoryReader.new
+    BrandManagement::Application::Queries::ReadOperationalContextDirectory.new(
+      reader: BrandManagement::Infrastructure::Persistence::ActiveRecordOperationalContextDirectoryReader.new
     )
   end
   private_class_method :query

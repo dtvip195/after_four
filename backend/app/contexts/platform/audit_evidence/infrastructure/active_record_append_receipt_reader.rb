@@ -5,8 +5,8 @@ module Platform
         include Application::Ports::AppendReceiptReader
 
         def find(lookup)
-          record = Persistence::OrganizationEventRecord.find_by(
-            organization_id: lookup.organization_id,
+          record = Persistence::BrandEventRecord.find_by(
+            brand_id: lookup.brand_id,
             producer_key: lookup.producer_key,
             idempotency_key: lookup.stable_attempt_key
           )

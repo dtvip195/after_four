@@ -16,28 +16,24 @@ RSpec.describe Payments::Application::UseCases::AdministerBeneficiaryConfigurati
       clock: -> { clock_time }
     )
   end
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
-  let(:branch) { create(:branch_record, brand:, organization:) }
+  let(:brand) { create(:brand_record) }
+  let(:branch) { create(:branch_record, brand:) }
   let(:owner) do
     Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
       email: "bank-config-owner@example.test",
       display_name: "Bank Config Owner",
-      webauthn_user_handle: WebAuthn.generate_user_id,
       status: "active",
       activated_at: clock_time
     )
   end
-  let(:membership) do
-    Identity::Infrastructure::Persistence::BrandOwnerMembershipRecord.create!(
+  let(:assignment) do
+    Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
       brand_id: brand.id,
       owner_identity_id: owner.id,
       status: "active",
-      generation: 1,
-      effective_from: clock_time,
-      governance_policy_version: "qualified-majority-v2",
-      transition_actor_type: "platform_root",
-      transition_actor_id: SecureRandom.uuid
+      assigned_at: clock_time,
+      assigned_by_type: "system_migration",
+      assigned_by_id: SecureRandom.uuid
     )
   end
 
@@ -69,9 +65,8 @@ RSpec.describe Payments::Application::UseCases::AdministerBeneficiaryConfigurati
       configuration_version: 2
     )
 
-    administration.revoke(id: second.id, brand_id: brand.id, owner_membership_id: membership.id)
+    administration.revoke(id: second.id, brand_id: brand.id, owner_assignment_id: assignment.id)
     expect(reader.fetch(branch_reference:)).to be_unconfigured
-    expect(reader.history_exists?(branch_reference:)).to be(true)
     expect { records.first.update!(bank_name: "Rewritten Bank") }
       .to raise_error(ActiveRecord::StatementInvalid, /invalid bank beneficiary configuration transition/)
     expect { records.first.destroy! }
@@ -82,9 +77,8 @@ RSpec.describe Payments::Application::UseCases::AdministerBeneficiaryConfigurati
     expect do
       administration.configure(
         brand_id: brand.id,
-        organization_id: organization.id,
         branch_id: branch.id,
-        owner_membership_id: membership.id,
+        owner_assignment_id: assignment.id,
         bank_name: " Disposable Test Bank",
         account_holder: "DISPOSABLE BENEFICIARY",
         account_number: "000011112222"
@@ -96,9 +90,8 @@ RSpec.describe Payments::Application::UseCases::AdministerBeneficiaryConfigurati
     expect do
       administration.configure(
         brand_id: brand.id,
-        organization_id: organization.id,
         branch_id: branch.id,
-        owner_membership_id: membership.id,
+        owner_assignment_id: assignment.id,
         bank_name: "Disposable Test Bank",
         account_holder: "DISPOSABLE BENEFICIARY",
         account_number: "000011112222",
@@ -114,9 +107,8 @@ RSpec.describe Payments::Application::UseCases::AdministerBeneficiaryConfigurati
   def configure(account_number:)
     administration.configure(
       brand_id: brand.id,
-      organization_id: organization.id,
       branch_id: branch.id,
-      owner_membership_id: membership.id,
+      owner_assignment_id: assignment.id,
       bank_name: "Disposable Test Bank",
       account_holder: "DISPOSABLE BENEFICIARY",
       account_number:

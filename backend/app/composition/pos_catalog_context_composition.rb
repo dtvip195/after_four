@@ -15,8 +15,9 @@ module PosCatalogContextComposition
     return directory_result unless directory_result.found?
 
     directory = directory_result.directory
-    candidate_ids = candidate_branch_ids(context:, directory:, evaluated_at:)
-    authorizations = candidate_ids.filter_map do |branch_id|
+    memberships = active_memberships(context:)
+    authorizations = memberships.filter_map do |membership|
+      branch_id = membership.fetch(:branch_id)
       branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(branch_id)
       request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
         context:,
@@ -43,46 +44,19 @@ module PosCatalogContextComposition
       directory: { id: directory.id, name: directory.name, brands: filtered_brands },
       authorizations:,
       capabilities_by_branch: authorizations.to_h do |authorization|
-        [ authorization.branch_id, available_capabilities(authorization) ]
+        membership = memberships.find do |candidate|
+          candidate.fetch(:branch_id) == authorization.branch_id
+        end
+        [ authorization.branch_id, membership.fetch(:capability_codes) ]
       end
     )
   rescue ArgumentError
     raise Catalog::Application::Errors::ResourceNotFound
   end
 
-  def candidate_branch_ids(context:, directory:, evaluated_at:)
-    result = IdentityComposition.effective_role_assignments_query.call(context:, evaluated_at:)
-    raise Catalog::Application::Errors::UnexpectedFailure unless result.found?
-
-    roles = result.assignments
-    if roles.any? do |role|
-      role.role_code.equal?(Identity::Domain::ValueObjects::RoleCode::OWNER) &&
-        role.organization_scoped?
-    end
-      return directory.brands.flat_map { |brand| brand.branches.map(&:id) }
-    end
-
-    roles.filter_map do |role|
-      next unless role.branch_scoped?
-      next unless [
-        Identity::Domain::ValueObjects::RoleCode::BRANCH_MANAGER,
-        Identity::Domain::ValueObjects::RoleCode::STAFF
-      ].include?(role.role_code)
-
-      role.branch_id
-    end.uniq
+  def active_memberships(context:)
+    AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceBranchMembershipReader.new
+      .active_for(user_id: context.user_id, brand_id: context.brand_id)
   end
-  private_class_method :candidate_branch_ids
-
-  def available_capabilities(authorization)
-    capabilities = if authorization.authority_kind == :staff
-      Identity::Domain::Policies::PosCapabilityPolicy::STAFF_CAPABILITIES
-    else
-      Identity::Domain::ValueObjects::PosCapability.all.reject do |capability|
-        Identity::Domain::Policies::PosCapabilityPolicy::SENSITIVE_CAPABILITIES.include?(capability)
-      end
-    end
-    capabilities.map(&:value).sort.freeze
-  end
-  private_class_method :available_capabilities
+  private_class_method :active_memberships
 end

@@ -14,10 +14,10 @@ module Workforce
           raise Application::Ports::EmployeeRepository::DuplicateEmployeeId
         end
 
-        def find(organization_reference:, employee_id:)
-          ensure_reference_types!(organization_reference, employee_id)
+        def find(brand_reference:, employee_id:)
+          ensure_reference_types!(brand_reference, employee_id)
           record = EmployeeRecord.find_by(
-            organization_id: organization_reference.to_s,
+            brand_id: brand_reference.to_s,
             id: employee_id.to_s
           )
           record && mapper.to_domain(record)
@@ -27,9 +27,9 @@ module Workforce
 
         attr_reader :mapper
 
-        def ensure_reference_types!(organization_reference, employee_id)
-          unless organization_reference.is_a?(Domain::ValueObjects::OrganizationReference)
-            raise ArgumentError, "Organization reference must be OrganizationReference"
+        def ensure_reference_types!(brand_reference, employee_id)
+          unless brand_reference.is_a?(Domain::ValueObjects::BrandReference)
+            raise ArgumentError, "Brand reference must be BrandReference"
           end
           return if employee_id.is_a?(Domain::ValueObjects::EmployeeId)
 

@@ -36,7 +36,7 @@ class CatalogCommercialAuditAdapter
       )
     ).call(
       lookup: Platform::AuditEvidence::Application::Contracts::CatalogAppendReceiptLookup.new(
-        organization_id: authorization.organization_id,
+        brand_id: authorization.brand_id,
         actor_id: authorization.actor_id,
         target_type: change.target_type,
         target_id: change.target_id,
@@ -67,8 +67,8 @@ class CatalogCommercialAuditAdapter
     before_state = canonical_json(change.before_state)
     after_state = canonical_json(change.after_state)
     Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-      organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-        authorization.organization_id
+      brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+        authorization.brand_id
       ),
       actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(
         user_id: authorization.actor_id,
@@ -89,7 +89,7 @@ class CatalogCommercialAuditAdapter
           "branch_reference" => scope.branch_id || "none",
           "capability" => Catalog::Application::OperationRegistry.fetch_code(change.operation).capability,
           "assurance_reference" => authorization.assurance_reference,
-          "role_assignment_reference" => authorization.role_assignment_reference,
+          "membership_reference" => authorization.membership_reference,
           "mutation_attempt_id" => authorization.correlation_id,
           "before_state" => before_state,
           "before_state_digest" => Digest::SHA256.hexdigest(before_state),

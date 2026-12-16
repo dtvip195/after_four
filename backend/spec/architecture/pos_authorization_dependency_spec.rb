@@ -8,7 +8,9 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
 
   it "keeps the new Domain and Application files framework-independent" do
     domain_files = Dir[backend_root.join("app/contexts/identity/domain/**/*.rb")]
-    new_application_files = Dir[backend_root.join("app/contexts/{identity,organization}/application/**/*.rb")]
+    new_application_files = Dir[
+      backend_root.join("app/contexts/{identity,brand_management}/application/**/*.rb")
+    ]
 
     domain_files.each do |path|
       source = File.read(path)
@@ -21,41 +23,29 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     end
   end
 
-  it "keeps cross-context access on the Organization Application contract" do
+  it "keeps cross-context access on the Brand Management Application contract" do
     adapter_path = backend_root.join(
-      "app/contexts/identity/infrastructure/adapters/organization_branch_scope_adapter.rb"
+      "app/contexts/identity/infrastructure/adapters/brand_branch_scope_adapter.rb"
     )
     source = File.read(adapter_path)
 
-    expect(source).to include("Organization::Application::Contracts")
-    expect(source).not_to include("Organization::Infrastructure")
+    expect(source).to include("BrandManagement::Application::Contracts")
+    expect(source).not_to include("BrandManagement::Infrastructure")
   end
 
-  it "registers business authorization only in the Identity composition root" do
-    references = references_to("AuthorizeBusinessOperation")
+  it "registers Branch operation authorization only in the Access Control composition root" do
+    references = references_to("AuthorizeBranchOperation")
     expected_definition = backend_root.join(
-      "app/contexts/identity/application/use_cases/authorize_business_operation.rb"
+      "app/contexts/access_control/application/use_cases/authorize_branch_operation.rb"
     ).to_s
-    expected_composition = backend_root.join("app/composition/identity_composition.rb").to_s
+    expected_composition = backend_root.join("app/composition/access_control_composition.rb").to_s
 
     expect(references.keys.sort).to eq([ expected_composition, expected_definition ].sort)
   end
 
-  it "limits implemented evidence Interfaces to their exact Identity Infrastructure adapters" do
-    implemented_ports = {
-      "RoleAssignmentReader" => "active_record_role_assignment_reader.rb",
-      "UserEmployeeLinkReader" => "active_record_user_employee_link_reader.rb",
-      "SessionMfaAssurance" => "active_record_session_mfa_assurance.rb"
-    }
-
-    implemented_ports.each do |constant_name, adapter_name|
-      adapter_references = references_to(constant_name).select do |path, _lines|
-        path.include?("/infrastructure/")
-      end
-      expect(adapter_references.keys).to include(
-        backend_root.join("app/contexts/identity/infrastructure/adapters/#{adapter_name}").to_s
-      )
-      expect(adapter_references.keys).to all(include("/app/contexts/identity/infrastructure/"))
+  it "has no production reference to superseded Role or workforce MFA authority ports" do
+    %w[RoleAssignmentReader SessionMfaAssurance].each do |constant_name|
+      expect(references_to(constant_name)).to be_empty
     end
   end
 
@@ -86,21 +76,13 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     expect(consumers.sort).to eq(expected.sort)
   end
 
-  it "does not expose a production consumer of policy allow evidence" do
-    references = references_to("ALLOW_IN_POLICY")
-    expected_policy = backend_root.join(
-      "app/contexts/identity/domain/policies/pos_capability_policy.rb"
-    ).to_s
-    expected_use_case = backend_root.join(
-      "app/contexts/identity/application/use_cases/authorize_business_operation.rb"
-    ).to_s
-
-    expect(references.keys.sort).to eq([ expected_policy, expected_use_case ].sort)
+  it "does not expose superseded policy allow evidence" do
+    expect(references_to("ALLOW_IN_POLICY")).to be_empty
   end
 
-  it "eager-loads without activating the module" do
+  it "eager-loads with one Access Control definition and one composition registration" do
     expect { Rails.application.eager_load! }.not_to raise_error
-    expect(references_to("AuthorizeBusinessOperation").keys.length).to eq(2)
+    expect(references_to("AuthorizeBranchOperation").keys.length).to eq(2)
   end
 
   def references_to(text)

@@ -11,9 +11,8 @@ const SignInPage = lazy(() => import("@/features/auth/pages/sign-in-page").then(
 const OwnerPlatformPage = lazy(() => import("@/features/owner-admin/pages/owner-platform-page").then((module) => ({ default: module.OwnerPlatformPage })))
 const OwnerDashboardPage = lazy(() => import("@/features/owner-admin/pages/owner-dashboard-page").then((module) => ({ default: module.OwnerDashboardPage })))
 const PermissionSettingsPage = lazy(() => import("@/features/owner-admin/pages/permission-settings-page").then((module) => ({ default: module.PermissionSettingsPage })))
-const OwnerInvitationPage = lazy(() => import("@/features/owner-admin/pages/owner-invitation-page").then((module) => ({ default: module.OwnerInvitationPage })))
-const OwnerRecoveryPage = lazy(() => import("@/features/owner-admin/pages/owner-recovery-page").then((module) => ({ default: module.OwnerRecoveryPage })))
 const OwnerSignInPage = lazy(() => import("@/features/owner-admin/pages/owner-sign-in-page").then((module) => ({ default: module.OwnerSignInPage })))
+const OwnerInvitationPage = lazy(() => import("@/features/owner-admin/pages/owner-invitation-page").then((module) => ({ default: module.OwnerInvitationPage })))
 const ManagerWorkforceInvitationPage = lazy(() => import("@/features/owner-admin/pages/manager-workforce-invitation-page").then((module) => ({ default: module.ManagerWorkforceInvitationPage })))
 const WorkforceInvitationPage = lazy(() => import("@/features/owner-admin/pages/workforce-invitation-page").then((module) => ({ default: module.WorkforceInvitationPage })))
 const WorkforceRecoveryPage = lazy(() => import("@/features/owner-admin/pages/workforce-recovery-page").then((module) => ({ default: module.WorkforceRecoveryPage })))
@@ -39,10 +38,9 @@ function PublicApp() {
     <Route path="/" element={<Navigate to="/dashboard" replace />} />
     <Route path="/sign-in" element={suspended(<SignInPage />)} />
     <Route path="/owner/sign-in" element={suspended(<OwnerSignInPage />)} />
-    <Route path="/owner/migration/webauthn/invitation" element={suspended(<OwnerInvitationPage />)} />
-    <Route path="/owner/migration/webauthn/recovery" element={suspended(<OwnerRecoveryPage />)} />
-    <Route path="/workforce/migration/webauthn/invitation" element={suspended(<WorkforceInvitationPage />)} />
-    <Route path="/workforce/migration/webauthn/recovery" element={suspended(<WorkforceRecoveryPage />)} />
+    <Route path="/owner/invitation" element={suspended(<OwnerInvitationPage />)} />
+    <Route path="/workforce/invitation" element={suspended(<WorkforceInvitationPage />)} />
+    <Route path="/workforce/recovery" element={suspended(<WorkforceRecoveryPage />)} />
     <Route element={<OwnerProtectedRoute />}>
       <Route path="/owner/dashboard" element={suspended(<OwnerDashboardPage />)} />
       <Route path="/owner/administration" element={suspended(<OwnerPlatformPage />)} />

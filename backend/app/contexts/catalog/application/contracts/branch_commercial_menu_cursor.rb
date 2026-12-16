@@ -4,15 +4,15 @@ module Catalog
       class BranchCommercialMenuCursor
         PUBLICATION_STATUSES = %w[absent draft published].freeze
 
-        attr_reader :organization_id, :branch_id, :publication_revision,
+        attr_reader :brand_id, :branch_id, :publication_revision,
           :publication_status, :menu_lock_version, :assortment_digest,
           :position, :assortment_id
 
         def initialize(
-          organization_id:, branch_id:, publication_revision:, publication_status:,
+          brand_id:, branch_id:, publication_revision:, publication_status:,
           menu_lock_version:, assortment_digest:, position:, assortment_id:
         )
-          unless uuid?(organization_id) && uuid?(branch_id) &&
+          unless uuid?(brand_id) && uuid?(branch_id) &&
               publication_revision.is_a?(Integer) && publication_revision >= 0 &&
               PUBLICATION_STATUSES.include?(publication_status) &&
               menu_lock_version.is_a?(Integer) && menu_lock_version >= 0 &&
@@ -21,7 +21,7 @@ module Catalog
             raise ArgumentError, "invalid Branch commercial menu cursor"
           end
 
-          @organization_id = organization_id.dup.freeze
+          @brand_id = brand_id.dup.freeze
           @branch_id = branch_id.dup.freeze
           @publication_revision = publication_revision
           @publication_status = publication_status.dup.freeze

@@ -4,7 +4,7 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
   let(:actor) do
     Identity::Application::Contracts::AuthenticatedActor.new(
       user_id: SecureRandom.uuid,
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       session_id: SecureRandom.uuid
     )
   end
@@ -17,7 +17,7 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
 
     expect(context).to have_attributes(
       user_id: actor.user_id,
-      organization_id: actor.organization_id,
+      brand_id: actor.brand_id,
       session_id: actor.session_id
     )
     expect(Identity::Application::Contracts::TrustedAuthorizationContext.trusted?(context)).to be(true)
@@ -26,15 +26,15 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
 
     issued_claims = {
       user_id: context.user_id.dup,
-      organization_id: context.organization_id.dup,
+      brand_id: context.brand_id.dup,
       session_id: context.session_id.dup
     }
     actor.user_id.replace(SecureRandom.uuid)
-    actor.organization_id.replace(SecureRandom.uuid)
+    actor.brand_id.replace(SecureRandom.uuid)
     actor.session_id.replace(SecureRandom.uuid)
     retained_claims = {
       user_id: context.user_id,
-      organization_id: context.organization_id,
+      brand_id: context.brand_id,
       session_id: context.session_id
     }
     expect(retained_claims).to eq(issued_claims)
@@ -46,7 +46,7 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
     context_class = Identity::Application::Contracts::TrustedAuthorizationContext
     session_store = instance_double(Identity::Application::Ports::SessionStore)
     allow(session_store).to receive(:authenticate).and_return(
-      { user_id: actor.user_id, organization_id: actor.organization_id, session_id: actor.session_id }
+      { user_id: actor.user_id, brand_id: actor.brand_id, session_id: actor.session_id }
     )
 
     expect { context_class.new }.to raise_error(NoMethodError)
@@ -55,7 +55,7 @@ RSpec.describe Identity::Application::UseCases::AuthenticateSession do
     allow(session_store).to receive(:authenticate).and_return(
       Identity::Application::Contracts::AuthenticatedActor.new(
         user_id: "not-a-uuid",
-        organization_id: actor.organization_id,
+        brand_id: actor.brand_id,
         session_id: actor.session_id
       )
     )

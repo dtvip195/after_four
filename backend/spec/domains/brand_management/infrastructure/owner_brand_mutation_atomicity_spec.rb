@@ -25,7 +25,7 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
       brand:,
       status: "active",
       assigned_at: Time.current,
-      assigned_by_type: "platform_root",
+      assigned_by_type: "system_migration",
       assigned_by_id: SecureRandom.uuid
     )
   end
@@ -37,10 +37,7 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
     end
   end
   let(:branch_repository) do
-    BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-      audit_log: failing_audit_log,
-      onboarding_registrar: OwnerBranchOnboardingRegistrar.new
-    )
+    build_branch_service(audit_log: failing_audit_log)
   end
   let(:account_repository) do
     Identity::Infrastructure::Persistence::ActiveRecordOwnerWorkforceAccounts.new(
@@ -62,11 +59,30 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
   end
 
   def call_repository(repository, operation:, input:)
+    if repository.is_a?(BrandManagement::Application::UseCases::ManageOwnerBrand)
+      context = BrandManagement::Application::Contracts::TrustedOwnerScope.__send__(
+        :issue, owner_identity_id: owner.id, brand_id: brand.id
+      )
+      result = repository.call(operation:, context:, **input)
+      return result.payload if result.success?
+
+      return nil
+    end
+
     repository.call(
       operation:,
       owner_identity_id: owner.id,
       brand_id: brand.id,
       input:
+    )
+  end
+
+  def build_branch_service(audit_log:)
+    BrandManagement::Application::UseCases::ManageOwnerBrand.new(
+      repository: BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new,
+      unit_of_work: BrandManagement::Infrastructure::Persistence::ActiveRecordUnitOfWork.new,
+      onboarding_registrar: OwnerBranchOnboardingRegistrar.new,
+      audit_log:
     )
   end
 
@@ -79,17 +95,13 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
       )).to be_nil
     }.not_to change(BrandManagement::Infrastructure::Persistence::BranchRecord, :count)
 
-    expect(brand.reload.organization_id).to be_nil
+    expect(brand.reload).to be_persisted
   end
 
   it "rolls back a Branch status transition when the audit event fails" do
-    branch = BrandManagement::Infrastructure::Persistence::ActiveRecordOwnerBrandDirectory.new(
-      audit_log: PlatformAdministrationAuditLog.new,
-      onboarding_registrar: OwnerBranchOnboardingRegistrar.new
-    ).call(
+    branch = call_repository(
+      build_branch_service(audit_log: PlatformAdministrationAuditLog.new),
       operation: :create_branch,
-      owner_identity_id: owner.id,
-      brand_id: brand.id,
       input: branch_input(name: "Existing Branch")
     ).fetch(:branch)
 
@@ -111,7 +123,7 @@ RSpec.describe "Owner Brand mutation audit atomicity" do
       )).to be_nil
     }.not_to change(Identity::Infrastructure::Persistence::UserRecord, :count)
 
-    expect(brand.reload.organization_id).to be_nil
+    expect(brand.reload).to be_persisted
   end
 
   it "rolls back a workforce account transition when the audit event fails" do

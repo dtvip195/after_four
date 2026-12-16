@@ -1,6 +1,5 @@
 require "spec_helper"
 require File.expand_path("../../../../../app/contexts/workforce/domain/value_objects/employee_id", __dir__)
-require File.expand_path("../../../../../app/contexts/workforce/domain/value_objects/organization_reference", __dir__)
 require File.expand_path("../../../../../app/contexts/workforce/domain/value_objects/employee_branch_assignment_id", __dir__)
 require File.expand_path("../../../../../app/contexts/workforce/domain/value_objects/branch_reference", __dir__)
 require File.expand_path("../../../../../app/contexts/workforce/domain/value_objects/brand_reference", __dir__)
@@ -17,7 +16,7 @@ RSpec.describe Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAc
 
   let(:values) { Workforce::Domain::ValueObjects }
   let(:now) { Time.utc(2026, 11, 28, 0, 0, 0) }
-  let(:organization) { values::OrganizationReference.new(uuid(1)) }
+  let(:brand) { values::BrandReference.new(uuid(1)) }
   let(:employee) { values::EmployeeId.new(uuid(2)) }
   let(:branch) { values::BranchReference.new(uuid(3)) }
 
@@ -29,8 +28,7 @@ RSpec.describe Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAc
     values = Workforce::Domain::ValueObjects
     Workforce::Domain::Aggregates::EmployeeBranchAssignment.reconstitute(
       id: values::EmployeeBranchAssignmentId.new(uuid(id)),
-      organization_reference: organization,
-      brand_reference: values::BrandReference.new(uuid(4)),
+      brand_reference: brand,
       employee_id: employee,
       branch_reference: branch,
       assignment_kind: :primary,
@@ -60,7 +58,7 @@ RSpec.describe Workforce::Application::Queries::ResolveEffectiveEmployeeBranchAc
 
   def call(reader, overrides = {})
     described_class.new(reader: reader).call(**{
-      organization_reference: organization,
+      brand_reference: brand,
       employee_id: employee,
       branch_reference: branch,
       evaluated_at: now

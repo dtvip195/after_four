@@ -4,13 +4,12 @@ RSpec.describe "Stage D Inventory concurrency", :concurrency do
   self.use_transactional_tests = false
 
   it "serializes concurrent receipts without losing quantity, valuation or ledger sequence" do
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
+    actor = create(:identity_user_record, brand_id: brand.id)
     repository = Inventory::Infrastructure::Persistence::ActiveRecordRepository.new
     scope = {
-      organization_id: organization.id,
+      brand_id: brand.id,
       branch_id: branch.id,
       actor_id: actor.id
     }
@@ -89,14 +88,13 @@ RSpec.describe "Stage D Inventory concurrency", :concurrency do
       .order(:sequence_number).pluck(:sequence_number)).to eq([ 1, 2 ])
   ensure
     cleanup_inventory_scope(
-      organization_id: organization&.id,
       brand_id: brand&.id,
       branch_id: branch&.id,
       actor_id: actor&.id
     )
   end
 
-  def cleanup_inventory_scope(organization_id:, brand_id:, branch_id:, actor_id:)
+  def cleanup_inventory_scope(brand_id:, branch_id:, actor_id:)
     return unless branch_id
 
     connection = ActiveRecord::Base.connection
@@ -117,18 +115,17 @@ RSpec.describe "Stage D Inventory concurrency", :concurrency do
     Inventory::Infrastructure::Persistence::PositionRecord.where(branch_id: branch_id).delete_all
     Inventory::Infrastructure::Persistence::MaterialRecord.where(branch_id: branch_id).delete_all
     Inventory::Infrastructure::Persistence::SupplierRecord.where(branch_id: branch_id).delete_all
-    %w[users branches brands organizations].each do |table|
+    %w[users branches brands].each do |table|
       connection.execute("ALTER TABLE #{table} DISABLE TRIGGER ALL")
     end
     Identity::Infrastructure::Persistence::UserRecord.where(id: actor_id).delete_all
-    Organization::Infrastructure::Persistence::BranchRecord.where(id: branch_id).delete_all
-    Organization::Infrastructure::Persistence::BrandRecord.where(id: brand_id).delete_all
-    Organization::Infrastructure::Persistence::OrganizationRecord.where(id: organization_id).delete_all
+    BrandManagement::Infrastructure::Persistence::BranchRecord.where(id: branch_id).delete_all
+    BrandManagement::Infrastructure::Persistence::BrandRecord.where(id: brand_id).delete_all
   ensure
     immutable_tables&.each do |table|
       connection&.execute("ALTER TABLE #{table} ENABLE TRIGGER USER")
     end
-    %w[users branches brands organizations].each do |table|
+    %w[users branches brands].each do |table|
       connection&.execute("ALTER TABLE #{table} ENABLE TRIGGER ALL")
     end
   end

@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Phase 1 Audit Event failure atomicity" do
+RSpec.describe "Branch Audit Event failure atomicity" do
   it "rolls back draft creation and permits a complete retry" do
     branch_id = SecureRandom.uuid
     attributes = draft_attributes(branch_id:, idempotency_key: "audit-failure-draft")
@@ -20,64 +20,6 @@ RSpec.describe "Phase 1 Audit Event failure atomicity" do
     expect(order).to be_persisted
     expect(payment_for(order)).to be_persisted
     expect(AuditEvent.where(branch_id: branch_id, event_type: "order.created").count).to eq(1)
-  ensure
-    remove_audit_failure!
-  end
-
-  it "rolls back settlement, dispatch, and outbox evidence and permits a complete retry" do
-    actor_id, now, order = create_confirmed_order("audit-failure-settlement")
-    attributes = payment_attributes(order:, actor_id:, key: "audit-failure-settlement", now: now + 1.minute)
-    install_audit_failure!
-
-    expect { PaymentComposition.confirm_cash(**attributes) }
-      .to raise_error(ActiveRecord::StatementInvalid, /m03 injected audit failure/)
-
-    expect(payment_for(order).reload).to have_attributes(funding_status: "unpaid", successful_amount: 0)
-    expect(payment_for(order).payment_attempt_records).to be_empty
-    expect(preparation_dispatch_for(order)).to be_nil
-    expect(OutboxEvent.where(event_type: "preparation.dispatch_requested")).to be_empty
-    expect(AuditEvent.where(event_type: "payment.confirmed", subject_type: "PaymentAttempt")).to be_empty
-
-    remove_audit_failure!
-    result = PaymentComposition.confirm_cash(**attributes.merge(clock: -> { now + 2.minutes }))
-
-    expect(result.payment).to have_attributes(funding_status: "fully_paid", successful_amount: 80_000)
-    expect(result.preparation_dispatch).to be_present
-    expect(payment_for(order).payment_attempt_records.where(status: "succeeded").count).to eq(1)
-    expect(OutboxEvent.where(aggregate_id: result.preparation_dispatch.id).count).to eq(1)
-    expect(AuditEvent.where(event_type: "payment.confirmed", subject_id: result.payment_attempt.id).count).to eq(1)
-  ensure
-    remove_audit_failure!
-  end
-
-  it "rolls back late-success settlement and review evidence and permits a complete retry" do
-    actor_id, now, order = create_confirmed_order("audit-failure-late-success")
-    expire_pending_orders(now: order.payment_expires_at)
-    attributes = payment_attributes(
-      order: order,
-      actor_id: actor_id,
-      key: "audit-failure-late-success",
-      now: order.payment_expires_at + 1.minute
-    )
-    install_audit_failure!
-
-    expect { PaymentComposition.confirm_bank_transfer(**attributes) }
-      .to raise_error(ActiveRecord::StatementInvalid, /m03 injected audit failure/)
-
-    expect(order.reload).to have_attributes(status: "expired")
-    expect(payment_for(order).reload).to have_attributes(funding_status: "unpaid", successful_amount: 0)
-    expect(payment_for(order).payment_attempt_records).to be_empty
-    expect(Payments::Infrastructure::Persistence::PaymentReviewCaseRecord.where(order_id: order.id)).to be_empty
-    expect(preparation_dispatch_for(order)).to be_nil
-
-    remove_audit_failure!
-    result = PaymentComposition.confirm_bank_transfer(**attributes)
-
-    expect(result.payment).to have_attributes(funding_status: "fully_paid", successful_amount: 80_000)
-    expect(result.review_case).to have_attributes(kind: "late_success", status: "open")
-    expect(payment_for(order).payment_attempt_records.where(status: "succeeded").count).to eq(1)
-    expect(Payments::Infrastructure::Persistence::PaymentReviewCaseRecord.where(order_id: order.id).count).to eq(1)
-    expect(AuditEvent.where(event_type: "payment.late_success_recorded").count).to eq(1)
   ensure
     remove_audit_failure!
   end
@@ -163,17 +105,6 @@ RSpec.describe "Phase 1 Audit Event failure atomicity" do
       currency_code: "VND",
       idempotency_key: idempotency_key,
       now: Time.utc(2026, 11, 14, 10, 0, 0)
-    }
-  end
-
-  def payment_attributes(order:, actor_id:, key:, now:)
-    {
-      order_id: order.id,
-      actor_id: actor_id,
-      amount: order.total_amount,
-      currency_code: order.currency_code,
-      idempotency_key: key,
-      clock: -> { now }
     }
   end
 

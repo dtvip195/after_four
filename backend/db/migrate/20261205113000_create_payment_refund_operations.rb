@@ -7,7 +7,7 @@ class CreatePaymentRefundOperations < ActiveRecord::Migration[8.1]
         public.payment_attempts IN SHARE ROW EXCLUSIVE MODE
     SQL
     execute Platform::AuditEvidence::Infrastructure::PosPaymentRefundRegistrations
-      .catalog_insert_sql
+      .catalog_insert_sql(catalog_table: "public.organization_audit_event_catalog")
     strengthen_payment_refund_state!
     create_refunds!
     create_approvals!

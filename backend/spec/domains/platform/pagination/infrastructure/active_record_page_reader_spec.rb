@@ -1,11 +1,11 @@
 require "rails_helper"
 
 RSpec.describe Platform::Pagination::Infrastructure::ActiveRecordPageReader do
-  let(:record_class) { Organization::Infrastructure::Persistence::OrganizationRecord }
+  let(:record_class) { BrandManagement::Infrastructure::Persistence::BrandRecord }
 
   it "returns a bounded application page from an explicitly ordered relation" do
     records = [ "Alpha", "Bravo", "Charlie" ].map do |name|
-      create(:organization_record, name: "Pagination #{name}")
+      create(:brand_record, name: "Pagination #{name}")
     end
     relation = record_class.where(id: records.map(&:id)).order(:name)
     request = Platform::Pagination::Application::PageRequest.new(page: 2, per_page: 2)

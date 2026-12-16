@@ -69,7 +69,7 @@ RSpec.describe "concurrent preparation dispatch retry", :concurrency do
     end.to raise_error(ActiveRecord::RecordNotUnique)
 
     expect(event.reload).to have_attributes(status: "published", published_at: now + 2.minutes)
-    expect(AuditEvent.where(branch_id: dispatch.branch_id).count).to eq(4)
+    expect(AuditEvent.where(branch_id: dispatch.branch_id).count).to eq(3)
     expect(AuditEvent.where(event_type: "preparation.dispatch_retry_requested")).to be_empty
   ensure
     cleanup_order(order)

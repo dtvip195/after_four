@@ -1,4 +1,4 @@
-import { KeyRound } from "lucide-react"
+import { UserRoundCheck } from "lucide-react"
 import { useState } from "react"
 import { messages } from "@after-four/contracts"
 import { Link } from "react-router"
@@ -10,35 +10,53 @@ import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-v
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { acceptOwnerInvitation } from "@/features/owner-admin/owner-api"
+import { useFormValidation } from "@/hooks/use-form-validation"
 import { useSecretFragment } from "@/lib/secret-fragment"
 
 import type { FieldErrors } from "@/components/ui/form-validation"
 
-type InvitationField = "token" | "nickname"
-const fieldIds: Record<InvitationField, string> = { token: "invitation-token", nickname: "owner-passkey-name" }
+type InvitationField = "token" | "ownerId" | "password" | "confirmation"
+const fieldIds: Record<InvitationField, string> = {
+  token: "owner-token",
+  ownerId: "owner-id",
+  password: "owner-password",
+  confirmation: "owner-confirmation",
+}
 
 function OwnerInvitationPage() {
   const [token, setToken] = useSecretFragment()
-  const [nickname, setNickname] = useState("My passkey")
+  const [ownerId, setOwnerId] = useState("")
+  const [password, setPassword] = useState("")
+  const [confirmation, setConfirmation] = useState("")
   const [complete, setComplete] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors<InvitationField>>({})
+  const { applyFieldErrors, clearFieldError, fieldErrors } = useFormValidation<InvitationField>()
+
   async function accept() {
-    const nextErrors: FieldErrors<InvitationField> = {}
-    if (!token.trim()) nextErrors.token = messages.owner.errors.owner_invitation_token_required
-    if (!nickname.trim()) nextErrors.nickname = messages.owner.errors.passkey_label_required
-    setFieldErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) return
+    const errors: FieldErrors<InvitationField> = {}
+    if (!token.trim()) errors.token = messages.owner.errors.owner_invitation_token_required
+    if (!ownerId.trim()) errors.ownerId = messages.owner.errors.id_required
+    if (!password) errors.password = messages.owner.errors.password_required
+    else if (password.length < 12 || password.length > 128) errors.password = messages.owner.errors.password_invalid
+    if (!confirmation) errors.confirmation = messages.owner.errors.password_confirmation_required
+    else if (password !== confirmation) errors.confirmation = messages.owner.errors.password_confirmation_mismatch
+    if (!applyFieldErrors(errors)) return
     setBusy(true); setMessage(null)
-    try { await acceptOwnerInvitation(token.trim(), nickname.trim()); setComplete(true) }
-    catch (value: unknown) { setMessage(value instanceof Error ? value.message : messages.owner.errors.owner_invitation_acceptance_failed) }
-    finally { setBusy(false) }
+    try {
+      await acceptOwnerInvitation(token.trim(), ownerId.trim(), password)
+      setToken(""); setPassword(""); setConfirmation(""); setComplete(true)
+    } catch (value: unknown) {
+      setMessage(value instanceof Error ? value.message : messages.owner.errors.owner_invitation_acceptance_failed)
+    } finally { setBusy(false) }
   }
 
-  function clear(field: InvitationField) { setFieldErrors((current) => { const next = { ...current }; delete next[field]; return next }) }
+  return <main className="grid min-h-svh place-items-center bg-background p-6"><Card className="w-full max-w-lg"><CardHeader><div className="mb-3 grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><UserRoundCheck /></div><CardTitle className="text-2xl">Accept Owner appointment</CardTitle><CardDescription>The 72-hour invitation creates Brand-scoped Owner authority only after your account ID and password are verified.</CardDescription></CardHeader><CardContent className="space-y-4">{complete ? <Alert><AlertTitle>{messages.owner.success.appointment_activated}</AlertTitle><AlertDescription><Link className="font-medium underline" to="/owner/sign-in">Continue to Owner sign-in</Link>.</AlertDescription></Alert> : <>{Object.keys(fieldErrors).length > 0 && <FormValidationSummary errors={fieldErrors} fieldIds={fieldIds} />}<ValidatedInput id={fieldIds.token} label="Invitation token" type="password" value={token} error={fieldErrors.token} onChange={(value) => { setToken(value); clearFieldError("token") }} /><ValidatedInput id={fieldIds.ownerId} label="Owner ID" autoComplete="username" value={ownerId} error={fieldErrors.ownerId} onChange={(value) => { setOwnerId(value); clearFieldError("ownerId") }} /><ValidatedInput id={fieldIds.password} label="Password" type="password" autoComplete="current-password" value={password} error={fieldErrors.password} onChange={(value) => { setPassword(value); clearFieldError("password") }} /><ValidatedInput id={fieldIds.confirmation} label="Confirm password" type="password" autoComplete="current-password" value={confirmation} error={fieldErrors.confirmation} onChange={(value) => { setConfirmation(value); clearFieldError("confirmation") }} />{message && <Alert variant="destructive"><AlertTitle>{messages.common.errors.request_failed_title}</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}<Button className="h-11 w-full" disabled={busy} onClick={() => void accept()}>{busy ? "Accepting…" : "Accept Owner appointment"}</Button></>}</CardContent></Card></main>
+}
 
-  return <main className="grid min-h-svh place-items-center bg-background p-6"><Card className="w-full max-w-lg"><CardHeader><div className="mb-3 grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><KeyRound /></div><CardTitle className="text-2xl">Accept equal-Owner appointment</CardTitle><CardDescription>This creates a Platform Owner identity. It does not create a workforce User.</CardDescription></CardHeader><CardContent className="space-y-5">{complete ? <Alert><AlertTitle>{messages.owner.success.passkey_enrolled}</AlertTitle><AlertDescription>{messages.owner.success.appointment_activated} <Link className="font-medium underline" to="/owner/sign-in">Sign in to Brand Administration</Link>.</AlertDescription></Alert> : <>{Object.keys(fieldErrors).length > 0 && <FormValidationSummary errors={fieldErrors} fieldIds={fieldIds} />}<div className="space-y-2"><Label htmlFor={fieldIds.token}>Invitation token</Label><Input id={fieldIds.token} type="password" value={token} onChange={(event) => { setToken(event.target.value); clear("token") }} aria-invalid={Boolean(fieldErrors.token)} aria-describedby={fieldErrors.token ? `${fieldIds.token}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.token}-error`} error={fieldErrors.token} /></div><div className="space-y-2"><Label htmlFor={fieldIds.nickname}>Passkey label</Label><Input id={fieldIds.nickname} value={nickname} onChange={(event) => { setNickname(event.target.value); clear("nickname") }} aria-invalid={Boolean(fieldErrors.nickname)} aria-describedby={fieldErrors.nickname ? `${fieldIds.nickname}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.nickname}-error`} error={fieldErrors.nickname} /></div>{message && <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>}<Button className="h-11 w-full" disabled={busy} onClick={() => void accept()}>{busy ? "Waiting for passkey…" : "Enroll passkey and accept"}</Button></>}</CardContent></Card></main>
+function ValidatedInput({ id, label, error, onChange, ...props }: { id: string; label: string; error?: string; onChange: (value: string) => void } & Omit<React.ComponentProps<typeof Input>, "id" | "onChange">) {
+  const errorId = `${id}-error`
+  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><Input {...props} id={id} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} /><FieldErrorMessage id={errorId} error={error} /></div>
 }
 
 export { OwnerInvitationPage }

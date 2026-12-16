@@ -5,22 +5,19 @@ module Identity
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :user_id, :organization_id, :session_id, :brand_id, :branch_id,
+        attr_reader :user_id, :brand_id, :session_id, :branch_id,
           :workforce_branch_membership_id, :security_version
 
         def self.trusted?(value)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
         end
 
-        def initialize(user_id:, organization_id:, session_id:, issuance_marker:,
-          brand_id: nil, branch_id: nil, workforce_branch_membership_id: nil,
+        def initialize(user_id:, brand_id:, session_id:, issuance_marker:,
+          branch_id: nil, workforce_branch_membership_id: nil,
           security_version: nil)
           raise ArgumentError, "untrusted authorization context" unless issuance_marker.equal?(ISSUANCE_MARKER)
           unless [ user_id, session_id ].all? { |value| SafeFailureReference.valid_value?(value) }
             raise ArgumentError, "authorization context identifiers must be canonical UUIDs"
-          end
-          if organization_id && !SafeFailureReference.valid_value?(organization_id)
-            raise ArgumentError, "organization_id must be a canonical UUID"
           end
           if brand_id && !SafeFailureReference.valid_value?(brand_id)
             raise ArgumentError, "brand_id must be a canonical UUID"
@@ -37,12 +34,9 @@ module Identity
           if security_version && (!security_version.is_a?(Integer) || !security_version.positive?)
             raise ArgumentError, "security_version must be positive"
           end
-          raise ArgumentError, "authorization scope is required" unless organization_id || brand_id
-
           @user_id = user_id.dup.freeze
-          @organization_id = organization_id&.dup&.freeze
-          @session_id = session_id.dup.freeze
           @brand_id = brand_id&.dup&.freeze
+          @session_id = session_id.dup.freeze
           @branch_id = branch_id&.dup&.freeze
           @workforce_branch_membership_id = workforce_branch_membership_id&.dup&.freeze
           @security_version = security_version
@@ -58,7 +52,6 @@ module Identity
             when BrandAuthenticatedActor
               new(
                 user_id: actor.user_id,
-                organization_id: actor.organization_id,
                 brand_id: actor.brand_id,
                 branch_id: actor.branch_id,
                 workforce_branch_membership_id: actor.workforce_branch_membership_id,
@@ -69,7 +62,7 @@ module Identity
             when AuthenticatedActor
               new(
                 user_id: actor.user_id,
-                organization_id: actor.organization_id,
+                brand_id: actor.brand_id,
                 session_id: actor.session_id,
                 issuance_marker: ISSUANCE_MARKER
               )

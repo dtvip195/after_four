@@ -1,6 +1,6 @@
 require "spec_helper"
 require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/employee_id", __dir__)
-require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/organization_reference", __dir__)
+require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/brand_reference", __dir__)
 require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/employee_branch_assignment_id", __dir__)
 require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/branch_reference", __dir__)
 require File.expand_path("../../../../app/contexts/workforce/domain/value_objects/brand_reference", __dir__)
@@ -20,7 +20,6 @@ RSpec.describe Workforce::Domain::Aggregates::EmployeeBranchAssignment do
     values = Workforce::Domain::ValueObjects
     {
       id: values::EmployeeBranchAssignmentId.new(uuid(1)),
-      organization_reference: values::OrganizationReference.new(uuid(2)),
       brand_reference: values::BrandReference.new(uuid(3)),
       employee_id: values::EmployeeId.new(uuid(4)),
       branch_reference: values::BranchReference.new(uuid(5)),

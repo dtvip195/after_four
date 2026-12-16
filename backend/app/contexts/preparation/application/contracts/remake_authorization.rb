@@ -14,8 +14,8 @@ module Preparation
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :operation, :actor_id, :organization_id, :branch_id, :session_id,
-          :correlation_id, :capability, :authority_kind, :role_assignment_reference,
+        attr_reader :operation, :actor_id, :brand_id, :branch_id, :session_id,
+          :correlation_id, :capability, :authority_kind, :membership_reference,
           :employee_reference, :assurance_reference, :authorized_at
 
         def self.trusted?(value, operation: nil)
@@ -32,22 +32,22 @@ module Preparation
         private
 
         def initialize(
-          operation:, actor_id:, organization_id:, branch_id:, session_id:, correlation_id:,
-          capability:, authority_kind:, role_assignment_reference:, employee_reference:,
+          operation:, actor_id:, brand_id:, branch_id:, session_id:, correlation_id:,
+          capability:, authority_kind:, membership_reference:, employee_reference:,
           assurance_reference:, authorized_at:, issuance_marker:
         )
           raise ArgumentError unless issuance_marker.equal?(ISSUANCE_MARKER) && OPERATIONS.include?(operation)
           raise ArgumentError unless capability == CAPABILITIES.fetch(operation)
-          raise ArgumentError unless %i[owner branch_manager staff].include?(authority_kind)
+          raise ArgumentError unless authority_kind == :permission_profile
           @operation = operation
           @actor_id = uuid(actor_id)
-          @organization_id = uuid(organization_id)
+          @brand_id = uuid(brand_id)
           @branch_id = uuid(branch_id)
           @session_id = uuid(session_id)
           @correlation_id = uuid(correlation_id)
           @capability = capability.dup.freeze
           @authority_kind = authority_kind
-          @role_assignment_reference = uuid(role_assignment_reference)
+          @membership_reference = uuid(membership_reference)
           @employee_reference = optional_uuid(employee_reference)
           @assurance_reference = optional_uuid(assurance_reference)
           raise ArgumentError unless authorized_at.respond_to?(:to_time)

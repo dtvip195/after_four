@@ -3,6 +3,13 @@ import { defineConfig, devices } from "@playwright/test"
 const frontendPort = process.env.PLAYWRIGHT_FRONTEND_PORT ?? "5173"
 const frontendURL = `http://localhost:${frontendPort}`
 const externalBackendURL = process.env.PLAYWRIGHT_EXTERNAL_BACKEND_URL
+const playwrightBeneficiaryEncryptionKey =
+  "YWZ0ZXItZm91ci1wbGF5d3JpZ2h0LXNlY3JldC1rZXk="
+
+// The real-API suite creates encrypted disposable bank-beneficiary fixtures.
+// Keep its non-production key stable across the seed process and backend server.
+process.env.AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY ??=
+  playwrightBeneficiaryEncryptionKey
 
 export default defineConfig({
   testDir: "./tests/e2e",

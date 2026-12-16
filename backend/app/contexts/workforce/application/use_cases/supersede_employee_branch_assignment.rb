@@ -28,7 +28,7 @@ module Workforce
 
           assignment_repository.transaction do
             current = assignment_repository.lock(
-              organization_reference: authorization.organization_reference,
+              brand_reference: authorization.brand_reference,
               assignment_id: assignment_id
             )
             predecessor, successor = current.supersede_with(

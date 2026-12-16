@@ -1,5 +1,5 @@
 class CatalogAdministrationAuthorizationAdapter
-  Capability = Identity::Domain::ValueObjects::OrganizationCapability
+  Capability = Identity::Domain::ValueObjects::BrandCapability
   CAPABILITIES = Catalog::Application::OperationRegistry::ENTRIES.except(:availability_transition).transform_values do |entry|
     Capability.resolve(entry.capability)
   end.merge(catalog_read: Capability::CATALOG_READ).freeze
@@ -8,7 +8,7 @@ class CatalogAdministrationAuthorizationAdapter
 
   def call(identity_authorization:, operation:)
     capability = self.class.capability_for(operation)
-    unless Identity::Application::Contracts::OrganizationAuthorization.trusted?(identity_authorization) &&
+    unless Identity::Application::Contracts::BrandAuthorization.trusted?(identity_authorization) &&
         identity_authorization.capability.equal?(capability)
       raise Catalog::Application::Errors::UnauthorizedAdministration
     end
@@ -16,12 +16,12 @@ class CatalogAdministrationAuthorizationAdapter
     Catalog::Application::Contracts::AdministrationAuthorization.__send__(
       :issue,
       operation: operation,
-      organization_id: identity_authorization.organization_id,
+      brand_id: identity_authorization.brand_id,
       actor_id: identity_authorization.user_id,
       session_id: identity_authorization.session_id,
       correlation_id: identity_authorization.correlation_reference.to_s,
       assurance_reference: identity_authorization.assurance_reference.to_s,
-      role_assignment_reference: identity_authorization.role_assignment_id,
+      membership_reference: identity_authorization.membership_id,
       authorized_at: identity_authorization.evaluated_at
     )
   rescue KeyError

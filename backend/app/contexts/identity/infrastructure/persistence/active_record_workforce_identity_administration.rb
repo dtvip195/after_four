@@ -8,62 +8,64 @@ module Identity
 
         Snapshot = Application::Contracts::AdministrationSnapshot
 
-        def users(organization_ids:, limit: 500)
-          UserRecord.where(organization_id: organization_ids).includes(:role_assignments)
-            .order(:username).limit(limit).map { |record| user_snapshot(record) }
+        def initialize(membership_administration:)
+          @membership_administration = membership_administration
+        end
+
+        def users(brand_ids:, limit: 500)
+          records = UserRecord.where(brand_id: brand_ids).order(:username).limit(limit).to_a
+          memberships = memberships_for(records)
+          records.map { |record| user_snapshot(record, memberships:) }
         end
 
         def user(id:)
           record = UserRecord.find_by(id:)
-          record && user_snapshot(record)
+          record && user_snapshot(record, memberships: memberships_for([ record ]))
         end
 
-        def user_by_email(organization_id:, email:)
-          record = UserRecord.find_by(organization_id:, email: email.to_s.downcase)
-          record && user_snapshot(record)
+        def user_by_email(brand_id:, email:)
+          record = UserRecord.find_by(brand_id:, email: email.to_s.downcase)
+          record && user_snapshot(record, memberships: memberships_for([ record ]))
         end
 
-        def active_manager?(user_id:, organization_id:, brand_id:, branch_id:, now:)
-          user = UserRecord.lock.find_by(id: user_id, organization_id:, status: "active")
+        def active_manager?(user_id:, brand_id:, branch_id:, now:)
+          user = UserRecord.lock.find_by(id: user_id, brand_id:, status: "active")
           return false unless user
 
-          RoleAssignmentRecord.where(
+          return false unless user.classification == "manager"
+
+          membership_administration.active_capability?(
             user_id: user.id,
-            organization_id:,
             brand_id:,
             branch_id:,
-            role_code: "branch_manager",
-            terminated_at: nil
-          ).where("effective_from <= ? AND (effective_until IS NULL OR effective_until > ?)", now, now)
-            .exists?
+            capability_code: "workforce.staff.manage"
+          )
         end
 
-        def transition_access(user_id:, organization_ids:, status:, owner_membership_id:, now:)
+        def transition_access(user_id:, brand_ids:, status:, owner_assignment_id:, now:)
           record = UserRecord.lock.find_by(
             id: user_id,
-            organization_id: organization_ids,
+            brand_id: brand_ids,
             status: "active"
           )
           return unless record
 
           approval_reference = SecureRandom.uuid
-          active_roles = record.role_assignments.where(terminated_at: nil)
-            .where("effective_from <= ? AND (effective_until IS NULL OR effective_until > ?)", now, now)
           active_links = record.user_employee_links.where(terminated_at: nil)
             .where("effective_from <= ? AND (effective_until IS NULL OR effective_until > ?)", now, now)
           employee_ids = active_links.pluck(:employee_id)
-          active_roles.find_each do |role|
-            role.update!(
-              terminated_at: now,
-              termination_approval_reference: approval_reference,
-              terminated_by_owner_membership_id: owner_membership_id
-            )
-          end
+          membership_administration.end_for_user(
+            user_id: record.id,
+            brand_id: record.brand_id,
+            statuses: %w[active suspended],
+            ended_at: now,
+            end_reason: "workforce_account_#{status}"
+          )
           active_links.find_each do |link|
             link.update!(
               terminated_at: now,
               termination_approval_reference: approval_reference,
-              terminated_by_owner_membership_id: owner_membership_id
+              terminated_by_owner_assignment_id: owner_assignment_id
             )
           end
           record.update!(status:)
@@ -73,17 +75,17 @@ module Identity
             updated_at: now
           )
           Snapshot::WorkforceTransition.new(
-            user: user_snapshot(record),
+            user: user_snapshot(record, memberships: memberships_for([ record ])),
             employee_ids: employee_ids.freeze,
             approval_reference:
           )
         end
 
-        def issue_recovery(user_id:, organization_ids:, brand_id:, owner_identity_id:,
+        def issue_recovery(user_id:, brand_ids:, brand_id:, owner_identity_id:,
           owner_session_id:, assurance_reference:, command_intent_digest:, now:)
           record = UserRecord.lock.find_by(
             id: user_id,
-            organization_id: organization_ids,
+            brand_id: brand_ids,
             status: "active"
           )
           return unless record
@@ -102,7 +104,7 @@ module Identity
             revocation_reason: "workforce_recovery_issued",
             updated_at: now
           )
-          revoke_business_authentication_for_recovery!(
+          validate_recovery_authority!(
             record:,
             brand_id:,
             owner_identity_id:,
@@ -112,18 +114,19 @@ module Identity
             now:
           )
           Snapshot::WorkforceRecovery.new(
-            user: user_snapshot(record),
+            user: user_snapshot(record, memberships: memberships_for([ record ])),
             delivery_token: raw_token
           )
         end
 
-        def create_invited_identity(organization_id:, brand_id:, branch_id:, role_code:,
-          username:, email:, password:, password_confirmation:, employee_id:,
-          owner_membership_id:, now:)
+        def create_invited_identity(brand_id:, branch_id:, permission_profile_revision_id:,
+          classification:, username:, email:, password:, password_confirmation:, employee_id:,
+          owner_assignment_id:, owner_identity_id:, now:)
           user = UserRecord.create!(
-            organization_id:,
+            brand_id:,
             username:,
             email:,
+            classification:,
             status: "active",
             password:,
             password_confirmation:
@@ -131,24 +134,22 @@ module Identity
           UserEmployeeLinkRecord.create!(
             user_id: user.id,
             employee_id:,
-            organization_id:,
+            brand_id:,
             effective_from: now,
             owner_approval_reference: SecureRandom.uuid,
-            approved_by_owner_membership_id: owner_membership_id
+            approved_by_owner_assignment_id: owner_assignment_id
           )
-          role = RoleAssignmentRecord.create!(
+          membership_id = membership_administration.create(
             user_id: user.id,
-            organization_id:,
-            brand_id: role_code == "owner" ? nil : brand_id,
-            branch_id: role_code == "owner" ? nil : branch_id,
-            role_code:,
-            effective_from: now,
-            owner_approval_reference: SecureRandom.uuid,
-            approved_by_owner_membership_id: owner_membership_id
+            brand_id:,
+            branch_id:,
+            permission_profile_revision_id:,
+            assigned_at: now,
+            assigned_by_owner_identity_id: owner_identity_id
           )
           Snapshot::ProvisionedWorkforceIdentity.new(
-            user: user_snapshot(user),
-            role_assignment_id: role.id
+            user: user_snapshot(user, memberships: memberships_for([ user ])),
+            membership_id:
           )
         end
 
@@ -170,44 +171,58 @@ module Identity
           )
           return unless user.persisted? && user.errors.empty?
 
-          user_snapshot(user)
+          user_snapshot(user, memberships: memberships_for([ user ]))
         end
 
         private
 
-        def revoke_business_authentication_for_recovery!(record:, brand_id:, owner_identity_id:,
+        def validate_recovery_authority!(record:, brand_id:, owner_identity_id:,
           owner_session_id:, assurance_reference:, command_intent_digest:, now:)
-          parameters = [
-            record.id, brand_id, owner_identity_id, owner_session_id,
-            assurance_reference, command_intent_digest, now
-          ]
-          ApplicationRecord.connection_pool.with_connection do |connection|
-            connection.raw_connection.exec_params(<<~SQL, parameters)
-              SELECT public.identity_revoke_business_webauthn_for_recovery(
-                $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid,
-                $6::varchar, $7::timestamptz
-              )
-            SQL
+          assurance = OwnerPasswordReauthenticationRecord.lock.find_by(
+            owner_identity_id:,
+            owner_authentication_session_id: owner_session_id,
+            action_code: "platform.owner.workforce.recovery.issue",
+            target_id: record.id,
+            command_intent_digest:,
+            consumption_reference: assurance_reference
+          )
+          session = OwnerAuthenticationSessionRecord.lock.includes(:owner_identity)
+            .find_by(
+              id: owner_session_id,
+              owner_identity_id:,
+              brand_id:,
+              authentication_method: "password",
+              revoked_at: nil
+            )
+          assignment = OwnerBrandAssignmentRecord.lock.find_by(
+            id: session&.owner_brand_assignment_id,
+            owner_identity_id:,
+            brand_id:,
+            status: "active"
+          )
+          unless assurance&.consumed_at && assurance.consumed_at >= now - 5.minutes &&
+              assurance.consumed_at <= now && session && assignment &&
+              session.idle_expires_at > now && session.absolute_expires_at > now &&
+              session.security_version == session.owner_identity.security_version &&
+              session.owner_identity.status == "active"
+            raise ActiveRecord::RecordNotFound, "active Owner recovery authority not found"
           end
         end
 
-        def user_snapshot(record)
+        attr_reader :membership_administration
+
+        def memberships_for(records)
+          membership_administration.for_users(user_ids: records.map(&:id))
+        end
+
+        def user_snapshot(record, memberships:)
           Snapshot::WorkforceUser.new(
             id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             username: record.username,
             email: record.email,
             status: record.status,
-            roles: record.role_assignments.map do |role|
-              Snapshot::Role.new(
-                id: role.id,
-                role_code: role.role_code,
-                brand_id: role.brand_id,
-                branch_id: role.branch_id,
-                effective_from: role.effective_from,
-                effective_until: role.effective_end
-              )
-            end.freeze,
+            memberships: memberships.fetch(record.id, []).freeze,
             updated_at: record.updated_at
           )
         end

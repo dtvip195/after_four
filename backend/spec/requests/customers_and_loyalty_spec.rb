@@ -1,29 +1,24 @@
 require "rails_helper"
 
 RSpec.describe "Customer and Loyalty API", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
-  let(:branch) { create(:branch_record, brand: brand, organization: organization) }
-  let(:approver) { create(:identity_user_record, organization_id: organization.id) }
+  let(:brand) { create(:brand_record) }
+  let(:branch) { create(:branch_record, brand: brand) }
+  let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
-    create(:identity_user_record, organization_id: organization.id,
+    create(:identity_user_record, brand_id: brand.id,
       username: "stage-e-customer-owner", password: password, password_confirmation: password)
   end
   let(:now) { Time.now.utc.change(usec: 0) }
-  let!(:role_assignment) do
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: owner.id, organization_id: organization.id, role_code: "owner",
-      effective_from: now - 1.hour, owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
-    )
+  let!(:workforce_membership) do
+    create_permission_profile_membership(user: owner, branch:)
   end
 
   it "registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order" do
     cookie, csrf = sign_in_owner
     %w[pos.customers.register pos.customers.read pos.customers.service pos.customers.associate
       pos.loyalty.read pos.loyalty.redeem]
-      .each { |capability| grant_owner_mfa(capability) }
+      .each { |capability| grant_workforce_capability(capability) }
     input = { data: { display_name: "Synthetic API Customer", phone: "0901234567",
                       email: "synthetic@example.test", preferred_language: "vi" } }
     headers = mutation_headers(cookie, csrf, "stage-e-customer-register-http-0001")
@@ -85,7 +80,7 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     )
 
     customer = Customers::Infrastructure::Persistence::ActiveRecordRepository.new
-      .profile_for_operation(organization_id: organization.id, customer_id: customer_id)
+      .profile_for_operation(brand_id: brand.id, customer_id: customer_id)
     Loyalty::Infrastructure::Persistence::ActiveRecordRepository.new.earn_for_payment(
       customer: customer, branch_id: branch.id, actor_id: owner.id,
       payment_id: SecureRandom.uuid, paid_amount: 125_000, now: now + 1.minute
@@ -124,17 +119,14 @@ RSpec.describe "Customer and Loyalty API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    [ response.headers.fetch("Set-Cookie").split(";", 2).first,
-      response.parsed_body.dig("session", "csrf_token") ]
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
+    [ cookie, csrf ]
   end
 
-  def grant_owner_mfa(action_code)
-    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord.find_by!(user_id: owner.id)
-    Identity::Infrastructure::Persistence::SessionMfaAssuranceRecord.create!(
-      session_id: session.id, user_id: owner.id, organization_id: organization.id,
-      branch_id: nil, action_code: action_code, factor_class: "test",
-      verified_at: now - 1.minute, expires_at: now + 5.minutes
-    )
+  def grant_workforce_capability(action_code)
+    grant_permission_profile_capability(membership: workforce_membership, capability: action_code)
   end
 
   def mutation_headers(cookie, csrf, idempotency_key)

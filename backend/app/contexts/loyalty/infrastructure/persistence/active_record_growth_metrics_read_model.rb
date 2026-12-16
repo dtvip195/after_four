@@ -8,8 +8,8 @@ module Loyalty
           @record_class = record_class
         end
 
-        def call(organization_ids:)
-          record_class.where(organization_id: organization_ids).sum(:points_balance)
+        def call(brand_ids:)
+          record_class.where(brand_id: brand_ids).sum(:points_balance)
         end
 
         private

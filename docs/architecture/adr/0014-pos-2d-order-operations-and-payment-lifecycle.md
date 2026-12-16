@@ -91,7 +91,7 @@ This formula is a delegated bounded technical decision. It does not resolve futu
 ### Audit evidence and authorization provenance
 
 - The six human POS 2D commands append only through the Audit Evidence Application boundary under registered producer `orders.pos_operations`, event schema version `1`, target `orders.order`, and outcome `succeeded`.
-- `OrderingAuditAdapter` is the sole production adapter for those six commands. The legacy `ActiveRecordAuditLog` exposes only the pre-existing Hold and Expire writers; it has no creation, item-add, quantity-change, item-removal, repricing, or confirmation method and cannot be selected as a human-command fallback.
+- `OrderingAuditAdapter` is the sole production adapter for those six commands. `ActiveRecordBranchAuditLog` exposes only the retained Hold and Expire writers; it has no creation, item-add, quantity-change, item-removal, repricing, or confirmation method and cannot be selected as a human-command fallback.
 - The sealed Identity authorization is the sole source of Organization, Branch, actor User, Session, capability, authority kind, Role Assignment, Employee reference when present, assurance reference when present, and correlation. Client provenance fields are rejected by the HTTP boundary.
 - Audit metadata stores canonical before/after evidence plus SHA-256 digests. Repricing Audit evidence describes every accepted transition; the Orders-owned acceptance relation retains queryable commercial history.
 - Organization and Branch are not interchangeable: Organization scopes the Audit event, while the exact Branch remains required registered metadata and must match the authorized Order scope.

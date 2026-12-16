@@ -80,7 +80,7 @@ function SignInPage() {
                 id={fieldIds.brandId}
                 value={brandId}
                 onChange={(event) => { setBrandId(event.target.value); validation.clearFieldError("brandId") }}
-                autoComplete="organization"
+                autoComplete="brand"
                 required
                 aria-invalid={Boolean(validation.fieldErrors.brandId)}
                 aria-describedby={validation.fieldErrors.brandId ? `${fieldIds.brandId}-error` : undefined}

@@ -38,7 +38,6 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
   await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
   await expect(page.getByText("Staff One", { exact: true })).toBeVisible()
   await expect(page.getByLabel("Brand", { exact: true })).toHaveCount(0)
-  await expect(page.getByText("Organization", { exact: true })).toHaveCount(0)
   expect(branchReads).toBeGreaterThan(0)
   expect(accountReads).toBeGreaterThan(0)
 

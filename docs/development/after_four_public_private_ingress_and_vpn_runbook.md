@@ -1,98 +1,140 @@
-# AFTER FOUR Public/Private Ingress and VPN Runbook
+# AFTER FOUR Public and LAN-Only Root Ingress Runbook
 
 **Document status:** ACTIVE
-**Operational state:** Repository configuration implemented; real domain/accounts/devices not configured
-**Last verified:** 2026-12-14 (Asia/Tokyo)
+
+**Operational state:** Repository controls implemented; physical Windows/LAN enforcement **NOT VERIFIED**
+
+**Last updated:** 2026-12-16 (Asia/Tokyo)
+
+> The filename is retained for stable links. VPN/Tailscale access is not authorized. An earlier version of this runbook described a Tailscale path; [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md) supersedes it with same-internal-LAN-only Root access.
 
 ## 1. Access map
 
-| Surface | Reachability | Application control |
+| Surface | Reachability | Required controls |
 |---|---|---|
-| POS, business API, Owner and workforce administration | Public Cloudflare Tunnel → `public_edge` | Existing authentication, Branch/Organization scope, CSRF, step-up and authorization |
-| Platform Root UI/API/bootstrap/recovery | Tailscale private HTTPS → loopback `private_root_edge` | Private network first; Root WebAuthn/session/step-up second |
+| POS, business API, Owner and workforce administration | Public Cloudflare Tunnel → `public_edge` | Existing authentication, Brand/Branch scope, CSRF, step-up and authorization |
+| Platform Root UI/API/bootstrap/recovery | Trusted HTTPS → static Windows server LAN address → `private_root_edge` | Same internal LAN, exact Windows Firewall source rule, exact Host/origin/RP ID, Root authentication and step-up |
 | PostgreSQL, Redis, Rails origins | Docker internal networks only | Process-specific credentials and unpublished ports |
-| Docker, RDP, metrics, host administration | On-site Windows console only for the initial release | Named operator, least privilege, audited change; no remote listener |
+| Docker, RDP, SSH, metrics, host administration | On-site Windows console only | No remote listener |
 
-There is no public Root hostname mapping. The public tunnel must contain exactly the approved public application hostname and a final `http_status:404` rule. Cloudflare Access alone is not the Root boundary.
+There is no public Root mapping and no remote-access exception. Do not add Root to Cloudflare, create router forwarding, enable Tailscale/VPN, bridge another network into the LAN, or expose RDP/SSH/Docker/metrics. Any future remote access requires a separate explicit Owner decision and a new threat review.
 
-The first release does not enable RDP, SSH, Docker remote API or a remote metrics console. If remote server administration is later authorized, create a separate Tailscale administrator group and policy grant from the Root-operator group, restrict it to named managed devices and the exact required port, retain host firewall denial for every other source, and audit the change. Root application access never implies host-administration authority.
+`private_root_edge` is the only service attached to the non-internal `private_ingress` Docker network used by its explicitly bound host TLS socket. It also joins the separate internal `private_root` upstream network shared only with runtime. No public edge, tunnel, authentication service or data service joins `private_ingress`.
 
-The current architecture intentionally uses one public origin for POS, API and business administration. The suggested `api.<domain>` and `admin.<domain>` names are not additional mappings in this release; adding them would require explicit cross-origin cookie, CSRF, CORS and WebAuthn analysis.
+## 2. Required private-LAN inputs
 
-## 2. Placeholder inventory
+Record approved values in the deployment change record, never in Git:
 
-Before activation, replace placeholders with Owner-approved values and record them in the change record, not Git:
+- the Windows server's reserved/static LAN address, for example `192.168.10.10`;
+- the exact approved client LAN CIDR, for example `192.168.10.0/24`—not `0.0.0.0/0`, a VPN range or a routed guest/remote range;
+- an internal-only Root hostname, for example `root.after-four.internal`;
+- the Root port (`443` preferred; if `8443` is used it must be included in the browser origin);
+- a TLS certificate whose SAN contains that hostname and whose chain is trusted by authorized browsers;
+- the corresponding protected private key;
+- immutable image references and the public Cloudflare inputs.
 
-- `<PUBLIC_HOST>` and public HTTPS origin;
-- `<PRIVATE_TAILSCALE_HOST>` from the tailnet HTTPS/MagicDNS name;
-- immutable backend/frontend/PostgreSQL/Redis/cloudflared image digests;
-- Cloudflare tunnel UUID and credential file;
-- named Tailscale groups, tagged server, recovery administrators and device owners.
+Set the host-only environment consistently:
 
-The public edge and authentication process share only `public_application`. The
-private edge uses a dedicated `private_ingress` network solely to make its
-loopback host binding functional, and shares only `private_root` with the runtime
-backend. No other service joins `private_ingress`; authentication has no route to
-the private edge. The backend is the sole HTTP process attached to both upstream
-networks and applies the Production ingress-plane/raw-peer guard before serving
-Root controllers. Do not collapse these networks during customization.
+```dotenv
+AF_PRIVATE_ROOT_LAN_BIND_ADDRESS=192.168.10.10
+AF_PRIVATE_ROOT_LAN_CIDR=192.168.10.0/24
+AF_PRIVATE_ROOT_EDGE_PORT=443
+AF_PRIVATE_ROOT_HOST=root.after-four.internal
+AF_PRIVATE_ROOT_ORIGIN=https://root.after-four.internal
+AF_PLATFORM_ROOT_WEBAUTHN_RP_ID=root.after-four.internal
+AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE=./secrets/private_root_tls_certificate.pem
+AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE=./secrets/private_root_tls_private_key.pem
+```
 
-The recommended Root values are `AF_PRIVATE_ROOT_HOST=<PRIVATE_TAILSCALE_HOST>`, `AF_PRIVATE_ROOT_ORIGIN=https://<PRIVATE_TAILSCALE_HOST>` and `AF_PLATFORM_ROOT_WEBAUTHN_RP_ID=<PRIVATE_TAILSCALE_HOST>`. Business WebAuthn uses its public hostname/RP independently.
+For port `8443`, use `AF_PRIVATE_ROOT_ORIGIN=https://root.after-four.internal:8443`; the RP ID remains `root.after-four.internal`.
 
-## 3. Public Cloudflare Tunnel
+The certificate/key files are Compose secrets for `private_root_edge` only. Protect them with the same operator/SYSTEM-only Windows ACL as other runtime secrets. Never use the self-signed certificate from the local proof in Production.
 
-These are activation instructions, not commands executed by this initiative.
+## 3. Public Cloudflare activation
 
-1. Add the Owner-supplied domain to the approved Cloudflare account; confirm account MFA, recovery owners and billing before changing nameservers.
-2. On the installed café host, create a named tunnel dedicated to AFTER FOUR public ingress. Download its credential JSON once into `C:\AfterFour\secrets\cloudflared_tunnel_credentials.json` with operator-only permissions. Never place the live credential in the source worktree or release-transfer tree.
-3. Copy `C:\AfterFour\config\cloudflared.example.yml` to `C:\AfterFour\state\cloudflared\config.yml`; replace the UUID and public hostname. Do not add Root, database, RDP, SSH, Docker or metrics routes.
-4. Create only the approved public CNAME to `<TUNNEL_UUID>.cfargotunnel.com`. Do not create a Root DNS record pointing at that tunnel.
-5. Validate the rendered base configuration, then start only the `public-ingress` profile. `public_edge` has no host port: only the connector on the dedicated `public_ingress` network can reach it.
+1. Configure only the approved public application hostname and a final `http_status:404` rule.
+2. Do not add the Root hostname, Root paths, database, RDP, SSH, Docker or metrics routes.
+3. Start the `public-ingress` profile only after local validation.
+4. Verify public business HTTPS/HSTS and authenticated/unauthorized behavior.
+5. Probe `/platform`, `/api/v1/platform`, bootstrap/recovery paths, encoded separators, dot segments, doubled slashes and the private Host. They must return `404` or close the connection.
+6. Verify no router port-forward exists.
 
-   ```powershell
-   docker compose --env-file .env -f compose.yml config --quiet
-   docker compose --env-file .env -f compose.yml --profile public-ingress up -d public_edge cloudflared
-   docker compose --env-file .env -f compose.yml --profile public-ingress ps
-   ```
-6. Verify HTTPS, HSTS, exact Host behavior, the public sign-in/POS surfaces, and authenticated/unauthorized outcomes.
-7. Probe `/platform`, `/api/v1/platform`, bootstrap/recovery paths, encoded separators, dot segments, doubled slashes and the private Host header. They must remain `404` or connection-closed.
-8. Verify the final catch-all returns `404`, tunnel credentials are not in logs, and no router port-forward exists.
+```powershell
+docker compose --env-file .env -f compose.yml config --quiet
+docker compose --env-file .env -f compose.yml --profile public-ingress up -d public_edge cloudflared
+docker compose --env-file .env -f compose.yml --profile public-ingress ps
+```
 
-The checked example follows Cloudflare's outbound tunnel and final catch-all guidance. Tunnel deletion is not recoverable; retain the configuration and credential recovery procedure under separate custody. Official references: [routing](https://developers.cloudflare.com/tunnel/concepts/routing/) and [configuration](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/configure-tunnels/local-management/configuration-file/).
+## 4. LAN-only Root activation on Windows 11
 
-## 4. Private Root through Tailscale
+Perform this from a named elevated on-site operator session.
 
-Tailscale is preferred over self-managed WireGuard for the first site because it supplies device identity, MagicDNS, HTTPS Serve, centralized revocation and avoids inbound router rules. Self-managed WireGuard has fewer provider dependencies but shifts key rotation, DNS, ACL, NAT traversal and recovery to the Owner.
+1. Reserve the server LAN address in DHCP or configure it according to the approved site network plan. Confirm the Windows adapter uses the **Private** profile and is not connected to a guest, public or VPN network.
+2. Configure internal DNS so the exact Root hostname resolves to that address only on the approved LAN. Do not publish a public record.
+3. Install the trusted certificate and key as the two protected files named above. Confirm the certificate SAN, issuer, expiry and renewal owner without printing the key.
+4. Render Compose and confirm the only published application socket is `${AF_PRIVATE_ROOT_LAN_BIND_ADDRESS}:${AF_PRIVATE_ROOT_EDGE_PORT}` to container port `8080`; public edge, Rails, PostgreSQL and Redis remain unpublished.
+5. Create one narrowly scoped Windows Firewall rule (replace all examples with approved values):
 
-1. Create the tailnet with two named recovery administrators and enforced MFA.
-2. Enroll the Windows host and Owner MacBook. Disable reusable/pre-authorized keys after enrollment; tag the server and approve only intended devices.
-3. Define a group for Root operators. Grant that group TCP 443 to the server tag; deny other sources by default. Validate policy tests in the Tailscale admin console before saving.
-4. Enable tailnet HTTPS and MagicDNS. Record the exact server DNS name; this becomes the Root origin and RP ID.
-5. Start `private_root_edge` on Windows loopback. It requires HAProxy PROXY protocol v2 so the application receives a server-derived client address instead of trusting a browser-supplied forwarding header. With a currently supported Tailscale CLI, run from an elevated, named operator session:
+```powershell
+New-NetFirewallRule `
+  -DisplayName 'AFTER FOUR Platform Root - approved LAN only' `
+  -Direction Inbound -Action Allow -Protocol TCP `
+  -LocalAddress 192.168.10.10 -LocalPort 443 `
+  -RemoteAddress 192.168.10.0/24 -Profile Private
+```
 
-   ```powershell
-   docker compose --env-file .env -f compose.yml up -d private_root_edge
-   tailscale serve --bg --proxy-protocol=2 --tls-terminated-tcp=443 tcp://127.0.0.1:8443
-   tailscale serve status
-   ```
+6. Confirm the effective Private-profile default inbound action is `Block`. Inspect and remove or narrow any broader allow rule that would match the Root port. Do not add a broad block rule that overrides the intended allow rule.
+7. Start `private_root_edge` and inspect its health/logs locally. Its browser listener is TLS; port `8081` is an unpublished container health endpoint only.
 
-   Do not substitute the ordinary HTTP proxy form: it does not send the PROXY preamble required by this private Nginx listener. Verify the installed CLI exposes both `--proxy-protocol` and `--tls-terminated-tcp` before activation. The official command reference is [Tailscale Serve CLI](https://tailscale.com/docs/reference/tailscale-cli/serve).
+```powershell
+Get-NetConnectionProfile
+Get-NetFirewallProfile -Profile Private | Select-Object Name, Enabled, DefaultInboundAction
+Get-NetFirewallRule -DisplayName 'AFTER FOUR Platform Root - approved LAN only' |
+  Get-NetFirewallPortFilter
+Get-NetFirewallRule -DisplayName 'AFTER FOUR Platform Root - approved LAN only' |
+  Get-NetFirewallAddressFilter
+docker compose --env-file .env -f compose.yml config --quiet
+docker compose --env-file .env -f compose.yml up -d private_root_edge
+docker compose --env-file .env -f compose.yml ps private_root_edge
+```
 
-6. From an authorized VPN device, open `https://<PRIVATE_TAILSCALE_HOST>/platform/sign-in`. From a signed-out/non-tailnet device, DNS/routing must fail; no public hostname may serve the page.
-7. Verify the private edge returns `404` for `/sign-in`, `/owner/sign-in`, POS, business API and unknown hosts.
+## 5. Acceptance probes
 
-If private VPN/Serve is unavailable, stop. Never map Root into Cloudflare public ingress as a workaround. Tailscale Serve requires tailnet HTTPS and uses the tailnet DNS name; see the [Serve documentation](https://tailscale.com/docs/features/tailscale-serve).
+Capture sanitized command/status evidence, never cookies, recovery material, credentials or WebAuthn payloads.
 
-## 5. Revocation and recovery
+From an approved client on the same internal LAN:
 
-- Lost client: remove the device from the tailnet, revoke its keys/sessions, review access logs and Root sessions, then enroll a replacement through another named administrator.
-- Lost sole administrator: use the separately protected tailnet recovery administrator; do not create a public Root route.
-- Compromised server: disable Cloudflare connectors and Tailscale device, isolate the PC, preserve logs/storage, revoke credentials, then follow incident/restore procedures.
-- Tunnel outage: public application is unavailable; private Root remains private. Do not open router ports.
-- VPN outage: Root is unavailable by design; public business surfaces continue without a Root fallback.
+- internal DNS resolves the Root hostname to the server's static LAN address;
+- the TLS chain and hostname validate without a browser exception;
+- `/platform/sign-in` loads, while `/sign-in` and unknown paths return `404`;
+- Root sign-in, WebAuthn/TOTP and step-up use the exact configured origin;
+- the source address seen by Windows Firewall matches the approved CIDR;
+- Nginx source enforcement accepts the real client. If Docker Desktop rewrites it unexpectedly, stop and correct the topology without broadening to unrelated networks.
 
-Quarterly, review devices, groups, server tag ownership, tunnel routes, public DNS, certificate expiry, failed authentication, and the negative Root exposure probes. Device removal and key revocation are distinct controls; perform both where applicable. Public client addresses are accepted only from `CF-Connecting-IP` when the immediate source is the dedicated cloudflared subnet; private addresses come only from the PROXY v2 preamble. Both edges replace incoming `X-Forwarded-For`; Rails trusts only the exact public/private upstream CIDRs and additionally binds every Root request to a raw TCP peer in the private CIDR. The edge access format omits query strings and Referer values.
+From a device that is not on the approved LAN—for example a cellular hotspot with Wi-Fi disconnected:
 
-## 6. Activation gate
+- the private hostname does not resolve or route;
+- the Root TCP port is unreachable;
+- the public hostname still denies every Root path and private Host probe.
 
-Activation remains blocked until a domain, Cloudflare/Tailscale accounts, exact image digests, actual Windows host facts, firewall policy and Owner acceptance exist. Capture safe HTTP status/headers and provider event IDs; never capture cookies, tokens, WebAuthn payloads, recovery material or tunnel credentials.
+Also verify that no Tailscale/VPN interface, Windows port-proxy, reverse tunnel, router forwarding rule or second Compose override exposes the Root port:
+
+```powershell
+Get-NetTCPConnection -State Listen
+Get-NetFirewallRule -Enabled True | Where-Object Direction -eq Inbound
+netsh interface portproxy show all
+docker compose --env-file .env -f compose.yml ps
+```
+
+## 6. Incident and fail-closed rules
+
+- LAN/DNS/certificate outage: Root is unavailable. Never add a public or remote fallback.
+- Suspected certificate-key compromise: stop the private edge, revoke/replace the certificate through the approved PKI process, preserve evidence, and re-run acceptance.
+- Suspected host compromise: stop public and private ingress, isolate the server physically, preserve logs/storage, revoke affected credentials, and follow restore/incident procedures.
+- Firewall or source-address ambiguity: stop Root exposure until the effective Windows policy and client address are proven.
+
+## 7. Evidence and status
+
+Repository verification proves TLS configuration, secret isolation, exact-host/path behavior, public denial, Docker-network isolation and application ingress guards. It cannot prove the real Windows Firewall policy, router/WLAN topology, internal DNS, CA trust/renewal or hostile off-LAN reachability.
+
+Until all physical-host probes above are witnessed, Production Root LAN isolation remains **NOT VERIFIED** and Production activation remains blocked.

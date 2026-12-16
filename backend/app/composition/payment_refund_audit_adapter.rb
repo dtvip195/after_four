@@ -73,8 +73,8 @@ class PaymentRefundAuditAdapter
     after_json = canonical_json(refund_state(refund))
     append_use_case(transaction).call(
       request: Platform::AuditEvidence::Application::Contracts::AppendRequest.new(
-        organization_reference: Platform::AuditEvidence::Domain::OrganizationReference.new(
-          authorization.organization_id
+        brand_reference: Platform::AuditEvidence::Domain::BrandReference.new(
+          authorization.brand_id
         ),
         actor_evidence: Platform::AuditEvidence::Domain::HumanActorEvidence.new(
           user_id: authorization.actor_id,
@@ -120,7 +120,7 @@ class PaymentRefundAuditAdapter
       "branch_reference" => authorization.branch_id,
       "capability" => authorization.capability,
       "authority_kind" => authorization.authority_kind.to_s,
-      "role_assignment_reference" => authorization.role_assignment_reference,
+      "membership_reference" => authorization.membership_reference,
       "employee_reference" => authorization.employee_reference || "none",
       "assurance_reference" => authorization.assurance_reference || "none",
       "authorization_reference" => authorization.correlation_id,

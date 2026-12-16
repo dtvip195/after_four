@@ -9,7 +9,7 @@ module Preparation
           :quantity, :note
         )
         Snapshot = Data.define(
-          :order_id, :organization_id, :branch_id, :order_number, :channel, :table_reference,
+          :order_id, :brand_id, :branch_id, :order_number, :channel, :table_reference,
           :source_snapshot_fingerprint, :items
         ) do
           def initialize(channel: "takeaway", table_reference: nil, **attributes)

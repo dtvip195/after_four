@@ -67,12 +67,12 @@ module Identity
           resolution = policy.decision(
             policy_version: proposal.policy_version,
             action: proposal.action,
-            eligible_membership_ids: proposal.eligible_membership_ids,
-            approving_membership_ids: repository.owner_decisions(
+            eligible_assignment_ids: proposal.eligible_assignment_ids,
+            approving_assignment_ids: repository.owner_decisions(
               proposal_id: proposal.id,
               decision: "approve"
             ),
-            rejecting_membership_ids: repository.owner_decisions(
+            rejecting_assignment_ids: repository.owner_decisions(
               proposal_id: proposal.id,
               decision: "reject"
             ),
@@ -219,7 +219,7 @@ module Identity
         end
 
         def lapse_emergency_review!(proposal, now:)
-          restored = repository.restore_emergency_membership(proposal:, now:)
+          restored = repository.restore_emergency_assignment(proposal:, now:)
           result = restored ?
             "emergency_review_lapsed_auto_restored" :
             "emergency_review_lapsed_target_changed"
@@ -243,7 +243,7 @@ module Identity
         end
 
         def reject_emergency_review!(proposal, now:)
-          restored = repository.restore_emergency_membership(proposal:, now:)
+          restored = repository.restore_emergency_assignment(proposal:, now:)
           result = restored ?
             "emergency_review_rejected_auto_restored" :
             "emergency_review_rejected_target_changed"
@@ -267,7 +267,7 @@ module Identity
         end
 
         def supersede_emergency_review!(proposal, now:, failure:)
-          restored = repository.restore_emergency_membership(proposal:, now:)
+          restored = repository.restore_emergency_assignment(proposal:, now:)
           suffix = restored ? "auto_restored" : "target_changed"
           supersede!(proposal, now:, failure: "#{failure}_#{suffix}")
         end
@@ -309,11 +309,11 @@ module Identity
           brand = brand_directory.find_brand(id: proposal.brand_id, lock: true)
           return "brand_missing" unless brand
 
-          eligible = repository.memberships(ids: proposal.eligible_membership_ids, lock: true)
+          eligible = repository.assignments(ids: proposal.eligible_assignment_ids, lock: true)
           eligible_by_id = eligible.each_with_object({}) do |membership, index|
             index[membership.id.to_s] = membership
           end
-          proposal.eligible_membership_ids.each do |membership_id|
+          proposal.eligible_assignment_ids.each do |membership_id|
             evidence = eligible_by_id[membership_id.to_s]
             unless evidence && evidence.brand_id == proposal.brand_id && evidence.status == "active"
               return "eligible_membership_changed"
@@ -326,8 +326,8 @@ module Identity
 
           return add_revalidation_failure(proposal) if proposal.action == "add"
 
-          target = repository.membership(
-            id: proposal.target_membership_id,
+          target = repository.assignment(
+            id: proposal.target_assignment_id,
             brand_id: proposal.brand_id,
             lock: true
           )
@@ -352,7 +352,7 @@ module Identity
           end
 
           if %w[depart suspend emergency_suspend remove].include?(proposal.action) &&
-              target.status == "active" && repository.active_membership_count(
+              target.status == "active" && repository.active_assignment_count(
                 brand_id: proposal.brand_id
               ) <= 1
             return "final_active_owner_protected"
@@ -365,7 +365,7 @@ module Identity
         def add_revalidation_failure(proposal)
           owner = repository.owner(id: proposal.target_owner_identity_id, lock: true)
           return "target_owner_unavailable" unless owner && %w[invited active].include?(owner.status)
-          if repository.membership_exists?(
+          if repository.assignment_exists?(
             brand_id: proposal.brand_id,
             owner_identity_id: proposal.target_owner_identity_id,
             statuses: %w[invited active suspended]

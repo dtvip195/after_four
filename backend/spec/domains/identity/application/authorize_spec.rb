@@ -3,13 +3,13 @@ require "rails_helper"
 RSpec.describe Identity::Application::UseCases::Authorize do
   subject(:authorize) { described_class.new }
 
-  let(:organization_id) { SecureRandom.uuid }
+  let(:brand_id) { SecureRandom.uuid }
   let(:user_id) { SecureRandom.uuid }
   let(:session_id) { SecureRandom.uuid }
   let(:actor) do
     Identity::Application::Contracts::AuthenticatedActor.new(
       user_id: user_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       session_id: session_id
     )
   end
@@ -18,10 +18,10 @@ RSpec.describe Identity::Application::UseCases::Authorize do
       .__send__(:issue_from_verified_actor, actor)
   end
 
-  it "allows only the authenticated user's own organization-scoped session read" do
+  it "allows only the authenticated user's own brand-scoped session read" do
     request = Identity::Application::Contracts::AuthorizationRequest.new(
       capability: Identity::Application::Contracts::CapabilityIdentifier::SESSION_READ_SELF,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: nil,
       resource_owner_user_id: user_id,
       resource_session_id: session_id
@@ -30,18 +30,18 @@ RSpec.describe Identity::Application::UseCases::Authorize do
     expect(authorize.call(context: context, request: request)).to be(true)
   end
 
-  it "denies cross-organization, cross-user, cross-session, Branch-scoped, and unknown capabilities" do
+  it "denies cross-brand, cross-user, cross-session, Branch-scoped, and unknown capabilities" do
     capability = Identity::Application::Contracts::CapabilityIdentifier::SESSION_READ_SELF
     requests = [
       [ capability, SecureRandom.uuid, nil, user_id, session_id ],
-      [ capability, organization_id, nil, SecureRandom.uuid, session_id ],
-      [ capability, organization_id, nil, user_id, SecureRandom.uuid ],
-      [ capability, organization_id, SecureRandom.uuid, user_id, session_id ],
-      [ "orders.read", organization_id, nil, user_id, session_id ]
-    ].map do |requested_capability, organization, branch, owner, requested_session|
+      [ capability, brand_id, nil, SecureRandom.uuid, session_id ],
+      [ capability, brand_id, nil, user_id, SecureRandom.uuid ],
+      [ capability, brand_id, SecureRandom.uuid, user_id, session_id ],
+      [ "orders.read", brand_id, nil, user_id, session_id ]
+    ].map do |requested_capability, brand, branch, owner, requested_session|
       Identity::Application::Contracts::AuthorizationRequest.new(
         capability: requested_capability,
-        organization_id: organization,
+        brand_id: brand,
         branch_id: branch,
         resource_owner_user_id: owner,
         resource_session_id: requested_session
@@ -54,15 +54,15 @@ RSpec.describe Identity::Application::UseCases::Authorize do
   it "rejects missing, client-shaped, and unissued contexts" do
     request = Identity::Application::Contracts::AuthorizationRequest.new(
       capability: Identity::Application::Contracts::CapabilityIdentifier::SESSION_READ_SELF,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: nil,
       resource_owner_user_id: user_id,
       resource_session_id: session_id
     )
 
-    plausible_context = Data.define(:user_id, :organization_id, :session_id).new(
+    plausible_context = Data.define(:user_id, :brand_id, :session_id).new(
       user_id: user_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       session_id: session_id
     )
     unissued_context = Identity::Application::Contracts::TrustedAuthorizationContext.allocate
@@ -89,7 +89,7 @@ RSpec.describe Identity::Application::UseCases::Authorize do
     requests = (pos_capabilities + [ duck_typed_capability ]).map do |capability|
       Identity::Application::Contracts::AuthorizationRequest.new(
         capability: capability,
-        organization_id: organization_id,
+        brand_id: brand_id,
         branch_id: nil,
         resource_owner_user_id: user_id,
         resource_session_id: session_id

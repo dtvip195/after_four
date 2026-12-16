@@ -15,11 +15,7 @@ module Platform
             raise NotImplementedError
           end
 
-          def create_owner(owner_code:, display_name:, password:)
-            raise NotImplementedError
-          end
-
-          def assign_owner(brand_id:, owner_identity_id:, assigned_by_id:)
+          def create_owner(owner_code:, display_name:, email:, password:)
             raise NotImplementedError
           end
 

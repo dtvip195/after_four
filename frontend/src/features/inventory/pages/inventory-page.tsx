@@ -280,7 +280,7 @@ function InventoryPage() {
       </TabsContent>
 
       <TabsContent value="cost" className="space-y-4">
-        <Alert><Coins /><AlertTitle>Management view, không phải kế toán/statutory reporting</AlertTitle><AlertDescription>Chỉ Owner/Branch Manager được đọc. Missing input giữ nguyên là thiếu dữ liệu; không thay bằng 0.</AlertDescription></Alert>
+        <Alert><Coins /><AlertTitle>Management view, không phải kế toán/statutory reporting</AlertTitle><AlertDescription>Quyền đọc được kiểm tra từ Permission Profile tại Branch. Missing input giữ nguyên là thiếu dữ liệu; không thay bằng 0.</AlertDescription></Alert>
         <Button className="min-h-target" onClick={() => void loadCosts()}><Scale />Tải báo cáo giá vốn</Button>
         <OperationFeedback error={costError} />
         {costReport && <>

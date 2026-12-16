@@ -7,7 +7,7 @@ module Preparation
             id: record.id,
             dispatch_id: record.preparation_dispatch_id,
             order_id: record.order_id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             order_number: record.order_number_snapshot,
             service_channel: record.service_channel,
@@ -75,7 +75,7 @@ module Preparation
           {
             preparation_dispatch_id: ticket.dispatch_id,
             order_id: ticket.order_id,
-            organization_id: ticket.organization_id,
+            brand_id: ticket.brand_id,
             branch_id: ticket.branch_id,
             order_number_snapshot: ticket.order_number,
             service_channel: ticket.service_channel,

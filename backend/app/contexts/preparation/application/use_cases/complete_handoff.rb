@@ -10,7 +10,7 @@ module Preparation
         end
 
         def call(
-          organization_id:, branch_id:, handoff_id:, actor_id:, linkage_basis:,
+          brand_id:, branch_id:, handoff_id:, actor_id:, linkage_basis:,
           confirmation_method:, expected_version:, idempotency_key:
         )
           key = valid_key(idempotency_key)
@@ -19,13 +19,13 @@ module Preparation
           )
           if existing
             return replay(
-              existing, organization_id, branch_id, handoff_id, actor_id,
+              existing, brand_id, branch_id, handoff_id, actor_id,
               linkage_basis, confirmation_method
             )
           end
 
           snapshot = repository.hand_over(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             handoff_id: handoff_id,
             actor_id: actor_id,
@@ -41,7 +41,7 @@ module Preparation
             branch_id: branch_id, event_type: "handed_over", idempotency_key: key
           )
           replay(
-            existing, organization_id, branch_id, handoff_id, actor_id,
+            existing, brand_id, branch_id, handoff_id, actor_id,
             linkage_basis, confirmation_method
           )
         end
@@ -51,10 +51,10 @@ module Preparation
         attr_reader :repository, :clock
 
         def replay(
-          event, organization_id, branch_id, handoff_id, actor_id,
+          event, brand_id, branch_id, handoff_id, actor_id,
           linkage_basis, confirmation_method
         )
-          snapshot = repository.list(organization_id: organization_id, branch_id: branch_id)
+          snapshot = repository.list(brand_id: brand_id, branch_id: branch_id)
             .find { |candidate| candidate.id == event&.handoff_id }
           unless snapshot && snapshot.id == handoff_id && event.actor_id == actor_id &&
               event.metadata["linkage_basis"] == linkage_basis &&

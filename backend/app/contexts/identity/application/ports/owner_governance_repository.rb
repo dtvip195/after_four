@@ -50,15 +50,19 @@ module Identity
           raise NotImplementedError
         end
 
-        def memberships(ids:, lock: false)
+        def assignments(ids:, lock: false)
           raise NotImplementedError
         end
 
-        def membership(id:, brand_id: nil, statuses: nil, suspension_proposal_id: nil, lock: false)
+        def assignment(id:, brand_id: nil, statuses: nil, suspension_proposal_id: nil, lock: false)
           raise NotImplementedError
         end
 
-        def active_membership_count(brand_id:)
+        def active_assignment_count(brand_id:)
+          raise NotImplementedError
+        end
+
+        def active_assignments(brand_id:, lock: false)
           raise NotImplementedError
         end
 
@@ -70,7 +74,16 @@ module Identity
           raise NotImplementedError
         end
 
-        def membership_exists?(brand_id:, owner_identity_id:, statuses:)
+        def assignment_exists?(brand_id:, owner_identity_id:, statuses:)
+          raise NotImplementedError
+        end
+
+        def issue_initial_invitation(brand_id:, owner_identity_id:, root_identity_id:,
+          policy_version:, now:)
+          raise NotImplementedError
+        end
+
+        def accept_invitation(token:, owner_identifier:, password:, now:)
           raise NotImplementedError
         end
 
@@ -78,7 +91,7 @@ module Identity
           raise NotImplementedError
         end
 
-        def restore_emergency_membership(proposal:, now:)
+        def restore_emergency_assignment(proposal:, now:)
           raise NotImplementedError
         end
 

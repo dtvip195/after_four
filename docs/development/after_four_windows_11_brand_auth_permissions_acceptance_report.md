@@ -1,9 +1,11 @@
 # AFTER FOUR Windows 11 Brand/Auth/Permissions acceptance report
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 **Acceptance status:** STATIC REVIEW COMPLETE; RUNTIME ACCEPTANCE NOT COMPLETE
 **Reviewed:** 2026-12-15 JST
 **Runtime host available:** No
+
+> This report preserves the 2026-12-15 static result. Its loopback/Tailscale/PROXY-protocol assumptions are superseded by the Owner's same-internal-LAN-only Root policy and direct TLS termination in [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md). No physical Windows/LAN acceptance has since been performed.
 
 No Windows result was simulated. Nothing in this report claims that Windows 11,
 PowerShell, WSL2, NTFS, or Docker Desktop behavior has been runtime-verified.

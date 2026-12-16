@@ -11,7 +11,7 @@ module Preparation
         def list(case_id:, authorization:)
           RemakeRecord.where(
             order_cancellation_case_id: case_id,
-            organization_id: authorization.organization_id,
+            brand_id: authorization.brand_id,
             branch_id: authorization.branch_id
           ).order(:requested_at, :id).map { |record| snapshot(record) }
         end
@@ -29,7 +29,7 @@ module Preparation
             )
             record = RemakeRecord.create!(
               id: SecureRandom.uuid,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               order_cancellation_case_id: case_id,
@@ -87,7 +87,7 @@ module Preparation
             record = RemakeRecord.lock.find_by!(
               id: remake_id,
               order_cancellation_case_id: case_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id
             )
             replay_key = if to == "approved"
@@ -125,7 +125,7 @@ module Preparation
         end
 
         def replay_request!(record, case_id:, order_id:, item_id:, reason:, authorization:)
-          unless record.organization_id.to_s == authorization.organization_id.to_s &&
+          unless record.brand_id.to_s == authorization.brand_id.to_s &&
               record.order_cancellation_case_id.to_s == case_id.to_s &&
               record.order_id.to_s == order_id.to_s &&
               record.original_preparation_item_id.to_s == item_id.to_s &&

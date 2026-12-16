@@ -48,7 +48,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       now: now
     )
     corrected = repository.correct(
-      organization_id: scope.fetch(:organization_id),
+      brand_id: scope.fetch(:brand_id),
       branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id),
       customer_id: customer.fetch(:id),
@@ -62,7 +62,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
     expect(corrected).to include(phone: "0912345678", display_name: "Synthetic Corrected")
 
     privacy_case, = repository.open_privacy_case(
-      organization_id: scope.fetch(:organization_id),
+      brand_id: scope.fetch(:brand_id),
       actor_id: scope.fetch(:actor_id),
       customer_id: customer.fetch(:id),
       request_type: "anonymization",
@@ -72,7 +72,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
     )
     expect do
       repository.anonymize(
-        organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+        brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
         actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
         privacy_case_id: privacy_case.fetch(:id), expected_version: corrected.fetch(:version),
         now: now + 3.minutes
@@ -81,14 +81,14 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       expect(error.code).to eq("resource_not_found")
     }
     approved_case = repository.decide_privacy_case(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       case_id: privacy_case.fetch(:id), decision: "approve", verification_state: "verified",
       reason: "Synthetic identity evidence verified", expected_version: privacy_case.fetch(:version),
       now: now + 3.minutes
     )
     anonymized = repository.anonymize(
-      organization_id: scope.fetch(:organization_id),
+      brand_id: scope.fetch(:brand_id),
       branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id),
       customer_id: customer.fetch(:id),
@@ -99,7 +99,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
     expect(anonymized).to include(lifecycle_status: "anonymized", phone_masked: nil)
     expect do
       repository.correct(
-        organization_id: scope.fetch(:organization_id),
+        brand_id: scope.fetch(:brand_id),
         branch_id: scope.fetch(:branch_id),
         actor_id: scope.fetch(:actor_id),
         customer_id: customer.fetch(:id),
@@ -121,7 +121,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       now: now
     )
     privacy_case, = repository.open_privacy_case(
-      organization_id: scope.fetch(:organization_id), actor_id: scope.fetch(:actor_id),
+      brand_id: scope.fetch(:brand_id), actor_id: scope.fetch(:actor_id),
       customer_id: customer.fetch(:id), request_type: "access",
       policy_code: "synthetic-privacy-v1",
       idempotency_key: "synthetic-access-case-001", now: now
@@ -129,7 +129,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
 
     expect do
       repository.decide_privacy_case(
-        organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+        brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
         actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
         case_id: privacy_case.fetch(:id), decision: "approve", verification_state: "failed",
         reason: "Synthetic evidence did not match", expected_version: privacy_case.fetch(:version),
@@ -149,21 +149,21 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       now: now
     )
     grant, replayed = repository.record_consent(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       purpose_code: "marketing_email", decision: "granted", notice_version: "synthetic-v1",
       collection_context: "customer-profile", idempotency_key: "customer-consent-grant-001",
       now: now + 1.minute
     )
     grant_replay, replayed_again = repository.record_consent(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       purpose_code: "marketing_email", decision: "granted", notice_version: "synthetic-v1",
       collection_context: "customer-profile", idempotency_key: "customer-consent-grant-001",
       now: now + 90.seconds
     )
     withdrawal, = repository.record_consent(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       purpose_code: "marketing_email", decision: "withdrawn", notice_version: "synthetic-v1",
       collection_context: "customer-profile", idempotency_key: "customer-consent-withdraw-001",
@@ -175,7 +175,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
     expect([ grant.fetch(:decision), withdrawal.fetch(:decision) ]).to eq(%w[granted withdrawn])
     expect do
       repository.record_consent(
-        organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+        brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
         actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
         purpose_code: "marketing_email", decision: "withdrawn", notice_version: "synthetic-v1",
         collection_context: "customer-profile", idempotency_key: "customer-consent-grant-001",
@@ -199,12 +199,12 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       now: now
     )
     note, replayed = repository.add_note(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       note: "Cần phục vụ ít đá", idempotency_key: "customer-service-note-001", now: now
     )
     replay, replayed_again = repository.add_note(
-      organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+      brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
       actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
       note: "Cần phục vụ ít đá", idempotency_key: "customer-service-note-001", now: now + 1.minute
     )
@@ -213,7 +213,7 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
     expect(replay).to eq(note)
     expect do
       repository.add_note(
-        organization_id: scope.fetch(:organization_id), branch_id: scope.fetch(:branch_id),
+        brand_id: scope.fetch(:brand_id), branch_id: scope.fetch(:branch_id),
         actor_id: scope.fetch(:actor_id), customer_id: customer.fetch(:id),
         note: "Different note", idempotency_key: "customer-service-note-001", now: now + 2.minutes
       )
@@ -225,12 +225,10 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
   private
 
   def create_scope
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
+    actor = create(:identity_user_record, brand_id: brand.id)
     {
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       actor_id: actor.id

@@ -11,7 +11,7 @@ module Platform
           :read_only,
           :starts_at,
           :expires_at,
-          :approved_by_membership_id,
+          :approved_by_owner_brand_assignment_id,
           :approved_at,
           :activated_at,
           :revoked_at,

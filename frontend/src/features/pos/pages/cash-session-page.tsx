@@ -146,7 +146,7 @@ function CashSessionPage() {
             {!session && <Button disabled={loading} onClick={() => { if (validate(["actual"])) void run("Cash Session đã mở.", () => openCashSession(branch.id, actualAmount!, reason.trim() || null, { idempotencyKey: idempotencyKey("cash-open") })) }}>Mở Session</Button>}
             {session?.status === "open" && <Button disabled={loading} onClick={() => { if (validate(["actual"])) void run("Count đã được lưu.", () => countCashSession(branch.id, actualAmount!, reason.trim() || null, { idempotencyKey: idempotencyKey("cash-count") })) }}>Ghi count</Button>}
             {session && ["counting", "discrepancy_review"].includes(session.status) && <Button disabled={loading} onClick={() => void run("Session đã đóng.", () => closeCashSession(branch.id, { idempotencyKey: idempotencyKey("cash-close") }))}>Đóng Session</Button>}
-            {session && <Button variant="destructive" disabled={loading} onClick={() => { if (validate(["actual", "reason"])) void run("Owner forced close đã được lưu.", () => forceCloseCashSession(branch.id, actualAmount!, reason.trim(), { idempotencyKey: idempotencyKey("cash-force-close") })) }}>Owner forced close</Button>}
+            {session && <Button variant="destructive" disabled={loading} onClick={() => { if (validate(["actual", "reason"])) void run("Forced close đã được lưu.", () => forceCloseCashSession(branch.id, actualAmount!, reason.trim(), { idempotencyKey: idempotencyKey("cash-force-close") })) }}>Force close</Button>}
           </div>
         </CardContent>
       </Card>
@@ -154,7 +154,7 @@ function CashSessionPage() {
         <CardHeader><CardTitle>Discrepancy disposition</CardTitle><CardDescription>Disposition giải thích exception; không xóa variance.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <Field label="Classification" id="cash-disposition"><Select value={classification} onValueChange={setClassification}><SelectTrigger id="cash-disposition"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="count_confirmed">count_confirmed</SelectItem><SelectItem value="custody_exception">custody_exception</SelectItem><SelectItem value="source_evidence_missing">source_evidence_missing</SelectItem><SelectItem value="linked_correction_required">linked_correction_required</SelectItem></SelectContent></Select></Field>
-          <Button disabled={loading} onClick={() => { if (validate(["reason"])) void run("Owner disposition đã được lưu.", () => disposeCashDiscrepancy(branch.id, classification, reason.trim(), { idempotencyKey: idempotencyKey("cash-disposition") })) }}>Lưu Owner disposition</Button>
+          <Button disabled={loading} onClick={() => { if (validate(["reason"])) void run("Discrepancy disposition đã được lưu.", () => disposeCashDiscrepancy(branch.id, classification, reason.trim(), { idempotencyKey: idempotencyKey("cash-disposition") })) }}>Lưu disposition</Button>
         </CardContent>
       </Card>
       <Card>
@@ -168,7 +168,7 @@ function CashSessionPage() {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Top-up / linked correction</CardTitle><CardDescription>Owner authorize trước; custodian khác actor mới execute.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Top-up / linked correction</CardTitle><CardDescription>Actor có capability authorize trước; custodian khác actor mới execute.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <Alert><ShieldAlert /><AlertTitle>Hai người, hai bước</AlertTitle><AlertDescription>Evidence reference chỉ dùng để tạo SHA-256 digest phía client; backend lưu digest và actor evidence.</AlertDescription></Alert>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -183,9 +183,9 @@ function CashSessionPage() {
               setLoading(true); setError(null)
               try {
                 const result = await authorizeCashMovement(branch.id, { movementType, direction: Number(direction) as -1 | 1, amount: actualAmount!, sourceClassification, reason: reason.trim(), evidenceDigest: await sha256Hex(evidenceReference.trim()), ...(discrepancyId ? { discrepancyId } : {}) }, { idempotencyKey: idempotencyKey("cash-movement-authorize") })
-                setMovementAuthorization(result); setNotice(`Movement ${result.id} đã được Owner authorize.`)
+                setMovementAuthorization(result); setNotice(`Movement ${result.id} đã được authorize.`)
               } catch (caught: unknown) { setError(caught) } finally { setLoading(false) }
-            })() }}>Owner authorize</Button>
+            })() }}>Authorize movement</Button>
             {movementAuthorization?.status === "approved" && <Button variant="secondary" disabled={loading} onClick={() => { if (!validate(["evidence"])) return; void (async () => {
               setLoading(true); setError(null)
               try {

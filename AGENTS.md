@@ -9,7 +9,7 @@ AFTER FOUR is an internal chain-first cafe POS and management system. The reposi
 - PostgreSQL-specific migrations and `structure.sql`; and
 - canonical architecture documentation under `docs/architecture/`.
 
-Repository presence is not implementation authorization. Modify backend, database, authentication, authorization, deployment, or business workflows only when the user explicitly places that work in scope. Milestone 2B remains unauthorized unless the Owner explicitly authorizes it.
+Repository presence is not implementation authorization. Modify backend, database, authentication, authorization, deployment, or business workflows only when the user explicitly places that work in scope. Historical milestone authorization language does not override the current Owner Decision Baseline.
 
 Canonical decision and architecture sources:
 
@@ -17,6 +17,7 @@ Canonical decision and architecture sources:
 - [ADR-0011](docs/architecture/adr/0011-project-wide-layered-ddd.md) for the Owner-confirmed project-wide Layered DDD rules;
 - [DDD Foundation](docs/architecture/after_four_ddd_foundation.md) for Layered DDD application guidance and proposed context ownership;
 - [Business Domain Model](docs/architecture/after_four_business_domain_model.md) and synchronized data/API documents for canonical domain detail; and
+- [ADR-0026](docs/architecture/adr/0026-brand-rooted-repository-architecture.md) for the accepted Brand-rooted repository contract; and
 - ADRs under `docs/architecture/adr/` for accepted/proposed architecture decisions.
 
 Historical workshop, workflow, design, and roadmap documents are evidence of earlier thinking, not current Owner authority when a historical/superseded notice points to the canonical baseline. Never infer an Owner decision from an assistant recommendation, prototype behavior, or stale workshop question.
@@ -42,6 +43,8 @@ Historical workshop, workflow, design, and roadmap documents are evidence of ear
 Keep feature-specific components, hooks, types, and logic inside their feature. Promote code to shared folders only after it has a genuine cross-feature consumer.
 
 Backend structure follows the accepted Rails modular-monolith ADRs and current Phase 1 implementation. `backend/app/contexts/` is the filesystem collection of Bounded Contexts; its child directories remain top-level Ruby namespaces such as `Orders`, `Payments`, and `Preparation`, with no enclosing `Contexts` module. Inside each context, `domain/`, `application/`, and `infrastructure/` identify Layered DDD responsibilities. Logical DDD context names do not authorize Ruby namespace renames; the Sales/Billing versus Orders/Payments vocabulary amendment remains a proposal pending Owner approval.
+
+The active business hierarchy is `Platform Root → Brand → Branch → POS & Operations`. Organization is historical terminology only and must not appear in active source, schema, APIs, authorization, or new documentation. Owner identity is separate from workforce identity; Permission Profile membership is the sole runtime POS authority.
 
 ## Project-wide Layered DDD
 

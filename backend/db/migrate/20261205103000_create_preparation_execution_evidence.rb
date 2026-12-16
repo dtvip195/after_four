@@ -151,7 +151,7 @@ class CreatePreparationExecutionEvidence < ActiveRecord::Migration[8.1]
     SQL
 
     execute Platform::AuditEvidence::Infrastructure::PreparationTicketRegistrations
-      .human_catalog_insert_sql
+      .human_catalog_insert_sql(catalog_table: "public.organization_audit_event_catalog")
   end
 
   def down

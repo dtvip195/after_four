@@ -15,6 +15,7 @@ CANONICAL_PATHS = %w[
   docs/architecture/after_four_architecture_and_adr_index.md
   docs/architecture/after_four_business_domain_model.md
   docs/architecture/after_four_canonical_data_and_artifact_register.md
+  docs/architecture/after_four_current_capability_inventory.md
   docs/architecture/after_four_data_dictionary.md
   docs/architecture/after_four_data_integrity_rules.md
   docs/architecture/after_four_design_decision_register.md
@@ -22,11 +23,14 @@ CANONICAL_PATHS = %w[
   docs/architecture/after_four_ddd_foundation.md
   docs/architecture/after_four_erd.md
   docs/architecture/after_four_evidence_provenance_index.md
+  docs/architecture/after_four_identity_authorization.md
+  docs/architecture/after_four_legacy_cleanup_register.md
   docs/architecture/after_four_owner_decision_baseline.md
   docs/architecture/after_four_payment_model.md
   docs/architecture/after_four_pos_2e_preparation_execution_design.md
   docs/architecture/after_four_pos_frontend_ux_integration.md
   docs/architecture/after_four_project_status_and_milestone_register.md
+  docs/architecture/after_four_repository_architecture_audit.md
   docs/architecture/after_four_state_machines.md
   docs/architecture/after_four_workstream_register.md
   docs/development/after_four_testing_standards.md

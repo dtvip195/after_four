@@ -3,7 +3,7 @@ module Preparation
     module Ports
       module ExecutionReceiptRepository
         Receipt = Data.define(
-          :id, :organization_id, :branch_id, :ticket_id, :item_id, :operation_type,
+          :id, :brand_id, :branch_id, :ticket_id, :item_id, :operation_type,
           :idempotency_key, :request_fingerprint, :result_ticket_version,
           :result_snapshot, :actor_id, :occurred_at
         ) do

@@ -6,7 +6,6 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
 
   let(:scope) do
     contracts::CatalogScope.new(
-      organization_id: SecureRandom.uuid,
       brand_id: SecureRandom.uuid,
       branch_id: SecureRandom.uuid
     )
@@ -16,7 +15,7 @@ RSpec.describe Catalog::Application::Queries::ListBranchCommercialMenu do
   let(:variant_b) { SecureRandom.uuid }
   let(:snapshot) do
     reader_port::Snapshot.new(
-      organization_id: scope.organization_id,
+      brand_id: scope.brand_id,
       branch_id: scope.branch_id,
       publication_revision: 3,
       publication_status: "published",

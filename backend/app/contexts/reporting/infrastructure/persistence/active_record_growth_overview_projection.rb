@@ -16,12 +16,12 @@ module Reporting
           @loyalty_metrics_query = loyalty_metrics_query
         end
 
-        def call(branch_ids:, organization_ids:)
+        def call(branch_ids:, brand_ids:)
           branch_metrics = branch_ids.to_h do |branch_id|
             [ branch_id, empty_branch_metrics ]
           end
           project_order_and_payment_metrics(branch_ids:, branch_metrics:)
-          customer_metrics = customer_metrics_query.call(branch_ids:, organization_ids:)
+          customer_metrics = customer_metrics_query.call(branch_ids:, brand_ids:)
 
           {
             branches: branch_ids.to_h do |branch_id|
@@ -34,7 +34,7 @@ module Reporting
               active_customers: customer_metrics.active_customers,
               open_privacy_cases: customer_metrics.open_privacy_cases,
               outstanding_loyalty_points:
-                loyalty_metrics_query.call(organization_ids: organization_ids)
+                loyalty_metrics_query.call(brand_ids: brand_ids)
             }.freeze
           }.freeze
         end

@@ -18,7 +18,7 @@ module Catalog
           unless Contracts::BranchAvailabilityAuthorization.trusted?(authorization)
             raise ArgumentError, "Availability authorization is invalid"
           end
-          organization_id = authorization.organization_id
+          brand_id = authorization.brand_id
           branch_id = authorization.branch_id
           actor_id = authorization.actor_id
           key = normalize_key(idempotency_key)
@@ -29,12 +29,12 @@ module Catalog
           existing = repository.find_event(branch_id: branch_id, idempotency_key: key)
           if existing
             return replay(
-              existing, organization_id, canonical_variant_id, actor_id, requested_available,
+              existing, brand_id, canonical_variant_id, actor_id, requested_available,
               normalized_reason, normalized_restored_at
             )
           end
 
-          snapshot = current_snapshot(organization_id, branch_id, canonical_variant_id)
+          snapshot = current_snapshot(brand_id, branch_id, canonical_variant_id)
           version = Integer(expected_version)
           raise Ports::BranchAvailabilityRepository::Stale.new(snapshot.version) unless snapshot.version == version
 
@@ -55,13 +55,13 @@ module Catalog
             }
           )
           Result.new(
-            snapshot: current_snapshot(organization_id, branch_id, canonical_variant_id),
+            snapshot: current_snapshot(brand_id, branch_id, canonical_variant_id),
             replayed: false
           )
         rescue Errors::ResourceNotFound
           raise Ports::BranchAvailabilityRepository::NotFound
         rescue Errors::StaleRecord
-          current = current_snapshot(organization_id, branch_id, canonical_variant_id)
+          current = current_snapshot(brand_id, branch_id, canonical_variant_id)
           raise Ports::BranchAvailabilityRepository::Stale.new(current.version)
         rescue Errors::ValidationFailed => error
           raise ArgumentError, error.message
@@ -70,7 +70,7 @@ module Catalog
           raise unless existing
 
           replay(
-            existing, organization_id, canonical_variant_id, actor_id, requested_available,
+            existing, brand_id, canonical_variant_id, actor_id, requested_available,
             normalized_reason, normalized_restored_at
           )
         end
@@ -79,19 +79,19 @@ module Catalog
 
         attr_reader :repository, :executor, :id_generator, :clock
 
-        def current_snapshot(organization_id, branch_id, variant_id)
-          snapshot = repository.list(organization_id: organization_id, branch_id: branch_id)
+        def current_snapshot(brand_id, branch_id, variant_id)
+          snapshot = repository.list(brand_id: brand_id, branch_id: branch_id)
             .find { |candidate| candidate.variant_id == variant_id }
           snapshot || raise(Ports::BranchAvailabilityRepository::NotFound)
         end
 
-        def replay(event, organization_id, variant_id, actor_id, available, reason, restored_at)
-          unless event && event.organization_id == organization_id && event.variant_id == variant_id &&
+        def replay(event, brand_id, variant_id, actor_id, available, reason, restored_at)
+          unless event && event.brand_id == brand_id && event.variant_id == variant_id &&
               event.actor_id == actor_id && event.available == available && event.reason == reason &&
               same_time?(event.expected_restored_at, restored_at)
             raise ArgumentError, "Availability idempotency key has different input"
           end
-          snapshot = repository.list(organization_id: organization_id, branch_id: event.branch_id)
+          snapshot = repository.list(brand_id: brand_id, branch_id: event.branch_id)
             .find { |candidate| candidate.variant_id == event.variant_id }
           Result.new(snapshot: snapshot, replayed: true)
         end

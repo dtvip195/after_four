@@ -31,13 +31,21 @@ RSpec.describe Payments::Domain::Policies::RefundPolicy do
   end
 
   it "owns recovery actions and intervention state" do
-    expect(described_class.recovery_actions(status: "requested", authority_kind: :owner))
+    expect(described_class.recovery_actions(
+      status: "requested", approval_authorized: true, execution_authorized: false
+    ))
       .to eq([ "approve" ])
-    expect(described_class.recovery_actions(status: "requested", authority_kind: :branch_manager))
+    expect(described_class.recovery_actions(
+      status: "requested", approval_authorized: false, execution_authorized: true
+    ))
       .to be_empty
-    expect(described_class.recovery_actions(status: "failed", authority_kind: :branch_manager))
+    expect(described_class.recovery_actions(
+      status: "failed", approval_authorized: false, execution_authorized: true
+    ))
       .to eq([ "execute" ])
-    expect(described_class.recovery_actions(status: "succeeded", authority_kind: :owner))
+    expect(described_class.recovery_actions(
+      status: "succeeded", approval_authorized: true, execution_authorized: true
+    ))
       .to be_empty
     expect(described_class.intervention_required?("approved")).to be(true)
     expect(described_class.intervention_required?("execution_pending")).to be(true)

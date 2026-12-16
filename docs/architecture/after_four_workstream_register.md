@@ -1,39 +1,26 @@
-# AFTER FOUR — Workstream register
+# AFTER FOUR — Workstream Register
 
 **Document status:** CANONICAL
 
-**Governance state:** Canonical workstream-routing register
+**Last reconciled:** 2026-12-16
 
-**Owner:** AFTER FOUR repository maintainers
+| Workstream | Owning context/function | Current source | State |
+|---|---|---|---|
+| Architecture | cross-project | [ADR-0026](adr/0026-brand-rooted-repository-architecture.md), [DDD Foundation](after_four_ddd_foundation.md) | Brand-rooted contract implemented |
+| Brand/Branch directory | Brand Management | [Business Domain Model](after_four_business_domain_model.md) | Direct Brand ancestry implemented |
+| Identity | Identity | [Identity and Authorization](after_four_identity_authorization.md) | Separate Root/Owner/workforce planes implemented |
+| Access Control | Access Control | [Capability Inventory](after_four_current_capability_inventory.md) | Permission Profiles are sole runtime POS authority |
+| Workforce | Workforce | executable source and request/domain specs | Brand employment/Branch eligibility implemented |
+| Platform Administration | Platform/Identity/Brand Management | [Platform Administration](after_four_platform_administration.md) | Brand/Owner/security/support operations implemented |
+| Owner Dashboard/Growth | Reporting/Owner Administration | [Owner Dashboard architecture](../development/after_four_owner_platform_dashboard_architecture.md) | implemented; production acceptance external |
+| Catalog/Pricing | Catalog | Catalog source/specs; Owner baseline | implemented except Price publication decision |
+| Orders/Payments/Preparation | respective contexts | ADRs 0012 and 0014–0017; executable source | implemented; provider/production gates external |
+| Cash/Reporting | Cash Management/Reporting | executable source and Stage B evidence | implemented; physical rehearsal external |
+| Inventory | Inventory | ADR-0022 and executable source | implemented; real master data/UAT external |
+| Customers/Loyalty | Customers/Loyalty | executable source and Stage E evidence | implemented; legal/real-data gates external |
+| Mobile | mobile app plus API contracts | ADR-0024 and mobile source/tests | implemented; signing/device/store gates external |
+| Deployment/operations | platform operations | ADR-0023 and deployment runbooks | separately gated; not authorized by source refactor |
+| Commercial validation | commercial governance | research registers and validators | evidence intake/external decisions remain |
 
-**Last reconciled:** 2026-12-14 after Stage E PR #207 merged at `8129d1ce1592c9e9b2915ce8a830088cee1104ea`
-
-**Scope:** Ownership, active sources and gate routing; no implementation authorization
-
-| Workstream | Accountable domain or function | Active source(s) | Current classification | Historical or supporting material |
-|---|---|---|---|---|
-| Owner governance | Owner / project governance | [Owner Decision Baseline](after_four_owner_decision_baseline.md) | `CANONICAL` | Decision packages and ballots retain their stated candidate/accepted status. |
-| Architecture | Cross-project architecture | [Architecture and ADR index](after_four_architecture_and_adr_index.md), [DDD Foundation](after_four_ddd_foundation.md) | `ACCEPTED_WITH_FORWARD_COMPLIANCE` | Earlier design phases remain historical evidence where they conflict with accepted ADRs. |
-| Organization | Organization context | [Business Domain Model](after_four_business_domain_model.md), Organization sections of the [Data Dictionary](after_four_data_dictionary.md) | `IMPLEMENTED_BOUNDED_FOUNDATION` | Organization-audit design is a separately gated workstream. |
-| Identity and authorization | Identity context | [Identity Authorization](after_four_identity_authorization.md), [Identity Technical Design](after_four_identity_technical_design.md) | `IMPLEMENTED_BOUNDED_SLICES` | Security reviews and owner-led gate evidence retain their own exact status. |
-| Workforce | Workforce context | [Workforce implementation record](../research/workforce_employee_foundation_implementation.md), [Security Program completion](../research/AFTER_FOUR_SECURITY_PROGRAM_COMPLETION_REPORT.md) | `IMPLEMENTED_BOUNDED_COMMAND_FOUNDATION` | Employee creation has an atomic Organization Audit producer. Assignment commands remain route-inactive and lack their required Audit producer. |
-| Catalog and Pricing | Catalog and Pricing contexts | [Catalog Core Technical Design](after_four_catalog_core_technical_design.md), [Catalog Owner clarifications](../research/after_four_catalog_core_owner_clarifications.md), [Real Menu Pricing Specification](after_four_real_menu_pricing_specification.md) | `MIXED_IMPLEMENTATION_AND_PREPARATION` | Six superseded readiness/review iterations are Git-archived; commercial cost evidence cannot silently become canonical price data. |
-| Orders, Payments and Preparation | Orders, Payments and Preparation contexts | [ADR-0012](adr/0012-ordering-payment-preparation-ddd-boundaries.md), [ADRs 0014–0017](after_four_architecture_and_adr_index.md#adr-register), [Stage A completion](../development/after_four_stage_a_completion_report.md) | `IMPLEMENTED_POS_2D_2F_AND_STAGE_A` | Provider automation, partial/split tender, external operational acceptance and Production remain separate. Historical Phase 1 records do not describe the current endpoint inventory. |
-| POS authorization | Identity, Organization and Workforce integration contracts | [POS status](after_four_pos_business_features_status.md), [Milestone 2A authorization foundation](after_four_pos_milestone_2a_authorization_foundation_design.md), [project status](after_four_project_status_and_milestone_register.md) | `IMPLEMENTED_BOUNDED_CAPABILITIES` | B2 runner-build history remains in the controlled archive; source integration grants no Production credential or exposure authority. |
-| Frontline operations | Operations and Preparation contexts | [Stage C decisions](after_four_stage_c_delegated_owner_decisions.md), [Stage C completion](../development/after_four_stage_c_completion_report.md) | `STAGE_C_SOFTWARE_COMPLETE_OPERATIONAL_REHEARSAL_EXTERNAL` | Reservation, full Table Session, merge/split, printer fleet and offline-first operation remain excluded or gated. |
-| Cash Management and Reporting | Cash Management and Reporting contexts; Payments and Orders remain source authorities | [Stage B decisions](after_four_stage_b_delegated_owner_decisions.md), [Stage B completion](../development/after_four_stage_b_completion_report.md) | `STAGE_B_SOURCE_INTEGRATED_OPERATIONAL_ACCEPTANCE_PARTIAL` | Real bank configuration, physical rehearsal, provider credentials and Production remain external. |
-| Inventory and cost visibility | Inventory context with Preparation/Orders/Payments Application contracts | [ADR-0022](adr/0022-stage-d-inventory-context-and-ledger.md), [Stage D decisions](after_four_stage_d_delegated_owner_decisions.md), [Stage D completion](../development/after_four_stage_d_completion_report.md) | `STAGE_D_SOFTWARE_COMPLETE_OPERATIONAL_ACCEPTANCE_PARTIAL` | No real Recipe, stock, supplier or cost fact is implied; real-data migration/UAT remains separately authorized. |
-| Customers and Loyalty | Customers and Loyalty contexts; Orders/Payments retain transaction authority | [Stage E decisions](after_four_stage_e_delegated_owner_decisions.md), [Stage E completion](../development/after_four_stage_e_completion_report.md) | `STAGE_E_SOFTWARE_COMPLETE_OPERATIONAL_ACCEPTANCE_PARTIAL` | Qualified privacy/legal review, retention acceptance, real Customer consent/data and Production remain external. Promotions remain deferred. |
-| Named integration visibility | Platform Notifications and provider-specific adapters | [Email delivery architecture](after_four_email_delivery_architecture.md), [Stage E completion](../development/after_four_stage_e_completion_report.md) | `RESEND_NAMED_VISIBILITY_IMPLEMENTED_PROVIDER_ACTIVATION_GATED` | SMS, e-invoice and accounting export have no selected provider/contract and remain visibly inactive. |
-| Multi-Branch growth | Organization, Workforce, Catalog and Reporting contracts | [Stage E decisions](after_four_stage_e_delegated_owner_decisions.md), [Stage E completion](../development/after_four_stage_e_completion_report.md) | `BOUNDED_ONBOARDING_AND_GROWTH_REPORTING_IMPLEMENTED` | A second physical Branch, factual readiness evidence, operational UAT and Production activation remain external. |
-| Commercial validation | Commercial governance; consuming domain ownership remains explicit in each artifact | [Commercial executive report](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_EXECUTIVE_REPORT.md), [primary-source inventory](../research/AFTER_FOUR_COMMERCIAL_PROGRAM_PRIMARY_SOURCE_INVENTORY.md), [29-row canonical dependency register](../research/AFTER_FOUR_COMMERCIAL_EXTERNAL_DEPENDENCY_CLOSURE_REGISTER.csv) | `DELEGATED_CAMPAIGN_A_I_INTERNAL_WORK_COMPLETE__EXTERNAL_DEPENDENCIES_REMAIN` | Current scope is internal management reporting, not statutory accounting/tax/invoice software. Validators remain read-only/fail-closed: 0/52 verified/calculable, 0 intake records, 27 current dependency rows and two preserved out-of-scope rows. Eleven current rows are Owner-gated: the five Commercial external-action decisions plus six operational-control activation gates. Completed control design grants no runtime capability. |
-| Organization audit | Platform package with Organization scope and Identity/security integration contracts | [Security Program completion](../research/AFTER_FOUR_SECURITY_PROGRAM_COMPLETION_REPORT.md), [Audit Evidence completion](../research/AFTER_FOUR_AUDIT_EVIDENCE_COMPLETION_REPORT.md) | `IMPLEMENTED_FIRST_PRODUCER_READER_UNACTIVATED` | Workforce employee creation is registered and atomic. Reader Application contracts exist, but composition now requires an explicit dedicated reader adapter; no reader credential/route or additional producer is active. |
-| PostgreSQL and Restore security | Platform Database Security and Restore Control | [Security Program completion](../research/AFTER_FOUR_SECURITY_PROGRAM_COMPLETION_REPORT.md), [Restore hardening](../research/AFTER_FOUR_RESTORE_SECURITY_HARDENING_REPORT.md) | `IMPLEMENTED_LOCAL_FAIL_CLOSED_CONTROLS` | Exact ACL/function verification and local proofs do not establish Production credentials, provider controls, immutable backup custody or traffic exposure authority. |
-| Frontend product experience | Presentation layer, partitioned by business feature | [ADR-0018](adr/0018-pos-frontend-ux-integration.md), [POS Frontend & UX Integration](after_four_pos_frontend_ux_integration.md), [`frontend/src/features/`](../../frontend/src/features/) and [`design/`](../design/) | `POS_2B_2F_INTEGRATED_WITH_RECORDED_LIMITATIONS` | Historical prototypes do not establish business decisions; source integration does not authorize deployment or Production operation. |
-
-## Routing rules
-
-- Determine the owning Bounded Context in the Business Domain Model before a source change.
-- Route Owner decisions to the Owner Decision Baseline; route implementation state to the project status register.
-- Route evidence identities and external locations to the evidence provenance index.
-- Keep research with its workstream, but do not promote it to authority by cross-link alone.
+Older workstream records that name Organization, Role Assignment, ordinary-account MFA/WebAuthn, Owner
+POS, or Owner governance describe removed architecture. They are historical evidence only.

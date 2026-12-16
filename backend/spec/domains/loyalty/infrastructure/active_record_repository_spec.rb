@@ -23,14 +23,14 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
       paid_amount: 125_000, now: now + 2.minutes
     )
     redemption, replayed = repository.redeem(
-      organization_id: scope.dig(:customer, :organization_id),
+      brand_id: scope.dig(:customer, :brand_id),
       branch_id: scope.fetch(:branch_id), actor_id: scope.fetch(:actor_id),
       customer_id: scope.dig(:customer, :id), order_id: order.id,
       points: 10, order_total: 60_000,
       idempotency_key: "loyalty-redemption-synthetic-001", now: now + 3.minutes
     )
     redemption_replay, replayed_again = repository.redeem(
-      organization_id: scope.dig(:customer, :organization_id),
+      brand_id: scope.dig(:customer, :brand_id),
       branch_id: scope.fetch(:branch_id), actor_id: scope.fetch(:actor_id),
       customer_id: scope.dig(:customer, :id), order_id: order.id,
       points: 10, order_total: 60_000,
@@ -59,7 +59,7 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
     end.to raise_error(ActiveRecord::StatementInvalid, /append-only/)
     expect do
       repository.redeem(
-        organization_id: scope.dig(:customer, :organization_id),
+        brand_id: scope.dig(:customer, :brand_id),
         branch_id: scope.fetch(:branch_id), actor_id: scope.fetch(:actor_id),
         customer_id: scope.dig(:customer, :id), order_id: order.id,
         points: 11, order_total: 60_000,
@@ -74,31 +74,31 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
     scope = create_scope
     account = repository.ensure_account(customer: scope.fetch(:customer), now: now)
     approver = create(
-      :identity_user_record, organization_id: scope.dig(:customer, :organization_id)
+      :identity_user_record, brand_id: scope.dig(:customer, :brand_id)
     )
     request, replayed = repository.request_adjustment(
-      organization_id: scope.dig(:customer, :organization_id),
+      brand_id: scope.dig(:customer, :brand_id),
       branch_id: scope.fetch(:branch_id), actor_id: scope.fetch(:actor_id),
       customer_id: scope.dig(:customer, :id), points_delta: 5,
       reason: "Synthetic service recovery", idempotency_key: "loyalty-adjustment-request-001",
       now: now
     )
     replay, replayed_again = repository.request_adjustment(
-      organization_id: scope.dig(:customer, :organization_id),
+      brand_id: scope.dig(:customer, :brand_id),
       branch_id: scope.fetch(:branch_id), actor_id: scope.fetch(:actor_id),
       customer_id: scope.dig(:customer, :id), points_delta: 5,
       reason: "Synthetic service recovery", idempotency_key: "loyalty-adjustment-request-001",
       now: now
     )
     decision, decision_replayed = repository.decide_adjustment(
-      organization_id: scope.dig(:customer, :organization_id), actor_id: approver.id,
-      authority_kind: :owner, request_id: request.fetch(:id), decision: "approve",
+      brand_id: scope.dig(:customer, :brand_id), actor_id: approver.id,
+      authority_kind: :permission_profile, request_id: request.fetch(:id), decision: "approve",
       expected_version: request.fetch(:version), idempotency_key: "loyalty-adjustment-decision-001",
       now: now + 1.minute
     )
     decision_replay, decision_replayed_again = repository.decide_adjustment(
-      organization_id: scope.dig(:customer, :organization_id), actor_id: approver.id,
-      authority_kind: :owner, request_id: request.fetch(:id), decision: "approve",
+      brand_id: scope.dig(:customer, :brand_id), actor_id: approver.id,
+      authority_kind: :permission_profile, request_id: request.fetch(:id), decision: "approve",
       expected_version: request.fetch(:version), idempotency_key: "loyalty-adjustment-decision-001",
       now: now + 2.minutes
     )
@@ -115,7 +115,7 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
       .to have_attributes(points_balance: 5, movement_sequence: 1)
     expect do
       repository.request_adjustment(
-        organization_id: scope.dig(:customer, :organization_id),
+        brand_id: scope.dig(:customer, :brand_id),
         branch_id: scope.fetch(:branch_id), actor_id: approver.id,
         customer_id: scope.dig(:customer, :id), points_delta: 5,
         reason: "Synthetic service recovery", idempotency_key: "loyalty-adjustment-request-001",
@@ -129,14 +129,12 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
   private
 
   def create_scope
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
+    brand = create(:brand_record)
     branch = create(:branch_record, brand: brand)
-    actor = create(:identity_user_record, organization_id: organization.id)
+    actor = create(:identity_user_record, brand_id: brand.id)
     {
       customer: {
         id: SecureRandom.uuid,
-        organization_id: organization.id,
         brand_id: brand.id,
         lifecycle_status: "active"
       },
@@ -144,7 +142,7 @@ RSpec.describe Loyalty::Infrastructure::Persistence::ActiveRecordRepository do
       actor_id: actor.id
     }.tap do |scope|
       Customers::Infrastructure::Persistence::CustomerProfileRecord.create!(
-        id: scope.dig(:customer, :id), organization_id: organization.id, brand_id: brand.id,
+        id: scope.dig(:customer, :id), brand_id: brand.id,
         created_branch_id: branch.id, lifecycle_status: "active", profile_ciphertext: "synthetic",
         phone_digest: "a" * 64, phone_last_four: "0000", contact_verification_state: "unverified",
         preferred_language: "vi", creation_idempotency_key: "synthetic-loyalty-customer-001",

@@ -25,7 +25,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       brand: brand,
       status: "active",
       assigned_at: Time.current,
-      assigned_by_type: "platform_root",
+      assigned_by_type: "system_migration",
       assigned_by_id: SecureRandom.uuid
     )
   end
@@ -53,7 +53,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     }
   end
 
-  it "creates Branches and Manager/Staff accounts independently, without Organization" do
+  it "creates Branches and Manager/Staff accounts directly under the Brand" do
     post "/api/v1/owner/brand/branches",
       params: { name: "Hội An", timezone_name: "Asia/Ho_Chi_Minh" },
       headers: owner_headers,
@@ -63,8 +63,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       response.parsed_body.dig("branch", "id")
     )
     expect(branch).to have_attributes(brand_id: brand.id, platform_status: "suspended")
-    expect(branch.organization_id).to be_present
-    expect(Organization::Infrastructure::Persistence::BranchOperationalProfileRecord.find_by(
+    expect(BrandManagement::Infrastructure::Persistence::BranchOperationalProfileRecord.find_by(
       branch_id: branch.id,
       brand_id: brand.id
     )).to have_attributes(onboarding_status: "configuring")
@@ -85,7 +84,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
 
     accounts = Identity::Infrastructure::Persistence::UserRecord.where(brand_id: brand.id)
     expect(accounts.pluck(:classification)).to contain_exactly("manager", "staff")
-    expect(accounts.pluck(:organization_id)).to all(eq(branch.organization_id))
+    expect(accounts.pluck(:brand_id)).to all(eq(brand.id))
     expect(AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.count)
       .to eq(0)
   end
@@ -259,7 +258,46 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
   end
 
   it "revokes dashboard and Growth access when the authenticated Owner assignment is no longer active" do
-    assignment.update!(status: "suspended", suspended_at: Time.current)
+    reserve_owner = Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
+      owner_code: "reserve.owner",
+      display_name: "Reserve Owner",
+      status: "active",
+      activated_at: Time.current
+    )
+    Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
+      owner_identity: reserve_owner,
+      brand:,
+      status: "active",
+      assigned_at: Time.current,
+      assigned_by_type: "system_migration",
+      assigned_by_id: SecureRandom.uuid
+    )
+    policy = Identity::Infrastructure::Persistence::OwnerGovernancePolicyRecord
+      .find_by!(version: "qualified-majority-v2")
+    proposal = Identity::Infrastructure::Persistence::OwnerAssignmentProposalRecord.create!(
+      brand_id: brand.id,
+      target_owner_identity_id: owner.id,
+      target_assignment_id: assignment.id,
+      action: "emergency_suspend",
+      status: "under_review",
+      governance_policy: policy,
+      eligible_assignment_ids: [],
+      proposed_by_type: "platform_root",
+      proposed_by_id: SecureRandom.uuid,
+      reason: "Request authorization regression containment",
+      root_countersign_required: false,
+      expires_at: 72.hours.from_now,
+      review_expires_at: 72.hours.from_now,
+      policy_version: policy.version,
+      approval_threshold: 0,
+      decision_rule: "root_emergency_containment",
+      correlation_id: SecureRandom.uuid
+    )
+    assignment.update!(
+      status: "suspended",
+      suspended_at: Time.current,
+      suspension_proposal_id: proposal.id
+    )
 
     get "/api/v1/owner/dashboard", as: :json
     expect(response).to have_http_status(:unauthorized)
@@ -319,6 +357,6 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     onboarding = response.parsed_body.dig("data", "onboarding").find do |row|
       row.fetch("branch_id") == branch_id
     end
-    expect(onboarding.dig("prerequisites", "branch_manager_assigned")).to be(true)
+    expect(onboarding.dig("prerequisites", "manager_assigned")).to be(true)
   end
 end

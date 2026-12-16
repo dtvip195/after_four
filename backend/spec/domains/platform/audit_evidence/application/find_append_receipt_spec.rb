@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe Platform::AuditEvidence::Application::FindAppendReceipt do
   let(:lookup) do
     Platform::AuditEvidence::Application::Contracts::AppendReceiptLookup.new(
-      organization_id: SecureRandom.uuid,
+      brand_id: SecureRandom.uuid,
       producer_key: "catalog.commercial_administration",
       stable_attempt_key: "catalog.price.create/example"
     )

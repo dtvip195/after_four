@@ -1,8 +1,11 @@
 # AFTER FOUR Owner invitation token reissue
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 
-Status: implemented; migration and real token reissue require separate authorization.
+Status: historical; Owner membership invitations and token reissue were removed on 2026-12-16.
+
+> Current Platform Root creates Owner identities and assigns an unassigned Owner directly to one Brand.
+> No compatibility endpoint or invitation token remains.
 
 Platform Root may reissue the token for an existing Owner invitation only from Platform Administration → Owners. The action is visible only while the linked membership is `invited` and the exact invitation is `pending` and unexpired.
 

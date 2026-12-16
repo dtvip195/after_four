@@ -1,10 +1,15 @@
 # AFTER FOUR Platform Administration Architecture Debt Investigation
 
-**Document status:** ACTIVE  
-**Result:** REMEDIATED  
+**Document status:** SUPERSEDED
+
+Historical remediation evidence. The result was REMEDIATED, then contracted by
+[ADR-0026](../architecture/adr/0026-brand-rooted-repository-architecture.md).
 **Document ID:** `AF-PLATFORM-ADMIN-ARCH-REMEDIATION-001`  
 **Date:** 2026-12-06  
 **Canonical decisions:** [ADR-0011](../architecture/adr/0011-project-wide-layered-ddd.md), [ADR-0020](../architecture/adr/0020-platform-administration-identity-and-governance.md), [ADR-0021](../architecture/adr/0021-qualified-majority-owner-governance.md)
+
+> Names and dependency paths below describe the 2026-12-06 checkpoint. ADR-0026 removed the
+> Organization and governance surfaces and established the current Brand-rooted architecture.
 
 ## 1. Finding and conclusion
 

@@ -23,7 +23,6 @@ module Workforce
         def to_domain(record)
           Domain::Aggregates::EmployeeBranchAssignment.reconstitute(
             id: Domain::ValueObjects::EmployeeBranchAssignmentId.new(record.id),
-            organization_reference: Domain::ValueObjects::OrganizationReference.new(record.organization_id),
             brand_reference: Domain::ValueObjects::BrandReference.new(record.brand_id),
             employee_id: Domain::ValueObjects::EmployeeId.new(record.employee_id),
             branch_reference: Domain::ValueObjects::BranchReference.new(record.branch_id),
@@ -63,7 +62,6 @@ module Workforce
         def attributes(assignment)
           {
             id: assignment.id.to_s,
-            organization_id: assignment.organization_reference.to_s,
             brand_id: assignment.brand_reference.to_s,
             employee_id: assignment.employee_id.to_s,
             branch_id: assignment.branch_reference.to_s,

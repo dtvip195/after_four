@@ -7,12 +7,12 @@ class WorkforceAccessInvitationAcceptance
   def initialize(audit_log: PlatformAdministrationAuditLog.new,
     workforce_access: WorkforceAdministrationComposition.gateway,
     workforce_identity: IdentityAdministrationComposition.workforce_gateway,
-    governance_repository: IdentityAdministrationComposition.governance_repository,
+    identity_gateway: IdentityAdministrationComposition.gateway,
     transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary)
     @audit_log = audit_log
     @workforce_access = workforce_access
     @workforce_identity = workforce_identity
-    @governance_repository = governance_repository
+    @identity_gateway = identity_gateway
     @transaction_boundary = transaction_boundary
   end
 
@@ -24,40 +24,38 @@ class WorkforceAccessInvitationAcceptance
         active_at: now,
         lock: true
       ) || raise(KeyError, "workforce invitation invalid")
-      membership = governance_repository.membership(
-        id: invitation.invited_by_membership_id,
-        brand_id: invitation.brand_id,
-        statuses: "active",
-        lock: true
-      ) || raise(KeyError, "inviting Owner membership inactive")
+      assignment = identity_gateway.active_owner_assignment(
+        id: invitation.invited_by_owner_brand_assignment_id,
+        brand_id: invitation.brand_id
+      ) || raise(KeyError, "inviting Owner assignment inactive")
       employee_id = workforce_access.create_employee(
-        organization_id: invitation.organization_id
+        brand_id: invitation.brand_id
       )
       provisioned = workforce_identity.create_invited_identity(
-        organization_id: invitation.organization_id,
         brand_id: invitation.brand_id,
         branch_id: invitation.branch_id,
-        role_code: invitation.role_code,
+        permission_profile_revision_id: invitation.permission_profile_revision_id,
+        classification: invitation.classification,
         username: invitation.username,
         email: invitation.email,
         password:,
         password_confirmation:,
         employee_id:,
-        owner_membership_id: membership.id,
+        owner_assignment_id: assignment.id,
+        owner_identity_id: assignment.owner_identity_id,
         now:
       )
       workforce_access.create_primary_assignment(
-        organization_id: invitation.organization_id,
         brand_id: invitation.brand_id,
         employee_id:,
         branch_id: invitation.branch_id,
-        owner_membership_id: membership.id,
+        owner_assignment_id: assignment.id,
         now:
       )
       workforce_access.accept_invitation(
         id: invitation.id,
         user_id: provisioned.user.id,
-        role_assignment_id: provisioned.role_assignment_id,
+        membership_id: provisioned.membership_id,
         now:
       )
       audit_log.append!(
@@ -65,13 +63,13 @@ class WorkforceAccessInvitationAcceptance
         target_type: "workforce_access_invitation", target_id: invitation.id,
         outcome: "succeeded", correlation_id: SecureRandom.uuid,
         policy_version: "owner-administration-v1",
-        metadata: { brand_id: invitation.brand_id, organization_id: invitation.organization_id,
+        metadata: { brand_id: invitation.brand_id,
                     branch_id: invitation.branch_id, created_user_id: provisioned.user.id },
         occurred_at: now, recorded_at: now
       )
       provisioned.user
     end
-    { user_id: user.id, organization_id: user.organization_id, username: user.username }
+    { user_id: user.id, brand_id: user.brand_id, username: user.username }
   rescue KeyError, Platform::Administration::Application::Ports::TransactionBoundary::NotFound
     raise Workforce::Application::Ports::AccessInvitationAcceptance::InvalidInvitation
   rescue Platform::Administration::Application::Ports::TransactionBoundary::InvalidInput,
@@ -82,5 +80,5 @@ class WorkforceAccessInvitationAcceptance
   private
 
   attr_reader :audit_log, :workforce_access, :workforce_identity,
-    :governance_repository, :transaction_boundary
+    :identity_gateway, :transaction_boundary
 end

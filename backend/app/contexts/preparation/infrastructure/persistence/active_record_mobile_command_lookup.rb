@@ -11,19 +11,19 @@ module Preparation
           *EXECUTION_TYPES.keys, "preparation.handoff.ready", "preparation.handoff.complete"
         ].freeze
 
-        def call(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+        def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           if EXECUTION_TYPES.key?(operation)
-            execution(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+            execution(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           else
-            handoff(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+            handoff(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           end
         end
 
         private
 
-        def execution(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+        def execution(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           attributes = {
-            organization_id:, branch_id:, actor_id:, idempotency_key:,
+            brand_id:, branch_id:, actor_id:, idempotency_key:,
             operation_type: EXECUTION_TYPES.fetch(operation),
             preparation_ticket_id: target["ticket_id"]
           }
@@ -37,14 +37,14 @@ module Preparation
           }
         end
 
-        def handoff(operation:, organization_id:, branch_id:, actor_id:, target:, idempotency_key:)
+        def handoff(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           event_type = operation == "preparation.handoff.ready" ? "ready_confirmed" : "handed_over"
           event = PreparationHandoffEventRecord.find_by(
-            organization_id:, branch_id:, actor_id:, idempotency_key:, event_type:
+            brand_id:, branch_id:, actor_id:, idempotency_key:, event_type:
           )
           return unless event
           record = PreparationHandoffRecord.find_by(
-            id: event.preparation_handoff_id, organization_id:, branch_id:
+            id: event.preparation_handoff_id, brand_id:, branch_id:
           )
           return unless record
           return unless operation == "preparation.handoff.ready" ?

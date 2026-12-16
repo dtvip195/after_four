@@ -68,7 +68,7 @@ module Platform
             end
           end
 
-          def call(commands:, organization_id:, branch_id:, actor_id:)
+          def call(commands:, brand_id:, branch_id:, actor_id:)
             validate_batch!(commands)
             commands.map do |command|
               operation = command.fetch("operation")
@@ -77,7 +77,7 @@ module Platform
               validate_command!(command, operation:, target_kind:, branch_id:)
               receipt = @lookups.fetch(resolver_name).call(
                 operation:,
-                organization_id:,
+                brand_id:,
                 branch_id:,
                 actor_id:,
                 target:,

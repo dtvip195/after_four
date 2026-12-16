@@ -3,13 +3,10 @@ module Api
     class PlatformAdministrationController < BaseController
       include PlatformRootSessionAuthentication
 
-      SECURITY_RATE_LIMIT_STORE = ::Platform::SecurityRateLimitStore.build
-
       COMMAND_ACTIONS = %i[
         create_brand update_brand transition_brand create_owner assign_owner_to_brand
-        invite_initial_owner reissue_owner_invitation_token decide_owner_governance
-        update_owner_identity issue_owner_recovery create_organization
-        transition_organization create_branch transition_branch revoke_root_session
+        emergency_suspend_owner decide_owner_governance
+        update_owner_identity revoke_root_session
         request_support_access activate_support_access revoke_support_access
       ].freeze
 
@@ -18,23 +15,13 @@ module Api
       before_action :require_platform_same_origin!, only: COMMAND_ACTIONS
       before_action :verify_platform_root_csrf!, only: COMMAND_ACTIONS
 
-      rate_limit to: 3, within: 15.minutes,
-        only: :reissue_owner_invitation_token,
-        by: -> { "#{request.remote_ip}:owner-invitation-token-reissue" },
-        store: SECURITY_RATE_LIMIT_STORE,
-        with: -> { render_reissue_rate_limit_failure }
-
-      def overview
-        render_console(:overview)
-      end
+      def overview = render_console(:overview)
 
       def list_brands
         render_console(:list_brands, query: params[:query], status: params[:status])
       end
 
-      def show_brand
-        render_console(:show_brand, id: params[:id])
-      end
+      def show_brand = render_console(:show_brand, id: params[:id])
 
       def create_brand
         render_console(
@@ -62,6 +49,7 @@ module Api
           {
             owner_id: params[:owner_id],
             owner_name: params[:owner_name],
+            email: params[:email],
             password: params[:password],
             password_confirmation: params[:password_confirmation]
           },
@@ -71,92 +59,42 @@ module Api
 
       def assign_owner_to_brand
         render_console(
-          :assign_owner_to_brand,
-          id: params[:id],
-          owner_identity_id: params[:owner_identity_id],
-          success_status: :created
-        )
-      end
-
-      def invite_initial_owner
-        render_console(
           :invite_initial_owner,
-          { brand_id: params[:brand_id], email: params[:email], display_name: params[:display_name] },
+          brand_id: params[:id],
+          owner_identity_id: params[:owner_identity_id],
           success_status: :created
         )
       end
 
-      def reissue_owner_invitation_token
+      def emergency_suspend_owner
         render_console(
-          :reissue_owner_invitation_token,
-          id: params[:id],
-          brand_id: params[:brand_id],
-          owner_identity_id: params[:owner_identity_id],
-          reason: params[:reason]
+          :emergency_suspend_owner,
+          target_assignment_id: params[:id],
+          reason: params[:reason],
+          success_status: :created
         )
       end
 
       def decide_owner_governance
-        render_console(:decide_owner_governance,
-          id: params[:id], decision: params[:decision], reason: params[:reason])
+        render_console(
+          :decide_owner_governance,
+          proposal_id: params[:id],
+          decision: params[:decision],
+          reason: params[:reason]
+        )
       end
 
       def update_owner_identity
-        render_console(:update_owner_identity,
-          id: params[:id], display_name: params[:display_name], status: params[:status])
-      end
-
-      def issue_owner_recovery
-        render_console(:issue_owner_recovery,
-          id: params[:id], reason: params[:reason], success_status: :created)
-      end
-
-      def list_organizations
-        render_console(:list_organizations, brand_id: params[:brand_id])
-      end
-
-      def create_organization
         render_console(
-          :create_organization,
-          { brand_id: params[:brand_id], name: params[:name] },
-          success_status: :created
+          :update_owner_identity,
+          id: params[:id],
+          display_name: params[:display_name],
+          status: params[:status]
         )
       end
 
-      def transition_organization
-        render_console(:transition_organization, id: params[:id], status: params[:status])
-      end
-
-      def list_branches
-        render_console(
-          :list_branches,
-          brand_id: params[:brand_id],
-          organization_id: params[:organization_id]
-        )
-      end
-
-      def create_branch
-        render_console(
-          :create_branch,
-          {
-            brand_id: params[:brand_id], organization_id: params[:organization_id],
-            name: params[:name], timezone_name: params[:timezone_name]
-          },
-          success_status: :created
-        )
-      end
-
-      def transition_branch
-        render_console(:transition_branch, id: params[:id], status: params[:status])
-      end
-
-      def list_accounts
-        render_console(:list_accounts, status: params[:status])
-      end
-
-      def security_center
-        render_console(:security_center)
-      end
+      def list_accounts = render_console(:list_accounts, status: params[:status])
+      def security_center = render_console(:security_center)
 
       def revoke_root_session
         render_console(:revoke_root_session, id: params[:id], reason: params[:reason])
@@ -165,8 +103,10 @@ module Api
       def list_audit_events
         render_console(
           :list_audit_events,
-          action: request.query_parameters[:action], actor_type: params[:actor_type],
-          outcome: params[:outcome], limit: params[:limit] || 100
+          action: request.query_parameters[:action],
+          actor_type: params[:actor_type],
+          outcome: params[:outcome],
+          limit: params[:limit] || 100
         )
       end
 
@@ -187,21 +127,14 @@ module Api
         )
       end
 
+      def activate_support_access = render_console(:activate_support_access, id: params[:id])
+
       def revoke_support_access
         render_console(:revoke_support_access, id: params[:id], reason: params[:reason])
       end
 
-      def activate_support_access
-        render_console(:activate_support_access, id: params[:id])
-      end
-
-      def settings
-        render_console(:settings)
-      end
-
-      def operations
-        render_console(:operations)
-      end
+      def settings = render_console(:settings)
+      def operations = render_console(:operations)
 
       private
 
@@ -233,15 +166,6 @@ module Api
             "Không thể hoàn tất yêu cầu Platform Administration.",
           status:,
           retryable: code == "dependency_unavailable"
-        )
-      end
-
-      def render_reissue_rate_limit_failure
-        render_api_error(
-          code: "rate_limited",
-          message: "Quá nhiều lần cấp lại mã lời mời Owner. Vui lòng chờ rồi thử lại.",
-          status: :too_many_requests,
-          retryable: true
         )
       end
 

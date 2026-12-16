@@ -4,7 +4,8 @@ module AccessControlComposition
   def permission_settings
     AccessControl::Application::UseCases::ManagePermissionSettings.new(
       repository: AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
-        audit_log: PlatformAdministrationAuditLog.new
+        audit_log: PlatformAdministrationAuditLog.new,
+        branch_onboarding: BranchOnboardingComposition.use_case
       )
     )
   end

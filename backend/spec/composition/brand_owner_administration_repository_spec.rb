@@ -1,16 +1,7 @@
 require "rails_helper"
 
-RSpec.describe BrandOwnerAdministrationRepository do
+RSpec.describe Identity::Application::Workflows::OwnerAdministrationWorkflow do
   it "does not report global email readiness from the webhook process" do
-    environment = {
-      "PLATFORM_EMAIL_DELIVERY_ENABLED" => "true",
-      "PLATFORM_EMAIL_PROCESS_ROLE" => "webhook",
-      "RESEND_WEBHOOK_SIGNING_SECRET" => "webhook-secret"
-    }
-    original = ENV.to_h.slice(*environment.keys, "RESEND_API_KEY")
-    environment.each { |name, value| ENV[name] = value }
-    ENV.delete("RESEND_API_KEY")
-
     snapshot = double(
       status_counts: {}, overdue_delivery_count: 0, stale_lease_count: 0,
       orphaned_provider_event_count: 0, active_suppression_count: 0,
@@ -18,6 +9,23 @@ RSpec.describe BrandOwnerAdministrationRepository do
     )
     repository = described_class.allocate
     repository.instance_variable_set(:@notification_health, -> { snapshot })
+    configuration = Identity::Application::Contracts::IntegrationConfigurationSnapshot.new(
+      provider: "resend",
+      delivery_enabled: true,
+      process_role: "webhook",
+      api_key_present: nil,
+      api_key_observation: "not_observable",
+      webhook_signing_secret_present: true,
+      webhook_secret_observation: "current_process",
+      sender_address_present: true,
+      provider_domain_verification: "verify_in_resend_control_plane",
+      runtime_configuration_valid: true
+    )
+    repository.instance_variable_set(
+      :@integration_configuration,
+      instance_double(Identity::Application::Ports::IntegrationConfiguration,
+        email_status: configuration)
+    )
     integration = repository.integration_status(context: double(
       brand_id: SecureRandom.uuid,
       owner_brand_assignment_id: SecureRandom.uuid
@@ -31,10 +39,6 @@ RSpec.describe BrandOwnerAdministrationRepository do
     expect(integration.dig(:configuration, :webhook_signing_secret_present)).to be(true)
     expect(integration.dig(:configuration, :delivery_worker_readiness))
       .to eq("requires_independent_worker_health_evidence")
-  ensure
-    environment&.each_key { |name| ENV.delete(name) }
-    ENV.delete("RESEND_API_KEY")
-    original&.each { |name, value| ENV[name] = value }
   end
 
 

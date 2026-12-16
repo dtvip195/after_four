@@ -1,13 +1,12 @@
 require "rails_helper"
 
 RSpec.describe "Catalog commercial persistence" do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
   let(:category) { create(:category_record, brand_record: brand) }
   let(:product) { create(:product_record, category: category) }
   let(:variant) { create(:product_variant_record, product: product) }
-  let(:actor) { create(:identity_user_record, organization_id: organization.id) }
+  let(:actor) { create(:identity_user_record, brand_id: brand.id) }
   let(:decision_reference) { SecureRandom.uuid }
   let(:now) { Time.utc(2026, 12, 3, 4) }
 
@@ -67,9 +66,8 @@ RSpec.describe "Catalog commercial persistence" do
       .to raise_error(ActiveRecord::StatementInvalid, /Catalog commercial history cannot be deleted/)
   end
 
-  it "rejects cross-Brand Branch, Variant, and Organization scope" do
-    other_organization = create(:organization_record)
-    other_brand = create(:brand_record, organization: other_organization)
+  it "rejects cross-Brand Branch, Variant, and Brand scope" do
+    other_brand = create(:brand_record)
     other_branch = create(:branch_record, brand: other_brand)
 
     expect do
@@ -77,7 +75,6 @@ RSpec.describe "Catalog commercial persistence" do
         :catalog_price_version_record,
         branch_record: other_branch,
         variant_record: variant,
-        organization_id: organization.id,
         brand_id: brand.id,
         effective_from: now
       )
@@ -90,7 +87,6 @@ RSpec.describe "Catalog commercial persistence" do
     expect do
       Catalog::Infrastructure::Persistence::PriceVersionRecord.insert_all!([ {
         id:,
-        organization_id: organization.id,
         brand_id: brand.id,
         branch_id: branch.id,
         variant_id: variant.id,
@@ -140,7 +136,6 @@ RSpec.describe "Catalog commercial persistence" do
         ActiveRecord::Base.transaction(requires_new: true) do
           Catalog::Infrastructure::Persistence::PriceVersionRecord.insert_all!([ {
             id:,
-            organization_id: valid.organization_id,
             brand_id: valid.brand_id,
             branch_id: valid.branch_id,
             variant_id: valid.variant_id,

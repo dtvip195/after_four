@@ -2,7 +2,7 @@
 
 **Document status:** ACTIVE
 **Acceptance state:** Software evidence available; Owner, hardware and external-provider acceptance pending
-**Last reconciled:** 2026-12-14 (Asia/Tokyo)
+**Last reconciled:** 2026-12-16 (Asia/Tokyo)
 
 ## 1. Evidence rule
 
@@ -51,13 +51,13 @@ For every candidate tablet and mobile, record OS/version, browser/app build, scr
 
 For every printer, record exact model/firmware, USB/Bluetooth/Ethernet/Wi-Fi transport, driver, paper width, Vietnamese text, logo/tax layout, cut behavior, duplicate prevention, unplug/reconnect, power-cycle and kitchen/receipt routing. Unknown models remain blocked, not compatible by assumption.
 
-On the Windows server, rehearse controlled reboot, power/UPS loss, router/ISP/tunnel/VPN outage, Docker/WSL failure, low disk and restoration onto isolated replacement storage.
+On the Windows server, rehearse controlled reboot, power/UPS loss, router/ISP/public-tunnel outage, internal LAN/DNS/Root TLS outage, Docker/WSL failure, low disk and restoration onto isolated replacement storage. Root must never gain a public or remote fallback.
 
 ## 5. Sign-off gates
 
 - **Can test now:** synthetic software workflows, public/private local edge, auth/scope, image build and disposable restore.
 - **Needs physical equipment:** real Windows host, tablet, mobile, printer, router/Wi-Fi, UPS and sustained shift.
-- **Needs provider credentials:** domain/DNS, Cloudflare Tunnel, Tailscale, registry, monitoring/paging, backup destination and email.
+- **Needs provider or site configuration:** public domain/DNS, Cloudflare Tunnel, internal Root DNS/trusted TLS, exact Windows Firewall/LAN policy, registry, monitoring/paging, backup destination and email. VPN/Tailscale access is not authorized.
 - **Needs legal/business review:** privacy retention/consent, tax/receipt, real payment/refund, backup retention, RPO/RTO and incident ownership.
 - **Needs explicit Owner approval:** PR merge, shared/Production migration, provider activation, Production data/traffic and launch.
 

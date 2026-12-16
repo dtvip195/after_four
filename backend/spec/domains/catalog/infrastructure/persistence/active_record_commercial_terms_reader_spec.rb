@@ -1,8 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordCommercialTermsReader do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization:) }
+  let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand:) }
   let(:category) do
     create(:category_record, brand_record: brand, name: "Coffee").tap do |record|
@@ -25,7 +24,6 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordCommercialTerms
   let(:at) { Time.utc(2026, 12, 21, 3) }
   let(:scope) do
     Catalog::Application::Contracts::CatalogScope.new(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id
     )
@@ -51,7 +49,6 @@ RSpec.describe Catalog::Infrastructure::Persistence::ActiveRecordCommercialTerms
       publication_decision_reference: SecureRandom.uuid
     )
     Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       publication_status: "published",

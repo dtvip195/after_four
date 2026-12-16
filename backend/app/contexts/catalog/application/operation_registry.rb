@@ -22,7 +22,7 @@ module Catalog
         [ :price_create, "price_create", "catalog.price.manage", "catalog.price_version", true ],
         [ :price_update, "price_update", "catalog.price.manage", "catalog.price_version", true ],
         [ :price_submit, "price_submit", "catalog.price.manage", "catalog.price_version", true ],
-        [ :price_publish, "price_publish", "catalog.price.publish", "catalog.price_version", false ],
+        [ :price_publish, "price_publish", "catalog.price.publish", "catalog.price_version", true ],
         [ :price_cancel, "price_cancel", "catalog.price.manage", "catalog.price_version", true ],
         [ :price_cancel_published, "price_cancel_published", "catalog.price.publish", "catalog.price_version", false ],
         [ :assortment_upsert, "assortment_upsert", "catalog.branch_assortment.manage", "catalog.branch_assortment", true ],

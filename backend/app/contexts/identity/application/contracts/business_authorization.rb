@@ -2,13 +2,13 @@ module Identity
   module Application
     module Contracts
       class BusinessAuthorization
-        AUTHORITY_KINDS = %i[owner branch_manager staff].freeze
+        AUTHORITY_KINDS = %i[permission_profile].freeze
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
-        attr_reader :user_id, :session_id, :organization_id, :branch_id, :capability,
-          :authority_kind, :role_assignment_id, :employee_id, :evaluated_at,
-          :assurance_reference, :action_assurance_reference, :correlation_reference
+        attr_reader :user_id, :session_id, :brand_id, :branch_id, :capability,
+          :authority_kind, :membership_id, :granted_capabilities, :employee_id, :evaluated_at,
+          :assurance_reference, :correlation_reference
 
         def self.trusted?(value)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER)
@@ -29,15 +29,15 @@ module Identity
         def initialize(
           user_id:,
           session_id:,
-          organization_id:,
+          brand_id:,
           branch_id:,
           capability:,
           authority_kind:,
-          role_assignment_id:,
+          membership_id:,
+          granted_capabilities:,
           employee_id:,
           evaluated_at:,
           assurance_reference:,
-          action_assurance_reference:,
           correlation_reference:,
           issuance_marker:
         )
@@ -46,15 +46,19 @@ module Identity
 
           @user_id = user_id.dup.freeze
           @session_id = session_id.dup.freeze
-          @organization_id = organization_id.dup.freeze
+          @brand_id = brand_id.dup.freeze
           @branch_id = branch_id.dup.freeze
           @capability = capability
           @authority_kind = authority_kind
-          @role_assignment_id = role_assignment_id.dup.freeze
+          @membership_id = membership_id.dup.freeze
+          capabilities = Array(granted_capabilities).map(&:to_s).uniq.sort
+          unless capabilities.include?(capability.value)
+            raise ArgumentError, "authorized capability must be present in the Permission Profile grants"
+          end
+          @granted_capabilities = capabilities.map(&:freeze).freeze
           @employee_id = employee_id&.dup&.freeze
           @evaluated_at = evaluated_at.dup.utc.freeze
           @assurance_reference = assurance_reference
-          @action_assurance_reference = action_assurance_reference
           @correlation_reference = correlation_reference
           @issuance_marker = issuance_marker
           freeze

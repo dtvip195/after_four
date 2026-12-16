@@ -100,8 +100,6 @@ module Payments
                 attempt: outcome.attempt,
                 authorization: authorization,
                 settlement_reference: settlement_reference,
-                actor_id: actor_id,
-                correlation_id: authorization&.correlation_id,
                 now: decision_time
               )
               deferred_error = amount_mismatch_error(payment)
@@ -116,8 +114,7 @@ module Payments
               settlement_transition_boundary.complete(
                 transaction: transaction,
                 context_id: transition.id,
-                audit_event_id: audit_event&.id,
-                organization_audit_event_id: audit_event&.organization_event_id
+                brand_audit_event_id: audit_event&.brand_event_id
               )
               next
             end
@@ -151,8 +148,6 @@ module Payments
               review_case: review_case,
               authorization: authorization,
               settlement_reference: settlement_reference,
-              actor_id: actor_id,
-              correlation_id: authorization&.correlation_id,
               now: decision_time
             )
             result = Result.new(
@@ -166,8 +161,7 @@ module Payments
             settlement_transition_boundary.complete(
               transaction: transaction,
               context_id: transition.id,
-              audit_event_id: audit_event&.id,
-              organization_audit_event_id: audit_event&.organization_event_id
+              brand_audit_event_id: audit_event&.brand_event_id
             )
           end
           raise deferred_error if deferred_error

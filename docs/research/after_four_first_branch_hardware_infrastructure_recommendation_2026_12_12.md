@@ -4,12 +4,14 @@
 
 **Target:** AFTER FOUR Hội An, one initial approximately 50-seat café Branch
 
-**Document status:** ACTIVE
+**Document status:** SUPERSEDED
 
 **Research state:** Decision package; no purchase, installation, or Operational Acceptance
 
 **Stage:** Stage A / `LR-A05`
 **Overall status:** `PARTIALLY_COMPLETE — OWNER PROCUREMENT AND PHYSICAL ACCEPTANCE REQUIRED`
+
+> Procurement observations remain historical evidence, not current network authority. Any VPN capability mentioned as a router product feature does not authorize remote Platform Root access. The Owner's 2026-12-16 policy allows Root only from the same internal LAN as the Windows 11 server; see [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md).
 
 ## 1. Executive recommendation
 

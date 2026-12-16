@@ -25,13 +25,11 @@ module Catalog
           return Result.inconsistent if price == :inconsistent
 
           assortment = BranchAssortmentRecord.find_by(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             variant_id: variant.id
           )
           menu = BranchMenuRecord.find_by(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id
           )
@@ -78,7 +76,6 @@ module Catalog
 
         def effective_price(scope, variant, at)
           records = PriceVersionRecord.where(
-            organization_id: scope.organization_id,
             brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             variant_id: variant.id,

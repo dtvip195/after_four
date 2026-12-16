@@ -26,11 +26,11 @@ class WorkforceAccountRecovery
       outcome: "succeeded",
       correlation_id: SecureRandom.uuid,
       policy_version: "owner-administration-v1",
-      metadata: { organization_id: user.organization_id },
+      metadata: { brand_id: user.brand_id },
       occurred_at: now,
       recorded_at: now
     )
-    Result.success(user_id: user.id, organization_id: user.organization_id)
+    Result.success(user_id: user.id, brand_id: user.brand_id)
   end
 
 

@@ -62,7 +62,6 @@ module Identity
               owner_brand_assignment_id: assignment.id,
               brand_id: brand.id,
               authentication_method: "password",
-              authenticated_credential_id: nil,
               secret_verifier_digest: digest(raw_secret),
               csrf_verifier_digest: digest(raw_csrf),
               authenticated_at: now,

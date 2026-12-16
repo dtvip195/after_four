@@ -1,20 +1,19 @@
 require "rails_helper"
 
 RSpec.describe "Identity sessions", type: :request do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
+  let(:brand) { create(:brand_record) }
   let(:password) { "correct horse battery staple" }
   let!(:user) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
+      brand_id: brand.id,
       username: "branch-owner",
       password: password,
       password_confirmation: password
     )
   end
   let(:client_ip) do
-    octet = (organization.id.delete("-").to_i(16) % 250) + 1
+    octet = (brand.id.delete("-").to_i(16) % 250) + 1
     "198.51.100.#{octet}"
   end
   let(:origin_headers) do
@@ -39,7 +38,7 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.parsed_body.dig("session", "csrf_token")).to be_present
     expect(response.headers["Set-Cookie"]).to include("after_four_session=")
     expect(response.headers["Set-Cookie"].downcase).to include("httponly", "samesite=lax")
-    expect(response.headers["Set-Cookie"]).not_to include(user.id, organization.id, "Owner")
+    expect(response.headers["Set-Cookie"]).not_to include(user.id, brand.id, "Owner")
     expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
@@ -144,7 +143,7 @@ RSpec.describe "Identity sessions", type: :request do
   end
 
   it "rejects locked, suspended, and cross-Brand authentication" do
-    other_organization = create(:organization_record)
+    other_brand = create(:brand_record)
     failures = [
       -> { user.update!(locked_at: Time.current) },
       -> { user.update!(locked_at: nil, status: "suspended") }
@@ -161,7 +160,7 @@ RSpec.describe "Identity sessions", type: :request do
     user.update!(status: "active")
     post "/api/v1/auth/session",
       params: {
-        brand_id: other_organization.owning_brand.id,
+        brand_id: other_brand.id,
         username: user.username,
         password: password
       },
@@ -186,7 +185,7 @@ RSpec.describe "Identity sessions", type: :request do
     get "/api/v1/auth/session",
       params: {
         actor_id: SecureRandom.uuid,
-        organization_id: SecureRandom.uuid,
+        brand_id: SecureRandom.uuid,
         branch_id: SecureRandom.uuid,
         role: "Owner"
       },

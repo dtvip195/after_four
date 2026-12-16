@@ -72,7 +72,6 @@ module Identity
 
           Application::Contracts::BrandAuthenticatedActor.new(
             user_id: row.fetch("user_id"),
-            organization_id: retained_legacy_organization_id(row),
             brand_id: row.fetch("brand_id"),
             branch_id: row["branch_id"],
             workforce_branch_membership_id: row["workforce_branch_membership_id"],
@@ -81,11 +80,11 @@ module Identity
           )
         end
 
-        def retained_legacy_organization_id(row)
-          return row["organization_id"] if row["organization_id"].present?
+        def retained_legacy_brand_id(row)
+          return row["brand_id"] if row["brand_id"].present?
           return if row["workforce_branch_membership_id"].present?
 
-          Persistence::UserRecord.where(id: row.fetch("user_id")).pick(:organization_id)
+          Persistence::UserRecord.where(id: row.fetch("user_id")).pick(:brand_id)
         end
 
         def split_cookie(value)

@@ -3,17 +3,16 @@ require "rails_helper"
 RSpec.describe Reporting::Infrastructure::Persistence::ActiveRecordGrowthOverviewProjection do
   let(:now) { Time.utc(2026, 12, 14, 4, 0, 0) }
 
-  it "projects authoritative Branch attribution and Organization-wide Customer and Loyalty totals" do
-    organization = create(:organization_record)
-    brand = create(:brand_record, organization: organization)
-    first_branch = create(:branch_record, brand: brand, organization: organization)
-    second_branch = create(:branch_record, brand: brand, organization: organization)
-    actor = create(:identity_user_record, organization_id: organization.id)
+  it "projects authoritative Branch attribution and Brand-wide Customer and Loyalty totals" do
+    brand = create(:brand_record)
+    first_branch = create(:branch_record, brand: brand)
+    second_branch = create(:branch_record, brand: brand)
+    actor = create(:identity_user_record, brand_id: brand.id)
     first_customer = create_customer(
-      organization:, brand:, branch: first_branch, actor:, digest: "a" * 64, key: "growth-customer-1"
+      brand:, branch: first_branch, actor:, digest: "a" * 64, key: "growth-customer-1"
     )
     second_customer = create_customer(
-      organization:, brand:, branch: second_branch, actor:, digest: "b" * 64, key: "growth-customer-2"
+      brand:, branch: second_branch, actor:, digest: "b" * 64, key: "growth-customer-2"
     )
     create_account(first_customer, branch: first_branch, actor: actor, points: 12)
     create_account(second_customer, branch: second_branch, actor: actor, points: 8)
@@ -27,7 +26,7 @@ RSpec.describe Reporting::Infrastructure::Persistence::ActiveRecordGrowthOvervie
 
     result = ReportingComposition.growth_overview.call(
       branch_ids: [ first_branch.id, second_branch.id ],
-      organization_ids: [ organization.id ]
+      brand_ids: [ brand.id ]
     )
 
     expect(result.fetch(:branches).fetch(first_branch.id)).to include(
@@ -44,9 +43,9 @@ RSpec.describe Reporting::Infrastructure::Persistence::ActiveRecordGrowthOvervie
 
   private
 
-  def create_customer(organization:, brand:, branch:, actor:, digest:, key:)
+  def create_customer(brand:, branch:, actor:, digest:, key:)
     Customers::Infrastructure::Persistence::CustomerProfileRecord.create!(
-      organization_id: organization.id, brand_id: brand.id, created_branch_id: branch.id,
+      brand_id: brand.id, created_branch_id: branch.id,
       lifecycle_status: "active", profile_ciphertext: "synthetic", phone_digest: digest,
       phone_last_four: "0000", contact_verification_state: "unverified",
       preferred_language: "vi", creation_idempotency_key: key,
@@ -57,8 +56,8 @@ RSpec.describe Reporting::Infrastructure::Persistence::ActiveRecordGrowthOvervie
   def create_account(customer, branch:, actor:, points:)
     repository = Loyalty::Infrastructure::Persistence::ActiveRecordRepository.new
     profile = {
-      id: customer.id, organization_id: customer.organization_id,
-      brand_id: customer.brand_id, lifecycle_status: "active"
+      id: customer.id, brand_id: customer.brand_id,
+      lifecycle_status: "active"
     }
     repository.ensure_account(customer: profile, now: now)
     repository.earn_for_payment(

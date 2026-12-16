@@ -10,7 +10,7 @@ module Platform
         TARGET_TYPE = "payments.refund"
         METADATA_KEYS = %w[
           operation branch_reference capability authority_kind
-          role_assignment_reference employee_reference assurance_reference
+          membership_reference employee_reference assurance_reference
           authorization_reference order_reference payment_reference refund_reference
           amount currency_code refund_method execution_attempt_reference
           evidence_digest external_reference_digest failure_code
@@ -48,10 +48,10 @@ module Platform
 
         module_function
 
-        def catalog_insert_sql
+        def catalog_insert_sql(catalog_table:)
           EVENTS.map do |_operation, (registration_id, event_type)|
             <<~SQL.chomp
-              INSERT INTO public.organization_audit_event_catalog (
+              INSERT INTO #{catalog_table} (
                 registration_id, producer_key, event_type, event_version, actor_type,
                 system_producer_key, system_producer_version, session_reference_mode,
                 target_reference_mode, target_type, correlation_mode, causation_mode,

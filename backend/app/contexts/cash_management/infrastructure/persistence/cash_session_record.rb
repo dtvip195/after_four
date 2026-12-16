@@ -24,7 +24,7 @@ module CashManagement
           inverse_of: :cash_session_record,
           dependent: :restrict_with_exception
 
-        validates :organization_id, :branch_id, :cash_drawer_id, :operating_day, :sequence,
+        validates :brand_id, :branch_id, :cash_drawer_id, :operating_day, :sequence,
           :status, :custodian_actor_id, :opening_expected_amount, :opening_counted_amount,
           :opened_at, :open_idempotency_key, presence: true
       end

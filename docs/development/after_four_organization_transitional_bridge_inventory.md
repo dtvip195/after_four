@@ -1,12 +1,15 @@
 # AFTER FOUR Organization Transitional Bridge Inventory
 
-**Document status:** ACTIVE
-**Inventory status:** REVIEWED TRANSITIONAL INVENTORY
+**Document status:** SUPERSEDED
+**Inventory status:** CONTRACTED AND REMOVED — historical migration inventory
 **Reviewed:** 2026-12-15 JST
 **Target model:** `Platform Root → Brand → Branch`
 **Authority:** [ADR-0025](../architecture/adr/0025-brand-authentication-and-permission-profiles.md)
 
-This inventory distinguishes target business authority from retained Organization-shaped persistence. Organization is not a target business entity, login namespace, Permission Profile scope, or authority grant. Nothing here authorizes production migration or destructive contraction.
+> The contraction recorded by ADR-0026 removed every bridge artifact below from active source and
+> schema on 2026-12-16. This file is historical migration evidence only.
+
+This inventory described target business authority versus formerly retained Organization-shaped persistence. Nothing here authorizes a current runtime or production migration.
 
 ## Target surfaces with no Organization contract
 

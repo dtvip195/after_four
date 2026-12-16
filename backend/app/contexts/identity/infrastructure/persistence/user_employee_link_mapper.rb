@@ -11,7 +11,7 @@ module Identity
             id: record.id,
             user_id: record.user_id,
             employee_id: record.employee_id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             effective_from: record.effective_from.to_time,
             effective_until: record.effective_end&.to_time
           )

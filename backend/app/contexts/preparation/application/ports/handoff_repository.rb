@@ -4,7 +4,7 @@ module Preparation
       module HandoffRepository
         Item = Data.define(:product_name, :variant_name, :modifiers, :quantity, :note, :status)
         Snapshot = Data.define(
-          :id, :organization_id, :branch_id, :ticket_id, :order_id, :order_number,
+          :id, :brand_id, :branch_id, :ticket_id, :order_id, :order_number,
           :service_channel, :table_reference, :status, :ready_by_actor_id, :ready_at,
           :handed_over_by_actor_id, :handed_over_at, :linkage_basis,
           :confirmation_method, :version, :issue_count, :latest_issue_reason,

@@ -485,8 +485,8 @@ Guards: Branch scope, privacy-limited Customer/Order access, assigned owner for 
 
 1. Payment uses accepted funding and attempt-activity axes; implementations must not reintroduce an aggregate `status` alias.
 2. Payment allocation data remains absent until split/check policy is approved; MVP is exact-balance-only.
-3. Staff-before-start and Owner-after-start cancellation authority is confirmed, but completed-order, Refund, stock, remake, compensation, and table-release outcomes remain open.
-4. Expense thresholds/no-self-approval and Owner-only Refund approval are confirmed. `WS-REFUND-01` fixes the Owner-unavailable request disposition as pending/no execution; purchase/transfer and remaining Refund eligibility, method, execution and accounting transitions still need policy.
+3. Cancellation execution and post-preparation approval require their exact Permission Profile capabilities; completed-order, Refund, stock, remake, compensation, and table-release outcomes remain governed by their implemented use cases.
+4. Expense thresholds and no-self-approval remain business controls. Refund request, approval, and execution use distinct exact Permission Profile capabilities; Owner identity cannot execute POS Refund operations.
 5. The initial one-shared-drawer rule is confirmed; Cash Session uniqueness representation and any future multi-drawer expansion still require physical design.
 6. Transfer valuation needs an accepted cost snapshot event.
 7. Tax invoice and statutory payroll states remain `LEGAL_VALIDATION`.

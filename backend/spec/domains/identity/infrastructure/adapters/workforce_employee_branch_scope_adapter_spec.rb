@@ -11,7 +11,7 @@ RSpec.describe Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeA
     end
   end
 
-  let(:organization_id) { "11111111-1111-4111-8111-111111111111" }
+  let(:brand_id) { "11111111-1111-4111-8111-111111111111" }
   let(:employee_id) { "22222222-2222-4222-8222-222222222222" }
   let(:branch_id) { "33333333-3333-4333-8333-333333333333" }
   let(:assignment_id) { "44444444-4444-4444-8444-444444444444" }
@@ -24,7 +24,7 @@ RSpec.describe Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeA
 
     expect(result).to be_effective
     expect(result.evidence.employee_id).to eq(employee_id)
-    expect(result.evidence.organization_id.value).to eq(organization_id)
+    expect(result.evidence.brand_id.value).to eq(brand_id)
     expect(result.evidence.branch_id.value).to eq(branch_id)
     expect(result.evidence.assignment_reference.value).to eq(assignment_id)
     expect(query.calls.first).to include(evaluated_at: evaluated_at)
@@ -62,7 +62,7 @@ RSpec.describe Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeA
   def arguments
     {
       employee_id: employee_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: branch_id,
       evaluated_at: evaluated_at
     }
@@ -75,8 +75,7 @@ RSpec.describe Identity::Infrastructure::Adapters::WorkforceEmployeeBranchScopeA
   def effective_access(branch: branch_id)
     assignment = Workforce::Domain::Aggregates::EmployeeBranchAssignment.reconstitute(
       id: Workforce::Domain::ValueObjects::EmployeeBranchAssignmentId.new(assignment_id),
-      organization_reference: Workforce::Domain::ValueObjects::OrganizationReference.new(organization_id),
-      brand_reference: Workforce::Domain::ValueObjects::BrandReference.new("66666666-6666-4666-8666-666666666666"),
+      brand_reference: Workforce::Domain::ValueObjects::BrandReference.new(brand_id),
       employee_id: Workforce::Domain::ValueObjects::EmployeeId.new(employee_id),
       branch_reference: Workforce::Domain::ValueObjects::BranchReference.new(branch),
       assignment_kind: :primary,

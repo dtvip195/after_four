@@ -6,11 +6,11 @@ module Platform
     module Application
       class CanonicalEventSerializer
         def call(event)
-          raise ArgumentError, "event must be an OrganizationEvent" unless event.is_a?(Contracts::OrganizationEvent)
+          raise ArgumentError, "event must be an BrandEvent" unless event.is_a?(Contracts::BrandEvent)
 
           JSON.generate(
             "event_id" => event.event_id.to_s,
-            "organization_id" => event.organization_reference.to_s,
+            "brand_id" => event.brand_reference.to_s,
             "registration_id" => event.registration_id.to_s,
             "producer_key" => event.producer_key,
             "event_type" => event.event_type,

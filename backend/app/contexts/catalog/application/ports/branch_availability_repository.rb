@@ -3,12 +3,12 @@ module Catalog
     module Ports
       module BranchAvailabilityRepository
         Snapshot = Data.define(
-          :assortment_id, :organization_id, :branch_id, :variant_id, :product_name,
+          :assortment_id, :brand_id, :branch_id, :variant_id, :product_name,
           :variant_name, :available, :version, :last_reason, :expected_restored_at,
           :changed_by_actor_id, :changed_at
         )
         Event = Data.define(
-          :id, :organization_id, :branch_id, :assortment_id, :variant_id,
+          :id, :brand_id, :branch_id, :assortment_id, :variant_id,
           :previous_available, :available, :reason, :expected_restored_at,
           :actor_id, :idempotency_key, :occurred_at
         )

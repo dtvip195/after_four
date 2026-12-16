@@ -35,8 +35,8 @@ class AllowRejectedEmergencyGovernanceReviews < ActiveRecord::Migration[8.1]
             'executed', 'approved', 'rejected', 'expired', 'cancelled', 'superseded')) OR
           (OLD.status = 'awaiting_root' AND NEW.status IN ('scheduled', 'under_review', 'executed',
             'approved', 'rejected', 'expired', 'cancelled', 'superseded')) OR
-          (OLD.status = 'scheduled' AND NEW.status IN ('executed', 'approved', 'expired',
-            'cancelled', 'superseded')) OR
+          (OLD.status = 'scheduled' AND NEW.status IN ('executed', 'approved', 'rejected',
+            'expired', 'cancelled', 'superseded')) OR
           (OLD.status = 'under_review' AND NEW.status IN (#{under_review_terminal_statuses}))
         ) THEN
           RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'Invalid Owner governance proposal transition';

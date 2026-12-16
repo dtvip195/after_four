@@ -4,7 +4,6 @@ import path from "node:path"
 import { expect, type Page } from "@playwright/test"
 
 type CatalogFixture = {
-  organization_id: string
   brand_id: string
   branch_id: string
   other_branch_id: string
@@ -56,12 +55,7 @@ function seedCatalogFixture(): CatalogFixture {
   return JSON.parse(line.slice("E2E_FIXTURE=".length)) as CatalogFixture
 }
 
-function grantCatalogAssurances(username: string) {
-  railsRunner("script/catalog_e2e_grant_assurances.rb", username)
-}
-
-async function grantPosAssurances(page: Page, username: string) {
-  railsRunner("script/pos_frontend_e2e_grant_assurances.rb", username)
+async function refreshPosAuthorization(page: Page) {
   await page.reload()
 }
 
@@ -90,24 +84,24 @@ function expireCatalogSessions(username: string) {
   railsRunner("script/catalog_e2e_expire_sessions.rb", username)
 }
 
-async function unlockCatalogContext(page: Page, fixture: CatalogFixture) {
-  grantCatalogAssurances(fixture.username)
+async function loadCatalogContext(page: Page) {
   await page.reload()
+  const brand = page.getByLabel("Brand")
   const retry = page.getByRole("button", { name: "Thử lại" })
-  if (await retry.isVisible().catch(() => false)) await retry.click()
-  await expect(page.getByLabel("Brand")).toContainText("AF Playwright")
+  await expect(brand.or(retry).first()).toBeVisible()
+  if (await retry.isVisible()) await retry.click()
+  await expect(brand).toContainText("AF Playwright")
   await expect(page.getByLabel("Branch", { exact: true })).toContainText("Playwright Branch")
 }
 
 export {
   drainPreparationDispatches,
   expireCatalogSessions,
-  grantCatalogAssurances,
-  grantPosAssurances,
+  refreshPosAuthorization,
   revokeCatalogSessions,
   seedCatalogFixture,
   signIn,
   signInAs,
-  unlockCatalogContext,
+  loadCatalogContext,
 }
 export type { CatalogFixture }

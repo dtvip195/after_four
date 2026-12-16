@@ -3,7 +3,7 @@
 **Document status:** ACTIVE
 **Applies to:** Windows 11 Production environment construction with `deploy/windows/compose.yml`
 **Verification state:** Static repository/macOS validation complete; PENDING WINDOWS 11 VALIDATION
-**Last static verification:** 2026-12-15 (Asia/Tokyo)
+**Last static verification:** 2026-12-16 (Asia/Tokyo)
 
 This is the authoritative Windows 11 first-build guide. It constructs the Production runtime from an approved release bundle and immutable Linux images. It is not a Development setup, deployment authorization, database-migration approval, Platform Root provisioning approval, public-ingress approval, or go-live approval.
 
@@ -14,9 +14,9 @@ Never use the repository-root `compose.yml` on the Production host. Never copy l
 - The MacBook is the source/build machine. The Windows host normally receives the reviewed `deploy/windows` runtime bundle and five approved Linux images; it does not require a source checkout, Ruby, Node, npm, compilers, or test dependencies.
 - Windows runs Docker Desktop with WSL2 and Linux containers.
 - `C:\AfterFour` is the checked runtime root. WSL sees it as `/mnt/c/AfterFour`.
-- PostgreSQL, Redis, Rails origins, and the public edge have no host-published ports. The private Root edge alone maps loopback `127.0.0.1:8443` for the private Tailscale path.
+- PostgreSQL, Redis, Rails origins, and the public edge have no host-published ports. The private Root edge alone maps its TLS listener on the server's explicit static LAN address and configured port.
 - The public Cloudflare connector is profile-scoped and remains stopped until separately authorized.
-- Platform Root remains private; there is no public Root route or fallback.
+- Platform Root is same-internal-LAN-only; there is no public, VPN, Tailscale or remote-network route or fallback.
 - Provider email delivery defaults to `false` and requires its separate overlay and activation runbook.
 
 Environment construction ends before any of the following unless each has separate approval: migration of a live database, live Platform Root provisioning, import of real business/Customer data, external ingress activation, email activation, or public go-live.
@@ -84,11 +84,11 @@ Required groups are:
 |---|---|
 | Images | `AF_BACKEND_IMAGE`, `AF_FRONTEND_IMAGE`, `AF_POSTGRES_IMAGE`, `AF_REDIS_IMAGE`, `AF_CLOUDFLARED_IMAGE`; use reviewed registry digests, or unique offline release tags whose image IDs match the signed manifest |
 | Public plane | `AF_PUBLIC_APPLICATION_HOST`, HTTPS `AF_PUBLIC_APPLICATION_ORIGIN`, matching `AF_BUSINESS_WEBAUTHN_RP_ID` |
-| Private Root plane | `AF_PRIVATE_ROOT_HOST`, HTTPS `AF_PRIVATE_ROOT_ORIGIN`, matching `AF_PLATFORM_ROOT_WEBAUTHN_RP_ID`; use the approved private Tailscale hostname |
-| Networks | Keep the non-overlapping `AF_*_CIDR` values unless an approved network plan requires different non-overlapping subnets |
+| Private Root plane | Static `AF_PRIVATE_ROOT_LAN_BIND_ADDRESS`, exact `AF_PRIVATE_ROOT_LAN_CIDR`, internal-only `AF_PRIVATE_ROOT_HOST`, HTTPS `AF_PRIVATE_ROOT_ORIGIN`, matching `AF_PLATFORM_ROOT_WEBAUTHN_RP_ID`, Root port, and trusted certificate/key file paths; no VPN range |
+| Networks | Keep the non-overlapping `AF_*_CIDR` values unless an approved network plan requires different non-overlapping subnets; `private_ingress` is dedicated to the host-bound Root edge and `private_root` remains its internal backend upstream |
 | Database | `AF_DATABASE_NAME`, bootstrap user, role prefix, object-owner role; arguments to both generators must match exactly |
 | Notifications | `AF_PLATFORM_NOTIFICATION_CURRENT_KEY_ID` must match the key ID passed to `initialize-secrets.ps1`; keep `PLATFORM_EMAIL_DELIVERY_ENABLED=false` initially |
-| Operations | Private edge loopback port, Rails threads, bounded log size/count; change only from measured capacity and port evidence |
+| Operations | Private edge LAN port, Rails threads, bounded log size/count; change only from measured capacity and port evidence |
 
 Validate placeholder removal without displaying secret files:
 
@@ -169,6 +169,8 @@ Both generators use the Windows cryptographic RNG, refuse partial generation/ove
 | `recovery_database_bootstrap_password` | `initialize-recovery-target.ps1`; isolated `recovery_database` only | Temporary to an approved rehearsal/incident; remove after closure; never reuse for live database |
 | `database_url_restore` | same; one-shot `restore` only | Bound to `recovery_database`; remove after closure; never replace with a live URL |
 | `cloudflared_tunnel_credentials.json` | Cloudflare-issued; `cloudflared` only | Create only at public-ingress activation; protect and rotate/revoke through provider recovery |
+| `private_root_tls_certificate.pem` | Approved internal/public CA; private Root edge only | SAN must contain the exact Root hostname; monitor expiry and retain the issuing-chain/renewal record |
+| `private_root_tls_private_key.pem` | Generated/issued with the Root certificate; private Root edge only | Operator/SYSTEM-only custody; never commit, print or reuse outside this endpoint; replace through the approved PKI incident/renewal process |
 | `resend_api_key` | Provider-issued; email-overlay worker only | Create only at approved email activation; provider rotation/recovery required |
 | `resend_webhook_signing_secret` | Provider-issued; email-overlay backend only | Create only at approved email activation; provider rotation/recovery required |
 
@@ -265,10 +267,12 @@ Then verify:
 - database, security Redis, backend, authentication, worker, and both edges are healthy/stable;
 - the migration head and provisioning check match the approved release;
 - PostgreSQL, Redis, Rails, public edge, Docker API, SSH, and RDP are not publicly listening;
-- only private Root edge loopback `8443` is host-published by Compose;
+- only the private Root TLS edge is published, on the exact static LAN address and configured port;
+- the effective Windows Firewall allow is limited to that local address/port, approved internal LAN CIDR and Private profile, with default inbound denial and no broader matching rule;
+- the internal Root hostname validates against the trusted certificate, and Docker Desktop preserves an address compatible with the configured Nginx LAN allowlist;
 - public/private networks remain separated and Root routes fail on the public plane;
 - containers recover under `restart: unless-stopped` after a controlled process restart;
-- the named operator sign-in, WSL2/Docker Desktop engine, Compose stack, private Serve, and any approved tunnel recover after a controlled Windows reboot;
+- the named operator sign-in, WSL2/Docker Desktop engine, Compose stack, trusted Root TLS endpoint, internal DNS and approved public tunnel recover after a controlled Windows reboot;
 - bounded logs, disk, memory, PostgreSQL, worker queue freshness, and time synchronization are observable;
 - one encrypted off-host backup succeeds and an isolated `recovery` profile restore rehearsal passes;
 - physical-console Root PIN recovery is witnessed without exposing the reset key, PIN, or TOTP material.
@@ -310,10 +314,10 @@ The following are not satisfied by macOS/static review and must remain open unti
 - PowerShell script parsing and execution under the installed Windows PowerShell/PowerShell version;
 - registry pull or offline archive import on the target architecture and exact image identity comparison;
 - first empty-volume PostgreSQL initialization, database role bootstrap, password assignment, migration, privilege apply/check, and persistent-volume restart;
-- real backend/authentication/worker/edge health, private PROXY-v2 path, public Root-negative routing, firewall/listener state, and service resource use;
+- real backend/authentication/worker/edge health, private TLS/SNI/Host behavior, public Root-negative routing, Windows Firewall/listener/source-address state, and service resource use;
 - Windows shutdown/reboot, named operator sign-in, Docker Desktop/WSL service lifecycle, and restart behavior;
 - Task Scheduler plus WSL `bash` backup, age/restic off-host custody, checksum verification, isolated restore, RPO/RTO measurement, and recovery cleanup;
 - physical-console Root recovery, interactive hidden input, operator/service identity separation, audit forwarding, clock synchronization, and witnessed end-to-end recovery;
-- Cloudflare/Tailscale/provider activation, real DNS/TLS/WebAuthn origins, physical devices, and sustained café workflow.
+- Cloudflare/provider activation, internal DNS and trusted Root TLS/WebAuthn origin, same-LAN and off-LAN hostile probes, physical devices, and sustained café workflow.
 
-Status remains **PENDING WINDOWS 11 VALIDATION**. Passing these items still does not itself authorize public go-live.
+Status remains **PENDING WINDOWS 11 VALIDATION**. Production LAN enforcement is **NOT VERIFIED**. Passing these items still does not itself authorize public go-live.

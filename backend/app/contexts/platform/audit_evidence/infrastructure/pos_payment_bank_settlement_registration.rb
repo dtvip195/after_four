@@ -20,8 +20,11 @@ module Platform
           event_version: EVENT_VERSION
         }.freeze
 
-        CATALOG_INSERT_SQL = <<~SQL.chomp.freeze
-          INSERT INTO public.organization_audit_event_catalog (
+        module_function
+
+        def catalog_insert_sql(catalog_table:)
+          <<~SQL.chomp
+          INSERT INTO #{catalog_table} (
             registration_id, producer_key, event_type, event_version, actor_type,
             system_producer_key, system_producer_version, session_reference_mode,
             target_reference_mode, target_type, correlation_mode, causation_mode,
@@ -36,7 +39,8 @@ module Platform
             ARRAY[#{METADATA_KEYS.map { |key| "'#{key}'" }.join(', ')}]::varchar[],
             65536, '#{FAILURE_CLASS}', '#{OWNER_DECISION_REFERENCE}', DATE '#{OWNER_DECISION_DATE}'
           );
-        SQL
+          SQL
+        end
       end
     end
   end

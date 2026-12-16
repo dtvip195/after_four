@@ -73,7 +73,10 @@ class ReworkBrandAccountsAndPermissions < ActiveRecord::Migration[8.1]
         assigned_by_type, assigned_by_id, created_at, updated_at
       )
       SELECT
-        gen_random_uuid(), memberships.owner_identity_id,
+        (array_agg(memberships.id ORDER BY
+          CASE memberships.status WHEN 'active' THEN 0 ELSE 1 END,
+          memberships.effective_from DESC NULLS LAST, memberships.id))[1],
+        memberships.owner_identity_id,
         (array_agg(memberships.brand_id ORDER BY memberships.brand_id))[1],
         CASE WHEN bool_or(memberships.status = 'active') THEN 'active' ELSE 'suspended' END,
         COALESCE(min(memberships.effective_from), min(memberships.created_at)),

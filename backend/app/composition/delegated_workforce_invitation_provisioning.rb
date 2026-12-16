@@ -7,13 +7,13 @@ class DelegatedWorkforceInvitationProvisioning
   def initialize(notification_publisher: PlatformNotificationPublisher.new,
     workforce_access: WorkforceAdministrationComposition.gateway,
     workforce_identity: IdentityAdministrationComposition.workforce_gateway,
-    governance_repository: IdentityAdministrationComposition.governance_repository,
+    identity_gateway: IdentityAdministrationComposition.gateway,
     transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary,
     audit_log: PlatformAdministrationAuditLog.new)
     @notification_publisher = notification_publisher
     @workforce_access = workforce_access
     @workforce_identity = workforce_identity
-    @governance_repository = governance_repository
+    @identity_gateway = identity_gateway
     @transaction_boundary = transaction_boundary
     @audit_log = audit_log
   end
@@ -29,34 +29,32 @@ class DelegatedWorkforceInvitationProvisioning
       delegation = workforce_access.delegation(
         id: delegation_id,
         manager_user_id: context.user_id,
-        organization_id: context.organization_id,
+        brand_id: context.brand_id,
         active_at: now,
         lock: true
       ) || raise(KeyError, "delegation invalid")
-      membership = governance_repository.membership(
-        id: delegation.granted_by_membership_id,
-        brand_id: delegation.brand_id,
-        statuses: "active",
-        lock: true
-      ) || raise(KeyError, "granting Owner membership inactive")
+      assignment = identity_gateway.active_owner_assignment(
+        id: delegation.granted_by_owner_brand_assignment_id,
+        brand_id: delegation.brand_id
+      )
+      raise KeyError, "granting Owner assignment inactive" unless assignment
       unless workforce_identity.active_manager?(
         user_id: context.user_id,
-        organization_id: delegation.organization_id,
         brand_id: delegation.brand_id,
         branch_id: delegation.branch_id,
         now:
       )
-        raise KeyError, "Manager role inactive"
+        raise KeyError, "Manager invitation grant inactive"
       end
 
       record = workforce_access.create_invitation(attributes: {
         brand_id: delegation.brand_id,
-        organization_id: delegation.organization_id,
         branch_id: delegation.branch_id,
-        invited_by_membership_id: membership.id,
+        invited_by_owner_brand_assignment_id: assignment.id,
         issued_by_user_id: context.user_id,
         invitation_delegation_id: delegation.id,
-        role_code: "staff",
+        classification: "staff",
+        permission_profile_revision_id: delegation.permission_profile_revision_id,
         email: required_email(email),
         username: required_text(username, 100),
         token_digest: Digest::SHA256.hexdigest(raw_token),
@@ -75,10 +73,9 @@ class DelegatedWorkforceInvitationProvisioning
         policy_version: "workforce-delegation-v1",
         metadata: {
           brand_id: delegation.brand_id,
-          organization_id: delegation.organization_id,
           branch_id: delegation.branch_id,
           delegation_id: delegation.id,
-          role_code: "staff"
+          permission_profile_revision_id: delegation.permission_profile_revision_id
         },
         occurred_at: now,
         recorded_at: now
@@ -94,9 +91,9 @@ class DelegatedWorkforceInvitationProvisioning
       invitation: {
         id: invitation.id,
         brand_id: invitation.brand_id,
-        organization_id: invitation.organization_id,
         branch_id: invitation.branch_id,
-        role_code: invitation.role_code,
+        classification: invitation.classification,
+        permission_profile_revision_id: invitation.permission_profile_revision_id,
         email: invitation.email,
         username: invitation.username,
         status: invitation.status,
@@ -116,7 +113,7 @@ class DelegatedWorkforceInvitationProvisioning
   private
 
   attr_reader :notification_publisher, :workforce_access, :workforce_identity,
-    :governance_repository, :transaction_boundary, :audit_log
+    :identity_gateway, :transaction_boundary, :audit_log
 
   def required_text(value, maximum)
     text = value.to_s.strip

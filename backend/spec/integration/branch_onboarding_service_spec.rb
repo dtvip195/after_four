@@ -1,17 +1,17 @@
 require "rails_helper"
 
-RSpec.describe BranchOnboardingService do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { create(:brand_record, organization: organization) }
+RSpec.describe BrandManagement::Application::UseCases::ManageBranchOnboarding do
+  let(:brand) { create(:brand_record) }
   let(:branch) do
-    create(:branch_record, brand: brand, organization: organization, platform_status: "suspended")
+    create(:branch_record, brand: brand, platform_status: "suspended")
   end
   let(:actor_id) { SecureRandom.uuid }
-  let(:service) { described_class.new }
+  let(:service) { BranchOnboardingComposition.use_case }
 
   it "keeps a new Branch suspended until every operational prerequisite is present" do
     profile = service.create(
-      branch: branch, actor_type: "brand_owner", actor_id: actor_id
+      branch_id: branch.id, brand_id: brand.id,
+      actor_type: "brand_owner", actor_id: actor_id
     )
 
     configured = service.configure(
@@ -28,20 +28,41 @@ RSpec.describe BranchOnboardingService do
       )
     end.to raise_error(ArgumentError, /prerequisites/)
 
-    manager = create(:identity_user_record, organization_id: organization.id)
-    approver = create(:identity_user_record, organization_id: organization.id)
-    Identity::Infrastructure::Persistence::RoleAssignmentRecord.create!(
-      user_id: manager.id, organization_id: organization.id, brand_id: brand.id,
-      branch_id: branch.id, role_code: "branch_manager", effective_from: 1.minute.ago,
-      owner_approval_reference: SecureRandom.uuid,
-      approved_by_user_id: approver.id
+    owner = Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
+      owner_code: "branch-onboarding-owner",
+      display_name: "Branch Onboarding Owner",
+      status: "active"
+    )
+    manager = create(:identity_user_record, brand_id: brand.id, classification: "manager")
+    permission_profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
+      brand_id: brand.id,
+      name: "Branch manager",
+      description: "Onboarding test profile",
+      status: "active"
+    )
+    permission_revision = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord.create!(
+      permission_profile: permission_profile,
+      brand_id: brand.id,
+      version: 1,
+      status: "published",
+      created_by_owner_identity_id: owner.id,
+      published_at: Time.current
+    )
+    AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
+      user: manager,
+      brand_id: brand.id,
+      branch_id: branch.id,
+      permission_profile_revision: permission_revision,
+      status: "active",
+      assigned_at: Time.current,
+      assigned_by_owner_identity_id: owner.id
     )
     variant = create(:product_variant_record,
       product: create(:product_record, category: create(:category_record, brand_record: brand)))
     create(:catalog_branch_assortment_record,
       branch_record: branch, variant_record: variant, included: true, available: true)
     Catalog::Infrastructure::Persistence::BranchMenuRecord.create!(
-      organization_id: organization.id, brand_id: brand.id, branch_id: branch.id,
+      brand_id: brand.id, branch_id: branch.id,
       publication_status: "published", publication_revision: 1, published_at: Time.current
     )
 
@@ -59,7 +80,7 @@ RSpec.describe BranchOnboardingService do
     expect(active).to include(onboarding_status: "active", ready: true)
     expect(branch.reload.platform_status).to eq("active")
     expect(
-      Organization::Infrastructure::Persistence::BranchOperationalProfileRecord.find_by!(branch_id: branch.id)
+      BrandManagement::Infrastructure::Persistence::BranchOperationalProfileRecord.find_by!(branch_id: branch.id)
     ).to have_attributes(
       created_by_actor_type: "brand_owner", created_by_actor_id: actor_id,
       updated_by_actor_type: "brand_owner", updated_by_actor_id: actor_id

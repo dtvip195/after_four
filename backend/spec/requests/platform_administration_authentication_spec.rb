@@ -136,29 +136,14 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   it "rejects unauthenticated Root commands before accepting target input" do
     post "/api/v1/platform/administration/brands",
       params: { name: "Unauthorized Brand", slug: "unauthorized-brand",
-                organization_name: "Unauthorized Organization" },
+                brand_name: "Unauthorized Brand" },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
-    expect(Organization::Infrastructure::Persistence::BrandRecord
+    expect(BrandManagement::Infrastructure::Persistence::BrandRecord
       .where(slug: "unauthorized-brand")).to be_empty
-  end
-
-  it "keeps Owner invitation token reissue behind Root authentication" do
-    invitation_id = SecureRandom.uuid
-    post "/api/v1/platform/administration/owner-invitations/#{invitation_id}/token-reissue",
-      params: {
-        brand_id: SecureRandom.uuid,
-        owner_identity_id: SecureRandom.uuid,
-        reason: "Original token unavailable"
-      },
-      headers: { "Origin" => "http://localhost:5173" },
-      as: :json
-
-    expect(response).to have_http_status(:unauthorized)
-    expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
   end
 
   it "does not expose a public Root registration route" do
@@ -279,7 +264,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   end
 
   it "rejects unauthenticated Owner administration independently of Root" do
-    get "/api/v1/owner/administration/dashboard", as: :json
+    get "/api/v1/owner/dashboard", as: :json
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
@@ -291,7 +276,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       singleton_key: 1,
       email: "root-business-boundary@example.test",
       display_name: "Root business boundary",
-      webauthn_user_handle: WebAuthn.generate_user_id,
+      webauthn_user_handle: SecureRandom.urlsafe_base64(32),
       status: "active",
       activated_at: Time.current
     )
@@ -336,7 +321,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
 
     10.times do
       post "/api/v1/platform/root/step-up/options",
-        params: { action_code: "platform.owner.invite" },
+        params: { action_code: "platform.owner.create" },
         headers: root_step_up_headers(first_session, ip: "198.51.100.70"),
         as: :json
 
@@ -344,7 +329,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     end
 
     post "/api/v1/platform/root/step-up/options",
-      params: { action_code: "platform.owner.invite" },
+      params: { action_code: "platform.owner.create" },
       headers: root_step_up_headers(first_session, ip: "198.51.100.70"),
       as: :json
 
@@ -352,7 +337,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
 
     post "/api/v1/platform/root/step-up/options",
-      params: { action_code: "platform.owner.invite" },
+      params: { action_code: "platform.owner.create" },
       headers: root_step_up_headers(second_session, ip: "198.51.100.70"),
       as: :json
 
@@ -366,7 +351,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     sessions.first(3).each do |session_evidence|
       10.times do
         post "/api/v1/platform/root/step-up/options",
-          params: { action_code: "platform.owner.invite" },
+          params: { action_code: "platform.owner.create" },
           headers: root_step_up_headers(session_evidence, ip: "198.51.100.71"),
           as: :json
 
@@ -375,7 +360,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     end
 
     post "/api/v1/platform/root/step-up/options",
-      params: { action_code: "platform.owner.invite" },
+      params: { action_code: "platform.owner.create" },
       headers: root_step_up_headers(sessions.last, ip: "198.51.100.71"),
       as: :json
 
@@ -383,48 +368,12 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
   end
 
-  it "returns a specific fail-closed API outcome when final-Owner continuity would be lost" do
-    context = Object.new
-    authentication = double("Owner authentication")
-    administration = double("Owner administration")
-    allow(authentication).to receive(:call).and_return(
-      Identity::Application::Contracts::PrivilegedAuthenticationResult.success(context:)
-    )
-    allow(administration).to receive(:call).and_return(
-      Identity::Application::OwnerAdministrationResult.failure(
-        "final_owner_continuity_required"
-      )
-    )
-    allow(OwnerIdentityComposition).to receive(:authentication_use_case).and_return(authentication)
-    allow(OwnerAdministrationComposition).to receive(:use_case).and_return(administration)
-
-    post "/api/v1/owner/administration/governance-proposals",
-      params: {
-        brand_id: SecureRandom.uuid,
-        action_code: "depart",
-        target_membership_id: SecureRandom.uuid,
-        reason: "Voluntary departure"
-      },
-      headers: {
-        "Origin" => "http://localhost:5173",
-        "X-Owner-CSRF-Token" => "test-csrf"
-      },
-      as: :json
-
-    expect(response).to have_http_status(:conflict)
-    expect(response.parsed_body.dig("error", "code"))
-      .to eq("final_owner_continuity_required")
-    expect(response.parsed_body.dig("error", "message"))
-      .to eq("Owner cuối cùng đang hoạt động không thể rời Brand. Hãy bổ nhiệm và kích hoạt một Owner khác trước.")
-  end
-
-
   def create_active_root_authentication_fixture
     root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord.create!(
       singleton_key: 1,
       email: "root-step-up-rate-limit@example.test",
       display_name: "Root step-up rate limit",
-      webauthn_user_handle: WebAuthn.generate_user_id,
+      webauthn_user_handle: SecureRandom.urlsafe_base64(32),
       status: "active",
       activated_at: Time.current
     )

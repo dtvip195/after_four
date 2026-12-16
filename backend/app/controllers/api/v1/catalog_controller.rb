@@ -23,7 +23,7 @@ module Api
         return unless page_request
         result = PosCatalogReadComposition.query.call(
           scope: Catalog::Application::Contracts::BranchCatalogScope.new(
-            organization_id: current_business_authorization.organization_id,
+            brand_id: current_business_authorization.brand_id,
             branch_id: current_business_authorization.branch_id
           ),
           page_request: page_request
@@ -75,7 +75,7 @@ module Api
 
         next_cursor = commercial_menu_cursor_codec.encode(
           cursor: result.page.next_cursor,
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch_reference.value
         )
         render_api_success(
@@ -196,7 +196,7 @@ module Api
         else
           commercial_menu_cursor_codec.decode(
             token: page[:after],
-            organization_id: current_business_authorization.organization_id,
+            brand_id: current_business_authorization.brand_id,
             branch_id:
           )
         end

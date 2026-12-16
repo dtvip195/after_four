@@ -6,7 +6,7 @@ class PreparationOrdersSnapshotSource
   def initialize(
     query: Orders::Application::Queries::GetPreparationSnapshot.new(
       reader: Orders::Infrastructure::Persistence::ActiveRecordPreparationSnapshotReader.new,
-      branch_organization_resolver: OrderingOrganizationScopeAdapter.new
+      branch_brand_resolver: OrderingBrandScopeAdapter.new
     )
   )
     @query = query
@@ -37,7 +37,7 @@ class PreparationOrdersSnapshotSource
   def map_snapshot(snapshot)
     Port::Snapshot.new(
       order_id: snapshot.order_id,
-      organization_id: snapshot.organization_id,
+      brand_id: snapshot.brand_id,
       branch_id: snapshot.branch_id,
       order_number: snapshot.order_number,
       channel: snapshot.channel,

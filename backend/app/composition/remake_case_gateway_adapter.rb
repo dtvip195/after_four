@@ -1,10 +1,10 @@
 class RemakeCaseGatewayAdapter
   Snapshot = Preparation::Application::Ports::RemakeCaseGateway::Snapshot
 
-  def find(organization_id:, branch_id:, order_id:, case_id:)
+  def find(brand_id:, branch_id:, order_id:, case_id:)
     record = Orders::Infrastructure::Persistence::OrderCancellationCaseRecord.find_by(
       id: case_id,
-      organization_id: organization_id,
+      brand_id: brand_id,
       branch_id: branch_id,
       order_id: order_id
     )

@@ -33,10 +33,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
   await page.route("**/api/v1/pos/catalog-contexts", (route) => json(route, {
     data: {
-      type: "pos_catalog_contexts",
-      id: "organization-stage-d",
+      type: "pos_catalog_context_directory",
+      id: brandId,
       attributes: {
-        organization_name: "AFTER FOUR Hội An",
+        brand_name: "After four",
         brands: [{ id: brandId, name: "After four", branches: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] }],
       },
     },

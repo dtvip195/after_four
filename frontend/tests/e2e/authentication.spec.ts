@@ -5,7 +5,7 @@ import {
   revokeCatalogSessions,
   seedCatalogFixture,
   signIn,
-  unlockCatalogContext,
+  loadCatalogContext,
 } from "./catalog-test-support"
 
 test("the internal Design System requires an authenticated session", async ({ page }) => {
@@ -18,7 +18,7 @@ test("the internal Design System requires an authenticated session", async ({ pa
   await expect(page.getByRole("heading", { name: "Component Showcase" })).toBeVisible()
 })
 
-test("real Identity sign-in fails closed until action-bound MFA exists", async ({ page }) => {
+test("real workforce sign-in uses password authentication and Permission Profile authority", async ({ page }) => {
   const fixture = seedCatalogFixture()
 
   await page.goto("/sign-in")
@@ -31,10 +31,9 @@ test("real Identity sign-in fails closed until action-bound MFA exists", async (
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page).toHaveURL(/\/menu$/)
-  await expect(page.getByText("Cần xác thực tăng cường")).toBeVisible()
-
-  await unlockCatalogContext(page, fixture)
+  await loadCatalogContext(page)
   await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+  await expect(page.getByText("Cần xác thực tăng cường")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Mở menu người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
@@ -44,7 +43,7 @@ test("real Identity sign-in fails closed until action-bound MFA exists", async (
 test("a real authenticated session is rejected on its next protected request after revocation", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  await unlockCatalogContext(page, fixture)
+  await loadCatalogContext(page)
   await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
 
   revokeCatalogSessions(fixture.username)
@@ -65,7 +64,7 @@ test("a real authenticated session is rejected on its next protected request aft
 test("a real authenticated session is rejected on its next protected request after expiry", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  await unlockCatalogContext(page, fixture)
+  await loadCatalogContext(page)
   await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
 
   expireCatalogSessions(fixture.username)

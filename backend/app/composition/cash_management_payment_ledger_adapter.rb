@@ -13,7 +13,7 @@ class CashManagementPaymentLedgerAdapter
     return unless transaction
 
     use_case.call(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       movement_type: "customer_receipt",
@@ -32,7 +32,7 @@ class CashManagementPaymentLedgerAdapter
     return unless transaction
 
     use_case.call(
-      organization_id: authorization.organization_id,
+      brand_id: authorization.brand_id,
       branch_id: authorization.branch_id,
       actor_id: authorization.actor_id,
       movement_type: "cash_refund",

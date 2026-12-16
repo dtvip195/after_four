@@ -44,7 +44,7 @@ module Orders
             change_repository.add(
               Ports::TableReferenceChangeRepository::Change.new(
                 id: id_generator.call,
-                organization_id: authorization.organization_id,
+                brand_id: authorization.brand_id,
                 branch_id: authorization.branch_id,
                 order_id: order.id.to_s,
                 previous_reference: previous,

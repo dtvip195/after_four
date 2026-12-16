@@ -8,15 +8,15 @@ module Platform
           @reader = reader
         end
 
-        def call(organization_reference:, from_recorded_at:, through_recorded_at:, maximum_events:)
+        def call(brand_reference:, from_recorded_at:, through_recorded_at:, maximum_events:)
           validate!(from_recorded_at, through_recorded_at, maximum_events)
           events = reader.read_bounded_range(
-            organization_reference: organization_reference,
+            brand_reference: brand_reference,
             from_recorded_at: from_recorded_at,
             through_recorded_at: through_recorded_at,
             maximum: maximum_events + 1
           )
-          raise Errors::StorageUnavailable unless valid_events?(events, organization_reference)
+          raise Errors::StorageUnavailable unless valid_events?(events, brand_reference)
           raise Errors::ExportTooLarge if events.length > maximum_events
 
           events
@@ -28,10 +28,10 @@ module Platform
 
         attr_reader :reader
 
-        def valid_events?(events, organization_reference)
+        def valid_events?(events, brand_reference)
           events.is_a?(Array) && events.all? do |event|
-            event.is_a?(Contracts::OrganizationEvent) &&
-              event.organization_reference == organization_reference
+            event.is_a?(Contracts::BrandEvent) &&
+              event.brand_reference == brand_reference
           end
         end
 

@@ -309,23 +309,6 @@ module Platform
           raise Application::Errors::DeliveryUnavailable
         end
 
-        def supersede_pending_owner_invitation_delivery(event_reference:, now:)
-          notification = NotificationRecord.lock.find_by(
-            event_type: "owner.invitation.issued",
-            metadata: { "event_reference" => event_reference.to_s }
-          )
-          return unless notification
-
-          delivery = EmailDeliveryRecord.lock.find_by(platform_notification_id: notification.id)
-          return unless delivery&.status == "pending" && delivery.attempt_count.zero? &&
-            delivery.provider_message_id.nil? && delivery.submitted_at.nil?
-
-          delivery.update!(status: "superseded", terminal_at: now, updated_at: now)
-          delivery.id
-        rescue ActiveRecord::ActiveRecordError
-          raise Application::Errors::DeliveryUnavailable
-        end
-
         private
 
         attr_reader :cipher, :renderer, :page_reader, :provider

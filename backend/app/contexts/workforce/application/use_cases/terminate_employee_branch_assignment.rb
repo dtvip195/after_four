@@ -17,7 +17,7 @@ module Workforce
 
           assignment_repository.transaction do
             assignment = assignment_repository.lock(
-              organization_reference: authorization.organization_reference,
+              brand_reference: authorization.brand_reference,
               assignment_id: assignment_id
             )
             terminated = assignment.terminate(

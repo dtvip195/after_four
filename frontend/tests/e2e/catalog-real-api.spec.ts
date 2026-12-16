@@ -5,10 +5,10 @@ import {
   seedCatalogFixture,
   signIn,
   signInAs,
-  unlockCatalogContext,
+  loadCatalogContext,
 } from "./catalog-test-support"
 
-test("Owner manages Catalog and POS consumes the real safely-unavailable menu", async ({ page }) => {
+test("Manager manages Catalog drafts and POS consumes the real safely-unavailable menu", async ({ page }) => {
   const fixture = seedCatalogFixture()
   const suffix = Date.now().toString(36).toUpperCase()
   const categoryCode = `E2E_CAT_${suffix}`
@@ -23,7 +23,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
   const modifierOptionName = `E2E Normal ${suffix}`
 
   await signIn(page, fixture)
-  await unlockCatalogContext(page, fixture)
+  await loadCatalogContext(page)
 
   const categories = page.getByRole("region", { name: "Categories" })
   await categories.getByLabel("Code").first().fill(categoryCode)
@@ -106,7 +106,7 @@ test("Owner manages Catalog and POS consumes the real safely-unavailable menu", 
 test("Catalog and POS layouts stay within mobile and desktop viewports", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
-  await unlockCatalogContext(page, fixture)
+  await loadCatalogContext(page)
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)

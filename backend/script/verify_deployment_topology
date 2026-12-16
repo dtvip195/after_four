@@ -64,6 +64,13 @@ printf '%s\n' '{"proof-v1":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}' > "$
 printf '%s\n' 'YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=' > "$proof_directory/platform_notification_digest_key"
 printf '%s\n' "$security_redis_password" > "$proof_directory/security_redis_password"
 printf '%s\n' "$security_redis_url" > "$proof_directory/security_redis_url"
+openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
+  -subj "/CN=root.after-four.invalid" \
+  -addext "subjectAltName=DNS:root.after-four.invalid" \
+  -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+  -addext "extendedKeyUsage=serverAuth" \
+  -keyout "$proof_directory/private_root_tls_private_key.pem" \
+  -out "$proof_directory/private_root_tls_certificate.pem" >/dev/null 2>&1
 chmod 0600 "$proof_directory"/*
 
 export AF_DATABASE_BOOTSTRAP_PASSWORD_FILE="$proof_directory/database_bootstrap_password"
@@ -82,13 +89,14 @@ export AF_PLATFORM_NOTIFICATION_ENCRYPTION_KEYS_FILE="$proof_directory/platform_
 export AF_PLATFORM_NOTIFICATION_DIGEST_KEY_FILE="$proof_directory/platform_notification_digest_key"
 export AF_SECURITY_REDIS_PASSWORD_FILE="$proof_directory/security_redis_password"
 export AF_SECURITY_REDIS_URL_FILE="$proof_directory/security_redis_url"
+export AF_PRIVATE_ROOT_TLS_CERTIFICATE_FILE="$proof_directory/private_root_tls_certificate.pem"
+export AF_PRIVATE_ROOT_TLS_PRIVATE_KEY_FILE="$proof_directory/private_root_tls_private_key.pem"
 export AF_PROOF_DATABASE="$database_name"
 export AF_PROOF_DATABASE_USER="$database_user"
 export AF_PROOF_PORT="$proof_port"
 export AF_PROOF_PRIVATE_ROOT_PORT="$private_root_port"
 export BROWSER_ORIGIN="https://pos.after-four.invalid"
 export PLATFORM_ROOT_BROWSER_ORIGIN="https://root.after-four.invalid"
-export BUSINESS_WEBAUTHN_RP_ID="pos.after-four.invalid"
 export PLATFORM_WEBAUTHN_RP_ID="root.after-four.invalid"
 export APPLICATION_HOSTS="pos.after-four.invalid,root.after-four.invalid"
 
@@ -110,6 +118,28 @@ probe_edge_endpoint() {
   return 1
 }
 
+probe_private_root_endpoint() {
+  local path="$1"
+  local output_file="$2"
+  local headers_file="$3"
+  local failure_message="$4"
+
+  for _attempt in $(seq 1 30); do
+    if curl --fail --silent --show-error --dump-header "$headers_file" \
+      --output "$output_file" \
+      --cacert "$proof_directory/private_root_tls_certificate.pem" \
+      --resolve "root.after-four.invalid:${private_root_port}:127.0.0.1" \
+      "https://root.after-four.invalid:${private_root_port}${path}"; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  "${compose[@]}" logs private_root_edge backend >&2
+  echo "$failure_message" >&2
+  return 1
+}
+
 expect_http_status() {
   local expected="$1"
   local port="$2"
@@ -118,9 +148,15 @@ expect_http_status() {
   local actual
 
   local protocol_options=(--path-as-is --silent --show-error --output /dev/null --write-out '%{http_code}')
-  [[ "$port" == "$private_root_port" ]] && protocol_options+=(--haproxy-protocol)
-  actual="$(curl "${protocol_options[@]}" --header "Host: ${host}" \
-    "http://127.0.0.1:${port}${path}")"
+  if [[ "$port" == "$private_root_port" ]]; then
+    actual="$(curl "${protocol_options[@]}" \
+      --cacert "$proof_directory/private_root_tls_certificate.pem" \
+      --resolve "${host}:${port}:127.0.0.1" \
+      "https://${host}:${port}${path}")"
+  else
+    actual="$(curl "${protocol_options[@]}" --header "Host: ${host}" \
+      "http://127.0.0.1:${port}${path}")"
+  fi
   [[ "$actual" == "$expected" ]] || {
     echo "unexpected HTTP status for ${host}${path}: expected=${expected} actual=${actual}" >&2
     return 1
@@ -136,10 +172,18 @@ expect_post_status() {
   local actual
 
   local protocol_options=(--path-as-is --silent --show-error --output /dev/null --write-out '%{http_code}')
-  [[ "$port" == "$private_root_port" ]] && protocol_options+=(--haproxy-protocol)
-  actual="$(curl "${protocol_options[@]}" --request POST --header "Host: ${host}" --header "Origin: ${origin}" \
-    --header 'Content-Type: application/json' --data '{}' \
-    "http://127.0.0.1:${port}${path}")"
+  if [[ "$port" == "$private_root_port" ]]; then
+    actual="$(curl "${protocol_options[@]}" --request POST \
+      --cacert "$proof_directory/private_root_tls_certificate.pem" \
+      --resolve "${host}:${port}:127.0.0.1" \
+      --header "Origin: ${origin}" --header 'Content-Type: application/json' --data '{}' \
+      "https://${host}:${port}${path}")"
+  else
+    actual="$(curl "${protocol_options[@]}" --request POST \
+      --header "Host: ${host}" --header "Origin: ${origin}" \
+      --header 'Content-Type: application/json' --data '{}' \
+      "http://127.0.0.1:${port}${path}")"
+  fi
   [[ "$actual" == "$expected" ]] || {
     echo "unexpected POST status for ${host}${path}: expected=${expected} actual=${actual}" >&2
     return 1
@@ -154,6 +198,7 @@ expect_process_route() {
 
   actual="$(docker exec --env "PROBE_ROUTE=${path}" "$container" bin/container-entrypoint \
     bin/rails runner 'begin; print Rails.application.routes.recognize_path(ENV.fetch("PROBE_ROUTE"), method: :post).fetch(:controller); rescue ActionController::RoutingError; print "missing"; end')"
+  [[ "$actual" == "api/v1/errors" ]] && actual="missing"
   [[ "$actual" == "$expected_controller" ]] || {
     echo "route ownership mismatch for ${path}: expected=${expected_controller} actual=${actual}" >&2
     return 1
@@ -193,6 +238,14 @@ verify_plane_specific_frontend_artifacts() {
 
 "${compose[@]}" config --quiet
 "${compose[@]}" build edge
+chmod 0711 "$proof_directory"
+docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
+  --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --security-opt no-new-privileges:true \
+  --mount "type=bind,source=${proof_directory},target=/proof" \
+  after-four-frontend:security-proof -euc '
+    chown 101:101 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem
+    chmod 0400 /proof/private_root_tls_certificate.pem /proof/private_root_tls_private_key.pem
+  '
 "${compose[@]}" run --rm --no-deps edge nginx -t
 "${compose[@]}" run --rm --no-deps private_root_edge nginx -t
 "${compose[@]}" build backend
@@ -318,16 +371,15 @@ done
   exit 1
 }
 
-expect_process_route "$authentication_container" "/api/v1/auth/migration/webauthn/action/options" \
-  "api/v1/business_webauthn"
+expect_process_route "$authentication_container" "/api/v1/auth/session" "api/v1/auth/sessions"
 expect_process_route "$authentication_container" "/api/v1/platform/root/authentication/verification" \
-  "api/v1/errors"
-expect_process_route "$backend_container" "/api/v1/auth/migration/webauthn/action/options" "api/v1/errors"
+  "missing"
+expect_process_route "$backend_container" "/api/v1/auth/session" "missing"
 expect_process_route "$backend_container" "/api/v1/platform/root/authentication/verification" \
   "api/v1/platform_root_authentication"
 expect_process_route "$backend_container" "/api/v1/owner/authentication/verification" \
   "api/v1/owner_authentication"
-expect_process_route "$backend_container" "/api/v1/workforce/migration/webauthn/invitations/acceptance" \
+expect_process_route "$backend_container" "/api/v1/workforce/invitations/acceptance" \
   "api/v1/workforce_invitations"
 
 "${compose[@]}" up --detach edge private_root_edge
@@ -371,9 +423,8 @@ curl --fail --silent --show-error --header "Host: pos.after-four.invalid" \
   "http://127.0.0.1:${proof_port}/" > "$proof_directory/index.html"
 curl --fail --silent --show-error --dump-header "$proof_directory/public-headers.txt" \
   --output /dev/null --header "Host: pos.after-four.invalid" "http://127.0.0.1:${proof_port}/sign-in"
-curl --haproxy-protocol --fail --silent --show-error --dump-header "$proof_directory/private-headers.txt" \
-  --output /dev/null --header "Host: root.after-four.invalid" \
-  "http://127.0.0.1:${private_root_port}/platform/sign-in"
+probe_private_root_endpoint "/platform/sign-in" /dev/null \
+  "$proof_directory/private-headers.txt" "private Root TLS endpoint did not become ready"
 grep -Eiq '^strict-transport-security: max-age=31536000' "$proof_directory/public-headers.txt"
 grep -Eiq '^strict-transport-security: max-age=31536000' "$proof_directory/private-headers.txt"
 grep -Fq '<div id="root"></div>' "$proof_directory/index.html"
@@ -397,14 +448,12 @@ expect_http_status 200 "$private_root_port" "root.after-four.invalid" "/platform
 expect_http_status 401 "$private_root_port" "root.after-four.invalid" "/api/v1/platform/root/session"
 expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/sign-in"
 expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/platform/unknown"
-expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
+expect_post_status 404 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
   "/api/v1/auth/migration/webauthn/authentication/options"
-expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
-  "/api/v1/auth/migration/webauthn/registration/options"
 expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
   "/api/v1/owner/authentication/verification"
 expect_post_status 422 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
-  "/api/v1/workforce/migration/webauthn/invitations/acceptance"
+  "/api/v1/workforce/invitations/acceptance"
 expect_post_status 401 "$private_root_port" "root.after-four.invalid" \
   "https://root.after-four.invalid" "/api/v1/platform/root/authentication/verification"
 
@@ -527,7 +576,7 @@ raise "edge network mismatch" unless
     [ "#{project_name}_public_edge", "#{project_name}_public_ingress" ]
 raise "private Root edge network mismatch" unless
   private_root_edge.dig("NetworkSettings", "Networks").keys.sort ==
-    [ "#{project_name}_private_ingress", "#{project_name}_private_root" ]
+    [ "#{project_name}_private_ingress", "#{project_name}_private_root" ].sort
 raise "database network mismatch" unless database.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
 raise "security Redis network mismatch" unless
   security_redis.dig("NetworkSettings", "Networks").keys == [ "#{project_name}_data" ]
@@ -566,6 +615,9 @@ raise "worker secret mounts differ" unless secret_targets.call(worker) == %w[
 ]
 raise "security Redis secret mounts differ" unless secret_targets.call(security_redis) == %w[
   /run/secrets/security_redis_password
+]
+raise "private Root TLS secret mounts differ" unless secret_targets.call(private_root_edge) == %w[
+  /run/secrets/private_root_tls_certificate /run/secrets/private_root_tls_private_key
 ]
 
 readiness = JSON.parse(File.read(File.join(directory, "readiness.json")))

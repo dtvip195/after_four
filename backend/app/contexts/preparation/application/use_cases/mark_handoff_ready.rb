@@ -10,15 +10,15 @@ module Preparation
           @clock = clock
         end
 
-        def call(organization_id:, branch_id:, ticket_id:, actor_id:, idempotency_key:)
+        def call(brand_id:, branch_id:, ticket_id:, actor_id:, idempotency_key:)
           key = valid_key(idempotency_key)
           existing = repository.find_event(
             branch_id: branch_id, event_type: "ready_confirmed", idempotency_key: key
           )
-          return replay(existing, organization_id, branch_id, ticket_id, actor_id) if existing
+          return replay(existing, brand_id, branch_id, ticket_id, actor_id) if existing
 
           snapshot = repository.mark_ready(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             ticket_id: ticket_id,
             actor_id: actor_id,
@@ -31,15 +31,15 @@ module Preparation
           existing = repository.find_event(
             branch_id: branch_id, event_type: "ready_confirmed", idempotency_key: key
           )
-          replay(existing, organization_id, branch_id, ticket_id, actor_id)
+          replay(existing, brand_id, branch_id, ticket_id, actor_id)
         end
 
         private
 
         attr_reader :repository, :id_generator, :clock
 
-        def replay(event, organization_id, branch_id, ticket_id, actor_id)
-          snapshot = repository.list(organization_id: organization_id, branch_id: branch_id)
+        def replay(event, brand_id, branch_id, ticket_id, actor_id)
+          snapshot = repository.list(brand_id: brand_id, branch_id: branch_id)
             .find { |candidate| candidate.id == event&.handoff_id }
           unless snapshot && snapshot.ticket_id == ticket_id && event.actor_id == actor_id
             raise ArgumentError, "Handoff readiness key has different input"

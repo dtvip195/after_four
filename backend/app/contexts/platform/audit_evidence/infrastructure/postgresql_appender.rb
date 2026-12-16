@@ -8,14 +8,14 @@ module Platform
         include Application::Ports::Appender
 
         SQL = <<~SQL.freeze
-          SELECT * FROM public.audit_evidence_append_organization_event(
+          SELECT * FROM public.audit_evidence_append_brand_event(
             $1::uuid, $2::uuid, $3::uuid, $4::varchar, $5::varchar, $6::varchar,
             $7::varchar, $8::smallint, $9::timestamptz, $10::uuid, $11::uuid,
             $12::uuid, $13::uuid, $14::varchar, $15::uuid, $16::varchar, $17::jsonb
           )
         SQL
         SYSTEM_SQL = <<~SQL.freeze
-          SELECT * FROM public.audit_evidence_append_system_organization_event(
+          SELECT * FROM public.audit_evidence_append_system_brand_event(
             $1::uuid, $2::uuid, $3::uuid, $4::varchar, $5::varchar, $6::varchar,
             $7::varchar, $8::smallint, $9::timestamptz, $10::varchar, $11::smallint,
             $12::uuid, $13::uuid, $14::uuid, $15::varchar, $16::uuid, $17::varchar,
@@ -56,7 +56,7 @@ module Platform
           actor = request.actor_evidence
           [
             event_id,
-            request.organization_reference.to_s,
+            request.brand_reference.to_s,
             registration.registration_id.to_s,
             registration.failure_class,
             registration.producer_key,
@@ -80,7 +80,7 @@ module Platform
           actor = request.actor_evidence
           [
             event_id,
-            request.organization_reference.to_s,
+            request.brand_reference.to_s,
             registration.registration_id.to_s,
             registration.failure_class,
             registration.producer_key,

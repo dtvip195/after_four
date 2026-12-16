@@ -20,10 +20,10 @@ module Identity
           :governance_policy_id,
           :policy_version,
           :target_owner_identity_id,
-          :target_membership_id,
+          :target_assignment_id,
           :action,
           :status,
-          :eligible_membership_ids,
+          :eligible_assignment_ids,
           :approval_threshold,
           :decision_rule,
           :root_countersign_required,
@@ -44,7 +44,7 @@ module Identity
         Decision = Data.define(
           :decider_type,
           :decider_id,
-          :decider_membership_id,
+          :decider_assignment_id,
           :decision,
           :reason,
           :authentication_session_id,
@@ -52,7 +52,7 @@ module Identity
           :decided_at
         )
 
-        Membership = Data.define(
+        Assignment = Data.define(
           :id,
           :brand_id,
           :owner_identity_id,

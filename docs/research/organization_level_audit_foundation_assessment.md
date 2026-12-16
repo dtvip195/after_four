@@ -50,8 +50,8 @@ The actor check permits only `user` with a non-null actor UUID or `system` with 
 
 The only production writers found are context-specific adapters in Orders, Payments, and Preparation. Each context owns a narrow Application audit port, but each Infrastructure adapter directly invokes the root `AuditEvent` Active Record model:
 
-- Orders writes order creation, confirmation, hold, and payment-window expiry ([adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_audit_log.rb)).
-- Payments writes amount mismatch and confirmation/late-success evidence ([adapter](../../backend/app/contexts/payments/infrastructure/adapters/active_record_audit_log.rb)).
+- Orders writes order creation, confirmation, hold, and payment-window expiry ([retained Branch adapter](../../backend/app/contexts/orders/infrastructure/adapters/active_record_branch_audit_log.rb)).
+- Payments writes canonical settlement evidence ([current adapter](../../backend/app/composition/payment_audit_adapter.rb)).
 - Preparation writes and queries dispatch/retry evidence ([adapter](../../backend/app/contexts/preparation/infrastructure/adapters/active_record_audit_log.rb)).
 
 This is a known architecture seam, not a suitable ownership model to copy into Identity, Workforce, or Organization. The strict Packwerk packages currently depend on the root package, which is where `AuditEvent` lives; there is no dedicated audit package ([package manifests](../../backend/app/contexts)). No general production audit reader, search endpoint, export path, controller, or policy was found. Preparation's existence query is workflow idempotency evidence, not human audit access.

@@ -25,7 +25,7 @@ module Payments
               decision: decision,
               reason_digest: reason_digest,
               case_id: case_id,
-              organization_id: authorization.organization_id,
+              brand_id: authorization.brand_id,
               branch_id: authorization.branch_id,
               order_id: order_id,
               authorization: authorization,

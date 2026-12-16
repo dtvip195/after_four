@@ -15,7 +15,7 @@ module Customers
           @privacy_case_record_class = privacy_case_record_class
         end
 
-        def call(branch_ids:, organization_ids:)
+        def call(branch_ids:, brand_ids:)
           profiles_created_by_branch = profile_record_class
             .where(created_branch_id: branch_ids)
             .group(:created_branch_id)
@@ -26,9 +26,9 @@ module Customers
           Result.new(
             profiles_created_by_branch: profiles_created_by_branch,
             active_customers: profile_record_class
-              .where(organization_id: organization_ids, lifecycle_status: "active").count,
+              .where(brand_id: brand_ids, lifecycle_status: "active").count,
             open_privacy_cases: privacy_case_record_class
-              .where(organization_id: organization_ids, status: OPEN_PRIVACY_STATUSES).count
+              .where(brand_id: brand_ids, status: OPEN_PRIVACY_STATUSES).count
           )
         end
 

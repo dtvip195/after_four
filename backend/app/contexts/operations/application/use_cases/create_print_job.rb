@@ -19,7 +19,7 @@ module Operations
         end
 
         def call(
-          organization_id:, branch_id:, source_kind:, source_id:, actor_id:, idempotency_key:,
+          brand_id:, branch_id:, source_kind:, source_id:, actor_id:, idempotency_key:,
           original_print_job_id: nil, reprint_reason: nil
         )
           key = valid_key(idempotency_key)
@@ -31,13 +31,13 @@ module Operations
           )
           if existing_event
             return replay(
-              existing_event, organization_id, branch_id, source_kind, source_id, actor_id,
+              existing_event, brand_id, branch_id, source_kind, source_id, actor_id,
               requested_original_id, requested_reason
             )
           end
 
           document, original_id, reason, original_fingerprint = document_for(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             source_kind: source_kind,
             source_id: source_id,
@@ -47,7 +47,7 @@ module Operations
           fingerprint = original_fingerprint || Digest::SHA256.hexdigest(JSON.generate(document.snapshot))
           snapshot = repository.create(
             id: id_generator.call,
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             original_print_job_id: original_id,
             source_kind: document.source_kind,
@@ -67,7 +67,7 @@ module Operations
             branch_id: branch_id, event_type: "requested", idempotency_key: key
           )
           replay(
-            existing_event, organization_id, branch_id, source_kind, source_id, actor_id,
+            existing_event, brand_id, branch_id, source_kind, source_id, actor_id,
             requested_original_id, requested_reason
           )
         end
@@ -77,12 +77,12 @@ module Operations
         attr_reader :repository, :source, :id_generator, :clock
 
         def document_for(
-          organization_id:, branch_id:, source_kind:, source_id:, original_print_job_id:,
+          brand_id:, branch_id:, source_kind:, source_id:, original_print_job_id:,
           reprint_reason:
         )
           if original_print_job_id
             original = repository.find(
-              organization_id: organization_id, branch_id: branch_id, id: original_print_job_id
+              brand_id: brand_id, branch_id: branch_id, id: original_print_job_id
             )
             raise Ports::PrintJobRepository::NotFound unless original
             unless original.source_kind == source_kind && original.source_id == source_id
@@ -101,11 +101,11 @@ module Operations
         end
 
         def replay(
-          event, organization_id, branch_id, source_kind, source_id, actor_id,
+          event, brand_id, branch_id, source_kind, source_id, actor_id,
           original_print_job_id, reprint_reason
         )
           snapshot = event && repository.find(
-            organization_id: organization_id, branch_id: branch_id, id: event.job_id
+            brand_id: brand_id, branch_id: branch_id, id: event.job_id
           )
           unless snapshot && snapshot.source_kind == source_kind && snapshot.source_id == source_id &&
               event.actor_id == actor_id && snapshot.original_print_job_id == original_print_job_id &&

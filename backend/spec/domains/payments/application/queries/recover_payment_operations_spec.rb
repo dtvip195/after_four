@@ -6,19 +6,24 @@ RSpec.describe Payments::Application::Queries::RecoverPaymentOperations do
   let(:case_id) { "22222222-2222-4222-8222-222222222222" }
   let(:refund_id) { "33333333-3333-4333-8333-333333333333" }
   let(:now) { Time.now.utc.change(usec: 0) }
-  let(:authorization) { build_authorization(:owner) }
+  let(:authorization) do
+    build_authorization(
+      %w[pos.payments.review.read pos.payments.refund.approve pos.payments.refund.execute]
+    )
+  end
 
-  def build_authorization(authority_kind)
+  def build_authorization(granted_capabilities)
     Payments::Application::Contracts::FinancialOperationAuthorization.__send__(
       :issue,
       actor_id: "44444444-4444-4444-8444-444444444444",
-      organization_id: "55555555-5555-4555-8555-555555555555",
+      brand_id: "55555555-5555-4555-8555-555555555555",
       branch_id: "66666666-6666-4666-8666-666666666666",
       session_id: "77777777-7777-4777-8777-777777777777",
       correlation_id: "88888888-8888-4888-8888-888888888888",
       capability: "pos.payments.review.read",
-      authority_kind: authority_kind,
-      role_assignment_reference: "99999999-9999-4999-8999-999999999999",
+      authority_kind: :permission_profile,
+      membership_reference: "99999999-9999-4999-8999-999999999999",
+      granted_capabilities:,
       employee_reference: nil,
       assurance_reference: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       authorized_at: now
@@ -148,7 +153,7 @@ RSpec.describe Payments::Application::Queries::RecoverPaymentOperations do
     )
   end
 
-  it "does not advertise Owner-only Refund approval to a Branch Manager" do
+  it "does not advertise Refund approval without the explicit Permission Profile grant" do
     request = fact(
       id: refund_id,
       type: "payment_refund_requested",
@@ -158,12 +163,12 @@ RSpec.describe Payments::Application::Queries::RecoverPaymentOperations do
       related_id: refund_id,
       amount: 20_000
     )
-    manager_authorization = build_authorization(:branch_manager)
+    read_authorization = build_authorization([ "pos.payments.review.read" ])
     reader = instance_double(port, list: [ request ])
 
     result = described_class.new(reader: reader, clock: -> { now }).call(
       order_id: order_id,
-      authorization: manager_authorization,
+      authorization: read_authorization,
       session_secret: "secret"
     )
 

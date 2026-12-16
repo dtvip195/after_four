@@ -23,9 +23,9 @@ module Inventory
         Audit = AuditEventRecord
 
         def dashboard(
-          organization_id:, branch_id:, from:, to:, movement_cursor: nil, movement_limit: nil
+          brand_id:, branch_id:, from:, to:, movement_cursor: nil, movement_limit: nil
         )
-          scope = { organization_id: organization_id, branch_id: branch_id }
+          scope = { brand_id: brand_id, branch_id: branch_id }
           materials = Material.where(scope).order(:code).map { |record| material_snapshot(record) }
           positions = Position.where(scope).includes(:material).order("inventory_materials.code").references(:material)
             .map { |record| position_snapshot(record) }
@@ -60,13 +60,13 @@ module Inventory
           }.freeze
         end
 
-        def cost_report(organization_id:, branch_id:, from:, to:)
-          cost_visibility({ organization_id: organization_id, branch_id: branch_id }, from, to)
+        def cost_report(brand_id:, branch_id:, from:, to:)
+          cost_visibility({ brand_id: brand_id, branch_id: branch_id }, from, to)
         end
 
-        def consumption_sales_facts(organization_id:, branch_id:, from:, to:)
+        def consumption_sales_facts(brand_id:, branch_id:, from:, to:)
           scope = Consumption.where(
-            organization_id: organization_id,
+            brand_id: brand_id,
             branch_id: branch_id,
             status: "posted"
           )
@@ -84,7 +84,7 @@ module Inventory
         end
 
         def create_material(
-          organization_id:, branch_id:, actor_id:, id:, attributes:, idempotency_key:, now:
+          brand_id:, branch_id:, actor_id:, id:, attributes:, idempotency_key:, now:
         )
           input = canonical_hash(attributes)
           fingerprint = fingerprint("material.create", input)
@@ -99,7 +99,7 @@ module Inventory
             factor = positive_decimal(input.fetch("purchase_to_base_factor"), "Purchase conversion factor")
             record = Material.create!(
               id: id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               code: code(input.fetch("code")),
               name: text(input.fetch("name"), 160, "Material name"),
@@ -131,7 +131,7 @@ module Inventory
             end
             Position.create!(
               id: SecureRandom.uuid,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               inventory_material_id: record.id,
               base_unit: record.base_unit,
@@ -156,7 +156,7 @@ module Inventory
         end
 
         def create_supplier(
-          organization_id:, branch_id:, actor_id:, id:, attributes:, idempotency_key:, now:
+          brand_id:, branch_id:, actor_id:, id:, attributes:, idempotency_key:, now:
         )
           input = canonical_hash(attributes)
           fingerprint = fingerprint("supplier.create", input)
@@ -166,7 +166,7 @@ module Inventory
 
             record = Supplier.create!(
               id: id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               code: code(input.fetch("code")),
               name: text(input.fetch("name"), 160, "Supplier name"),
@@ -194,7 +194,7 @@ module Inventory
         end
 
         def create_recipe(
-          organization_id:, branch_id:, actor_id:, id:, component_ids:, attributes:,
+          brand_id:, branch_id:, actor_id:, id:, component_ids:, attributes:,
           idempotency_key:, now:
         )
           input = canonical_hash(attributes)
@@ -206,7 +206,7 @@ module Inventory
             component_input = input.fetch("components")
             material_ids = component_input.map { |item| uuid(item.fetch("material_id")) }
             materials = Material.lock.where(
-              organization_id: organization_id, branch_id: branch_id, id: material_ids
+              brand_id: brand_id, branch_id: branch_id, id: material_ids
             ).index_by { |record| record.id.to_s }
             if materials.length != material_ids.uniq.length
               raise Application::Ports::Repository::NotFound, "Recipe material is outside the Branch"
@@ -216,7 +216,7 @@ module Inventory
               .maximum(:version_number).to_i + 1
             domain = Domain::RecipeVersion.draft(
               id: id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               catalog_variant_id: variant_id,
               version_number: version_number,
@@ -243,7 +243,7 @@ module Inventory
             end
             record = Recipe.create!(
               id: domain.id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               catalog_variant_id: domain.catalog_variant_id,
               version_number: domain.version_number,
@@ -283,7 +283,7 @@ module Inventory
         end
 
         def transition_recipe(
-          organization_id:, branch_id:, actor_id:, recipe_id:, transition:, expected_version:,
+          brand_id:, branch_id:, actor_id:, recipe_id:, transition:, expected_version:,
           effective_at:, idempotency_key:, now:
         )
           input = {
@@ -307,7 +307,7 @@ module Inventory
             return [ replay, true ] if replay
 
             record = Recipe.includes(:components).lock.find_by(
-              id: uuid(recipe_id), organization_id: organization_id, branch_id: branch_id
+              id: uuid(recipe_id), brand_id: brand_id, branch_id: branch_id
             ) || raise(Application::Ports::Repository::NotFound)
             domain = recipe_domain(record)
             case transition
@@ -319,7 +319,7 @@ module Inventory
               activation_time = parse_time(effective_at)
               domain.activate(expected_version: expected_version, effective_at: activation_time, now: now)
               current = Recipe.lock.where(
-                organization_id: organization_id,
+                brand_id: brand_id,
                 branch_id: branch_id,
                 catalog_variant_id: record.catalog_variant_id,
                 status: "effective"
@@ -352,7 +352,7 @@ module Inventory
         end
 
         def receive_goods(
-          organization_id:, branch_id:, actor_id:, receipt_id:, line_ids:, movement_ids:,
+          brand_id:, branch_id:, actor_id:, receipt_id:, line_ids:, movement_ids:,
           attributes:, idempotency_key:, now:
         )
           input = canonical_hash(attributes)
@@ -362,7 +362,7 @@ module Inventory
             return [ replay, true ] if replay
 
             supplier = Supplier.lock.find_by(
-              id: uuid(input.fetch("supplier_id")), organization_id: organization_id,
+              id: uuid(input.fetch("supplier_id")), brand_id: brand_id,
               branch_id: branch_id, active: true
             ) || raise(Application::Ports::Repository::NotFound)
             lines = input.fetch("lines")
@@ -371,13 +371,13 @@ module Inventory
             end
             material_ids = lines.map { |line| uuid(line.fetch("material_id")) }.uniq.sort
             materials = Material.lock.where(
-              id: material_ids, organization_id: organization_id, branch_id: branch_id, active: true
+              id: material_ids, brand_id: brand_id, branch_id: branch_id, active: true
             ).index_by { |record| record.id.to_s }
             raise Application::Ports::Repository::NotFound unless materials.length == material_ids.length
 
             receipt = Receipt.create!(
               id: receipt_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               inventory_supplier_id: supplier.id,
               supplier_document_reference: optional_text(input["supplier_document_reference"], 200),
@@ -412,7 +412,7 @@ module Inventory
         end
 
         def create_stocktake(
-          organization_id:, branch_id:, actor_id:, stocktake_id:, line_ids:, attributes:,
+          brand_id:, branch_id:, actor_id:, stocktake_id:, line_ids:, attributes:,
           idempotency_key:, now:
         )
           input = canonical_hash(attributes)
@@ -427,14 +427,14 @@ module Inventory
             end
             material_ids = lines.map { |line| uuid(line.fetch("material_id")) }.uniq.sort
             materials = Material.where(
-              id: material_ids, organization_id: organization_id, branch_id: branch_id, active: true
+              id: material_ids, brand_id: brand_id, branch_id: branch_id, active: true
             ).index_by { |record| record.id.to_s }
             raise Application::Ports::Repository::NotFound unless materials.length == material_ids.length
             positions = Position.where(branch_id: branch_id, inventory_material_id: material_ids)
               .index_by { |record| record.inventory_material_id.to_s }
             stocktake = Stocktake.create!(
               id: stocktake_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               status: "counted",
               cutoff_at: now,
@@ -475,7 +475,7 @@ module Inventory
         end
 
         def post_stocktake(
-          organization_id:, branch_id:, actor_id:, stocktake_id:, reason:, expected_version:,
+          brand_id:, branch_id:, actor_id:, stocktake_id:, reason:, expected_version:,
           movement_ids:, idempotency_key:, now:
         )
           input = { stocktake_id: stocktake_id.to_s, reason: reason.to_s,
@@ -486,7 +486,7 @@ module Inventory
             return [ replay, true ] if replay
 
             stocktake = Stocktake.includes(:lines).lock.find_by(
-              id: uuid(stocktake_id), organization_id: organization_id, branch_id: branch_id
+              id: uuid(stocktake_id), brand_id: brand_id, branch_id: branch_id
             ) || raise(Application::Ports::Repository::NotFound)
             unless stocktake.status == "counted"
               raise Domain::Errors::RuleViolation.new("invalid_state_transition", "Stocktake is already posted")
@@ -562,7 +562,7 @@ module Inventory
         end
 
         def record_waste(
-          organization_id:, branch_id:, actor_id:, waste_id:, movement_id:, attributes:,
+          brand_id:, branch_id:, actor_id:, waste_id:, movement_id:, attributes:,
           idempotency_key:, now:
         )
           input = canonical_hash(attributes)
@@ -572,7 +572,7 @@ module Inventory
             return [ replay, true ] if replay
 
             material = Material.find_by(
-              id: uuid(input.fetch("material_id")), organization_id: organization_id,
+              id: uuid(input.fetch("material_id")), brand_id: brand_id,
               branch_id: branch_id, active: true
             ) || raise(Application::Ports::Repository::NotFound)
             measurement = Domain::Measurement.new(
@@ -604,7 +604,7 @@ module Inventory
             persist_position!(position, domain, sequence, now)
             waste = Waste.create!(
               id: waste_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               inventory_material_id: material.id,
               reason_code: enum(input.fetch("reason_code"),
@@ -634,7 +634,7 @@ module Inventory
         end
 
         def consume_preparation_item(
-          organization_id:, branch_id:, actor_id:, ticket_id:, item_id:, order_id:,
+          brand_id:, branch_id:, actor_id:, ticket_id:, item_id:, order_id:,
           source_order_item_id:, catalog_variant_id:, sold_quantity:, idempotency_key:,
           recognized_at:, consumption_id:, movement_ids:, line_ids:
         )
@@ -643,7 +643,7 @@ module Inventory
             return { status: existing.status, replayed: true } if existing
 
             recipe = Recipe.includes(:components).where(
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               catalog_variant_id: catalog_variant_id,
               status: %w[effective superseded]
@@ -671,7 +671,7 @@ module Inventory
             end
             consumption = Consumption.create!(
               id: consumption_id,
-              organization_id: organization_id,
+              brand_id: brand_id,
               branch_id: branch_id,
               preparation_ticket_id: ticket_id,
               preparation_item_id: item_id,
@@ -837,7 +837,7 @@ module Inventory
         )
           Movement.create!(
             id: id,
-            organization_id: position.organization_id,
+            brand_id: position.brand_id,
             branch_id: position.branch_id,
             inventory_material_id: position.inventory_material_id,
             sequence_number: sequence,
@@ -882,7 +882,7 @@ module Inventory
         def recipe_domain(record)
           Domain::RecipeVersion.new(
             id: record.id,
-            organization_id: record.organization_id,
+            brand_id: record.brand_id,
             branch_id: record.branch_id,
             catalog_variant_id: record.catalog_variant_id,
             version_number: record.version_number,
@@ -1095,7 +1095,7 @@ module Inventory
         )
           Audit.create!(
             id: SecureRandom.uuid,
-            organization_id: scope.organization_id,
+            brand_id: scope.brand_id,
             branch_id: scope.branch_id,
             event_type: event_type,
             subject_type: subject_type,

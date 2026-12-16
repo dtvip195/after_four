@@ -65,11 +65,11 @@ module Identity
           @session_connection_class = session_connection_class
         end
 
-        def sign_in(organization_id:, username:, password:)
+        def sign_in(brand_id:, username:, password:)
           execute(
             credential_connection_class,
             SIGN_IN_SQL,
-            [ organization_id, username, password ]
+            [ brand_id, username, password ]
           ).first
         end
 

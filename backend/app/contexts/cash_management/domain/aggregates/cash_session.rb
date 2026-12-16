@@ -8,7 +8,7 @@ module CashManagement
         ].freeze
         UUID_FORMAT = Entities::CashMovement::UUID_FORMAT
 
-        attr_reader :id, :organization_id, :branch_id, :drawer_id, :operating_day,
+        attr_reader :id, :brand_id, :branch_id, :drawer_id, :operating_day,
           :custodian_actor_id, :opening_amount, :status, :movements, :count_id,
           :counted_by_actor_id, :counted_amount, :variance_amount, :count_reason,
           :discrepancy_disposition, :disposition_reason, :disposition_actor_id,
@@ -20,7 +20,7 @@ module CashManagement
         end
 
         def initialize(
-          id:, organization_id:, branch_id:, drawer_id:, operating_day:,
+          id:, brand_id:, branch_id:, drawer_id:, operating_day:,
           custodian_actor_id:, opening_amount:, opened_at:, status:, movements:,
           count_id: nil, counted_by_actor_id: nil, counted_amount: nil,
           variance_amount: nil, count_reason: nil, discrepancy_disposition: nil,
@@ -29,7 +29,7 @@ module CashManagement
           closed_by_actor_id: nil, closed_at: nil
         )
           @id = uuid(id, "Cash Session identity")
-          @organization_id = uuid(organization_id, "Organization identity")
+          @brand_id = uuid(brand_id, "Brand identity")
           @branch_id = uuid(branch_id, "Branch identity")
           @drawer_id = uuid(drawer_id, "Cash Drawer identity")
           @custodian_actor_id = uuid(custodian_actor_id, "Custodian identity")
@@ -90,7 +90,7 @@ module CashManagement
           end
           if unresolved_discrepancy
             raise Errors::RuleViolation.new(
-              "cash_disposition_required", "Owner disposition is required before cash custody may continue"
+              "cash_disposition_required", "An explicit cash-disposition grant is required before cash custody may continue"
             )
           end
           timestamp(at, "Count time")
@@ -130,8 +130,10 @@ module CashManagement
         def disposition!(actor_id:, authority_kind:, classification:, reason:, at:)
           disposable_status = %w[open discrepancy_review handover_pending].include?(status) ||
             (status == "closed" && forced_close)
-          unless disposable_status && authority_kind == :owner && DISPOSITIONS.include?(classification)
-            raise Errors::RuleViolation.new("cash_disposition_not_allowed", "Owner disposition is required")
+          unless disposable_status && authority_kind == :permission_profile && DISPOSITIONS.include?(classification)
+            raise Errors::RuleViolation.new(
+              "cash_disposition_not_allowed", "An explicit cash-disposition grant is required"
+            )
           end
           normalized_reason = bounded_reason!(
             reason,
@@ -148,14 +150,16 @@ module CashManagement
         end
 
         def close!(actor_id:, authority_kind:, at:, unresolved_discrepancy: false)
-          unless %i[owner branch_manager].include?(authority_kind)
+          unless authority_kind == :permission_profile
             raise Errors::RuleViolation.new("cash_close_not_allowed", "Cash Session close authority is required")
           end
           unless %w[counting discrepancy_review].include?(status) && !counted_amount.nil?
             raise Errors::RuleViolation.new("cash_count_required", "A Cash count is required before close")
           end
           if unresolved_discrepancy || (variance_amount != 0 && discrepancy_disposition.nil?)
-            raise Errors::RuleViolation.new("cash_disposition_required", "Owner disposition is required before close")
+            raise Errors::RuleViolation.new(
+              "cash_disposition_required", "An explicit cash-disposition grant is required before close"
+            )
           end
           closed_at = timestamp(at, "Close time")
 
@@ -166,8 +170,10 @@ module CashManagement
         end
 
         def force_close!(actor_id:, authority_kind:, actual_amount:, reason:, at:)
-          unless authority_kind == :owner
-            raise Errors::RuleViolation.new("cash_force_close_not_allowed", "Owner forced-close authority is required")
+          unless authority_kind == :permission_profile
+            raise Errors::RuleViolation.new(
+              "cash_force_close_not_allowed", "An explicit force-close grant is required"
+            )
           end
           unless %w[open counting discrepancy_review handover_pending].include?(status)
             raise Errors::RuleViolation.new("cash_force_close_not_allowed", "Cash Session cannot be forced closed")
@@ -206,7 +212,7 @@ module CashManagement
           end
           if unresolved_discrepancy
             raise Errors::RuleViolation.new(
-              "cash_disposition_required", "Owner disposition is required before cash custody may continue"
+              "cash_disposition_required", "An explicit cash-disposition grant is required before cash custody may continue"
             )
           end
           if incoming == outgoing
@@ -243,7 +249,7 @@ module CashManagement
           end
           if unresolved_discrepancy
             raise Errors::RuleViolation.new(
-              "cash_disposition_required", "Owner disposition is required before handover acceptance"
+              "cash_disposition_required", "An explicit cash-disposition grant is required before handover acceptance"
             )
           end
           closed_at = timestamp(at, "Handover acceptance time")
@@ -301,10 +307,10 @@ module CashManagement
               "cash_session_required", "An open Cash Session is required for cash movement"
             )
           end
-          if movement_type == "cash_refund" && actor != custodian_actor_id && authority_kind != :owner
+          if movement_type == "cash_refund" && actor != custodian_actor_id && authority_kind != :permission_profile
             raise Errors::RuleViolation.new(
               "cash_refund_custody_required",
-              "Cash Refund executor must be the current custodian or an Owner recovery actor"
+              "Cash Refund executor must be the current custodian or have the explicit recovery grant"
             )
           end
           append_movement!(

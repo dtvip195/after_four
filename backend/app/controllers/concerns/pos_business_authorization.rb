@@ -2,7 +2,7 @@ module PosBusinessAuthorization
   extend ActiveSupport::Concern
 
   HIDDEN_DENIAL_REASONS = %i[
-    organization_scope_denied
+    brand_scope_denied
     authority_absent
     workforce_ineligible
   ].freeze
@@ -15,13 +15,6 @@ module PosBusinessAuthorization
 
   def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
     action_intent: nil)
-    permission_profile_context =
-      current_authorization_context&.brand_id.present? &&
-      current_authorization_context&.workforce_branch_membership_id.present?
-    action_assurance_reference = permission_profile_context ? nil :
-      resolve_action_assurance_reference(action_intent)
-    return false if action_intent && !permission_profile_context && action_assurance_reference.nil?
-
     authorization_request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
       context: current_authorization_context,
       capability: capability,
@@ -29,9 +22,7 @@ module PosBusinessAuthorization
       resource_branch_id: resource_branch_reference,
       correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
         pos_correlation_reference
-      ),
-      action_intent: permission_profile_context ? nil : action_intent,
-      action_assurance_reference:
+      )
     )
     result = IdentityComposition.business_authorization_use_case.call(
       context: current_authorization_context,
@@ -48,22 +39,6 @@ module PosBusinessAuthorization
   rescue Identity::Application::Errors::UnexpectedFailure
     render_internal_error
     false
-  end
-
-  def resolve_action_assurance_reference(action_intent)
-    return nil unless action_intent
-
-    value = request.headers["X-Action-Assurance"]
-    unless Identity::Application::Contracts::SafeFailureReference.valid_value?(value)
-      render_api_error(
-        code: "action_step_up_required",
-        message: "Xác thực lại thao tác nhạy cảm trước khi tiếp tục.",
-        status: :forbidden
-      )
-      return nil
-    end
-
-    Identity::Application::Contracts::SafeFailureReference.new(value)
   end
 
   def render_pos_authorization_failure(result)

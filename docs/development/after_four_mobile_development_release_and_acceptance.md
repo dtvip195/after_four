@@ -24,7 +24,7 @@ EXPO_PUBLIC_API_URL=http://127.0.0.1:3000
 # EXPO_PUBLIC_API_URL=http://10.0.2.2:3000
 
 # Optional public convenience identifier
-EXPO_PUBLIC_ORGANIZATION_ID=
+EXPO_PUBLIC_BRAND_ID=
 ```
 
 Physical devices should use an HTTPS development origin reachable from the device. Do not expose Rails directly to a public network or disable TLS verification.
@@ -62,7 +62,7 @@ Use only disposable/test data. The app expects the existing split routing:
 - the runtime process handles Session hydration/revocation and business APIs; and
 - both are presented through the configured application origin.
 
-The backend must have an active Staff User, effective employee link/Branch assignment, Staff role assignment, published Branch menu and the relevant POS fixtures. Do not use a Platform Root credential. Owner/Manager workflows will remain denied until native passkey assurance exists.
+The backend must have an active Staff User, effective employee link/Branch assignment, active Branch membership pinned to a published Permission Profile revision, a published Branch menu, and the relevant POS fixtures. Do not use Platform Root or Owner credentials. The exact Permission Profile capabilities determine the available workflow; ordinary accounts do not require passkey assurance.
 
 ## 4. Automated and E2E checks
 
@@ -72,7 +72,7 @@ The prepared Maestro flow is `apps/mobile/e2e/staff-pos.yaml`. Run it only again
 
 ```bash
 MAESTRO_APP_ID=com.afterfour.pos.dev \
-ORGANIZATION_ID=<disposable-organization-uuid> \
+BRAND_ID=<disposable-brand-uuid> \
 STAFF_USERNAME=<disposable-staff> \
 STAFF_PASSWORD=<disposable-password> \
   maestro test e2e/staff-pos.yaml

@@ -7,10 +7,10 @@ Stable business language for the AFTER FOUR cafe chain. Implementation and secur
 ## Language
 
 **Branch Assignment**:  
-The Workforce-owned, effective-dated relationship showing that an Employee is eligible to work at a Branch, as a primary or temporary assignment. It does not grant capabilities by itself and is not a Role Assignment.
+The Workforce-owned, effective-dated relationship showing that an Employee is eligible to work at a Branch, as a primary or temporary assignment. It does not grant capabilities by itself and is distinct from an Identity-owned Branch Membership.
 
 **Branch Manager**:  
-An active authorization role limited to explicitly assigned Branches.  
+An active Workforce User whose Branch Membership references a published Permission Profile with manager capabilities.
 _Avoid_: Manager, Store Manager
 
 **Employee**:  
@@ -26,49 +26,34 @@ An Owner-controlled end to User access with no automatic return. Historical Empl
 _Avoid_: deletion, temporary lock
 
 **Invitation Delegation**:  
-Time-limited Owner-granted authority for an active Branch Manager to invite Staff to that manager's assigned Branches. It is distinct from Role Assignment and Branch Assignment and grants neither assignment approval nor onward delegation.  
-_Avoid_: role, Role Assignment, Branch Assignment
+Time-limited Owner-granted authority for an active Branch Manager to invite Staff to that manager's assigned Branches. It is distinct from Branch Membership and Branch Assignment and grants neither assignment approval nor onward delegation.
+_Avoid_: Permission Profile, Branch Membership, Branch Assignment
 
 **Platform Root**:
-The single global platform identity responsible for AFTER FOUR platform administration. Platform Root is neither a Brand Owner nor an Organization User and has no automatic access to Brand business data.
-_Avoid_: Super Owner, Root User, Organization Owner
+The single global platform identity responsible for AFTER FOUR platform administration. Platform Root is neither an Owner Identity nor a Workforce User and has no automatic access to Brand business data.
+_Avoid_: Super Owner, Root User, Brand Owner
 
 **Owner Identity**:
 A platform-level human identity that may be unassigned or assigned to at most one Brand. It is distinct from Platform Root, a Brand workforce account, and a Workforce Employee.
 _Avoid_: User, Employee, Primary Owner
 
-**Brand Owner Membership**:
-The retained pre-target, lifecycle-managed relationship that records historical Owner governance within one Brand. It is migration evidence, not the target authorization grant, and carries no seniority, primary designation, or Platform Root authority.
-_Avoid_: Primary Owner, Co-Owner, owner role flag
-
 **Owner Brand Assignment**:
 The target, database-constrained relationship assigning one Owner Identity to at most one Brand. Active assigned Owners within a Brand have equal Brand-level administrative authority.
-_Avoid_: multi-Brand Owner, Primary Owner, Organization Owner
+_Avoid_: multi-Brand Owner, Primary Owner, owner role flag
 
 **Notification**:
-A purpose-specific message addressed to exactly one Platform Root, Owner Identity, or Organization User, retained in that recipient's isolated history. A Notification informs; it does not grant authority or prove that an email was received.
+A purpose-specific message addressed to exactly one Platform Root, Owner Identity, or Workforce User, retained in that recipient's isolated history. A Notification informs; it does not grant authority or prove that an email was received.
 _Avoid_: Audit Event, permission, broadcast fallback
 
 **Email Delivery**:
 The provider-facing lifecycle for sending one Notification to its server-resolved recipient address. It is evidence of submission and delivery state, not proof that the intended person read or acted on the Notification.
 _Avoid_: Notification, invitation authority, recovery proof
 
-**Owner Governance Proposal**:
-An expiring, policy-versioned request to change one Brand Owner Membership, with an immutable eligible-voter snapshot, threshold, timing, and decision history. It grants no Primary Owner status and cannot change another Brand. Existing proposals retain the policy version under which they were created.
-_Avoid_: Owner command, Root override, informal vote
-
-**Qualified-Majority Owner Governance**:
-The approved equal-Owner policy for additions, departures, suspensions, removals, and restorations of Brand Owner Memberships. It uses action-specific thresholds, treats silence as abstention, excludes the affected Owner from voting, protects the final active Owner, and limits Platform Root to explicitly defined security or permanence countersigns.
-_Avoid_: Primary Owner approval, Root vote, silent consent, business tie-break
-
 **Brand**:
 A customer-facing business identity administered by its equal active assigned Owners. A Brand contains Branches directly.
 
-**Organization**:
-A retained historical and technical persistence key used while pre-target operational, audit, and legal evidence is contracted safely. It is not a target business entity, login namespace, client input, or authorization grant. See the [Organization Transitional Bridge Inventory](docs/development/after_four_organization_transitional_bridge_inventory.md).
-
 **Branch**:
-A physical cafe location belonging directly to one Brand. A Branch may temporarily retain an Organization identifier as classified migration evidence; that identifier grants no authority.
+A physical cafe location belonging directly to one Brand.
 
 **Operating Day**:  
 The business reporting and limit period used for daily cash, Expense, and reporting rules. Each Branch uses its explicitly configured timezone and cutoff. The initial cutoff is `00:00` local time; the first Hoi An Branch uses `Asia/Ho_Chi_Minh`. Future per-Branch cutoff configurability is an approved product direction, not implementation authorization.
@@ -118,11 +103,11 @@ _Avoid_: Soft Delete, Archive, Deactivate
 
 **Customer Lifecycle**: The controlled Active, Inactive, and Anonymized meanings and transitions of a Customer Profile. A lifecycle state does not itself grant authority or silently change another domain's records.
 
-**Customer Phone Association**: The current relationship between one Customer Profile and one canonical phone within an Organization. Phone remains mutable contact/lookup data rather than identity or authority.
+**Customer Phone Association**: The current relationship between one Customer Profile and one canonical phone within a Brand. Phone remains mutable contact/lookup data rather than identity or authority.
 
 **Canonical Vietnamese Mobile**: A valid Vietnamese domestic mobile represented in the approved canonical form for Customer admission. It is not a landline, foreign number, guessed repair, or proof of identity.
 
-**Organization-wide Phone Admission Control**: The rule permitting at most one current Customer Profile phone association or one unreleased former-phone restriction for a canonical phone within an Organization. It does not grant Organization-wide visibility or Customer identity linkage.
+**Brand-wide Phone Admission Control**: The rule permitting at most one current Customer Profile phone association or one unreleased former-phone restriction for a canonical phone within a Brand. It does not grant Brand-wide visibility or Customer identity linkage.
 
 **Former-phone Restriction**: The admission-control restriction keeping a former phone unavailable until documented authorized manual release. It is distinct from Restricted Identity Evidence and does not identify the former Customer.
 
@@ -136,7 +121,7 @@ _Avoid_: Soft Delete, Archive, Deactivate
 
 **Promotion Benefit**: A Customer-specific or public Promotion outcome governed by Promotion policy. It is distinct from Loyalty value; anonymization freezes unredeemed Customer-specific benefits without changing general public Promotion rules.
 
-**Shared / Family Phone Usage**: Multiple people using one phone without creating shared Customer identity or permitting more than one current Customer Profile association for that canonical phone within an Organization.
+**Shared / Family Phone Usage**: Multiple people using one phone without creating shared Customer identity or permitting more than one current Customer Profile association for that canonical phone within a Brand.
 
 _Avoid_: shared Customer, family Profile
 
@@ -235,20 +220,17 @@ An individual numeric credential that may authenticate or reauthenticate one emp
 _Avoid_: store PIN, shared PIN, convenience code
 
 **Regional Manager**:  
-A reserved, inactive future role for an explicit set of Branches. It grants no access until a future Owner decision activates its scope.  
-_Avoid_: treating it as an active role
-
-**Role Assignment**:  
-An Identity-owned, effective-dated grant of an authorization role to a User at Organization or Branch scope. It does not prove employment eligibility at a Branch by itself.
+A reserved, inactive future Permission Profile and Branch scope. It grants no access until a future Owner decision activates its capabilities.
+_Avoid_: treating it as an active profile
 
 **Staff**:  
-An active authorization role limited to explicitly assigned Branches and capabilities. Cashier, barista, server, and cleaning are shift duties or capabilities, not separate identity roles.
+An active Workforce User whose Branch Membership references a published Permission Profile with staff capabilities. Cashier, barista, server, and cleaning are shift duties or capabilities, not separate identity roles.
 
 **Suspension**:  
 An Owner-controlled temporary restriction on User access, distinct from Authentication Lock, Deactivation, and Employee status. Reactivation requires explicit Owner authorization and audit.
 
 **User**:  
-An Identity-owned individual authentication identity with lifecycle, credentials, Sessions, and Role Assignments. It is distinct from the Workforce-owned Employee employment record and must not be shared between people.
+An Identity-owned individual workforce authentication identity with lifecycle, credentials, Sessions, and Branch Memberships governed solely by Permission Profiles. It is distinct from the Workforce-owned Employee employment record and must not be shared between people.
 _Avoid_: Employee, shared account
 
 See the [Owner Decision Baseline](docs/architecture/after_four_owner_decision_baseline.md) for confirmed policy and architecture ownership, [DDD Foundation](docs/architecture/after_four_ddd_foundation.md) for Layered DDD and context boundaries, [Identity & Branch Authorization](docs/architecture/after_four_identity_authorization.md) for the proposed security design, and [Business Domain Model](docs/architecture/after_four_business_domain_model.md) for the canonical domain model.

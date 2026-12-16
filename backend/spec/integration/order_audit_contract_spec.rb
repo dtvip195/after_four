@@ -74,7 +74,7 @@ RSpec.describe "POS Order Audit contract" do
     authorization = authorization(:item_add)
 
     expect(event).to have_attributes(
-      organization_id: branch.brand.organization_id,
+      brand_id: branch.brand_id,
       actor_user_id: authorization.actor_id,
       actor_session_id: authorization.session_id,
       correlation_id: authorization.correlation_id,
@@ -85,8 +85,8 @@ RSpec.describe "POS Order Audit contract" do
     expect(event.metadata).to include(
       "branch_reference" => branch.id.to_s,
       "capability" => "pos.orders.update",
-      "authority_kind" => "owner",
-      "role_assignment_reference" => authorization.role_assignment_reference,
+      "authority_kind" => "permission_profile",
+      "membership_reference" => authorization.membership_reference,
       "assurance_reference" => authorization.assurance_reference
     )
     expect(Digest::SHA256.hexdigest(event.metadata.fetch("before_state")))
@@ -99,13 +99,13 @@ RSpec.describe "POS Order Audit contract" do
     valid = {
       operation: :item_add,
       actor_id: SecureRandom.uuid,
-      organization_id: branch.brand.organization_id,
+      brand_id: branch.brand_id,
       branch_id: branch.id,
       session_id: SecureRandom.uuid,
       correlation_id: SecureRandom.uuid,
       capability: "pos.orders.update",
-      authority_kind: :owner,
-      role_assignment_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile,
+      membership_reference: SecureRandom.uuid,
       employee_reference: nil,
       assurance_reference: SecureRandom.uuid,
       authorized_at: now
@@ -118,7 +118,7 @@ RSpec.describe "POS Order Audit contract" do
     end.to raise_error(ArgumentError, /identifiers must be UUIDs/)
     expect do
       Orders::Application::Contracts::CommandAuthorization.__send__(
-        :issue, **valid.merge(role_assignment_reference: "client-role")
+        :issue, **valid.merge(membership_reference: "client-role")
       )
     end.to raise_error(ArgumentError, /identifiers must be UUIDs/)
     expect do
@@ -209,8 +209,8 @@ RSpec.describe "POS Order Audit contract" do
   end
 
   def order_audit_events
-    Platform::AuditEvidence::Infrastructure::Persistence::OrganizationEventRecord.where(
-      organization_id: branch.brand.organization_id,
+    Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.where(
+      brand_id: branch.brand_id,
       producer_key: "orders.pos_operations"
     )
   end

@@ -5,7 +5,7 @@
 **Verification state:** Repository bundle prepared on macOS; physical Windows host untested
 **Last verified:** 2026-12-14 (Asia/Tokyo)
 
-> Superseded for current installation by the [Windows 11 Production first-build guide](../deployment/windows/after_four_windows_production_first_build.md). This document is retained as evidence of the earlier Windows 10 target and must not be used as the current Production installation authority.
+> Superseded for current installation by the [Windows 11 Production first-build guide](../deployment/windows/after_four_windows_production_first_build.md). Its Tailscale/VPN, loopback/PROXY-v2 and Windows 10 instructions are historical and conflict with the Owner's current same-internal-LAN-only policy in [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md). This document is retained as evidence and must not be used as Production authority.
 
 ## 1. Safety and support gate
 

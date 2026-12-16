@@ -21,7 +21,7 @@ module Api
 
         results = MobileCommandRecoveryComposition.reconcile_use_case.call(
           commands: commands,
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           actor_id: current_business_authorization.user_id
         )

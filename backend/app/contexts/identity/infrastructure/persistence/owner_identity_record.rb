@@ -6,25 +6,10 @@ module Identity
 
         has_secure_password validations: false
 
-        has_many :credentials,
-          class_name: "Identity::Infrastructure::Persistence::OwnerWebauthnCredentialRecord",
-          foreign_key: :owner_identity_id,
-          inverse_of: :owner_identity,
-          dependent: :restrict_with_exception
-        has_many :memberships,
-          class_name: "Identity::Infrastructure::Persistence::BrandOwnerMembershipRecord",
-          foreign_key: :owner_identity_id,
-          inverse_of: :owner_identity,
-          dependent: :restrict_with_exception
         has_many :authentication_sessions,
           class_name: "Identity::Infrastructure::Persistence::OwnerAuthenticationSessionRecord",
           foreign_key: :owner_identity_id,
           dependent: :restrict_with_exception
-        has_many :recovery_grants,
-          class_name: "Identity::Infrastructure::Persistence::OwnerRecoveryGrantRecord",
-          foreign_key: :owner_identity_id,
-          dependent: :restrict_with_exception
-
         has_one :brand_assignment,
           class_name: "Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord",
           foreign_key: :owner_identity_id,

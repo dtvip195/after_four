@@ -26,7 +26,7 @@ module Api
         return unless branch
 
         snapshots = FrontlineOperationsComposition.print_job_repository.list(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           limit: 50
         )
@@ -43,7 +43,7 @@ module Api
         return unless data
 
         result = FrontlineOperationsComposition.create_print_job_use_case.call(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           source_kind: data.fetch("source_kind"),
           source_id: data.fetch("source_id"),
@@ -80,7 +80,7 @@ module Api
         return unless data
 
         result = FrontlineOperationsComposition.record_print_event_use_case.call(
-          organization_id: current_business_authorization.organization_id,
+          brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
           job_id: params[:id],
           event_type: event_type,

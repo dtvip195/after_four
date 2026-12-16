@@ -1,9 +1,8 @@
 require "rails_helper"
 
 RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
-  let(:organization) { create(:organization_record) }
-  let(:brand) { organization.owning_brand }
-  let(:branch) { create(:branch_record, organization:, brand:) }
+  let(:brand) { create(:brand_record) }
+  let(:branch) { create(:branch_record, brand:) }
   let(:owner) do
     Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
       owner_code: "permission-owner",
@@ -14,7 +13,6 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
   let(:user) do
     create(
       :identity_user_record,
-      organization_id: organization.id,
       brand_id: brand.id,
       classification: "manager"
     )
@@ -65,7 +63,6 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
   let(:context) do
     actor = Identity::Application::Contracts::BrandAuthenticatedActor.new(
       user_id: user.id,
-      organization_id: organization.id,
       brand_id: brand.id,
       branch_id: branch.id,
       workforce_branch_membership_id: membership.id,
@@ -111,6 +108,7 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
 
   it "allows a Staff or Manager only through the pinned revision grant" do
     grant("pos.orders.read")
+    grant("pos.payments.refund.approve")
 
     result = use_case.call(
       context:,
@@ -119,8 +117,9 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
 
     expect(result).to be_allowed
     expect(result.authorization).to have_attributes(
-      role_assignment_id: membership.id,
-      branch_id: branch.id
+      membership_id: membership.id,
+      branch_id: branch.id,
+      granted_capabilities: [ "pos.orders.read", "pos.payments.refund.approve" ]
     )
   end
 
@@ -134,7 +133,7 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
     )
 
     expect(result).to be_allowed
-    expect(result.authorization.authority_kind).to eq(:owner)
+    expect(result.authorization.authority_kind).to eq(:permission_profile)
   end
 
   it "retains elevated read semantics only when the read capability is explicitly granted" do
@@ -147,7 +146,7 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
     )
 
     expect(result).to be_allowed
-    expect(result.authorization.authority_kind).to eq(:owner)
+    expect(result.authorization.authority_kind).to eq(:permission_profile)
   end
 
   it "intersects report action, category, period, and Branch scope" do
