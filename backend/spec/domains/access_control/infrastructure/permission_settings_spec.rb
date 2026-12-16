@@ -97,10 +97,40 @@ RSpec.describe "Brand permission settings and Branch assignment" do
     [ profile, published.payload.fetch(:revision) ]
   end
 
+  it "returns metadata for every enforced capability and rejects inactive identifiers" do
+    catalogue = use_case.call(operation: :catalogue, context:)
+
+    expect(catalogue).to be_success
+    entries = catalogue.payload.fetch(:capabilities).values.flatten
+    expect(entries).to include(
+      include(
+        identifier: "pos.catalog.availability.read",
+        domain: "POS catalogue availability",
+        label: "Read availability"
+      ),
+      include(identifier: "workforce.employee.create"),
+      include(identifier: "audit.brand.integrity")
+    )
+    expect(entries.map { |entry| entry.fetch(:identifier) }).not_to include(
+      "workforce.staff.read", "reports.view", "reports.export"
+    )
+
+    rejected = use_case.call(
+      operation: :create_profile,
+      context:,
+      name: "Inactive capability",
+      description: "Must fail closed",
+      capability_codes: [ "reports.view" ],
+      report_grants: []
+    )
+    expect(rejected).not_to be_success
+    expect(rejected.error_code).to eq("invalid_permission_settings_input")
+  end
+
   it "publishes immutable revisions and keeps existing assignments on their selected revision" do
     profile, first_revision = create_and_publish_profile(
       name: "Quyền quản lý POS",
-      capabilities: %w[pos.orders.read pos.orders.create reports.view],
+      capabilities: %w[pos.orders.read pos.orders.create pos.reporting.daily_close.read],
       report_grants: [
         { report_category: "sales", period_scope: "daily", branch_scope: "current_branch" }
       ]
@@ -120,7 +150,7 @@ RSpec.describe "Brand permission settings and Branch assignment" do
       profile_id: profile.fetch(:id),
       name: "Quyền quản lý POS",
       description: "Adds monthly sales only after explicit publication and reassignment",
-      capability_codes: %w[pos.orders.read pos.orders.create reports.view],
+      capability_codes: %w[pos.orders.read pos.orders.create pos.reporting.daily_close.read],
       report_grants: [
         { report_category: "sales", period_scope: "daily", branch_scope: "current_branch" },
         { report_category: "sales", period_scope: "monthly", branch_scope: "current_branch" }

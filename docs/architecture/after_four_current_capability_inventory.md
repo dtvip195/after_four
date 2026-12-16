@@ -47,6 +47,7 @@ It does not mean deployed, operationally accepted, or Production-authorized.
 - Production migration/deployment authority.
 
 The capability-code catalogue is executable source in
-`backend/app/contexts/access_control/domain/permission_catalogue.rb`; this document intentionally does
-not duplicate every key.
+`backend/app/contexts/access_control/domain/permission_catalogue.rb`. The complete active, inactive, and
+non-profile classification is maintained in the
+[Permission Capability Inventory](after_four_permission_capability_inventory.md).
 

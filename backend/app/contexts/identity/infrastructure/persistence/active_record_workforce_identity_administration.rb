@@ -38,7 +38,7 @@ module Identity
             user_id: user.id,
             brand_id:,
             branch_id:,
-            capability_code: "workforce.staff.manage"
+            capability_code: Domain::ValueObjects::BrandCapability::WORKFORCE_STAFF_MANAGE.value
           )
         end
 

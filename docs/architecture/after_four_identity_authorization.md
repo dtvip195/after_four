@@ -95,9 +95,11 @@ The following never authorize an operation by themselves:
 ## Capability source
 
 The executable catalogue lives in
-`backend/app/contexts/access_control/domain/permission_catalogue.rb`. Business contexts map each command
-or query to one exact catalogue code. The Current Capability Inventory summarizes feature areas without
-duplicating this code-level registry.
+`backend/app/contexts/access_control/domain/permission_catalogue.rb` and is composed from the registered
+POS and Brand-operation capability value objects. Business contexts map each command or query to one
+exact catalogue code. The [Permission Capability Inventory](after_four_permission_capability_inventory.md)
+records every active identifier, its enforcement path, the three inactive identifiers, and historical
+data treatment.
 
 ## Audit
 

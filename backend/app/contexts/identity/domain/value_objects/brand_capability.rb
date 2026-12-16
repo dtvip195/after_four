@@ -33,6 +33,7 @@ module Identity
         WORKFORCE_ASSIGNMENT_CREATE = new("workforce.assignment.create")
         WORKFORCE_ASSIGNMENT_TERMINATE = new("workforce.assignment.terminate")
         WORKFORCE_ASSIGNMENT_SUPERSEDE = new("workforce.assignment.supersede")
+        WORKFORCE_STAFF_MANAGE = new("workforce.staff.manage")
         AUDIT_BRAND_READ = new("audit.brand.read")
         AUDIT_BRAND_EXPORT = new("audit.brand.export")
         AUDIT_BRAND_INTEGRITY = new("audit.brand.integrity")
@@ -51,6 +52,7 @@ module Identity
           WORKFORCE_ASSIGNMENT_CREATE,
           WORKFORCE_ASSIGNMENT_TERMINATE,
           WORKFORCE_ASSIGNMENT_SUPERSEDE,
+          WORKFORCE_STAFF_MANAGE,
           AUDIT_BRAND_READ,
           AUDIT_BRAND_EXPORT,
           AUDIT_BRAND_INTEGRITY,
