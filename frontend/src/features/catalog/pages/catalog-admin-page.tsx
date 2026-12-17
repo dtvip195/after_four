@@ -110,10 +110,10 @@ function CatalogAdminPage() {
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-meta font-bold tracking-label text-brand-clay">CATALOG · COMMERCIAL AUTHORITY</p>
-          <h1 className="mt-1 text-page font-bold tracking-heading">Menu thương mại</h1>
+          <p className="text-meta font-bold tracking-label text-brand-clay">DANH MỤC · THẨM QUYỀN THƯƠNG MẠI</p>
+          <h1 className="mt-1 text-page font-bold tracking-heading">Thực đơn thương mại</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Quản trị Catalog, Price Version và Branch assortment bằng dữ liệu API thật.
+            Quản trị danh mục, phiên bản giá và danh sách hàng tại Chi nhánh bằng dữ liệu API thật.
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || !branchId}>
@@ -148,9 +148,9 @@ function CatalogAdminPage() {
           <CollectionBoundsNotice snapshot={snapshot} />
           <Tabs defaultValue="master" className="gap-4">
             <TabsList className="h-auto w-full justify-start overflow-x-auto p-1">
-              <TabsTrigger value="master"><Layers3 aria-hidden="true" /> Master data</TabsTrigger>
-              <TabsTrigger value="modifiers"><Settings2 aria-hidden="true" /> Modifiers</TabsTrigger>
-              <TabsTrigger value="commercial"><CircleDollarSign aria-hidden="true" /> Pricing & Branch</TabsTrigger>
+              <TabsTrigger value="master"><Layers3 aria-hidden="true" /> Dữ liệu gốc</TabsTrigger>
+              <TabsTrigger value="modifiers"><Settings2 aria-hidden="true" /> Tùy chọn</TabsTrigger>
+              <TabsTrigger value="commercial"><CircleDollarSign aria-hidden="true" /> Giá và Chi nhánh</TabsTrigger>
             </TabsList>
             <TabsContent value="master">
               <CatalogMasterDataPanel
@@ -182,7 +182,7 @@ function CatalogAdminPage() {
       {!snapshot && !loading && !error && brandId && branchId && (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            Không có dữ liệu Catalog để hiển thị.
+            Không có dữ liệu danh mục để hiển thị.
           </CardContent>
         </Card>
       )}
@@ -194,9 +194,9 @@ function PolicyGates({ snapshot }: { snapshot: CatalogAdministrationSnapshot }) 
   return (
     <Alert className="border-warning-foreground/20 bg-warning text-warning-foreground">
       <FileLock2 aria-hidden="true" />
-      <AlertTitle>Các quyết định Owner vẫn được bảo toàn</AlertTitle>
+      <AlertTitle>Các quyết định của Chủ sở hữu vẫn được bảo toàn</AlertTitle>
       <AlertDescription>
-        Không có Product lifecycle command; Price publication đang bị khóa an toàn. Draft Price không phải giá bán;
+        Không có lệnh vòng đời sản phẩm; việc công bố giá đang bị khóa an toàn. Giá nháp không phải giá bán;
         quyết định còn thiếu: <code className="break-all">{snapshot.policy_gates.price_publication_decision}</code>.
       </AlertDescription>
     </Alert>

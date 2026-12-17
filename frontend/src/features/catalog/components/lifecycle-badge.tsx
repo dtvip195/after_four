@@ -3,10 +3,10 @@ import { Badge } from "@/components/ui/badge"
 import type { LifecycleStatus } from "@/features/catalog/types/catalog"
 
 const labels: Record<LifecycleStatus, string> = {
-  draft: "Draft",
-  active: "Active",
-  inactive: "Inactive",
-  archived: "Archived",
+  draft: "Bản nháp",
+  active: "Đang hoạt động",
+  inactive: "Không hoạt động",
+  archived: "Đã lưu trữ",
 }
 
 function LifecycleBadge({ status }: { status: LifecycleStatus }) {

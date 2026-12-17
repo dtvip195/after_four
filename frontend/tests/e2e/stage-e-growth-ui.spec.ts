@@ -30,7 +30,7 @@ test("Customer workspace preserves guest checkout, minimized lookup, consent and
   }))
 
   await page.goto("/customers")
-  await expect(page.getByRole("heading", { name: "Customer Profile & Loyalty" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Hồ sơ khách hàng và thân thiết" })).toBeVisible()
   await expect(page.getByText("Customer khác User/Employee", { exact: false })).toBeVisible()
   await page.getByLabel("UUID hoặc số điện thoại").fill("0901234567")
   await page.getByRole("button", { name: "Tìm", exact: true }).click()
@@ -76,9 +76,9 @@ test("Owner growth view exposes fail-closed onboarding, named provider status an
   await mockOwnerSession(page)
   await page.goto("/owner/growth")
 
-  await expect(page.getByRole("heading", { name: "Scale safely across Branches" })).toBeVisible()
-  await expect(page.getByText("Manager assigned")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Activate" })).toBeDisabled()
+  await expect(page.getByRole("heading", { name: "Mở rộng an toàn giữa các chi nhánh" })).toBeVisible()
+  await expect(page.getByText("Đã phân công quản lý")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Kích hoạt" })).toBeDisabled()
   await expect(page.getByText("resend_email")).toBeVisible()
   await expect(page.getByText("configuration_required").first()).toBeVisible()
   await expect(page.getByText("customer_marketing_sms")).toBeVisible()
@@ -93,7 +93,7 @@ test("Stage E workspaces remain keyboard reachable without horizontal overflow",
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
     await page.goto("/customers")
-    await expect(page.getByRole("heading", { name: "Customer Profile & Loyalty" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Hồ sơ khách hàng và thân thiết" })).toBeVisible()
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,

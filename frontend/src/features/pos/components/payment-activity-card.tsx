@@ -13,9 +13,9 @@ function PaymentActivityCard({ activity, loading, nextCursor, onLoadMore, review
   reviewUnavailable: boolean
 }) {
   return <Card>
-    <CardHeader><CardTitle>Hoạt động tài chính đã che dữ liệu</CardTitle><CardDescription>Không hiển thị evidence digest hoặc external reference.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Hoạt động tài chính đã che dữ liệu</CardTitle><CardDescription>Không hiển thị bản tóm lược bằng chứng hoặc tham chiếu bên ngoài.</CardDescription></CardHeader>
     <CardContent>
-      {reviewUnavailable ? <p className="text-sm text-muted-foreground">Backend không cấp quyền đọc review activity cho phiên này.</p> : activity.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có hoạt động có thể đọc.</p> : <ol className="divide-y">
+      {reviewUnavailable ? <p className="text-sm text-muted-foreground">Máy chủ không cấp quyền đọc hoạt động đánh giá cho phiên này.</p> : activity.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có hoạt động có thể đọc.</p> : <ol className="divide-y">
         {activity.map((item) => <li key={`${item.type}:${item.id}`} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto]">
           <div><p className="font-medium">{activityTypeLabel(item.type)}</p><div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">{item.status ? <OperationalStatusBadge status={item.status} /> : <span>Không có trạng thái</span>}<span>{item.method ? paymentMethodLabel(item.method) : "Không có phương thức"}</span><span>· liên quan {item.relatedId ?? "—"}</span></div></div>
           <div className="text-left text-xs text-muted-foreground sm:text-right">{item.amount ? formatVnd(item.amount.amount) : ""}<br />{formatDateTime(item.occurredAt)}</div>

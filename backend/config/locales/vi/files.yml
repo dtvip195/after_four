@@ -1,10 +1,10 @@
 vi:
   files:
     errors:
-      print_jobs_load_failed: Không thể tải Print Jobs.
+      print_jobs_load_failed: Không thể tải lệnh in.
       document_not_printable: Chứng từ chưa đủ điều kiện để in.
-      source_uuid_invalid: Source UUID không hợp lệ.
-      print_job_creation_failed: Không thể tạo Print Job.
+      source_uuid_invalid: UUID nguồn không hợp lệ.
+      print_job_creation_failed: Không thể tạo lệnh in.
       print_flow_failed: Không thể hoàn tất luồng in.
       interrupted_print_reconciliation_failed: Không thể đối chiếu lần in bị gián đoạn.
       reprint_creation_failed: Không thể tạo lần in lại.

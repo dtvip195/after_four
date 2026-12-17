@@ -21,7 +21,7 @@ describe("SignInScreen", () => {
 
   it("submits the three required credentials without persisting the password in UI state", async () => {
     const screen = await render(<SignInScreen />)
-    await fireEvent.changeText(screen.getByLabelText("Brand ID"), "after-four")
+    await fireEvent.changeText(screen.getByLabelText("Mã thương hiệu"), "after-four")
     await fireEvent.changeText(screen.getByLabelText("Mã tài khoản"), "staff-user")
     await fireEvent.changeText(screen.getByLabelText("Mật khẩu"), "secret-password")
     await fireEvent.press(screen.getByTestId("sign-in-submit"))
@@ -36,7 +36,7 @@ describe("SignInScreen", () => {
   it("fails locally when a required credential is missing", async () => {
     const screen = await render(<SignInScreen />)
     await fireEvent.press(screen.getByTestId("sign-in-submit"))
-    expect(await screen.findByText("Nhập đầy đủ Brand ID, mã tài khoản và mật khẩu.")).toBeTruthy()
+    expect(await screen.findByText("Nhập đầy đủ mã thương hiệu, mã tài khoản và mật khẩu.")).toBeTruthy()
     expect(mockSignIn).not.toHaveBeenCalled()
   })
 
@@ -45,7 +45,7 @@ describe("SignInScreen", () => {
       error: { code: "authentication_required", message: "Authentication failed." },
     }))
     const screen = await render(<SignInScreen />)
-    await fireEvent.changeText(screen.getByLabelText("Brand ID"), "after-four")
+    await fireEvent.changeText(screen.getByLabelText("Mã thương hiệu"), "after-four")
     await fireEvent.changeText(screen.getByLabelText("Mã tài khoản"), "staff-user")
     await fireEvent.changeText(screen.getByLabelText("Mật khẩu"), "wrong-password")
     await fireEvent.press(screen.getByTestId("sign-in-submit"))

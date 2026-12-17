@@ -249,7 +249,7 @@ module Api
                            "dependency_unavailable" => :service_unavailable,
                            "invalid_input" => :unprocessable_content }.fetch(result.error_code, :bad_request)
         render_api_error(code: result.error_code,
-          message: "Không thể hoàn tất yêu cầu quản trị Brand của Owner.",
+          message: "Không thể hoàn tất yêu cầu quản trị thương hiệu của chủ sở hữu.",
           status: failure_status,
           retryable: result.error_code == "dependency_unavailable")
       end
@@ -257,7 +257,7 @@ module Api
       def require_owner_same_origin!
         return if request.origin == Rails.configuration.x.identity.browser_origin
 
-        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
+        render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của chủ sở hữu.",
           status: :unprocessable_content)
       end
 
@@ -278,7 +278,7 @@ module Api
 
         render_api_error(
           code: "reauthentication_required",
-          message: "Vui lòng xác thực lại trước khi gửi lệnh đặc quyền của Owner.",
+          message: "Vui lòng xác thực lại trước khi gửi lệnh đặc quyền của chủ sở hữu.",
           status: :forbidden
         )
         false

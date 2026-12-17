@@ -10,6 +10,7 @@ import { ErrorState, LoadingState } from "@/components/ui/async-state"
 import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { readCancellation, requestCancellation, type CancellationCase } from "@/features/orders/cancellation-api"
 import { readOrder } from "@/features/orders/order-api"
@@ -72,7 +73,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
     }
   }
 
-  if (loading && !order) return <Screen><LoadingState label="Đang tải đơn authoritative…" /></Screen>
+  if (loading && !order) return <Screen><LoadingState label="Đang tải đơn chính thức…" /></Screen>
   if (!order) return <Screen><ErrorState message={error ?? messages.pos.errors.order_not_found} onRetry={() => void load()} /></Screen>
 
   return (
@@ -82,7 +83,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
       <Card>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
           <AppText variant="section" weight="semibold">Chi tiết</AppText>
-          <StatusBadge>{order.status}</StatusBadge>
+          <StatusBadge>{operationalStatusLabel(order.status)}</StatusBadge>
         </View>
         {order.items.map((item) => (
           <View key={item.id} style={{ gap: spacing.xxs }}>
@@ -91,7 +92,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
           </View>
         ))}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <AppText weight="semibold">Tổng authoritative</AppText>
+          <AppText weight="semibold">Tổng chính thức</AppText>
           <AppText variant="page" numeric weight="bold">{formatVnd(order.total.amount)}</AppText>
         </View>
       </Card>
@@ -99,7 +100,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
       {payment ? (
         <Card>
           <AppText variant="section" weight="semibold">Thanh toán</AppText>
-          <StatusBadge tone={payment.fullySettledAt ? "success" : "warning"}>{payment.fundingStatus}</StatusBadge>
+          <StatusBadge tone={payment.fullySettledAt ? "success" : "warning"}>{operationalStatusLabel(payment.fundingStatus)}</StatusBadge>
           <AppText>Đã nhận: {formatVnd(payment.amounts.successful.amount)}</AppText>
           <AppText>Đã hoàn: {formatVnd(payment.amounts.refunded.amount)}</AppText>
           {order.status === "confirmed" && !payment.fullySettledAt && hasCapability("pos.payments.cash.confirm") ? (
@@ -123,7 +124,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
       {bank ? (
         <Card>
           <AppText variant="section" weight="semibold">Chuyển khoản ngân hàng</AppText>
-          <StatusBadge tone={bank.state === "ready" ? "success" : "warning"}>{bank.state}</StatusBadge>
+          <StatusBadge tone={bank.state === "ready" ? "success" : "warning"}>{operationalStatusLabel(bank.state)}</StatusBadge>
           <AppText>Mã tham chiếu: {bank.transferReference}</AppText>
           {bank.beneficiary ? (
             <>
@@ -139,7 +140,7 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
         <AppText variant="section" weight="semibold">Ngoại lệ đơn</AppText>
         {cancellation ? (
           <>
-            <StatusBadge tone="warning">{cancellation.status}</StatusBadge>
+            <StatusBadge tone="warning">{operationalStatusLabel(cancellation.status)}</StatusBadge>
             <AppText>{cancellation.reason}</AppText>
             <AppText tone="muted">Hoàn tiền yêu cầu: {formatVnd(cancellation.refundRequired.amount)}</AppText>
           </>
@@ -159,9 +160,9 @@ function OrderDetailScreen({ orderId }: { orderId: string }) {
               } catch { /* state carries feedback */ }
             }}>Yêu cầu hủy đơn</Button>
           </>
-        ) : <AppText tone="muted">Phiên này không có capability yêu cầu hủy đơn.</AppText>}
+        ) : <AppText tone="muted">Phiên này không có quyền yêu cầu hủy đơn.</AppText>}
         <AppText variant="meta" tone="muted">
-          Phê duyệt hủy, hoàn tiền và thao tác nhạy cảm luôn được máy chủ kiểm tra theo capability của Permission Profile tại Branch.
+          Phê duyệt hủy, hoàn tiền và thao tác nhạy cảm luôn được máy chủ kiểm tra theo Hồ sơ quyền tại chi nhánh.
         </AppText>
       </Card>
     </Screen>

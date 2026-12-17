@@ -32,8 +32,8 @@ function CatalogModifierPanel({
   const [applicationEnabled, setApplicationEnabled] = useState(true)
   return (
     <div className="grid gap-5 lg:grid-cols-2">
-      <section className="space-y-3" aria-label="Modifier Groups & Options">
-        <h2 className="text-section font-semibold">Modifier Groups & Options</h2>
+      <section className="space-y-3" aria-label="Nhóm tùy chọn và lựa chọn">
+        <h2 className="text-section font-semibold">Nhóm tùy chọn và lựa chọn</h2>
         <Card size="sm"><CardContent>
           <CatalogForm className="grid gap-3 pt-1 sm:grid-cols-2" onSubmit={(form) => {
             void mutations.createModifierGroup({
@@ -43,10 +43,10 @@ function CatalogModifierPanel({
               maximum_selections: Number(form.get("maximum")),
             })
           }}>
-            <TextField name="code" label="Group code" /><TextField name="name" label="Tên Group" />
-            <TextField name="minimum" label="Minimum" type="number" defaultValue="0" />
-            <TextField name="maximum" label="Maximum" type="number" defaultValue="1" />
-            <Button className="sm:col-span-2" disabled={busy}><Plus aria-hidden="true" />Tạo Group</Button>
+            <TextField name="code" label="Mã nhóm" /><TextField name="name" label="Tên nhóm" />
+            <TextField name="minimum" label="Số lựa chọn tối thiểu" type="number" defaultValue="0" />
+            <TextField name="maximum" label="Số lựa chọn tối đa" type="number" defaultValue="1" />
+            <Button className="sm:col-span-2" disabled={busy}><Plus aria-hidden="true" />Tạo nhóm</Button>
           </CatalogForm>
         </CardContent></Card>
         <Card size="sm"><CardContent>
@@ -58,18 +58,18 @@ function CatalogModifierPanel({
             })
           }}>
             <SelectField
-              label="Group"
+              label="Nhóm"
               value={groupId}
               onChange={setGroupId}
               options={snapshot.modifier_groups.map((item) => ({ value: item.id, label: item.name }))}
             />
-            <TextField name="code" label="Option code" /><TextField name="name" label="Tên Option" />
-            <Button disabled={busy || !groupId}><Plus aria-hidden="true" />Tạo Option</Button>
+            <TextField name="code" label="Mã lựa chọn" /><TextField name="name" label="Tên lựa chọn" />
+            <Button disabled={busy || !groupId}><Plus aria-hidden="true" />Tạo lựa chọn</Button>
           </CatalogForm>
         </CardContent></Card>
       </section>
-      <section className="space-y-3" aria-label="Applicability">
-        <h2 className="text-section font-semibold">Applicability</h2>
+      <section className="space-y-3" aria-label="Phạm vi áp dụng">
+        <h2 className="text-section font-semibold">Phạm vi áp dụng</h2>
         <Card size="sm"><CardContent>
           <CatalogForm className="space-y-3 pt-1" onSubmit={(form) => {
             void mutations.upsertModifierApplication({
@@ -81,23 +81,23 @@ function CatalogModifierPanel({
             })
           }}>
             <SelectField
-              label="Group"
+              label="Nhóm"
               value={groupId}
               onChange={setGroupId}
               options={snapshot.modifier_groups.map((item) => ({ value: item.id, label: item.name }))}
             />
             <SelectField
-              label="Product"
+              label="Sản phẩm"
               value={productId}
               onChange={(value) => { setProductId(value); setVariantId("all") }}
               options={snapshot.products.map((item) => ({ value: item.id, label: item.name }))}
             />
             <SelectField
-              label="Variant (tùy chọn)"
+              label="Biến thể (tùy chọn)"
               value={variantId}
               onChange={setVariantId}
               options={[
-                { value: "all", label: "Tất cả Variant của Product" },
+                { value: "all", label: "Tất cả biến thể của sản phẩm" },
                 ...snapshot.variants
                   .filter((item) => item.product_id === productId)
                   .map((item) => ({ value: item.id, label: item.name })),

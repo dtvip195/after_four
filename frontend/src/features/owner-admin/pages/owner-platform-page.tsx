@@ -11,6 +11,7 @@ import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-v
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import {
   createOwnerBrandAccount,
   createOwnerBrandBranch,
@@ -143,11 +144,11 @@ function OwnerPlatformPage() {
     <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
       <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
         <UsersRound className="size-5 text-primary" />
-        <div className="min-w-0 flex-1"><p className="font-semibold">Owner Platform</p><p className="truncate text-xs text-muted-foreground">Brand {session?.brandId}</p></div>
-        <Button asChild variant="ghost" size="icon"><Link to="/owner/dashboard" aria-label="Owner Dashboard"><LayoutDashboard /></Link></Button>
-        <Button asChild variant="outline" className="hidden sm:inline-flex"><Link to="/owner/growth"><ChartNoAxesCombined />Growth</Link></Button>
-        <Button asChild variant="outline" className="hidden md:inline-flex"><Link to="/owner/settings/permissions"><Settings2 />Permission Settings</Link></Button>
-        <Button variant="ghost" onClick={() => void signOut().then(() => navigate("/owner/sign-in"))}><LogOut />Sign out</Button>
+        <div className="min-w-0 flex-1"><p className="font-semibold">Quản trị của chủ sở hữu</p><p className="truncate text-xs text-muted-foreground">Thương hiệu {session?.brandId}</p></div>
+        <Button asChild variant="ghost" size="icon"><Link to="/owner/dashboard" aria-label="Tổng quan chủ sở hữu"><LayoutDashboard /></Link></Button>
+        <Button asChild variant="outline" className="hidden sm:inline-flex"><Link to="/owner/growth"><ChartNoAxesCombined />Tăng trưởng</Link></Button>
+        <Button asChild variant="outline" className="hidden md:inline-flex"><Link to="/owner/settings/permissions"><Settings2 />Cài đặt quyền</Link></Button>
+        <Button variant="ghost" onClick={() => void signOut().then(() => navigate("/owner/sign-in"))}><LogOut />Đăng xuất</Button>
       </div>
     </header>
     <main className="mx-auto grid max-w-7xl gap-6 p-4 sm:p-6 lg:grid-cols-2">
@@ -155,32 +156,32 @@ function OwnerPlatformPage() {
       {message && <Alert className="lg:col-span-2"><AlertDescription>{message}</AlertDescription></Alert>}
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="size-5" />Branches</CardTitle><CardDescription>Branches belong directly to the current Brand. Platform Root cannot create them.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="size-5" />Chi nhánh</CardTitle><CardDescription>Chi nhánh trực thuộc thương hiệu hiện tại. Quản trị nền tảng không thể tạo chi nhánh.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           {Object.keys(branchFieldErrors).length > 0 && <FormValidationSummary errors={branchFieldErrors} fieldIds={branchFieldIds} />}
           <form className="grid gap-3 sm:grid-cols-2" noValidate onSubmit={(event) => { event.preventDefault(); void createBranch() }}>
-            <ValidatedField id={branchFieldIds.name} label="Branch name" value={branchName} error={branchFieldErrors.name} onChange={(value) => { setBranchName(value); clearBranchError("name") }} />
+            <ValidatedField id={branchFieldIds.name} label="Tên chi nhánh" value={branchName} error={branchFieldErrors.name} onChange={(value) => { setBranchName(value); clearBranchError("name") }} />
             <ValidatedField id={branchFieldIds.timezone} label="IANA timezone" value={timezoneName} error={branchFieldErrors.timezone} onChange={(value) => { setTimezoneName(value); clearBranchError("timezone") }} />
-            <Button className="sm:col-span-2" disabled={busy}><Plus />Create Branch</Button>
+            <Button className="sm:col-span-2" disabled={busy}><Plus />Tạo chi nhánh</Button>
           </form>
-          <div className="space-y-2">{branches.map((branch) => <div key={text(branch.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(branch.name)}</p><p className="text-xs text-muted-foreground">{text(branch.timezone_name)}</p></div><Badge variant="secondary">{text(branch.status)}</Badge></div>)}</div>
+          <div className="space-y-2">{branches.map((branch) => <div key={text(branch.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(branch.name)}</p><p className="text-xs text-muted-foreground">{text(branch.timezone_name)}</p></div><Badge variant="secondary">{operationalStatusLabel(text(branch.status))}</Badge></div>)}</div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><UsersRound className="size-5" />Manager & Staff accounts</CardTitle><CardDescription>Both classifications use this shared provisioning flow. Classification never grants authority by itself.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><UsersRound className="size-5" />Tài khoản quản lý và nhân viên</CardTitle><CardDescription>Cả hai loại tài khoản dùng chung quy trình cấp tài khoản này. Phân loại không tự cấp quyền.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           {Object.keys(accountFieldErrors).length > 0 && <FormValidationSummary errors={accountFieldErrors} fieldIds={accountFieldIds} />}
           <form className="grid gap-3 sm:grid-cols-2" noValidate onSubmit={(event) => { event.preventDefault(); void createAccount() }}>
-            <ValidatedField id={accountFieldIds.accountId} label="Account ID" value={accountId} error={accountFieldErrors.accountId} onChange={(value) => { setAccountId(value); clearAccountError("accountId") }} />
-            <ValidatedField id={accountFieldIds.accountName} label="Account name" value={accountName} error={accountFieldErrors.accountName} onChange={(value) => { setAccountName(value); clearAccountError("accountName") }} />
-            <div className="space-y-2"><Label htmlFor="account-classification">Classification</Label><select id="account-classification" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={classification} onChange={(event) => setClassification(event.target.value as "manager" | "staff")}><option value="manager">Manager</option><option value="staff">Staff</option></select></div>
+            <ValidatedField id={accountFieldIds.accountId} label="Mã tài khoản" value={accountId} error={accountFieldErrors.accountId} onChange={(value) => { setAccountId(value); clearAccountError("accountId") }} />
+            <ValidatedField id={accountFieldIds.accountName} label="Tên tài khoản" value={accountName} error={accountFieldErrors.accountName} onChange={(value) => { setAccountName(value); clearAccountError("accountName") }} />
+            <div className="space-y-2"><Label htmlFor="account-classification">Phân loại</Label><select id="account-classification" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={classification} onChange={(event) => setClassification(event.target.value as "manager" | "staff")}><option value="manager">Quản lý</option><option value="staff">Nhân viên</option></select></div>
             <div />
-            <ValidatedField id={accountFieldIds.password} label="Password" type="password" autoComplete="new-password" value={password} error={accountFieldErrors.password} onChange={(value) => { setPassword(value); clearAccountError("password") }} />
-            <ValidatedField id={accountFieldIds.passwordConfirmation} label="Confirm password" type="password" autoComplete="new-password" value={passwordConfirmation} error={accountFieldErrors.passwordConfirmation} onChange={(value) => { setPasswordConfirmation(value); clearAccountError("passwordConfirmation") }} />
-            <Button className="sm:col-span-2" disabled={busy}><Plus />Create account</Button>
+            <ValidatedField id={accountFieldIds.password} label="Mật khẩu" type="password" autoComplete="new-password" value={password} error={accountFieldErrors.password} onChange={(value) => { setPassword(value); clearAccountError("password") }} />
+            <ValidatedField id={accountFieldIds.passwordConfirmation} label="Xác nhận mật khẩu" type="password" autoComplete="new-password" value={passwordConfirmation} error={accountFieldErrors.passwordConfirmation} onChange={(value) => { setPasswordConfirmation(value); clearAccountError("passwordConfirmation") }} />
+            <Button className="sm:col-span-2" disabled={busy}><Plus />Tạo tài khoản</Button>
           </form>
-          <div className="space-y-2">{accounts.map((account) => <div key={text(account.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(account.account_name)}</p><p className="font-mono text-xs text-muted-foreground">{text(account.account_id)}</p></div><div className="flex gap-2"><Badge variant="outline">{text(account.classification)}</Badge><Badge variant="secondary">{text(account.status)}</Badge></div></div>)}</div>
+          <div className="space-y-2">{accounts.map((account) => <div key={text(account.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(account.account_name)}</p><p className="font-mono text-xs text-muted-foreground">{text(account.account_id)}</p></div><div className="flex gap-2"><Badge variant="outline">{text(account.classification) === "manager" ? "Quản lý" : "Nhân viên"}</Badge><Badge variant="secondary">{operationalStatusLabel(text(account.status))}</Badge></div></div>)}</div>
         </CardContent>
       </Card>
     </main>

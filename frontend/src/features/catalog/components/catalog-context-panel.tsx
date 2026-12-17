@@ -37,7 +37,7 @@ function CatalogContextPanel({
         <AlertTitle>Không tải được phạm vi</AlertTitle>
         <AlertDescription>
           {error.status === 403
-            ? "Phiên hiện tại không có quyền catalog.read. Không có phạm vi Brand/Branch nào được suy đoán ở phía trình duyệt."
+            ? "Phiên hiện tại không có quyền đọc danh mục. Không có phạm vi Thương hiệu/Chi nhánh nào được suy đoán ở phía trình duyệt."
             : error.message}
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
             <RefreshCw aria-hidden="true" /> Thử lại
@@ -58,10 +58,10 @@ function CatalogContextPanel({
       </CardHeader>
       <CardContent className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="brand-context"><Building2 aria-hidden="true" className="mr-1 inline size-4" />Brand</Label>
+          <Label htmlFor="brand-context"><Building2 aria-hidden="true" className="mr-1 inline size-4" />Thương hiệu</Label>
           <Select value={brandId} onValueChange={onBrandChange} disabled={loading || !directory}>
             <SelectTrigger id="brand-context" className="w-full">
-              <SelectValue placeholder="Chọn Brand" />
+              <SelectValue placeholder="Chọn Thương hiệu" />
             </SelectTrigger>
             <SelectContent>
               {directory?.brands.map((brand) => (
@@ -71,10 +71,10 @@ function CatalogContextPanel({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="branch-context"><MapPin aria-hidden="true" className="mr-1 inline size-4" />Branch</Label>
+          <Label htmlFor="branch-context"><MapPin aria-hidden="true" className="mr-1 inline size-4" />Chi nhánh</Label>
           <Select value={branchId} onValueChange={onBranchChange} disabled={!selectedBrand}>
             <SelectTrigger id="branch-context" className="w-full">
-              <SelectValue placeholder="Chọn Branch" />
+              <SelectValue placeholder="Chọn Chi nhánh" />
             </SelectTrigger>
             <SelectContent>
               {selectedBrand?.branches.map((branch) => (

@@ -10,7 +10,7 @@ vi:
       duplicate_payment_evidence: Bằng chứng thanh toán này đã tồn tại.
       financial_outcome_unknown: Chưa thể xác định kết quả tài chính. Vui lòng kiểm tra trạng thái trước khi thử lại.
       invalid_payment_evidence: Bằng chứng thanh toán không hợp lệ.
-      payment_already_fully_settled: Order đã được thanh toán đầy đủ.
+      payment_already_fully_settled: Đơn hàng đã được thanh toán đầy đủ.
       payment_amount_invalid: Số tiền thanh toán không hợp lệ.
       payment_attempt_terminal_status_invalid: Kết quả lần thanh toán không hợp lệ.
       payment_method_invalid: Phương thức thanh toán không được hỗ trợ.

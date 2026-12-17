@@ -51,11 +51,11 @@ describe("PrintJobsScreen interrupted submission recovery", () => {
 
   it("reports a malformed source UUID locally without creating a command", async () => {
     const screen = await render(<PrintJobsScreen />)
-    await fireEvent.changeText(screen.getByLabelText("Source UUID"), "not-a-uuid")
+    await fireEvent.changeText(screen.getByLabelText("UUID nguồn"), "not-a-uuid")
 
-    await fireEvent.press(screen.getByText("Tạo Print Job"))
+    await fireEvent.press(screen.getByText("Tạo lệnh in"))
 
-    expect(await screen.findByText("Source UUID không hợp lệ.")).toBeTruthy()
+    expect(await screen.findByText("UUID nguồn không hợp lệ.")).toBeTruthy()
     expect(mockExecuteCommand).not.toHaveBeenCalled()
     expect(createPrintJob).not.toHaveBeenCalled()
   })
@@ -63,6 +63,9 @@ describe("PrintJobsScreen interrupted submission recovery", () => {
   it("restores submitted jobs and only offers an audited transition to unknown before reprint", async () => {
     const screen = await render(<PrintJobsScreen />)
     const recovery = await screen.findByText("Ghi nhận lần in bị gián đoạn")
+    expect(screen.getByText("Biên nhận khách hàng · Quầy nhận biên nhận")).toBeTruthy()
+    expect(screen.getByText("Đã gửi đến hộp thoại hệ thống")).toBeTruthy()
+    expect(screen.queryByText("submitted_to_browser")).toBeNull()
     expect(screen.queryByText("Tạo lần in lại")).toBeNull()
 
     await fireEvent.press(recovery)

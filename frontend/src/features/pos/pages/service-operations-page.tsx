@@ -186,12 +186,12 @@ function ServiceOperationsPage() {
 
   const openHandoffs = useMemo(() => handoffs.filter((item) => item.status !== "handed_over"), [handoffs])
 
-  if (branchLoading) return <p role="status">Đang xác minh Branch…</p>
-  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+  if (branchLoading) return <p role="status">Đang xác minh Chi nhánh…</p>
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-6">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">SERVICE · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Bàn giao & in vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Preparation hoàn tất, sẵn sàng, bàn giao và kết quả in là các fact riêng biệt.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-brand-clay">SERVICE · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Bàn giao & in vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Pha chế hoàn tất, sẵn sàng, bàn giao và kết quả in là các fact riêng biệt.</p></div>
       <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
     </header>
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có CSRF trước khi bàn giao hoặc tạo lần in.</AlertDescription></Alert>}
@@ -202,8 +202,8 @@ function ServiceOperationsPage() {
     {unknownOutcome && <Alert role="status"><AlertTriangle /><AlertTitle>Kết quả chưa xác định</AlertTitle><AlertDescription>Làm mới trước khi thử lại. Không tạo lần in hoặc bàn giao mới chỉ vì phản hồi mạng bị mất.</AlertDescription></Alert>}
 
     <section className="space-y-3" aria-labelledby="handoff-heading">
-      <div><h2 id="handoff-heading" className="text-section font-bold tracking-heading">Hàng đợi bàn giao</h2><p className="text-sm text-muted-foreground">Bàn giao toàn bộ ticket · cảnh báo chưa nhận sau 10 phút.</p></div>
-      {openHandoffs.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có ticket đang chuẩn bị hoặc chờ bàn giao.</CardContent></Card> : <div className="grid gap-3 lg:grid-cols-2">{openHandoffs.map((handoff) => <Card key={handoff.ticketId} className={handoff.unclaimed ? "border-amber-500" : undefined}>
+      <div><h2 id="handoff-heading" className="text-section font-bold tracking-heading">Hàng đợi bàn giao</h2><p className="text-sm text-muted-foreground">Bàn giao toàn bộ phiếu · cảnh báo chưa nhận sau 10 phút.</p></div>
+      {openHandoffs.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có phiếu đang chuẩn bị hoặc chờ bàn giao.</CardContent></Card> : <div className="grid gap-3 lg:grid-cols-2">{openHandoffs.map((handoff) => <Card key={handoff.ticketId} className={handoff.unclaimed ? "border-amber-500" : undefined}>
         <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{handoff.orderNumber}</CardTitle><CardDescription>{handoff.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{handoff.tableReference ? ` · ${handoff.tableReference}` : ""}</CardDescription></div><Badge variant={handoff.unclaimed ? "destructive" : handoff.status === "ready" ? "default" : "secondary"}>{handoff.unclaimed ? "Chờ nhận >10 phút" : handoff.status === "ready" ? "Sẵn sàng" : handoff.status === "preparing" ? `Đang pha ${handoff.completedItemCount}/${handoff.itemCount}` : "Chờ xác nhận sẵn sàng"}</Badge></div></CardHeader>
         <CardContent className="space-y-3">
           <ul className="divide-y rounded-lg border" aria-label={`Món của ${handoff.orderNumber}`}>{handoff.items.map((item, index) => <li key={`${item.productName}-${item.variantName}-${index}`} className="flex items-start justify-between gap-3 px-3 py-2 text-sm"><span><strong>{item.quantity}× {item.productName}</strong><span className="block text-muted-foreground">{[item.variantName, modifierSummary(item.modifiers), item.note].filter(Boolean).join(" · ")}</span></span><Badge variant="outline">{item.status === "completed" ? "Đã xong" : item.status === "in_progress" ? "Đang pha" : "Chờ pha"}</Badge></li>)}</ul>
@@ -219,20 +219,20 @@ function ServiceOperationsPage() {
     </section>
 
     <section className="space-y-3" aria-labelledby="print-heading">
-      <div><h2 id="print-heading" className="text-section font-bold tracking-heading">Trung tâm in</h2><p className="text-sm text-muted-foreground">Browser/manual fallback. Mở hộp thoại không đồng nghĩa đã in ra giấy.</p></div>
+      <div><h2 id="print-heading" className="text-section font-bold tracking-heading">Trung tâm in</h2><p className="text-sm text-muted-foreground">Phương án dự phòng qua trình duyệt hoặc thao tác thủ công. Mở hộp thoại không đồng nghĩa đã in ra giấy.</p></div>
       <div className="grid gap-5 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
-        <Card><CardHeader><CardTitle>Tạo lần in</CardTitle><CardDescription>Mỗi lần thử là một Print Job riêng.</CardDescription></CardHeader><CardContent className="space-y-3">
+        <Card><CardHeader><CardTitle>Tạo lần in</CardTitle><CardDescription>Mỗi lần thử là một Tác vụ In riêng.</CardDescription></CardHeader><CardContent className="space-y-3">
           <div className="space-y-2"><Label>Loại chứng từ</Label><Select value={sourceKind} onValueChange={(value) => setSourceKind(value as PrintJob["sourceKind"])}><SelectTrigger className="min-h-target"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer_receipt">Biên nhận khách hàng</SelectItem><SelectItem value="preparation_ticket">Phiếu pha chế</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "Order UUID" : "Preparation Ticket UUID"}</Label><Input id={serviceFieldIds.sourceId} className="min-h-target" value={sourceId} onChange={(event) => { setSourceId(event.target.value); validation.clearFieldError("sourceId") }} autoComplete="off" aria-invalid={Boolean(validation.fieldErrors.sourceId)} aria-describedby={validation.fieldErrors.sourceId ? `${serviceFieldIds.sourceId}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.sourceId}-error`} error={validation.fieldErrors.sourceId} /></div>
-          <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void createJob()}><Printer />Tạo preview</Button>
+          <div className="space-y-2"><Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "UUID đơn hàng" : "UUID phiếu pha chế"}</Label><Input id={serviceFieldIds.sourceId} className="min-h-target" value={sourceId} onChange={(event) => { setSourceId(event.target.value); validation.clearFieldError("sourceId") }} autoComplete="off" aria-invalid={Boolean(validation.fieldErrors.sourceId)} aria-describedby={validation.fieldErrors.sourceId ? `${serviceFieldIds.sourceId}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.sourceId}-error`} error={validation.fieldErrors.sourceId} /></div>
+          <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void createJob()}><Printer />Tạo bản xem trước</Button>
           <div className="border-t pt-3"><p className="mb-2 text-xs font-semibold uppercase tracking-label text-muted-foreground">50 lần gần nhất</p><div className="max-h-80 space-y-2 overflow-auto">{jobs.map((job) => <button key={job.id} type="button" className="block min-h-target w-full rounded-lg border p-2 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring" onClick={() => selectPrintJob(job)}><span className="font-medium">{job.sourceNumber}</span><span className="block text-xs text-muted-foreground">{printSourceLabel(job.sourceKind)} · {printJobStatusLabel(job.status)}</span></button>)}</div></div>
         </CardContent></Card>
 
         <PrintPreview job={selectedJob} />
 
-        <Card><CardHeader><CardTitle>Điều khiển lần in</CardTitle><CardDescription>{selectedJob ? `Job ${selectedJob.id.slice(0, 8)} · v${selectedJob.version}` : "Chọn một Print Job"}</CardDescription></CardHeader><CardContent className="space-y-3">
-          {!selectedJob ? <p className="text-sm text-muted-foreground">Preview và thao tác sẽ xuất hiện tại đây.</p> : <>
-            <Alert><AlertTitle>Trạng thái: {printJobStatusLabel(selectedJob.status)}</AlertTitle><AlertDescription>{selectedJob.status === "submitted_to_browser" ? "Đang chờ operator xác nhận kết quả vật lý." : selectedJob.latestReason ?? "Không có ghi chú kết quả."}</AlertDescription></Alert>
+        <Card><CardHeader><CardTitle>Điều khiển lần in</CardTitle><CardDescription>{selectedJob ? `Lệnh ${selectedJob.id.slice(0, 8)} · phiên bản ${selectedJob.version}` : "Chọn một lệnh in"}</CardDescription></CardHeader><CardContent className="space-y-3">
+          {!selectedJob ? <p className="text-sm text-muted-foreground">Bản xem trước và thao tác sẽ xuất hiện tại đây.</p> : <>
+            <Alert><AlertTitle>Trạng thái: {printJobStatusLabel(selectedJob.status)}</AlertTitle><AlertDescription>{selectedJob.status === "submitted_to_browser" ? "Đang chờ nhân viên xác nhận kết quả vật lý." : selectedJob.latestReason ?? "Không có ghi chú kết quả."}</AlertDescription></Alert>
             {selectedJob.status === "requested" && <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void openPrintDialog()}><Printer />Mở hộp thoại in</Button>}
             {selectedJob.status === "submitted_to_browser" && <div className="grid gap-2">
               <Button className="min-h-target" disabled={!commandReady || busySlot !== null} onClick={() => void recordOutcome("operator_confirmed")}><Check />Đã kiểm tra giấy in thành công</Button>
@@ -250,7 +250,7 @@ function ServiceOperationsPage() {
 }
 
 function PrintPreview({ job }: { job: PrintJob | null }) {
-  if (!job) return <Card><CardContent className="grid min-h-80 place-items-center text-center text-muted-foreground"><div><Printer className="mx-auto mb-3 size-8" /><p>Chưa có preview.</p></div></CardContent></Card>
+  if (!job) return <Card><CardContent className="grid min-h-80 place-items-center text-center text-muted-foreground"><div><Printer className="mx-auto mb-3 size-8" /><p>Chưa có bản xem trước.</p></div></CardContent></Card>
   const items = Array.isArray(job.document.items) ? job.document.items : []
   return <Card className="print-document"><CardHeader><p className="text-center text-sm font-bold">AFTER FOUR</p><CardTitle className="text-center">{job.sourceKind === "customer_receipt" ? "BIÊN NHẬN" : "PHIẾU PHA CHẾ"}</CardTitle><CardDescription className="text-center">{text(job.document.order_number) ?? job.sourceNumber}{text(job.document.table_reference) ? ` · ${text(job.document.table_reference)}` : ""}</CardDescription></CardHeader><CardContent className="space-y-3">
     <ul className="divide-y border-y">{items.map((value, index) => {

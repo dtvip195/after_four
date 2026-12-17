@@ -1,5 +1,15 @@
 vi:
   notifications:
+    governance_actions:
+      depart: rời khỏi
+      suspend: tạm ngưng
+      emergency_suspend: tạm ngưng khẩn cấp
+      remove: xóa
+      restore: khôi phục
+    governance_statuses:
+      rejected: bị từ chối
+      expired: hết hạn
+      superseded: bị thay thế
     errors:
       notifications_load_failed: Không thể tải thông báo. Vui lòng thử lại.
       notification_update_failed: Không thể cập nhật thông báo. Vui lòng thử lại.
@@ -13,122 +23,122 @@ vi:
       workforce_suspended_body: Tài khoản nhân sự AFTER FOUR của bạn đã bị tạm ngưng. Mọi phiên và quyền truy cập đang hiệu lực trước đó đã bị thu hồi.
       workforce_disabled_title: Đã vô hiệu hóa tài khoản nhân sự
       workforce_disabled_body: Tài khoản nhân sự AFTER FOUR của bạn đã bị vô hiệu hóa. Mọi phiên và quyền truy cập đang hiệu lực trước đó đã bị thu hồi.
-      governance_proposal_created_title: Đã tạo đề xuất quản trị Owner
-      governance_proposal_created_body: "Đề xuất thực hiện hành động %{action} với quyền Owner đang chờ các quyết định quản trị được ghi nhận."
-      governance_decision_recorded_title: Đã ghi nhận quyết định quản trị Owner
-      governance_decision_recorded_body: "Một Owner đã ghi nhận quyết định %{decision}. Đề xuất hiện ở trạng thái %{status}."
-      governance_proposal_cancelled_title: Đã hủy đề xuất quản trị Owner
-      governance_proposal_cancelled_body: Người đề xuất đã hủy đề xuất trước khi có quyết định bắt buộc khác hoặc chữ ký đối ứng của Root.
-      support_approved_title: Đã phê duyệt quyền hỗ trợ của Platform
-      support_approved_body: "Một Brand Owner đã phê duyệt quyền hỗ trợ Platform chỉ đọc, có thời hạn đến %{expires_at}."
-      support_revoked_title: Đã thu hồi quyền hỗ trợ của Platform
-      support_revoked_by_owner_body: Một Brand Owner đã thu hồi quyền hỗ trợ. Quyền này không thể tiếp tục được sử dụng.
-      governance_root_countersign_required_title: Đề xuất quản trị Owner cần chữ ký đối ứng của Root
-      governance_root_countersign_required_body: Đề xuất quản trị Owner cần chữ ký bảo mật độc lập của Platform Root sau khi đạt ngưỡng Owner.
-      brand_created_title: Tạo Brand thành công
-      brand_created_body: "Platform Root đã tạo Brand %{brand_name} độc lập với Owner và Branch."
-      governance_root_countersigned_title: Platform Root đã ký đối ứng đề xuất quản trị Owner
-      governance_root_countersigned_body: "Platform Root đã ghi nhận quyết định ký đối ứng %{decision}. Đề xuất hiện ở trạng thái %{status}."
-      owner_assignment_invitation_title: Đã cấp lời mời gán Owner vào Brand
-      owner_assignment_invitation_body: "Platform Root đã cấp lời mời gán Owner vào Brand %{brand_name}. Thông báo này không chứa token lời mời."
-      support_requested_title: Đã yêu cầu quyền hỗ trợ của Platform
-      support_requested_body: "Platform Root đã yêu cầu quyền hỗ trợ chỉ đọc, có thời hạn. Yêu cầu hết hạn lúc %{expires_at}."
-      support_activated_title: Đã kích hoạt quyền hỗ trợ của Platform
-      support_activated_body: "Quyền hỗ trợ Platform chỉ đọc, có thời hạn và đã được phê duyệt hiện hoạt động đến %{expires_at}."
-      support_revoked_by_root_body: Platform Root đã thu hồi quyền hỗ trợ. Quyền này không thể tiếp tục được sử dụng.
-      owner_invitation_accepted_title: Chấp nhận lời mời Owner thành công
-      owner_invitation_accepted_body: Lời mời Owner của bạn đã được chấp nhận và một yếu tố bảo mật đã được đăng ký.
-      owner_factor_added_title: Đã thêm yếu tố bảo mật Owner
-      owner_factor_added_body: Một yếu tố bảo mật đã được thêm vào danh tính Owner của bạn.
-      owner_factor_revoked_title: Đã thu hồi yếu tố bảo mật Owner
-      owner_factor_revoked_body: Một yếu tố bảo mật Owner đã bị thu hồi và các phiên Owner trước đó đã mất hiệu lực.
-      owner_recovery_completed_title: Khôi phục Owner thành công
-      owner_recovery_completed_body: Khôi phục Owner đã hoàn tất; các yếu tố bảo mật và phiên trước đó không còn hiệu lực.
-      owner_identity_updated_title: Đã cập nhật danh tính Owner
-      owner_identity_updated_body: Platform Root đã cập nhật danh tính Owner của bạn. Hãy kiểm tra trạng thái hiện tại.
+      governance_proposal_created_title: Đã tạo đề xuất quản trị chủ sở hữu
+      governance_proposal_created_body: "Đề xuất thực hiện hành động %{action} với quyền chủ sở hữu đang chờ các quyết định quản trị được ghi nhận."
+      governance_decision_recorded_title: Đã ghi nhận quyết định quản trị chủ sở hữu
+      governance_decision_recorded_body: "Một chủ sở hữu đã ghi nhận quyết định %{decision}. Đề xuất hiện ở trạng thái %{status}."
+      governance_proposal_cancelled_title: Đã hủy đề xuất quản trị chủ sở hữu
+      governance_proposal_cancelled_body: Người đề xuất đã hủy đề xuất trước khi có quyết định bắt buộc khác hoặc chữ ký đối ứng của Gốc.
+      support_approved_title: Đã phê duyệt quyền hỗ trợ nền tảng
+      support_approved_body: "Một chủ sở hữu thương hiệu đã phê duyệt quyền hỗ trợ nền tảng chỉ đọc, có thời hạn đến %{expires_at}."
+      support_revoked_title: Đã thu hồi quyền hỗ trợ nền tảng
+      support_revoked_by_owner_body: Một chủ sở hữu thương hiệu đã thu hồi quyền hỗ trợ. Quyền này không thể tiếp tục được sử dụng.
+      governance_root_countersign_required_title: Đề xuất quản trị chủ sở hữu cần chữ ký đối ứng của Gốc
+      governance_root_countersign_required_body: Đề xuất quản trị chủ sở hữu cần chữ ký bảo mật độc lập của Gốc Nền tảng sau khi đạt ngưỡng chủ sở hữu.
+      brand_created_title: Tạo thương hiệu thành công
+      brand_created_body: "Gốc Nền tảng đã tạo thương hiệu %{brand_name} độc lập với chủ sở hữu và chi nhánh."
+      governance_root_countersigned_title: Gốc Nền tảng đã ký đối ứng đề xuất quản trị chủ sở hữu
+      governance_root_countersigned_body: "Gốc Nền tảng đã ghi nhận quyết định ký đối ứng %{decision}. Đề xuất hiện ở trạng thái %{status}."
+      owner_assignment_invitation_title: Đã cấp lời mời gán chủ sở hữu vào thương hiệu
+      owner_assignment_invitation_body: "Gốc Nền tảng đã cấp lời mời gán chủ sở hữu vào thương hiệu %{brand_name}. Thông báo này không chứa mã lời mời."
+      support_requested_title: Đã yêu cầu quyền hỗ trợ nền tảng
+      support_requested_body: "Gốc Nền tảng đã yêu cầu quyền hỗ trợ chỉ đọc, có thời hạn. Yêu cầu hết hạn lúc %{expires_at}."
+      support_activated_title: Đã kích hoạt quyền hỗ trợ nền tảng
+      support_activated_body: "Quyền hỗ trợ nền tảng chỉ đọc, có thời hạn và đã được phê duyệt hiện hoạt động đến %{expires_at}."
+      support_revoked_by_root_body: Gốc Nền tảng đã thu hồi quyền hỗ trợ. Quyền này không thể tiếp tục được sử dụng.
+      owner_invitation_accepted_title: Chấp nhận lời mời chủ sở hữu thành công
+      owner_invitation_accepted_body: Lời mời chủ sở hữu của bạn đã được chấp nhận và một yếu tố bảo mật đã được đăng ký.
+      owner_factor_added_title: Đã thêm yếu tố bảo mật chủ sở hữu
+      owner_factor_added_body: Một yếu tố bảo mật đã được thêm vào danh tính chủ sở hữu của bạn.
+      owner_factor_revoked_title: Đã thu hồi yếu tố bảo mật chủ sở hữu
+      owner_factor_revoked_body: Một yếu tố bảo mật chủ sở hữu đã bị thu hồi và các phiên chủ sở hữu trước đó đã mất hiệu lực.
+      owner_recovery_completed_title: Khôi phục chủ sở hữu thành công
+      owner_recovery_completed_body: Khôi phục chủ sở hữu đã hoàn tất; các yếu tố bảo mật và phiên trước đó không còn hiệu lực.
+      owner_identity_updated_title: Đã cập nhật danh tính chủ sở hữu
+      owner_identity_updated_body: Gốc Nền tảng đã cập nhật danh tính chủ sở hữu của bạn. Hãy kiểm tra trạng thái hiện tại.
       workforce_activated_title: Kích hoạt tài khoản nhân sự thành công
       workforce_activated_body: Lời mời nhân sự của bạn đã được chấp nhận và tài khoản hiện đang hoạt động.
       workforce_recovered_title: Khôi phục tài khoản nhân sự thành công
       workforce_recovered_body: Khôi phục tài khoản nhân sự đã hoàn tất và thông tin đăng nhập trước đó không còn hiệu lực.
-      emergency_suspension_ratified_title: Đã phê chuẩn việc tạm ngưng Owner khẩn cấp
-      emergency_suspension_ratified_body: Việc tạm ngưng khẩn cấp đã nhận đủ đa số Owner bắt buộc và chữ ký bảo mật đối ứng của Root.
-      emergency_suspension_ratified_by_owners_body: Đa số Owner không phải đối tượng theo yêu cầu đã phê chuẩn việc tạm ngưng khẩn cấp trước hạn xem xét.
-      governance_threshold_reached_title: Đề xuất quản trị Owner đã đạt ngưỡng
-      governance_threshold_reached_body: Các quyết định bắt buộc đã được ghi nhận. Thay đổi quyền Owner vẫn đang trong thời gian thông báo bắt buộc.
-      governance_action_executed_title: Đã thực hiện hành động quản trị Owner
+      emergency_suspension_ratified_title: Đã phê chuẩn việc tạm ngưng chủ sở hữu khẩn cấp
+      emergency_suspension_ratified_body: Việc tạm ngưng khẩn cấp đã nhận đủ đa số chủ sở hữu bắt buộc và chữ ký bảo mật đối ứng của Gốc.
+      emergency_suspension_ratified_by_owners_body: Đa số chủ sở hữu không phải đối tượng theo yêu cầu đã phê chuẩn việc tạm ngưng khẩn cấp trước hạn xem xét.
+      governance_threshold_reached_title: Đề xuất quản trị chủ sở hữu đã đạt ngưỡng
+      governance_threshold_reached_body: Các quyết định bắt buộc đã được ghi nhận. Thay đổi quyền chủ sở hữu vẫn đang trong thời gian thông báo bắt buộc.
+      governance_action_executed_title: Đã thực hiện hành động quản trị chủ sở hữu
       governance_action_executed_body: "Hành động %{action} đã được phê duyệt, vượt qua kiểm tra lại khi thực hiện và đã được áp dụng."
-      emergency_suspension_effective_title: Việc tạm ngưng Owner khẩn cấp đang có hiệu lực
-      emergency_suspension_effective_body: "Root đã ký đối ứng biện pháp giới hạn tạm thời. Đa số Owner không phải đối tượng phải phê chuẩn trước %{expires_at}; nếu không, quyền Owner sẽ tự động được khôi phục."
-      emergency_suspension_review_expired_title: Đã hết hạn xem xét việc tạm ngưng Owner khẩn cấp
-      emergency_suspension_review_expired_restored_body: Hạn xem xét đã qua mà không đạt đa số bắt buộc. Quyền Owner được tự động khôi phục; các phiên trước đó vẫn bị thu hồi.
-      emergency_suspension_review_expired_terminal_body: Hạn xem xét đã qua sau khi một thay đổi quyền Owner kết thúc khác đã có hiệu lực.
-      emergency_suspension_rejected_title: Đã từ chối việc tạm ngưng Owner khẩn cấp
-      emergency_suspension_rejected_restored_body: Không còn khả năng đạt đa số Owner bắt buộc. Quyền Owner đã được khôi phục; các phiên trước đó vẫn bị thu hồi.
-      emergency_suspension_rejected_terminal_body: Không còn khả năng đạt đa số Owner bắt buộc sau khi một thay đổi quyền Owner khác đã có hiệu lực.
-      governance_terminal_title: "Đề xuất quản trị Owner đã chuyển sang trạng thái %{status}"
-      governance_terminal_body: "Đề xuất đã chuyển sang trạng thái kết thúc %{status} mà không áp dụng thay đổi quyền Owner."
-      owner_invitation_issued_title: Đã cấp lời mời Owner AFTER FOUR
-      owner_invitation_issued_body: "Lời mời Owner đã được cấp cho đúng tài khoản của bạn và hết hạn lúc %{expires_at}."
-      owner_invitation_email_recipient: Lời mời đã được cấp cho đúng địa chỉ email Owner này.
+      emergency_suspension_effective_title: Việc tạm ngưng chủ sở hữu khẩn cấp đang có hiệu lực
+      emergency_suspension_effective_body: "Gốc đã ký đối ứng biện pháp giới hạn tạm thời. Đa số chủ sở hữu không phải đối tượng phải phê chuẩn trước %{expires_at}; nếu không, quyền chủ sở hữu sẽ tự động được khôi phục."
+      emergency_suspension_review_expired_title: Đã hết hạn xem xét việc tạm ngưng chủ sở hữu khẩn cấp
+      emergency_suspension_review_expired_restored_body: Hạn xem xét đã qua mà không đạt đa số bắt buộc. Quyền chủ sở hữu được tự động khôi phục; các phiên trước đó vẫn bị thu hồi.
+      emergency_suspension_review_expired_terminal_body: Hạn xem xét đã qua sau khi một thay đổi quyền chủ sở hữu kết thúc khác đã có hiệu lực.
+      emergency_suspension_rejected_title: Đã từ chối việc tạm ngưng chủ sở hữu khẩn cấp
+      emergency_suspension_rejected_restored_body: Không còn khả năng đạt đa số chủ sở hữu bắt buộc. Quyền chủ sở hữu đã được khôi phục; các phiên trước đó vẫn bị thu hồi.
+      emergency_suspension_rejected_terminal_body: Không còn khả năng đạt đa số chủ sở hữu bắt buộc sau khi một thay đổi quyền chủ sở hữu khác đã có hiệu lực.
+      governance_terminal_title: "Đề xuất quản trị chủ sở hữu đã chuyển sang trạng thái %{status}"
+      governance_terminal_body: "Đề xuất đã chuyển sang trạng thái kết thúc %{status} mà không áp dụng thay đổi quyền chủ sở hữu."
+      owner_invitation_issued_title: Đã cấp lời mời chủ sở hữu AFTER FOUR
+      owner_invitation_issued_body: "Lời mời chủ sở hữu đã được cấp cho đúng tài khoản của bạn và hết hạn lúc %{expires_at}."
+      owner_invitation_email_recipient: Lời mời đã được cấp cho đúng địa chỉ email chủ sở hữu này.
       owner_invitation_email_expiry: "Lời mời hết hạn lúc %{expires_at}. Nếu bạn không yêu cầu thao tác này, không sử dụng liên kết và hãy liên hệ người phụ trách bảo mật nền tảng."
-      owner_recovery_issued_title: Đã cấp quyền khôi phục tài khoản Owner
-      owner_recovery_issued_body: Quyền khôi phục đã được cấp cho đúng tài khoản Owner của bạn. Tất cả phiên Owner trước đó đã bị thu hồi.
-      owner_recovery_email_recipient: Quyền khôi phục đã được cấp cho đúng tài khoản Owner này và mọi phiên Owner trước đó đã bị thu hồi.
+      owner_recovery_issued_title: Đã cấp quyền khôi phục tài khoản chủ sở hữu
+      owner_recovery_issued_body: Quyền khôi phục đã được cấp cho đúng tài khoản chủ sở hữu của bạn. Tất cả phiên chủ sở hữu trước đó đã bị thu hồi.
+      owner_recovery_email_recipient: Quyền khôi phục đã được cấp cho đúng tài khoản chủ sở hữu này và mọi phiên chủ sở hữu trước đó đã bị thu hồi.
       owner_recovery_email_expiry: "Liên kết khôi phục hết hạn lúc %{expires_at}. Nếu bạn không yêu cầu thao tác này, hãy liên hệ ngay người phụ trách bảo mật nền tảng."
       owner_security_email_warning: Nếu bạn không nhận biết sự kiện này, hãy liên hệ ngay người phụ trách bảo mật nền tảng.
-      owner_administration_email_instruction: Hãy kiểm tra trạng thái Brand Administration hiện tại trước khi quyết định.
-      root_administration_email_instruction: Hãy kiểm tra trạng thái Platform Administration hiện tại.
+      owner_administration_email_instruction: Hãy kiểm tra trạng thái quản trị thương hiệu hiện tại trước khi quyết định.
+      root_administration_email_instruction: Hãy kiểm tra trạng thái quản trị nền tảng hiện tại.
       workforce_invitation_issued_title: Đã cấp lời mời tài khoản nhân sự AFTER FOUR
       workforce_invitation_issued_body: "Lời mời %{role} đã được cấp cho đúng tài khoản email của bạn."
       workforce_invitation_email_recipient: "Lời mời %{role} đã được cấp cho đúng địa chỉ email này."
-      workforce_invitation_email_expiry: "Lời mời hết hạn lúc %{expires_at}. Nếu bạn không yêu cầu thao tác này, không sử dụng liên kết và hãy liên hệ Brand Owner."
+      workforce_invitation_email_expiry: "Lời mời hết hạn lúc %{expires_at}. Nếu bạn không yêu cầu thao tác này, không sử dụng liên kết và hãy liên hệ chủ sở hữu thương hiệu."
       workforce_recovery_issued_title: Đã cấp quyền khôi phục tài khoản nhân sự
       workforce_recovery_issued_body: Quyền khôi phục đã được cấp cho đúng tài khoản nhân sự của bạn. Tất cả phiên trước đó đã bị thu hồi.
       workforce_recovery_email_recipient: Quyền khôi phục đã được cấp cho đúng tài khoản nhân sự này và mọi phiên trước đó đã bị thu hồi.
-      workforce_recovery_email_warning: Nếu bạn không yêu cầu thao tác này, hãy liên hệ ngay Brand Owner.
-      workforce_security_email_warning: Nếu bạn không nhận biết thay đổi này, hãy liên hệ ngay Brand Owner.
-      root_factor_added_title: Đã thêm yếu tố bảo mật Platform Root
-      root_factor_added_body: Một yếu tố bảo mật Platform Root đã được thêm.
-      root_factor_added_email_audit: "Hãy kiểm tra sự kiện %{event_id} trong nhật ký kiểm toán Platform."
-      root_factor_revoked_title: Đã thu hồi yếu tố bảo mật Platform Root
-      root_factor_revoked_body: Một yếu tố bảo mật Platform Root đã bị thu hồi và các phiên Root liên quan đã mất hiệu lực.
-      root_factor_revoked_email_summary: Một yếu tố bảo mật Platform Root đã bị thu hồi.
-      root_factor_revoked_email_audit: "Tất cả phiên và bằng chứng xác thực Root bị ảnh hưởng đã mất hiệu lực. Hãy kiểm tra sự kiện %{event_id}."
-      root_recovery_material_rotated_title: Đã thay Recovery Key của Platform Root
-      root_recovery_material_rotated_body: Cả hai Recovery Key ngoại tuyến của Platform Root đã được thay. Thông báo này không chứa Recovery Key.
-      root_recovery_material_rotated_email_summary: Cả hai Recovery Key ngoại tuyến của Platform Root đã được thay.
-      root_recovery_material_rotated_email_audit: "Thông báo này không chứa Recovery Key. Hãy đối chiếu việc lưu giữ tách biệt với sự kiện %{event_id}."
-      root_recovery_initiated_title: Đã bắt đầu khôi phục toàn bộ yếu tố Platform Root
-      root_recovery_initiated_body: "Yêu cầu khôi phục Root %{request_reference} đã bắt đầu và mọi phiên Root trước đó đã mất hiệu lực."
-      root_recovery_initiated_email_summary: "Yêu cầu khôi phục toàn bộ yếu tố Root %{request_reference} đã bắt đầu."
-      root_recovery_initiated_email_warning: Mọi phiên và bằng chứng xác thực Root trước đó đã mất hiệu lực. Email này không thể phê duyệt khôi phục.
-      root_recovery_approved_title: Yêu cầu khôi phục Root đã được người giữ khóa thứ hai phê duyệt
-      root_recovery_approved_body: "Yêu cầu khôi phục Root %{request_reference} đã nhận phê duyệt độc lập từ người giữ khóa thứ hai."
-      root_recovery_approved_email_requirement: Thời gian chờ bắt buộc và cả hai Recovery Key ngoại tuyến vẫn được yêu cầu.
-      root_recovery_enrollment_authorized_title: Đã cho phép đăng ký yếu tố khôi phục Root
-      root_recovery_enrollment_authorized_body: "Yêu cầu khôi phục Root %{request_reference} đã cho phép đăng ký trong thời gian ngắn. Thông báo này không chứa token."
-      root_recovery_enrollment_authorized_email_summary: "Đăng ký trong thời gian ngắn đã được cho phép cho yêu cầu khôi phục Root %{request_reference}."
-      root_recovery_enrollment_authorized_email_warning: Thông báo này chủ ý không chứa token đăng ký.
-      root_recovery_completed_title: Khôi phục Root thành công
-      root_recovery_completed_body: "Yêu cầu khôi phục Root %{request_reference} đã hoàn tất; các yếu tố, phiên và mã cũ không còn hiệu lực."
-      root_recovery_completed_email_summary: "Yêu cầu khôi phục Root %{request_reference} đã hoàn tất."
-      root_recovery_completed_email_instruction: Các yếu tố, phiên và Recovery Key cũ không còn hiệu lực. Hãy lưu tách biệt các Recovery Key mới.
-      root_recovery_factor_registered_title: Đã đăng ký yếu tố khôi phục Root
-      root_recovery_factor_registered_body: "Một yếu tố thay thế đã được đăng ký cho yêu cầu khôi phục Root %{request_reference}."
-      root_recovery_factor_registered_email_summary: "Một yếu tố thay thế đã được đăng ký cho yêu cầu khôi phục Root %{request_reference}."
-      root_recovery_factor_registered_email_instruction: Root vẫn bị khóa cho đến khi đáp ứng chính sách yếu tố thay thế.
-      root_recovery_cancelled_title: Đã hủy khôi phục Root
-      root_recovery_cancelled_body: "Yêu cầu khôi phục Root %{request_reference} đã bị hủy; các yếu tố thay thế một phần đã bị thu hồi và các phiên trước đó vẫn bị thu hồi."
-      root_recovery_cancelled_email_summary: "Yêu cầu khôi phục Root %{request_reference} đã bị hủy."
+      workforce_recovery_email_warning: Nếu bạn không yêu cầu thao tác này, hãy liên hệ ngay chủ sở hữu thương hiệu.
+      workforce_security_email_warning: Nếu bạn không nhận biết thay đổi này, hãy liên hệ ngay chủ sở hữu thương hiệu.
+      root_factor_added_title: Đã thêm yếu tố bảo mật Gốc Nền tảng
+      root_factor_added_body: Một yếu tố bảo mật Gốc Nền tảng đã được thêm.
+      root_factor_added_email_audit: "Hãy kiểm tra sự kiện %{event_id} trong nhật ký kiểm toán nền tảng."
+      root_factor_revoked_title: Đã thu hồi yếu tố bảo mật Gốc Nền tảng
+      root_factor_revoked_body: Một yếu tố bảo mật Gốc Nền tảng đã bị thu hồi và các phiên Gốc liên quan đã mất hiệu lực.
+      root_factor_revoked_email_summary: Một yếu tố bảo mật Gốc Nền tảng đã bị thu hồi.
+      root_factor_revoked_email_audit: "Tất cả phiên và bằng chứng xác thực Gốc bị ảnh hưởng đã mất hiệu lực. Hãy kiểm tra sự kiện %{event_id}."
+      root_recovery_material_rotated_title: Đã thay khóa khôi phục của Gốc Nền tảng
+      root_recovery_material_rotated_body: Cả hai khóa khôi phục ngoại tuyến của Gốc Nền tảng đã được thay. Thông báo này không chứa khóa khôi phục.
+      root_recovery_material_rotated_email_summary: Cả hai khóa khôi phục ngoại tuyến của Gốc Nền tảng đã được thay.
+      root_recovery_material_rotated_email_audit: "Thông báo này không chứa khóa khôi phục. Hãy đối chiếu việc lưu giữ tách biệt với sự kiện %{event_id}."
+      root_recovery_initiated_title: Đã bắt đầu khôi phục toàn bộ yếu tố Gốc Nền tảng
+      root_recovery_initiated_body: "Yêu cầu khôi phục Gốc %{request_reference} đã bắt đầu và mọi phiên Gốc trước đó đã mất hiệu lực."
+      root_recovery_initiated_email_summary: "Yêu cầu khôi phục toàn bộ yếu tố Gốc %{request_reference} đã bắt đầu."
+      root_recovery_initiated_email_warning: Mọi phiên và bằng chứng xác thực Gốc trước đó đã mất hiệu lực. Email này không thể phê duyệt khôi phục.
+      root_recovery_approved_title: Yêu cầu khôi phục Gốc đã được người giữ khóa thứ hai phê duyệt
+      root_recovery_approved_body: "Yêu cầu khôi phục Gốc %{request_reference} đã nhận phê duyệt độc lập từ người giữ khóa thứ hai."
+      root_recovery_approved_email_requirement: Thời gian chờ bắt buộc và cả hai khóa khôi phục ngoại tuyến vẫn được yêu cầu.
+      root_recovery_enrollment_authorized_title: Đã cho phép đăng ký yếu tố khôi phục Gốc
+      root_recovery_enrollment_authorized_body: "Yêu cầu khôi phục Gốc %{request_reference} đã cho phép đăng ký trong thời gian ngắn. Thông báo này không chứa mã đăng ký."
+      root_recovery_enrollment_authorized_email_summary: "Đăng ký trong thời gian ngắn đã được cho phép cho yêu cầu khôi phục Gốc %{request_reference}."
+      root_recovery_enrollment_authorized_email_warning: Thông báo này chủ ý không chứa mã đăng ký.
+      root_recovery_completed_title: Khôi phục Gốc thành công
+      root_recovery_completed_body: "Yêu cầu khôi phục Gốc %{request_reference} đã hoàn tất; các yếu tố, phiên và mã cũ không còn hiệu lực."
+      root_recovery_completed_email_summary: "Yêu cầu khôi phục Gốc %{request_reference} đã hoàn tất."
+      root_recovery_completed_email_instruction: Các yếu tố, phiên và khóa khôi phục cũ không còn hiệu lực. Hãy lưu tách biệt các khóa khôi phục mới.
+      root_recovery_factor_registered_title: Đã đăng ký yếu tố khôi phục Gốc
+      root_recovery_factor_registered_body: "Một yếu tố thay thế đã được đăng ký cho yêu cầu khôi phục Gốc %{request_reference}."
+      root_recovery_factor_registered_email_summary: "Một yếu tố thay thế đã được đăng ký cho yêu cầu khôi phục Gốc %{request_reference}."
+      root_recovery_factor_registered_email_instruction: Gốc vẫn bị khóa cho đến khi đáp ứng chính sách yếu tố thay thế.
+      root_recovery_cancelled_title: Đã hủy khôi phục Gốc
+      root_recovery_cancelled_body: "Yêu cầu khôi phục Gốc %{request_reference} đã bị hủy; các yếu tố thay thế một phần đã bị thu hồi và các phiên trước đó vẫn bị thu hồi."
+      root_recovery_cancelled_email_summary: "Yêu cầu khôi phục Gốc %{request_reference} đã bị hủy."
       root_recovery_cancelled_email_instruction: Các yếu tố thay thế một phần đã bị thu hồi, yếu tố cũ được khôi phục và mọi phiên trước đó vẫn bị thu hồi.
-      root_pin_reset_title: Đặt lại Root PIN thành công
-      root_pin_reset_body: Platform Root PIN đã được đặt lại và mọi phiên Root trước đó đã bị thu hồi.
-      root_pin_reset_email_summary: Platform Root PIN đã được đặt lại.
-      root_pin_reset_email_instruction: Mọi phiên Root trước đó đã bị thu hồi. Hãy đăng nhập lại bằng PIN mới và mã xác thực hiện tại.
-      root_totp_recovery_title: Khôi phục Google Authenticator của Root thành công
-      root_totp_recovery_body: Khóa Google Authenticator của Platform Root đã được thay và mọi phiên Root trước đó đã bị thu hồi.
-      root_totp_recovery_email_summary: Khóa Google Authenticator của Platform Root đã được thay.
-      root_totp_recovery_email_instruction: Mọi phiên Root trước đó đã bị thu hồi. Hãy đăng nhập lại bằng PIN hiện tại và Google Authenticator vừa đăng ký.
-      root_session_revoked_title: Đã thu hồi phiên Platform Root
-      root_session_revoked_body: Một phiên Platform Root đã bị thu hồi.
+      root_pin_reset_title: Đặt lại mã PIN Gốc thành công
+      root_pin_reset_body: Mã PIN Gốc Nền tảng đã được đặt lại và mọi phiên Gốc trước đó đã bị thu hồi.
+      root_pin_reset_email_summary: Mã PIN Gốc Nền tảng đã được đặt lại.
+      root_pin_reset_email_instruction: Mọi phiên Gốc trước đó đã bị thu hồi. Hãy đăng nhập lại bằng mã PIN mới và mã xác thực hiện tại.
+      root_totp_recovery_title: Khôi phục Google Authenticator của Gốc thành công
+      root_totp_recovery_body: Khóa Google Authenticator của Gốc Nền tảng đã được thay và mọi phiên Gốc trước đó đã bị thu hồi.
+      root_totp_recovery_email_summary: Khóa Google Authenticator của Gốc Nền tảng đã được thay.
+      root_totp_recovery_email_instruction: Mọi phiên Gốc trước đó đã bị thu hồi. Hãy đăng nhập lại bằng mã PIN hiện tại và Google Authenticator vừa đăng ký.
+      root_session_revoked_title: Đã thu hồi phiên Gốc Nền tảng
+      root_session_revoked_body: Một phiên Gốc Nền tảng đã bị thu hồi.
       root_session_revoked_email_audit: "Hãy kiểm tra sự kiện %{event_id} nếu bạn không nhận biết thao tác này."

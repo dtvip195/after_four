@@ -26,7 +26,7 @@ module Api
 
         render_api_error(
           code: "branch_membership_required",
-          message: "Tài khoản này không có quyền truy cập Branch đã chọn.",
+          message: "Tài khoản này không có quyền truy cập chi nhánh đã chọn.",
           status: :forbidden
         )
       end

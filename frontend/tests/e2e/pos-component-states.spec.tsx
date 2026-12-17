@@ -13,6 +13,7 @@ import {
   validEvidenceReference,
   validRefundExecutionEvidence,
 } from "../../src/features/pos/lib/payment-input"
+import { operationalStatusLabel } from "../../src/lib/operational-status"
 import { sha256Hex } from "../../src/features/pos/lib/sha256"
 import { ApiError, ApiTransportError } from "../../src/lib/api-client"
 
@@ -64,6 +65,10 @@ test("presents machine statuses as readable, non-color-only labels", () => {
   const markup = renderToStaticMarkup(<OperationalStatusBadge status="fully_paid" />)
   expect(markup).toContain("Đã thanh toán")
   expect(markup).toContain("Trạng thái máy chủ: fully_paid")
+})
+
+test("does not expose an unknown machine status as a visible identifier", () => {
+  expect(operationalStatusLabel("future_internal_status")).toBe("Trạng thái không xác định")
 })
 
 test("exposes financial activity continuation without revealing raw evidence", () => {

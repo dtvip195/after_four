@@ -27,7 +27,7 @@ function CatalogMasterDataPanel({
 }) {
   return (
     <div className="grid gap-5 xl:grid-cols-3">
-      <EntityColumn title="Categories" description="Tổ chức cấp cao của menu.">
+      <EntityColumn title="Danh mục" description="Tổ chức cấp cao của thực đơn.">
         <CreateCategoryForm busy={busy} mutations={mutations} />
         {snapshot.categories.map((category) => (
           <EntityCard key={category.id} title={category.name} code={category.code} status={category.lifecycle_status}>
@@ -53,7 +53,7 @@ function CatalogMasterDataPanel({
         ))}
       </EntityColumn>
 
-      <EntityColumn title="Products" description="Product lifecycle chờ Owner policy.">
+      <EntityColumn title="Sản phẩm" description="Vòng đời sản phẩm đang chờ chính sách của Chủ sở hữu.">
         <CreateProductForm snapshot={snapshot} busy={busy} mutations={mutations} />
         {snapshot.products.map((product) => (
           <EntityCard key={product.id} title={product.name} code={product.code} status={product.lifecycle_status}>
@@ -68,13 +68,13 @@ function CatalogMasterDataPanel({
               )}
             />
             <p className="text-xs text-muted-foreground">
-              Lifecycle bị khóa bởi ODB-CAT-39; không có nút giả lập.
+              Vòng đời bị khóa bởi ODB-CAT-39; không có nút giả lập.
             </p>
           </EntityCard>
         ))}
       </EntityColumn>
 
-      <EntityColumn title="Variants" description="Đơn vị sellable và gắn Price.">
+      <EntityColumn title="Biến thể" description="Đơn vị có thể bán và được gắn giá.">
         <CreateVariantForm snapshot={snapshot} busy={busy} mutations={mutations} />
         {snapshot.variants.map((variant) => (
           <EntityCard key={variant.id} title={variant.name} code={variant.code} status={variant.lifecycle_status}>
@@ -129,7 +129,7 @@ function CreateCategoryForm({
 }) {
   return (
     <SimpleCreateForm
-      title="Tạo Category"
+      title="Tạo danh mục"
       fields={["code", "name"]}
       busy={busy}
       onSubmit={mutations.createCategory}
@@ -148,18 +148,18 @@ function CreateProductForm({
 }) {
   const [categoryId, setCategoryId] = useState("")
   return (
-    <Card size="sm"><CardHeader><CardTitle>Tạo Product</CardTitle></CardHeader><CardContent>
+    <Card size="sm"><CardHeader><CardTitle>Tạo sản phẩm</CardTitle></CardHeader><CardContent>
       <CatalogForm className="space-y-3" onSubmit={(form) => {
         void mutations.createProduct(categoryId, form.get("code"), form.get("name"))
       }}>
         <SelectField
-          label="Category"
+          label="Danh mục"
           value={categoryId}
           onChange={setCategoryId}
           options={snapshot.categories.map((item) => ({ value: item.id, label: item.name }))}
         />
-        <TextField name="code" label="Code" /><TextField name="name" label="Tên" />
-        <Button disabled={busy || !categoryId}><Plus aria-hidden="true" />Tạo Product</Button>
+        <TextField name="code" label="Mã" /><TextField name="name" label="Tên" />
+        <Button disabled={busy || !categoryId}><Plus aria-hidden="true" />Tạo sản phẩm</Button>
       </CatalogForm>
     </CardContent></Card>
   )
@@ -176,18 +176,18 @@ function CreateVariantForm({
 }) {
   const [productId, setProductId] = useState("")
   return (
-    <Card size="sm"><CardHeader><CardTitle>Tạo Variant</CardTitle></CardHeader><CardContent>
+    <Card size="sm"><CardHeader><CardTitle>Tạo biến thể</CardTitle></CardHeader><CardContent>
       <CatalogForm className="space-y-3" onSubmit={(form) => {
         void mutations.createVariant(productId, form.get("code"), form.get("name"))
       }}>
         <SelectField
-          label="Product"
+          label="Sản phẩm"
           value={productId}
           onChange={setProductId}
           options={snapshot.products.map((item) => ({ value: item.id, label: item.name }))}
         />
-        <TextField name="code" label="Code" /><TextField name="name" label="Tên" />
-        <Button disabled={busy || !productId}><Plus aria-hidden="true" />Tạo Variant</Button>
+        <TextField name="code" label="Mã" /><TextField name="name" label="Tên" />
+        <Button disabled={busy || !productId}><Plus aria-hidden="true" />Tạo biến thể</Button>
       </CatalogForm>
     </CardContent></Card>
   )
@@ -209,7 +209,7 @@ function SimpleCreateForm({
       <CatalogForm className="space-y-3" onSubmit={(form) => {
         void onSubmit(Object.fromEntries(fields.map((field) => [field, form.get(field)])))
       }}>
-        {fields.map((field) => <TextField key={field} name={field} label={field === "code" ? "Code" : "Tên"} />)}
+        {fields.map((field) => <TextField key={field} name={field} label={field === "code" ? "Mã" : "Tên"} />)}
         <Button disabled={busy}><Plus aria-hidden="true" />Tạo</Button>
       </CatalogForm>
     </CardContent></Card>

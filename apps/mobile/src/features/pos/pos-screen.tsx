@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/components/ui/async-state"
 import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import {
   filterMenu,
@@ -89,7 +90,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
       handledScan.current = scannedVariantId
       const item = menu.items.find((candidate) => candidate.variantId === scannedVariantId)
       if (item) setSelected(item)
-      else setCommandError("Mã đã quét không khớp Variant UUID trong thực đơn Branch hiện tại.")
+      else setCommandError("Mã đã quét không khớp UUID biến thể trong thực đơn chi nhánh hiện tại.")
     })
   }, [menu, scannedVariantId])
 
@@ -239,7 +240,7 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
       {commandError ? <StatusBanner tone={unknownOutcome ? "warning" : "error"}>{commandError}</StatusBanner> : null}
       {unknownOutcome ? (
         <StatusBanner tone="warning">
-          Kết quả đang chưa xác định. Không tạo lệnh mới; thử lại đúng thao tác để giữ nguyên Idempotency-Key hoặc kiểm tra danh sách đơn.
+          Kết quả đang chưa xác định. Không tạo lệnh mới; thử lại đúng thao tác để giữ nguyên mã chống trùng lặp hoặc kiểm tra danh sách đơn.
         </StatusBanner>
       ) : null}
 
@@ -356,7 +357,7 @@ function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuant
             <AppText variant="section" weight="bold">Đơn {order.orderNumber}</AppText>
             <AppText variant="meta" tone="muted">Version {order.version} · {order.channel}</AppText>
           </View>
-          <StatusBadge>{order.status}</StatusBadge>
+          <StatusBadge>{operationalStatusLabel(order.status)}</StatusBadge>
         </View>
         {order.items.length === 0 ? <AppText tone="muted">Đơn chưa có món.</AppText> : order.items.map((item) => (
           <View key={item.id} style={styles.lineItem}>
@@ -376,7 +377,7 @@ function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuant
           </View>
         ))}
         <View style={styles.totalRow}>
-          <AppText weight="semibold">Tổng authoritative</AppText>
+          <AppText weight="semibold">Tổng chính thức</AppText>
           <AppText variant="page" numeric weight="bold">{formatVnd(order.total.amount)}</AppText>
         </View>
         {editable ? (

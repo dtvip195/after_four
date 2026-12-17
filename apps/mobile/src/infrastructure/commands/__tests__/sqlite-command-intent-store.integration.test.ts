@@ -180,7 +180,7 @@ describe("SQLiteCommandIntentStore real file lifecycle", () => {
     await legacy.closeAsync()
 
     const store = new SQLiteCommandIntentStore(open)
-    await expect(store.unresolved(scope)).rejects.toThrow("obsolete tenant schema")
+    await expect(store.unresolved(scope)).rejects.toThrow("cấu trúc dữ liệu phạm vi cũ")
     const inspected = new NodeFileSQLiteDatabase(databasePath)
     await expect(inspected.getFirstAsync<{ user_version: number }>("PRAGMA user_version"))
       .resolves.toEqual({ user_version: version })

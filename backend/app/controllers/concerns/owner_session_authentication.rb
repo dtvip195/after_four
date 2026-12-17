@@ -27,12 +27,12 @@ module OwnerSessionAuthentication
     )
     return if result.success?
 
-    render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của Owner.",
+    render_api_error(code: "invalid_request", message: "Không thể xác minh yêu cầu của chủ sở hữu.",
       status: :unprocessable_content)
   end
 
   def render_owner_authentication_failure
-    render_api_error(code: "authentication_required", message: "Bạn cần đăng nhập Owner để tiếp tục.",
+    render_api_error(code: "authentication_required", message: "Bạn cần đăng nhập chủ sở hữu để tiếp tục.",
       status: :unauthorized)
   end
 

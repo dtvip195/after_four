@@ -40,27 +40,27 @@ function BrandTokensSection() {
   return (
     <ShowcaseSection
       id="tokens"
-      eyebrow="A · Brand & design tokens"
+      eyebrow="A · Thương hiệu và biến thiết kế"
       title="Một nền tảng ấm, rõ và có kỷ luật"
-      description="Mọi swatch dưới đây đọc trực tiếp CSS custom property tại runtime. HEX là giá trị triển khai ban đầu để owner đánh giá, chưa phải màu thương hiệu chính thức."
+      description="Mọi mẫu màu dưới đây đọc trực tiếp biến CSS khi chạy. HEX là giá trị triển khai ban đầu để chủ sở hữu đánh giá, chưa phải màu thương hiệu chính thức."
     >
       <div className="grid gap-10">
         <Specimen
-          title="Brand palette"
+          title="Bảng màu thương hiệu"
           description="Màu nhận diện; Clay chỉ dùng cho điểm nhấn có chủ đích."
         >
           <ColorSwatchGrid tokens={brandColors} />
         </Specimen>
 
         <Specimen
-          title="Semantic palette"
-          description="Component nên dùng semantic token thay vì raw brand color."
+          title="Bảng màu ngữ nghĩa"
+          description="Thành phần nên dùng biến ngữ nghĩa thay vì giá trị màu thương hiệu trực tiếp."
         >
           <ColorSwatchGrid tokens={semanticColors} />
         </Specimen>
 
         <Specimen
-          title="Status palette"
+          title="Bảng màu trạng thái"
           description="Ví dụ trung tính để kiểm tra contrast; không phải mapping trạng thái bàn hoặc đơn hàng."
         >
           <div className="grid gap-5">
@@ -81,8 +81,8 @@ function BrandTokensSection() {
 
         <div className="grid gap-10 xl:grid-cols-2">
           <Specimen
-            title="Spacing scale"
-            description="Base 4px; control 40px, preferred target 44px và touch target 48px."
+            title="Thang khoảng cách"
+            description="Cơ sở 4px; điều khiển 40px, vùng thao tác ưu tiên 44px và vùng chạm 48px."
           >
             <div className="grid gap-3">
               {spacingSteps.map((step) => (
@@ -103,8 +103,8 @@ function BrandTokensSection() {
           </Specimen>
 
           <Specimen
-            title="Radius, border & shadow"
-            description="Border và khoảng trắng tạo hierarchy; shadow chỉ dành cho elevation."
+            title="Bo góc, đường viền và bóng đổ"
+            description="Đường viền và khoảng trắng tạo phân cấp; bóng đổ chỉ dùng để thể hiện độ nổi."
           >
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {[
@@ -123,15 +123,15 @@ function BrandTokensSection() {
             </div>
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
               <div className="rounded-lg border bg-card p-4">
-                <p className="text-sm font-medium">Border</p>
-                <p className="mt-1 text-xs text-muted-foreground">1px divider</p>
+                <p className="text-sm font-medium">Đường viền</p>
+                <p className="mt-1 text-xs text-muted-foreground">Đường phân cách 1px</p>
               </div>
               <div className="rounded-lg border bg-card p-4 shadow-sm">
-                <p className="text-sm font-medium">Subtle</p>
+                <p className="text-sm font-medium">Nhẹ</p>
                 <p className="mt-1 text-xs text-muted-foreground">shadow-sm</p>
               </div>
               <div className="rounded-lg bg-card p-4 shadow-md ring-1 ring-foreground/10">
-                <p className="text-sm font-medium">Elevated</p>
+                <p className="text-sm font-medium">Nổi</p>
                 <p className="mt-1 text-xs text-muted-foreground">shadow-md</p>
               </div>
             </div>
@@ -139,18 +139,18 @@ function BrandTokensSection() {
         </div>
 
         <Specimen
-          title="Focus ring"
-          description="Dùng phím Tab để kiểm tra focus thật. Preview bên cạnh giữ ring hiển thị để so sánh."
+          title="Vòng lấy nét"
+          description="Dùng phím Tab để kiểm tra lấy nét thật. Bản xem trước bên cạnh giữ vòng hiển thị để so sánh."
         >
           <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
               className="min-h-target rounded-lg border border-input bg-card px-4 text-sm font-medium outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              Tab để focus
+              Tab để lấy nét
             </button>
             <div className="min-h-target rounded-lg border border-ring bg-card px-4 py-3 text-sm font-medium ring-2 ring-ring ring-offset-2 ring-offset-background">
-              Focus preview
+              Bản xem trước lấy nét
             </div>
           </div>
         </Specimen>

@@ -16,20 +16,20 @@ function BankTransferInstructionsCard({
   return <Card data-testid="bank-transfer-instructions-card">
     <CardHeader>
       <CardTitle className="flex items-center gap-2"><Landmark />Chuyển khoản ngân hàng</CardTitle>
-      <CardDescription>Hướng dẫn do backend giới hạn theo Chi nhánh và Order hiện tại.</CardDescription>
+      <CardDescription>Hướng dẫn do máy chủ giới hạn theo Chi nhánh và Đơn hàng hiện tại.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-3">
       {instructions.state === "configuration_required" && <Alert variant="destructive">
         <CircleAlert aria-hidden="true" />
         <AlertTitle>Chưa có cấu hình thụ hưởng được phê duyệt</AlertTitle>
-        <AlertDescription>Không hiển thị tài khoản hoặc QR thay thế. Owner phải cung cấp cấu hình hợp lệ cho Chi nhánh.</AlertDescription>
+        <AlertDescription>Không hiển thị tài khoản hoặc QR thay thế. Chủ sở hữu phải cung cấp cấu hình hợp lệ cho Chi nhánh.</AlertDescription>
       </Alert>}
       {instructions.state === "payment_already_settled" && <Alert>
-        <AlertTitle>Payment đã được quyết toán</AlertTitle>
-        <AlertDescription>Không tiếp tục hướng dẫn chuyển khoản cho Order này.</AlertDescription>
+        <AlertTitle>Thanh toán đã được quyết toán</AlertTitle>
+        <AlertDescription>Không tiếp tục hướng dẫn chuyển khoản cho Đơn hàng này.</AlertDescription>
       </Alert>}
       {instructions.state === "order_not_eligible" && <Alert>
-        <AlertTitle>Order không còn nhận hướng dẫn chuyển khoản mới</AlertTitle>
+        <AlertTitle>Đơn hàng không còn nhận hướng dẫn chuyển khoản mới</AlertTitle>
         <AlertDescription>Giữ nguyên bằng chứng giao dịch đến muộn và xử lý qua đối soát; không hiển thị lại tài khoản như một yêu cầu thanh toán mới.</AlertDescription>
       </Alert>}
       {instructions.state === "ready" && instructions.beneficiary && <>
@@ -39,13 +39,13 @@ function BankTransferInstructionsCard({
           <Detail label="Số tài khoản" value={instructions.beneficiary.accountNumber} />
           <Detail label="Số tiền" value={formatVnd(instructions.amount.amount)} />
           <Detail label="Nội dung chuyển khoản" value={instructions.transferReference} />
-          <Detail label="Order" value={instructions.orderNumber} />
+          <Detail label="Đơn hàng" value={instructions.orderNumber} />
         </dl>
-        {instructions.qrPayload && <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">An approved, checksum-validated QR payload is stored, but this UI does not render a scannable QR. Keep QR collection disabled until a separately reviewed renderer is available and its destination is verified during the physical launch rehearsal.</p>}
+        {instructions.qrPayload && <p className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">Dữ liệu QR đã được phê duyệt và kiểm tra tổng kiểm được lưu, nhưng giao diện này không tạo mã QR có thể quét. Giữ chức năng thu qua QR ở trạng thái tắt cho đến khi có bộ hiển thị được đánh giá riêng và đích nhận được xác minh trong buổi diễn tập ra mắt thực tế.</p>}
         <Alert>
           <CircleAlert aria-hidden="true" />
           <AlertTitle>Chờ xác minh tiền vào</AlertTitle>
-          <AlertDescription>Việc hiển thị hướng dẫn hoặc ảnh từ khách không xác nhận rằng tiền đã vào tài khoản. Chỉ bank observation đã kiểm tra và được phê duyệt mới có thể quyết toán Payment.</AlertDescription>
+          <AlertDescription>Việc hiển thị hướng dẫn hoặc ảnh từ khách không xác nhận rằng tiền đã vào tài khoản. Chỉ ghi nhận ngân hàng đã kiểm tra và phê duyệt mới có thể quyết toán Thanh toán.</AlertDescription>
         </Alert>
       </>}
     </CardContent>

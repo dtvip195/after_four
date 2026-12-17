@@ -20,7 +20,7 @@ function useCommandExecutor() {
   const retryIntents = useRef(new Map<string, string>())
 
   return useCallback(async <T,>(execution: ScopedCommandExecution<T>) => {
-    if (!session || !branch) return Promise.reject(new Error("Phiên người dùng và Branch đang hoạt động là bắt buộc."))
+    if (!session || !branch) return Promise.reject(new Error("Cần có phiên người dùng và chi nhánh đang hoạt động."))
     const { interaction, ...command } = execution
     const scopedExecution = {
       ...command,

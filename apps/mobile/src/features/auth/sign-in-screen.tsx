@@ -53,7 +53,7 @@ function SignInScreen() {
           <FormField
             autoCapitalize="none"
             autoCorrect={false}
-            label="Brand ID"
+            label="Mã thương hiệu"
             onChangeText={setBrandId}
             value={brandId}
           />
@@ -77,7 +77,7 @@ function SignInScreen() {
             Đăng nhập
           </Button>
           <AppText variant="meta" tone="muted">
-            Manager và Staff dùng chung luồng đăng nhập. Quyền truy cập được quyết định bởi Permission Profile tại Branch đã chọn.
+            Quản lý và nhân viên dùng chung luồng đăng nhập. Quyền truy cập do Hồ sơ quyền tại chi nhánh đã chọn quyết định.
           </AppText>
         </Card>
       </KeyboardAvoidingView>

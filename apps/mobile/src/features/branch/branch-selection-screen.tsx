@@ -15,8 +15,8 @@ function BranchSelectionScreen() {
   const { signOut } = useSession()
 
   return (
-    <Screen title="Chọn Branch" subtitle="Chỉ các Branch máy chủ đã ủy quyền mới xuất hiện.">
-      {loading ? <LoadingState label="Đang kiểm tra quyền Branch…" /> : null}
+    <Screen title="Chọn chi nhánh" subtitle="Chỉ hiển thị các chi nhánh mà máy chủ đã cấp quyền.">
+      {loading ? <LoadingState label="Đang kiểm tra quyền chi nhánh…" /> : null}
       {error ? <ErrorState message={error} onRetry={() => void reload()} /> : null}
       {!loading && !error ? directory?.brands.map((brand) => (
         <View key={brand.id} style={{ gap: spacing.sm }}>

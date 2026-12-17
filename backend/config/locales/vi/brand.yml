@@ -1,16 +1,16 @@
 vi:
   brand:
     errors:
-      brand_administration_load_failed: Không thể tải trang quản trị Brand. Vui lòng thử lại.
-      active_membership_missing: Không có Brand membership đang active.
-      growth_control_plane_load_failed: Không thể tải Stage E control plane.
-      brand_name_required: Vui lòng nhập tên Brand.
-      brand_name_invalid: Tên Brand không được vượt quá 200 ký tự.
-      brand_slug_required: Vui lòng nhập Brand ID / slug.
-      brand_slug_invalid: Brand ID / slug phải có từ 2 đến 80 ký tự, bắt đầu bằng chữ hoặc số và chỉ gồm chữ thường, số hoặc dấu gạch nối.
-      owner_assignment_required: Vui lòng chọn một Owner chưa được gán.
+      brand_administration_load_failed: Không thể tải trang quản trị thương hiệu. Vui lòng thử lại.
+      active_membership_missing: Không có tư cách thành viên thương hiệu đang hoạt động.
+      growth_control_plane_load_failed: Không thể tải bảng điều khiển tăng trưởng Giai đoạn E.
+      brand_name_required: Vui lòng nhập tên thương hiệu.
+      brand_name_invalid: Tên thương hiệu không được vượt quá 200 ký tự.
+      brand_slug_required: Vui lòng nhập mã thương hiệu hoặc đường dẫn.
+      brand_slug_invalid: Mã thương hiệu hoặc đường dẫn phải có từ 2 đến 80 ký tự, bắt đầu bằng chữ hoặc số và chỉ gồm chữ thường, số hoặc dấu gạch nối.
+      owner_assignment_required: Vui lòng chọn một chủ sở hữu chưa được gán.
     success:
-      created: Tạo Brand độc lập thành công. Platform Root không tạo Owner hoặc Branch trong thao tác này.
-      branch_settings_verified: Branch operating settings và checklist đã được đánh giá lại.
-      branch_activated: Branch đã active sau khi đủ mọi prerequisite.
-      branch_suspended: Branch đã suspended và không còn operational.
+      created: Tạo thương hiệu độc lập thành công. Gốc Nền tảng không tạo chủ sở hữu hoặc chi nhánh trong thao tác này.
+      branch_settings_verified: Cài đặt vận hành chi nhánh và danh sách kiểm tra đã được đánh giá lại.
+      branch_activated: Chi nhánh đã hoạt động sau khi đáp ứng mọi điều kiện tiên quyết.
+      branch_suspended: Chi nhánh đã tạm ngưng và không còn vận hành.

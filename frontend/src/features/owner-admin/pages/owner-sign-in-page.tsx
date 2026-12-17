@@ -41,17 +41,17 @@ function OwnerSignInPage() {
     <Card className="w-full max-w-md">
       <CardHeader>
         <div className="mb-3 grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><UsersRound /></div>
-        <CardTitle className="text-2xl">Brand Owner</CardTitle>
-        <CardDescription>Sign in with the Brand and Owner identifiers created by Platform Root. Owner accounts do not require MFA.</CardDescription>
+        <CardTitle className="text-2xl">Chủ sở hữu thương hiệu</CardTitle>
+        <CardDescription>Đăng nhập bằng mã thương hiệu và mã chủ sở hữu do Quản trị nền tảng tạo. Tài khoản chủ sở hữu không yêu cầu MFA.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submit() }}>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          <div className="space-y-2"><Label htmlFor="owner-brand-id">Brand ID</Label><Input id="owner-brand-id" autoComplete="brand" value={brandId} onChange={(event) => setBrandId(event.target.value)} required /></div>
-          <div className="space-y-2"><Label htmlFor="owner-id">Owner ID</Label><Input id="owner-id" autoComplete="username" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} required /></div>
-          <div className="space-y-2"><Label htmlFor="owner-password">Password</Label><Input id="owner-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="owner-brand-id">Mã thương hiệu</Label><Input id="owner-brand-id" autoComplete="brand" value={brandId} onChange={(event) => setBrandId(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="owner-id">Mã chủ sở hữu</Label><Input id="owner-id" autoComplete="username" value={ownerId} onChange={(event) => setOwnerId(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="owner-password">Mật khẩu</Label><Input id="owner-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
           <Button className="h-11 w-full" disabled={busy}>
-            <LogIn />{busy ? "Signing in…" : "Sign in"}
+            <LogIn />{busy ? "Đang đăng nhập…" : "Đăng nhập"}
           </Button>
         </form>
       </CardContent>

@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/async-state"
 import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { registerCustomer, searchCustomers, type CustomerSummary } from "@/features/customers/customer-api"
 import { useCommandExecutor } from "@/hooks/use-command-executor"
@@ -72,7 +73,7 @@ function CustomersScreen() {
   }
 
   return (
-    <Screen subtitle="Hiển thị số điện thoại đã che; dữ liệu nhạy cảm do backend kiểm soát." title="Khách hàng">
+    <Screen subtitle="Hiển thị số điện thoại đã che; dữ liệu nhạy cảm do máy chủ kiểm soát." title="Khách hàng">
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
       <Card>
         <AppText variant="section" weight="semibold">Tìm khách hàng</AppText>
@@ -94,7 +95,7 @@ function CustomersScreen() {
                 <AppText weight="semibold">{customer.displayName}</AppText>
                 <AppText tone="muted">{customer.phoneMasked ?? "Không có số hiển thị"}</AppText>
               </View>
-              <StatusBadge>{customer.lifecycleStatus}</StatusBadge>
+              <StatusBadge>{operationalStatusLabel(customer.lifecycleStatus)}</StatusBadge>
             </View>
           </Card>
         ))}

@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormValidationSummary } from "@/components/ui/form-validation"
-import { Input } from "@/components/ui/input"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { PaymentField } from "@/features/pos/components/payment-field"
@@ -17,6 +16,22 @@ import type { FieldErrors } from "@/components/ui/form-validation"
 
 type ReconciliationField = "reason"
 const fieldIds: Record<ReconciliationField, string> = { reason: "reconciliation-reason" }
+const sourceTypeLabels: Readonly<Record<string, string>> = {
+  customer_claim: "Khách hàng khai báo", bank_observation: "Ghi nhận từ ngân hàng",
+}
+const classificationLabels: Readonly<Record<string, string>> = {
+  claim_only: "Chỉ có khai báo", unmatched: "Chưa khớp", underpayment: "Thanh toán thiếu",
+  exact: "Khớp chính xác", overpayment: "Thanh toán thừa", duplicate: "Trùng lặp", conflict: "Xung đột",
+}
+const actionLabels: Readonly<Record<string, string>> = {
+  approve: "Phê duyệt", reject: "Từ chối", reopen: "Mở lại",
+}
+const reasonLabels: Readonly<Record<string, string>> = {
+  evidence_unverified: "Bằng chứng chưa được xác minh", amount_discrepancy: "Số tiền chênh lệch",
+  duplicate_or_conflicting_evidence: "Bằng chứng trùng lặp hoặc xung đột",
+  operator_review_completed: "Nhân viên đã hoàn tất rà soát", new_evidence_expected: "Đang chờ bằng chứng mới",
+  review_correction: "Sửa kết quả rà soát",
+}
 
 type PaymentReconciliationCardProps = {
   busy: boolean
@@ -49,9 +64,9 @@ function PaymentReconciliationCard(props: PaymentReconciliationCardProps) {
     else props.onReopen()
   }
   return <Card data-testid="payment-reconciliation-card">
-    <CardHeader><CardTitle>Hồ sơ đối soát</CardTitle><CardDescription>Danh sách authoritative được tái dựng từ evidence và decision ledger của backend.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Hồ sơ đối soát</CardTitle><CardDescription>Danh sách chính thức được tái dựng từ bằng chứng và sổ quyết định của máy chủ.</CardDescription></CardHeader>
     <CardContent className="space-y-3">
-      {props.recoveryUnavailable ? <p className="text-sm text-muted-foreground">Backend không cấp quyền đọc hồ sơ đối soát cho phiên này.</p> : props.reconciliationCases.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có hồ sơ đối soát cho đơn này.</p> : <>
+      {props.recoveryUnavailable ? <p className="text-sm text-muted-foreground">Máy chủ không cấp quyền đọc hồ sơ đối soát cho phiên này.</p> : props.reconciliationCases.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có hồ sơ đối soát cho đơn này.</p> : <>
         {Object.keys(fieldErrors).length > 0 && <FormValidationSummary errors={fieldErrors} fieldIds={fieldIds} />}
         <div className="grid gap-2" role="list" aria-label="Hồ sơ đối soát đã lưu">
           {props.reconciliationCases.map((item) => <div key={item.id} role="listitem"><Button
@@ -61,15 +76,15 @@ function PaymentReconciliationCard(props: PaymentReconciliationCardProps) {
             onClick={() => props.onSelectCase(item.id)}
             aria-pressed={item.id === props.selectedCaseId}
           >
-            <span><span className="block font-mono text-xs">{item.id}</span><span className="text-xs text-muted-foreground">{formatVnd(item.evidence.amount.amount)} · {item.evidence.sourceType.replaceAll("_", " ")}</span></span>
+            <span><span className="block font-mono text-xs">{item.id}</span><span className="text-xs text-muted-foreground">{formatVnd(item.evidence.amount.amount)} · {sourceTypeLabels[item.evidence.sourceType] ?? "Nguồn bằng chứng không xác định"}</span></span>
             <span className="flex items-center gap-2"><OperationalStatusBadge status={item.status} />{item.interventionRequired && <Badge variant="destructive">Cần xử lý</Badge>}</span>
           </Button></div>)}
         </div>
         {review && <div className="space-y-3 rounded-lg border p-3">
-          <div className="flex flex-wrap items-center gap-2"><OperationalStatusBadge status={review.status} /><Badge variant="secondary">{review.classification}</Badge></div>
-          <p className="text-sm">Evidence ghi nhận {formatDateTime(review.evidence.recordedAt)}. Backend cho phép: {review.availableActions.length > 0 ? review.availableActions.join(", ") : "không còn hành động"}.</p>
-        <PaymentField label="Mã lý do" id={fieldIds.reason} error={fieldErrors.reason}><Input id={fieldIds.reason} className="min-h-target" value={props.reasonCode} onChange={(event) => { props.onReasonCode(event.target.value); clearFieldError("reason") }} aria-invalid={Boolean(fieldErrors.reason)} aria-describedby={fieldErrors.reason ? `${fieldIds.reason}-error` : "reconciliation-reason-help"} /></PaymentField>
-        <p id="reconciliation-reason-help" className="text-xs text-muted-foreground">Từ chối: evidence_unverified, amount_discrepancy, duplicate_or_conflicting_evidence hoặc operator_review_completed. Mở lại: new_evidence_expected hoặc review_correction.</p>
+          <div className="flex flex-wrap items-center gap-2"><OperationalStatusBadge status={review.status} /><Badge variant="secondary">{classificationLabels[review.classification] ?? "Phân loại không xác định"}</Badge></div>
+          <p className="text-sm">Bằng chứng được ghi nhận lúc {formatDateTime(review.evidence.recordedAt)}. Máy chủ cho phép: {review.availableActions.length > 0 ? review.availableActions.map((action) => actionLabels[action] ?? "Hành động không xác định").join(", ") : "không còn hành động"}.</p>
+        <PaymentField label="Lý do" id={fieldIds.reason} error={fieldErrors.reason}><select id={fieldIds.reason} className="min-h-target w-full rounded-md border bg-background px-3 text-sm" value={props.reasonCode} onChange={(event) => { props.onReasonCode(event.target.value); clearFieldError("reason") }} aria-invalid={Boolean(fieldErrors.reason)} aria-describedby={fieldErrors.reason ? `${fieldIds.reason}-error` : "reconciliation-reason-help"}><option value="">Chọn lý do…</option>{Object.entries(reasonLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></PaymentField>
+        <p id="reconciliation-reason-help" className="text-xs text-muted-foreground">Chọn lý do phù hợp trước khi từ chối hoặc mở lại hồ sơ.</p>
         <div className="flex flex-wrap gap-2">
           <ConfirmCommandButton
             disabled={!props.commandReady || props.busy || !review.availableActions.includes("approve")}
@@ -82,7 +97,7 @@ function PaymentReconciliationCard(props: PaymentReconciliationCardProps) {
             variant="destructive"
             disabled={!props.commandReady || props.busy || !review.availableActions.includes("reject")}
             title="Từ chối đối soát?"
-            description={`Case sẽ bị từ chối với reason code “${props.reasonCode}”.`}
+            description={`Hồ sơ sẽ bị từ chối với lý do “${reasonLabels[props.reasonCode] ?? "chưa chọn"}”.`}
             confirmLabel="Xác nhận từ chối"
             onConfirm={() => attempt("reject")}
           ><X />Từ chối</ConfirmCommandButton>

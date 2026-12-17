@@ -12,7 +12,7 @@ import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
-import { operationalStatusLabel } from "@/features/pos/lib/operational-status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import {
   completePreparationItem,
   completePreparationTicket,
@@ -129,31 +129,31 @@ function KitchenPage() {
     } catch { /* The shared hook preserves the command evidence for retry. */ }
   }
 
-  if (branchLoading) return <p role="status">Đang xác minh Branch…</p>
-  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+  if (branchLoading) return <p role="status">Đang xác minh Chi nhánh…</p>
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">PREPARATION · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hàng đợi pha chế</h1><p className="mt-1 text-sm text-muted-foreground">Ticket được tạo từ settlement handoff; màn hình không nhận quyền worker nội bộ.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-brand-clay">PHA CHẾ · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hàng đợi pha chế</h1><p className="mt-1 text-sm text-muted-foreground">Phiếu được tạo từ bàn giao sau thanh toán; màn hình không nhận quyền nhân sự nội bộ.</p></div>
       <div className="flex flex-wrap gap-2">
-        <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}><SelectTrigger className="min-h-target w-44" aria-label="Lọc ticket"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value === "all" ? "Tất cả trạng thái" : operationalStatusLabel(value)}</SelectItem>)}</SelectContent></Select>
+        <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}><SelectTrigger className="min-h-target w-44" aria-label="Lọc phiếu"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value === "all" ? "Tất cả trạng thái" : operationalStatusLabel(value)}</SelectItem>)}</SelectContent></Select>
         <Button variant="outline" className="min-h-target" disabled={loading} aria-busy={loading} onClick={() => { void reloadList(); if (ticket) void openTicket(ticket.id) }}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
       </div>
     </header>
-    {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có bằng chứng CSRF trước khi thực hiện ticket.</AlertDescription></Alert>}
+    {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có bằng chứng CSRF trước khi xử lý phiếu.</AlertDescription></Alert>}
     <OperationFeedback error={readError} />
     <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
-    {unknownOutcome && <Alert role="status"><AlertTitle>Kết quả thao tác chưa xác định</AlertTitle><AlertDescription>Làm mới ticket để lấy version authoritative, hoặc thử lại cùng thao tác để giữ Idempotency-Key.</AlertDescription></Alert>}
+    {unknownOutcome && <Alert role="status"><AlertTitle>Kết quả thao tác chưa xác định</AlertTitle><AlertDescription>Làm mới phiếu để lấy phiên bản chính thức, hoặc thử lại cùng thao tác để giữ nguyên mã chống trùng lặp.</AlertDescription></Alert>}
     <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">
-      <section className="space-y-2" aria-label="Preparation tickets">
-        {tickets.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có ticket phù hợp.</CardContent></Card> : tickets.map((item) => <button key={item.id} type="button" onClick={() => void openTicket(item.id)} className="block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <section className="space-y-2" aria-label="Phiếu pha chế">
+        {tickets.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có phiếu phù hợp.</CardContent></Card> : tickets.map((item) => <button key={item.id} type="button" onClick={() => void openTicket(item.id)} className="block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Card size="sm" className={ticket?.id === item.id ? "ring-2 ring-primary" : "hover:bg-accent/40"}><CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{item.orderNumber}</CardTitle><CardDescription>{item.completedItemCount}/{item.itemCount} món · v{item.version}{item.tableReference ? ` · ${item.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={item.status} /></div></CardHeader></Card>
         </button>)}
-        {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} aria-busy={loading} onClick={() => void loadMore()}>Tải thêm ticket</Button>}
+        {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} aria-busy={loading} onClick={() => void loadMore()}>Tải thêm phiếu</Button>}
       </section>
-      <section aria-label="Thực hiện ticket">
-        {!ticket ? <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ChefHat className="mx-auto mb-3 size-8" /><p>Chọn ticket để bắt đầu thực hiện.</p></div></CardContent></Card> : <Card>
-          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Ticket {ticket.id} · version {ticket.version} · {ticket.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{ticket.tableReference ? ` · ${ticket.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
+      <section aria-label="Thực hiện phiếu">
+        {!ticket ? <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ChefHat className="mx-auto mb-3 size-8" /><p>Chọn phiếu để bắt đầu thực hiện.</p></div></CardContent></Card> : <Card>
+          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Phiếu {ticket.id} · phiên bản {ticket.version} · {ticket.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{ticket.tableReference ? ` · ${ticket.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
           <CardContent className="space-y-4">
             <ol className="divide-y">{ticket.items.map((item) => <li key={item.id} className="grid gap-3 py-4 first:pt-0 sm:grid-cols-[1fr_auto] sm:items-center">
               <div><p className="font-medium">{item.quantity} × {item.productName} · {item.variantName}</p><p className="mt-1 text-xs text-muted-foreground">{[modifierSummary(item.modifiers), item.note].filter(Boolean).join(" · ") || "Không có modifier / ghi chú"}</p><OperationalStatusBadge status={item.status} className="mt-2" /></div>
@@ -165,11 +165,11 @@ function KitchenPage() {
             {ticket.items.length > 0 && ticket.items.every((item) => item.status === "completed") && ticket.status !== "completed" && <ConfirmCommandButton
               className="min-h-target w-full"
               disabled={!commandReady || busy}
-              title="Hoàn tất toàn bộ ticket?"
-              description={`Ticket ${ticket.orderNumber} sẽ được đánh dấu hoàn tất với version ${ticket.version}. Hãy kiểm tra đủ tất cả món trước.`}
-              confirmLabel="Hoàn tất ticket"
+              title="Hoàn tất toàn bộ phiếu?"
+              description={`Phiếu ${ticket.orderNumber} sẽ được đánh dấu hoàn tất với phiên bản ${ticket.version}. Hãy kiểm tra đủ tất cả món trước.`}
+              confirmLabel="Hoàn tất phiếu"
               onConfirm={() => void command("ticket-complete", `${ticket.id}:${ticket.version}`, (key) => completePreparationTicket(branch.id, ticket, { idempotencyKey: key }))}
-            ><Check />Hoàn tất ticket</ConfirmCommandButton>}
+            ><Check />Hoàn tất phiếu</ConfirmCommandButton>}
           </CardContent>
         </Card>}
       </section>

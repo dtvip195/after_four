@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { CatalogForm, SelectField, TextField } from "@/features/catalog/components/catalog-administration-controls"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { operationalStatusLabel } from "@/lib/operational-status"
 
 import type { CatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
 import type {
@@ -39,11 +40,11 @@ function CatalogCommercialPanel({
     <div className="space-y-5">
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.8fr)]">
         <section className="space-y-3">
-          <h2 className="text-section font-semibold">Price Versions</h2>
+          <h2 className="text-section font-semibold">Phiên bản giá</h2>
           <Card size="sm">
             <CardHeader>
-              <CardTitle>Tạo Draft Price</CardTitle>
-              <CardDescription>VND integer minor units; không có fallback.</CardDescription>
+              <CardTitle>Tạo giá nháp</CardTitle>
+              <CardDescription>Số tiền VND nguyên; không dùng giá thay thế.</CardDescription>
             </CardHeader>
             <CardContent>
               <CatalogForm
@@ -59,7 +60,7 @@ function CatalogCommercialPanel({
               >
                 <div className="sm:col-span-2">
                   <SelectField
-                    label="Variant"
+                    label="Biến thể"
                     value={variantId}
                     onChange={setVariantId}
                     options={snapshot.variants.map((item) => ({
@@ -76,7 +77,7 @@ function CatalogCommercialPanel({
                 />
                 <TextField name="effective_from" label="Hiệu lực từ (UTC)" type="datetime-local" />
                 <Button className="sm:col-span-2" disabled={busy}>
-                  <Plus aria-hidden="true" />Tạo Draft Price
+                  <Plus aria-hidden="true" />Tạo giá nháp
                 </Button>
               </CatalogForm>
             </CardContent>
@@ -98,7 +99,7 @@ function CatalogCommercialPanel({
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={price.lifecycle_status === "published" ? "default" : "secondary"}>
-                      {price.lifecycle_status}
+                      {operationalStatusLabel(price.lifecycle_status)}
                     </Badge>
                     {price.lifecycle_status === "draft" && (
                       <Button
@@ -107,17 +108,17 @@ function CatalogCommercialPanel({
                         disabled={busy}
                         onClick={() => void mutations.submitPrice(price.id, price.lock_version)}
                       >
-                        <Send aria-hidden="true" />Submit
+                        <Send aria-hidden="true" />Gửi duyệt
                       </Button>
                     )}
                     {price.lifecycle_status === "submitted" && (
-                      <Button size="sm" variant="outline" disabled title="Owner decision required">
-                        <FileLock2 aria-hidden="true" />Publish bị khóa
+                      <Button size="sm" variant="outline" disabled title="Cần quyết định của Chủ sở hữu">
+                        <FileLock2 aria-hidden="true" />Công bố bị khóa
                       </Button>
                     )}
                     {price.lifecycle_status === "published" && (
-                      <Button size="sm" variant="outline" disabled title="Owner decision required">
-                        <FileLock2 aria-hidden="true" />Cancel bị khóa
+                      <Button size="sm" variant="outline" disabled title="Cần quyết định của Chủ sở hữu">
+                        <FileLock2 aria-hidden="true" />Hủy bị khóa
                       </Button>
                     )}
                   </div>
@@ -129,22 +130,22 @@ function CatalogCommercialPanel({
                         void mutations.cancelPrice(price.id, reason, price.lock_version)
                       }}
                     >
-                      <div className="flex-1"><TextField name="reason" label="Lý do cancel Price" labelClassName="sr-only" /></div>
-                      <Button type="submit" size="sm" variant="outline" disabled={busy}>Cancel</Button>
+                      <div className="flex-1"><TextField name="reason" label="Lý do hủy giá" labelClassName="sr-only" /></div>
+                      <Button type="submit" size="sm" variant="outline" disabled={busy}>Hủy</Button>
                     </CatalogForm>
                   )}
                   <details className="w-full rounded-md border border-border px-3 py-2 text-xs">
-                    <summary className="cursor-pointer font-medium">Provenance &amp; publication evidence</summary>
+                    <summary className="cursor-pointer font-medium">Nguồn gốc và bằng chứng công bố</summary>
                     <dl className="mt-2 grid gap-1.5 text-muted-foreground sm:grid-cols-[10rem_minmax(0,1fr)]">
-                      <dt>Price Version</dt><dd className="break-all font-mono">{price.id}</dd>
-                      <dt>Creation request</dt><dd className="break-all font-mono">{price.creation_request_id}</dd>
-                      <dt>Creator actor</dt>
-                      <dd className="break-all font-mono">{price.created_by_actor_id ?? "Historical creator unverified"}</dd>
-                      <dt>Submitted</dt><dd>{formatEvidenceTime(price.submitted_at)}</dd>
-                      <dt>Published</dt><dd>{formatEvidenceTime(price.published_at)}</dd>
-                      <dt>Cancelled</dt><dd>{formatEvidenceTime(price.cancelled_at)}</dd>
-                      <dt>Publication decision</dt>
-                      <dd className="break-all font-mono">{price.publication_decision_reference ?? "Not recorded"}</dd>
+                      <dt>Phiên bản giá</dt><dd className="break-all font-mono">{price.id}</dd>
+                      <dt>Yêu cầu tạo</dt><dd className="break-all font-mono">{price.creation_request_id}</dd>
+                      <dt>Tác nhân tạo</dt>
+                      <dd className="break-all font-mono">{price.created_by_actor_id ?? "Chưa xác minh người tạo lịch sử"}</dd>
+                      <dt>Đã gửi duyệt</dt><dd>{formatEvidenceTime(price.submitted_at)}</dd>
+                      <dt>Đã công bố</dt><dd>{formatEvidenceTime(price.published_at)}</dd>
+                      <dt>Đã hủy</dt><dd>{formatEvidenceTime(price.cancelled_at)}</dd>
+                      <dt>Quyết định công bố</dt>
+                      <dd className="break-all font-mono">{price.publication_decision_reference ?? "Chưa ghi nhận"}</dd>
                     </dl>
                   </details>
                 </CardContent>
@@ -154,14 +155,14 @@ function CatalogCommercialPanel({
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-section font-semibold">Branch assortment</h2>
+          <h2 className="text-section font-semibold">Danh sách hàng tại Chi nhánh</h2>
           <Card size="sm">
             <CardHeader>
-              <CardTitle>Menu publication</CardTitle>
+              <CardTitle>Công bố thực đơn</CardTitle>
               <CardDescription>
                 {snapshot.branch_menu
-                  ? `${snapshot.branch_menu.publication_status} · revision ${snapshot.branch_menu.publication_revision}`
-                  : "Chưa có menu"}
+                  ? `${operationalStatusLabel(snapshot.branch_menu.publication_status)} · phiên bản ${snapshot.branch_menu.publication_revision}`
+                  : "Chưa có thực đơn"}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
@@ -169,10 +170,10 @@ function CatalogCommercialPanel({
                 disabled={busy}
                 onClick={() => void mutations.publishMenu(snapshot.branch_menu?.lock_version)}
               >
-                <Store aria-hidden="true" />Publish menu
+                <Store aria-hidden="true" />Công bố thực đơn
               </Button>
               <Button type="button" variant="outline" disabled={busy} onClick={() => void previewMenu()}>
-                <Eye aria-hidden="true" />Preview thật
+                <Eye aria-hidden="true" />Xem trước dữ liệu thật
               </Button>
             </CardContent>
           </Card>
@@ -203,13 +204,13 @@ function CatalogCommercialPanel({
 }
 
 function priceProvenanceLabel(status: CatalogAdministrationSnapshot["price_versions"][number]["creation_provenance_status"]) {
-  if (status === "future_actor_bound") return "Creator verified · actor-bound"
-  if (status === "historical_actor_verified") return "Creator verified · historical"
-  return "Creator unverified · historical"
+  if (status === "future_actor_bound") return "Đã xác minh người tạo · gắn tác nhân"
+  if (status === "historical_actor_verified") return "Đã xác minh người tạo · lịch sử"
+  return "Chưa xác minh người tạo · lịch sử"
 }
 
 function formatEvidenceTime(value: string | null) {
-  if (!value) return "Not recorded"
+  if (!value) return "Chưa ghi nhận"
   return new Date(value).toLocaleString("vi-VN", { timeZone: "UTC" }) + " UTC"
 }
 
@@ -227,12 +228,12 @@ function AssortmentRow({
   const included = assortment?.included ?? false
   const available = assortment?.available ?? false
   return (
-    <Card size="sm" role="group" aria-label={`Assortment ${variantName}`}>
+    <Card size="sm" role="group" aria-label={`Danh sách hàng ${variantName}`}>
       <CardContent className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-medium">{variantName}</p>
           <p className="text-xs text-muted-foreground">
-            {included ? (available ? "Included · available" : "Included · unavailable") : "Not included"}
+            {included ? (available ? "Đã đưa vào · có sẵn" : "Đã đưa vào · hết hàng") : "Chưa đưa vào"}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -242,7 +243,7 @@ function AssortmentRow({
               disabled={busy}
               onCheckedChange={(checked) => void update(checked === true, checked === true ? available : false)}
             />
-            Included
+            Đưa vào
           </label>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -250,7 +251,7 @@ function AssortmentRow({
               disabled={busy || !included}
               onCheckedChange={(checked) => void update(true, checked === true)}
             />
-            Available
+            Có sẵn
           </label>
         </div>
       </CardContent>
@@ -260,11 +261,11 @@ function AssortmentRow({
 
 function MenuPreview({ menu }: { menu: BranchCommercialMenu }) {
   return (
-    <section className="space-y-3" aria-label="Branch menu preview">
+    <section className="space-y-3" aria-label="Xem trước thực đơn Chi nhánh">
       <div>
-        <h2 className="text-section font-semibold">Authoritative preview</h2>
+        <h2 className="text-section font-semibold">Bản xem trước chính thức</h2>
         <p className="text-sm text-muted-foreground">
-          Sellability và Price đến trực tiếp từ server quote contract.
+          Khả năng bán và giá đến trực tiếp từ hợp đồng báo giá của máy chủ.
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -277,7 +278,7 @@ function MenuPreview({ menu }: { menu: BranchCommercialMenu }) {
                   <CardDescription>{item.variant_name} · {item.category.name}</CardDescription>
                 </div>
                 <Badge variant={item.sellable ? "default" : "secondary"}>
-                  {item.sellable ? "Sellable" : "Unavailable"}
+                  {item.sellable ? "Có thể bán" : "Không khả dụng"}
                 </Badge>
               </div>
             </CardHeader>
@@ -285,7 +286,7 @@ function MenuPreview({ menu }: { menu: BranchCommercialMenu }) {
               {item.price ? (
                 <p className="numeric-data text-lg font-bold">{formatVnd(item.price.amount_minor)}</p>
               ) : (
-                <p className="font-medium text-destructive">Chưa có giá published hiệu lực</p>
+                <p className="font-medium text-destructive">Chưa có giá công bố hiệu lực</p>
               )}
               {item.rejection_reasons.length > 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">

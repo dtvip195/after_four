@@ -43,7 +43,7 @@ function SignInPage() {
           <div>
             <p className="text-meta font-bold tracking-label text-brand-clay">AFTER FOUR</p>
             <h1 className="mt-1 font-heading text-page font-medium">Đăng nhập vận hành</h1>
-            <CardDescription>Dùng phiên Identity hiện có; ứng dụng không tự suy diễn quyền.</CardDescription>
+            <CardDescription>Dùng phiên danh tính hiện có; ứng dụng không tự suy diễn quyền.</CardDescription>
           </div>
         </CardHeader>
         <CardContent>
@@ -75,7 +75,7 @@ function SignInPage() {
             )}
             {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
             <div className="space-y-2">
-              <Label htmlFor="brand-id">Brand ID</Label>
+              <Label htmlFor="brand-id">Mã thương hiệu</Label>
               <Input
                 id={fieldIds.brandId}
                 value={brandId}
@@ -118,7 +118,7 @@ function SignInPage() {
               <LogIn aria-hidden="true" />
               {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
             </Button>
-            <p className="text-xs text-muted-foreground">Sau khi đăng nhập, hệ thống chỉ hiển thị các Branch đã được Owner gán cùng Permission Profile.</p>
+            <p className="text-xs text-muted-foreground">Sau khi đăng nhập, hệ thống chỉ hiển thị các chi nhánh đã được chủ sở hữu gán cùng Hồ sơ quyền.</p>
           </form>
         </CardContent>
       </Card>

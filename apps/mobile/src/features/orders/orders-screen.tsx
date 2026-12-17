@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/async-state"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { readOrders } from "@/features/orders/order-api"
 import { spacing } from "@/theme/tokens"
@@ -59,7 +60,7 @@ function OrdersScreen() {
     <Screen
       onRefresh={() => void load()}
       refreshing={refreshing}
-      subtitle="Danh sách authoritative theo Branch."
+      subtitle="Danh sách chính thức theo chi nhánh."
       title={`Đơn hàng · ${branch?.name ?? ""}`}
     >
       {loading && orders.length === 0 ? <LoadingState label="Đang tải đơn…" /> : null}
@@ -79,7 +80,7 @@ function OrdersScreen() {
                   <AppText variant="section" weight="semibold">{order.orderNumber}</AppText>
                   <AppText variant="meta" tone="muted">{order.channel} · {formatDateTime(order.createdAt)}</AppText>
                 </View>
-                <StatusBadge>{order.status}</StatusBadge>
+                <StatusBadge>{operationalStatusLabel(order.status)}</StatusBadge>
               </View>
               <AppText numeric weight="bold">{formatVnd(order.total.amount)}</AppText>
             </Card>

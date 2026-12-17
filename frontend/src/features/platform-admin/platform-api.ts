@@ -119,7 +119,7 @@ async function platformStepUp(actionCode: string, targetId?: string) {
   await platformRequest("/api/v1/platform/root/step-up/options", {
     method: "POST", csrf: true, body: { action_code: actionCode, target_id: targetId },
   })
-  const totpCode = window.prompt("Enter the current six-digit Platform Root authenticator code.")?.trim() ?? ""
+  const totpCode = window.prompt("Nhập mã xác thực Gốc Nền tảng gồm sáu chữ số hiện tại.")?.trim() ?? ""
   if (!/^\d{6}$/.test(totpCode)) {
     throw new PlatformApiError(422, "totp_required", messages.platform_root.errors.totp_required)
   }

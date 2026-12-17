@@ -27,14 +27,14 @@ test("Owner sign-in lands on the centralized Brand dashboard", async ({ page }) 
   })
 
   await page.goto("/owner/sign-in")
-  await page.getByLabel("Brand ID").fill("after-four")
-  await page.getByLabel("Owner ID").fill("owner.one")
-  await page.getByLabel("Password").fill("owner correct horse battery staple")
-  await page.getByRole("button", { name: "Sign in" }).click()
+  await page.getByLabel("Mã thương hiệu").fill("after-four")
+  await page.getByLabel("Mã chủ sở hữu").fill("owner.one")
+  await page.getByLabel("Mật khẩu").fill("owner correct horse battery staple")
+  await page.getByRole("button", { name: "Đăng nhập" }).click()
 
   await expect(page).toHaveURL(/\/owner\/dashboard$/)
   await expect(page.getByRole("heading", { name: "After four" })).toBeVisible()
-  await expect(page.getByText("2 active", { exact: true })).toBeVisible()
+  await expect(page.getByText("2 đang hoạt động", { exact: true })).toBeVisible()
   await expect(page.getByText("Platform Root", { exact: false })).toHaveCount(0)
 })
 
@@ -46,9 +46,9 @@ test("Owner dashboard links real management areas, refreshes once, and stays res
     await page.setViewportSize(viewport)
     await page.goto("/owner/dashboard")
     await expect(page.getByRole("heading", { name: "After four" })).toBeVisible()
-    await expect(page.getByRole("link", { name: /Open administration/ })).toHaveAttribute("href", "/owner/administration")
-    await expect(page.getByRole("link", { name: /Open permission settings/ })).toHaveAttribute("href", "/owner/settings/permissions")
-    await expect(page.getByRole("link", { name: /Open growth/ })).toHaveAttribute("href", "/owner/growth")
+    await expect(page.getByRole("link", { name: /Mở trang quản trị/ })).toHaveAttribute("href", "/owner/administration")
+    await expect(page.getByRole("link", { name: /Mở cài đặt quyền/ })).toHaveAttribute("href", "/owner/settings/permissions")
+    await expect(page.getByRole("link", { name: /Mở trang tăng trưởng/ })).toHaveAttribute("href", "/owner/growth")
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -57,7 +57,7 @@ test("Owner dashboard links real management areas, refreshes once, and stays res
   }
 
   const beforeRefresh = dashboardReads
-  await page.getByRole("button", { name: "Refresh" }).click()
+  await page.getByRole("button", { name: "Làm mới" }).click()
   await expect.poll(() => dashboardReads).toBe(beforeRefresh + 1)
 })
 

@@ -2,7 +2,7 @@
 vi:
   owner_dashboard:
     errors:
-      load_failed: Không thể tải tổng quan quản lý Brand. Vui lòng thử lại.
-      brand_context_missing: Phiên Owner không có Brand đang hoạt động. Vui lòng liên hệ Platform Root để kiểm tra việc gán Brand.
+      load_failed: Không thể tải tổng quan quản lý thương hiệu. Vui lòng thử lại.
+      brand_context_missing: Phiên chủ sở hữu không có thương hiệu đang hoạt động. Vui lòng liên hệ Gốc Nền tảng để kiểm tra việc gán thương hiệu.
     success:
-      refreshed: Đã cập nhật tổng quan Brand.
+      refreshed: Đã cập nhật tổng quan thương hiệu.

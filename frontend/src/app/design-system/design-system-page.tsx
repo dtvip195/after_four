@@ -37,10 +37,10 @@ function DesignSystemPage() {
                     <Badge variant="outline">Internal playground</Badge>
                   </div>
                   <h1 className="mt-2 text-display font-bold tracking-heading">
-                    Component Showcase
+                    Bộ mẫu thành phần
                   </h1>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-                    Baseline nội bộ để kiểm tra design token, typography, UI
+                    Nền tảng nội bộ để kiểm tra biến thiết kế, kiểu chữ và giao diện
                     primitive và trạng thái vận hành của POS.
                   </p>
                 </div>
@@ -48,11 +48,11 @@ function DesignSystemPage() {
             </div>
             <div className="rounded-lg border border-warning-foreground/20 bg-warning px-4 py-3 text-sm text-warning-foreground lg:max-w-sm">
               Baseline light theme đã được chốt theo chương trình frontend POS;
-              thay đổi token phải cập nhật decision register.
+              thay đổi biến thiết kế phải cập nhật sổ quyết định.
             </div>
           </div>
 
-          <nav aria-label="Điều hướng trong Showcase" className="mt-8 flex flex-wrap gap-2">
+          <nav aria-label="Điều hướng trong bộ mẫu" className="mt-8 flex flex-wrap gap-2">
             {sectionLinks.map(([href, label]) => (
               <Button
                 key={href}
@@ -80,8 +80,8 @@ function DesignSystemPage() {
 
       <footer className="border-t bg-card">
         <div className="mx-auto flex max-w-[90rem] flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <p>AFTER FOUR · Design system playground</p>
-          <p>Delegated POS frontend baseline · Internal only</p>
+          <p>AFTER FOUR · Khu thử nghiệm hệ thống thiết kế</p>
+          <p>Nền tảng giao diện POS được ủy quyền · Chỉ dùng nội bộ</p>
         </div>
       </footer>
     </main>

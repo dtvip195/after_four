@@ -44,7 +44,7 @@ function ScannerScreen() {
   if (!permission.granted) {
     return (
       <Screen title="Quét mã" subtitle="Camera chỉ dùng để đọc mã; không ghi âm.">
-        <StatusBanner tone="warning">Chưa có quyền camera. Bạn vẫn có thể nhập Variant UUID thủ công.</StatusBanner>
+        <StatusBanner tone="warning">Chưa có quyền camera. Bạn vẫn có thể nhập UUID biến thể thủ công.</StatusBanner>
         {permission.canAskAgain ? <Button onPress={() => void requestPermission()}>Cho phép camera</Button> : null}
         <ManualLookup manual={manual} onChange={setManual} onOpen={openVariant} />
       </Screen>
@@ -52,7 +52,7 @@ function ScannerScreen() {
   }
 
   return (
-    <Screen title="Quét mã" subtitle="Backend hiện chỉ có Variant UUID; mã bán lẻ EAN/UPC chưa có mapping authoritative.">
+    <Screen title="Quét mã" subtitle="Máy chủ hiện chỉ hỗ trợ UUID biến thể; mã bán lẻ EAN/UPC chưa có ánh xạ chính thức.">
       {message ? <StatusBanner tone="warning">{message}</StatusBanner> : null}
       {cameraUnavailable ? (
         <StatusBanner tone="error">{messages.pos.errors.camera_unavailable}</StatusBanner>
@@ -85,7 +85,7 @@ function ManualLookup({ manual, onChange, onOpen }: {
   return (
     <Card>
       <AppText variant="section" weight="semibold">Tra cứu thủ công</AppText>
-      <FormField error={error} autoCapitalize="none" autoCorrect={false} label="Variant UUID" onChangeText={(value) => { onChange(value); setError(null) }} value={manual} />
+      <FormField error={error} autoCapitalize="none" autoCorrect={false} label="UUID biến thể" onChangeText={(value) => { onChange(value); setError(null) }} value={manual} />
       <Button onPress={() => {
         if (!parsed) {
           setError(manual.trim() ? messages.pos.errors.scan_invalid_variant : messages.validation.errors.required)

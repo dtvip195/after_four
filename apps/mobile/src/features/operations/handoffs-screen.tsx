@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/async-state"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { completeHandoff, markReady, readHandoffs } from "@/features/operations/frontline-api"
 import { isCommandOutcomeUnknown } from "@/features/command-recovery/application/command-coordinator"
@@ -63,7 +64,7 @@ function HandoffsScreen() {
                 <AppText variant="section" weight="semibold">{handoff.orderNumber}</AppText>
                 <AppText tone="muted">{handoff.completedItemCount}/{handoff.itemCount} món{handoff.tableReference ? ` · ${handoff.tableReference}` : ""}</AppText>
               </View>
-              <StatusBadge>{handoff.status}</StatusBadge>
+              <StatusBadge>{operationalStatusLabel(handoff.status)}</StatusBadge>
             </View>
             {handoff.items.map((item, index) => (
               <AppText key={`${item.productName}:${index}`}>{item.quantity} × {item.productName} · {item.variantName}</AppText>

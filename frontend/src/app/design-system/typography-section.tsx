@@ -1,22 +1,22 @@
 import { ShowcaseSection, Specimen } from "@/app/design-system/showcase-section"
 
 const weights = [
-  ["Regular", "font-normal", "400"],
-  ["Medium", "font-medium", "500"],
-  ["Semibold", "font-semibold", "600"],
-  ["Bold", "font-bold", "700"],
+  ["Thường", "font-normal", "400"],
+  ["Vừa", "font-medium", "500"],
+  ["Nửa đậm", "font-semibold", "600"],
+  ["Đậm", "font-bold", "700"],
 ] as const
 
 function TypographySection() {
   return (
     <ShowcaseSection
       id="typography"
-      eyebrow="B · Typography"
+      eyebrow="B · Kiểu chữ"
       title="Tiếng Việt rõ ràng, số liệu quét nhanh"
       description="Be Vietnam Pro đảm nhiệm toàn bộ UI. Geist Mono chỉ xuất hiện ở tiền, thời gian, mã và dữ liệu dạng cột."
     >
       <div className="grid gap-10">
-        <Specimen title="Be Vietnam Pro weights">
+        <Specimen title="Độ đậm Be Vietnam Pro">
           <div className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-2">
             {weights.map(([name, weightClass, value]) => (
               <div key={name} className="bg-card p-5">
@@ -36,8 +36,8 @@ function TypographySection() {
 
         <div className="grid gap-10 xl:grid-cols-[1.25fr_0.75fr]">
           <Specimen
-            title="Type hierarchy"
-            description="Scale semantic dùng cho vùng vận hành và quản trị."
+            title="Phân cấp kiểu chữ"
+            description="Thang ngữ nghĩa dùng cho vùng vận hành và quản trị."
           >
             <div className="space-y-6 rounded-xl border bg-card p-5 sm:p-6">
               <div>
@@ -69,16 +69,16 @@ function TypographySection() {
                 </p>
               </div>
               <div>
-                <p className="text-label font-medium">Label · 14/20</p>
+                <p className="text-label font-medium">Nhãn · 14/20</p>
                 <p className="mt-1 text-meta text-muted-foreground">
-                  Caption · 12/16 chỉ dành cho metadata phụ.
+                  Chú thích · 12/16 chỉ dành cho siêu dữ liệu phụ.
                 </p>
               </div>
             </div>
           </Specimen>
 
           <Specimen
-            title="Geist Mono data"
+            title="Dữ liệu Geist Mono"
             description="Tabular numerals giữ cột tiền và thời gian thẳng hàng."
           >
             <dl className="overflow-hidden rounded-xl border bg-card">
@@ -103,7 +103,7 @@ function TypographySection() {
         </div>
 
         <Specimen
-          title="Long-form Vietnamese"
+          title="Đoạn tiếng Việt dài"
           description="Kiểm tra dấu, line-height và khả năng đọc ở độ dài thực tế."
         >
           <p className="max-w-3xl text-body text-muted-foreground">

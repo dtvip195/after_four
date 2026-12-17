@@ -22,7 +22,7 @@ function CommandRecoveryScreen() {
   return (
     <Screen
       title="Đối chiếu thao tác"
-      subtitle="Nhật ký cục bộ theo tài khoản và Branch hiện tại. Không lệnh nghiệp vụ nào được tự động gửi lại."
+      subtitle="Nhật ký cục bộ theo tài khoản và chi nhánh hiện tại. Không thao tác nghiệp vụ nào được tự động gửi lại."
       refreshing={loading}
       onRefresh={() => void refresh()}
     >
@@ -127,7 +127,7 @@ function recoveryReferenceLabel(index: number) { return `Mục đối chiếu #$
 function targetDescription(intent: CommandIntent) {
   switch (intent.target.kind) {
     case "legacy": return "Thông tin lệnh phiên bản cũ chưa đầy đủ"
-    case "branch": return "Branch hiện tại"
+    case "branch": return "Chi nhánh hiện tại"
     case "order": return "Đơn hàng đã chọn"
     case "order_item": return "Món trong đơn đã chọn"
     case "cash_session": return "Ca tiền mặt đã chọn"
@@ -135,7 +135,7 @@ function targetDescription(intent: CommandIntent) {
     case "preparation_ticket": return "Phiếu pha chế đã chọn"
     case "preparation_handoff": return "Lần bàn giao đã chọn"
     case "variant": return "Biến thể sản phẩm đã chọn"
-    case "customer_registration": return "Đăng ký khách hàng tại Branch hiện tại"
+    case "customer_registration": return "Đăng ký khách hàng tại chi nhánh hiện tại"
     case "print_source": return intent.target.sourceKind === "customer_receipt"
       ? "Chứng từ biên nhận" : "Chứng từ pha chế"
     case "print_job": return "Lệnh in đã chọn"

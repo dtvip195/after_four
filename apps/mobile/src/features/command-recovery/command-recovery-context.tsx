@@ -23,7 +23,7 @@ function CommandRecoveryProvider({ children }: { children: ReactNode }) {
   const { resumeSequence, session } = useSession()
   const { branch } = useBranch()
   const scope = useMemo<CommandScope>(() => {
-    if (!session || !branch) throw new Error("Command recovery requires an authenticated Branch scope")
+    if (!session || !branch) throw new Error("Khôi phục thao tác cần phạm vi chi nhánh đã xác thực.")
     return {
       actorId: session.userId,
       brandId: session.brandId,
