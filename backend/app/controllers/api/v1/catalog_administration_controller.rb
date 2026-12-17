@@ -143,7 +143,7 @@ module Api
         result = CatalogCommercialComposition.cancel_price(
           context: current_authorization_context,
           brand_id: params[:brand_id],
-          branch_id: params[:branch_id],
+          branch_id: catalog_effective_branch_id,
           arguments: {
             id: params[:id],
             reason: attributes.fetch(:reason),
@@ -212,8 +212,16 @@ module Api
         CatalogCommercialComposition.scope_for(
           identity_authorization: current_catalog_identity_authorization,
           brand_id: params[:brand_id],
-          branch_id: params[:branch_id]
+          branch_id: catalog_effective_branch_id
         )
+      end
+
+      def catalog_effective_branch_id
+        return params[:branch_id] if params[:branch_id].present?
+
+        return current_authorization_context.selected_branch_id if owner_operational_session?
+
+        current_authorization_context.branch_id
       end
 
       def category_attributes(required: false)

@@ -109,15 +109,15 @@ function CatalogModifierPanel({
                 checked={applicationEnabled}
                 onCheckedChange={(checked) => setApplicationEnabled(checked === true)}
               />
-              Enabled
+              Đang áp dụng
             </label>
-            <Button disabled={busy || !groupId || !productId}><Settings2 aria-hidden="true" />Áp dụng Group</Button>
+            <Button disabled={busy || !groupId || !productId}><Settings2 aria-hidden="true" />Áp dụng nhóm</Button>
           </CatalogForm>
         </CardContent></Card>
         {snapshot.modifier_groups.map((group) => (
           <EntityCard key={group.id} title={group.name} code={group.code} status={group.lifecycle_status}>
             <p className="text-xs text-muted-foreground">
-              {group.minimum_selections}–{group.maximum_selections} lựa chọn · {group.options.length} option
+              {group.minimum_selections}–{group.maximum_selections} lựa chọn · {group.options.length} lựa chọn đã tạo
             </p>
             <EditNameForm
               value={group.name}

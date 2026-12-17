@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { messages } from "@after-four/contracts"
 import { renderToStaticMarkup } from "react-dom/server"
+import { readFileSync } from "node:fs"
 
 import { OperationFeedback } from "../../src/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "../../src/features/pos/components/operational-status-badge"
@@ -69,6 +70,19 @@ test("presents machine statuses as readable, non-color-only labels", () => {
 
 test("does not expose an unknown machine status as a visible identifier", () => {
   expect(operationalStatusLabel("future_internal_status")).toBe("Trạng thái không xác định")
+})
+
+test("keeps the remediated operational surfaces free of the reviewed English UI labels", () => {
+  const sources = [
+    "../../src/app/layout/mobile-navigation.tsx",
+    "../../src/features/pos/pages/availability-page.tsx",
+    "../../src/features/pos/pages/orders-page.tsx",
+    "../../src/features/pos/pages/pos-page.tsx",
+  ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n")
+
+  expect(sources).not.toMatch(/Cafe management|Design system|>\s*quote\s*</i)
+  expect(sources).not.toMatch(/>\s*Version(?:\s|<)/)
+  expect(sources).not.toContain("Chưa có sự kiện stockout")
 })
 
 test("exposes financial activity continuation without revealing raw evidence", () => {

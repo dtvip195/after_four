@@ -10,6 +10,7 @@ import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { finalizeDailyClosing, prepareDailyClosing, readDailyClosing } from "@/features/pos/daily-closing-api"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { useBranchResponseGuard } from "@/features/pos/hooks/use-branch-response-guard"
 
 import type { DailyClosingReport, DailyClosingSnapshot } from "@/features/pos/types/daily-closing"
 
@@ -50,6 +51,7 @@ function DailyClosingPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const guardBranchResponse = useBranchResponseGuard()
   const selectedDay = operatingDay || (branch ? dateInTimezone(branch.timezone_name, -1) : "")
 
   const reload = useCallback(async (signal?: AbortSignal) => {
@@ -57,14 +59,16 @@ function DailyClosingPage() {
     setLoading(true)
     setError(null)
     try {
-      const nextSnapshot = await readDailyClosing(branch.id, selectedDay, signal)
+      const nextSnapshot = await guardBranchResponse(
+        () => readDailyClosing(branch.id, selectedDay, signal)
+      )
       if (!signal?.aborted) setSnapshot(nextSnapshot)
     } catch (caught: unknown) {
       if (!(caught instanceof DOMException && caught.name === "AbortError")) setError(caught)
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
-  }, [branch, selectedDay])
+  }, [branch, guardBranchResponse, selectedDay])
 
   useEffect(() => {
     if (!selectedDay) return
@@ -78,7 +82,7 @@ function DailyClosingPage() {
     setError(null)
     setNotice(null)
     try {
-      setSnapshot(await operation())
+      setSnapshot(await guardBranchResponse(operation))
       setNotice(label)
     } catch (caught: unknown) {
       setError(caught)

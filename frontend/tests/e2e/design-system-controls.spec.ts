@@ -58,6 +58,8 @@ test("shared button variants remain visible, focusable, and responsive", async (
         brand_id: "00000000-0000-4000-8000-000000000003",
         branch_id: null,
         workforce_branch_membership_id: null,
+        role_key: null,
+        effective_capabilities: [],
       } } })
       return
     }
@@ -65,7 +67,7 @@ test("shared button variants remain visible, focusable, and responsive", async (
   })
   await page.goto("/design-system#buttons")
 
-  for (const name of ["Primary", "Secondary", "Outline", "Ghost", "Destructive"]) {
+  for (const name of ["Chính", "Phụ", "Có viền", "Trong suốt", "Nguy hiểm"]) {
     const control = page.getByRole("button", { name, exact: true })
     await expect(control).toBeVisible()
     const normal = await renderedColors(control)
@@ -80,13 +82,13 @@ test("shared button variants remain visible, focusable, and responsive", async (
     await expect.poll(() => control.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe("none")
   }
 
-  const disabled = page.getByRole("button", { name: "Disabled", exact: true })
+  const disabled = page.getByRole("button", { name: "Đã vô hiệu hóa", exact: true })
   await expect(disabled).toBeVisible()
   await expect(disabled).toBeDisabled()
   await expect(disabled).toHaveCSS("opacity", "0.7")
 
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const name of ["Primary", "Secondary", "Outline", "Ghost", "Destructive"]) {
+  for (const name of ["Chính", "Phụ", "Có viền", "Trong suốt", "Nguy hiểm"]) {
     const bounds = await page.getByRole("button", { name, exact: true }).boundingBox()
     expect(bounds).not.toBeNull()
     expect(bounds!.x).toBeGreaterThanOrEqual(0)

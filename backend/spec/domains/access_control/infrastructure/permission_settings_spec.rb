@@ -59,6 +59,7 @@ RSpec.describe "Brand permission settings and Branch assignment" do
       repository: AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
         audit_log: PlatformAdministrationAuditLog.new,
         branch_onboarding: BranchOnboardingComposition.use_case,
+        administration_directory: AccessControlContextDirectoryAdapter.new,
         clock: -> { Time.utc(2026, 12, 15, 9, 0, 0) }
       )
     )
@@ -105,8 +106,8 @@ RSpec.describe "Brand permission settings and Branch assignment" do
     expect(entries).to include(
       include(
         identifier: "pos.catalog.availability.read",
-        domain: "POS catalogue availability",
-        label: "Read availability"
+        domain: "Tình trạng bán tại POS",
+        label: "Xem tình trạng bán"
       ),
       include(identifier: "workforce.employee.create"),
       include(identifier: "audit.brand.integrity")
@@ -300,7 +301,8 @@ RSpec.describe "Brand permission settings and Branch assignment" do
     failing_use_case = AccessControl::Application::UseCases::ManagePermissionSettings.new(
       repository: AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
         audit_log: failing_audit_log,
-        branch_onboarding: BranchOnboardingComposition.use_case
+        branch_onboarding: BranchOnboardingComposition.use_case,
+        administration_directory: AccessControlContextDirectoryAdapter.new
       )
     )
 

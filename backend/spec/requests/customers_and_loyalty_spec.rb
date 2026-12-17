@@ -72,6 +72,44 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.dig("data", "order", "attributes", "customer_id")).to eq(customer_id)
 
+    other_staff = create(:identity_user_record, brand_id: brand.id)
+    same_day_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: branch.id, created_by_actor_id: other_staff.id,
+      customer_profile_id: customer_id, order_number: "AF-STAGE-E-SAME-DAY",
+      channel: "takeaway", status: "confirmed", total_amount: 70_000,
+      currency_code: "VND", commercial_schema_version: 1,
+      creation_idempotency_key: "stage-e-same-day-order",
+      creation_request_fingerprint: "b" * 64, created_at: Time.current, updated_at: Time.current
+    )
+    previous_day_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: branch.id, created_by_actor_id: other_staff.id,
+      customer_profile_id: customer_id, order_number: "AF-STAGE-E-PREVIOUS-DAY",
+      channel: "takeaway", status: "confirmed", total_amount: 90_000,
+      currency_code: "VND", commercial_schema_version: 1,
+      creation_idempotency_key: "stage-e-previous-day-order",
+      creation_request_fingerprint: "c" * 64,
+      created_at: 2.days.ago, updated_at: 2.days.ago
+    )
+
+    get "/api/v1/branches/#{branch.id}/customers/#{customer_id}/purchase-history",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    staff_history_ids = response.parsed_body.fetch("data").pluck("id")
+    expect(staff_history_ids).to include(order.id.to_s, same_day_order.id.to_s)
+    expect(staff_history_ids).not_to include(previous_day_order.id.to_s)
+
+    other_branch = create(:branch_record, brand: brand)
+    get "/api/v1/branches/#{other_branch.id}/customers/#{customer_id}/purchase-history",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found), response.body
+
+    grant_workforce_capability("pos.orders.history.read")
+    get "/api/v1/branches/#{branch.id}/customers/#{customer_id}/purchase-history",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").pluck("id"))
+      .to include(previous_day_order.id.to_s)
+
     get "/api/v1/branches/#{branch.id}/customers/#{customer_id}/loyalty",
       headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body

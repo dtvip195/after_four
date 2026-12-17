@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import {
   createMaterial,
   createRecipe,
@@ -99,7 +99,7 @@ function formValue(form: FormData, key: string) {
 
 function InventoryPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const [workspace, setWorkspace] = useState<InventoryWorkspace | null>(null)
   const [costReport, setCostReport] = useState<InventoryCostReport | null>(null)
   const [loading, setLoading] = useState(false)

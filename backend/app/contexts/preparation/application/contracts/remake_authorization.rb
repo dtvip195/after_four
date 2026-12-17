@@ -11,6 +11,7 @@ module Preparation
           complete: "pos.preparation.remakes.execute"
         }.freeze
         UUID_FORMAT = BranchReference::UUID_PATTERN
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
@@ -38,7 +39,7 @@ module Preparation
         )
           raise ArgumentError unless issuance_marker.equal?(ISSUANCE_MARKER) && OPERATIONS.include?(operation)
           raise ArgumentError unless capability == CAPABILITIES.fetch(operation)
-          raise ArgumentError unless authority_kind == :permission_profile
+          raise ArgumentError unless AUTHORITY_KINDS.include?(authority_kind)
           @operation = operation
           @actor_id = uuid(actor_id)
           @brand_id = uuid(brand_id)

@@ -5,6 +5,9 @@ import { AppShell } from "@/app/layout/app-shell"
 import { PageLoading } from "@/app/page-loading"
 import { NotFoundPage } from "@/app/pages/not-found-page"
 import { ProtectedRoute } from "@/features/auth/components/protected-route"
+import { BrandOperationalProtectedRoute } from "@/features/auth/components/brand-operational-protected-route"
+import { CapabilityProtectedRoute } from "@/features/auth/components/capability-protected-route"
+import { BrandOperationalLandingRoute } from "@/features/auth/components/brand-operational-landing-route"
 import { OwnerProtectedRoute } from "@/features/owner-admin/components/owner-protected-route"
 
 const SignInPage = lazy(() => import("@/features/auth/pages/sign-in-page").then((module) => ({ default: module.SignInPage })))
@@ -32,10 +35,13 @@ const OwnerGrowthPage = lazy(() => import("@/features/owner-admin/pages/owner-gr
 const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
 
 function suspended(element: React.ReactNode) { return <Suspense fallback={<PageLoading />}>{element}</Suspense> }
+function authorized(capability: string, element: React.ReactNode) {
+  return <CapabilityProtectedRoute capability={capability}>{suspended(element)}</CapabilityProtectedRoute>
+}
 
 function PublicApp() {
   return <Routes>
-    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+    <Route path="/" element={<Navigate to="/start" replace />} />
     <Route path="/sign-in" element={suspended(<SignInPage />)} />
     <Route path="/owner/sign-in" element={suspended(<OwnerSignInPage />)} />
     <Route path="/owner/invitation" element={suspended(<OwnerInvitationPage />)} />
@@ -49,20 +55,23 @@ function PublicApp() {
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="/design-system" element={suspended(<DesignSystemPage />)} />
-      <Route path="/manager/workforce-invitations" element={suspended(<ManagerWorkforceInvitationPage />)} />
+    </Route>
+    <Route element={<BrandOperationalProtectedRoute />}>
       <Route element={<AppShell />}>
-        <Route path="/dashboard" element={suspended(<OperationsDashboardPage />)} />
-        <Route path="/pos" element={suspended(<PosPage />)} />
-        <Route path="/orders" element={suspended(<OrdersPage />)} />
-        <Route path="/kitchen" element={suspended(<KitchenPage />)} />
-        <Route path="/service" element={suspended(<ServiceOperationsPage />)} />
-        <Route path="/availability" element={suspended(<AvailabilityPage />)} />
-        <Route path="/inventory" element={suspended(<InventoryPage />)} />
-        <Route path="/customers" element={suspended(<CustomersPage />)} />
-        <Route path="/cash" element={suspended(<CashSessionPage />)} />
-        <Route path="/daily-closing" element={suspended(<DailyClosingPage />)} />
+        <Route path="/start" element={<BrandOperationalLandingRoute />} />
+        <Route path="/manager/workforce-invitations" element={authorized("workforce.staff.manage", <ManagerWorkforceInvitationPage />)} />
+        <Route path="/dashboard" element={authorized("pos.orders.read", <OperationsDashboardPage />)} />
+        <Route path="/pos" element={authorized("pos.orders.create", <PosPage />)} />
+        <Route path="/orders" element={authorized("pos.orders.read", <OrdersPage />)} />
+        <Route path="/kitchen" element={authorized("pos.preparation.work.read", <KitchenPage />)} />
+        <Route path="/service" element={authorized("pos.preparation.handoff.read", <ServiceOperationsPage />)} />
+        <Route path="/availability" element={authorized("pos.catalog.availability.read", <AvailabilityPage />)} />
+        <Route path="/inventory" element={authorized("pos.inventory.read", <InventoryPage />)} />
+        <Route path="/customers" element={authorized("pos.customers.read", <CustomersPage />)} />
+        <Route path="/cash" element={authorized("pos.cash.sessions.read", <CashSessionPage />)} />
+        <Route path="/daily-closing" element={authorized("pos.reporting.daily_close.read", <DailyClosingPage />)} />
         <Route path="/notifications" element={suspended(<WorkforceNotificationsPage />)} />
-        <Route path="/menu" element={suspended(<CatalogAdminPage />)} />
+        <Route path="/menu" element={authorized("catalog.read", <CatalogAdminPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>

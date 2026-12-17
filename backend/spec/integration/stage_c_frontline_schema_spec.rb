@@ -82,14 +82,15 @@ RSpec.describe "Stage C frontline service operations schema" do
   it "extends the existing Catalog runtime boundary without weakening other operations" do
     open_definition = function_definition(
       "public.catalog_open_runtime_mutation(" \
-        "varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar,timestamptz)"
+        "varchar,varchar,uuid,uuid,uuid,uuid,uuid,uuid,uuid,varchar,uuid,varchar,timestamptz)"
     )
     guard_definition = function_definition("public.catalog_guard_runtime_mutation()")
     current_definition = function_definition("public.catalog_runtime_authorization_is_current(uuid)")
 
     expect(open_definition).to include(
       "WHEN 'availability_transition' THEN 'pos.catalog.availability.manage'",
-      "access_control_permission_profile_authority_is_current",
+      "access_control_business_authority_is_current",
+      "p_authority_kind",
       "p_assurance_reference IS DISTINCT FROM p_membership_reference"
     )
     expect(guard_definition).to include(

@@ -1,15 +1,17 @@
 class CustomerPurchaseHistoryAdapter
-  def call(authorization:, customer_id:)
-    branch_scope = BrandManagement::Infrastructure::Persistence::BranchRecord
-      .where(brand_id: authorization.brand_id, id: authorization.branch_id)
-    branch_ids = branch_scope.pluck(:id)
-    orders = Orders::Infrastructure::Persistence::OrderRecord
-      .where(customer_profile_id: customer_id, branch_id: branch_ids)
-      .order(created_at: :desc, id: :desc).limit(100)
+  def call(authorization:, customer_id:, read_scope:)
+    orders = OrderingComposition.customer_orders_read_query.call(
+      branch_reference: Orders::Application::Contracts::BranchReference.new(
+        authorization.branch_id
+      ),
+      customer_id:,
+      read_scope:,
+      limit: 100
+    )
     payments = Payments::Infrastructure::Persistence::PaymentRecord
-      .where(order_id: orders.map(&:id)).index_by(&:order_id)
+      .where(order_id: orders.map(&:id)).index_by { |payment| payment.order_id.to_s }
     orders.map do |order|
-      payment = payments[order.id]
+      payment = payments[order.id.to_s]
       {
         id: order.id,
         branch_id: order.branch_id,

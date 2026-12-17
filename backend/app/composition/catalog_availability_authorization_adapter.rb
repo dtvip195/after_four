@@ -13,6 +13,7 @@ class CatalogAvailabilityAuthorizationAdapter
       correlation_id: business_authorization.correlation_reference.to_s,
       assurance_reference: business_authorization.assurance_reference.to_s,
       membership_reference: business_authorization.membership_id,
+      authority_kind: business_authorization.authority_kind,
       authorized_at: business_authorization.evaluated_at.utc
     )
   end

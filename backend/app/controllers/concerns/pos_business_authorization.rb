@@ -8,29 +8,58 @@ module PosBusinessAuthorization
   ].freeze
 
   included do
-    attr_reader :current_business_authorization
+    attr_reader :current_business_authorization, :current_order_read_scope
+    self.owner_brand_operational_session_enabled = true
   end
 
   private
 
   def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
-    action_intent: nil)
-    authorization_request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
-      context: current_authorization_context,
-      capability: capability,
-      branch_id: branch_reference,
-      resource_branch_id: resource_branch_reference,
-      correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
-        pos_correlation_reference
+    action_intent: nil, require_order_read_scope: false, order_reference: nil)
+    result = if owner_pos_context?
+      unless current_authorization_context.selected_branch_id == branch_reference.value
+        render_resource_not_found
+        return false
+      end
+
+      authorization_request = Identity::Application::Contracts::OwnerBusinessAuthorizationRequest.new(
+        context: current_authorization_context,
+        capability: capability,
+        branch_id: branch_reference,
+        resource_branch_id: resource_branch_reference,
+        correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
+          pos_correlation_reference
+        )
       )
-    )
-    result = IdentityComposition.business_authorization_use_case.call(
-      context: current_authorization_context,
-      request: authorization_request
-    )
+      AccessControlComposition.owner_business_authorization.call(
+        context: current_authorization_context,
+        request: authorization_request
+      )
+    else
+      authorization_request = Identity::Application::Contracts::BusinessAuthorizationRequest.new(
+        context: current_authorization_context,
+        capability: capability,
+        branch_id: branch_reference,
+        resource_branch_id: resource_branch_reference,
+        correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
+          pos_correlation_reference
+        )
+      )
+      IdentityComposition.business_authorization_use_case.call(
+        context: current_authorization_context,
+        request: authorization_request
+      )
+    end
 
     if result.allowed?
       @current_business_authorization = result.authorization
+      routed_order_reference = order_reference
+      if routed_order_reference.nil? && params.key?(:order_id)
+        routed_order_reference = params[:order_id]
+      end
+      if require_order_read_scope || routed_order_reference
+        return false unless establish_order_read_scope!(routed_order_reference)
+      end
       return true
     end
 
@@ -38,6 +67,62 @@ module PosBusinessAuthorization
     false
   rescue Identity::Application::Errors::UnexpectedFailure
     render_internal_error
+    false
+  end
+
+  def owner_pos_context?
+    Identity::Application::Contracts::TrustedOwnerContext.trusted?(
+      current_authorization_context
+    )
+  end
+
+  def establish_order_read_scope!(order_reference = nil)
+    @current_order_read_scope = OrderingOrderReadScopeAdapter.new.call(
+      identity_authorization: current_business_authorization
+    )
+    return true unless order_reference
+
+    typed_order_reference = if order_reference.instance_of?(Orders::Application::Contracts::OrderReference)
+      order_reference
+    else
+      Orders::Application::Contracts::OrderReference.new(order_reference)
+    end
+    result = OrderingComposition.order_read_query.call(
+      branch_reference: Orders::Application::Contracts::BranchReference.new(
+        current_business_authorization.branch_id
+      ),
+      order_reference: typed_order_reference,
+      read_scope: current_order_read_scope
+    )
+    return true if result.found?
+    return render_order_visibility_unavailable if result.unavailable?
+    if result.inconsistent?
+      render_internal_error
+      return false
+    end
+
+    render_resource_not_found
+    false
+  rescue ArgumentError
+    render_resource_not_found
+    false
+  rescue Orders::Domain::Errors::RuleViolation => error
+    return render_order_visibility_unavailable if error.code == "branch_context_unavailable"
+
+    render_resource_not_found
+    false
+  rescue Orders::Application::Errors::UnexpectedFailure
+    render_internal_error
+    false
+  end
+
+  def render_order_visibility_unavailable
+    render_api_error(
+      code: "service_unavailable",
+      message: "Dịch vụ tạm thời chưa sẵn sàng.",
+      status: :service_unavailable,
+      retryable: true
+    )
     false
   end
 

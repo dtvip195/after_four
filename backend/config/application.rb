@@ -111,22 +111,31 @@ module Backend
     else
       ENV.fetch("PLATFORM_ROOT_BROWSER_ORIGIN", config.x.identity.browser_origin)
     end
-    config.x.identity.session_cookie_name = if Rails.env.production?
+    config.x.identity.brand_operational_session_cookie_name = if Rails.env.production?
+      "__Host-after_four_brand_operational"
+    else
+      "after_four_brand_operational"
+    end
+    config.x.identity.legacy_workforce_session_cookie_name = if Rails.env.production?
       "__Host-after_four_session"
     else
       "after_four_session"
     end
+    config.x.platform_auth.legacy_owner_session_cookie_name = if Rails.env.production?
+      "__Host-after_four_brand_owner"
+    else
+      "after_four_brand_owner"
+    end
+    config.x.identity.session_cookie_name =
+      config.x.identity.brand_operational_session_cookie_name
 
     config.x.platform_auth.root_session_cookie_name = if Rails.env.production?
       "__Host-after_four_platform_root"
     else
       "after_four_platform_root"
     end
-    config.x.platform_auth.owner_session_cookie_name = if Rails.env.production?
-      "__Host-after_four_brand_owner"
-    else
-      "after_four_brand_owner"
-    end
+    config.x.platform_auth.owner_session_cookie_name =
+      config.x.identity.brand_operational_session_cookie_name
     config.x.platform_auth.session_idle_seconds = 15.minutes.to_i
     config.x.platform_auth.session_absolute_seconds = 8.hours.to_i
     config.x.platform_auth.ceremony_seconds = 5.minutes.to_i

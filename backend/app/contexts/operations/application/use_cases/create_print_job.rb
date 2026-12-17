@@ -20,7 +20,7 @@ module Operations
 
         def call(
           brand_id:, branch_id:, source_kind:, source_id:, actor_id:, idempotency_key:,
-          original_print_job_id: nil, reprint_reason: nil
+          read_scope:, original_print_job_id: nil, reprint_reason: nil
         )
           key = valid_key(idempotency_key)
           requested_original_id = original_print_job_id&.to_s
@@ -32,7 +32,7 @@ module Operations
           if existing_event
             return replay(
               existing_event, brand_id, branch_id, source_kind, source_id, actor_id,
-              requested_original_id, requested_reason
+              requested_original_id, requested_reason, read_scope
             )
           end
 
@@ -42,7 +42,8 @@ module Operations
             source_kind: source_kind,
             source_id: source_id,
             original_print_job_id: requested_original_id,
-            reprint_reason: requested_reason
+            reprint_reason: requested_reason,
+            read_scope: read_scope
           )
           fingerprint = original_fingerprint || Digest::SHA256.hexdigest(JSON.generate(document.snapshot))
           snapshot = repository.create(
@@ -68,7 +69,7 @@ module Operations
           )
           replay(
             existing_event, brand_id, branch_id, source_kind, source_id, actor_id,
-            requested_original_id, requested_reason
+            requested_original_id, requested_reason, read_scope
           )
         end
 
@@ -78,7 +79,7 @@ module Operations
 
         def document_for(
           brand_id:, branch_id:, source_kind:, source_id:, original_print_job_id:,
-          reprint_reason:
+          reprint_reason:, read_scope:
         )
           if original_print_job_id
             original = repository.find(
@@ -88,6 +89,9 @@ module Operations
             unless original.source_kind == source_kind && original.source_id == source_id
               raise ArgumentError, "Reprint source does not match the original Print Job"
             end
+            source.fetch(
+              source_kind:, source_id:, branch_id:, read_scope:
+            )
             document = Ports::PrintableDocumentSource::Document.new(
               source_kind: original.source_kind,
               source_id: original.source_id,
@@ -97,13 +101,17 @@ module Operations
             return [ document, original.id, reprint_reason, original.document_fingerprint ]
           end
 
-          [ source.fetch(source_kind: source_kind, source_id: source_id, branch_id: branch_id), nil, nil, nil ]
+          [ source.fetch(
+            source_kind: source_kind, source_id: source_id, branch_id: branch_id,
+            read_scope:
+          ), nil, nil, nil ]
         end
 
         def replay(
           event, brand_id, branch_id, source_kind, source_id, actor_id,
-          original_print_job_id, reprint_reason
+          original_print_job_id, reprint_reason, read_scope
         )
+          source.fetch(source_kind:, source_id:, branch_id:, read_scope:)
           snapshot = event && repository.find(
             brand_id: brand_id, branch_id: branch_id, id: event.job_id
           )

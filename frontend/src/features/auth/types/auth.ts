@@ -3,6 +3,8 @@ type AuthSession = {
   brandId: string
   branchId: string | null
   workforceBranchMembershipId: string | null
+  roleKey: string | null
+  effectiveCapabilities: string[]
 }
 
 type SignInInput = {
@@ -20,6 +22,8 @@ type BranchMembership = {
   branchTimezoneName: string
   permissionProfileName: string
   permissionProfileVersion: number
+  roleKey: string
+  effectiveCapabilities: string[]
 }
 
 export type { AuthSession, BranchMembership, SignInInput }

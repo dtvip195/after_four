@@ -123,53 +123,25 @@ unassigned_staff = create_user.call(
   classification: "staff"
 )
 
-create_permission_profile = lambda do |name:, description:, capability_codes:, report_grants: []|
-  profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.find_or_create_by!(
-    brand_id: brand.id,
-    name:
-  ) do |record|
-    record.description = description
-    record.status = "active"
-  end
-  profile.update!(description:, status: "active") unless
-    profile.description == description && profile.status == "active"
-
-  revision = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
-    .find_or_create_by!(permission_profile_id: profile.id, version: 1) do |record|
-      record.brand_id = brand.id
-      record.status = "published"
-      record.created_by_owner_identity_id = permission_owner.id
-      record.published_at = Time.current
-    end
-  capability_codes.each do |capability_code|
-    AccessControl::Infrastructure::Persistence::PermissionGrantRecord.find_or_create_by!(
-      permission_profile_revision_id: revision.id,
-      capability_code:
-    )
-  end
-  report_grants.each do |grant|
-    AccessControl::Infrastructure::Persistence::ReportPermissionGrantRecord.find_or_create_by!(
-      permission_profile_revision_id: revision.id,
-      **grant
-    )
-  end
-  revision
+platform_root = Identity::Infrastructure::Persistence::PlatformRootIdentityRecord
+  .find_or_initialize_by(singleton_key: 1)
+unless platform_root.persisted?
+  platform_root.assign_attributes(
+    email: "catalog-e2e-root@example.test",
+    display_name: "Catalog E2E Root",
+    webauthn_user_handle: SecureRandom.urlsafe_base64(32),
+    status: "active",
+    activated_at: Time.current
+  )
+  platform_root.save!
 end
-
-full_revision = create_permission_profile.call(
-  name: "Playwright full POS operations",
-  description: "Full real-browser operational acceptance permissions",
-  capability_codes: AccessControl::Domain::PermissionCatalogue::OPERATIONAL_CAPABILITIES,
-  report_grants: [
-    { report_category: "sales", period_scope: "daily", branch_scope: "current_branch" },
-    { report_category: "inventory_cost", period_scope: "custom", branch_scope: "current_branch" }
-  ]
+role_revision_ids = AccessControlComposition.default_role_provisioner.call(
+  brand_id: brand.id,
+  created_by_platform_root_identity_id: platform_root.id
 )
-staff_revision = create_permission_profile.call(
-  name: "Playwright restricted Staff",
-  description: "Read-only menu and Order access for negative authorization acceptance",
-  capability_codes: %w[pos.catalog.menu.read pos.orders.read]
-)
+revision_class = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
+manager_revision = revision_class.find(role_revision_ids.fetch("manager"))
+staff_revision = revision_class.find(role_revision_ids.fetch("staff"))
 
 assign_permission_profile = lambda do |user:, revision:|
   membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
@@ -183,8 +155,8 @@ assign_permission_profile = lambda do |user:, revision:|
   )
   membership.save!
 end
-assign_permission_profile.call(user: manager, revision: full_revision)
-assign_permission_profile.call(user: reviewer, revision: full_revision)
+assign_permission_profile.call(user: manager, revision: manager_revision)
+assign_permission_profile.call(user: reviewer, revision: manager_revision)
 assign_permission_profile.call(user: staff, revision: staff_revision)
 
 ensure_employee_assignment = lambda do |user|

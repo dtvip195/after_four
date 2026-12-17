@@ -130,7 +130,7 @@ module CashManagement
         def disposition!(actor_id:, authority_kind:, classification:, reason:, at:)
           disposable_status = %w[open discrepancy_review handover_pending].include?(status) ||
             (status == "closed" && forced_close)
-          unless disposable_status && authority_kind == :permission_profile && DISPOSITIONS.include?(classification)
+          unless disposable_status && operational_authority?(authority_kind) && DISPOSITIONS.include?(classification)
             raise Errors::RuleViolation.new(
               "cash_disposition_not_allowed", "An explicit cash-disposition grant is required"
             )
@@ -150,7 +150,7 @@ module CashManagement
         end
 
         def close!(actor_id:, authority_kind:, at:, unresolved_discrepancy: false)
-          unless authority_kind == :permission_profile
+          unless operational_authority?(authority_kind)
             raise Errors::RuleViolation.new("cash_close_not_allowed", "Cash Session close authority is required")
           end
           unless %w[counting discrepancy_review].include?(status) && !counted_amount.nil?
@@ -170,7 +170,7 @@ module CashManagement
         end
 
         def force_close!(actor_id:, authority_kind:, actual_amount:, reason:, at:)
-          unless authority_kind == :permission_profile
+          unless operational_authority?(authority_kind)
             raise Errors::RuleViolation.new(
               "cash_force_close_not_allowed", "An explicit force-close grant is required"
             )
@@ -307,7 +307,8 @@ module CashManagement
               "cash_session_required", "An open Cash Session is required for cash movement"
             )
           end
-          if movement_type == "cash_refund" && actor != custodian_actor_id && authority_kind != :permission_profile
+          if movement_type == "cash_refund" && actor != custodian_actor_id &&
+              !operational_authority?(authority_kind)
             raise Errors::RuleViolation.new(
               "cash_refund_custody_required",
               "Cash Refund executor must be the current custodian or have the explicit recovery grant"
@@ -323,6 +324,10 @@ module CashManagement
         end
 
         private
+
+        def operational_authority?(value)
+          %i[permission_profile brand_ownership].include?(value)
+        end
 
         def uuid(value, label)
           canonical = value.to_s.downcase

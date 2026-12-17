@@ -15,6 +15,11 @@ date: 2026-12-15
 > absent from active source and schema. The transitional sections below are retained as migration
 > history and do not describe the current runtime.
 
+> **2026-12-17 authorization amendment:** [ADR-0028](0028-brand-operational-roles-and-sessions.md)
+> supersedes this ADR's separate Owner/workforce browser-session categories, Owner POS prohibition,
+> and purely descriptive Manager/Staff model. Opaque sessions, immutable revision pinning, report
+> dimensions, Brand isolation, and retained migration history remain current.
+
 ## Context
 
 The Owner's 2026-12-15 authorization replaces the application hierarchy and authentication policy approved on 2026-12-06. The former runtime model used `Brand → Organization → Branch`, WebAuthn for Root/Owner and elevated business roles, title-derived capabilities, and Organization-scoped workforce credentials. It could not express the approved direct Brand hierarchy or Branch-specific Permission Profiles.

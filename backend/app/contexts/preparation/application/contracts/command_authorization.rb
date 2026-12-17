@@ -4,7 +4,7 @@ module Preparation
       class CommandAuthorization
         OPERATIONS = %i[item_start item_complete ticket_complete].freeze
         CAPABILITY = "pos.preparation.work.execute".freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 

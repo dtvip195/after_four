@@ -6,7 +6,7 @@ module Payments
           "pos.payments.cash.confirm" => "cash",
           "pos.payments.reconciliation.approve" => "bank_transfer"
         }.freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_FORMAT = Domain::Aggregates::Payment::UUID_FORMAT
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

@@ -10,7 +10,8 @@ module Api
         return unless authorize_catalog_administration!(operation: :catalog_read)
 
         result = CatalogContextDirectoryComposition.read(
-          identity_authorization: current_catalog_identity_authorization
+          identity_authorization: current_catalog_identity_authorization,
+          context: current_authorization_context
         )
         return render_resource_not_found if result.not_found?
         return render_service_unavailable if result.unavailable?

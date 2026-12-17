@@ -10,12 +10,9 @@ unless ENV.fetch("AFTER_FOUR_TEST_DATABASE_MODE", "") == "runner"
   abort "Refusing structure dump outside the repository disposable test runner"
 end
 
-invocation_id = ENV.fetch("AFTER_FOUR_TEST_INVOCATION_ID")
 database = ENV.fetch("POSTGRES_TEST_DATABASE")
 username = ENV.fetch("POSTGRES_USER")
-container_name = "after-four-test-#{invocation_id}"
 target = Rails.root.join("db/structure.sql")
-container_dump = "/tmp/after_four_structure_#{invocation_id}.sql"
 
 connection = ActiveRecord::Base.connection
 connection.execute("DROP SCHEMA public CASCADE")
@@ -23,18 +20,14 @@ connection.execute("CREATE SCHEMA public")
 ActiveRecord::Migration.verbose = false
 ActiveRecord::Base.connection_pool.migration_context.migrate
 
-commands = [
-  [
-    "docker", "exec", container_name,
-    "pg_dump", "--schema-only", "--no-privileges", "--no-owner",
-    "--file", container_dump, "--username", username, "--dbname", database
-  ],
-  [ "docker", "cp", "#{container_name}:#{container_dump}", target.to_s ]
+dump_environment = { "PGPASSWORD" => ENV.fetch("POSTGRES_PASSWORD") }
+dump_command = [
+  "pg_dump", "--schema-only", "--no-privileges", "--no-owner",
+  "--host", ENV.fetch("POSTGRES_HOST"), "--port", ENV.fetch("POSTGRES_PORT"),
+  "--file", target.to_s, "--username", username, "--dbname", database
 ]
-commands.each do |command|
-  stdout, stderr, status = Open3.capture3(*command)
-  next if status.success?
-
+stdout, stderr, status = Open3.capture3(dump_environment, *dump_command)
+unless status.success?
   warn stdout unless stdout.empty?
   warn stderr unless stderr.empty?
   abort "Disposable PostgreSQL structure dump failed"

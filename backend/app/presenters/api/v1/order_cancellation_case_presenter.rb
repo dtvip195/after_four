@@ -32,6 +32,17 @@ module Api
           }
         }
       end
+
+      def render_state(state)
+        eligibility = state.fetch(:eligibility)
+        {
+          cancellation_case: render(state.fetch(:cancellation_case)),
+          eligibility: {
+            cancellable: eligibility.fetch(:cancellable),
+            blocker: eligibility.fetch(:blocker)
+          }
+        }
+      end
     end
   end
 end

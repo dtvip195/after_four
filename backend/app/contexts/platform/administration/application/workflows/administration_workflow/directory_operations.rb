@@ -43,6 +43,10 @@ module Platform::Administration::Application::Workflows::AdministrationWorkflow:
         name: required_text(name, 200),
         slug: normalized_slug(slug)
       )
+      brand_role_provisioner.call(
+        brand_id: record.id,
+        created_by_platform_root_identity_id: context.root_identity_id
+      )
       append_event!(
         context:,
         action: "platform.brand.created",

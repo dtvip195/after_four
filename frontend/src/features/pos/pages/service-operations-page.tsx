@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import {
@@ -38,7 +38,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}
 function ServiceOperationsPage() {
   const [searchParams] = useSearchParams()
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const [handoffs, setHandoffs] = useState<PreparationHandoff[]>([])
   const [jobs, setJobs] = useState<PrintJob[]>([])
   const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null)

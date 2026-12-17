@@ -6,65 +6,100 @@ module AccessControl
       end
 
       DOMAIN_RULES = [
-        [ "pos.catalog.menu.", "POS catalogue menu", 2 ],
-        [ "pos.catalog.availability.", "POS catalogue availability", 2 ],
-        [ "pos.orders.", "POS orders", 1 ],
-        [ "pos.payments.", "POS payments", 1 ],
-        [ "pos.cash.", "POS cash management", 1 ],
-        [ "pos.preparation.", "POS preparation", 1 ],
-        [ "pos.print_jobs.", "POS print jobs", 1 ],
-        [ "pos.reporting.", "POS reporting", 1 ],
-        [ "pos.inventory.", "POS inventory", 1 ],
-        [ "pos.customers.", "POS customers", 1 ],
-        [ "pos.loyalty.", "POS loyalty", 1 ],
-        [ "workforce.employee.", "Workforce employees", 1 ],
-        [ "workforce.assignment.", "Workforce assignments", 1 ],
-        [ "workforce.staff.", "Workforce identity administration", 1 ],
-        [ "audit.brand.", "Brand audit evidence", 1 ],
-        [ "catalog.", "Brand catalogue administration", 0 ]
+        [ "pos.catalog.menu.", "Thực đơn tại POS", 2 ],
+        [ "pos.catalog.availability.", "Tình trạng bán tại POS", 2 ],
+        [ "pos.orders.", "Đơn hàng tại POS", 1 ],
+        [ "pos.payments.", "Thanh toán tại POS", 1 ],
+        [ "pos.cash.", "Quản lý tiền mặt tại POS", 1 ],
+        [ "pos.preparation.", "Chuẩn bị món tại POS", 1 ],
+        [ "pos.print_jobs.", "In chứng từ tại POS", 1 ],
+        [ "pos.reporting.", "Báo cáo tại POS", 1 ],
+        [ "pos.inventory.", "Kho tại POS", 1 ],
+        [ "pos.customers.", "Khách hàng tại POS", 1 ],
+        [ "pos.loyalty.", "Khách hàng thân thiết tại POS", 1 ],
+        [ "workforce.employee.", "Hồ sơ nhân sự", 1 ],
+        [ "workforce.assignment.", "Phân công nhân sự", 1 ],
+        [ "workforce.staff.", "Quản trị tài khoản nhân sự", 1 ],
+        [ "audit.brand.", "Bằng chứng kiểm toán Thương hiệu", 1 ],
+        [ "catalog.", "Quản trị danh mục Thương hiệu", 0 ]
       ].freeze
 
       ACTION_LABELS = {
-        "read" => "Read",
-        "create" => "Create",
-        "update" => "Update",
-        "confirm" => "Confirm",
-        "hold" => "Hold",
-        "cancel" => "Cancel",
-        "close" => "Close",
-        "approve" => "Approve",
-        "submit" => "Submit",
-        "observe" => "Observe",
-        "request" => "Request",
-        "execute" => "Execute",
-        "open" => "Open",
-        "count" => "Count",
-        "handover" => "Hand over",
-        "force_close" => "Force close",
-        "dispose" => "Dispose",
-        "authorize" => "Authorize",
-        "recover" => "Recover",
-        "retry" => "Retry",
-        "prepare" => "Prepare",
-        "finalize" => "Finalize",
-        "record" => "Record",
-        "manage" => "Manage",
-        "register" => "Register",
-        "associate" => "Associate",
-        "service" => "Service",
-        "redeem" => "Redeem",
-        "supersede" => "Supersede",
-        "terminate" => "Terminate",
-        "export" => "Export",
-        "integrity" => "Verify integrity",
-        "publish" => "Publish"
+        "read" => "Xem",
+        "create" => "Tạo",
+        "update" => "Cập nhật",
+        "confirm" => "Xác nhận",
+        "hold" => "Tạm giữ",
+        "cancel" => "Hủy",
+        "close" => "Đóng",
+        "approve" => "Phê duyệt",
+        "submit" => "Gửi",
+        "observe" => "Theo dõi",
+        "request" => "Yêu cầu",
+        "execute" => "Thực hiện",
+        "open" => "Mở",
+        "count" => "Kiểm đếm",
+        "handover" => "Bàn giao",
+        "force_close" => "Buộc đóng",
+        "dispose" => "Xử lý",
+        "authorize" => "Cho phép",
+        "recover" => "Khôi phục",
+        "retry" => "Thử lại",
+        "prepare" => "Chuẩn bị",
+        "finalize" => "Hoàn tất",
+        "record" => "Ghi nhận",
+        "manage" => "Quản lý",
+        "register" => "Đăng ký",
+        "associate" => "Liên kết",
+        "service" => "Chăm sóc",
+        "redeem" => "Đổi",
+        "supersede" => "Thay thế",
+        "terminate" => "Kết thúc",
+        "export" => "Xuất",
+        "integrity" => "Kiểm tra tính toàn vẹn",
+        "publish" => "Xuất bản"
       }.freeze
 
-      SPECIAL_LABELS = {
-        "workforce.staff.manage" => "Manage workforce identities",
-        "audit.brand.read" => "Read audit evidence",
-        "audit.brand.export" => "Export audit evidence",
-        "audit.brand.integrity" => "Verify audit integrity"
+      SUBJECT_LABELS = {
+        "pos.catalog.menu" => "thực đơn",
+        "pos.catalog.availability" => "tình trạng bán",
+        "pos.orders" => "đơn hàng",
+        "pos.orders.history" => "lịch sử đơn hàng",
+        "pos.orders.exceptions" => "ngoại lệ đơn hàng",
+        "pos.orders.cancel" => "việc hủy đơn hàng",
+        "pos.payments" => "thanh toán",
+        "pos.payments.cash" => "thanh toán tiền mặt",
+        "pos.payments.evidence" => "bằng chứng thanh toán",
+        "pos.payments.bank" => "giao dịch ngân hàng",
+        "pos.payments.review" => "việc rà soát thanh toán",
+        "pos.payments.reconciliation" => "việc đối soát thanh toán",
+        "pos.payments.refund" => "việc hoàn tiền",
+        "pos.cash.sessions" => "ca tiền mặt",
+        "pos.cash.discrepancies" => "chênh lệch tiền mặt",
+        "pos.cash.movements" => "giao dịch tiền mặt",
+        "pos.preparation.dispatch" => "việc chuyển món đến khu vực chuẩn bị",
+        "pos.preparation.work" => "công việc chuẩn bị món",
+        "pos.preparation.handoff" => "việc bàn giao món",
+        "pos.print_jobs" => "tác vụ in",
+        "pos.preparation.remakes" => "việc làm lại món",
+        "pos.reporting.daily_close" => "báo cáo chốt ngày",
+        "pos.inventory" => "kho",
+        "pos.inventory.cost" => "giá vốn kho",
+        "pos.customers" => "khách hàng",
+        "pos.loyalty" => "chương trình khách hàng thân thiết",
+        "pos.loyalty.adjust" => "việc điều chỉnh điểm thân thiết",
+        "workforce.employee" => "hồ sơ nhân sự",
+        "workforce.assignment" => "phân công nhân sự",
+        "workforce.staff" => "tài khoản nhân sự",
+        "audit.brand" => "bằng chứng kiểm toán Thương hiệu",
+        "catalog" => "danh mục",
+        "catalog.category" => "nhóm sản phẩm",
+        "catalog.product" => "sản phẩm",
+        "catalog.variant" => "biến thể sản phẩm",
+        "catalog.modifier" => "tùy chọn sản phẩm",
+        "catalog.price" => "giá bán",
+        "catalog.branch_assortment" => "danh mục bán theo Chi nhánh",
+        "catalog.branch_menu" => "thực đơn theo Chi nhánh"
       }.freeze
 
       RUNTIME_CAPABILITIES = (
@@ -109,17 +144,18 @@ module AccessControl
           identifier:,
           domain:,
           label:,
-          description: "Allows #{label.downcase} within #{domain.downcase} for the selected Branch membership."
+          description: "Cho phép #{label.downcase} trong phạm vi Thương hiệu hoặc Chi nhánh đã được máy chủ xác thực."
         ).freeze
       end
       private_class_method :build_entry
 
       def label_for(identifier, omitted_segments)
-        return SPECIAL_LABELS.fetch(identifier) if SPECIAL_LABELS.key?(identifier)
-
         segments = identifier.split(".")
         action = ACTION_LABELS.fetch(segments.last) { segments.last.tr("_", " ").capitalize }
-        subject = segments[omitted_segments...-1].join(" ").tr("_", " ")
+        subject_key = segments[0...-1].join(".")
+        subject = SUBJECT_LABELS.fetch(subject_key) do
+          segments[omitted_segments...-1].join(" ").tr("_", " ")
+        end
         "#{action} #{subject}".strip
       end
       private_class_method :label_for

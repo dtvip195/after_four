@@ -25,9 +25,10 @@ module Api
         branch = authorize_branch(Identity::Domain::ValueObjects::PosCapability::PRINT_JOBS_READ)
         return unless branch
 
-        snapshots = FrontlineOperationsComposition.print_job_repository.list(
+        snapshots = FrontlineOperationsComposition.visible_print_jobs(
           brand_id: current_business_authorization.brand_id,
           branch_id: branch.value,
+          read_scope: current_order_read_scope,
           limit: 50
         )
         render_api_success(data: snapshots.map { |snapshot| PrintJobPresenter.render(snapshot) })
@@ -49,6 +50,7 @@ module Api
           source_id: data.fetch("source_id"),
           actor_id: current_business_authorization.user_id,
           idempotency_key: idempotency_key,
+          read_scope: current_order_read_scope,
           original_print_job_id: data["original_print_job_id"],
           reprint_reason: data["reprint_reason"]
         )
@@ -78,6 +80,19 @@ module Api
         needs_reason = %w[failed unknown fallback_used].include?(event_type)
         data = allowed_data(allowed: %w[reason], required: needs_reason ? %w[reason] : [])
         return unless data
+        existing = FrontlineOperationsComposition.print_job_repository.find(
+          brand_id: current_business_authorization.brand_id,
+          branch_id: branch.value,
+          id: params[:id]
+        )
+        unless existing && FrontlineOperationsComposition.source_visible?(
+          source_kind: existing.source_kind,
+          source_id: existing.source_id,
+          branch_id: branch.value,
+          read_scope: current_order_read_scope
+        )
+          return render_resource_not_found
+        end
 
         result = FrontlineOperationsComposition.record_print_event_use_case.call(
           brand_id: current_business_authorization.brand_id,
@@ -108,7 +123,8 @@ module Api
         return branch if authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
-          resource_branch_reference: branch
+          resource_branch_reference: branch,
+          require_order_read_scope: true
         )
 
         nil

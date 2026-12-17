@@ -9,12 +9,12 @@ test("client-side navigation cannot cross the compiled application plane", async
       window.dispatchEvent(new PopStateEvent("popstate"))
     })
     await expect(page).toHaveURL(/\/sign-in$/)
-    await expect(page.getByText("Platform Root", { exact: true })).toHaveCount(0)
+    await expect(page.getByText("Quản trị nền tảng", { exact: true })).toHaveCount(0)
     return
   }
 
   await page.goto("/platform/sign-in")
-  await expect(page.getByText("Platform Root", { exact: true })).toBeVisible()
+  await expect(page.getByText("Quản trị nền tảng", { exact: true })).toBeVisible()
   await page.evaluate(() => {
     window.history.pushState({}, "", "/sign-in")
     window.dispatchEvent(new PopStateEvent("popstate"))
@@ -27,10 +27,10 @@ test("public invitation pages consume a secret fragment and clear browser histor
   test.skip(testInfo.project.name !== "public-plane")
 
   await page.goto("/workforce/invitation#token=fragment-secret")
-  await expect(page.getByLabel("Invitation token")).toHaveValue("fragment-secret")
+  await expect(page.getByLabel("Mã lời mời")).toHaveValue("fragment-secret")
   await expect(page).toHaveURL(/\/workforce\/invitation$/)
 
   await page.goto("/workforce/invitation?token=query-secret")
-  await expect(page.getByLabel("Invitation token")).toHaveValue("query-secret")
+  await expect(page.getByLabel("Mã lời mời")).toHaveValue("query-secret")
   await expect(page).toHaveURL(/\/workforce\/invitation$/)
 })

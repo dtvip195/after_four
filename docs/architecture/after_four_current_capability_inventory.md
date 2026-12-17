@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 **Meaning:** `Implemented` means present in repository source and covered by relevant automated tests.
 It does not mean deployed, operationally accepted, or Production-authorized.
@@ -12,7 +12,7 @@ It does not mean deployed, operationally accepted, or Production-authorized.
 | Plane | Authentication | Scope source | Runtime authority |
 |---|---|---|---|
 | Platform Root | singleton account, PIN, TOTP; isolated Root WebAuthn/security controls | Root session | Explicit Platform Administration operation |
-| Owner | Owner ID, Brand assignment, password; password reauthentication for protected commands | active `owner_brand_assignment` | Owner Administration operation; never POS |
+| Owner | Owner ID, Brand assignment, password; password reauthentication for protected commands | active `owner_brand_assignment` plus server-selected active same-Brand Branch | Every registered Brand/POS capability through current ownership; operation-specific state and policy gates still apply |
 | Workforce | Brand, account ID, password | selected active workforce Branch membership | exact grant on pinned Permission Profile revision |
 
 ## Implemented capability areas
@@ -39,7 +39,8 @@ It does not mean deployed, operationally accepted, or Production-authorized.
 ## Explicitly unavailable or separate
 
 - Organization resources and identifiers.
-- Owner POS access or Owner-to-workforce permission inheritance.
+- Owner-to-workforce permission inheritance or a synthetic Owner Permission Profile. Owner POS authority
+  is instead derived from current active Brand ownership.
 - Role Assignment or title-derived runtime authorization.
 - Mandatory MFA for Owner, Manager, or Staff.
 - Business/Owner WebAuthn.

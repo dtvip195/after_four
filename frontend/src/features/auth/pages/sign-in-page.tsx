@@ -29,9 +29,9 @@ function SignInPage() {
   const [error, setError] = useState<string | null>(null)
   const validation = useFormValidation<SignInField>()
 
-  if (session) return <Navigate to="/menu" replace />
+  if (session) return <Navigate to="/start" replace />
 
-  const destination = (location.state as { from?: string } | null)?.from ?? "/menu"
+  const requestedDestination = (location.state as { from?: string } | null)?.from
 
   return (
     <main className="grid min-h-svh place-items-center bg-[radial-gradient(circle_at_top_left,var(--brand-beige),transparent_42%)] p-4 sm:p-8">
@@ -60,7 +60,7 @@ function SignInPage() {
               setSubmitting(true)
               setError(null)
               void signIn({ brandId, username, password })
-                .then(() => navigate(destination, { replace: true }))
+                .then(() => navigate(requestedDestination ?? "/start", { replace: true }))
                 .catch((caught: unknown) => {
                   setError(caught instanceof ApiError ? caught.message : messages.authentication.errors.sign_in_failed)
                 })

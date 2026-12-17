@@ -1,9 +1,9 @@
 import { apiRequest } from "@/lib/api-client"
-import { array, envelope, oneOf, optionalString, resource, string } from "@/lib/contract-decoder"
+import { array, boolean, envelope, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
 import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
 
-import type { OrderCancellationCase, PreparationRemake } from "@/features/pos/types/operational-recovery"
+import type { OrderCancellationCase, OrderCancellationState, PreparationRemake } from "@/features/pos/types/operational-recovery"
 
 type CommandOptions = { idempotencyKey: string }
 
@@ -11,6 +11,12 @@ const cancellationStatuses = ["awaiting_approval", "executed", "closed"] as cons
 const paymentStates = ["unpaid", "paid", "unknown"] as const
 const preparationStates = ["none", "queued", "in_progress", "completed"] as const
 const remakeStatuses = ["requested", "approved", "queued", "completed", "cancelled"] as const
+const cancellationBlockers = [
+  "refund_required",
+  "financial_outcome_unknown",
+  "preparation_recovery_required",
+  "order_not_cancellable",
+] as const
 
 function headers(options: CommandOptions) { return { "Idempotency-Key": options.idempotencyKey } }
 
@@ -26,6 +32,10 @@ function decodeCancellation(value: unknown): OrderCancellationCase {
     preparationStateSnapshot: oneOf(attributes.preparation_state_snapshot, preparationStates),
     refundRequired: decodeMoney(attributes.refund_required),
     reason: string(attributes.reason),
+    requestedByActorId: string(attributes.requested_by_actor_id),
+    approvedByActorId: optionalString(attributes.approved_by_actor_id),
+    executedByActorId: optionalString(attributes.executed_by_actor_id),
+    closedByActorId: optionalString(attributes.closed_by_actor_id),
     requestedAt: string(attributes.requested_at),
     approvedAt: optionalString(attributes.approved_at),
     executedAt: optionalString(attributes.executed_at),
@@ -50,7 +60,19 @@ function decodeRemake(value: unknown): PreparationRemake {
 
 async function readCancellation(branchId: string, orderId: string) {
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/orders/${orderId}/cancellation`))
-  return root.data === null ? null : decodeCancellation(root.data)
+  const state = record(root.data)
+  const eligibility = record(state.eligibility)
+  return {
+    cancellationCase: state.cancellation_case === null
+      ? null
+      : decodeCancellation(state.cancellation_case),
+    eligibility: {
+      cancellable: boolean(eligibility.cancellable),
+      blocker: eligibility.blocker === null
+        ? null
+        : oneOf(eligibility.blocker, cancellationBlockers),
+    },
+  } satisfies OrderCancellationState
 }
 
 async function requestCancellation(branchId: string, orderId: string, reason: string, options: CommandOptions) {

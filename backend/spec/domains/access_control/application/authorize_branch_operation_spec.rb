@@ -37,7 +37,7 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
   end
   let(:membership) do
     AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user:,
+      user_id: user.id,
       brand_id: brand.id,
       branch_id: branch.id,
       permission_profile_revision: revision,
@@ -75,7 +75,11 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
     )
   end
   let(:authority) do
-    AccessControl::Infrastructure::Adapters::ActiveRecordBranchPermissionAuthority.new
+    directory = AccessControlContextDirectoryAdapter.new
+    AccessControl::Infrastructure::Adapters::ActiveRecordBranchPermissionAuthority.new(
+      identity_authority: directory,
+      branch_directory: directory
+    )
   end
   let(:use_case) { described_class.new(authority:) }
 
@@ -119,8 +123,41 @@ RSpec.describe AccessControl::Application::UseCases::AuthorizeBranchOperation do
     expect(result.authorization).to have_attributes(
       membership_id: membership.id,
       branch_id: branch.id,
+      role_key: nil,
       granted_capabilities: [ "pos.orders.read", "pos.payments.refund.approve" ]
     )
+  end
+
+  it "resolves capabilities through the pinned role-revision parent" do
+    staff_profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
+      brand_id: brand.id,
+      name: "Nhân viên kế thừa",
+      description: "Quyền Nhân viên được ghim theo phiên bản",
+      status: "active"
+    )
+    staff_revision = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord.create!(
+      permission_profile: staff_profile,
+      brand_id: brand.id,
+      version: 1,
+      status: "published",
+      created_by_owner_identity_id: owner.id,
+      published_at: Time.current
+    )
+    AccessControl::Infrastructure::Persistence::PermissionGrantRecord.create!(
+      permission_profile_revision: staff_revision,
+      capability_code: "pos.orders.create"
+    )
+    revision.update!(parent_permission_profile_revision: staff_revision)
+    grant("pos.orders.cancel.approve")
+
+    result = use_case.call(
+      context:,
+      request: request_for(Identity::Domain::ValueObjects::PosCapability::ORDERS_CREATE)
+    )
+
+    expect(result).to be_allowed
+    expect(result.authorization.granted_capabilities)
+      .to contain_exactly("pos.orders.create", "pos.orders.cancel.approve")
   end
 
   it "derives retained semantic authority from the explicit grant, not classification" do

@@ -485,8 +485,8 @@ Guards: Branch scope, privacy-limited Customer/Order access, assigned owner for 
 
 1. Payment uses accepted funding and attempt-activity axes; implementations must not reintroduce an aggregate `status` alias.
 2. Payment allocation data remains absent until split/check policy is approved; MVP is exact-balance-only.
-3. Cancellation execution and post-preparation approval require their exact Permission Profile capabilities; completed-order, Refund, stock, remake, compensation, and table-release outcomes remain governed by their implemented use cases.
-4. Expense thresholds and no-self-approval remain business controls. Refund request, approval, and execution use distinct exact Permission Profile capabilities; Owner identity cannot execute POS Refund operations.
+3. Cancellation execution and post-preparation approval require exact effective authority: a current workforce Permission Profile capability or current same-Brand ownership. Completed-order, Refund, stock, remake, compensation, and table-release outcomes remain governed by their implemented use cases.
+4. Expense thresholds and no-self-approval remain business controls. Refund request, approval, and execution use distinct exact capabilities. Owner may exercise registered Refund capabilities through current ownership, but every separation-of-duty, lifecycle, evidence, and no-self-approval guard remains independently enforced.
 5. The initial one-shared-drawer rule is confirmed; Cash Session uniqueness representation and any future multi-drawer expansion still require physical design.
 6. Transfer valuation needs an accepted cost snapshot event.
 7. Tax invoice and statutory payroll states remain `LEGAL_VALIDATION`.

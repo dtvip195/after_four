@@ -2,14 +2,14 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 | Workstream | Owning context/function | Current source | State |
 |---|---|---|---|
 | Architecture | cross-project | [ADR-0026](adr/0026-brand-rooted-repository-architecture.md), [DDD Foundation](after_four_ddd_foundation.md) | Brand-rooted contract implemented |
 | Brand/Branch directory | Brand Management | [Business Domain Model](after_four_business_domain_model.md) | Direct Brand ancestry implemented |
 | Identity | Identity | [Identity and Authorization](after_four_identity_authorization.md) | Separate Root/Owner/workforce planes implemented |
-| Access Control | Access Control | [Capability Inventory](after_four_current_capability_inventory.md) | Permission Profiles are sole runtime POS authority |
+| Access Control | Access Control | [Capability Inventory](after_four_current_capability_inventory.md) | Workforce uses exact pinned Permission Profile capabilities; Owner uses current active Brand ownership |
 | Workforce | Workforce | executable source and request/domain specs | Brand employment/Branch eligibility implemented |
 | Platform Administration | Platform/Identity/Brand Management | [Platform Administration](after_four_platform_administration.md) | Brand/Owner/security/support operations implemented |
 | Owner Dashboard/Growth | Reporting/Owner Administration | [Owner Dashboard architecture](../development/after_four_owner_platform_dashboard_architecture.md) | implemented; production acceptance external |

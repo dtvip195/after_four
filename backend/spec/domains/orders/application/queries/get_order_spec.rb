@@ -7,6 +7,9 @@ RSpec.describe Orders::Application::Queries::GetOrder do
   let(:order_id) { "22222222-2222-4222-8222-222222222222" }
   let(:branch) { contracts::BranchReference.new(branch_id) }
   let(:order) { contracts::OrderReference.new(order_id) }
+  let(:read_scope) do
+    contracts::OrderReadScope.__send__(:issue, mode: :all, branch_id:)
+  end
 
   it "returns an exact Branch-scoped Order view" do
     item = port::ItemFact.new(
@@ -29,7 +32,9 @@ RSpec.describe Orders::Application::Queries::GetOrder do
     reader = instance_double(port)
     allow(reader).to receive(:find).and_return(port::FindResult.found(fact))
 
-    result = described_class.new(reader: reader).call(branch_reference: branch, order_reference: order)
+    result = described_class.new(reader: reader).call(
+      branch_reference: branch, order_reference: order, read_scope:
+    )
 
     expect(result).to be_found
     expect(result.order).to have_attributes(
@@ -46,8 +51,9 @@ RSpec.describe Orders::Application::Queries::GetOrder do
     allow(reader).to receive(:find).and_return(port::FindResult.not_found)
     query = described_class.new(reader: reader)
 
-    expect(query.call(branch_reference: branch, order_reference: order)).to be_not_found
-    expect(query.call(branch_reference: order, order_reference: branch)).to be_invalid
+    expect(query.call(branch_reference: branch, order_reference: order, read_scope:)).to be_not_found
+    expect(query.call(branch_reference: order, order_reference: branch, read_scope:)).to be_invalid
+    expect(query.call(branch_reference: branch, order_reference: order, read_scope: Object.new)).to be_invalid
   end
 
   it "fails closed when completed evidence names another Order or Branch" do
@@ -61,7 +67,9 @@ RSpec.describe Orders::Application::Queries::GetOrder do
     allow(reader).to receive(:find).and_return(port::FindResult.found(fact))
 
     expect(
-      described_class.new(reader: reader).call(branch_reference: branch, order_reference: order)
+      described_class.new(reader: reader).call(
+        branch_reference: branch, order_reference: order, read_scope:
+      )
     ).to be_inconsistent
   end
 end

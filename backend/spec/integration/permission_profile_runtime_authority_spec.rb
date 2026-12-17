@@ -38,7 +38,7 @@ RSpec.describe "Permission Profile PostgreSQL runtime authority" do
   end
   let(:membership) do
     AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user:,
+      user_id: user.id,
       brand_id: brand.id,
       branch_id: branch.id,
       permission_profile_revision: revision,

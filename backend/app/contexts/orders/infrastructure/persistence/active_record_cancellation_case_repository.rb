@@ -24,6 +24,22 @@ module Orders
           record && snapshot(record)
         end
 
+        def replay_request(brand_id:, branch_id:, order_id:, reason:, actor_id:, idempotency_key:)
+          record = OrderCancellationCaseRecord.find_by(
+            branch_id:,
+            request_idempotency_key: idempotency_key
+          )
+          return unless record
+
+          replay_request!(
+            record,
+            order_id:,
+            reason:,
+            brand_id:,
+            actor_id:
+          )
+        end
+
         def request(
           order:, financial:, preparation:, reason:, authorization:, idempotency_key:,
           approval_required:, now:
@@ -32,15 +48,33 @@ module Orders
             branch_id: authorization.branch_id,
             request_idempotency_key: idempotency_key
           )
-          return replay_request!(existing, order:, reason:, authorization:) if existing
-          status = approval_required || financial.state == "unknown" ? "awaiting_approval" : "executed"
-          cancel_order!(order.fetch(:id), now) if status == "executed"
+          if existing
+            return replay_request!(
+              existing,
+              order_id: order.fetch(:id),
+              reason:,
+              brand_id: authorization.brand_id,
+              actor_id: authorization.actor_id
+            )
+          end
+          validate_direct_cancellation_evidence!(
+            order:,
+            financial:,
+            preparation:,
+            approval_required:
+          )
+          cancel_order!(
+            order.fetch(:id),
+            now,
+            expected_status: order.fetch(:status),
+            expected_total_amount: order.fetch(:total_amount)
+          )
           record = OrderCancellationCaseRecord.create!(
             id: SecureRandom.uuid,
             brand_id: authorization.brand_id,
             branch_id: authorization.branch_id,
             order_id: order.fetch(:id),
-            status: status,
+            status: "executed",
             order_status_snapshot: order.fetch(:status),
             payment_state_snapshot: financial.state,
             preparation_state_snapshot: preparation.state,
@@ -48,23 +82,27 @@ module Orders
             currency_code: financial.currency_code,
             reason: reason,
             requested_by_actor_id: authorization.actor_id,
-            executed_by_actor_id: status == "executed" ? authorization.actor_id : nil,
+            executed_by_actor_id: authorization.actor_id,
             request_idempotency_key: idempotency_key,
             requested_at: now,
-            executed_at: status == "executed" ? now : nil,
+            executed_at: now,
             created_at: now,
             updated_at: now
           )
           append_event!(record:, authorization:, event_type: "cancellation_requested", idempotency_key:, now:)
-          if status == "executed"
-            append_event!(record:, authorization:, event_type: "cancellation_executed", idempotency_key:, now:)
-          end
+          append_event!(record:, authorization:, event_type: "cancellation_executed", idempotency_key:, now:)
           snapshot(record)
         rescue ActiveRecord::RecordNotUnique
           record = OrderCancellationCaseRecord.find_by!(
             branch_id: authorization.branch_id, request_idempotency_key: idempotency_key
           )
-          replay_request!(record, order:, reason:, authorization:)
+          replay_request!(
+            record,
+            order_id: order.fetch(:id),
+            reason:,
+            brand_id: authorization.brand_id,
+            actor_id: authorization.actor_id
+          )
         end
 
         def approve(case_id:, financial:, preparation:, authorization:, idempotency_key:, now:)
@@ -81,12 +119,23 @@ module Orders
               "financial_outcome_unknown", "Unknown Payment outcome blocks cancellation approval"
             )
           end
-          cancel_order!(record.order_id, now)
+          unless financial.state == "unpaid" && preparation.state == "none" &&
+              record.payment_state_snapshot == "unpaid" &&
+              record.preparation_state_snapshot == "none" &&
+              record.refund_required_amount.zero?
+            raise Domain::Errors::RuleViolation.new(
+              "cancellation_approval_not_allowed",
+              "Retained cancellation evidence is not eligible for direct cancellation"
+            )
+          end
+          cancel_order!(
+            record.order_id,
+            now,
+            expected_status: record.order_status_snapshot,
+            expected_total_amount: OrderRecord.where(id: record.order_id).pick(:total_amount)
+          )
           record.update!(
             status: "executed",
-            payment_state_snapshot: financial.state,
-            preparation_state_snapshot: preparation.state,
-            refund_required_amount: financial.refundable_amount,
             approved_by_actor_id: authorization.actor_id,
             executed_by_actor_id: authorization.actor_id,
             approval_idempotency_key: idempotency_key,
@@ -130,10 +179,10 @@ module Orders
 
         private
 
-        def replay_request!(record, order:, reason:, authorization:)
-          unless record.brand_id.to_s == authorization.brand_id.to_s &&
-              record.order_id.to_s == order.fetch(:id).to_s &&
-              record.requested_by_actor_id.to_s == authorization.actor_id.to_s &&
+        def replay_request!(record, order_id:, reason:, brand_id:, actor_id:)
+          unless record.brand_id.to_s == brand_id.to_s &&
+              record.order_id.to_s == order_id.to_s &&
+              record.requested_by_actor_id.to_s == actor_id.to_s &&
               record.reason == reason
             raise Domain::Errors::RuleViolation.new(
               "idempotency_conflict", "Cancellation key was used with different input"
@@ -142,11 +191,34 @@ module Orders
           snapshot(record)
         end
 
-        def cancel_order!(order_id, now)
+        def cancel_order!(order_id, now, expected_status:, expected_total_amount:)
           order = OrderRecord.lock.find(order_id)
-          return if %w[cancelled closed].include?(order.status)
+          unless order.status == expected_status &&
+              Domain::Policies::CancellationEligibilityPolicy::CANCELLABLE_ORDER_STATUSES.include?(order.status) &&
+              (order.status != "draft" || expected_total_amount.to_i.positive?)
+            raise Domain::Errors::RuleViolation.new(
+              "order_not_cancellable",
+              "Order state changed before cancellation could be persisted"
+            )
+          end
 
           order.update!(status: "cancelled", updated_at: now)
+        end
+
+        def validate_direct_cancellation_evidence!(order:, financial:, preparation:, approval_required:)
+          valid = approval_required == false &&
+            Domain::Policies::CancellationEligibilityPolicy::CANCELLABLE_ORDER_STATUSES.include?(
+              order.fetch(:status)
+            ) &&
+            (order.fetch(:status) != "draft" || order.fetch(:total_amount).to_i.positive?) &&
+            financial.state == "unpaid" && financial.refundable_amount.zero? &&
+            preparation.state == "none"
+          return if valid
+
+          raise Domain::Errors::RuleViolation.new(
+            "order_not_cancellable",
+            "Cancellation persistence rejected unsafe lifecycle evidence"
+          )
         end
 
         def scoped_lock!(case_id, authorization)
@@ -170,8 +242,13 @@ module Orders
             idempotency_key: idempotency_key,
             metadata: {
               order_id: record.order_id,
+              operation: authorization.operation,
               capability: authorization.capability,
-              correlation_id: authorization.correlation_id
+              correlation_id: authorization.correlation_id,
+              authority_kind: authorization.authority_kind,
+              membership_reference: authorization.membership_reference,
+              employee_reference: authorization.employee_reference || "none",
+              assurance_reference: authorization.assurance_reference
             },
             occurred_at: now,
             created_at: now

@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 **Authority:** `backend/config/routes.rb`, controllers, presenters, and request specs are executable
 truth. This document records stable conventions and route families; it does not duplicate every route.
@@ -22,11 +22,11 @@ truth. This document records stable conventions and route families; it does not 
 
 ## Authentication surfaces
 
-| Plane | Main surface | Scope rule |
+| Actor/category | Main surface | Scope rule |
 |---|---|---|
-| Workforce browser | `POST /api/v1/auth/session` and `/api/v1/auth/session*` | Brand login plus server-selected Branch membership |
+| Manager/Staff browser — Brand Operational Session | `POST /api/v1/auth/session` and `/api/v1/auth/session*` | Brand login plus server-selected Branch membership |
 | Workforce mobile | `/api/v1/mobile/session` | Same authority with native transport adapter |
-| Owner | `/api/v1/owner/authentication/verification`, `/api/v1/owner/session`, `/api/v1/owner/step-up/*` | Brand derived from active assignment |
+| Owner — Brand Operational Session | `/api/v1/owner/authentication/verification`, `/api/v1/owner/session`, `/api/v1/owner/step-up/*` | Brand derived from active assignment; shared ordinary browser cookie category |
 | Platform Root | `/api/v1/platform/root/*` | Isolated singleton Root policy |
 
 Root PIN reset and TOTP recovery use separate `/platform/root/recovery/pin-reset*` and
@@ -62,13 +62,14 @@ rejected; lifecycle proposal actions remain available under their separate polic
 - Workforce reads/quotes/availability:
   `/api/v1/branches/:branch_id/catalog*` and `/catalog-quotes`.
 
-Catalog commands require exact Permission Profile capabilities. Price publication remains fail-closed
-until its Owner policy is decided.
+Catalog commands require exact effective capability authority from a pinned role/profile revision or
+current ownership. Price publication remains fail-closed until its Owner policy is decided.
 
 ## Branch operational surfaces
 
-Every route below is nested under `/api/v1/branches/:branch_id` and revalidates the authenticated
-workforce membership:
+Every route below is nested under `/api/v1/branches/:branch_id` and revalidates either the authenticated
+Owner's current ownership and selected active same-Brand Branch or the workforce actor's selected
+active membership and exact effective capability:
 
 - Orders: `/orders`, item mutations, repricing, confirmation, table reference, cancellation, remakes.
 - Payments: payment state, cash confirmation, bank evidence/reconciliation, refunds, recovery.
@@ -78,12 +79,25 @@ workforce membership:
 - Catalog/menu/availability and authoritative quotes.
 - Inventory, Customers, Loyalty, Print Jobs, and mobile command reconciliation.
 
+Every Order-derived response requires an Orders-owned trusted read scope. Workforce authority without
+`pos.orders.history.read` is limited to the selected Branch's current calendar day in its configured
+business timezone; that limit also applies to direct detail, customer purchase history, Print Job
+listing/source validation, receipts, search, export, reports, and Staff-reachable internal adapters.
+Current ownership and workforce authority with `pos.orders.history.read` may read selected-Branch
+history. A raw Branch or source identifier never creates a broader scope.
+
+`GET /api/v1/branches/:branch_id/orders/:order_id/cancellation` returns a stable object with
+`cancellation_case` (nullable) and `eligibility`. Eligibility contains `cancellable` and a nullable
+public blocker code: `refund_required`, `financial_outcome_unknown`,
+`preparation_recovery_required`, or `order_not_cancellable`. The server derives it from locked-domain
+Order, Payment, and Preparation rules for commands; the UI never recreates those rules.
+
 ## Resource and authority rules
 
 1. Path IDs locate a candidate resource.
 2. The server derives the authenticated actor and Brand.
 3. Brand Management proves Branch ancestry.
-4. Access Control proves membership and exact capability.
+4. Access Control proves current ownership or membership and exact effective capability.
 5. The owning use case proves resource state and business invariants.
 6. PostgreSQL enforces cross-scope and lifecycle constraints.
 
@@ -92,9 +106,11 @@ approval identity, or final lifecycle state.
 
 ## Compatibility policy
 
-Removed Organization, Role Assignment, business WebAuthn/MFA, and Owner POS endpoints
-return no compatibility response because they do not exist. Consumers must migrate to the Brand-rooted
-surface.
+Removed Organization, legacy Role Assignment, and business WebAuthn/MFA endpoints return no
+compatibility response. Legacy Owner/workforce cookie names are read-only transition inputs; new
+browser logins issue the Brand Operational Session cookie. ADR-0028 approved Owner POS entry through
+current active ownership and a server-selected active same-Brand Branch; no workforce membership or
+synthetic Owner role is created.
 
 ## Historical link map
 

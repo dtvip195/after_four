@@ -36,7 +36,7 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.parsed_body.dig("session", "user_id")).to eq(user.id)
     expect(response.parsed_body.dig("session", "brand_id")).to eq(brand.id)
     expect(response.parsed_body.dig("session", "csrf_token")).to be_present
-    expect(response.headers["Set-Cookie"]).to include("after_four_session=")
+    expect(response.headers["Set-Cookie"]).to include("after_four_brand_operational=")
     expect(response.headers["Set-Cookie"].downcase).to include("httponly", "samesite=lax")
     expect(response.headers["Set-Cookie"]).not_to include(user.id, brand.id, "Owner")
     expect(response.headers["Cache-Control"]).to include("no-store")

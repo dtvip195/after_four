@@ -10,8 +10,8 @@ module Catalog
         OPEN_SQL = <<~SQL.freeze
           SELECT public.catalog_open_runtime_mutation(
             $1::varchar, $2::varchar, $3::uuid, $4::uuid,
-            $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::varchar,
-            $12::timestamptz
+            $5::uuid, $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10::varchar,
+            $11::uuid, $12::varchar, $13::timestamptz
           ) AS context_id
         SQL
         COMPLETE_SQL = <<~SQL.freeze
@@ -48,6 +48,7 @@ module Catalog
               authorization.correlation_id,
               authorization.assurance_reference,
               authorization.membership_reference,
+              authorization.authority_kind.to_s,
               target_id,
               replay_key,
               authorization.authorized_at

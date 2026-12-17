@@ -154,4 +154,10 @@ module OrderingComposition
       reader: Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel.new
     )
   end
+
+  def customer_orders_read_query
+    Orders::Application::Queries::ListCustomerOrders.new(
+      reader: Orders::Infrastructure::Persistence::ActiveRecordOrderReadModel.new
+    )
+  end
 end

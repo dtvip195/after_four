@@ -24,10 +24,11 @@ module Api
       end
 
       def purchase_history
-        authorization = customer_authorization(:read)
+        authorization = customer_authorization(:read, require_order_read_scope: true)
         return unless authorization
         render_api_success(data: service.purchase_history(
-          authorization: authorization, customer_id: params[:id]
+          authorization: authorization, customer_id: params[:id],
+          read_scope: current_order_read_scope
         ).data)
       end
 
@@ -148,14 +149,15 @@ module Api
 
       def service = CustomerLoyaltyComposition.operations
 
-      def customer_authorization(operation, action_intent: nil)
+      def customer_authorization(operation, action_intent: nil, require_order_read_scope: false)
         branch = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = CustomerAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
           resource_branch_reference: branch,
-          action_intent: action_intent
+          action_intent: action_intent,
+          require_order_read_scope: require_order_read_scope
         )
         CustomerAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization, operation: operation

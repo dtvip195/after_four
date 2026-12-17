@@ -39,7 +39,8 @@ module AccessControl
             employee_id: nil,
             evaluated_at: clock.call.utc,
             assurance_reference: evidence.fetch(:membership_id),
-            correlation_reference: request.correlation_reference.value
+            correlation_reference: request.correlation_reference.value,
+            role_key: evidence.fetch(:role_key)
           )
           Result.allowed(authorization)
         rescue KeyError, ArgumentError, TypeError

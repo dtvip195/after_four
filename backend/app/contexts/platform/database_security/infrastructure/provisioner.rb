@@ -190,6 +190,23 @@ module Platform
           protect_operational_recovery_history guard_cancelled_order_mutation
           guard_cancelled_payment_success guard_fenced_preparation_start
         ].freeze
+        ORDER_CANCELLATION_INTEGRITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          enforce_safe_order_cancellation_insert protect_order_cancellation_evidence
+          reject_order_delete
+        ].freeze
+        BRAND_OWNER_OPERATIONAL_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          access_control_business_authority_is_current sync_owner_operational_actor
+          sync_workforce_operational_actor
+        ].freeze
+        ORDER_CANCELLATION_PROTOCOL_APPLICATION_OWNER_FUNCTIONS = %w[
+          order_bind_cancellation_case order_cancellation_guarded_runtime
+          order_complete_cancellation_transition order_guard_cancellation_case_execution
+          order_guard_cancellation_event_insert order_open_cancellation_transition
+          order_require_cancellation_transition require_order_cancellation_transition_completion
+        ].freeze
+        ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_APPLICATION_OWNER_FUNCTIONS = %w[
+          payment_order_cancellation_financial_snapshot
+        ].freeze
         STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS = %w[
           protect_stage_b_financial_control_history
           payment_bind_reconciliation_beneficiary_context
@@ -218,6 +235,9 @@ module Platform
         PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS = %w[
           identity_protect_legacy_authority_evidence
         ].freeze
+        INACTIVE_PERMISSION_GRANT_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS = %w[
+          protect_deprecated_permission_grant_evidence
+        ].freeze
         APPLICATION_OWNER_FUNCTIONS = (
           BASE_APPLICATION_OWNER_FUNCTIONS +
           POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS +
@@ -236,13 +256,18 @@ module Platform
           PLATFORM_ADMINISTRATION_APPLICATION_OWNER_FUNCTIONS +
           CASH_MANAGEMENT_APPLICATION_OWNER_FUNCTIONS +
           OPERATIONAL_RECOVERY_APPLICATION_OWNER_FUNCTIONS +
+          ORDER_CANCELLATION_INTEGRITY_APPLICATION_OWNER_FUNCTIONS +
+          BRAND_OWNER_OPERATIONAL_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+          ORDER_CANCELLATION_PROTOCOL_APPLICATION_OWNER_FUNCTIONS +
+          ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_APPLICATION_OWNER_FUNCTIONS +
           STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS +
           DAILY_CLOSING_APPLICATION_OWNER_FUNCTIONS +
           BANK_BENEFICIARY_APPLICATION_OWNER_FUNCTIONS +
           OWNER_STEP_UP_BINDING_APPLICATION_OWNER_FUNCTIONS +
           TARGET_PERMISSION_APPLICATION_OWNER_FUNCTIONS +
           BRAND_ROOTED_ARCHITECTURE_APPLICATION_OWNER_FUNCTIONS +
-          PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS
+          PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+          INACTIVE_PERMISSION_GRANT_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS
         ).freeze
         POS2D_COMMERCIAL_EVIDENCE_MIGRATION_VERSION = "20261204121000".freeze
         POS2D_EMPTY_DRAFT_HARDENING_MIGRATION_VERSION = "20261204123000".freeze
@@ -269,6 +294,10 @@ module Platform
         CASH_MANAGEMENT_MIGRATION_VERSION = "20261212011000".freeze
         CASH_MANAGEMENT_CONTROLS_MIGRATION_VERSION = "20261212011100".freeze
         OPERATIONAL_RECOVERY_MIGRATION_VERSION = "20261212012000".freeze
+        ORDER_CANCELLATION_INTEGRITY_MIGRATION_VERSION = "20261217131000".freeze
+        BRAND_OWNER_OPERATIONAL_AUTHORITY_MIGRATION_VERSION = "20261217132000".freeze
+        ORDER_CANCELLATION_PROTOCOL_MIGRATION_VERSION = "20261217133000".freeze
+        ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_MIGRATION_VERSION = "20261217135000".freeze
         STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION = "20261212013000".freeze
         DAILY_CLOSING_MIGRATION_VERSION = "20261212014000".freeze
         NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION = "20261214190000".freeze
@@ -279,6 +308,7 @@ module Platform
         TARGET_PERMISSION_AUTHORITY_MIGRATION_VERSION = "20261214270000".freeze
         BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION = "20261216120000".freeze
         PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION = "20261216170000".freeze
+        INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION = "20261216180000".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -428,8 +458,9 @@ module Platform
           assert_payment_successful_total_consistent
           order_open_commercial_transition order_commercial_transition_evidence
           order_complete_commercial_transition
+          order_open_cancellation_transition order_complete_cancellation_transition
         ].freeze
-        ORDER_RUNTIME_FUNCTION_SIGNATURES = [
+        BASE_ORDER_RUNTIME_FUNCTION_SIGNATURES = [
           "public.assert_payment_successful_total_consistent(uuid)",
           "public.order_open_commercial_transition(" \
             "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
@@ -437,6 +468,16 @@ module Platform
           "public.order_commercial_transition_evidence(uuid)",
           "public.order_complete_commercial_transition(uuid, uuid)"
         ].freeze
+        ORDER_CANCELLATION_RUNTIME_FUNCTION_SIGNATURES = [
+          "public.order_open_cancellation_transition(" \
+            "varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, varchar, varchar, " \
+            "uuid, uuid, uuid, timestamptz, varchar, varchar, uuid)",
+          "public.order_complete_cancellation_transition(uuid)"
+        ].freeze
+        ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_FUNCTION_SIGNATURE =
+          "public.payment_order_cancellation_financial_snapshot(" \
+            "varchar, uuid, uuid, uuid, uuid, varchar, varchar, uuid, uuid, uuid, " \
+            "timestamptz, uuid)".freeze
         CATALOG_RUNTIME_FUNCTIONS = %w[
           catalog_open_runtime_mutation catalog_lock_runtime_authorization
           catalog_runtime_mutation_evidence catalog_complete_runtime_mutation
@@ -971,6 +1012,13 @@ module Platform
                 TO #{runtime}
             SQL
           end
+          if migration_applied?(ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_MIGRATION_VERSION)
+            connection.exec(<<~SQL)
+              GRANT EXECUTE ON FUNCTION
+                #{ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_FUNCTION_SIGNATURE}
+                TO #{runtime}
+            SQL
+          end
         end
 
         def grant_preparation_worker_privileges!
@@ -1022,8 +1070,8 @@ module Platform
               TO #{identifier(manifest.fetch(:application_owner))};
             GRANT EXECUTE ON FUNCTION
               public.catalog_open_runtime_mutation(
-                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar,
-                timestamptz
+                varchar, varchar, uuid, uuid, uuid, uuid, uuid, uuid, uuid, varchar, uuid,
+                varchar, timestamptz
               ),
               public.catalog_lock_runtime_authorization(uuid),
               public.catalog_runtime_mutation_evidence(uuid),
@@ -1069,7 +1117,7 @@ module Platform
           connection.exec(<<~SQL)
             GRANT EXECUTE ON FUNCTION #{AUDIT_ORDER_TRANSITION_RECEIPT_SIGNATURE}
               TO #{identifier(manifest.fetch(:application_owner))};
-            GRANT EXECUTE ON FUNCTION #{ORDER_RUNTIME_FUNCTION_SIGNATURES.join(",\n              ")}
+            GRANT EXECUTE ON FUNCTION #{order_runtime_function_signatures.join(",\n              ")}
               TO #{runtime};
           SQL
         end
@@ -1458,6 +1506,15 @@ module Platform
           if migration_applied?(PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
             tables.concat(PERMISSION_PROFILE_AUTHORITY_APPLICATION_PRIVATE_TABLES)
           end
+          if migration_applied?(ORDER_CANCELLATION_PROTOCOL_MIGRATION_VERSION)
+            tables << "order_cancellation_transition_contexts"
+          end
+          if migration_applied?(BRAND_OWNER_OPERATIONAL_AUTHORITY_MIGRATION_VERSION)
+            tables << "operational_actor_references"
+          end
+          if migration_applied?(INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION)
+            tables << "deprecated_permission_grant_evidence"
+          end
           tables
         end
 
@@ -1567,6 +1624,18 @@ module Platform
           if migration_applied?(OPERATIONAL_RECOVERY_MIGRATION_VERSION)
             functions.concat(OPERATIONAL_RECOVERY_APPLICATION_OWNER_FUNCTIONS)
           end
+          if migration_applied?(ORDER_CANCELLATION_INTEGRITY_MIGRATION_VERSION)
+            functions.concat(ORDER_CANCELLATION_INTEGRITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(BRAND_OWNER_OPERATIONAL_AUTHORITY_MIGRATION_VERSION)
+            functions.concat(BRAND_OWNER_OPERATIONAL_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(ORDER_CANCELLATION_PROTOCOL_MIGRATION_VERSION)
+            functions.concat(ORDER_CANCELLATION_PROTOCOL_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_MIGRATION_VERSION)
+            functions.concat(ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_APPLICATION_OWNER_FUNCTIONS)
+          end
           if migration_applied?(STAGE_B_FINANCIAL_CONTROLS_MIGRATION_VERSION)
             functions.concat(STAGE_B_FINANCIAL_CONTROL_APPLICATION_OWNER_FUNCTIONS)
           end
@@ -1584,6 +1653,9 @@ module Platform
           end
           if migration_applied?(PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
             functions.concat(PERMISSION_PROFILE_AUTHORITY_APPLICATION_OWNER_FUNCTIONS)
+          end
+          if migration_applied?(INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION)
+            functions.concat(INACTIVE_PERMISSION_GRANT_RECONCILIATION_APPLICATION_OWNER_FUNCTIONS)
           end
           if migration_applied?(STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             functions.concat(STAGE_C_APPLICATION_OWNER_FUNCTIONS)
@@ -1650,6 +1722,14 @@ module Platform
             migration_applied?(POS2F_BANK_SETTLEMENT_MIGRATION_VERSION)
 
           PAYMENT_RUNTIME_FUNCTION_SIGNATURES
+        end
+
+        def order_runtime_function_signatures
+          signatures = BASE_ORDER_RUNTIME_FUNCTION_SIGNATURES.dup
+          if migration_applied?(ORDER_CANCELLATION_PROTOCOL_MIGRATION_VERSION)
+            signatures.concat(ORDER_CANCELLATION_RUNTIME_FUNCTION_SIGNATURES)
+          end
+          signatures
         end
 
         def migration_applied?(version)

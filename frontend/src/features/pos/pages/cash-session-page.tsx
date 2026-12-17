@@ -28,6 +28,7 @@ import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { operationalStatusLabel } from "@/lib/operational-status"
 import { sha256Hex } from "@/features/pos/lib/sha256"
 import { useFormValidation } from "@/hooks/use-form-validation"
+import { useBranchResponseGuard } from "@/features/pos/hooks/use-branch-response-guard"
 
 import type { CashMovementAuthorization, CashSession } from "@/features/pos/types/cash-management"
 import type { FieldErrors } from "@/components/ui/form-validation"
@@ -73,19 +74,20 @@ function CashSessionPage() {
   const [evidenceReference, setEvidenceReference] = useState("")
   const [discrepancyId, setDiscrepancyId] = useState("")
   const { applyFieldErrors, clearFieldError, fieldErrors } = useFormValidation<CashField>()
+  const guardBranchResponse = useBranchResponseGuard()
 
   const reload = useCallback(async () => {
     if (!branch) return
     setLoading(true)
     setError(null)
     try {
-      setSession(await readCashSession(branch.id))
+      setSession(await guardBranchResponse(() => readCashSession(branch.id)))
     } catch (caught: unknown) {
       setError(caught)
     } finally {
       setLoading(false)
     }
-  }, [branch])
+  }, [branch, guardBranchResponse])
 
   useEffect(() => { queueMicrotask(() => { void reload() }) }, [reload])
 
@@ -94,7 +96,7 @@ function CashSessionPage() {
     setError(null)
     setNotice(null)
     try {
-      const result = await operation()
+      const result = await guardBranchResponse(operation)
       setSession(result)
       setNotice(label)
     } catch (caught: unknown) {
@@ -187,14 +189,16 @@ function CashSessionPage() {
             <Button disabled={loading} onClick={() => { const fields: CashField[] = ["actual", "reason", "sourceClassification", "evidence"]; if (movementType === "correction") fields.push("discrepancyId"); if (!validate(fields, true)) return; void (async () => {
               setLoading(true); setError(null)
               try {
-                const result = await authorizeCashMovement(branch.id, { movementType, direction: Number(direction) as -1 | 1, amount: actualAmount!, sourceClassification, reason: reason.trim(), evidenceDigest: await sha256Hex(evidenceReference.trim()), ...(discrepancyId ? { discrepancyId } : {}) }, { idempotencyKey: idempotencyKey("cash-movement-authorize") })
+                const evidenceDigest = await sha256Hex(evidenceReference.trim())
+                const result = await guardBranchResponse(() => authorizeCashMovement(branch.id, { movementType, direction: Number(direction) as -1 | 1, amount: actualAmount!, sourceClassification, reason: reason.trim(), evidenceDigest, ...(discrepancyId ? { discrepancyId } : {}) }, { idempotencyKey: idempotencyKey("cash-movement-authorize") }))
                 setMovementAuthorization(result); setNotice(`Biến động ${result.id} đã được phê duyệt.`)
               } catch (caught: unknown) { setError(caught) } finally { setLoading(false) }
             })() }}>Phê duyệt biến động</Button>
             {movementAuthorization?.status === "approved" && <Button variant="secondary" disabled={loading} onClick={() => { if (!validate(["evidence"])) return; void (async () => {
               setLoading(true); setError(null)
               try {
-                const result = await executeCashMovement(branch.id, movementAuthorization.id, await sha256Hex(evidenceReference.trim()), { idempotencyKey: idempotencyKey("cash-movement-execute") })
+                const evidenceDigest = await sha256Hex(evidenceReference.trim())
+                const result = await guardBranchResponse(() => executeCashMovement(branch.id, movementAuthorization.id, evidenceDigest, { idempotencyKey: idempotencyKey("cash-movement-execute") }))
                 setMovementAuthorization(result); setNotice(`Biến động ${result.id} đã được thực thi.`); await reload()
               } catch (caught: unknown) { setError(caught) } finally { setLoading(false) }
             })() }}>Người giữ quỹ thực thi</Button>}

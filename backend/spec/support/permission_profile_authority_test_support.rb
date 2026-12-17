@@ -6,13 +6,14 @@ module PermissionProfileAuthorityTestSupport
     "pos.inventory.cost.read" => %w[inventory_cost custom]
   }.freeze
 
-  def create_permission_profile_membership(user:, branch:)
+  def create_permission_profile_membership(user:, branch:, system_key: nil)
     assignment_owner = permission_profile_assignment_owner
     profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
       brand_id: branch.brand_id,
       name: "Request spec #{SecureRandom.hex(6)}",
       description: "Explicit request-spec capability grants",
-      status: "active"
+      status: "active",
+      system_key:
     )
     revision = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord.create!(
       permission_profile: profile,
@@ -23,7 +24,7 @@ module PermissionProfileAuthorityTestSupport
       published_at: Time.current
     )
     AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user:,
+      user_id: user.id,
       brand_id: branch.brand_id,
       branch_id: branch.id,
       permission_profile_revision: revision,
@@ -69,6 +70,12 @@ module PermissionProfileAuthorityTestSupport
       headers: { "Authorization" => "Bearer #{token}" },
       as: :json
     expect(response).to have_http_status(:no_content), response.body
+  end
+
+  def start_separate_brand_operational_browser
+    cookies.delete(Rails.configuration.x.identity.session_cookie_name)
+    cookies.delete(Rails.configuration.x.identity.legacy_workforce_session_cookie_name)
+    cookies.delete(Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name)
   end
 
   private

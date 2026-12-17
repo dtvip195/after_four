@@ -60,6 +60,65 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
+-- Name: access_control_business_authority_is_current(character varying, uuid, uuid, uuid, uuid, character varying, character varying, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.access_control_business_authority_is_current(p_session_secret character varying, p_actor_id uuid, p_brand_id uuid, p_branch_id uuid, p_session_id uuid, p_capability character varying, p_authority_kind character varying, p_membership_reference uuid, p_authorized_at timestamp with time zone) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_now timestamptz := clock_timestamp();
+  v_authorized boolean;
+BEGIN
+  IF p_authority_kind = 'permission_profile' THEN
+    RETURN public.access_control_permission_profile_authority_is_current(
+      p_session_secret, p_actor_id, p_brand_id, p_branch_id,
+      p_session_id, p_capability, p_membership_reference, p_authorized_at
+    );
+  END IF;
+  IF p_authority_kind <> 'brand_ownership'
+     OR p_session_secret IS NULL
+     OR p_actor_id IS DISTINCT FROM p_membership_reference
+     OR p_authorized_at > v_now + interval '5 seconds'
+     OR p_authorized_at < v_now - interval '5 minutes' THEN
+    RETURN false;
+  END IF;
+
+  SELECT true INTO v_authorized
+    FROM public.owner_authentication_sessions AS sessions
+    JOIN public.owner_brand_assignments AS assignments
+      ON assignments.id = sessions.owner_brand_assignment_id
+     AND assignments.id = p_membership_reference
+     AND assignments.owner_identity_id = sessions.owner_identity_id
+     AND assignments.brand_id = sessions.brand_id
+    JOIN public.owner_identities AS owners
+      ON owners.id = sessions.owner_identity_id
+     AND owners.security_version = sessions.security_version
+    JOIN public.brands AS brands ON brands.id = sessions.brand_id
+    JOIN public.branches AS branches
+      ON branches.id = sessions.selected_branch_id
+     AND branches.brand_id = sessions.brand_id
+   WHERE sessions.id = p_session_id
+     AND sessions.brand_id = p_brand_id
+     AND sessions.selected_branch_id = p_branch_id
+     AND sessions.secret_verifier_digest = encode(
+       sha256(convert_to(p_session_secret, 'UTF8')), 'hex'
+     )
+     AND sessions.revoked_at IS NULL
+     AND v_now < sessions.idle_expires_at
+     AND v_now < sessions.absolute_expires_at
+     AND owners.status = 'active'
+     AND assignments.status = 'active'
+     AND brands.platform_status = 'active'
+     AND branches.platform_status = 'active'
+   FOR SHARE OF sessions, assignments, owners, brands, branches;
+  RETURN COALESCE(v_authorized, false);
+END;
+$$;
+
+
+--
 -- Name: access_control_permission_profile_authority_is_current(character varying, uuid, uuid, uuid, uuid, character varying, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2018,46 +2077,78 @@ BEGIN
     AND transaction_id = txid_current()
     AND NOT authorization_locked;
 
-  PERFORM 1
-  FROM public.authentication_sessions AS sessions
-  JOIN public.users AS users
-    ON users.id = sessions.user_id
-   AND users.brand_id = sessions.brand_id
-   AND users.security_version = sessions.security_version
-  JOIN public.workforce_branch_memberships AS memberships
-    ON memberships.id = sessions.workforce_branch_membership_id
-   AND memberships.user_id = users.id
-   AND memberships.brand_id = users.brand_id
-  JOIN public.branches AS branches
-    ON branches.id = memberships.branch_id
-   AND branches.brand_id = memberships.brand_id
-  JOIN public.permission_profile_revisions AS revisions
-    ON revisions.id = memberships.permission_profile_revision_id
-   AND revisions.brand_id = memberships.brand_id
-  JOIN public.permission_profiles AS profiles
-    ON profiles.id = revisions.permission_profile_id
-   AND profiles.brand_id = revisions.brand_id
-  JOIN public.permission_grants AS grants
-    ON grants.permission_profile_revision_id = revisions.id
-   AND grants.capability_code = context_record.capability
-  WHERE sessions.id = context_record.session_id
-    AND sessions.user_id = context_record.actor_id
-    AND sessions.brand_id = context_record.brand_id
-    AND sessions.workforce_branch_membership_id = context_record.membership_reference
-    AND sessions.revoked_at IS NULL
-    AND statement_timestamp() < sessions.idle_expires_at
-    AND statement_timestamp() < sessions.absolute_expires_at
-    AND users.status = 'active'
-    AND memberships.id = context_record.membership_reference
-    AND memberships.brand_id = context_record.brand_id
-    AND memberships.branch_id = context_record.branch_id
-    AND memberships.status = 'active'
-    AND branches.platform_status = 'active'
-    AND revisions.status IN ('published', 'superseded')
-    AND profiles.status = 'active'
-  FOR SHARE OF sessions, users, memberships, branches, revisions, profiles, grants;
+  IF context_record.authority_kind = 'permission_profile' THEN
+    PERFORM 1
+    FROM public.authentication_sessions AS sessions
+    JOIN public.users AS users
+      ON users.id = sessions.user_id
+     AND users.brand_id = sessions.brand_id
+     AND users.security_version = sessions.security_version
+    JOIN public.workforce_branch_memberships AS memberships
+      ON memberships.id = sessions.workforce_branch_membership_id
+     AND memberships.user_id = users.id
+     AND memberships.brand_id = users.brand_id
+    JOIN public.branches AS branches
+      ON branches.id = memberships.branch_id
+     AND branches.brand_id = memberships.brand_id
+    JOIN public.permission_profile_revisions AS revisions
+      ON revisions.id = memberships.permission_profile_revision_id
+     AND revisions.brand_id = memberships.brand_id
+    JOIN public.permission_profiles AS profiles
+      ON profiles.id = revisions.permission_profile_id
+     AND profiles.brand_id = revisions.brand_id
+    JOIN public.permission_grants AS grants
+      ON grants.permission_profile_revision_id = revisions.id
+     AND grants.capability_code = context_record.capability
+    WHERE sessions.id = context_record.session_id
+      AND sessions.user_id = context_record.actor_id
+      AND sessions.brand_id = context_record.brand_id
+      AND sessions.workforce_branch_membership_id = context_record.membership_reference
+      AND sessions.revoked_at IS NULL
+      AND statement_timestamp() < sessions.idle_expires_at
+      AND statement_timestamp() < sessions.absolute_expires_at
+      AND users.status = 'active'
+      AND memberships.id = context_record.membership_reference
+      AND memberships.brand_id = context_record.brand_id
+      AND memberships.branch_id = context_record.branch_id
+      AND memberships.status = 'active'
+      AND branches.platform_status = 'active'
+      AND revisions.status IN ('published', 'superseded')
+      AND profiles.status = 'active'
+    FOR SHARE OF sessions, users, memberships, branches, revisions, profiles, grants;
+  ELSIF context_record.authority_kind = 'brand_ownership' THEN
+    PERFORM 1
+    FROM public.owner_authentication_sessions AS sessions
+    JOIN public.owner_brand_assignments AS assignments
+      ON assignments.id = sessions.owner_brand_assignment_id
+     AND assignments.owner_identity_id = sessions.owner_identity_id
+     AND assignments.brand_id = sessions.brand_id
+    JOIN public.owner_identities AS owners
+      ON owners.id = sessions.owner_identity_id
+     AND owners.security_version = sessions.security_version
+    JOIN public.brands AS brands ON brands.id = sessions.brand_id
+    JOIN public.branches AS branches
+      ON branches.id = sessions.selected_branch_id
+     AND branches.brand_id = sessions.brand_id
+    WHERE sessions.id = context_record.session_id
+      AND sessions.owner_brand_assignment_id = context_record.actor_id
+      AND sessions.brand_id = context_record.brand_id
+      AND sessions.selected_branch_id = context_record.branch_id
+      AND assignments.id = context_record.membership_reference
+      AND sessions.revoked_at IS NULL
+      AND statement_timestamp() < sessions.idle_expires_at
+      AND statement_timestamp() < sessions.absolute_expires_at
+      AND owners.status = 'active'
+      AND assignments.status = 'active'
+      AND brands.platform_status = 'active'
+      AND branches.platform_status = 'active'
+    FOR SHARE OF sessions, assignments, owners, brands, branches;
+  ELSE
+    RAISE EXCEPTION 'Catalog authority kind is invalid' USING ERRCODE = '42501';
+  END IF;
+
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Live locked Permission Profile authority is required'
+    RAISE EXCEPTION 'Live locked Catalog authority is required'
       USING ERRCODE = '42501';
   END IF;
 
@@ -2074,10 +2165,10 @@ $$;
 
 
 --
--- Name: catalog_open_runtime_mutation(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+-- Name: catalog_open_runtime_mutation(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying, uuid, character varying, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.catalog_open_runtime_mutation(p_operation character varying, p_session_secret character varying, p_brand_id uuid, p_branch_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_assurance_reference uuid, p_membership_reference uuid, p_target_id uuid, p_replay_key character varying, p_authorized_at timestamp with time zone) RETURNS uuid
+CREATE FUNCTION public.catalog_open_runtime_mutation(p_operation character varying, p_session_secret character varying, p_brand_id uuid, p_branch_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_assurance_reference uuid, p_membership_reference uuid, p_authority_kind character varying, p_target_id uuid, p_replay_key character varying, p_authorized_at timestamp with time zone) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -2115,8 +2206,10 @@ BEGIN
   IF required_capability IS NULL THEN
     RAISE EXCEPTION 'Catalog runtime operation is not approved' USING ERRCODE = '42501';
   END IF;
-  IF p_branch_id IS NULL OR p_assurance_reference IS DISTINCT FROM p_membership_reference THEN
-    RAISE EXCEPTION 'One selected Branch membership is required for Catalog mutation'
+  IF p_branch_id IS NULL
+    OR p_authority_kind NOT IN ('permission_profile', 'brand_ownership')
+    OR p_assurance_reference IS DISTINCT FROM p_membership_reference THEN
+    RAISE EXCEPTION 'One selected Branch authority is required for Catalog mutation'
       USING ERRCODE = '42501';
   END IF;
   IF (p_operation = 'price_create') IS DISTINCT FROM (p_replay_key IS NOT NULL)
@@ -2138,28 +2231,23 @@ BEGIN
     END IF;
   END IF;
 
-  IF NOT public.access_control_permission_profile_authority_is_current(
-    p_session_secret,
-    p_actor_id,
-    p_brand_id,
-    p_branch_id,
-    p_session_id,
-    required_capability,
-    p_membership_reference,
-    p_authorized_at
+  IF NOT public.access_control_business_authority_is_current(
+    p_session_secret, p_actor_id, p_brand_id, p_branch_id,
+    p_session_id, required_capability, p_authority_kind,
+    p_membership_reference, p_authorized_at
   ) THEN
-    RAISE EXCEPTION 'Current Permission Profile authority is required for Catalog mutation'
+    RAISE EXCEPTION 'Current Catalog authority is required for mutation'
       USING ERRCODE = '42501';
   END IF;
 
   INSERT INTO public.catalog_runtime_mutation_contexts (
-    id, backend_pid, transaction_id, operation, capability,
+    id, backend_pid, transaction_id, operation, capability, authority_kind,
     brand_id, branch_id, actor_id, session_id,
     correlation_id, assurance_reference, membership_reference,
     target_id, replay_key, opened_at, authorized_at
   ) VALUES (
     context_id, pg_backend_pid(), txid_current(), p_operation, required_capability,
-    p_brand_id, p_branch_id, p_actor_id, p_session_id,
+    p_authority_kind, p_brand_id, p_branch_id, p_actor_id, p_session_id,
     p_correlation_id, p_assurance_reference, p_membership_reference,
     p_target_id, p_replay_key, statement_timestamp(), p_authorized_at
   );
@@ -2942,7 +3030,7 @@ BEGIN
       WHERE attempts.id = NEW.source_id
         AND NEW.source_type = 'refund_execution'
         AND attempts.actor_id = NEW.actor_id
-        AND attempts.authority_kind = 'permission_profile'
+        AND attempts.authority_kind IN ('permission_profile', 'brand_ownership')
     ) THEN
     RAISE EXCEPTION 'Cash Refund executor needs custody or an explicit recovery grant'
       USING ERRCODE = '23514';
@@ -3172,6 +3260,30 @@ $$;
 
 
 --
+-- Name: enforce_safe_order_cancellation_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.enforce_safe_order_cancellation_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF NEW.status <> 'executed'
+     OR NEW.order_status_snapshot NOT IN ('draft', 'confirmed', 'held', 'expired')
+     OR NEW.payment_state_snapshot <> 'unpaid'
+     OR NEW.preparation_state_snapshot <> 'none'
+     OR NEW.refund_required_amount <> 0
+     OR NEW.executed_by_actor_id IS NULL
+     OR NEW.executed_at IS NULL THEN
+    RAISE EXCEPTION 'Unsafe Order cancellation evidence is not accepted'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: guard_cancelled_order_mutation(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3204,20 +3316,43 @@ $$;
 --
 
 CREATE FUNCTION public.guard_cancelled_payment_success() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
+DECLARE
+  v_order_id uuid;
+  v_order_status character varying;
 BEGIN
-  IF NEW.status = 'succeeded' AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM NEW.status)
-    AND EXISTS (
-      SELECT 1 FROM public.payments AS payments
-      JOIN public.order_cancellation_cases AS cases ON cases.order_id = payments.order_id
-      WHERE payments.id = NEW.payment_id AND cases.status IN ('executed', 'closed')
+  IF NEW.status = 'succeeded'
+     AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM NEW.status) THEN
+    SELECT payments.order_id
+      INTO STRICT v_order_id
+      FROM public.payments AS payments
+     WHERE payments.id = NEW.payment_id;
+
+    -- A row lock alone is not enough here: a serializable cancellation can wait
+    -- for a payment transaction that never writes the Order and then continue
+    -- using its older financial snapshot. This no-op write creates an MVCC
+    -- conflict, so exactly one successful payment/cancellation transition wins.
+    UPDATE public.orders AS orders
+       SET updated_at = orders.updated_at
+     WHERE orders.id = v_order_id
+     RETURNING orders.status INTO STRICT v_order_status;
+
+    IF v_order_status = 'cancelled' OR EXISTS (
+      SELECT 1
+        FROM public.order_cancellation_cases AS cases
+       WHERE cases.order_id = v_order_id
+         AND cases.status IN ('executed', 'closed')
     ) THEN
-    RAISE EXCEPTION 'Cancelled Order cannot receive a new successful Payment'
-      USING ERRCODE = '42501';
+      RAISE EXCEPTION 'Cancelled Order cannot receive a new successful Payment'
+        USING ERRCODE = '42501';
+    END IF;
   END IF;
   RETURN NEW;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'Successful Payment must resolve one exact Order'
+    USING ERRCODE = '42501';
 END;
 $$;
 
@@ -4625,6 +4760,69 @@ END;
 $$;
 
 
+--
+-- Name: order_bind_cancellation_case(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_bind_cancellation_case() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_context_id uuid;
+BEGIN
+  IF NOT public.order_cancellation_guarded_runtime() THEN
+    RETURN NEW;
+  END IF;
+  SELECT contexts.id INTO STRICT v_context_id
+    FROM public.order_cancellation_transition_contexts AS contexts
+   WHERE contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.operation_type = 'cancel_request'
+     AND contexts.order_id = NEW.order_id
+     AND contexts.brand_id = NEW.brand_id
+     AND contexts.branch_id = NEW.branch_id
+     AND contexts.actor_id = NEW.requested_by_actor_id
+     AND contexts.actor_id = NEW.executed_by_actor_id
+     AND contexts.order_status_snapshot = NEW.order_status_snapshot
+     AND contexts.reason = NEW.reason
+     AND contexts.idempotency_key = NEW.request_idempotency_key
+     AND contexts.completed_at IS NULL
+     AND NEW.status = 'executed'
+     AND NEW.payment_state_snapshot = 'unpaid'
+     AND NEW.preparation_state_snapshot = 'none'
+     AND NEW.refund_required_amount = 0;
+  UPDATE public.order_cancellation_transition_contexts
+     SET order_cancellation_case_id = NEW.id
+   WHERE id = v_context_id AND order_cancellation_case_id IS NULL;
+  IF NOT FOUND THEN
+    RAISE no_data_found;
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'Order cancellation evidence requires one exact authorized protocol'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: order_cancellation_guarded_runtime(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_cancellation_guarded_runtime() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+  SELECT NOT (
+    session_user = pg_get_userbyid(tables.relowner)
+    OR pg_has_role(session_user, pg_get_userbyid(tables.relowner), 'MEMBER')
+  )
+  FROM pg_class AS tables
+  WHERE tables.oid = 'public.orders'::regclass
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -4963,6 +5161,76 @@ $$;
 
 
 --
+-- Name: order_complete_cancellation_transition(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_complete_cancellation_transition(p_context_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE public.order_cancellation_transition_contexts AS contexts
+     SET completed_at = statement_timestamp()
+   WHERE contexts.id = p_context_id
+     AND contexts.backend_pid = pg_backend_pid()
+     AND contexts.transaction_id = txid_current()
+     AND contexts.order_cancellation_case_id IS NOT NULL
+     AND contexts.completed_at IS NULL
+     AND EXISTS (
+       SELECT 1 FROM public.orders AS orders
+        WHERE orders.id = contexts.order_id
+          AND orders.branch_id = contexts.branch_id
+          AND orders.status = 'cancelled'
+     )
+     AND EXISTS (
+       SELECT 1 FROM public.order_cancellation_cases AS cases
+        WHERE cases.id = contexts.order_cancellation_case_id
+          AND cases.order_id = contexts.order_id
+          AND cases.brand_id = contexts.brand_id
+          AND cases.branch_id = contexts.branch_id
+          AND cases.reason = contexts.reason
+          AND cases.status = 'executed'
+          AND (
+            (contexts.operation_type = 'cancel_request'
+              AND cases.requested_by_actor_id = contexts.actor_id
+              AND cases.executed_by_actor_id = contexts.actor_id
+              AND cases.request_idempotency_key = contexts.idempotency_key)
+            OR
+            (contexts.operation_type = 'cancel_approve'
+              AND cases.approved_by_actor_id = contexts.actor_id
+              AND cases.executed_by_actor_id = contexts.actor_id
+              AND cases.approval_idempotency_key = contexts.idempotency_key)
+          )
+     )
+     AND EXISTS (
+       SELECT 1 FROM public.order_operational_case_events AS events
+        WHERE events.order_cancellation_case_id = contexts.order_cancellation_case_id
+          AND events.brand_id = contexts.brand_id
+          AND events.branch_id = contexts.branch_id
+          AND events.actor_id = contexts.actor_id
+          AND events.idempotency_key = contexts.idempotency_key
+          AND events.event_type = CASE contexts.operation_type
+            WHEN 'cancel_request' THEN 'cancellation_requested'
+            ELSE 'cancellation_approved'
+          END
+     )
+     AND EXISTS (
+       SELECT 1 FROM public.order_operational_case_events AS events
+        WHERE events.order_cancellation_case_id = contexts.order_cancellation_case_id
+          AND events.brand_id = contexts.brand_id
+          AND events.branch_id = contexts.branch_id
+          AND events.actor_id = contexts.actor_id
+          AND events.idempotency_key = contexts.idempotency_key
+          AND events.event_type = 'cancellation_executed'
+     );
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Cancellation protocol completion is invalid' USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
+
+--
 -- Name: order_complete_commercial_transition(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5176,6 +5444,200 @@ $$;
 
 
 --
+-- Name: order_guard_cancellation_case_execution(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_guard_cancellation_case_execution() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT public.order_cancellation_guarded_runtime() THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.status = 'awaiting_approval' AND NEW.status = 'executed'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.order_cancellation_transition_contexts AS contexts
+        WHERE contexts.backend_pid = pg_backend_pid()
+          AND contexts.transaction_id = txid_current()
+          AND contexts.operation_type = 'cancel_approve'
+          AND contexts.order_cancellation_case_id = NEW.id
+          AND contexts.order_id = NEW.order_id
+          AND contexts.brand_id = NEW.brand_id
+          AND contexts.branch_id = NEW.branch_id
+          AND contexts.actor_id = NEW.approved_by_actor_id
+          AND contexts.actor_id = NEW.executed_by_actor_id
+          AND contexts.reason = NEW.reason
+          AND contexts.idempotency_key = NEW.approval_idempotency_key
+          AND contexts.completed_at IS NULL
+     ) THEN
+    RAISE EXCEPTION 'Cancellation approval requires an authorized protocol'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: order_guard_cancellation_event_insert(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_guard_cancellation_event_insert() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT public.order_cancellation_guarded_runtime() THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.event_type IN (
+    'cancellation_requested', 'cancellation_approved', 'cancellation_executed'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.order_cancellation_transition_contexts AS contexts
+     WHERE contexts.backend_pid = pg_backend_pid()
+       AND contexts.transaction_id = txid_current()
+       AND contexts.order_cancellation_case_id = NEW.order_cancellation_case_id
+       AND contexts.brand_id = NEW.brand_id
+       AND contexts.branch_id = NEW.branch_id
+       AND contexts.actor_id = NEW.actor_id
+       AND contexts.idempotency_key = NEW.idempotency_key
+       AND contexts.order_id::text = NEW.metadata ->> 'order_id'
+       AND contexts.operation_type = NEW.metadata ->> 'operation'
+       AND contexts.capability = NEW.metadata ->> 'capability'
+       AND contexts.correlation_id::text = NEW.metadata ->> 'correlation_id'
+       AND contexts.authority_kind = NEW.metadata ->> 'authority_kind'
+       AND contexts.membership_reference::text = NEW.metadata ->> 'membership_reference'
+       AND NEW.metadata ->> 'employee_reference' = 'none'
+       AND contexts.assurance_reference::text = NEW.metadata ->> 'assurance_reference'
+       AND (
+         (contexts.operation_type = 'cancel_request' AND
+          NEW.event_type IN ('cancellation_requested', 'cancellation_executed'))
+         OR
+         (contexts.operation_type = 'cancel_approve' AND
+          NEW.event_type IN ('cancellation_approved', 'cancellation_executed'))
+       )
+       AND contexts.completed_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Cancellation audit event requires an authorized protocol'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: order_open_cancellation_transition(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, character varying, character varying, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_open_cancellation_transition(p_operation_type character varying, p_session_secret character varying, p_brand_id uuid, p_branch_id uuid, p_order_id uuid, p_actor_id uuid, p_session_id uuid, p_correlation_id uuid, p_capability character varying, p_authority_kind character varying, p_membership_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_reason character varying, p_idempotency_key character varying, p_case_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+  v_context_id uuid := gen_random_uuid();
+  v_order_status varchar;
+  v_order_total bigint;
+BEGIN
+  IF p_operation_type NOT IN ('cancel_request', 'cancel_approve')
+     OR p_capability <> (CASE p_operation_type
+       WHEN 'cancel_request' THEN 'pos.orders.cancel'
+       ELSE 'pos.orders.cancel.approve'
+     END)
+     OR p_authority_kind NOT IN ('permission_profile', 'brand_ownership')
+     OR p_correlation_id IS NULL
+     OR p_employee_reference IS NOT NULL
+     OR p_assurance_reference IS DISTINCT FROM p_membership_reference
+     OR length(btrim(COALESCE(p_reason, ''))) NOT BETWEEN 1 AND 500
+     OR length(COALESCE(p_idempotency_key, '')) NOT BETWEEN 16 AND 200
+     OR p_idempotency_key COLLATE "C" !~ '^[!-~]+$'
+     OR NOT public.access_control_business_authority_is_current(
+       p_session_secret, p_actor_id, p_brand_id, p_branch_id, p_session_id,
+       p_capability, p_authority_kind, p_membership_reference, p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Order cancellation operation is not approved'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT orders.status, orders.total_amount
+    INTO STRICT v_order_status, v_order_total
+    FROM public.orders AS orders
+    JOIN public.branches AS branches
+      ON branches.id = orders.branch_id AND branches.brand_id = p_brand_id
+   WHERE orders.id = p_order_id AND orders.branch_id = p_branch_id
+   FOR UPDATE OF orders;
+
+  IF v_order_status NOT IN ('draft', 'confirmed', 'held', 'expired')
+     OR (v_order_status = 'draft' AND v_order_total <= 0) THEN
+    RAISE EXCEPTION 'Order is not eligible for direct cancellation'
+      USING ERRCODE = '23514';
+  END IF;
+
+  PERFORM 1 FROM public.payments WHERE order_id = p_order_id FOR UPDATE;
+  IF EXISTS (
+    SELECT 1 FROM public.payments AS payments
+     WHERE payments.order_id = p_order_id
+       AND (payments.funding_status <> 'unpaid'
+         OR payments.attempt_activity <> 'idle'
+         OR payments.successful_amount <> 0
+         OR payments.refunded_amount <> 0)
+  ) OR EXISTS (
+    SELECT 1 FROM public.payment_attempts AS attempts
+    JOIN public.payments AS payments ON payments.id = attempts.payment_id
+     WHERE payments.order_id = p_order_id
+       AND attempts.status IN ('initiated', 'pending', 'unknown', 'succeeded')
+  ) THEN
+    RAISE EXCEPTION 'Order cancellation requires financial recovery'
+      USING ERRCODE = '23514';
+  END IF;
+
+  PERFORM 1 FROM public.preparation_tickets WHERE order_id = p_order_id FOR UPDATE;
+  IF FOUND THEN
+    RAISE EXCEPTION 'Order cancellation requires Preparation recovery'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF p_operation_type = 'cancel_request' THEN
+    IF p_case_id IS NOT NULL OR EXISTS (
+      SELECT 1 FROM public.order_cancellation_cases WHERE order_id = p_order_id
+    ) THEN
+      RAISE EXCEPTION 'Cancellation request scope is invalid' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    PERFORM 1 FROM public.order_cancellation_cases
+     WHERE id = p_case_id AND order_id = p_order_id
+       AND brand_id = p_brand_id AND branch_id = p_branch_id
+       AND status = 'awaiting_approval' AND reason = btrim(p_reason)
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Cancellation approval scope is invalid' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  INSERT INTO public.order_cancellation_transition_contexts (
+    id, backend_pid, transaction_id, operation_type, capability, authority_kind,
+    brand_id, branch_id, order_id, order_cancellation_case_id, actor_id,
+    session_id, correlation_id, membership_reference, employee_reference,
+    assurance_reference, reason, idempotency_key, order_status_snapshot,
+    authorized_at, opened_at
+  ) VALUES (
+    v_context_id, pg_backend_pid(), txid_current(), p_operation_type,
+    p_capability, p_authority_kind, p_brand_id, p_branch_id, p_order_id,
+    p_case_id, p_actor_id, p_session_id, p_correlation_id,
+    p_membership_reference, p_employee_reference, p_assurance_reference,
+    btrim(p_reason), p_idempotency_key, v_order_status, p_authorized_at,
+    statement_timestamp()
+  );
+  RETURN v_context_id;
+EXCEPTION WHEN no_data_found OR too_many_rows THEN
+  RAISE EXCEPTION 'One exact Order cancellation scope is required'
+    USING ERRCODE = '42501';
+END;
+$_$;
+
+
+--
 -- Name: order_open_commercial_transition(character varying, character varying, uuid, uuid, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, character varying, character varying); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5195,12 +5657,13 @@ BEGIN
       WHEN 'confirm' THEN 'pos.orders.confirm'
       ELSE 'pos.orders.update'
     END)
-    OR p_authority_kind <> 'permission_profile'
+    OR p_authority_kind NOT IN ('permission_profile', 'brand_ownership')
     OR p_employee_reference IS NOT NULL
     OR p_assurance_reference IS DISTINCT FROM p_membership_reference
-    OR NOT public.access_control_permission_profile_authority_is_current(
+    OR NOT public.access_control_business_authority_is_current(
       p_session_secret, p_actor_id, p_brand_id, p_branch_id,
-      p_session_id, p_capability, p_membership_reference, p_authorized_at
+      p_session_id, p_capability, p_authority_kind,
+      p_membership_reference, p_authorized_at
     ) THEN
     RAISE EXCEPTION 'Order commercial operation is not approved' USING ERRCODE = '42501';
   END IF;
@@ -5269,6 +5732,35 @@ BEGIN
 EXCEPTION WHEN no_data_found OR too_many_rows THEN
   RAISE EXCEPTION 'One exact Order authorization context is required'
     USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: order_require_cancellation_transition(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.order_require_cancellation_transition() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT public.order_cancellation_guarded_runtime() THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM NEW.status
+     AND NOT EXISTS (
+       SELECT 1 FROM public.order_cancellation_transition_contexts AS contexts
+        WHERE contexts.backend_pid = pg_backend_pid()
+          AND contexts.transaction_id = txid_current()
+          AND contexts.order_id = NEW.id
+          AND contexts.order_status_snapshot = OLD.status
+          AND contexts.completed_at IS NULL
+     ) THEN
+    RAISE EXCEPTION 'Order cancellation requires an authorized cancellation protocol'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
 END;
 $$;
 
@@ -6084,16 +6576,17 @@ CREATE FUNCTION public.payment_financial_authority_is_current(p_session_secret c
     AS $$
   SELECT p_correlation_id IS NOT NULL
     AND p_capability IN ('pos.payments.cash.confirm', 'pos.payments.evidence.submit', 'pos.payments.bank.observe', 'pos.payments.reconciliation.approve')
-    AND p_authority_kind = 'permission_profile'
+    AND p_authority_kind IN ('permission_profile', 'brand_ownership')
     AND p_employee_reference IS NULL
     AND p_assurance_reference = p_membership_reference
-    AND public.access_control_permission_profile_authority_is_current(
+    AND public.access_control_business_authority_is_current(
       p_session_secret,
       p_actor_id,
       p_brand_id,
       p_branch_id,
       p_session_id,
       p_capability,
+      p_authority_kind,
       p_membership_reference,
       p_authorized_at
     );
@@ -6334,6 +6827,96 @@ BEGIN
 EXCEPTION WHEN no_data_found OR too_many_rows THEN
   RAISE EXCEPTION 'One exact settlement authorization context is required'
     USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: payment_order_cancellation_financial_snapshot(character varying, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.payment_order_cancellation_financial_snapshot(p_session_secret character varying, p_actor_id uuid, p_brand_id uuid, p_branch_id uuid, p_session_id uuid, p_capability character varying, p_authority_kind character varying, p_membership_reference uuid, p_employee_reference uuid, p_assurance_reference uuid, p_authorized_at timestamp with time zone, p_order_id uuid) RETURNS TABLE(financial_state character varying, refundable_amount bigint, currency_code character varying, successful_refund_amount bigint, blockers text[])
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_payment public.payments%ROWTYPE;
+  v_blockers text[] := ARRAY[]::text[];
+  v_successful_refund_amount bigint := 0;
+BEGIN
+  IF p_capability NOT IN (
+    'pos.orders.exceptions.read', 'pos.orders.cancel',
+    'pos.orders.cancel.approve', 'pos.orders.exceptions.close'
+  )
+     OR p_employee_reference IS NOT NULL
+     OR p_assurance_reference IS DISTINCT FROM p_membership_reference
+     OR NOT public.access_control_business_authority_is_current(
+       p_session_secret, p_actor_id, p_brand_id, p_branch_id,
+       p_session_id, p_capability, p_authority_kind,
+       p_membership_reference, p_authorized_at
+     ) THEN
+    RAISE EXCEPTION 'Current Order cancellation authority is required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT payments.* INTO v_payment
+    FROM public.payments AS payments
+    JOIN public.orders AS orders ON orders.id = payments.order_id
+    JOIN public.branches AS branches
+      ON branches.id = orders.branch_id AND branches.brand_id = p_brand_id
+   WHERE payments.order_id = p_order_id
+     AND orders.branch_id = p_branch_id;
+
+  IF NOT FOUND THEN
+    PERFORM 1
+      FROM public.orders AS orders
+      JOIN public.branches AS branches
+        ON branches.id = orders.branch_id AND branches.brand_id = p_brand_id
+     WHERE orders.id = p_order_id AND orders.branch_id = p_branch_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Order cancellation financial scope was not found'
+        USING ERRCODE = 'P0002';
+    END IF;
+    RETURN QUERY SELECT 'unpaid'::varchar, 0::bigint, 'VND'::varchar,
+      0::bigint, v_blockers;
+    RETURN;
+  END IF;
+
+  IF v_payment.attempt_activity <> 'idle' OR EXISTS (
+    SELECT 1 FROM public.payment_attempts AS attempts
+     WHERE attempts.payment_id = v_payment.id
+       AND attempts.status IN ('initiated', 'pending', 'unknown')
+  ) THEN
+    v_blockers := array_append(v_blockers, 'payment_outcome_unknown');
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.payment_reconciliation_cases AS cases
+     WHERE cases.payment_id = v_payment.id AND cases.status = 'open'
+  ) THEN
+    v_blockers := array_append(v_blockers, 'reconciliation_open');
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.payment_refunds AS refunds
+     WHERE refunds.payment_id = v_payment.id AND refunds.status <> 'succeeded'
+  ) THEN
+    v_blockers := array_append(v_blockers, 'refund_outstanding');
+  END IF;
+  SELECT COALESCE(sum(refunds.amount), 0)
+    INTO v_successful_refund_amount
+    FROM public.payment_refunds AS refunds
+   WHERE refunds.payment_id = v_payment.id AND refunds.status = 'succeeded';
+
+  RETURN QUERY SELECT
+    CASE
+      WHEN v_blockers && ARRAY['payment_outcome_unknown', 'reconciliation_open']::text[]
+        THEN 'unknown'::varchar
+      WHEN v_payment.successful_amount > 0 THEN 'paid'::varchar
+      ELSE 'unpaid'::varchar
+    END,
+    GREATEST(v_payment.successful_amount - v_payment.refunded_amount, 0),
+    v_payment.currency_code,
+    v_successful_refund_amount,
+    v_blockers;
 END;
 $$;
 
@@ -6726,16 +7309,17 @@ CREATE FUNCTION public.payment_refund_authority_is_current(p_session_secret char
     AS $$
   SELECT p_correlation_id IS NOT NULL
     AND p_capability IN ('pos.payments.refund.request', 'pos.payments.refund.approve', 'pos.payments.refund.execute')
-    AND p_authority_kind = 'permission_profile'
+    AND p_authority_kind IN ('permission_profile', 'brand_ownership')
     AND p_employee_reference IS NULL
     AND p_assurance_reference = p_membership_reference
-    AND public.access_control_permission_profile_authority_is_current(
+    AND public.access_control_business_authority_is_current(
       p_session_secret,
       p_actor_id,
       p_brand_id,
       p_branch_id,
       p_session_id,
       p_capability,
+      p_authority_kind,
       p_membership_reference,
       p_authorized_at
     );
@@ -6914,16 +7498,17 @@ CREATE FUNCTION public.payment_review_authority_is_current(p_session_secret char
     AS $$
   SELECT p_correlation_id IS NOT NULL
     AND p_capability IN ('pos.payments.review.read')
-    AND p_authority_kind = 'permission_profile'
+    AND p_authority_kind IN ('permission_profile', 'brand_ownership')
     AND p_employee_reference IS NULL
     AND p_assurance_reference = p_membership_reference
-    AND public.access_control_permission_profile_authority_is_current(
+    AND public.access_control_business_authority_is_current(
       p_session_secret,
       p_actor_id,
       p_brand_id,
       p_branch_id,
       p_session_id,
       p_capability,
+      p_authority_kind,
       p_membership_reference,
       p_authorized_at
     );
@@ -7934,16 +8519,17 @@ DECLARE
 BEGIN
   IF p_operation_type NOT IN ('item_start', 'item_complete', 'ticket_complete')
     OR p_capability <> 'pos.preparation.work.execute'
-    OR p_authority_kind <> 'permission_profile'
+    OR p_authority_kind NOT IN ('permission_profile', 'brand_ownership')
     OR p_employee_reference IS NOT NULL
     OR p_assurance_reference IS DISTINCT FROM p_membership_reference
     OR (p_operation_type = 'ticket_complete') IS DISTINCT FROM (p_item_id IS NULL)
     OR p_request_fingerprint !~ '^[0-9a-f]{64}$'
     OR jsonb_typeof(p_before_state) <> 'object'
     OR char_length(p_idempotency_key) NOT BETWEEN 16 AND 200
-    OR NOT public.access_control_permission_profile_authority_is_current(
+    OR NOT public.access_control_business_authority_is_current(
       p_session_secret, p_actor_id, p_brand_id, p_branch_id,
-      p_session_id, p_capability, p_membership_reference, p_authorized_at
+      p_session_id, p_capability, p_authority_kind,
+      p_membership_reference, p_authorized_at
     ) THEN
     RAISE EXCEPTION 'Preparation execution operation is not approved'
       USING ERRCODE = '42501';
@@ -8299,6 +8885,40 @@ CREATE FUNCTION public.protect_operational_recovery_history() RETURNS trigger
 BEGIN
   RAISE EXCEPTION 'Operational recovery history cannot be deleted'
     USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: protect_order_cancellation_evidence(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.protect_order_cancellation_evidence() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Order cancellation history is immutable'
+      USING ERRCODE = '42501';
+  END IF;
+  IF ROW(
+    NEW.brand_id, NEW.branch_id, NEW.order_id,
+    NEW.order_status_snapshot, NEW.payment_state_snapshot,
+    NEW.preparation_state_snapshot, NEW.refund_required_amount,
+    NEW.currency_code, NEW.reason, NEW.requested_by_actor_id,
+    NEW.request_idempotency_key, NEW.requested_at, NEW.created_at
+  ) IS DISTINCT FROM ROW(
+    OLD.brand_id, OLD.branch_id, OLD.order_id,
+    OLD.order_status_snapshot, OLD.payment_state_snapshot,
+    OLD.preparation_state_snapshot, OLD.refund_required_amount,
+    OLD.currency_code, OLD.reason, OLD.requested_by_actor_id,
+    OLD.request_idempotency_key, OLD.requested_at, OLD.created_at
+  ) THEN
+    RAISE EXCEPTION 'Order cancellation evidence is immutable'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
 END;
 $$;
 
@@ -8696,6 +9316,20 @@ $$;
 
 
 --
+-- Name: reject_order_delete(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reject_order_delete() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Order deletion is prohibited' USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
 -- Name: reporting_daily_close_authority_is_current(character varying, uuid, uuid, uuid, uuid, uuid, character varying, character varying, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8705,16 +9339,17 @@ CREATE FUNCTION public.reporting_daily_close_authority_is_current(p_session_secr
     AS $$
   SELECT p_correlation_id IS NOT NULL
     AND p_capability IN ('pos.reporting.daily_close.read', 'pos.reporting.daily_close.prepare', 'pos.reporting.daily_close.finalize')
-    AND p_authority_kind = 'permission_profile'
+    AND p_authority_kind IN ('permission_profile', 'brand_ownership')
     AND p_employee_reference IS NULL
     AND p_assurance_reference = p_membership_reference
-    AND public.access_control_permission_profile_authority_is_current(
+    AND public.access_control_business_authority_is_current(
       p_session_secret,
       p_actor_id,
       p_brand_id,
       p_branch_id,
       p_session_id,
       p_capability,
+      p_authority_kind,
       p_membership_reference,
       p_authorized_at
     );
@@ -8960,6 +9595,27 @@ $$;
 
 
 --
+-- Name: require_order_cancellation_transition_completion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.require_order_cancellation_transition_completion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.order_cancellation_transition_contexts
+     WHERE id = NEW.id AND completed_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Order cancellation protocol was not completed'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: require_order_commercial_transition_completion(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9142,6 +9798,51 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'order_item_identity_ownership_missing';
   END IF;
   RETURN OLD;
+END;
+$$;
+
+
+--
+-- Name: sync_owner_operational_actor(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_owner_operational_actor() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  INSERT INTO public.operational_actor_references (
+    id, brand_id, actor_kind, owner_brand_assignment_id, owner_identity_id, created_at
+  ) VALUES (
+    NEW.id, NEW.brand_id, 'brand_owner', NEW.id, NEW.owner_identity_id,
+    COALESCE(NEW.created_at, clock_timestamp())
+  ) ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: sync_workforce_operational_actor(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_workforce_operational_actor() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.brand_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO public.operational_actor_references (
+    id, brand_id, actor_kind, workforce_user_id, created_at
+  ) VALUES (
+    NEW.id, NEW.brand_id, 'workforce_user', NEW.id,
+    COALESCE(NEW.created_at, clock_timestamp())
+  ) ON CONFLICT (id) DO UPDATE SET brand_id = EXCLUDED.brand_id
+    WHERE public.operational_actor_references.actor_kind = 'workforce_user'
+      AND public.operational_actor_references.workforce_user_id = EXCLUDED.workforce_user_id;
+  RETURN NEW;
 END;
 $$;
 
@@ -10316,6 +11017,8 @@ CREATE TABLE public.catalog_runtime_mutation_contexts (
     authorization_checked_at timestamp(6) with time zone,
     replay_key character varying(200),
     authorized_at timestamp with time zone NOT NULL,
+    authority_kind character varying(32) NOT NULL,
+    CONSTRAINT catalog_runtime_mutation_contexts_authority_kind_valid CHECK (((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[]))),
     CONSTRAINT catalog_runtime_mutation_contexts_replay_key_exact CHECK (((((operation)::text = 'price_create'::text) AND (target_id IS NULL) AND (replay_key IS NOT NULL) AND ((length((replay_key)::text) >= 16) AND (length((replay_key)::text) <= 200)) AND (((replay_key)::text COLLATE "C") ~ '^[!-~]+$'::text)) OR (((operation)::text <> 'price_create'::text) AND (replay_key IS NULL))))
 );
 
@@ -11185,6 +11888,22 @@ CREATE TABLE public.loyalty_ledger_entries (
 
 
 --
+-- Name: operational_actor_references; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.operational_actor_references (
+    id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    actor_kind character varying(32) NOT NULL,
+    workforce_user_id uuid,
+    owner_brand_assignment_id uuid,
+    owner_identity_id uuid,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT operational_actor_references_identity_shape CHECK (((((actor_kind)::text = 'workforce_user'::text) AND (id = workforce_user_id) AND (workforce_user_id IS NOT NULL) AND (owner_brand_assignment_id IS NULL) AND (owner_identity_id IS NULL)) OR (((actor_kind)::text = 'brand_owner'::text) AND (id = owner_brand_assignment_id) AND (workforce_user_id IS NULL) AND (owner_brand_assignment_id IS NOT NULL) AND (owner_identity_id IS NOT NULL))))
+);
+
+
+--
 -- Name: operations_print_job_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11270,6 +11989,46 @@ CREATE TABLE public.order_cancellation_cases (
 
 
 --
+-- Name: order_cancellation_transition_contexts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.order_cancellation_transition_contexts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    backend_pid integer NOT NULL,
+    transaction_id bigint NOT NULL,
+    operation_type character varying(32) NOT NULL,
+    capability character varying(120) NOT NULL,
+    authority_kind character varying(32) NOT NULL,
+    brand_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    order_cancellation_case_id uuid,
+    actor_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    correlation_id uuid NOT NULL,
+    membership_reference uuid CONSTRAINT order_cancellation_transition_con_membership_reference_not_null NOT NULL,
+    employee_reference uuid,
+    assurance_reference uuid CONSTRAINT order_cancellation_transition_cont_assurance_reference_not_null NOT NULL,
+    reason character varying(500) NOT NULL,
+    idempotency_key character varying(200) NOT NULL,
+    order_status_snapshot character varying(24) CONSTRAINT order_cancellation_transition_co_order_status_snapshot_not_null NOT NULL,
+    authorized_at timestamp without time zone NOT NULL,
+    opened_at timestamp without time zone NOT NULL,
+    completed_at timestamp without time zone,
+    CONSTRAINT order_cancellation_context_authority CHECK (((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[]))),
+    CONSTRAINT order_cancellation_context_capability CHECK (((capability)::text =
+CASE operation_type
+    WHEN 'cancel_request'::text THEN 'pos.orders.cancel'::text
+    ELSE 'pos.orders.cancel.approve'::text
+END)),
+    CONSTRAINT order_cancellation_context_key CHECK ((((length((idempotency_key)::text) >= 16) AND (length((idempotency_key)::text) <= 200)) AND (((idempotency_key)::text COLLATE "C") ~ '^[!-~]+$'::text))),
+    CONSTRAINT order_cancellation_context_operation CHECK (((operation_type)::text = ANY ((ARRAY['cancel_request'::character varying, 'cancel_approve'::character varying])::text[]))),
+    CONSTRAINT order_cancellation_context_provenance CHECK (((employee_reference IS NULL) AND (assurance_reference = membership_reference))),
+    CONSTRAINT order_cancellation_context_reason CHECK (((length(btrim((reason)::text)) >= 1) AND (length(btrim((reason)::text)) <= 500)))
+);
+
+
+--
 -- Name: order_commercial_transition_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -11340,7 +12099,7 @@ CREATE TABLE public.order_commercial_transition_contexts (
     after_state jsonb,
     audit_event_id uuid,
     completed_at timestamp with time zone,
-    CONSTRAINT order_commercial_transition_contexts_authority_valid CHECK (((authority_kind)::text = 'permission_profile'::text)),
+    CONSTRAINT order_commercial_transition_contexts_authority_valid CHECK (((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[]))),
     CONSTRAINT order_commercial_transition_contexts_capability_valid CHECK (((capability)::text =
 CASE operation_type
     WHEN 'draft_create'::text THEN 'pos.orders.create'::text
@@ -11485,7 +12244,7 @@ CREATE TABLE public.order_repricing_acceptances (
     event_version smallint NOT NULL,
     CONSTRAINT order_repricing_acceptances_accepted_at_finite CHECK (isfinite(accepted_at)),
     CONSTRAINT order_repricing_acceptances_amounts_positive CHECK (((before_unit_price_amount > 0) AND (after_unit_price_amount > 0))),
-    CONSTRAINT order_repricing_acceptances_authority_valid CHECK ((((capability)::text = 'pos.orders.update'::text) AND ((authority_kind)::text = 'permission_profile'::text))),
+    CONSTRAINT order_repricing_acceptances_authority_valid CHECK ((((capability)::text = 'pos.orders.update'::text) AND ((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[])))),
     CONSTRAINT order_repricing_acceptances_context_valid CHECK ((((currency_code)::text = 'VND'::text) AND ((before_quantity >= 1) AND (before_quantity <= 99)) AND ((after_quantity >= 1) AND (after_quantity <= 99)) AND (quantity = after_quantity))),
     CONSTRAINT order_repricing_acceptances_digests_valid CHECK ((((before_state_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_state_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT order_repricing_acceptances_fingerprints_valid CHECK ((((before_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND ((after_evidence_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
@@ -11706,9 +12465,11 @@ CREATE TABLE public.owner_authentication_sessions (
     owner_brand_assignment_id uuid,
     brand_id uuid,
     authentication_method character varying(32) DEFAULT 'legacy_webauthn'::character varying NOT NULL,
+    selected_branch_id uuid,
     CONSTRAINT owner_session_authentication_method CHECK (((authentication_method)::text = ANY ((ARRAY['legacy_webauthn'::character varying, 'password'::character varying])::text[]))),
     CONSTRAINT owner_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
-    CONSTRAINT owner_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at))
+    CONSTRAINT owner_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at)),
+    CONSTRAINT owner_session_selected_branch_requires_brand CHECK (((selected_branch_id IS NULL) OR (brand_id IS NOT NULL)))
 );
 
 
@@ -12007,7 +12768,7 @@ CREATE TABLE public.payment_refund_approvals (
     approved_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT payment_refund_approvals_elevated_authority CHECK (((authority_kind)::text = 'permission_profile'::text))
+    CONSTRAINT payment_refund_approvals_elevated_authority CHECK (((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[])))
 );
 
 
@@ -12129,7 +12890,7 @@ CREATE TABLE public.payment_settlement_transition_contexts (
     brand_audit_event_id uuid,
     payment_method character varying DEFAULT 'cash'::character varying NOT NULL,
     reconciliation_case_id uuid,
-    CONSTRAINT payment_settlement_transition_authority_valid CHECK ((((authority_kind)::text = 'permission_profile'::text) AND ((expected_attempt_status)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying])::text[])) AND ((producer)::text = 'payments.confirm_settlement'::text) AND ((((payment_method)::text = 'cash'::text) AND ((capability)::text = 'pos.payments.cash.confirm'::text) AND (reconciliation_case_id IS NULL)) OR (((payment_method)::text = 'bank_transfer'::text) AND ((capability)::text = 'pos.payments.reconciliation.approve'::text) AND (reconciliation_case_id IS NOT NULL) AND ((expected_attempt_status)::text = 'succeeded'::text))))),
+    CONSTRAINT payment_settlement_transition_authority_valid CHECK ((((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[])) AND ((expected_attempt_status)::text = ANY ((ARRAY['succeeded'::character varying, 'failed'::character varying])::text[])) AND ((producer)::text = 'payments.confirm_settlement'::text) AND ((((payment_method)::text = 'cash'::text) AND ((capability)::text = 'pos.payments.cash.confirm'::text) AND (reconciliation_case_id IS NULL)) OR (((payment_method)::text = 'bank_transfer'::text) AND ((capability)::text = 'pos.payments.reconciliation.approve'::text) AND (reconciliation_case_id IS NOT NULL) AND ((expected_attempt_status)::text = 'succeeded'::text))))),
     CONSTRAINT payment_settlement_transition_backend_valid CHECK (((backend_pid > 0) AND (transaction_id > 0))),
     CONSTRAINT payment_settlement_transition_completion_shape CHECK (((completed_at IS NULL) OR (applied_at IS NOT NULL)))
 );
@@ -12186,11 +12947,15 @@ CREATE TABLE public.permission_profile_revisions (
     brand_id uuid NOT NULL,
     version integer NOT NULL,
     status character varying(24) DEFAULT 'draft'::character varying NOT NULL,
-    created_by_owner_identity_id uuid CONSTRAINT permission_profile_revision_created_by_owner_identity__not_null NOT NULL,
+    created_by_owner_identity_id uuid,
     published_at timestamp(6) with time zone,
     superseded_at timestamp(6) with time zone,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    created_by_platform_root_identity_id uuid,
+    parent_permission_profile_revision_id uuid,
+    CONSTRAINT permission_profile_revisions_distinct_parent CHECK (((parent_permission_profile_revision_id IS NULL) OR (parent_permission_profile_revision_id <> id))),
+    CONSTRAINT permission_profile_revisions_exactly_one_creator CHECK ((num_nonnulls(created_by_owner_identity_id, created_by_platform_root_identity_id) = 1)),
     CONSTRAINT permission_profile_revisions_lifecycle CHECK (((((status)::text = 'draft'::text) AND (published_at IS NULL) AND (superseded_at IS NULL)) OR (((status)::text = 'published'::text) AND (published_at IS NOT NULL) AND (superseded_at IS NULL)) OR (((status)::text = 'superseded'::text) AND (published_at IS NOT NULL) AND (superseded_at IS NOT NULL)))),
     CONSTRAINT permission_profile_revisions_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'published'::character varying, 'superseded'::character varying])::text[]))),
     CONSTRAINT permission_profile_revisions_version_positive CHECK ((version > 0))
@@ -12210,8 +12975,10 @@ CREATE TABLE public.permission_profiles (
     lock_version integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    system_key character varying(32),
     CONSTRAINT permission_profiles_content CHECK (((length(btrim((name)::text)) > 0) AND (length(btrim(description)) > 0))),
-    CONSTRAINT permission_profiles_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'archived'::character varying])::text[])))
+    CONSTRAINT permission_profiles_status CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'active'::character varying, 'archived'::character varying])::text[]))),
+    CONSTRAINT permission_profiles_system_key CHECK (((system_key IS NULL) OR ((system_key)::text = ANY ((ARRAY['staff'::character varying, 'manager'::character varying])::text[]))))
 );
 
 
@@ -13038,7 +13805,7 @@ CREATE TABLE public.preparation_transition_contexts (
     opened_at timestamp(6) without time zone NOT NULL,
     completed_at timestamp(6) without time zone,
     CONSTRAINT preparation_transition_contexts_kind_allowed CHECK (((context_kind)::text = ANY ((ARRAY['intake'::character varying, 'execution'::character varying])::text[]))),
-    CONSTRAINT preparation_transition_contexts_shape CHECK (((((context_kind)::text = 'intake'::text) AND ((operation_type)::text = 'dispatch_accept'::text) AND (outbox_event_id IS NOT NULL) AND (preparation_dispatch_id IS NOT NULL) AND (dispatch_attempt_id IS NOT NULL) AND (lease_token IS NOT NULL) AND (actor_id IS NULL) AND (session_id IS NULL) AND (capability IS NULL) AND (idempotency_key IS NULL) AND (request_fingerprint IS NULL) AND (before_state IS NULL)) OR (((context_kind)::text = 'execution'::text) AND ((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL) AND (preparation_ticket_id IS NOT NULL) AND (actor_id IS NOT NULL) AND (session_id IS NOT NULL) AND (correlation_id IS NOT NULL) AND ((capability)::text = 'pos.preparation.work.execute'::text) AND ((authority_kind)::text = 'permission_profile'::text) AND (membership_reference IS NOT NULL) AND (idempotency_key IS NOT NULL) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(before_state) = 'object'::text) AND ((((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)) OR (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)))))),
+    CONSTRAINT preparation_transition_contexts_shape CHECK (((((context_kind)::text = 'intake'::text) AND ((operation_type)::text = 'dispatch_accept'::text) AND (outbox_event_id IS NOT NULL) AND (preparation_dispatch_id IS NOT NULL) AND (dispatch_attempt_id IS NOT NULL) AND (lease_token IS NOT NULL) AND (actor_id IS NULL) AND (session_id IS NULL) AND (capability IS NULL) AND (idempotency_key IS NULL) AND (request_fingerprint IS NULL) AND (before_state IS NULL)) OR (((context_kind)::text = 'execution'::text) AND ((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying, 'ticket_complete'::character varying])::text[])) AND (brand_id IS NOT NULL) AND (branch_id IS NOT NULL) AND (preparation_ticket_id IS NOT NULL) AND (actor_id IS NOT NULL) AND (session_id IS NOT NULL) AND (correlation_id IS NOT NULL) AND ((capability)::text = 'pos.preparation.work.execute'::text) AND ((authority_kind)::text = ANY ((ARRAY['permission_profile'::character varying, 'brand_ownership'::character varying])::text[])) AND (membership_reference IS NOT NULL) AND (idempotency_key IS NOT NULL) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof(before_state) = 'object'::text) AND ((((operation_type)::text = 'ticket_complete'::text) AND (preparation_item_id IS NULL)) OR (((operation_type)::text = ANY ((ARRAY['item_start'::character varying, 'item_complete'::character varying])::text[])) AND (preparation_item_id IS NOT NULL)))))),
     CONSTRAINT preparation_transition_contexts_snapshot_fingerprint CHECK (((source_snapshot_fingerprint IS NULL) OR ((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)))
 );
 
@@ -14341,6 +15108,14 @@ ALTER TABLE ONLY public.loyalty_ledger_entries
 
 
 --
+-- Name: operational_actor_references operational_actor_references_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operational_actor_references
+    ADD CONSTRAINT operational_actor_references_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: operations_print_job_events operations_print_job_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14362,6 +15137,14 @@ ALTER TABLE ONLY public.operations_print_jobs
 
 ALTER TABLE ONLY public.order_cancellation_cases
     ADD CONSTRAINT order_cancellation_cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: order_cancellation_transition_contexts order_cancellation_transition_contexts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT order_cancellation_transition_contexts_pkey PRIMARY KEY (id);
 
 
 --
@@ -15189,6 +15972,13 @@ CREATE INDEX idx_on_subject_type_subject_id_occurred_at_92d4f006a6 ON public.aud
 
 
 --
+-- Name: idx_order_cancellation_context_runtime; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_order_cancellation_context_runtime ON public.order_cancellation_transition_contexts USING btree (backend_pid, transaction_id, order_id);
+
+
+--
 -- Name: index_audit_events_on_branch_and_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15721,6 +16511,13 @@ CREATE INDEX index_loyalty_ledger_entries_on_brand_id ON public.loyalty_ledger_e
 
 
 --
+-- Name: index_operational_actor_references_on_brand_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_operational_actor_references_on_brand_id ON public.operational_actor_references USING btree (brand_id);
+
+
+--
 -- Name: index_operations_print_job_events_on_branch_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -15774,6 +16571,27 @@ CREATE INDEX index_order_cancellation_cases_on_brand_id ON public.order_cancella
 --
 
 CREATE INDEX index_order_cancellation_cases_on_order_id ON public.order_cancellation_cases USING btree (order_id);
+
+
+--
+-- Name: index_order_cancellation_transition_contexts_on_branch_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_transition_contexts_on_branch_id ON public.order_cancellation_transition_contexts USING btree (branch_id);
+
+
+--
+-- Name: index_order_cancellation_transition_contexts_on_brand_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_transition_contexts_on_brand_id ON public.order_cancellation_transition_contexts USING btree (brand_id);
+
+
+--
+-- Name: index_order_cancellation_transition_contexts_on_order_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_order_cancellation_transition_contexts_on_order_id ON public.order_cancellation_transition_contexts USING btree (order_id);
 
 
 --
@@ -16785,6 +17603,13 @@ CREATE INDEX ix_owner_sessions_active ON public.owner_authentication_sessions US
 
 
 --
+-- Name: ix_owner_sessions_selected_branch; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_owner_sessions_selected_branch ON public.owner_authentication_sessions USING btree (selected_branch_id);
+
+
+--
 -- Name: ix_payment_reconciliation_cases_queue; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17569,6 +18394,27 @@ CREATE UNIQUE INDEX uq_loyalty_ledger_source_movement ON public.loyalty_ledger_e
 
 
 --
+-- Name: uq_operational_actor_id_brand; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_operational_actor_id_brand ON public.operational_actor_references USING btree (id, brand_id);
+
+
+--
+-- Name: uq_operational_actor_owner_assignment; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_operational_actor_owner_assignment ON public.operational_actor_references USING btree (owner_brand_assignment_id) WHERE (owner_brand_assignment_id IS NOT NULL);
+
+
+--
+-- Name: uq_operational_actor_workforce_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_operational_actor_workforce_user ON public.operational_actor_references USING btree (workforce_user_id) WHERE (workforce_user_id IS NOT NULL);
+
+
+--
 -- Name: uq_operations_print_job_events_request; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17839,6 +18685,13 @@ CREATE UNIQUE INDEX uq_payment_settlement_transition_current ON public.payment_s
 --
 
 CREATE UNIQUE INDEX uq_permission_profile_revision_version ON public.permission_profile_revisions USING btree (permission_profile_id, version);
+
+
+--
+-- Name: uq_permission_profiles_brand_system_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_permission_profiles_brand_system_key ON public.permission_profiles USING btree (brand_id, system_key) WHERE (system_key IS NOT NULL);
 
 
 --
@@ -18780,10 +19633,45 @@ CREATE TRIGGER operations_print_job_events_immutable BEFORE DELETE OR UPDATE ON 
 
 
 --
--- Name: order_cancellation_cases order_cancellation_cases_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+-- Name: order_cancellation_cases order_cancellation_cases_bind_protocol; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER order_cancellation_cases_reject_delete BEFORE DELETE ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.protect_operational_recovery_history();
+CREATE TRIGGER order_cancellation_cases_bind_protocol BEFORE INSERT ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.order_bind_cancellation_case();
+
+
+--
+-- Name: order_cancellation_cases order_cancellation_cases_guard_execution; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_cancellation_cases_guard_execution BEFORE UPDATE OF status ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.order_guard_cancellation_case_execution();
+
+
+--
+-- Name: order_cancellation_cases order_cancellation_cases_protect_evidence; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_cancellation_cases_protect_evidence BEFORE DELETE OR UPDATE ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.protect_order_cancellation_evidence();
+
+
+--
+-- Name: order_cancellation_cases order_cancellation_cases_safe_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_cancellation_cases_safe_insert BEFORE INSERT ON public.order_cancellation_cases FOR EACH ROW EXECUTE FUNCTION public.enforce_safe_order_cancellation_insert();
+
+
+--
+-- Name: order_cancellation_transition_contexts order_cancellation_contexts_require_completion; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER order_cancellation_contexts_require_completion AFTER INSERT OR UPDATE ON public.order_cancellation_transition_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_order_cancellation_transition_completion();
+
+
+--
+-- Name: order_operational_case_events order_cancellation_events_guard_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER order_cancellation_events_guard_insert BEFORE INSERT ON public.order_operational_case_events FOR EACH ROW EXECUTE FUNCTION public.order_guard_cancellation_event_insert();
 
 
 --
@@ -18962,6 +19850,20 @@ CREATE CONSTRAINT TRIGGER orders_protect_payment_contract AFTER INSERT OR UPDATE
 
 
 --
+-- Name: orders orders_reject_delete; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER orders_reject_delete BEFORE DELETE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.reject_order_delete();
+
+
+--
+-- Name: orders orders_require_cancellation_protocol; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER orders_require_cancellation_protocol BEFORE UPDATE OF status ON public.orders FOR EACH ROW EXECUTE FUNCTION public.order_require_cancellation_transition();
+
+
+--
 -- Name: owner_assignment_decisions owner_assignment_decisions_validate; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18973,6 +19875,13 @@ CREATE TRIGGER owner_assignment_decisions_validate BEFORE INSERT ON public.owner
 --
 
 CREATE TRIGGER owner_assignment_history_immutable BEFORE DELETE OR UPDATE ON public.owner_assignment_history FOR EACH ROW EXECUTE FUNCTION public.identity_protect_owner_assignment_history();
+
+
+--
+-- Name: owner_brand_assignments owner_assignments_sync_operational_actor; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_assignments_sync_operational_actor AFTER INSERT ON public.owner_brand_assignments FOR EACH ROW EXECUTE FUNCTION public.sync_owner_operational_actor();
 
 
 --
@@ -19382,6 +20291,13 @@ CREATE TRIGGER users_revoke_sessions_after_security_change AFTER UPDATE OF encry
 
 
 --
+-- Name: users users_sync_operational_actor; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER users_sync_operational_actor AFTER INSERT OR UPDATE OF brand_id ON public.users FOR EACH ROW EXECUTE FUNCTION public.sync_workforce_operational_actor();
+
+
+--
 -- Name: brand_audit_events brand_audit_events_registration_catalog_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19742,14 +20658,6 @@ ALTER TABLE ONLY public.catalog_modifier_options
 
 
 --
--- Name: catalog_price_versions fk_catalog_price_versions_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.catalog_price_versions
-    ADD CONSTRAINT fk_catalog_price_versions_actor_brand FOREIGN KEY (created_by_actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
-
-
---
 -- Name: catalog_price_versions fk_catalog_price_versions_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19798,14 +20706,6 @@ ALTER TABLE ONLY public.categories
 
 
 --
--- Name: customer_consent_events fk_customer_consent_events_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_consent_events
-    ADD CONSTRAINT fk_customer_consent_events_actor_brand FOREIGN KEY (actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
-
-
---
 -- Name: customer_consent_events fk_customer_consent_events_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19827,14 +20727,6 @@ ALTER TABLE ONLY public.customer_consent_events
 
 ALTER TABLE ONLY public.customer_consent_events
     ADD CONSTRAINT fk_customer_consent_events_profile_brand FOREIGN KEY (customer_profile_id, brand_id) REFERENCES public.customer_profiles(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_data_access_events fk_customer_data_access_events_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_data_access_events
-    ADD CONSTRAINT fk_customer_data_access_events_actor_brand FOREIGN KEY (actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -19878,14 +20770,6 @@ ALTER TABLE ONLY public.customer_phone_admissions
 
 
 --
--- Name: customer_privacy_cases fk_customer_privacy_cases_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_privacy_cases
-    ADD CONSTRAINT fk_customer_privacy_cases_actor_brand FOREIGN KEY (opened_by_actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
-
-
---
 -- Name: customer_privacy_cases fk_customer_privacy_cases_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19899,30 +20783,6 @@ ALTER TABLE ONLY public.customer_privacy_cases
 
 ALTER TABLE ONLY public.customer_privacy_cases
     ADD CONSTRAINT fk_customer_privacy_cases_profile_brand FOREIGN KEY (customer_profile_id, brand_id) REFERENCES public.customer_profiles(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_actor_brand FOREIGN KEY (created_by_actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_profiles fk_customer_profiles_updated_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_customer_profiles_updated_actor_brand FOREIGN KEY (updated_by_actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
-
-
---
--- Name: customer_service_notes fk_customer_service_notes_actor_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.customer_service_notes
-    ADD CONSTRAINT fk_customer_service_notes_actor_brand FOREIGN KEY (actor_id, brand_id) REFERENCES public.users(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -20526,6 +21386,14 @@ ALTER TABLE ONLY public.owner_assignment_proposals
 
 
 --
+-- Name: owner_authentication_sessions fk_owner_sessions_selected_branch_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.owner_authentication_sessions
+    ADD CONSTRAINT fk_owner_sessions_selected_branch_brand FOREIGN KEY (selected_branch_id, brand_id) REFERENCES public.branches(id, brand_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: payment_reconciliation_beneficiary_contexts fk_payment_beneficiary_context_evidence; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20683,6 +21551,22 @@ ALTER TABLE ONLY public.payment_settlement_transition_contexts
 
 ALTER TABLE ONLY public.payment_settlement_transition_contexts
     ADD CONSTRAINT fk_payment_transition_reconciliation_case FOREIGN KEY (reconciliation_case_id, payment_id) REFERENCES public.payment_reconciliation_cases(id, payment_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: permission_profile_revisions fk_permission_revisions_parent_brand; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.permission_profile_revisions
+    ADD CONSTRAINT fk_permission_revisions_parent_brand FOREIGN KEY (parent_permission_profile_revision_id, brand_id) REFERENCES public.permission_profile_revisions(id, brand_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: permission_profile_revisions fk_permission_revisions_platform_root_creator; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.permission_profile_revisions
+    ADD CONSTRAINT fk_permission_revisions_platform_root_creator FOREIGN KEY (created_by_platform_root_identity_id) REFERENCES public.platform_root_identities(id) ON DELETE RESTRICT;
 
 
 --
@@ -20986,7 +21870,7 @@ ALTER TABLE ONLY public.owner_assignment_proposals
 --
 
 ALTER TABLE ONLY public.customer_data_access_events
-    ADD CONSTRAINT fk_rails_0402c7e931 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_0402c7e931 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21042,7 +21926,15 @@ ALTER TABLE ONLY public.preparation_handoffs
 --
 
 ALTER TABLE ONLY public.daily_closing_reports
-    ADD CONSTRAINT fk_rails_091d6c7c99 FOREIGN KEY (finalized_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_091d6c7c99 FOREIGN KEY (finalized_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_service_notes fk_rails_092333ebcb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_service_notes
+    ADD CONSTRAINT fk_rails_092333ebcb FOREIGN KEY (actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -21050,7 +21942,7 @@ ALTER TABLE ONLY public.daily_closing_reports
 --
 
 ALTER TABLE ONLY public.customer_privacy_cases
-    ADD CONSTRAINT fk_rails_099ace81b1 FOREIGN KEY (opened_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_099ace81b1 FOREIGN KEY (opened_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21066,7 +21958,7 @@ ALTER TABLE ONLY public.preparation_remakes
 --
 
 ALTER TABLE ONLY public.inventory_recipe_versions
-    ADD CONSTRAINT fk_rails_09f530f35c FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_09f530f35c FOREIGN KEY (approved_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21074,7 +21966,7 @@ ALTER TABLE ONLY public.inventory_recipe_versions
 --
 
 ALTER TABLE ONLY public.preparation_handoffs
-    ADD CONSTRAINT fk_rails_0af604c6e7 FOREIGN KEY (handed_over_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_0af604c6e7 FOREIGN KEY (handed_over_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21098,7 +21990,7 @@ ALTER TABLE ONLY public.loyalty_adjustment_requests
 --
 
 ALTER TABLE ONLY public.cash_movements
-    ADD CONSTRAINT fk_rails_0c29c4f257 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_0c29c4f257 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21130,7 +22022,7 @@ ALTER TABLE ONLY public.order_operational_case_events
 --
 
 ALTER TABLE ONLY public.order_cancellation_cases
-    ADD CONSTRAINT fk_rails_0ecdc848de FOREIGN KEY (closed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_0ecdc848de FOREIGN KEY (closed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21154,7 +22046,7 @@ ALTER TABLE ONLY public.owner_assignment_proposals
 --
 
 ALTER TABLE ONLY public.order_cancellation_cases
-    ADD CONSTRAINT fk_rails_1051a576fa FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_1051a576fa FOREIGN KEY (approved_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21234,7 +22126,7 @@ ALTER TABLE ONLY public.legacy_session_mfa_assurances
 --
 
 ALTER TABLE ONLY public.cash_sessions
-    ADD CONSTRAINT fk_rails_17fa784d42 FOREIGN KEY (disposition_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_17fa784d42 FOREIGN KEY (disposition_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21258,7 +22150,7 @@ ALTER TABLE ONLY public.operations_print_job_events
 --
 
 ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_rails_1bc3cc3fca FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_1bc3cc3fca FOREIGN KEY (created_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21306,7 +22198,7 @@ ALTER TABLE ONLY public.inventory_waste_events
 --
 
 ALTER TABLE ONLY public.preparation_remakes
-    ADD CONSTRAINT fk_rails_227e0a5c57 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_227e0a5c57 FOREIGN KEY (requested_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21315,6 +22207,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 ALTER TABLE ONLY public.preparation_handoff_events
     ADD CONSTRAINT fk_rails_232121ce74 FOREIGN KEY (preparation_handoff_id) REFERENCES public.preparation_handoffs(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_transition_contexts fk_rails_23bcddd7a8; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT fk_rails_23bcddd7a8 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21334,11 +22234,19 @@ ALTER TABLE ONLY public.preparation_execution_receipts
 
 
 --
+-- Name: customer_profiles fk_rails_24912e954d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_24912e954d FOREIGN KEY (created_by_actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: loyalty_adjustment_requests fk_rails_2717930b65; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_rails_2717930b65 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_2717930b65 FOREIGN KEY (requested_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21378,7 +22286,7 @@ ALTER TABLE ONLY public.preparation_transition_contexts
 --
 
 ALTER TABLE ONLY public.inventory_waste_events
-    ADD CONSTRAINT fk_rails_2ba8984ab5 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_2ba8984ab5 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21386,7 +22294,7 @@ ALTER TABLE ONLY public.inventory_waste_events
 --
 
 ALTER TABLE ONLY public.inventory_consumptions
-    ADD CONSTRAINT fk_rails_2c141a7cff FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_2c141a7cff FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21410,7 +22318,7 @@ ALTER TABLE ONLY public.inventory_stocktake_lines
 --
 
 ALTER TABLE ONLY public.preparation_remakes
-    ADD CONSTRAINT fk_rails_2e97e6b558 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_2e97e6b558 FOREIGN KEY (approved_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21426,7 +22334,7 @@ ALTER TABLE ONLY public.permission_profiles
 --
 
 ALTER TABLE ONLY public.preparation_cancellation_consequences
-    ADD CONSTRAINT fk_rails_313be2e186 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_313be2e186 FOREIGN KEY (recorded_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21482,7 +22390,7 @@ ALTER TABLE ONLY public.platform_root_step_up_assurances
 --
 
 ALTER TABLE ONLY public.preparation_remakes
-    ADD CONSTRAINT fk_rails_3351f21d37 FOREIGN KEY (queued_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_3351f21d37 FOREIGN KEY (queued_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21514,7 +22422,23 @@ ALTER TABLE ONLY public.customer_profiles
 --
 
 ALTER TABLE ONLY public.cash_sessions
-    ADD CONSTRAINT fk_rails_361c6ab211 FOREIGN KEY (custodian_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_361c6ab211 FOREIGN KEY (custodian_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_transition_contexts fk_rails_36a54ae4c2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT fk_rails_36a54ae4c2 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_profiles fk_rails_36d2cbe48d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_profiles
+    ADD CONSTRAINT fk_rails_36d2cbe48d FOREIGN KEY (updated_by_actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -21530,7 +22454,7 @@ ALTER TABLE ONLY public.preparation_cancellation_consequences
 --
 
 ALTER TABLE ONLY public.preparation_tickets
-    ADD CONSTRAINT fk_rails_38a07d780e FOREIGN KEY (completed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_38a07d780e FOREIGN KEY (completed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21546,7 +22470,7 @@ ALTER TABLE ONLY public.solid_queue_failed_executions
 --
 
 ALTER TABLE ONLY public.daily_closing_reports
-    ADD CONSTRAINT fk_rails_39e61971ca FOREIGN KEY (prepared_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_39e61971ca FOREIGN KEY (prepared_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21626,7 +22550,7 @@ ALTER TABLE ONLY public.users
 --
 
 ALTER TABLE ONLY public.operations_print_jobs
-    ADD CONSTRAINT fk_rails_41dd71ee86 FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_41dd71ee86 FOREIGN KEY (requested_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21730,7 +22654,7 @@ ALTER TABLE ONLY public.solid_queue_blocked_executions
 --
 
 ALTER TABLE ONLY public.inventory_suppliers
-    ADD CONSTRAINT fk_rails_4eb7668082 FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_4eb7668082 FOREIGN KEY (created_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21738,7 +22662,7 @@ ALTER TABLE ONLY public.inventory_suppliers
 --
 
 ALTER TABLE ONLY public.cash_counts
-    ADD CONSTRAINT fk_rails_502e641448 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_502e641448 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21746,7 +22670,7 @@ ALTER TABLE ONLY public.cash_counts
 --
 
 ALTER TABLE ONLY public.cash_handovers
-    ADD CONSTRAINT fk_rails_50421d0ef4 FOREIGN KEY (incoming_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_50421d0ef4 FOREIGN KEY (incoming_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21810,7 +22734,7 @@ ALTER TABLE ONLY public.inventory_waste_events
 --
 
 ALTER TABLE ONLY public.customer_profiles
-    ADD CONSTRAINT fk_rails_5a5b16dcbe FOREIGN KEY (updated_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_5a5b16dcbe FOREIGN KEY (updated_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21846,11 +22770,19 @@ ALTER TABLE ONLY public.preparation_cancellation_consequences
 
 
 --
+-- Name: customer_consent_events fk_rails_61daa7f0ce; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_consent_events
+    ADD CONSTRAINT fk_rails_61daa7f0ce FOREIGN KEY (actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_handovers fk_rails_61e6e20071; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cash_handovers
-    ADD CONSTRAINT fk_rails_61e6e20071 FOREIGN KEY (outgoing_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_61e6e20071 FOREIGN KEY (outgoing_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21858,7 +22790,7 @@ ALTER TABLE ONLY public.cash_handovers
 --
 
 ALTER TABLE ONLY public.inventory_audit_events
-    ADD CONSTRAINT fk_rails_625974dc69 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_625974dc69 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21914,7 +22846,7 @@ ALTER TABLE ONLY public.payments
 --
 
 ALTER TABLE ONLY public.cash_movement_authorizations
-    ADD CONSTRAINT fk_rails_6cff40fa24 FOREIGN KEY (executed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_6cff40fa24 FOREIGN KEY (executed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -21947,6 +22879,14 @@ ALTER TABLE ONLY public.order_operational_case_events
 
 ALTER TABLE ONLY public.owner_assignment_history
     ADD CONSTRAINT fk_rails_73b5259eee FOREIGN KEY (owner_invitation_id) REFERENCES public.owner_invitations(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operational_actor_references fk_rails_74623632ee; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operational_actor_references
+    ADD CONSTRAINT fk_rails_74623632ee FOREIGN KEY (owner_brand_assignment_id) REFERENCES public.owner_brand_assignments(id) ON DELETE RESTRICT;
 
 
 --
@@ -22010,7 +22950,7 @@ ALTER TABLE ONLY public.payment_refund_execution_attempts
 --
 
 ALTER TABLE ONLY public.inventory_recipe_versions
-    ADD CONSTRAINT fk_rails_7a021d371e FOREIGN KEY (submitted_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_7a021d371e FOREIGN KEY (submitted_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22050,7 +22990,7 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 --
 
 ALTER TABLE ONLY public.cash_sessions
-    ADD CONSTRAINT fk_rails_7c62b3a871 FOREIGN KEY (closed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_7c62b3a871 FOREIGN KEY (closed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22098,7 +23038,7 @@ ALTER TABLE ONLY public.operations_print_jobs
 --
 
 ALTER TABLE ONLY public.inventory_goods_receipts
-    ADD CONSTRAINT fk_rails_80e43cf54b FOREIGN KEY (received_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_80e43cf54b FOREIGN KEY (received_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22138,7 +23078,7 @@ ALTER TABLE ONLY public.branch_operational_profiles
 --
 
 ALTER TABLE ONLY public.inventory_recipe_versions
-    ADD CONSTRAINT fk_rails_854dcb5386 FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_854dcb5386 FOREIGN KEY (created_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22187,6 +23127,14 @@ ALTER TABLE ONLY public.loyalty_accounts
 
 ALTER TABLE ONLY public.workforce_invitation_delegations
     ADD CONSTRAINT fk_rails_89332f77da FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operational_actor_references fk_rails_8dc28368cd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operational_actor_references
+    ADD CONSTRAINT fk_rails_8dc28368cd FOREIGN KEY (workforce_user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 
 --
@@ -22274,7 +23222,7 @@ ALTER TABLE ONLY public.order_table_reference_changes
 --
 
 ALTER TABLE ONLY public.customer_service_notes
-    ADD CONSTRAINT fk_rails_989ba6d7ed FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_989ba6d7ed FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22291,6 +23239,14 @@ ALTER TABLE ONLY public.customer_data_access_events
 
 ALTER TABLE ONLY public.inventory_movements
     ADD CONSTRAINT fk_rails_99c21b775c FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_transition_contexts fk_rails_9b87e76b80; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT fk_rails_9b87e76b80 FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 
 --
@@ -22370,7 +23326,7 @@ ALTER TABLE ONLY public.cash_movements
 --
 
 ALTER TABLE ONLY public.loyalty_adjustment_requests
-    ADD CONSTRAINT fk_rails_a1a17e39d6 FOREIGN KEY (decided_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_a1a17e39d6 FOREIGN KEY (decided_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22379,6 +23335,14 @@ ALTER TABLE ONLY public.loyalty_adjustment_requests
 
 ALTER TABLE ONLY public.owner_password_reauthentications
     ADD CONSTRAINT fk_rails_a1d0afb761 FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_transition_contexts fk_rails_a2c88d4452; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT fk_rails_a2c88d4452 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
 
 
 --
@@ -22418,7 +23382,7 @@ ALTER TABLE ONLY public.owner_password_reauthentications
 --
 
 ALTER TABLE ONLY public.cash_discrepancies
-    ADD CONSTRAINT fk_rails_a63d813ff6 FOREIGN KEY (disposed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_a63d813ff6 FOREIGN KEY (disposed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22434,7 +23398,7 @@ ALTER TABLE ONLY public.workforce_branch_memberships
 --
 
 ALTER TABLE ONLY public.order_loyalty_redemptions
-    ADD CONSTRAINT fk_rails_a672ed6b45 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_a672ed6b45 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22506,7 +23470,15 @@ ALTER TABLE ONLY public.legacy_business_action_assurances
 --
 
 ALTER TABLE ONLY public.preparation_items
-    ADD CONSTRAINT fk_rails_b148350c9e FOREIGN KEY (completed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_b148350c9e FOREIGN KEY (completed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: customer_privacy_cases fk_rails_b19508b03d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_privacy_cases
+    ADD CONSTRAINT fk_rails_b19508b03d FOREIGN KEY (opened_by_actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
 
 
 --
@@ -22562,7 +23534,7 @@ ALTER TABLE ONLY public.payment_attempts
 --
 
 ALTER TABLE ONLY public.order_table_reference_changes
-    ADD CONSTRAINT fk_rails_b7ce809cf3 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_b7ce809cf3 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22690,7 +23662,7 @@ ALTER TABLE ONLY public.payment_reconciliation_evidence
 --
 
 ALTER TABLE ONLY public.order_operational_case_events
-    ADD CONSTRAINT fk_rails_c633b4e19c FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_c633b4e19c FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22706,7 +23678,7 @@ ALTER TABLE ONLY public.payment_reconciliation_decisions
 --
 
 ALTER TABLE ONLY public.preparation_handoffs
-    ADD CONSTRAINT fk_rails_c7abcba86a FOREIGN KEY (ready_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_c7abcba86a FOREIGN KEY (ready_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22714,7 +23686,7 @@ ALTER TABLE ONLY public.preparation_handoffs
 --
 
 ALTER TABLE ONLY public.customer_consent_events
-    ADD CONSTRAINT fk_rails_c89e33b77b FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_c89e33b77b FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22738,7 +23710,7 @@ ALTER TABLE ONLY public.cash_sessions
 --
 
 ALTER TABLE ONLY public.order_cancellation_cases
-    ADD CONSTRAINT fk_rails_c99dda685c FOREIGN KEY (requested_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_c99dda685c FOREIGN KEY (requested_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22746,7 +23718,7 @@ ALTER TABLE ONLY public.order_cancellation_cases
 --
 
 ALTER TABLE ONLY public.inventory_movements
-    ADD CONSTRAINT fk_rails_ca6e7c4468 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_ca6e7c4468 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22754,7 +23726,7 @@ ALTER TABLE ONLY public.inventory_movements
 --
 
 ALTER TABLE ONLY public.preparation_items
-    ADD CONSTRAINT fk_rails_ca8f7e9b06 FOREIGN KEY (started_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_ca8f7e9b06 FOREIGN KEY (started_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22858,7 +23830,7 @@ ALTER TABLE ONLY public.cash_movement_authorizations
 --
 
 ALTER TABLE ONLY public.order_cancellation_cases
-    ADD CONSTRAINT fk_rails_d34c5da6bb FOREIGN KEY (executed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_d34c5da6bb FOREIGN KEY (executed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22874,7 +23846,7 @@ ALTER TABLE ONLY public.cash_sessions
 --
 
 ALTER TABLE ONLY public.catalog_branch_availability_events
-    ADD CONSTRAINT fk_rails_d443d8be54 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_d443d8be54 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22882,7 +23854,7 @@ ALTER TABLE ONLY public.catalog_branch_availability_events
 --
 
 ALTER TABLE ONLY public.operations_print_job_events
-    ADD CONSTRAINT fk_rails_d4d2f2f38d FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_d4d2f2f38d FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22890,7 +23862,7 @@ ALTER TABLE ONLY public.operations_print_job_events
 --
 
 ALTER TABLE ONLY public.preparation_handoff_events
-    ADD CONSTRAINT fk_rails_d6117ca6fd FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_d6117ca6fd FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -22950,6 +23922,14 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: customer_data_access_events fk_rails_ddf26d1265; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.customer_data_access_events
+    ADD CONSTRAINT fk_rails_ddf26d1265 FOREIGN KEY (actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: cash_handovers fk_rails_de6c511ff9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22982,6 +23962,22 @@ ALTER TABLE ONLY public.operations_print_job_events
 
 
 --
+-- Name: operational_actor_references fk_rails_e241516315; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operational_actor_references
+    ADD CONSTRAINT fk_rails_e241516315 FOREIGN KEY (owner_identity_id) REFERENCES public.owner_identities(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: operational_actor_references fk_rails_e2bfac4aba; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.operational_actor_references
+    ADD CONSTRAINT fk_rails_e2bfac4aba FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: order_items fk_rails_e3cb28f071; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -23002,7 +23998,7 @@ ALTER TABLE ONLY public.cash_movements
 --
 
 ALTER TABLE ONLY public.inventory_materials
-    ADD CONSTRAINT fk_rails_e72d29db6f FOREIGN KEY (created_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_e72d29db6f FOREIGN KEY (created_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23062,11 +24058,19 @@ ALTER TABLE ONLY public.platform_root_recovery_approvals
 
 
 --
+-- Name: catalog_price_versions fk_rails_ee9a3dc76f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.catalog_price_versions
+    ADD CONSTRAINT fk_rails_ee9a3dc76f FOREIGN KEY (created_by_actor_id, brand_id) REFERENCES public.operational_actor_references(id, brand_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: inventory_stocktakes fk_rails_eeae728933; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.inventory_stocktakes
-    ADD CONSTRAINT fk_rails_eeae728933 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_eeae728933 FOREIGN KEY (approved_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23098,7 +24102,7 @@ ALTER TABLE ONLY public.permission_profile_revisions
 --
 
 ALTER TABLE ONLY public.loyalty_ledger_entries
-    ADD CONSTRAINT fk_rails_f3f7c9dc01 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_f3f7c9dc01 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23106,7 +24110,15 @@ ALTER TABLE ONLY public.loyalty_ledger_entries
 --
 
 ALTER TABLE ONLY public.cash_movement_authorizations
-    ADD CONSTRAINT fk_rails_f57e86d180 FOREIGN KEY (approved_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_f57e86d180 FOREIGN KEY (approved_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: order_cancellation_transition_contexts fk_rails_f581e01074; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.order_cancellation_transition_contexts
+    ADD CONSTRAINT fk_rails_f581e01074 FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
 
 
 --
@@ -23138,7 +24150,7 @@ ALTER TABLE ONLY public.platform_root_recovery_requests
 --
 
 ALTER TABLE ONLY public.preparation_remakes
-    ADD CONSTRAINT fk_rails_f95bd80a67 FOREIGN KEY (completed_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_f95bd80a67 FOREIGN KEY (completed_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23178,7 +24190,7 @@ ALTER TABLE ONLY public.order_loyalty_redemptions
 --
 
 ALTER TABLE ONLY public.preparation_execution_receipts
-    ADD CONSTRAINT fk_rails_fb5fa60e74 FOREIGN KEY (actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_fb5fa60e74 FOREIGN KEY (actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23202,7 +24214,7 @@ ALTER TABLE ONLY public.legacy_business_action_assurances
 --
 
 ALTER TABLE ONLY public.inventory_stocktakes
-    ADD CONSTRAINT fk_rails_fdb17323ea FOREIGN KEY (counted_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_fdb17323ea FOREIGN KEY (counted_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -23250,7 +24262,7 @@ ALTER TABLE ONLY public.cash_drawers
 --
 
 ALTER TABLE ONLY public.payment_reconciliation_beneficiary_contexts
-    ADD CONSTRAINT fk_rails_ff965fa04a FOREIGN KEY (recorded_by_actor_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT fk_rails_ff965fa04a FOREIGN KEY (recorded_by_actor_id) REFERENCES public.operational_actor_references(id) ON DELETE RESTRICT;
 
 
 --
@@ -24181,6 +25193,14 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217136000'),
+('20261217135000'),
+('20261217134000'),
+('20261217133000'),
+('20261217132000'),
+('20261217131000'),
+('20261217130000'),
+('20261217120000'),
 ('20261216180000'),
 ('20261216179000'),
 ('20261216178000'),

@@ -11,7 +11,7 @@ module Payments
           pos.payments.refund.approve
           pos.payments.refund.execute
         ].freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_FORMAT = Domain::Aggregates::Payment::UUID_FORMAT
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

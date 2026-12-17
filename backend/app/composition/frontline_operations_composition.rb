@@ -65,10 +65,32 @@ module FrontlineOperationsComposition
     Operations::Infrastructure::Persistence::ActiveRecordPrintJobRepository.new
   end
 
+  def printable_document_source = FrontlinePrintableDocumentSourceAdapter.new
+
+  def visible_print_jobs(brand_id:, branch_id:, read_scope:, limit: 50)
+    print_job_repository.list(brand_id:, branch_id:, limit:).select do |snapshot|
+      source_visible?(
+        source_kind: snapshot.source_kind,
+        source_id: snapshot.source_id,
+        branch_id:,
+        read_scope:
+      )
+    end
+  end
+
+  def source_visible?(source_kind:, source_id:, branch_id:, read_scope:)
+    printable_document_source.fetch(source_kind:, source_id:, branch_id:, read_scope:)
+    true
+  rescue Operations::Application::Ports::PrintableDocumentSource::NotPrintable
+    true
+  rescue Operations::Application::Ports::PrintableDocumentSource::NotFound
+    false
+  end
+
   def create_print_job_use_case(clock: -> { Time.current })
     Operations::Application::UseCases::CreatePrintJob.new(
       repository: print_job_repository,
-      source: FrontlinePrintableDocumentSourceAdapter.new,
+      source: printable_document_source,
       id_generator: -> { SecureRandom.uuid },
       clock: clock
     )

@@ -9,6 +9,10 @@ type OrderCancellationCase = {
   preparationStateSnapshot: "none" | "queued" | "in_progress" | "completed"
   refundRequired: Money
   reason: string
+  requestedByActorId: string
+  approvedByActorId: string | null
+  executedByActorId: string | null
+  closedByActorId: string | null
   requestedAt: string
   approvedAt: string | null
   executedAt: string | null
@@ -26,4 +30,23 @@ type PreparationRemake = {
   completedAt: string | null
 }
 
-export type { OrderCancellationCase, PreparationRemake }
+type CancellationEligibilityBlocker =
+  | "refund_required"
+  | "financial_outcome_unknown"
+  | "preparation_recovery_required"
+  | "order_not_cancellable"
+
+type OrderCancellationState = {
+  cancellationCase: OrderCancellationCase | null
+  eligibility: {
+    cancellable: boolean
+    blocker: CancellationEligibilityBlocker | null
+  }
+}
+
+export type {
+  CancellationEligibilityBlocker,
+  OrderCancellationCase,
+  OrderCancellationState,
+  PreparationRemake,
+}

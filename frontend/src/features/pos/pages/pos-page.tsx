@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Coffee, MapPin, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 import { useSearchParams } from "react-router"
 import { messages } from "@after-four/contracts"
@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
 import { CustomerOrderPanel } from "@/features/customers/components/customer-order-panel"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
@@ -42,7 +42,7 @@ import type { FieldErrors } from "@/components/ui/form-validation"
 function PosPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const [menu, setMenu] = useState<BranchCommercialMenu | null>(null)
   const [menuError, setMenuError] = useState<unknown>(null)
   const [menuLoading, setMenuLoading] = useState(false)
@@ -59,6 +59,16 @@ function PosPage() {
   const [settlement, setSettlement] = useState<Settlement | null>(null)
   const branchId = branch?.id
   const orderId = searchParams.get("order")
+  const previousBranchId = useRef<string | undefined>(branchId)
+
+  useEffect(() => {
+    if (previousBranchId.current && branchId && previousBranchId.current !== branchId) {
+      setSearchParams({}, { replace: true })
+      setOrder(null)
+      setSettlement(null)
+    }
+    previousBranchId.current = branchId
+  }, [branchId, setSearchParams])
 
   useEffect(() => {
     let active = true
@@ -220,7 +230,7 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   disabled: boolean
 }) {
   return <Card>
-    <CardHeader><CardTitle>{item.product.name}</CardTitle><CardDescription>{item.variant_name} · quote sẽ được xác minh lại khi thêm</CardDescription></CardHeader>
+    <CardHeader><CardTitle>{item.product.name}</CardTitle><CardDescription>{item.variant_name} · báo giá sẽ được xác minh lại khi thêm</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       {item.modifier_groups.map((group) => <fieldset key={group.id} className="space-y-2 rounded-lg border p-3">
         <legend className="px-1 font-semibold">{group.name}</legend>
@@ -267,7 +277,7 @@ function OrderPanel({ order, settlement, busy, commandReady, onTableReference, o
     if (validation.applyFieldErrors(errors)) onTableReference(nextTableReference.trim() || null, tableReferenceReason.trim() || null)
   }
   return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Version {order.version} · {order.channel}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {editable && order.channel === "dine_in" && <div className="space-y-3 rounded-lg border p-3">
         {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}

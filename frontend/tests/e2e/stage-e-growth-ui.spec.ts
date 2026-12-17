@@ -7,6 +7,7 @@ const customerId = "33333333-3333-4333-8333-333333333333"
 const ownerId = "44444444-4444-4444-8444-444444444444"
 const brandId = "55555555-5555-4555-8555-555555555555"
 const membershipId = "77777777-7777-4777-8777-777777777777"
+const effectiveCapabilities = ["pos.customers.read"]
 
 test("Customer workspace preserves guest checkout, minimized lookup, consent and scoped history", async ({ page }) => {
   await mockBusinessSession(page)
@@ -31,17 +32,17 @@ test("Customer workspace preserves guest checkout, minimized lookup, consent and
 
   await page.goto("/customers")
   await expect(page.getByRole("heading", { name: "Hồ sơ khách hàng và thân thiết" })).toBeVisible()
-  await expect(page.getByText("Customer khác User/Employee", { exact: false })).toBeVisible()
+  await expect(page.getByText("Khách hàng khác người dùng và nhân viên", { exact: false })).toBeVisible()
   await page.getByLabel("UUID hoặc số điện thoại").fill("0901234567")
   await page.getByRole("button", { name: "Tìm", exact: true }).click()
   await expect(page.getByText("•••• 4567", { exact: true }).first()).toBeVisible()
   await page.getByRole("button", { name: /Khách thử nghiệm/ }).click()
   await expect(page.getByText("12", { exact: true }).first()).toBeVisible()
-  await expect(page.getByText("marketing_email: withdrawn")).toBeVisible()
+  await expect(page.getByText("Tiếp thị qua email: Đã rút lại")).toBeVisible()
   await expect(page.getByText("AF-000042")).toBeVisible()
   await expect(page.getByText("115.000 ₫")).toBeVisible()
-  await expect(page.getByText("Consent timeline")).toBeVisible()
-  await expect(page.getByText("Purchase history theo scope")).toBeVisible()
+  await expect(page.getByText("Lịch sử đồng thuận")).toBeVisible()
+  await expect(page.getByText("Lịch sử mua hàng theo phạm vi")).toBeVisible()
 })
 
 test("Customer search and registration reject local errors without API traffic", async ({ page }) => {
@@ -61,7 +62,7 @@ test("Customer search and registration reject local errors without API traffic",
   await search.click()
   await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_invalid)
 
-  const create = page.getByRole("button", { name: "Tạo Profile" })
+  const create = page.getByRole("button", { name: "Tạo hồ sơ" })
   await expect(create).toBeEnabled()
   await page.getByLabel("Email (tùy chọn)").fill("invalid")
   await create.click()
@@ -79,9 +80,9 @@ test("Owner growth view exposes fail-closed onboarding, named provider status an
   await expect(page.getByRole("heading", { name: "Mở rộng an toàn giữa các chi nhánh" })).toBeVisible()
   await expect(page.getByText("Đã phân công quản lý")).toBeVisible()
   await expect(page.getByRole("button", { name: "Kích hoạt" })).toBeDisabled()
-  await expect(page.getByText("resend_email")).toBeVisible()
-  await expect(page.getByText("configuration_required").first()).toBeVisible()
-  await expect(page.getByText("customer_marketing_sms")).toBeVisible()
+  await expect(page.getByText("Email giao dịch")).toBeVisible()
+  await expect(page.getByText("Cần cấu hình").first()).toBeVisible()
+  await expect(page.getByText("SMS tiếp thị khách hàng")).toBeVisible()
   await expect(page.getByText("Hai Bà Trưng").last()).toBeVisible()
   await expect(page.getByText("Cửa Đại").last()).toBeVisible()
   await expect(page.getByText("200.000 ₫", { exact: true })).toBeVisible()
@@ -116,6 +117,8 @@ async function mockBusinessSession(page: Page) {
       brand_id: brandId,
       branch_id: branchId,
       workforce_branch_membership_id: membershipId,
+      role_key: "staff",
+      effective_capabilities: effectiveCapabilities,
     },
   }))
   await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
@@ -128,6 +131,8 @@ async function mockBusinessSession(page: Page) {
       branch_timezone_name: "Asia/Ho_Chi_Minh",
       permission_profile_name: "Stage E test profile",
       permission_profile_version: 1,
+      role_key: "staff",
+      capability_codes: effectiveCapabilities,
     }],
     selected_membership_id: membershipId,
   }))
@@ -151,7 +156,9 @@ async function mockOwnerSession(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname === "/api/v1/owner/session") {
-      return json(route, { session: { owner_identity_id: ownerId, brand_id: brandId } })
+      return json(route, {
+        session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
+      })
     }
     if (url.pathname === "/api/v1/auth/session" || url.pathname === "/api/v1/platform/root/session") {
       return json(route, { error: { code: "unauthorized" } }, 401)

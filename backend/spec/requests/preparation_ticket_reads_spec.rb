@@ -91,7 +91,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     )
   end
 
-  it "removes fenced cancelled work from the active KDS while retaining its source records" do
+  it "fails closed when cancellation is attempted after work enters Preparation" do
     cookie = sign_in_owner
     grant_workforce_capability("pos.orders.cancel")
 
@@ -103,23 +103,13 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
         etag: %Q("v0")
       ),
       as: :json
-    expect(response).to have_http_status(:created), response.body
-    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("executed")
+    expect(response).to have_http_status(:conflict), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("preparation_recovery_required")
     expect(
-      Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by!(
+      Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by(
         order_id: first_ticket.order_id
       )
-    ).to be_present
-
-    grant_workforce_capability("pos.preparation.work.read")
-    get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:ok), response.body
-    expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
-      .to contain_exactly(second_ticket.id, third_ticket.id)
-
-    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{first_ticket.id}",
-      headers: { "Cookie" => cookie }
-    expect(response).to have_http_status(:not_found)
+    ).to be_nil
     expect(first_ticket.reload.status).to eq("queued")
     expect(first_ticket.preparation_item_records.first.reload.status).to eq("queued")
   end
@@ -606,6 +596,63 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       as: :json
     expect(response).to have_http_status(:unprocessable_content)
     expect(Preparation::Infrastructure::Persistence::DispatchRecord.count).to eq(dispatch_count)
+  end
+
+  it "hides previous-day Print Jobs and rejects known previous-day source IDs without history authority" do
+    old_ticket = create_preparation_ticket(
+      id: "44444444-4444-4444-8444-444444444444",
+      order_number: "AF-PREP-PREVIOUS-DAY",
+      created_at: now - 2.days
+    )
+    old_job = FrontlineOperationsComposition.print_job_repository.create(
+      id: SecureRandom.uuid,
+      brand_id: brand.id,
+      branch_id: branch.id,
+      original_print_job_id: nil,
+      source_kind: "preparation_ticket",
+      source_id: old_ticket.id,
+      source_number: old_ticket.order_number_snapshot,
+      intended_destination: "preparation_bar",
+      document_snapshot: { "document_type" => "preparation_ticket", "private" => "old snapshot" },
+      document_fingerprint: "d" * 64,
+      reprint_reason: nil,
+      actor_id: owner.id,
+      idempotency_key: "previous-day-print-fixture",
+      occurred_at: now - 2.days
+    )
+    cookie = sign_in_owner
+    grant_workforce_capability("pos.print_jobs.read")
+    grant_workforce_capability("pos.print_jobs.execute")
+
+    get "/api/v1/branches/#{branch.id}/print-jobs", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").pluck("id")).not_to include(old_job.id)
+    expect(response.body).not_to include("old snapshot")
+
+    post "/api/v1/branches/#{branch.id}/print-jobs",
+      params: { data: { source_kind: "preparation_ticket", source_id: old_ticket.id } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "previous-day-print-rejected",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found), response.body
+
+    grant_workforce_capability("pos.orders.history.read")
+    get "/api/v1/branches/#{branch.id}/print-jobs", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data").pluck("id")).to include(old_job.id)
+
+    post "/api/v1/branches/#{branch.id}/print-jobs",
+      params: { data: { source_kind: "preparation_ticket", source_id: old_ticket.id } },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "previous-day-print-allowed",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
   end
 
   private

@@ -11,6 +11,13 @@ date: 2026-12-16
 
 **Implementation status:** Implemented in source; not Production acceptance
 
+**Partial supersession notice (2026-12-17):** [ADR-0028](0028-brand-operational-roles-and-sessions.md)
+supersedes this ADR's statements that Permission Profile membership is the sole POS authority, that
+Owner credentials never authorize POS operations, and that authorization must not branch on Owner
+identity. The Brand-rooted hierarchy, separate identity planes, Root-only Owner admission, and exact
+request revalidation remain current. Active Brand ownership and workforce Permission Profile authority
+are now the two Brand/POS authority sources.
+
 ## Context
 
 Earlier repository generations treated Organization as a business parent, runtime tenant, audit scope,
@@ -35,9 +42,11 @@ Platform Root → Brand → Branch → POS & Operations
   Existing Owners do not vote on admission. Identity retains immutable invitation, assignment-history,
   governance-policy, proposal, and decision evidence.
 - `AccessControl` owns published Permission Profile revisions and workforce Branch memberships.
-  An exact capability on the membership's pinned revision is the sole runtime POS authority.
+  An exact capability on the membership's pinned revision is the workforce runtime POS authority.
+  Current same-Brand ownership is the separate Owner authority under ADR-0028.
 - Workforce accounts belong to one Brand and may hold memberships in multiple Branches of that Brand.
-- Owner credentials never authorize a POS operation and never imply a workforce membership.
+- Owner credentials never imply a workforce membership. A current Owner session, active same-Brand
+  ownership, selected active same-Brand Branch, and exact request checks authorize Owner POS operations.
 - Request Brand and Branch identifiers locate resources only. Server-side session, assignment,
   membership, profile, and ancestry checks establish authority.
 
@@ -73,7 +82,8 @@ Unaffected security isolation and Layered DDD decisions remain in force.
 ## Consequences
 
 - Consumers must use Brand/Application contracts; an Organization adapter is an architecture failure.
-- Authorization code must not branch on Manager/Staff titles or Owner identity.
+- Authorization code must not branch on Manager/Staff titles. Owner authority must be proven through
+  current ownership, never through a title, synthetic role, or workforce membership.
 - A new capability requires a Permission Profile catalogue entry, exact operation mapping, and tests.
 - Production migration and deployment remain separately gated. This source refactor did not connect to
   or mutate a Production database.

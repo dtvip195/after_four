@@ -43,6 +43,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       },
       as: :json
     expect(response).to have_http_status(:created), response.body
+    expect(response.headers["Set-Cookie"]).to include("after_four_brand_operational=")
     @csrf = response.parsed_body.dig("session", "csrf_token")
   end
 
@@ -51,6 +52,56 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       "Origin" => "http://localhost:5173",
       "X-Owner-CSRF-Token" => @csrf
     }
+  end
+
+  it "lists and selects only active Branches in the authenticated Owner's Brand" do
+    active_branch = BrandManagement::Infrastructure::Persistence::BranchRecord.create!(
+      brand:,
+      name: "Hà Nội",
+      timezone_name: "Asia/Ho_Chi_Minh",
+      platform_status: "active"
+    )
+    BrandManagement::Infrastructure::Persistence::BranchRecord.create!(
+      brand:,
+      name: "Tạm dừng",
+      timezone_name: "Asia/Ho_Chi_Minh",
+      platform_status: "suspended"
+    )
+    foreign_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: foreign_brand, platform_status: "active")
+
+    get "/api/v1/owner/session/branches", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    attributes = response.parsed_body.dig("data", "attributes")
+    expect(attributes.fetch("selected_branch_id")).to be_nil
+    expect(attributes.fetch("branches")).to eq([
+      {
+        "id" => active_branch.id,
+        "name" => "Hà Nội",
+        "timezone_name" => "Asia/Ho_Chi_Minh"
+      }
+    ])
+
+    patch "/api/v1/owner/session/branch",
+      params: { branch_id: active_branch.id },
+      headers: owner_headers,
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "selected_branch_id"))
+      .to eq(active_branch.id)
+    expect(Identity::Infrastructure::Persistence::OwnerAuthenticationSessionRecord.last)
+      .to have_attributes(selected_branch_id: active_branch.id)
+
+    patch "/api/v1/owner/session/branch",
+      params: { branch_id: foreign_branch.id },
+      headers: owner_headers,
+      as: :json
+
+    expect(response).to have_http_status(:not_found)
+    expect(Identity::Infrastructure::Persistence::OwnerAuthenticationSessionRecord.last)
+      .to have_attributes(selected_branch_id: active_branch.id)
   end
 
   it "creates Branches and Manager/Staff accounts directly under the Brand" do

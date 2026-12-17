@@ -253,7 +253,10 @@ module Platform
                   catalog_guard_runtime_mutation catalog_require_fresh_runtime_authorization
                   catalog_capture_runtime_mutation_evidence
                   catalog_require_runtime_audit catalog_validate_runtime_audit_insert
-                ]).include?(name)
+                ] + Provisioner::BRAND_OWNER_OPERATIONAL_AUTHORITY_APPLICATION_OWNER_FUNCTIONS +
+                  Provisioner::ORDER_CANCELLATION_PROTOCOL_APPLICATION_OWNER_FUNCTIONS +
+                  Provisioner::ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_APPLICATION_OWNER_FUNCTIONS)
+                  .include?(name)
               unless rows.first.fetch("security_definer") == "true"
                 violations << "#{name} is not SECURITY DEFINER"
               end
@@ -571,6 +574,13 @@ module Platform
               migration_applied?(Provisioner::POS2D_TRANSITION_CONTRACT_MIGRATION_VERSION)
             return { manifest.fetch(:runtime) => %w[EXECUTE] }
           end
+          if name == "payment_order_cancellation_financial_snapshot"
+            return {} unless migration_applied?(
+              Provisioner::ORDER_CANCELLATION_FINANCIAL_SNAPSHOT_MIGRATION_VERSION
+            )
+
+            return { manifest.fetch(:runtime) => %w[EXECUTE] }
+          end
           if Provisioner::PREPARATION_RUNTIME_FUNCTION_SIGNATURES.any? { |signature|
               signature.start_with?("public.#{name}(")
             }
@@ -828,6 +838,15 @@ module Platform
           end
           if migration_applied?(Provisioner::PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION)
             tables.concat(Provisioner::PERMISSION_PROFILE_AUTHORITY_APPLICATION_PRIVATE_TABLES)
+          end
+          if migration_applied?(Provisioner::BRAND_OWNER_OPERATIONAL_AUTHORITY_MIGRATION_VERSION)
+            tables << "operational_actor_references"
+          end
+          if migration_applied?(Provisioner::ORDER_CANCELLATION_PROTOCOL_MIGRATION_VERSION)
+            tables << "order_cancellation_transition_contexts"
+          end
+          if migration_applied?(Provisioner::INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION)
+            tables << "deprecated_permission_grant_evidence"
           end
           tables
         end

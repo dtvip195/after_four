@@ -9,6 +9,8 @@ type SessionResponse = {
     brand_id: string
     branch_id: string | null
     workforce_branch_membership_id: string | null
+    role_key: string | null
+    effective_capabilities: string[]
     csrf_token?: string
   }
 }
@@ -20,6 +22,8 @@ function decodeSession(value: unknown): SessionResponse {
     brand_id: string(data.brand_id),
     branch_id: optionalString(data.branch_id),
     workforce_branch_membership_id: optionalString(data.workforce_branch_membership_id),
+    role_key: optionalString(data.role_key),
+    effective_capabilities: array(data.effective_capabilities).map(string),
     csrf_token: data.csrf_token === undefined ? undefined : string(data.csrf_token),
   } }
 }
@@ -30,16 +34,19 @@ function mapSession(response: SessionResponse): AuthSession {
     brandId: response.session.brand_id,
     branchId: response.session.branch_id,
     workforceBranchMembershipId: response.session.workforce_branch_membership_id,
+    roleKey: response.session.role_key,
+    effectiveCapabilities: response.session.effective_capabilities,
   }
 }
 
 async function readSession() {
-  return mapSession(decodeSession(await apiRequest("/api/v1/auth/session")))
+  return mapSession(decodeSession(await apiRequest("/api/v1/auth/session", { sessionScope: "workforce" })))
 }
 
 async function signIn(input: SignInInput) {
   const response = decodeSession(await apiRequest("/api/v1/auth/session", {
     method: "POST",
+    sessionScope: "workforce",
     body: {
       brand_id: input.brandId,
       username: input.username,
@@ -54,12 +61,12 @@ async function signIn(input: SignInInput) {
 }
 
 async function signOut() {
-  await apiRequest("/api/v1/auth/session", { method: "DELETE", csrf: true })
+  await apiRequest("/api/v1/auth/session", { method: "DELETE", csrf: true, sessionScope: "workforce" })
   clearCsrfToken()
 }
 
 async function readBranchMemberships() {
-  const payload = record(await apiRequest("/api/v1/auth/session/branches"))
+  const payload = record(await apiRequest("/api/v1/auth/session/branches", { sessionScope: "workforce" }))
   const memberships: BranchMembership[] = array(payload.memberships).map((value) => {
     const item = record(value)
     return {
@@ -71,6 +78,8 @@ async function readBranchMemberships() {
       branchTimezoneName: string(item.branch_timezone_name),
       permissionProfileName: string(item.permission_profile_name),
       permissionProfileVersion: integer(item.permission_profile_version),
+      roleKey: string(item.role_key),
+      effectiveCapabilities: array(item.capability_codes).map(string),
     }
   })
   return {
@@ -84,6 +93,7 @@ async function selectBranchMembership(membershipId: string) {
     method: "PATCH",
     body: { membership_id: membershipId },
     csrf: true,
+    sessionScope: "workforce",
   })
 }
 

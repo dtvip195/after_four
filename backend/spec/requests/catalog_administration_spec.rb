@@ -43,6 +43,64 @@ RSpec.describe "Catalog administration API", type: :request do
     ).to have_attributes(event_type: "catalog.category.changed", actor_user_id: @owner.id)
   end
 
+  it "creates a Draft Category from a Brand Owner session with retained assignment provenance" do
+    owner_password = "owner catalog correct horse battery staple"
+    true_owner = Identity::Infrastructure::Persistence::OwnerIdentityRecord.create!(
+      owner_code: "catalog-owner-#{SecureRandom.hex(4)}",
+      display_name: "Catalog Brand Owner",
+      password: owner_password,
+      password_confirmation: owner_password,
+      password_changed_at: Time.current,
+      status: "active",
+      activated_at: Time.current
+    )
+    assignment = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord.create!(
+      owner_identity: true_owner,
+      brand_id: @brand.id,
+      status: "active",
+      assigned_at: Time.current,
+      assigned_by_type: "system_migration",
+      assigned_by_id: SecureRandom.uuid
+    )
+
+    post "/api/v1/owner/authentication/verification",
+      params: { brand_id: @brand.slug, owner_id: true_owner.owner_code, password: owner_password },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    owner_csrf = response.parsed_body.dig("session", "csrf_token")
+
+    patch "/api/v1/owner/session/branch",
+      params: { branch_id: @branch.id },
+      headers: {
+        "Origin" => "http://localhost:5173",
+        "X-Owner-CSRF-Token" => owner_csrf
+      },
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+
+    post "/api/v1/brands/#{@brand.id}/catalog/categories",
+      params: {
+        branch_id: @branch.id,
+        data: { code: "OWNER", name: "Danh mục Owner" }
+      },
+      headers: {
+        "Origin" => "http://localhost:5173",
+        "X-Owner-CSRF-Token" => owner_csrf
+      },
+      as: :json
+
+    expect(response).to have_http_status(:created), response.body
+    category = Catalog::Infrastructure::Persistence::CategoryRecord.find(
+      response.parsed_body.dig("data", "id")
+    )
+    expect(category).to have_attributes(brand_id: @brand.id, code: "OWNER")
+    event = Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord.find(
+      response.parsed_body.dig("meta", "audit_event_id")
+    )
+    expect(event.actor_user_id).to eq(assignment.id)
+  end
+
   it "ignores client actor, role, Brand, and capability claims" do
     post "/api/v1/brands/#{@brand.id}/catalog/categories",
       params: {
@@ -73,6 +131,7 @@ RSpec.describe "Catalog administration API", type: :request do
   end
 
   it "returns only the authenticated Brand's bounded Brand and Branch context" do
+    create(:branch_record, brand: @brand, name: "Unassigned active Branch")
     grant_workforce_capability("catalog.read")
 
     get "/api/v1/catalog-contexts", headers: { "Cookie" => @cookie }
@@ -425,6 +484,10 @@ RSpec.describe "Catalog administration API", type: :request do
       .where(brand_id: brand_ids).pluck(:id)
     revision_ids = AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
       .where(brand_id: brand_ids).pluck(:id)
+    owner_assignment_ids = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+      .where(brand_id: brand_ids).pluck(:id)
+    owner_identity_ids = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+      .where(id: owner_assignment_ids).pluck(:owner_identity_id)
 
     Platform::AuditEvidence::Infrastructure::Persistence::BrandEventRecord
       .where(brand_id: brand_ids).delete_all
@@ -448,6 +511,20 @@ RSpec.describe "Catalog administration API", type: :request do
       .where(id: revision_ids).delete_all
     AccessControl::Infrastructure::Persistence::PermissionProfileRecord
       .where(brand_id: brand_ids).delete_all
+    operational_actor_model = Class.new(ActiveRecord::Base) do
+      self.table_name = "operational_actor_references"
+    end
+    operational_actor_model.where(workforce_user_id: user_ids).delete_all
+    Identity::Infrastructure::Persistence::OwnerAuthenticationSessionRecord
+      .where(brand_id: brand_ids).delete_all
+    operational_actor_model.where(owner_brand_assignment_id: owner_assignment_ids).delete_all
+    Class.new(ActiveRecord::Base) do
+      self.table_name = "owner_assignment_history"
+    end.where(brand_id: brand_ids).delete_all
+    Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
+      .where(id: owner_assignment_ids).delete_all
+    Identity::Infrastructure::Persistence::OwnerIdentityRecord
+      .where(id: owner_identity_ids).delete_all
     Identity::Infrastructure::Persistence::UserRecord.where(id: user_ids).delete_all
     BrandManagement::Infrastructure::Persistence::BranchRecord.where(id: branch_ids).delete_all
     ActiveRecord::Base.transaction do
@@ -463,6 +540,8 @@ RSpec.describe "Catalog administration API", type: :request do
   def protected_triggers
     [
       %w[brand_audit_events brand_audit_events_reject_update_delete],
+      %w[owner_assignment_history owner_assignment_history_immutable],
+      %w[owner_brand_assignments owner_brand_assignments_protect_governance],
       %w[catalog_branch_menus catalog_branch_menus_purge_forbidden],
       %w[catalog_price_versions catalog_price_versions_purge_forbidden],
       %w[catalog_branch_assortments catalog_branch_assortments_purge_forbidden],

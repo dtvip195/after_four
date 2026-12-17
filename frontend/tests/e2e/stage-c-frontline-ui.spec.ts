@@ -9,6 +9,11 @@ const orderId = "55555555-5555-4555-8555-555555555555"
 const printJobId = "66666666-6666-4666-8666-666666666666"
 const brandId = "77777777-7777-4777-8777-777777777777"
 const membershipId = "88888888-8888-4888-8888-888888888888"
+const effectiveCapabilities = [
+  "pos.catalog.availability.manage",
+  "pos.catalog.availability.read",
+  "pos.preparation.handoff.read",
+]
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -21,6 +26,8 @@ test.beforeEach(async ({ page }) => {
       brand_id: brandId,
       branch_id: branchId,
       workforce_branch_membership_id: membershipId,
+      role_key: "manager",
+      effective_capabilities: effectiveCapabilities,
     },
   }))
   await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
@@ -33,6 +40,8 @@ test.beforeEach(async ({ page }) => {
       branch_timezone_name: "Asia/Ho_Chi_Minh",
       permission_profile_name: "Stage C test profile",
       permission_profile_version: 1,
+      role_key: "manager",
+      capability_codes: effectiveCapabilities,
     }],
     selected_membership_id: membershipId,
   }))
@@ -90,12 +99,12 @@ test("frontline handoff and print evidence remain explicit across reload and bro
   await expect(page.getByRole("button", { name: "Khớp mã đơn & đã nhận" })).toHaveCount(0)
   await expect(page.getByText("Đang pha 0/1")).toBeVisible()
 
-  await page.getByLabel("Preparation Ticket UUID").fill(ticketId)
-  await page.getByRole("button", { name: "Tạo preview" }).click()
+  await page.getByLabel("UUID phiếu pha chế").fill(ticketId)
+  await page.getByRole("button", { name: "Tạo bản xem trước" }).click()
   await expect(page.getByText("PHIẾU PHA CHẾ", { exact: true })).toBeVisible()
   await expect(page.locator(".print-document").getByText("Đường: Ít", { exact: false })).toBeVisible()
   await page.getByRole("button", { name: "Mở hộp thoại in" }).click()
-  await expect(page.getByText("Đang chờ operator xác nhận kết quả vật lý.")).toBeVisible()
+  await expect(page.getByText("Đang chờ nhân viên xác nhận kết quả vật lý.")).toBeVisible()
   await expect(page.getByText("Mở hộp thoại không đồng nghĩa đã in ra giấy.")).toBeVisible()
 })
 
@@ -116,7 +125,7 @@ test("stockout UI exposes loading, stale, unknown, permission and recovery state
   })
 
   await page.goto("/availability")
-  await expect(page.getByText("Đang tải availability authoritative của Branch…")).toBeVisible()
+  await expect(page.getByText("Đang tải trạng thái khả dụng chính thức của Chi nhánh…")).toBeVisible()
   releaseRead?.()
   await expect(page.getByText("Paginated Product 001")).toBeVisible()
   await page.getByRole("button", { name: /Paginated Product 001/ }).click()
@@ -148,11 +157,11 @@ test("frontline invalid reasons and print identifiers stay local and visible", a
   })
 
   await page.goto("/service")
-  const preview = page.getByRole("button", { name: "Tạo preview" })
+  const preview = page.getByRole("button", { name: "Tạo bản xem trước" })
   await expect(preview).toBeEnabled()
   await preview.click()
   await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_required)
-  await page.getByLabel("Order UUID").fill("not-a-uuid")
+  await page.getByLabel("UUID đơn hàng").fill("not-a-uuid")
   await preview.click()
   await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_invalid)
 

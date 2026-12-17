@@ -88,6 +88,7 @@ module Orders
         end
 
         def list(**) = raise NotImplementedError
+        def list_for_customer(**) = raise NotImplementedError
         def find(**) = raise NotImplementedError
       end
     end

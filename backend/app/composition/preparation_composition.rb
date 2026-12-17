@@ -107,10 +107,11 @@ module PreparationComposition
     )
   end
 
-  def preparation_status_query
+  def preparation_status_query(read_scope:)
     Preparation::Application::Queries::GetPreparationStatus.new(
       order_scope_resolver: PreparationOrdersOrderScopeResolver.new(
-        order_query: OrderingComposition.order_read_query
+        order_query: OrderingComposition.order_read_query,
+        read_scope_factory: OrderingProvidedOrderReadScopeAdapter.new(read_scope:)
       ),
       reader: Preparation::Infrastructure::Persistence::ActiveRecordPreparationStatusReader.new
     )

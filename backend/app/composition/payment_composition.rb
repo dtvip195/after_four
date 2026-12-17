@@ -49,21 +49,23 @@ module PaymentComposition
     confirm_settlement(method: "bank_transfer", **attributes)
   end
 
-  def payment_status_query
+  def payment_status_query(read_scope:)
     Payments::Application::Queries::GetPaymentStatus.new(
       order_scope_resolver: Payments::Infrastructure::Adapters::OrdersOrderScopeResolver.new(
-        order_query: OrderingComposition.order_read_query
+        order_query: OrderingComposition.order_read_query,
+        read_scope_factory: OrderingProvidedOrderReadScopeAdapter.new(read_scope:)
       ),
       reader: Payments::Infrastructure::Persistence::ActiveRecordPaymentStatusReader.new
     )
   end
 
-  def bank_transfer_instructions_query
+  def bank_transfer_instructions_query(read_scope:)
     Payments::Application::Queries::GetBankTransferInstructions.new(
       order_reader: Payments::Infrastructure::Adapters::OrdersBankTransferOrderReader.new(
-        order_query: OrderingComposition.order_read_query
+        order_query: OrderingComposition.order_read_query,
+        read_scope_factory: OrderingProvidedOrderReadScopeAdapter.new(read_scope:)
       ),
-      payment_status_query: payment_status_query,
+      payment_status_query: payment_status_query(read_scope:),
       beneficiary_configuration:
         Payments::Infrastructure::Adapters::ActiveRecordBankTransferBeneficiaryConfiguration.new
     )

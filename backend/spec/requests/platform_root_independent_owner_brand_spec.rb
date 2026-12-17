@@ -449,7 +449,7 @@ RSpec.describe "Platform Root independent Owner and Brand provisioning", type: :
       expect(response).to have_http_status(:conflict)
       expect(response.parsed_body.dig("error", "code")).to eq("id_taken")
       expect(response.parsed_body.dig("error", "message"))
-        .to eq("Mã Owner đã tồn tại. Vui lòng sử dụng mã khác.")
+        .to eq("Mã chủ sở hữu đã tồn tại. Vui lòng sử dụng mã khác.")
       expect(Identity::Infrastructure::Persistence::OwnerIdentityRecord.count).to eq(owner_count)
       expect(Platform::Administration::Infrastructure::Persistence::EventRecord
         .where(action: "platform.owner.created").count).to eq(event_count)

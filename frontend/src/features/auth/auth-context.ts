@@ -6,7 +6,7 @@ type AuthContextValue = {
   session: AuthSession | null
   loading: boolean
   commandReady: boolean
-  signIn: (input: SignInInput) => Promise<void>
+  signIn: (input: SignInInput) => Promise<AuthSession>
   signOut: () => Promise<void>
 }
 

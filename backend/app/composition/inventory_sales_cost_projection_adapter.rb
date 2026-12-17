@@ -1,10 +1,12 @@
 require "bigdecimal"
 
 class InventorySalesCostProjectionAdapter < Inventory::Application::Ports::SalesCostProjection
-  def initialize(order_read_model:, payment_status_reader:, refund_read_model:)
+  def initialize(order_read_model:, payment_status_reader:, refund_read_model:,
+    read_scope_factory: OrderingInternalOrderReadScopeAdapter.new)
     @order_read_model = order_read_model
     @payment_status_reader = payment_status_reader
     @refund_read_model = refund_read_model
+    @read_scope_factory = read_scope_factory
   end
 
   def report(branch_id:, consumption_facts:, as_of:, current:)
@@ -21,7 +23,7 @@ class InventorySalesCostProjectionAdapter < Inventory::Application::Ports::Sales
 
   private
 
-  attr_reader :order_read_model, :payment_status_reader, :refund_read_model
+  attr_reader :order_read_model, :payment_status_reader, :refund_read_model, :read_scope_factory
 
   def canonical_facts(facts)
     facts.map do |fact|
@@ -40,7 +42,8 @@ class InventorySalesCostProjectionAdapter < Inventory::Application::Ports::Sales
     facts.map { |fact| fact.fetch(:source_order_id) }.uniq.to_h do |order_id|
       result = order_read_model.find(
         branch_reference: branch,
-        order_reference: Orders::Application::Contracts::OrderReference.new(order_id)
+        order_reference: Orders::Application::Contracts::OrderReference.new(order_id),
+        read_scope: read_scope_factory.call(branch_id:)
       )
       raise ArgumentError unless result.found?
 
