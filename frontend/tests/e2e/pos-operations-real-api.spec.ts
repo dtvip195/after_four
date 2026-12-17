@@ -16,15 +16,15 @@ test("Manager persists a Cash Session lifecycle across a browser reload", async 
 
   await page.goto("/cash")
   await ensureCashSessionClosed(page)
-  await page.getByRole("button", { name: "Mở Session" }).click()
-  await expect(page.getByText("Cash Session đã mở.")).toBeVisible()
+  await page.getByRole("button", { name: "Mở ca" }).click()
+  await expect(page.getByText("Ca tiền mặt đã mở.")).toBeVisible()
 
   await page.reload()
-  await expect(page.getByText("open", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Ghi count" }).click()
-  await page.getByRole("button", { name: "Đóng Session" }).click()
-  await expect(page.getByText("Session đã đóng.")).toBeVisible()
-  await expect(page.getByText("closed", { exact: true })).toBeVisible()
+  await expect(page.getByText("Đang mở", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Ghi kiểm đếm" }).click()
+  await page.getByRole("button", { name: "Đóng ca" }).click()
+  await expect(page.getByText("Ca tiền mặt đã đóng.")).toBeVisible()
+  await expect(page.getByText("Đã đóng", { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText("Chưa mở", { exact: true })).toBeVisible()
 })
@@ -53,13 +53,13 @@ test("Managers complete cash settlement, Preparation execution, refund, and bank
   await page.getByRole("button").filter({ hasText: cashOrderNumber }).click()
   await page.getByRole("button", { name: "Bắt đầu" }).click()
   await page.getByRole("button", { name: "Hoàn tất món" }).click()
-  await page.getByRole("button", { name: "Hoàn tất ticket" }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Hoàn tất ticket" }).click()
+  await page.getByRole("button", { name: "Hoàn tất phiếu" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hoàn tất phiếu" }).click()
   await expect(page.getByText("Hoàn tất", { exact: true }).last()).toBeVisible()
 
   await openOrder(page, cashOrderNumber)
   const refundCard = page.getByTestId("payment-refund-card")
-  await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
+  await refundCard.getByLabel("Số tiền hoàn theo đơn vị nhỏ nhất").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
   await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
   await page.reload()
@@ -85,7 +85,7 @@ test("Managers complete cash settlement, Preparation execution, refund, and bank
   await page.getByLabel("Nguồn").click()
   await page.getByRole("option", { name: "Quan sát ngân hàng" }).click()
   await page.getByLabel("Tham chiếu ngoài").fill(`BANK-${Date.now()}`)
-  await page.getByLabel("Evidence digest (SHA-256 hex)").fill("b".repeat(64))
+  await page.getByLabel("Bản tóm lược bằng chứng (SHA-256 dạng thập lục phân)").fill("b".repeat(64))
   const reconciliationCard = page.getByTestId("payment-reconciliation-card")
   await page.getByRole("button", { name: "Ghi nhận bằng chứng" }).click()
   await expect(reconciliationCard.getByRole("list", { name: "Hồ sơ đối soát đã lưu" })).toBeVisible()
@@ -107,15 +107,15 @@ test("an unpaid cancellation executes without a Refund and survives reload", asy
 
   await page.goto(`/orders?order=${draft.orderId}`)
   const recovery = page.getByTestId("operational-recovery-card")
-  await recovery.getByLabel("Operational reason").fill("Customer changed the order before preparation")
-  await recovery.getByRole("button", { name: "Request cancellation" }).click()
-  await expect(recovery.getByText("executed", { exact: true })).toBeVisible()
+  await recovery.getByLabel("Lý do vận hành").fill("Khách hàng đổi đơn trước khi pha chế")
+  await recovery.getByRole("button", { name: "Hủy đơn" }).click()
+  await expect(recovery.getByText("Đã thực thi", { exact: true })).toBeVisible()
   await expect(recovery.getByText("0 ₫", { exact: true })).toBeVisible()
 
   await page.reload()
-  await expect(recovery.getByText("executed", { exact: true })).toBeVisible()
-  await recovery.getByRole("button", { name: "Close resolved case" }).click()
-  await expect(recovery.getByText("closed", { exact: true })).toBeVisible()
+  await expect(recovery.getByText("Đã thực thi", { exact: true })).toBeVisible()
+  await recovery.getByRole("button", { name: "Đóng hồ sơ đã giải quyết" }).click()
+  await expect(recovery.getByText("Đã đóng", { exact: true })).toBeVisible()
 })
 
 test("restricted Staff cannot elevate beyond its Permission Profile", async ({ page }) => {
@@ -124,7 +124,7 @@ test("restricted Staff cannot elevate beyond its Permission Profile", async ({ p
   await refreshPosAuthorization(page)
   const orderNumber = await createAndConfirmOrder(page)
 
-  await page.getByRole("button", { name: "Mở menu người dùng" }).click()
+  await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
 
   await signInAs(page, fixture, fixture.staff_username)
@@ -132,7 +132,7 @@ test("restricted Staff cannot elevate beyond its Permission Profile", async ({ p
   await page.reload()
   await openOrder(page, orderNumber)
   const refundCard = page.getByTestId("payment-refund-card")
-  await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
+  await refundCard.getByLabel("Số tiền hoàn theo đơn vị nhỏ nhất").fill("1000")
   const [refundResponse] = await Promise.all([
     page.waitForResponse((response) => (
       response.request().method() === "POST"
@@ -157,34 +157,34 @@ test("Manager prepares, finalizes, and reloads an immutable Daily Closing", asyn
   await refreshPosAuthorization(page)
 
   await page.goto("/daily-closing")
-  await expect(page.getByRole("heading", { name: "Đối soát Operating Day" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Đối soát ngày vận hành" })).toBeVisible()
   const operatingDay = await findUnusedDailyClosingDay(page, fixture.branch_id)
-  await page.getByLabel("Operating Day").fill(operatingDay)
-  await expect(page.getByText("Chưa có revision.")).toBeVisible()
-  await page.getByRole("button", { name: "Tạo provisional" }).click()
-  const provisionalHeading = page.getByRole("heading", { name: /Revision \d+ · provisional/ })
+  await page.getByLabel("Ngày vận hành").fill(operatingDay)
+  await expect(page.getByText("Chưa có phiên bản.")).toBeVisible()
+  await page.getByRole("button", { name: "Tạo bản tạm" }).click()
+  const provisionalHeading = page.getByRole("heading", { name: /Phiên bản \d+ · Bản tạm/ })
   await expect(provisionalHeading).toBeVisible()
   const provisionalText = await provisionalHeading.textContent()
-  const provisionalRevision = Number(provisionalText?.match(/^Revision (\d+) · provisional$/)?.[1])
+  const provisionalRevision = Number(provisionalText?.match(/^Phiên bản (\d+) · Bản tạm$/)?.[1])
   expect(provisionalRevision).toBeGreaterThan(0)
-  await expect(page.getByText("Authoritative guards không phát hiện blocker.")).toBeVisible()
+  await expect(page.getByText("Kiểm soát chính thức không phát hiện yếu tố chặn.")).toBeVisible()
 
   await page.reload()
-  await page.getByLabel("Operating Day").fill(operatingDay)
-  await expect(page.getByRole("heading", { name: `Revision ${provisionalRevision} · provisional` })).toBeVisible()
-  await page.getByRole("button", { name: "Phát hành final" }).click()
+  await page.getByLabel("Ngày vận hành").fill(operatingDay)
+  await expect(page.getByRole("heading", { name: `Phiên bản ${provisionalRevision} · Bản tạm` })).toBeVisible()
+  await page.getByRole("button", { name: "Phát hành bản chính thức" }).click()
   const finalRevision = provisionalRevision + 1
-  await expect(page.getByRole("heading", { name: `Revision ${finalRevision} · final` })).toBeVisible()
-  await expect(page.getByText("Sẵn sàng theo nguồn tại cutoff này.")).toBeVisible()
+  await expect(page.getByRole("heading", { name: `Phiên bản ${finalRevision} · Bản chính thức` })).toBeVisible()
+  await expect(page.getByText("Sẵn sàng theo nguồn tại thời điểm chốt này.")).toBeVisible()
 
   const url = page.url()
   await page.close()
   const reopened = await context.newPage()
   await reopened.goto(url)
-  await reopened.getByLabel("Operating Day").fill(operatingDay)
-  await expect(reopened.getByRole("heading", { name: `Revision ${finalRevision} · final` })).toBeVisible()
-  await expect(reopened.getByText(`Revision ${provisionalRevision}`, { exact: true })).toBeVisible()
-  await expect(reopened.getByText(`Revision ${finalRevision}`, { exact: true })).toBeVisible()
+  await reopened.getByLabel("Ngày vận hành").fill(operatingDay)
+  await expect(reopened.getByRole("heading", { name: `Phiên bản ${finalRevision} · Bản chính thức` })).toBeVisible()
+  await expect(reopened.getByText(`Phiên bản ${provisionalRevision}`, { exact: true })).toBeVisible()
+  await expect(reopened.getByText(`Phiên bản ${finalRevision}`, { exact: true })).toBeVisible()
 })
 
 test("operational workspaces fit phone, tablet, and desktop viewports", async ({ page }) => {
@@ -195,12 +195,12 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
   const workspaces = [
     ["/dashboard", "Tổng quan ca vận hành"],
     ["/pos", "Bán hàng tại quầy"],
-    ["/orders", "Đơn hàng & tài chính"],
+    ["/orders", "Đơn hàng và tài chính"],
     ["/kitchen", "Hàng đợi pha chế"],
     ["/service", "Bàn giao & in vận hành"],
     ["/availability", "Tạm hết món nhanh"],
-    ["/cash", "Cash Session & drawer custody"],
-    ["/daily-closing", "Đối soát Operating Day"],
+    ["/cash", "Ca tiền mặt và quyền giữ ngăn kéo"],
+    ["/daily-closing", "Đối soát ngày vận hành"],
   ] as const
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
@@ -333,7 +333,7 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
   })
 
   const refundCard = page.getByTestId("payment-refund-card")
-  await refundCard.getByLabel("Số tiền hoàn minor units").fill("1000")
+  await refundCard.getByLabel("Số tiền hoàn theo đơn vị nhỏ nhất").fill("1000")
   await refundCard.getByRole("button", { name: "Yêu cầu hoàn tiền" }).click()
 
   await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
@@ -427,14 +427,14 @@ test("POS renders loading, empty, and failed read states without inventing data"
   })
 
   await page.goto("/pos")
-  await expect(page.getByText("Đang tải menu published…")).toBeVisible()
+  await expect(page.getByText("Đang tải thực đơn đã công bố…")).toBeVisible()
   releaseMenu?.()
-  await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toBeVisible()
+  await expect(page.getByText("Không có món phù hợp trong thực đơn Chi nhánh.")).toBeVisible()
 
   failMenu = true
   await page.reload()
   await expect(page.getByText(messages.common.errors.internal_error)).toBeVisible()
-  await expect(page.getByText("Không có món phù hợp trong menu Branch.")).toHaveCount(0)
+  await expect(page.getByText("Không có món phù hợp trong thực đơn Chi nhánh.")).toHaveCount(0)
 })
 
 test("Preparation polling preserves the loaded cursor window and selected later-page ticket", async ({ page }) => {
@@ -468,15 +468,15 @@ test("Preparation polling preserves the loaded cursor window and selected later-
   })
 
   await page.goto("/kitchen")
-  await page.getByRole("button", { name: "Tải thêm ticket" }).click()
+  await page.getByRole("button", { name: "Tải thêm phiếu" }).click()
   const laterTicket = page.getByRole("button").filter({ hasText: "AF-PAGE-051" })
   await expect(laterTicket).toBeVisible()
   await laterTicket.click()
-  await expect(page.getByText("Ticket ticket-51 · version 0")).toBeVisible()
+  await expect(page.getByText("Phiếu ticket-51 · phiên bản 0")).toBeVisible()
 
   await expect.poll(() => secondPageReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
   await expect(laterTicket).toBeVisible()
-  await expect(page.getByText("Ticket ticket-51 · version 0")).toBeVisible()
+  await expect(page.getByText("Phiếu ticket-51 · phiên bản 0")).toBeVisible()
 })
 
 async function createAndConfirmOrder(page: import("@playwright/test").Page) {
@@ -498,8 +498,8 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
 
 async function ensureCashSessionOpen(page: import("@playwright/test").Page) {
   await page.goto("/cash")
-  const open = page.getByRole("button", { name: "Mở Session" })
-  const count = page.getByRole("button", { name: "Ghi count" })
+  const open = page.getByRole("button", { name: "Mở ca" })
+  const count = page.getByRole("button", { name: "Ghi kiểm đếm" })
   await expect(open.or(count)).toBeEnabled()
   if (!(await count.isVisible().catch(() => false))) await open.click()
   await expect(count).toBeVisible()
@@ -527,14 +527,14 @@ async function findUnusedDailyClosingDay(
 }
 
 async function ensureCashSessionClosed(page: import("@playwright/test").Page) {
-  const open = page.getByRole("button", { name: "Mở Session" })
-  const count = page.getByRole("button", { name: "Ghi count" })
+  const open = page.getByRole("button", { name: "Mở ca" })
+  const count = page.getByRole("button", { name: "Ghi kiểm đếm" })
   await expect(open.or(count)).toBeEnabled()
   if (!(await count.isVisible().catch(() => false))) return
 
-  await page.getByLabel("Reason / evidence note").fill("Reset interrupted Playwright Cash Session")
-  await page.getByRole("button", { name: "Force close" }).click()
-  await expect(page.getByText("Forced close đã được lưu.")).toBeVisible()
+  await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Đặt lại ca tiền mặt Playwright bị gián đoạn")
+  await page.getByRole("button", { name: "Đóng bắt buộc" }).click()
+  await expect(page.getByText("Đóng bắt buộc đã được lưu.")).toBeVisible()
   await page.reload()
   await expect(page.getByText("Chưa mở", { exact: true })).toBeVisible()
 }
@@ -544,7 +544,7 @@ async function switchUser(
   fixture: ReturnType<typeof seedCatalogFixture>,
   username: string,
 ) {
-  await page.getByRole("button", { name: "Mở menu người dùng" }).click()
+  await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
   await signInAs(page, fixture, username)
   await refreshPosAuthorization(page)
@@ -622,7 +622,7 @@ function preparationTicketResource(branchId: string, ticketNumber: number, detai
 
 async function openOrder(page: import("@playwright/test").Page, orderNumber: string) {
   await page.goto("/orders")
-  await expect(page.getByRole("heading", { name: "Đơn hàng & tài chính" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Đơn hàng và tài chính" })).toBeVisible()
   await page.getByRole("button").filter({ hasText: orderNumber }).click()
   await expect(page.getByRole("heading", { name: "Thanh toán & quyết toán" })).toBeVisible()
 }

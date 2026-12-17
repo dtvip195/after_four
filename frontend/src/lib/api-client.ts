@@ -16,6 +16,7 @@ type ApiErrorPayload = {
 }
 
 const csrfStorageKey = "after-four.csrf-token"
+const ownerCsrfStorageKey = "after-four.owner-csrf-token"
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -107,6 +108,7 @@ type ApiRequestOptions = {
   headers?: Record<string, string>
   csrf?: boolean
   signal?: AbortSignal
+  sessionScope?: "workforce" | "operational"
 }
 
 type ApiResponse = {
@@ -125,8 +127,9 @@ async function apiRequestWithResponse(
     headers.set("Content-Type", "application/json")
   }
   if (options.csrf) {
-    const csrfToken = sessionStorage.getItem(csrfStorageKey)
-    if (!csrfToken) {
+    const workforceToken = sessionStorage.getItem(csrfStorageKey)
+    const ownerToken = sessionStorage.getItem(ownerCsrfStorageKey)
+    if (!workforceToken && !ownerToken) {
       throw new ApiError(422, {
         error: {
           code: "csrf_unavailable",
@@ -134,7 +137,8 @@ async function apiRequestWithResponse(
         },
       })
     }
-    headers.set("X-CSRF-Token", csrfToken)
+    if (workforceToken) headers.set("X-CSRF-Token", workforceToken)
+    else headers.set("X-Owner-CSRF-Token", ownerToken!)
   }
 
   let response: Response
@@ -152,7 +156,12 @@ async function apiRequestWithResponse(
   }
 
   if (response.status === 401) {
-    window.dispatchEvent(new Event("after-four:session-expired"))
+    const ownerOperationalSession = options.sessionScope !== "workforce" &&
+      !sessionStorage.getItem(csrfStorageKey) &&
+      Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
+    window.dispatchEvent(new Event(ownerOperationalSession
+      ? "after-four:owner-session-expired"
+      : "after-four:session-expired"))
   }
   if (response.status === 204) {
     if (!response.ok) throw new ApiError(response.status, {})
@@ -188,6 +197,7 @@ async function apiRequest(path: string, options: ApiRequestOptions = {}): Promis
 
 function storeCsrfToken(value: string) {
   sessionStorage.setItem(csrfStorageKey, value)
+  sessionStorage.removeItem(ownerCsrfStorageKey)
 }
 
 function clearCsrfToken() {
@@ -198,6 +208,23 @@ function hasCsrfToken() {
   return Boolean(sessionStorage.getItem(csrfStorageKey))
 }
 
+function storeOwnerCsrfToken(value: string) {
+  sessionStorage.setItem(ownerCsrfStorageKey, value)
+  sessionStorage.removeItem(csrfStorageKey)
+}
+
+function clearOwnerCsrfToken() {
+  sessionStorage.removeItem(ownerCsrfStorageKey)
+}
+
+function hasOwnerCsrfToken() {
+  return Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
+}
+
+function ownerCsrfToken() {
+  return sessionStorage.getItem(ownerCsrfStorageKey)
+}
+
 export {
   ApiError,
   ApiRepresentationError,
@@ -205,7 +232,11 @@ export {
   apiRequest,
   apiRequestWithResponse,
   clearCsrfToken,
+  clearOwnerCsrfToken,
   hasCsrfToken,
+  hasOwnerCsrfToken,
+  ownerCsrfToken,
   storeCsrfToken,
+  storeOwnerCsrfToken,
 }
 export type { ApiFieldError, ApiRequestOptions, ApiResponse }

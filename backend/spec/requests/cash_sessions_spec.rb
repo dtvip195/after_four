@@ -325,6 +325,7 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:created), response.body
     handover_id = response.parsed_body.dig("data", "attributes", "pending_handover", "id")
 
+    start_separate_brand_operational_browser
     staff_cookie, staff_csrf = sign_in(staff)
     post "/api/v1/branches/#{branch.id}/cash-handovers/#{handover_id}/acceptances",
       params: {},
@@ -416,6 +417,7 @@ RSpec.describe "Cash Session API", type: :request do
     expect(response).to have_http_status(:created), response.body
     handover_id = response.parsed_body.dig("data", "attributes", "pending_handover", "id")
 
+    start_separate_brand_operational_browser
     staff_cookie, staff_csrf = sign_in(staff)
     acceptance_headers = 2.times.map do
       mutation_headers(staff_cookie, staff_csrf).merge(
@@ -473,6 +475,7 @@ RSpec.describe "Cash Session API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
     handover_id = response.parsed_body.dig("data", "attributes", "pending_handover", "id")
+    start_separate_brand_operational_browser
     staff_cookie, staff_csrf = sign_in(staff)
     post "/api/v1/branches/#{branch.id}/cash-handovers/#{handover_id}/acceptances",
       params: {},

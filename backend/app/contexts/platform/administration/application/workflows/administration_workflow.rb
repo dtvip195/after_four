@@ -12,7 +12,7 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
 
   def initialize(notification_publisher:, notification_health:, directory:, identity_gateway:,
     support_access:, audit_trail:, target_directory:, transaction_boundary:,
-    runtime_configuration:)
+    runtime_configuration:, brand_role_provisioner:)
     @notification_publisher = notification_publisher
     @notification_health = notification_health
     @directory = directory
@@ -22,6 +22,7 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
     @target_directory = target_directory
     @transaction_boundary = transaction_boundary
     @runtime_configuration = runtime_configuration
+    @brand_role_provisioner = brand_role_provisioner
   end
 
   def call(operation:, context:, input:)
@@ -132,7 +133,7 @@ class Platform::Administration::Application::Workflows::AdministrationWorkflow
 
   attr_reader :notification_publisher, :notification_health, :directory, :identity_gateway,
     :support_access, :audit_trail, :target_directory, :transaction_boundary,
-    :runtime_configuration
+    :runtime_configuration, :brand_role_provisioner
 
   def append_event!(context:, action:, target_type:, target_id:, outcome: "succeeded", metadata: {})
     audit_trail.append(attributes: {

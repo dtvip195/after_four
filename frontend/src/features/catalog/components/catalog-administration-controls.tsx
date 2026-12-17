@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { catalogLifecycleActionLabel } from "@/features/catalog/catalog-labels"
 import { LifecycleBadge } from "@/features/catalog/components/lifecycle-badge"
 import { useFormValidation } from "@/hooks/use-form-validation"
 
@@ -132,7 +133,7 @@ function LifecycleActions({
   return (
     <div className="space-y-2">
       {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
-      <Label htmlFor={fieldIds.reason}>Lý do (bắt buộc khi deactivate/archive/restore)</Label>
+      <Label htmlFor={fieldIds.reason}>Lý do (bắt buộc khi ngừng hoạt động, lưu trữ hoặc khôi phục)</Label>
       <Textarea id={fieldIds.reason} value={reason} onChange={(event) => { setReason(event.target.value); validation.clearFieldError("reason") }} rows={2} aria-invalid={Boolean(validation.fieldErrors.reason)} aria-describedby={validation.fieldErrors.reason ? `${fieldIds.reason}-error` : undefined} />
       <FieldErrorMessage id={`${fieldIds.reason}-error`} error={validation.fieldErrors.reason} />
       <div className="flex flex-wrap gap-2">
@@ -146,7 +147,8 @@ function LifecycleActions({
               disabled={busy}
               onClick={() => transition(action)}
             >
-              {action === "archive" && <Archive aria-hidden="true" />}{action}
+              {action === "archive" && <Archive aria-hidden="true" />}
+              {catalogLifecycleActionLabel(action)}
             </Button>
           )
         })}

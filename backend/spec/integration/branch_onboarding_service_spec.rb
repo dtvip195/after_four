@@ -49,7 +49,7 @@ RSpec.describe BrandManagement::Application::UseCases::ManageBranchOnboarding do
       published_at: Time.current
     )
     AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user: manager,
+      user_id: manager.id,
       brand_id: brand.id,
       branch_id: branch.id,
       permission_profile_revision: permission_revision,

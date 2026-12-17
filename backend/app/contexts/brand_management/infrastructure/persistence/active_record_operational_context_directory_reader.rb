@@ -21,7 +21,8 @@ module BrandManagement
           brand = BrandRecord.find_by(id: brand_reference.value)
           return Port::Result.not_found unless brand
 
-          branches = BranchRecord.where(brand_id: brand.id).order(:name, :id).limit(MAX_BRANCHES + 1).to_a
+          branches = BranchRecord.where(brand_id: brand.id, platform_status: "active")
+            .order(:name, :id).limit(MAX_BRANCHES + 1).to_a
           return Port::Result.inconsistent if branches.length > MAX_BRANCHES
           Port::Result.found(
             brand_name: brand.name,

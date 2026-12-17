@@ -16,7 +16,7 @@ module Api
           resource_branch_reference: branch_reference
         )
 
-        result = PaymentComposition.payment_status_query.call(
+        result = PaymentComposition.payment_status_query(read_scope: current_order_read_scope).call(
           branch_reference: Payments::Application::Contracts::BranchReference.new(branch_reference.value),
           order_reference: order_reference
         )
@@ -39,7 +39,7 @@ module Api
           resource_branch_reference: branch_reference
         )
 
-        result = PaymentComposition.bank_transfer_instructions_query.call(
+        result = PaymentComposition.bank_transfer_instructions_query(read_scope: current_order_read_scope).call(
           branch_reference: Payments::Application::Contracts::BranchReference.new(branch_reference.value),
           order_reference: order_reference
         )

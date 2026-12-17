@@ -2,10 +2,17 @@
 vi:
   pos:
     errors:
+      branch_context_unavailable: Không thể xác định ngữ cảnh chi nhánh đang hoạt động.
       cancellation_approval_not_allowed: Yêu cầu hủy không thể được phê duyệt ở trạng thái hiện tại.
       cancellation_not_executed: Yêu cầu hủy chưa được thực hiện.
+      empty_draft: Không thể hủy đơn nháp chưa có giá trị. Hãy giữ nguyên hoặc hoàn tất đơn trước khi xử lý.
+      financial_reconciliation_required: Không thể hủy đơn khi kết quả thanh toán chưa xác định. Hãy đối soát thanh toán trước.
+      order_not_cancellable: Không thể hủy đơn ở trạng thái hiện tại.
+      preparation_recovery_required: Không thể hủy trực tiếp vì đơn đã vào quy trình pha chế. Hãy xử lý khôi phục vận hành trước.
+      refund_required: Không thể hủy trực tiếp vì đơn có khoản thanh toán cần hoàn tiền hoặc đối soát.
       empty_order: Đơn hàng phải có ít nhất một món trước khi xác nhận.
       invalid_table_reference: Thông tin bàn không hợp lệ.
+      invalid_branch_reference: Tham chiếu chi nhánh không hợp lệ.
       menu_load_failed: Không thể tải thực đơn.
       orders_load_failed: Không thể tải danh sách đơn.
       order_detail_load_failed: Không thể tải chi tiết đơn.

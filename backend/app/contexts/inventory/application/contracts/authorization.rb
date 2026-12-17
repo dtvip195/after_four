@@ -4,6 +4,7 @@ module Inventory
       class Authorization
         UUID_PATTERN = Domain::RecipeVersion::UUID_PATTERN
         OPERATIONS = %i[read record manage approve cost_read].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
@@ -38,7 +39,7 @@ module Inventory
           unless values.all? { |value| value.is_a?(String) && value.match?(UUID_PATTERN) }
             raise ArgumentError, "Inventory authorization identities are invalid"
           end
-          raise ArgumentError, "Inventory authority is invalid" unless authority_kind == :permission_profile
+          raise ArgumentError, "Inventory authority is invalid" unless AUTHORITY_KINDS.include?(authority_kind)
           raise ArgumentError, "Inventory capability is invalid" unless capability.is_a?(String) && !capability.empty?
           raise ArgumentError, "Inventory authorization time is invalid" unless authorized_at.respond_to?(:to_time)
 

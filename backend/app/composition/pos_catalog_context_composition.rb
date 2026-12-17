@@ -55,7 +55,7 @@ module PosCatalogContextComposition
   end
 
   def active_memberships(context:)
-    AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceBranchMembershipReader.new
+    AccessControlComposition.workforce_branch_membership_reader
       .active_for(user_id: context.user_id, brand_id: context.brand_id)
   end
   private_class_method :active_memberships

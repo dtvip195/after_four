@@ -6,6 +6,9 @@ RSpec.describe Orders::Application::Queries::ListOrders do
   let(:branch_id) { "11111111-1111-4111-8111-111111111111" }
   let(:order_id) { "22222222-2222-4222-8222-222222222222" }
   let(:now) { Time.utc(2026, 11, 28, 10, 0, 0) }
+  let(:read_scope) do
+    contracts::OrderReadScope.__send__(:issue, mode: :all, branch_id:)
+  end
 
   it "maps exact Branch facts into an immutable page" do
     fact = port::Fact.new(
@@ -28,7 +31,8 @@ RSpec.describe Orders::Application::Queries::ListOrders do
     request = contracts::OrderPageRequest.new(cursor: nil, limit: 1, status: "confirmed")
 
     result = described_class.new(reader: reader).call(
-      branch_reference: contracts::BranchReference.new(branch_id), page_request: request
+      branch_reference: contracts::BranchReference.new(branch_id), page_request: request,
+      read_scope:
     )
 
     expect(result).to be_found
@@ -51,8 +55,18 @@ RSpec.describe Orders::Application::Queries::ListOrders do
     query = described_class.new(reader: reader)
     page = contracts::OrderPageRequest.new(cursor: nil, limit: 20, status: nil)
 
-    expect(query.call(branch_reference: branch_id, page_request: page)).to be_invalid
-    expect(query.call(branch_reference: contracts::BranchReference.new(branch_id), page_request: {})).to be_invalid
+    expect(query.call(branch_reference: branch_id, page_request: page, read_scope:)).to be_invalid
+    expect(
+      query.call(
+        branch_reference: contracts::BranchReference.new(branch_id), page_request: {}, read_scope:
+      )
+    ).to be_invalid
+    expect(
+      query.call(
+        branch_reference: contracts::BranchReference.new(branch_id), page_request: page,
+        read_scope: Object.new
+      )
+    ).to be_invalid
     expect(reader).not_to have_received(:list)
   end
 
@@ -74,12 +88,12 @@ RSpec.describe Orders::Application::Queries::ListOrders do
 
     result = described_class.new(
       reader: reader_returning(port::ListResult.found(facts: [ malformed ]))
-    ).call(branch_reference: branch, page_request: request)
+    ).call(branch_reference: branch, page_request: request, read_scope:)
 
     expect(result).to be_inconsistent
     expect(
       described_class.new(reader: reader_returning(Object.new))
-        .call(branch_reference: branch, page_request: request)
+        .call(branch_reference: branch, page_request: request, read_scope:)
     ).to be_inconsistent
   end
 
@@ -89,13 +103,13 @@ RSpec.describe Orders::Application::Queries::ListOrders do
     reference = contracts::SafeFailureReference.new("44444444-4444-4444-8444-444444444444")
     unavailable = described_class.new(
       reader: reader_returning(port::ListResult.unavailable(reference))
-    ).call(branch_reference: branch, page_request: request)
+    ).call(branch_reference: branch, page_request: request, read_scope:)
 
     expect(unavailable).to be_unavailable
     expect(unavailable.failure_reference).to equal(reference)
     expect do
       described_class.new(reader: reader_raising(StandardError.new("secret SQL")))
-        .call(branch_reference: branch, page_request: request)
+        .call(branch_reference: branch, page_request: request, read_scope:)
     end.to raise_error(Orders::Application::Errors::UnexpectedFailure, "Order read failed")
   end
 

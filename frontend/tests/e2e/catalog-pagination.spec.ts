@@ -108,7 +108,7 @@ test("rejects scope drift and repeated cursors instead of looping", async () => 
       nextCursor: null,
       hasMore: false,
     }))
-  ).rejects.toThrow("Branch menu scope changed")
+  ).rejects.toThrow("Phạm vi thực đơn chi nhánh đã thay đổi trong khi phân trang")
 
   await expect(
     collectBranchMenuPages("branch-1", async () => ({
@@ -117,7 +117,7 @@ test("rejects scope drift and repeated cursors instead of looping", async () => 
       nextCursor: "same-cursor",
       hasMore: true,
     }))
-  ).rejects.toThrow("Branch menu pagination cursor repeated")
+  ).rejects.toThrow("Vị trí phân trang thực đơn chi nhánh bị lặp lại")
 })
 
 test("enforces a finite page safety bound", async () => {
@@ -132,6 +132,6 @@ test("enforces a finite page safety bound", async () => {
         hasMore: true,
       }
     })
-  ).rejects.toThrow("Branch menu pagination exceeded its safety bound")
+  ).rejects.toThrow("Phân trang thực đơn chi nhánh vượt quá giới hạn an toàn")
   expect(page).toBe(100)
 })

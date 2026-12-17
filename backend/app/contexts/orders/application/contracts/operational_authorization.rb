@@ -42,7 +42,9 @@ module Orders
           raise ArgumentError, "untrusted operational authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
           raise ArgumentError, "operational command is invalid" unless OPERATIONS.include?(operation)
           raise ArgumentError, "operational capability is invalid" unless capability == CAPABILITIES.fetch(operation)
-          raise ArgumentError, "operational authority is invalid" unless authority_kind == :permission_profile
+          unless %i[permission_profile brand_ownership].include?(authority_kind)
+            raise ArgumentError, "operational authority is invalid"
+          end
 
           @operation = operation
           @actor_id = uuid(actor_id)

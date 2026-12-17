@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import { ApplicationNavigation } from "@/app/navigation/application-navigation"
 import { Button } from "@/components/ui/button"
+import { BranchScopeSelect } from "@/features/pos/components/branch-scope-select"
 import {
   Sheet,
   SheetContent,
@@ -40,10 +41,14 @@ function MobileNavigation() {
             </span>
             <div>
               <SheetTitle>Điều hướng ứng dụng</SheetTitle>
-              <SheetDescription>AFTER FOUR · Cafe management</SheetDescription>
+              <SheetDescription>AFTER FOUR · Quản lý quán cà phê</SheetDescription>
             </div>
           </div>
         </SheetHeader>
+        <div className="border-b border-sidebar-border px-3 py-3 md:hidden">
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Chi nhánh vận hành</p>
+          <BranchScopeSelect />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
           <ApplicationNavigation mode="mobile" onNavigate={() => setOpen(false)} />
         </div>
@@ -51,7 +56,7 @@ function MobileNavigation() {
           <Button asChild variant="ghost" className="min-h-target w-full justify-start">
             <Link to="/design-system" onClick={() => setOpen(false)}>
               <Palette aria-hidden="true" />
-              Design system
+              Hệ thống thiết kế
             </Link>
           </Button>
         </div>

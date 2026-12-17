@@ -129,7 +129,7 @@ function OrdersPage() {
 
 function OrderDetailCard({ order }: { order: OrderOperation }) {
   return <Card>
-    <CardHeader><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle><h2>Chi tiết đơn</h2></CardTitle><CardDescription>{order.orderNumber} · version {order.version} · {order.channel}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle><h2>Chi tiết đơn</h2></CardTitle><CardDescription>{order.orderNumber} · phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-3">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y" aria-label="Món trong đơn">
         {order.items.map((item) => <li key={item.id} className="flex justify-between gap-3 py-3 first:pt-0"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></li>)}

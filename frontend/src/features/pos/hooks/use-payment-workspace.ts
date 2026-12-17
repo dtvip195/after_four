@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import {
   approveRefund as approveRefundCommand,
@@ -33,7 +33,7 @@ type EvidenceSource = "customer-claims" | "bank-observations"
 type ReconciliationDecision = "approvals" | "rejections" | "reopenings"
 
 function usePaymentWorkspace(branchId: string, order: OrderSummary) {
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const [payment, setPayment] = useState<PaymentStatus | null>(null)
   const [bankTransferInstructions, setBankTransferInstructions] =
     useState<BankTransferInstructions | null>(null)

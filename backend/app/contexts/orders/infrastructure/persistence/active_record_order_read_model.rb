@@ -14,6 +14,7 @@ module Orders
         ItemFact = Port::ItemFact
         BranchReference = Application::Contracts::BranchReference
         OrderReference = Application::Contracts::OrderReference
+        OrderReadScope = Application::Contracts::OrderReadScope
         SafeFailureReference = Application::Contracts::SafeFailureReference
 
         def initialize(
@@ -24,9 +25,10 @@ module Orders
           @failure_reference_generator = failure_reference_generator
         end
 
-        def list(branch_reference:, status:, cursor:, limit:)
-          validate_input!(branch_reference, status, cursor, limit)
+        def list(branch_reference:, status:, cursor:, limit:, read_scope:)
+          validate_input!(branch_reference, status, cursor, limit, read_scope)
           relation = record_class.where(branch_id: branch_reference.value)
+          relation = apply_read_scope(relation, read_scope)
           relation = relation.where(status: status) if status
           if cursor
             relation = relation.where(
@@ -52,23 +54,52 @@ module Orders
           Result.unavailable(SafeFailureReference.new(failure_reference_generator.call))
         end
 
-        def find(branch_reference:, order_reference:)
+        def find(branch_reference:, order_reference:, read_scope:)
           unless branch_reference.instance_of?(BranchReference)
             raise ArgumentError, "branch_reference must be typed"
           end
           unless order_reference.instance_of?(OrderReference)
             raise ArgumentError, "order_reference must be typed"
           end
+          validate_read_scope!(read_scope, branch_reference)
 
-          record = record_class
+          relation = record_class
+            .where(branch_id: branch_reference.value)
+          relation = apply_read_scope(relation, read_scope)
+          record = relation
             .includes(:order_item_records)
-            .find_by(id: order_reference.value, branch_id: branch_reference.value)
+            .find_by(id: order_reference.value)
           record ? FindResult.found(detail_fact(record)) : FindResult.not_found
         rescue ActiveRecord::ConnectionTimeoutError,
           ActiveRecord::ConnectionFailed,
           ActiveRecord::AdapterTimeout,
           ActiveRecord::StatementTimeout
           FindResult.unavailable(SafeFailureReference.new(failure_reference_generator.call))
+        end
+
+        def list_for_customer(branch_reference:, customer_id:, limit:, read_scope:)
+          unless branch_reference.instance_of?(BranchReference) &&
+              customer_id.to_s.match?(BranchReference::UUID_PATTERN) &&
+              limit.is_a?(Integer) && limit.between?(1, 100)
+            raise ArgumentError, "customer Order query is invalid"
+          end
+          validate_read_scope!(read_scope, branch_reference)
+          relation = record_class.where(
+            branch_id: branch_reference.value,
+            customer_profile_id: customer_id
+          )
+          relation = apply_read_scope(relation, read_scope)
+          rows = relation.order(created_at: :desc, id: :desc).limit(limit).pluck(
+            :id, :branch_id, :order_number, :channel, :table_reference, :status, :total_amount,
+            :gross_total_amount, :loyalty_redemption_amount, :customer_profile_id, :currency_code,
+            :lock_version, :created_at, :updated_at
+          )
+          Result.found(facts: rows.map { |row| Fact.new(**Fact.members.zip(row).to_h) }.freeze)
+        rescue ActiveRecord::ConnectionTimeoutError,
+          ActiveRecord::ConnectionFailed,
+          ActiveRecord::AdapterTimeout,
+          ActiveRecord::StatementTimeout
+          Result.unavailable(SafeFailureReference.new(failure_reference_generator.call))
         end
 
         private
@@ -123,7 +154,7 @@ module Orders
           )
         end
 
-        def validate_input!(branch_reference, status, cursor, limit)
+        def validate_input!(branch_reference, status, cursor, limit, read_scope)
           unless branch_reference.instance_of?(BranchReference)
             raise ArgumentError, "branch_reference must be typed"
           end
@@ -136,6 +167,19 @@ module Orders
           unless limit.is_a?(Integer) && limit.between?(1, Application::Contracts::OrderPageRequest::MAX_LIMIT + 1)
             raise ArgumentError, "limit is invalid"
           end
+          validate_read_scope!(read_scope, branch_reference)
+        end
+
+        def validate_read_scope!(read_scope, branch_reference)
+          unless OrderReadScope.trusted?(read_scope) && read_scope.branch_id == branch_reference.value
+            raise ArgumentError, "read_scope must be trusted and match the exact Branch"
+          end
+        end
+
+        def apply_read_scope(relation, read_scope)
+          return relation if read_scope.mode == :all
+
+          relation.where(created_at: read_scope.starts_at...read_scope.ends_at)
         end
       end
     end

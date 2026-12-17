@@ -2,25 +2,26 @@ class FrontlinePrintableDocumentSourceAdapter
   include Operations::Application::Ports::PrintableDocumentSource
   Port = Operations::Application::Ports::PrintableDocumentSource
 
-  def fetch(source_kind:, source_id:, branch_id:)
+  def fetch(source_kind:, source_id:, branch_id:, read_scope:)
     case source_kind
-    when "customer_receipt" then customer_receipt(source_id, branch_id)
-    when "preparation_ticket" then preparation_ticket(source_id, branch_id)
+    when "customer_receipt" then customer_receipt(source_id, branch_id, read_scope)
+    when "preparation_ticket" then preparation_ticket(source_id, branch_id, read_scope)
     else raise Port::NotFound
     end
   end
 
   private
 
-  def customer_receipt(order_id, branch_id)
+  def customer_receipt(order_id, branch_id, read_scope)
     branch_reference = Orders::Application::Contracts::BranchReference.new(branch_id)
     order_result = OrderingComposition.order_read_query.call(
       branch_reference: branch_reference,
-      order_reference: Orders::Application::Contracts::OrderReference.new(order_id)
+      order_reference: Orders::Application::Contracts::OrderReference.new(order_id),
+      read_scope:
     )
     raise Port::NotFound unless order_result.found?
 
-    payment_result = PaymentComposition.payment_status_query.call(
+    payment_result = PaymentComposition.payment_status_query(read_scope:).call(
       branch_reference: Payments::Application::Contracts::BranchReference.new(branch_id),
       order_reference: Payments::Application::Contracts::OrderReference.new(order_id)
     )
@@ -61,7 +62,7 @@ class FrontlinePrintableDocumentSourceAdapter
     raise Port::NotFound
   end
 
-  def preparation_ticket(ticket_id, branch_id)
+  def preparation_ticket(ticket_id, branch_id, read_scope)
     result = PreparationComposition.preparation_ticket_query.call(
       branch_reference: Preparation::Application::Contracts::BranchReference.new(branch_id),
       ticket_reference: Preparation::Application::Contracts::PreparationTicketReference.new(ticket_id)
@@ -69,6 +70,13 @@ class FrontlinePrintableDocumentSourceAdapter
     raise Port::NotFound unless result.found?
 
     ticket = result.ticket
+    order_result = OrderingComposition.order_read_query.call(
+      branch_reference: Orders::Application::Contracts::BranchReference.new(branch_id),
+      order_reference: Orders::Application::Contracts::OrderReference.new(ticket.order_id),
+      read_scope:
+    )
+    raise Port::NotFound unless order_result.found?
+
     Port::Document.new(
       source_kind: "preparation_ticket",
       source_id: ticket.id,

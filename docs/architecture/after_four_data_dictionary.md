@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 `backend/db/structure.sql` and active migrations are the column-level authority. This dictionary groups
 the current application-owned relations by domain and records the keys that matter architecturally.
@@ -26,7 +26,7 @@ the current application-owned relations by domain and records the keys that matt
 | `owner_assignment_proposals` | departure/suspension/removal/restore workflow and historical admissions | new `add` commands rejected; legacy evidence retained |
 | `owner_assignment_decisions` | immutable proposal decisions | exact actor/assurance/assignment evidence |
 | `owner_recovery_grants` | governed Owner recovery evidence | proposal-bound where required |
-| `owner_authentication_sessions` | opaque Owner sessions | active assignment revalidated |
+| `owner_authentication_sessions` | Owner adapter for opaque Brand Operational Sessions | active assignment revalidated |
 | `owner_password_reauthentications` | action/session-bound Owner step-up | password reauthentication, not MFA |
 | `platform_administration_events` | append-only administration evidence | trusted platform actor/action |
 | `platform_support_access_grants` | controlled support workflow | grants no implicit endpoint access |
@@ -36,19 +36,21 @@ the current application-owned relations by domain and records the keys that matt
 | Relation | Purpose | Scope/integrity |
 |---|---|---|
 | `users` | Manager/Staff credential account | required single `brand_id` |
-| `authentication_sessions` | opaque workforce sessions | trusted selected Branch evidence |
+| `authentication_sessions` | workforce adapter for opaque Brand Operational Sessions | trusted selected Branch evidence |
 | `employees` | employment/person record | required `brand_id` |
 | `employee_branch_assignments` | effective-dated work eligibility | same-Brand Branch; no capability |
 | `user_employee_links` | credential-to-employee evidence | same Brand |
-| `permission_profiles` | named Brand policy | Brand-scoped |
-| `permission_profile_revisions` | immutable policy versions | draft/published/superseded lifecycle |
+| `permission_profiles` | named Brand policy or stable `staff`/`manager` role definition | Brand-scoped; unique non-null `system_key` |
+| `permission_profile_revisions` | immutable policy/role versions | lifecycle; optional pinned same-Brand parent; exactly one Owner/Root creator |
 | `permission_grants` | exact operation capabilities | unique per revision/capability |
 | `report_permission_grants` | category/period/Branch report dimensions | intersects capability authority |
 | `workforce_branch_memberships` | account/Branch/revision authorization | composite same-Brand constraints |
 | `workforce_access_invitations` | bounded account invitation | Brand-scoped |
 | `workforce_invitation_delegations` | Manager invitation delegation | explicit capability and bounds |
 
-There are no role or Role Assignment relations.
+There is no separate Role or Role Assignment table. The two default operational role definitions are
+special Permission Profiles with stable system keys; workforce Branch membership is the assignment.
+Owner is never a role row and derives authority from `owner_brand_assignments`.
 
 ## Catalog and Orders
 

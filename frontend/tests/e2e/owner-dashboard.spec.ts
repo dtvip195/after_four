@@ -8,7 +8,9 @@ test("Owner sign-in lands on the centralized Brand dashboard", async ({ page }) 
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/v1/owner/session") {
-      return json(route, sessionActive ? { session: { owner_identity_id: ownerId, brand_id: brandId } } :
+      return json(route, sessionActive ? {
+        session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
+      } :
         { error: { code: "authentication_required" } }, sessionActive ? 200 : 401)
     }
     if (path === "/api/v1/owner/authentication/verification") {
@@ -66,7 +68,7 @@ async function mockAuthenticatedOwner(page: Page, onDashboard: () => void) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/v1/owner/session") return json(route, {
-      session: { owner_identity_id: ownerId, brand_id: brandId },
+      session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
     })
     if (path === "/api/v1/owner/dashboard") {
       onDashboard()

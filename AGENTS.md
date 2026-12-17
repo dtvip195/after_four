@@ -44,7 +44,7 @@ Keep feature-specific components, hooks, types, and logic inside their feature. 
 
 Backend structure follows the accepted Rails modular-monolith ADRs and current Phase 1 implementation. `backend/app/contexts/` is the filesystem collection of Bounded Contexts; its child directories remain top-level Ruby namespaces such as `Orders`, `Payments`, and `Preparation`, with no enclosing `Contexts` module. Inside each context, `domain/`, `application/`, and `infrastructure/` identify Layered DDD responsibilities. Logical DDD context names do not authorize Ruby namespace renames; the Sales/Billing versus Orders/Payments vocabulary amendment remains a proposal pending Owner approval.
 
-The active business hierarchy is `Platform Root → Brand → Branch → POS & Operations`. Organization is historical terminology only and must not appear in active source, schema, APIs, authorization, or new documentation. Owner identity is separate from workforce identity; Permission Profile membership is the sole runtime POS authority.
+The active business hierarchy is `Platform Root → Brand → Branch → POS & Operations`. Organization is historical terminology only and must not appear in active source, schema, APIs, authorization, or new documentation. Owner identity is separate from workforce identity. Current active Brand ownership authorizes Owner Brand/POS operations across the Brand's active Branches; Manager/Staff authority comes only from the selected active Branch membership and exact capabilities on its pinned Permission Profile revision. Platform Root remains isolated and grants neither authority source.
 
 ## Project-wide Layered DDD
 

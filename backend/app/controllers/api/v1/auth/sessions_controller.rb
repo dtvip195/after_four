@@ -26,8 +26,13 @@ module Api
           end
 
           issued = result.issued_session
+          revoke_existing_brand_operational_session
           cookies[identity_session_cookie_name] = cookie_options.merge(value: issued.cookie_value)
-          render json: session_payload(issued.actor, issued.csrf_token), status: :created
+          render json: session_payload(
+            issued.actor,
+            issued.csrf_token,
+            context: trusted_context_for(issued.actor)
+          ), status: :created
         end
 
         def show
@@ -45,7 +50,7 @@ module Api
           )
           return head :forbidden unless details
 
-          render json: session_payload(details, nil)
+          render json: session_payload(details, nil, context: current_authorization_context)
         rescue Pundit::NotAuthorizedError
           head :forbidden
         end
@@ -56,6 +61,14 @@ module Api
           )
           if current_identity_session_transport == :cookie
             cookies.delete(identity_session_cookie_name, cookie_options.except(:value, :expires))
+            cookies.delete(
+              Rails.configuration.x.identity.legacy_workforce_session_cookie_name,
+              cookie_options.except(:value, :expires)
+            )
+            cookies.delete(
+              Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name,
+              cookie_options.except(:value, :expires)
+            )
           end
           head :no_content
         end
@@ -80,17 +93,45 @@ module Api
           }
         end
 
-        def session_payload(actor, csrf_token)
+        def session_payload(actor, csrf_token, context:)
+          access = AccessControlComposition.effective_branch_access.call(context:)
           payload = {
             session: {
               user_id: actor.user_id,
               brand_id: actor.brand_id,
               branch_id: actor.branch_id,
-              workforce_branch_membership_id: actor.workforce_branch_membership_id
+              workforce_branch_membership_id: actor.workforce_branch_membership_id,
+              role_key: access&.fetch(:role_key, nil),
+              effective_capabilities: access&.fetch(:capabilities, []) || []
             }
           }
           payload[:session][:csrf_token] = csrf_token if csrf_token
           payload
+        end
+
+        def trusted_context_for(actor)
+          Identity::Application::Contracts::TrustedAuthorizationContext.__send__(
+            :issue_from_verified_actor,
+            actor
+          )
+        end
+
+        def revoke_existing_brand_operational_session
+          existing_brand_operational_cookie_values.each do |existing|
+            IdentityComposition.sign_out_use_case.call(cookie_value: existing)
+            OwnerIdentityComposition.authentication_use_case.call(
+              operation: :sign_out,
+              cookie_value: existing
+            )
+          end
+        end
+
+        def existing_brand_operational_cookie_values
+          [
+            cookies[identity_session_cookie_name],
+            cookies[Rails.configuration.x.identity.legacy_workforce_session_cookie_name],
+            cookies[Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name]
+          ].filter_map(&:presence).uniq
         end
       end
     end

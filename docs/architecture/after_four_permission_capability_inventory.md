@@ -2,11 +2,11 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
-**Scope:** Permission Profile capabilities used by workforce authorization. Platform Root operations,
-Owner governance operations, audit event types, command names, and the self-session capability are
-classified separately because they are not Permission Profile grants.
+**Scope:** Brand/POS capabilities used by workforce Permission Profile authority and Owner ownership
+authority. Platform Root operations, Owner governance operations, audit event types, command names,
+and the self-session capability are classified separately.
 
 ## Authority and flow
 
@@ -28,8 +28,9 @@ Identity typed capability
 ```
 
 Unknown and inactive identifiers fail closed in the Application layer. PostgreSQL additionally rejects
-the three reconciled inactive identifiers. Manager/Staff classification, Owner identity, and UI
-visibility grant nothing.
+the three reconciled inactive identifiers. Account classification and UI visibility grant nothing.
+Owner authority requires a current session and active same-Brand ownership relationship; it is not a
+Permission Profile grant.
 
 ## Shared layer references
 
@@ -48,7 +49,9 @@ an exact grant on an immutable revision, and kept. “Owner-defined” means a B
 capability in a new revision. The migration-owned `Legacy Staff` and `Legacy Branch Manager` profiles
 contain the exact POS subsets declared in
 `backend/db/migrate/20261216170000_contract_permission_profile_authority.rb`; no title-based inference is
-performed at runtime.
+performed at runtime. New Brands instead receive `staff` and `manager` system profiles. Manager pins
+the Staff revision as parent and stores only its management delta. Existing memberships are never
+silently repointed.
 
 ## Active canonical Permission Profile capabilities
 
@@ -56,7 +59,7 @@ performed at runtime.
 |---|---|---|---|---|---|
 | `pos.catalog.menu.read` | POS catalogue menu | Canonical | Catalog/menu controllers through `AuthorizeBranchOperation` | Owner-defined; seeded Staff and Manager | Keep |
 | `pos.catalog.availability.read`<br>`pos.catalog.availability.manage` | POS catalogue availability | Canonical | `branch_availability_controller.rb` and `catalog_availability_authorization_adapter.rb` | Owner-defined; read seeded Staff/Manager, manage seeded Manager | Keep |
-| `pos.orders.read`<br>`pos.orders.create`<br>`pos.orders.update`<br>`pos.orders.confirm`<br>`pos.orders.hold`<br>`pos.orders.exceptions.read`<br>`pos.orders.cancel`<br>`pos.orders.cancel.approve`<br>`pos.orders.exceptions.close` | POS orders | Canonical | Order controllers and ordering/cancellation adapters through exact Branch authority | Owner-defined; base set seeded Staff/Manager, approval/close seeded Manager | Keep |
+| `pos.orders.read`<br>`pos.orders.history.read`<br>`pos.orders.create`<br>`pos.orders.update`<br>`pos.orders.confirm`<br>`pos.orders.hold`<br>`pos.orders.exceptions.read`<br>`pos.orders.cancel`<br>`pos.orders.cancel.approve`<br>`pos.orders.exceptions.close` | POS orders | Canonical | Order controllers, Orders-owned read scopes, and ordering/cancellation adapters through exact Branch authority | Owner-defined; base set seeded Staff/Manager, historical read and approval/close seeded Manager | Keep; historical read is the exact capability that removes the Staff current-business-day bound |
 | `pos.payments.read`<br>`pos.payments.cash.confirm`<br>`pos.payments.evidence.submit`<br>`pos.payments.bank.observe`<br>`pos.payments.review.read`<br>`pos.payments.reconciliation.approve`<br>`pos.payments.refund.request`<br>`pos.payments.refund.approve`<br>`pos.payments.refund.execute` | POS payments | Canonical | Payment controllers and command/financial adapters through exact Branch authority | Owner-defined; read/cash/evidence seeded Staff/Manager, remaining set seeded Manager | Keep |
 | `pos.cash.sessions.read`<br>`pos.cash.sessions.open`<br>`pos.cash.sessions.count`<br>`pos.cash.sessions.handover`<br>`pos.cash.sessions.close`<br>`pos.cash.sessions.force_close`<br>`pos.cash.discrepancies.dispose`<br>`pos.cash.movements.authorize`<br>`pos.cash.movements.execute` | POS cash management | Canonical | Cash controllers and `cash_operation_authorization_adapter.rb` | Owner-defined; frontline subset seeded Staff, full set seeded Manager | Keep |
 | `pos.preparation.dispatch.read`<br>`pos.preparation.dispatch.recover`<br>`pos.preparation.dispatch.retry`<br>`pos.preparation.work.read`<br>`pos.preparation.work.execute`<br>`pos.preparation.handoff.read`<br>`pos.preparation.handoff.execute`<br>`pos.preparation.remakes.read`<br>`pos.preparation.remakes.request`<br>`pos.preparation.remakes.approve`<br>`pos.preparation.remakes.execute` | POS preparation | Canonical | Preparation controllers and command/remake adapters through exact Branch authority | Owner-defined; frontline subset seeded Staff, recovery/approval seeded Manager | Keep |
@@ -71,9 +74,13 @@ performed at runtime.
 | `audit.brand.read`<br>`audit.brand.export`<br>`audit.brand.integrity` | Brand audit evidence | Canonical | `AuthorizeBrandOperation` and `audit_access_authorization_adapter.rb` | Owner-defined; not title-seeded | Keep; added to Owner catalogue |
 | `catalog.read`<br>`catalog.category.manage`<br>`catalog.product.manage`<br>`catalog.variant.manage`<br>`catalog.modifier.manage`<br>`catalog.price.manage`<br>`catalog.price.publish`<br>`catalog.branch_assortment.manage`<br>`catalog.branch_menu.publish` | Brand catalogue administration | Canonical | `AuthorizeBrandOperation`, Catalog operation registry, and Catalog administration adapter | Owner-defined; not title-seeded | Keep |
 
-The table contains all 77 active identifiers: 60 POS capabilities and 17 Brand-operation capabilities.
+The table contains all 78 active identifiers: 61 POS capabilities and 17 Brand-operation capabilities.
 The registry consistency spec asserts exact equality and uniqueness between these typed runtime values and
 the Owner catalogue.
+
+The row-by-row role/scope/risk reconciliation is canonical in the
+[Brand Role Permission Mapping](after_four_brand_role_permission_mapping.md). It supersedes the older
+“Owner-defined/title-seeded” summaries in this grouped table where role defaults differ.
 
 ## Inactive and historical Permission Profile identifiers
 
@@ -110,5 +117,6 @@ safely to employee creation or assignment mutation.
 - Creation/revision rejects unknown or inactive identifiers.
 - Frontend parsing accepts only complete metadata whose domain matches its server group and otherwise
   renders no selectable permission.
-- Authorization always rechecks the selected same-Brand/same-Branch membership and exact pinned-revision
-  grant. Owner identity and Manager/Staff classification do not substitute for that evidence.
+- Workforce authorization always rechecks the selected same-Brand/same-Branch membership and exact
+  pinned revision chain. Owner authorization separately rechecks current ownership and same-Brand
+  resource ancestry. Account classification does not substitute for either authority.

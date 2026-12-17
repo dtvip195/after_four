@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
@@ -27,7 +27,7 @@ const statuses = ["all", "queued", "in_progress", "completed"] as const
 
 function KitchenPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const [status, setStatus] = useState<(typeof statuses)[number]>("all")
   const [tickets, setTickets] = useState<PreparationTicketSummary[]>([])
   const [ticket, setTicket] = useState<PreparationTicket | null>(null)

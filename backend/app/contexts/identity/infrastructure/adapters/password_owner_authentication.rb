@@ -112,7 +112,8 @@ module Identity
             session_id: session.id,
             security_version: session.security_version,
             brand_id: session.brand_id,
-            owner_brand_assignment_id: session.owner_brand_assignment_id
+            owner_brand_assignment_id: session.owner_brand_assignment_id,
+            selected_branch_id: session.selected_branch_id
           )
           Result.success(context:)
         end

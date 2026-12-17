@@ -54,7 +54,11 @@ RSpec.describe "Order operational recovery API", type: :request do
     grant_workforce_capability("pos.orders.exceptions.read")
     get cancellation_path(order), headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
-    expect(response.parsed_body.dig("data", "id")).to eq(case_id)
+    expect(response.parsed_body.dig("data", "cancellation_case", "id")).to eq(case_id)
+    expect(response.parsed_body.dig("data", "eligibility")).to eq(
+      "cancellable" => false,
+      "blocker" => "order_not_cancellable"
+    )
 
     expect do
       order.update!(order_number: "MUTATION-REJECTED")
@@ -71,7 +75,7 @@ RSpec.describe "Order operational recovery API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("closed")
   end
 
-  it "fences Preparation when cancellation races dispatch intake" do
+  it "fails closed when a paid cancellation races dispatch intake" do
     order = create_supported_order_for_dispatch_race
     cookie, csrf = sign_in_manager
     make_paid(order, cookie, csrf)
@@ -124,38 +128,92 @@ RSpec.describe "Order operational recovery API", type: :request do
 
     intake_result = intake_worker.value
     cancellation_status, cancellation_body = cancellation_worker.value
-    expect(cancellation_status).to eq(201), cancellation_body.inspect
-    if intake_result.is_a?(Preparation::Application::Errors::DispatchIntakeFailure)
-      expect(intake_result.code).to eq("order_snapshot_inconsistent")
-    else
-      expect(intake_result).to be_a(Preparation::Application::UseCases::AcceptDispatch::Result)
-    end
-    expect(order.reload.status).to eq("cancelled")
+    expect(cancellation_status).to eq(409), cancellation_body.inspect
+    expect(cancellation_body.dig("error", "code")).to eq("refund_required")
+    expect(intake_result).to be_a(Preparation::Application::UseCases::AcceptDispatch::Result)
+    expect(order.reload.status).to eq("confirmed")
     expect(
-      Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by!(
-        order_id: order.id
-      )
-    ).to have_attributes(branch_id: branch.id)
+      Orders::Infrastructure::Persistence::OrderCancellationCaseRecord.where(order_id: order.id)
+    ).to be_empty
     expect(
-      Preparation::Infrastructure::Persistence::PreparationTicketRecord.where(order_id: order.id).count
-    ).to be <= 1
-    expect(
-      Preparation::Infrastructure::Persistence::ActiveRecordPreparationTicketReadModel.new
-        .list(
-          branch_reference: Preparation::Application::Contracts::BranchReference.new(branch.id),
-          status: nil,
-          cursor: nil,
-          limit: 100
-        )
-        .facts
-        .none? { |ticket| ticket.order_id == order.id.to_s }
-    ).to be(true)
+      Preparation::Infrastructure::Persistence::CancellationFenceRecord.where(order_id: order.id)
+    ).to be_empty
   ensure
     intake_worker&.join(5)
     cancellation_worker&.join(5)
   end
 
-  it "requires cancellation approval after preparation starts, fences work, and keeps Refund and remake distinct" do
+  it "serializes a cash settlement racing cancellation without contradictory state" do
+    order = create_supported_order_for_dispatch_race
+    cookie, csrf = sign_in_manager
+    open_cash_session
+    grant_workforce_capability("pos.payments.cash.confirm")
+    grant_workforce_capability("pos.orders.cancel")
+    ready = Queue.new
+    start = Queue.new
+
+    payment_worker = Thread.new do
+      integration = ActionDispatch::Integration::Session.new(Rails.application)
+      ready << true
+      start.pop
+      integration.post(
+        "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-attempts/cash-confirmations",
+        params: {},
+        headers: mutation_headers(cookie, csrf).merge(
+          "Idempotency-Key" => "payment-cancellation-race-payment"
+        ),
+        as: :json
+      )
+      [ integration.response.status, integration.response.parsed_body ]
+    ensure
+      ActiveRecord::Base.connection_pool.release_connection
+    end
+    cancellation_worker = Thread.new do
+      integration = ActionDispatch::Integration::Session.new(Rails.application)
+      ready << true
+      start.pop
+      integration.post(
+        cancellation_collection_path(order),
+        params: { data: { reason: "Customer cancelled during payment" } },
+        headers: mutation_headers(cookie, csrf).merge(
+          "Idempotency-Key" => "payment-cancellation-race-cancel"
+        ),
+        as: :json
+      )
+      [ integration.response.status, integration.response.parsed_body ]
+    ensure
+      ActiveRecord::Base.connection_pool.release_connection
+    end
+    2.times { ready.pop }
+    2.times { start << true }
+
+    payment_status, payment_body = payment_worker.value
+    cancellation_status, cancellation_body = cancellation_worker.value
+    expect([ payment_status, cancellation_status ].sort).to eq([ 201, 409 ]),
+      "payment=#{payment_body.inspect} cancellation=#{cancellation_body.inspect}"
+
+    if cancellation_status == 201
+      expect(order.reload.status).to eq("cancelled")
+      expect(payment_for(order).reload.funding_status).to eq("unpaid")
+      expect(
+        Orders::Infrastructure::Persistence::OrderCancellationCaseRecord.where(
+          order_id: order.id,
+          status: "executed"
+        )
+      ).to exist
+    else
+      expect(order.reload.status).to eq("confirmed")
+      expect(payment_for(order).reload.funding_status).to eq("fully_paid")
+      expect(
+        Orders::Infrastructure::Persistence::OrderCancellationCaseRecord.where(order_id: order.id)
+      ).to be_empty
+    end
+  ensure
+    payment_worker&.join(5)
+    cancellation_worker&.join(5)
+  end
+
+  it "rejects direct cancellation after payment and preparation have started" do
     order = create_order(total: 80_000, confirmed: true)
     cookie, csrf = sign_in_manager
     payment = make_paid(order, cookie, csrf)
@@ -166,102 +224,20 @@ RSpec.describe "Order operational recovery API", type: :request do
       params: { data: { reason: "Customer cancellation after preparation started" } },
       headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "paid-started-cancel-0001"),
       as: :json
-    expect(response).to have_http_status(:created), response.body
-    case_id = response.parsed_body.dig("data", "id")
-    expect(response.parsed_body.dig("data", "attributes")).to include(
-      "status" => "awaiting_approval",
-      "payment_state_snapshot" => "paid",
-      "preparation_state_snapshot" => "in_progress"
-    )
-
-    grant_workforce_capability("pos.orders.cancel.approve")
-    post "#{cancellation_collection_path(order)}/#{case_id}/approvals",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "paid-started-approval-0001"
-      ),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    expect(response.parsed_body.dig("data", "attributes")).to include(
-      "status" => "executed",
-      "refund_required" => { "amount" => "80000", "currency" => "VND" }
-    )
-    expect(order.reload.status).to eq("cancelled")
-    expect(Preparation::Infrastructure::Persistence::CancellationFenceRecord.find_by!(order_id: order.id))
-      .to have_attributes(order_cancellation_case_id: case_id)
-    expect(Preparation::Infrastructure::Persistence::CancellationConsequenceRecord.find_by!(
-      order_cancellation_case_id: case_id, preparation_item_id: item.id
-    )).to have_attributes(consequence_type: "waste", source_status: "in_progress")
-
-    expect do
-      Payments::Infrastructure::Persistence::PaymentAttemptRecord.create!(
-        payment_id: payment.id,
-        method: "cash",
-        status: "succeeded",
-        requested_amount: 80_000,
-        confirmed_amount: 80_000,
-        currency_code: "VND",
-        idempotency_key: "post-cancellation-payment-attempt",
-        confirmed_by_actor_id: manager.id,
-        confirmed_at: now,
-        created_at: now,
-        updated_at: now
-      )
-    end.to raise_error(ActiveRecord::StatementInvalid, /Cancelled Order cannot receive a new successful Payment/)
-
-    grant_workforce_capability("pos.preparation.remakes.request")
-    post remakes_path(order, case_id),
-      params: { data: { original_preparation_item_id: item.id, reason: "Replace affected drink" } },
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "remake-request-0001"),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    remake_id = response.parsed_body.dig("data", "id")
-
-    grant_workforce_capability("pos.preparation.remakes.approve")
-    post "#{remakes_path(order, case_id)}/#{remake_id}/approvals",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "remake-approve-0001"
-      ),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-
-    grant_workforce_capability("pos.preparation.remakes.execute")
-    post "#{remakes_path(order, case_id)}/#{remake_id}/queues",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "remake-queue-0001"),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("queued")
-
-    grant_workforce_capability("pos.orders.exceptions.close")
-    post "#{cancellation_collection_path(order)}/#{case_id}/closures",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "blocked-case-close-0001"
-      ),
-      as: :json
-    expect(response).to have_http_status(:conflict)
-    expect(response.parsed_body.dig("error", "details", "blockers"))
-      .to include("refund_not_succeeded", "remake_outstanding")
-
-    grant_workforce_capability("pos.preparation.remakes.execute")
-    post "#{remakes_path(order, case_id)}/#{remake_id}/completions",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "remake-complete-0001"),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    record_successful_refund(order, payment)
-
-    post "#{cancellation_collection_path(order)}/#{case_id}/closures",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "paid-case-close-0001"
-      ),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    expect(response.parsed_body.dig("data", "attributes", "status")).to eq("closed")
+    expect(response).to have_http_status(:conflict), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("refund_required")
+    expect(response.parsed_body.dig("error", "message"))
+      .to eq("Không thể hủy trực tiếp vì đơn có khoản thanh toán cần hoàn tiền hoặc đối soát.")
+    expect(order.reload.status).to eq("confirmed")
     expect(ticket.reload.status).to eq("in_progress")
+    expect(item.reload.status).to eq("in_progress")
+    expect(
+      Orders::Infrastructure::Persistence::OrderCancellationCaseRecord.where(order_id: order.id)
+    ).to be_empty
+    expect(
+      Preparation::Infrastructure::Persistence::CancellationFenceRecord.where(order_id: order.id)
+    ).to be_empty
+    expect(payment.reload.funding_status).to eq("fully_paid")
   end
 
   private
@@ -352,6 +328,19 @@ RSpec.describe "Order operational recovery API", type: :request do
   end
 
   def make_paid(order, cookie, csrf)
+    open_cash_session
+    grant_workforce_capability("pos.payments.cash.confirm")
+    post "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-attempts/cash-confirmations",
+      params: {},
+      headers: mutation_headers(cookie, csrf).merge(
+        "Idempotency-Key" => "operational-paid-attempt"
+      ),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    payment_for(order).reload
+  end
+
+  def open_cash_session
     drawer = CashManagement::Infrastructure::Persistence::CashDrawerRecord.create!(
       id: SecureRandom.uuid,
       brand_id: brand.id,
@@ -374,15 +363,6 @@ RSpec.describe "Order operational recovery API", type: :request do
       opened_at: now - 10.minutes,
       open_idempotency_key: "operational-recovery-cash-open"
     )
-    grant_workforce_capability("pos.payments.cash.confirm")
-    post "/api/v1/branches/#{branch.id}/orders/#{order.id}/payment-attempts/cash-confirmations",
-      params: {},
-      headers: mutation_headers(cookie, csrf).merge(
-        "Idempotency-Key" => "operational-paid-attempt"
-      ),
-      as: :json
-    expect(response).to have_http_status(:created), response.body
-    payment_for(order).reload
   end
 
   def create_started_preparation(order, payment)

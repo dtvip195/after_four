@@ -244,6 +244,7 @@ RSpec.describe "POS Payment operations API", type: :request do
     ).to eq(1)
 
     case_id = response.parsed_body.dig("data", "id")
+    start_separate_brand_operational_browser
     reviewer_cookie, reviewer_csrf = sign_in_reviewer
     grant_reviewer_capability("pos.payments.reconciliation.approve")
     approval_headers = reconciliation_headers(
@@ -828,6 +829,7 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response).to have_http_status(:created), response.body
     refund_id = response.parsed_body.dig("data", "id")
 
+    start_separate_brand_operational_browser
     reviewer_cookie, reviewer_csrf = sign_in_reviewer
     grant_reviewer_capability("pos.payments.refund.approve")
     approval_headers = 2.times.map do

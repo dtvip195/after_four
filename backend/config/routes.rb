@@ -71,6 +71,8 @@ Rails.application.routes.draw do
         post "platform/root/migration/confirmation", to: "platform_root_authentication#migration_confirm"
         get "owner/session", to: "owner_authentication#show"
         delete "owner/session", to: "owner_authentication#destroy"
+        get "owner/session/branches", to: "owner_branch_sessions#show"
+        patch "owner/session/branch", to: "owner_branch_sessions#update"
         post "owner/step-up/options", to: "owner_authentication#step_up_options"
         post "owner/step-up/verification", to: "owner_authentication#step_up_verify"
         get "owner/dashboard", to: "owner_dashboard#show"

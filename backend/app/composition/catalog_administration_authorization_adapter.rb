@@ -8,8 +8,10 @@ class CatalogAdministrationAuthorizationAdapter
 
   def call(identity_authorization:, operation:)
     capability = self.class.capability_for(operation)
-    unless Identity::Application::Contracts::BrandAuthorization.trusted?(identity_authorization) &&
-        identity_authorization.capability.equal?(capability)
+    workforce = Identity::Application::Contracts::BrandAuthorization.trusted?(identity_authorization)
+    owner = Identity::Application::Contracts::BusinessAuthorization.trusted?(identity_authorization) &&
+      identity_authorization.authority_kind == :brand_ownership
+    unless (workforce || owner) && identity_authorization.capability.equal?(capability)
       raise Catalog::Application::Errors::UnauthorizedAdministration
     end
 
@@ -22,6 +24,7 @@ class CatalogAdministrationAuthorizationAdapter
       correlation_id: identity_authorization.correlation_reference.to_s,
       assurance_reference: identity_authorization.assurance_reference.to_s,
       membership_reference: identity_authorization.membership_id,
+      authority_kind: owner ? :brand_ownership : :permission_profile,
       authorized_at: identity_authorization.evaluated_at
     )
   rescue KeyError

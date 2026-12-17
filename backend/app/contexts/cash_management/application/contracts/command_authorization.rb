@@ -18,7 +18,7 @@ module CashManagement
           authorize_movement: "pos.cash.movements.authorize",
           execute_movement: "pos.cash.movements.execute"
         }.freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_FORMAT = Domain::Entities::CashMovement::UUID_FORMAT
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

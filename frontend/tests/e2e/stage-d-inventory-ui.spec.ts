@@ -5,6 +5,7 @@ const materialId = "22222222-2222-4222-8222-222222222222"
 const recipeId = "33333333-3333-4333-8333-333333333333"
 const brandId = "44444444-4444-4444-8444-444444444444"
 const membershipId = "55555555-5555-4555-8555-555555555555"
+const effectiveCapabilities = ["pos.inventory.read"]
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-d-browser-csrf"))
@@ -14,6 +15,8 @@ test.beforeEach(async ({ page }) => {
       brand_id: brandId,
       branch_id: branchId,
       workforce_branch_membership_id: membershipId,
+      role_key: "staff",
+      effective_capabilities: effectiveCapabilities,
     },
   }))
   await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
@@ -26,6 +29,8 @@ test.beforeEach(async ({ page }) => {
       branch_timezone_name: "Asia/Ho_Chi_Minh",
       permission_profile_name: "Stage D test profile",
       permission_profile_version: 1,
+      role_key: "staff",
+      capability_codes: effectiveCapabilities,
     }],
     selected_membership_id: membershipId,
   }))
@@ -49,20 +54,20 @@ test("inventory workspace preserves unknown, unvalued, recipe approval and manag
 
   await page.goto("/inventory")
   await expect(page.getByRole("heading", { name: "Kho & giá vốn quản trị" })).toBeVisible()
-  await expect(page.getByText("Chưa có opening count đã duyệt")).toBeVisible()
+  await expect(page.getByText("Chưa có kiểm đếm đầu kỳ đã duyệt")).toBeVisible()
   await expect(page.getByText("Chưa khởi tạo", { exact: true })).toBeVisible()
   await expect(page.getByText("Thiếu bằng chứng giá")).toBeVisible()
 
-  await page.getByRole("tab", { name: "Recipe" }).click()
-  await expect(page.getByText("draft", { exact: true })).toBeVisible()
-  await expect(page.getByText("candidate BOM không tự động được duyệt", { exact: false })).toBeVisible()
+  await page.getByRole("tab", { name: "Công thức" }).click()
+  await expect(page.getByText("Nháp", { exact: true })).toBeVisible()
+  await expect(page.getByText("định mức nguyên liệu đề xuất không tự động được duyệt", { exact: false })).toBeVisible()
 
   await page.getByRole("tab", { name: "Giá vốn" }).click()
   await page.getByRole("button", { name: "Tải báo cáo giá vốn" }).click()
   await expect(page.getByText("Không khả dụng", { exact: true })).toHaveCount(1)
-  await expect(page.getByText("missing_input")).toHaveCount(1)
-  await expect(page.getByText("Management gross margin").locator("..")).toContainText("0.0 VND")
-  await expect(page.getByText("Management view, không phải kế toán/statutory reporting")).toBeVisible()
+  await expect(page.getByText("Thiếu dữ liệu đầu vào")).toHaveCount(1)
+  await expect(page.getByText("Biên lợi nhuận gộp quản trị").locator("..")).toContainText("0.0 VND")
+  await expect(page.getByText("Góc nhìn quản trị, không phải báo cáo kế toán theo luật định")).toBeVisible()
 })
 
 test("Stage D inventory fits phone, tablet and desktop with named touch-sized controls", async ({ page }) => {
@@ -103,16 +108,16 @@ test("Recipe authoring sends the backend snake-case component contract", async (
   })
 
   await page.goto("/inventory")
-  await page.getByRole("tab", { name: "Recipe" }).click()
-  await page.getByLabel("Catalog Variant UUID").fill(variantId)
-  await page.getByLabel("Batch yield quantity").fill("1")
-  await page.getByLabel("Yield unit").click()
-  await page.getByRole("option", { name: "each", exact: true }).click()
-  await page.getByLabel("Số serving trong batch").fill("1")
+  await page.getByRole("tab", { name: "Công thức" }).click()
+  await page.getByLabel("UUID biến thể danh mục").fill(variantId)
+  await page.getByLabel("Sản lượng mỗi mẻ").fill("1")
+  await page.getByLabel("Đơn vị sản lượng").click()
+  await page.getByRole("option", { name: "cái", exact: true }).click()
+  await page.getByLabel("Số khẩu phần mỗi mẻ").fill("1")
   await page.getByLabel("Bằng chứng công thức").fill("synthetic-browser-contract-test")
-  await page.getByLabel("Material 1").selectOption(materialId)
-  await page.getByLabel("Quantity 1").fill("20")
-  await page.getByRole("button", { name: "Ghi nhận authoritative" }).click()
+  await page.getByLabel("Vật tư 1").selectOption(materialId)
+  await page.getByLabel("Số lượng 1").fill("20")
+  await page.getByRole("button", { name: "Ghi nhận chính thức" }).click()
 
   await expect.poll(() => submittedBody).toEqual({
     data: {

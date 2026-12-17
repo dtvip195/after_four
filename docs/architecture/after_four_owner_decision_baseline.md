@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 **Scope:** Owner-confirmed business and architecture decisions. This baseline controls when older
 workshops, ballots, plans, ADR bodies, prototypes, or implementation reports conflict with it.
@@ -29,7 +29,8 @@ direction. Historical wording remains evidence only.
 
 ## 2. Identity and authentication
 
-`ODB-ID-01` — Root, Owner, and workforce are separate identity planes.
+`ODB-ID-01` — Root is an isolated identity/session plane. Owner identity remains distinct from
+workforce identity, but all ordinary browser users share the Brand Operational Session category.
 
 - Platform Root uses isolated PIN and TOTP controls. Exactly one persistent reusable TOTP Recovery Key
   may recover/re-enrol TOTP only. It cannot reset or recover the Root PIN.
@@ -39,7 +40,11 @@ direction. Historical wording remains evidence only.
   account or bypass PIN/TOTP policy.
 - Owner, Manager, and Staff authenticate with their own account credentials. Ordinary accounts do not
   require MFA.
-- Owner identity is separate from workforce identity and cannot perform POS operations.
+- There are exactly two non-mobile session categories: the isolated Platform Root Session and the
+  Brand Operational Session used by Owner, Manager, and Staff. Opaque server-side sessions remain.
+- Owner may perform Brand and POS operations through current `OwnerBrandAssignment` authority. Owner
+  never needs, receives, or edits a Manager/Staff grant, and ownership grants no Platform Root authority.
+- Mobile session consolidation remains outside this decision.
 
 ## 3. Ownership
 
@@ -65,16 +70,32 @@ direction. Historical wording remains evidence only.
 
 ## 4. Workforce authorization
 
-`ODB-AUTHZ-01` — Permission Profiles are the sole runtime POS authorization authority.
+`ODB-AUTHZ-01` — Brand ownership and pinned operational role revisions are the two runtime Brand/POS
+authority sources.
 
 - Every workforce account belongs to exactly one Brand.
-- An account may have multiple Branch memberships only within that Brand.
-- Each membership pins one published or superseded immutable Permission Profile revision.
+- Every Brand has exactly two default operational role definitions: `staff` (Nhân viên) and `manager`
+  (Quản lý). Owner is not an ordinary role definition.
+- Manager explicitly inherits the pinned Staff revision and adds approved management capabilities.
+  Role-name comparisons never authorize.
+- Each workforce membership pins one published or superseded immutable Permission Profile revision.
 - Authorization requires the authenticated workforce session, selected same-Brand active membership,
   eligible Branch/profile/revision state, and the exact operation capability.
-- Manager and Staff classifications are descriptive; titles grant no capability.
+- Legacy account classification remains descriptive. The membership's pinned default-role revision (or
+  retained compatibility profile) is authoritative.
+- Owner authorization requires a current Owner session, active same-Brand `OwnerBrandAssignment`, and
+  same-Brand resource ancestry on every request. It is derived from ownership, not an editable grant.
 - Branch assignment and Employee linkage provide workforce evidence, not authorization by themselves.
 - Client-supplied actor, Brand, Branch, role, capability, or price facts are never authority.
+
+Manager and Staff may retain multiple same-Brand Branch memberships and explicitly switch among active
+assignments. Owner explicitly selects one active same-Brand Branch in server-side session state before
+Brand operational or POS access and may switch among all active Branches in the owned Brand. Staff
+Order reads are Branch-wide for the current calendar day in the Branch business timezone; Manager and
+Owner retain unrestricted selected-Branch history. Orders are never hard-deleted. Eligible unpaid
+Draft, confirmed, held, or expired Orders without Preparation evidence may instead be cancelled with
+a required reason and immutable actor/time/state evidence; paid, financially unknown, Preparation-linked,
+empty-Draft, and other-state cancellations fail closed.
 
 ## 5. Owner Dashboard and onboarding
 

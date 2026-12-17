@@ -42,7 +42,7 @@ module IdentityComposition
   end
 
   def brand_authorization_use_case(
-    authority: AccessControl::Infrastructure::Adapters::ActiveRecordBranchPermissionAuthority.new,
+    authority: AccessControlComposition.branch_permission_authority,
     clock: -> { Time.now.utc }
   )
     Identity::Application::UseCases::AuthorizeBrandOperation.new(
@@ -57,9 +57,16 @@ module IdentityComposition
 
   def workforce_branch_context_use_case
     Identity::Application::UseCases::ManageWorkforceBranchContext.new(
-      membership_reader:
-        AccessControl::Infrastructure::Adapters::ActiveRecordWorkforceBranchMembershipReader.new,
+      membership_reader: AccessControlComposition.workforce_branch_membership_reader,
       session_store: dependencies.session_store
+    )
+  end
+
+  def owner_branch_context_use_case
+    Identity::Application::UseCases::ManageOwnerBranchContext.new(
+      directory: OwnerBranchContextDirectoryAdapter.new,
+      session_store:
+        Identity::Infrastructure::Adapters::ActiveRecordOwnerSessionBranchContext.new
     )
   end
 end

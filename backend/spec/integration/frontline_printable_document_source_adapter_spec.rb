@@ -38,11 +38,13 @@ RSpec.describe FrontlinePrintableDocumentSourceAdapter do
     )
   end
   let(:funding_status) { "fully_paid" }
+  let(:read_scope) { instance_double(Orders::Application::Contracts::OrderReadScope) }
+  let(:order_query) do
+    double("order query", call: double("order result", found?: true, order: order))
+  end
 
   before do
-    allow(OrderingComposition).to receive(:order_read_query).and_return(
-      double("order query", call: double("order result", found?: true, order: order))
-    )
+    allow(OrderingComposition).to receive(:order_read_query).and_return(order_query)
     allow(PaymentComposition).to receive(:payment_status_query).and_return(
       double("payment query", call: double("payment result", found?: true, payment: payment))
     )
@@ -52,7 +54,8 @@ RSpec.describe FrontlinePrintableDocumentSourceAdapter do
     document = adapter.fetch(
       source_kind: "customer_receipt",
       source_id: order_id,
-      branch_id: branch_id
+      branch_id: branch_id,
+      read_scope: read_scope
     )
 
     expect(document).to have_attributes(
@@ -80,6 +83,25 @@ RSpec.describe FrontlinePrintableDocumentSourceAdapter do
         "note" => "Ít ngọt"
       }
     ])
+    expect(order_query).to have_received(:call).with(
+      branch_reference: have_attributes(value: branch_id),
+      order_reference: have_attributes(value: order_id),
+      read_scope: read_scope
+    )
+    expect(PaymentComposition).to have_received(:payment_status_query).with(read_scope: read_scope)
+  end
+
+  it "conceals a receipt source outside the trusted Order read scope" do
+    allow(order_query).to receive(:call).and_return(double("hidden order", found?: false))
+
+    expect do
+      adapter.fetch(
+        source_kind: "customer_receipt",
+        source_id: order_id,
+        branch_id: branch_id,
+        read_scope: read_scope
+      )
+    end.to raise_error(Operations::Application::Ports::PrintableDocumentSource::NotFound)
   end
 
   context "when the authoritative Payment is not eligible" do
@@ -90,7 +112,8 @@ RSpec.describe FrontlinePrintableDocumentSourceAdapter do
         adapter.fetch(
           source_kind: "customer_receipt",
           source_id: order_id,
-          branch_id: branch_id
+          branch_id: branch_id,
+          read_scope: read_scope
         )
       end.to raise_error(Operations::Application::Ports::PrintableDocumentSource::NotPrintable)
     end

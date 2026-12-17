@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import {
   addCustomerServiceNote,
   anonymizeCustomer,
@@ -59,7 +59,7 @@ function finiteLabel(labels: Readonly<Record<string, string>>, value: string, fa
 
 function CustomersPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
-  const { commandReady } = useAuth()
+  const { commandReady } = useBrandOperationalAuth()
   const { busySlot, commandError, runCommand, unknownOutcome } = useCommandIntent()
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<CustomerSummary[]>([])

@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 **Scope:** Current business vocabulary, ownership, boundaries, and invariants. Physical tables are
 documented in the Data Dictionary.
@@ -14,10 +14,11 @@ flowchart TD
   ROOT[Platform Root] -->|governs| BRAND[Brand]
   BRAND -->|contains| BRANCH[Branch]
   BRAND --> OWNER[Equal Owners]
+  OWNER -->|OwnerBrandAssignment authority| OPS
   BRAND --> ACCOUNT[Workforce Accounts]
   ACCOUNT --> MEMBERSHIP[Branch Membership]
   BRANCH --> MEMBERSHIP
-  MEMBERSHIP --> PROFILE[Published Permission Profile Revision]
+  MEMBERSHIP --> PROFILE[Published Role/Profile Revision]
   BRANCH --> OPS[POS & Operations]
 ```
 
@@ -31,13 +32,14 @@ ownership, or authorization scope.
 | Platform Root | Singleton platform-governance identity, isolated from business operations |
 | Brand | Business ownership and server-side isolation boundary |
 | Branch | Physical operating location owned directly by one Brand |
-| Owner | Separate Brand-administration identity assigned to at most one Brand |
+| Owner | Separate identity assigned to at most one Brand; ownership authority covers that Brand and its Branches |
 | Workforce account | Manager/Staff credential identity belonging to one Brand |
 | Employee | Workforce employment/profile record; not a credential or permission |
 | Employee Branch Assignment | Effective-dated eligibility to work at a Branch; grants no capability |
 | Workforce Branch Membership | Account/Branch relationship pinned to a Permission Profile revision |
-| Permission Profile | Named policy with immutable revisions and explicit operation/report grants |
-| Session | Opaque server-side authentication state; it never contains client-authoritative scope |
+| Default operational role | Brand-scoped `staff` or `manager` Permission Profile; Manager pins Staff as parent |
+| Permission Profile | Named compatibility/custom policy with immutable revisions and explicit operation/report grants |
+| Brand Operational Session | Opaque ordinary browser session category used by Owner, Manager and Staff; it never contains client-authoritative authority claims |
 
 ## Bounded contexts
 
@@ -64,7 +66,8 @@ and so on). The collection directory `backend/app/contexts/` is not a `Contexts`
 
 ## Identity invariants
 
-- Root, Owner, and workforce credentials and sessions are non-interchangeable.
+- Root credentials/session category are isolated. Owner and workforce credentials remain
+  non-interchangeable actor adapters inside the shared Brand Operational Session category.
 - One active Root record is enforced by PostgreSQL.
 - Owner assignment is unique by Owner and may point to only one Brand.
 - Only Platform Root may create an Owner identity or authorize an Owner Brand assignment; existing
@@ -75,6 +78,8 @@ and so on). The collection directory `backend/app/contexts/` is not a `Contexts`
   evidence and are not current admission authority.
 - A workforce account has one immutable Brand parent.
 - A workforce membership, its Branch, account, profile, and revision must share the same Brand.
+- Every Brand owns exactly one `staff` and one `manager` default role definition. Manager inherits the
+  pinned Staff revision; Owner authority is not represented by either role.
 - A User–Employee link and Employee Branch Assignment never confer a POS capability.
 
 ## Sales and fulfillment

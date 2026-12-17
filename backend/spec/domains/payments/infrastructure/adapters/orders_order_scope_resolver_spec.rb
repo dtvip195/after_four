@@ -18,7 +18,8 @@ RSpec.describe Payments::Infrastructure::Adapters::OrdersOrderScopeResolver do
       )
     )
 
-    result = described_class.new(order_query: query).resolve(
+    read_scope_factory = OrderingInternalOrderReadScopeAdapter.new
+    result = described_class.new(order_query: query, read_scope_factory:).resolve(
       branch_reference: payments_contracts::BranchReference.new(branch_id),
       order_reference: payments_contracts::OrderReference.new(order_id)
     )
@@ -26,7 +27,8 @@ RSpec.describe Payments::Infrastructure::Adapters::OrdersOrderScopeResolver do
     expect(result).to be_found
     expect(query).to have_received(:call).with(
       branch_reference: orders_contracts::BranchReference.new(branch_id),
-      order_reference: orders_contracts::OrderReference.new(order_id)
+      order_reference: orders_contracts::OrderReference.new(order_id),
+      read_scope: satisfy { |scope| orders_contracts::OrderReadScope.trusted?(scope) && scope.mode == :all }
     )
   end
 end

@@ -13,7 +13,8 @@ module PlatformAdministrationComposition
         audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
         target_directory: PlatformAdministrationPersistenceComposition.target_directory,
         transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary,
-        runtime_configuration: PlatformAdministrationRuntimeConfiguration.new
+        runtime_configuration: PlatformAdministrationRuntimeConfiguration.new,
+        brand_role_provisioner: BrandRoleProvisioningAdapter.new
       ),
       root_authorization: PlatformRootAuthorization.new
     )

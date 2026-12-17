@@ -48,7 +48,7 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
 
   def create_membership(branch)
     AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user:,
+      user_id: user.id,
       brand_id: brand.id,
       branch_id: branch.id,
       permission_profile_revision: revision,
@@ -150,7 +150,7 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
       password: "other correct horse battery staple"
     )
     foreign_membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.create!(
-      user: other_user,
+      user_id: other_user.id,
       brand_id: brand.id,
       branch_id: first_branch.id,
       permission_profile_revision: revision,

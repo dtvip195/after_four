@@ -9,7 +9,9 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/v1/owner/session") {
-      await route.fulfill({ json: { session: { owner_identity_id: ownerId, brand_id: brandId } } })
+      await route.fulfill({ json: {
+        session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
+      } })
       return
     }
     if (path === "/api/v1/owner/brand/branches") {
@@ -59,7 +61,9 @@ test("Owner Platform validates Branch and workforce input locally without API tr
     const path = new URL(request.url()).pathname
     if (request.method() !== "GET") mutationRequests += 1
     if (path === "/api/v1/owner/session") {
-      await route.fulfill({ json: { session: { owner_identity_id: ownerId, brand_id: brandId } } })
+      await route.fulfill({ json: {
+        session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
+      } })
       return
     }
     if (path === "/api/v1/owner/brand/branches") {
@@ -78,7 +82,7 @@ test("Owner Platform validates Branch and workforce input locally without API tr
   await expect(branchButton).toBeEnabled()
   await branchButton.click()
   await expect(page.getByLabel("Tên chi nhánh")).toHaveAttribute("aria-invalid", "true")
-  await expect(page.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên Branch.")
+  await expect(page.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên chi nhánh.")
 
   const accountButton = page.getByRole("button", { name: "Tạo tài khoản" })
   await expect(accountButton).toBeEnabled()

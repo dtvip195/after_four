@@ -2,18 +2,20 @@
 
 **Document status:** CANONICAL
 
-**Last reconciled:** 2026-12-16
+**Last reconciled:** 2026-12-17
 
 ## Identity planes
 
-| Plane | Credential/session | Business scope | Forbidden substitution |
+| Identity/authority | Credential/session | Business scope | Forbidden substitution |
 |---|---|---|---|
 | Platform Root | PIN + TOTP; isolated Root session and Root-only WebAuthn controls | Platform governance operations | Owner or workforce session |
-| Owner | Owner ID + password; Owner session and password reauthentication | one active Owner Brand Assignment | POS/workforce access |
-| Workforce | Brand + account ID + password; workforce session | selected Branch membership | Owner/Root authority |
+| Owner | Owner ID + password; Brand Operational Session and password reauthentication | one active Owner Brand Assignment; all Branches of that Brand | editable role grant or Root authority |
+| Workforce | Brand + account ID + password; Brand Operational Session | selected Branch membership and pinned role/profile revision | Owner/Root authority |
 
-Credentials, cookies/tokens, session tables, controllers, and authorization contracts are separate. A
-session from one plane is invalid in another plane.
+Root credentials, cookie, session table, controller and context remain isolated. Owner and workforce
+credentials and persistence adapters remain actor-specific, but newly issued browser sessions use the
+single Brand Operational Session cookie category. An Owner credential cannot authenticate a workforce
+identity, and a workforce credential cannot manufacture ownership.
 
 ## Root recovery
 
@@ -30,8 +32,10 @@ active for the resource Brand. Brand context is derived from that assignment, ne
 untrusted request field. Suspension denies Dashboard, Growth, and administration.
 
 Protected Owner commands use password reauthentication bound to the current Owner session/action. This
-is step-up, not mandatory MFA. Owner credentials never enter workforce Branch selection or POS
-authorization.
+is step-up, not mandatory MFA. Owner authority is never converted into a workforce membership. The
+ownership Branch resolver verifies same-Brand ancestry directly. ADR-0028 requires an explicit
+server-selected active Owner Branch for POS entry; every request revalidates that Branch against the
+current ownership relationship and resource ancestry.
 
 Platform Root alone creates Owner identities and authorizes Brand assignment invitations. Existing
 Owners, Manager/Staff accounts, and public clients cannot invoke that authority and do not vote on
@@ -62,7 +66,7 @@ For a workforce operation, deny unless all are true:
 3. account, Branch, membership, profile, and revision share one Brand;
 4. Branch and membership are eligible for the operation;
 5. revision is published or superseded and is the revision pinned by the membership;
-6. the revision contains the exact capability code;
+6. the pinned same-Brand revision chain contains the exact capability code;
 7. any operation-specific resource ancestry and state guards pass.
 
 Report operations additionally enforce category, period, and Branch-scope dimensions from the pinned
@@ -72,12 +76,12 @@ revision. `all` in one dimension never expands another dimension.
 
 The following never authorize an operation by themselves:
 
-- Manager/Staff classification;
+- Manager/Staff account classification or role-name text;
 - Employee record or Employee Branch Assignment;
 - User–Employee link;
 - UI visibility;
 - request actor/role/capability claims;
-- Owner identity or prior Owner approval;
+- Owner identity without a current same-Brand assignment and session;
 - audit evidence from another action;
 - client-calculated Price, total, status, or ancestry.
 
@@ -87,7 +91,8 @@ The following never authorize an operation by themselves:
 - Owner assignment suspension blocks Owner access without converting the identity into workforce.
 - Revoked, expired, replayed, or concurrently consumed Owner assignment invitations cannot create an
   assignment.
-- Membership/profile changes affect authorization through explicit lifecycle and revision rules.
+- Membership/profile changes affect the next authorization decision because no client/session role
+  claim is trusted. Ending or suspending a membership denies immediately.
 - Cross-Brand assignment or membership is rejected by Application validation and composite database
   constraints.
 - Unavailable or inconsistent evidence fails closed.
@@ -99,7 +104,8 @@ The executable catalogue lives in
 POS and Brand-operation capability value objects. Business contexts map each command or query to one
 exact catalogue code. The [Permission Capability Inventory](after_four_permission_capability_inventory.md)
 records every active identifier, its enforcement path, the three inactive identifiers, and historical
-data treatment.
+data treatment. The [Brand Role Permission Mapping](after_four_brand_role_permission_mapping.md)
+records all 78 identifiers against business capability, role defaults, scope, risk and compatibility.
 
 ## Audit
 

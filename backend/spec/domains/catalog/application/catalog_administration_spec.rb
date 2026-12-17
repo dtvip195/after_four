@@ -23,6 +23,7 @@ RSpec.describe "Catalog administration Application" do
       correlation_id: SecureRandom.uuid,
       assurance_reference: SecureRandom.uuid,
       membership_reference: SecureRandom.uuid,
+      authority_kind: :permission_profile,
       authorized_at: now
     )
   end

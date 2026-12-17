@@ -14,7 +14,7 @@ module Orders
           table_reference_change: "pos.orders.update",
           confirm: "pos.orders.confirm"
         }.freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_FORMAT = Domain::Aggregates::Order::UUID_FORMAT
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

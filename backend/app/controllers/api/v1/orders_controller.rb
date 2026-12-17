@@ -12,7 +12,8 @@ module Api
         return unless authorize_pos_business!(
           capability: Identity::Domain::ValueObjects::PosCapability::ORDERS_READ,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          require_order_read_scope: true
         )
 
         page_request = order_page_request(branch_reference.value)
@@ -20,7 +21,8 @@ module Api
 
         result = OrderingComposition.orders_read_query.call(
           branch_reference: Orders::Application::Contracts::BranchReference.new(branch_reference.value),
-          page_request: page_request
+          page_request: page_request,
+          read_scope: current_order_read_scope
         )
         if result.found?
           next_cursor = order_cursor_codec.encode(
@@ -53,12 +55,14 @@ module Api
         return unless authorize_pos_business!(
           capability: Identity::Domain::ValueObjects::PosCapability::ORDERS_READ,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          require_order_read_scope: true
         )
 
         result = OrderingComposition.order_read_query.call(
           branch_reference: Orders::Application::Contracts::BranchReference.new(branch_reference.value),
-          order_reference: order_reference
+          order_reference: order_reference,
+          read_scope: current_order_read_scope
         )
         return render_api_success(data: OrderPresenter.render(result.order)) if result.found?
         return render_resource_not_found if result.not_found? || result.invalid?

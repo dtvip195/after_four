@@ -66,12 +66,14 @@ class CustomerLoyaltyOperations
     Result.new(data: customer.merge(loyalty: loyalty), replayed: false)
   end
 
-  def purchase_history(authorization:, customer_id:)
+  def purchase_history(authorization:, customer_id:, read_scope:)
     authorize_customer!(authorization, :read)
     customer_repository.profile_for_operation(
       brand_id: authorization.brand_id, customer_id: customer_id
     )
-    Result.new(data: history_reader.call(authorization: authorization, customer_id: customer_id), replayed: false)
+    Result.new(data: history_reader.call(
+      authorization:, customer_id:, read_scope:
+    ), replayed: false)
   end
 
   def correct(authorization:, customer_id:, attributes:, expected_version:)

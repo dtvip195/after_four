@@ -13,14 +13,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useAuth } from "@/features/auth/auth-context"
+import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 
 type AppHeaderProps = {
   pageTitle: string
 }
 
 function AppHeader({ pageTitle }: AppHeaderProps) {
-  const { session, signOut } = useAuth()
+  const { authorityKind, session, signOut } = useBrandOperationalAuth()
   const navigate = useNavigate()
   const [signOutError, setSignOutError] = useState<string | null>(null)
   return (
@@ -64,7 +64,7 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
               onSelect={() => {
                 setSignOutError(null)
                 void signOut()
-                  .then(() => navigate("/sign-in", { replace: true }))
+                  .then(() => navigate(authorityKind === "owner" ? "/owner/sign-in" : "/sign-in", { replace: true }))
                   .catch((caught: unknown) => {
                     setSignOutError(caught instanceof Error ? caught.message : "Không thể xác nhận đăng xuất.")
                   })

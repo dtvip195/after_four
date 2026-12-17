@@ -34,6 +34,7 @@ module Api
 
       SUBJECT_LABELS = {
         "menu" => "thực đơn", "availability" => "khả dụng món", "orders" => "đơn hàng",
+        "orders history" => "lịch sử đơn hàng",
         "orders exceptions" => "ngoại lệ đơn hàng", "orders cancel" => "hủy đơn hàng",
         "payments" => "thanh toán", "payments cash" => "thanh toán tiền mặt",
         "payments evidence" => "bằng chứng thanh toán", "payments bank" => "thanh toán ngân hàng",

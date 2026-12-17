@@ -1,5 +1,7 @@
 import { messages } from "@after-four/contracts"
 
+import { clearOwnerCsrfToken, hasOwnerCsrfToken, ownerCsrfToken, storeOwnerCsrfToken } from "@/lib/api-client"
+import { array, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
 type IntentValue = boolean | number | string | null | IntentValue[] | { [key: string]: IntentValue }
@@ -11,13 +13,11 @@ type BusinessActionIntent = {
   attributes: Record<string, IntentValue>
 }
 
-const ownerCsrfKey = "after-four.owner-csrf-token"
-
 async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; csrf?: boolean; headers?: Record<string, string> } = {}) {
   const headers = new Headers({ Accept: "application/json", ...options.headers })
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
   if (options.csrf) {
-    const token = sessionStorage.getItem(ownerCsrfKey)
+    const token = ownerCsrfToken()
     if (!token) throw new PlatformApiError(422, "csrf_unavailable", messages.authentication.errors.csrf_unavailable)
     headers.set("X-Owner-CSRF-Token", token)
   }
@@ -38,7 +38,11 @@ async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "
 async function readOwnerSession() {
   const session = asRecord(asRecord(await ownerRequest("/api/v1/owner/session")).session)
   if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
-  return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id }
+  return {
+    ownerIdentityId: session.owner_identity_id,
+    brandId: session.brand_id,
+    selectedBranchId: optionalString(session.selected_branch_id),
+  }
 }
 
 async function signInOwner(brandId: string, ownerId: string, password: string) {
@@ -46,13 +50,41 @@ async function signInOwner(brandId: string, ownerId: string, password: string) {
     method: "POST", body: { brand_id: brandId, owner_id: ownerId, password },
   })).session)
   if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string" || typeof session.csrf_token !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
-  sessionStorage.setItem(ownerCsrfKey, session.csrf_token)
-  return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id }
+  storeOwnerCsrfToken(session.csrf_token)
+  return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id, selectedBranchId: null }
+}
+
+function decodeOwnerBranchContext(value: unknown) {
+  const item = resource(value, "owner_branch_context")
+  const attributes = item.attributes
+  return {
+    selectedBranchId: optionalString(attributes.selected_branch_id),
+    roleKey: oneOf(attributes.role_key, ["owner"] as const),
+    effectiveCapabilities: array(attributes.capability_codes).map(string),
+    branches: array(attributes.branches).map((value) => {
+      const branch = record(value)
+      return {
+        id: string(branch.id),
+        name: string(branch.name),
+        timezoneName: string(branch.timezone_name),
+      }
+    }),
+  }
+}
+
+async function readOwnerBranchContext() {
+  return decodeOwnerBranchContext(asRecord(await ownerRequest("/api/v1/owner/session/branches")).data)
+}
+
+async function selectOwnerBranch(branchId: string) {
+  return decodeOwnerBranchContext(asRecord(await ownerRequest("/api/v1/owner/session/branch", {
+    method: "PATCH", csrf: true, body: { branch_id: branchId },
+  })).data)
 }
 
 async function signOutOwner() {
   await ownerRequest("/api/v1/owner/session", { method: "DELETE", csrf: true })
-  sessionStorage.removeItem(ownerCsrfKey)
+  clearOwnerCsrfToken()
 }
 
 async function ownerStepUp(actionCode: string, targetId?: string, intent?: BusinessActionIntent) {
@@ -213,14 +245,15 @@ async function endPermissionAssignment(membershipId: string, reason: string) {
   })
 }
 
-function clearOwnerCsrf() { sessionStorage.removeItem(ownerCsrfKey) }
-function hasOwnerCsrf() { return Boolean(sessionStorage.getItem(ownerCsrfKey)) }
+function clearOwnerCsrf() { clearOwnerCsrfToken() }
+function hasOwnerCsrf() { return hasOwnerCsrfToken() }
 
 export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, commandOwnerAdministration,
   assignPermissionProfile, createOwnerBrandAccount, createOwnerBrandBranch, createPermissionProfile,
   commandOwnerAdministrationWithStepUp,
   endPermissionAssignment,
   hasOwnerCsrf, readOwnerAdministration, readOwnerSession,
+  readOwnerBranchContext, selectOwnerBranch,
   readOwnerDashboard,
   publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
   recoverWorkforceAccount, signInOwner, signOutOwner, ownerRequest }

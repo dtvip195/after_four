@@ -3,7 +3,7 @@ module Reporting
     module Contracts
       class DailyClosingAuthorization
         OPERATIONS = %i[read prepare finalize].freeze
-        AUTHORITY_KINDS = %i[permission_profile].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER

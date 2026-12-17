@@ -32,11 +32,13 @@ module Api
         )
         return render_result(result) unless result.success?
 
+        revoke_existing_brand_operational_session
         cookies[owner_cookie_name] = owner_cookie_options.merge(value: result.payload.fetch(:cookie_value))
         render json: {
           session: {
             owner_identity_id: result.payload.fetch(:owner_identity_id),
             brand_id: result.payload.fetch(:brand_id),
+            selected_branch_id: nil,
             csrf_token: result.payload.fetch(:csrf_token)
           }
         }, status: :created
@@ -47,14 +49,23 @@ module Api
           session: {
             owner_identity_id: current_owner_context.owner_identity_id,
             brand_id: current_owner_context.brand_id,
+            selected_branch_id: current_owner_context.selected_branch_id,
             session_id: current_owner_context.session_id
           }
         }
       end
 
       def destroy
-        owner_authentication.call(operation: :sign_out, cookie_value: cookies[owner_cookie_name])
+        owner_authentication.call(operation: :sign_out, cookie_value: owner_cookie_value)
         cookies.delete(owner_cookie_name, owner_cookie_options.except(:value, :expires))
+        cookies.delete(
+          Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name,
+          owner_cookie_options.except(:value, :expires)
+        )
+        cookies.delete(
+          Rails.configuration.x.identity.legacy_workforce_session_cookie_name,
+          owner_cookie_options.except(:value, :expires)
+        )
         head :no_content
       end
 
@@ -100,6 +111,21 @@ module Api
         )
       rescue ActionController::ParameterMissing, ArgumentError, KeyError, TypeError
         nil
+      end
+
+      def revoke_existing_brand_operational_session
+        existing_brand_operational_cookie_values.each do |existing|
+          owner_authentication.call(operation: :sign_out, cookie_value: existing)
+          IdentityComposition.sign_out_use_case.call(cookie_value: existing)
+        end
+      end
+
+      def existing_brand_operational_cookie_values
+        [
+          cookies[owner_cookie_name],
+          cookies[Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name],
+          cookies[Rails.configuration.x.identity.legacy_workforce_session_cookie_name]
+        ].filter_map(&:presence).uniq
       end
 
       def render_invalid_command_intent

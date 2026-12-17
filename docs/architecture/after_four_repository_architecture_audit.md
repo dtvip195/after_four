@@ -14,7 +14,10 @@ and documentation.
 The active repository now implements `Platform Root → Brand → Branch → POS & Operations`. Organization
 is absent from the active schema, runtime namespaces, APIs, authorization, frontend, mobile contracts,
 fixtures, and operational scripts. Owner identity is separate from POS workforce identity. Permission
-Profile membership is the single runtime POS authorization authority.
+Profile membership is the runtime POS authority for Manager and Staff. Active Brand ownership is the
+separate runtime authority for an Owner across every active Branch of that Brand. Both paths require a
+server-selected active Branch, exact capability, resource ancestry, and request-time revalidation;
+Platform Root grants neither path.
 
 ## Audit method
 
@@ -35,7 +38,7 @@ Exact commands and observed results belong in the review handoff, not this durab
 |---|---|---|
 | Organization parent/runtime tenant | Duplicate ancestry and client-visible authority | Removed; direct Brand/Branch ancestry is enforced |
 | Multiple current Owner relationship models | Conflicting ownership truth and approval paths | `owner_brand_assignments` is the sole current relation; legacy assignment/governance evidence is preserved immutably |
-| Owner credentials in POS | Privilege inheritance across identity planes | Removed; POS requires workforce session and membership |
+| Synthetic Owner role or workforce substitution in POS | Privilege inheritance across identity planes | Removed; Owner POS authority derives only from current active Brand ownership, while Manager/Staff require workforce membership and exact Permission Profile capability |
 | Role Assignment/title-derived authority | Multiple authorization engines | Removed; exact Permission Profile grant is authoritative |
 | Business WebAuthn and action MFA | Unapproved ordinary-account MFA and duplicate assurance state | Removed; Root-only WebAuthn remains isolated |
 | Transitional operational-tenant bridges | Hidden compatibility architecture | Removed from schema, code, routes, and scripts |
@@ -49,8 +52,8 @@ Exact commands and observed results belong in the review handoff, not this durab
 - Backend contexts are top-level Ruby namespaces under `backend/app/contexts/` and follow ADR-0011.
 - PostgreSQL `structure.sql` and active migrations are executable schema authority.
 - The web and mobile applications consume Brand/Branch resources and never manufacture authorization.
-- Owner Dashboard, Growth, Branch onboarding, permission administration, and platform administration
-  remain separate from POS operations.
+- Owner Dashboard, Growth, Branch onboarding, and permission administration remain distinct workflows;
+  current ownership may also authorize Owner POS operations without manufacturing workforce identity.
 
 ## Documentation classification
 

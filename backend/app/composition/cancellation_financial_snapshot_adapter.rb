@@ -1,29 +1,44 @@
 class CancellationFinancialSnapshotAdapter
   Snapshot = Orders::Application::Ports::CancellationFinancialReader::Snapshot
+  SNAPSHOT_SQL = <<~SQL.freeze
+    SELECT * FROM public.payment_order_cancellation_financial_snapshot(
+      ?::varchar, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::varchar,
+      ?::varchar, ?::uuid, ?::uuid, ?::uuid, ?::timestamptz, ?::uuid
+    )
+  SQL
 
-  def call(brand_id:, branch_id:, order_id:)
-    payment = Payments::Infrastructure::Persistence::PaymentRecord.find_by(order_id: order_id)
-    return Snapshot.new(
-      state: "unpaid", refundable_amount: 0, currency_code: "VND",
-      successful_refund_amount: 0, blockers: [].freeze
-    ) unless payment
-
-    blockers = []
-    blockers << "payment_outcome_unknown" if payment.attempt_activity != "idle" ||
-      payment.payment_attempt_records.where(status: %w[initiated pending unknown]).exists?
-    blockers << "reconciliation_open" if
-      Payments::Infrastructure::Persistence::ReconciliationCaseRecord.where(
-        payment_id: payment.id, status: "open"
-      ).exists?
-    refunds = Payments::Infrastructure::Persistence::RefundRecord.where(payment_id: payment.id)
-    blockers << "refund_outstanding" if refunds.where.not(status: "succeeded").exists?
-    state = blockers.any? { |item| %w[payment_outcome_unknown reconciliation_open].include?(item) } ?
-      "unknown" : (payment.successful_amount.positive? ? "paid" : "unpaid")
+  def call(authorization:, order_id:, session_secret:)
+    row = ApplicationRecord.connection.select_one(
+      ApplicationRecord.sanitize_sql_array([
+        SNAPSHOT_SQL,
+        session_secret,
+        authorization.actor_id,
+        authorization.brand_id,
+        authorization.branch_id,
+        authorization.session_id,
+        authorization.capability,
+        authorization.authority_kind.to_s,
+        authorization.membership_reference,
+        authorization.employee_reference,
+        authorization.assurance_reference,
+        authorization.authorized_at,
+        order_id
+      ])
+    ).fetch_values(
+      "financial_state", "refundable_amount", "currency_code",
+      "successful_refund_amount", "blockers"
+    )
+    raw_blockers = row.fetch(4)
+    blockers = if raw_blockers.is_a?(Array)
+      raw_blockers
+    else
+      PG::TextDecoder::Array.new.decode(raw_blockers)
+    end
     Snapshot.new(
-      state: state,
-      refundable_amount: [ payment.successful_amount - payment.refunded_amount, 0 ].max,
-      currency_code: payment.currency_code,
-      successful_refund_amount: refunds.where(status: "succeeded").sum(:amount),
+      state: row.fetch(0),
+      refundable_amount: Integer(row.fetch(1)),
+      currency_code: row.fetch(2),
+      successful_refund_amount: Integer(row.fetch(3)),
       blockers: blockers.freeze
     )
   end

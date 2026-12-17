@@ -3,23 +3,52 @@ module CatalogAdministrationAuthorization
 
   included do
     attr_reader :current_catalog_identity_authorization
+    self.owner_brand_operational_session_enabled = true
   end
 
   private
 
   def authorize_catalog_administration!(operation:)
     capability = CatalogAdministrationAuthorizationAdapter.capability_for(operation)
-    authorization_request = Identity::Application::Contracts::BrandAuthorizationRequest.new(
-      context: current_authorization_context,
-      capability:,
-      correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
-        catalog_correlation_reference
+    selected_branch = if owner_operational_session?
+      current_authorization_context.selected_branch_id
+    else
+      current_authorization_context.branch_id
+    end
+    resource_branch = params[:branch_id].presence || selected_branch
+    unless selected_branch && resource_branch == selected_branch
+      render_resource_not_found
+      return false
+    end
+    result = if owner_operational_session?
+      authorization_request = Identity::Application::Contracts::OwnerBusinessAuthorizationRequest.new(
+        context: current_authorization_context,
+        capability:,
+        branch_id: Identity::Application::Contracts::IdentityBranchReference.new(selected_branch),
+        resource_branch_id: Identity::Application::Contracts::IdentityBranchReference.new(
+          resource_branch
+        ),
+        correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
+          catalog_correlation_reference
+        )
       )
-    )
-    result = IdentityComposition.brand_authorization_use_case.call(
-      context: current_authorization_context,
-      request: authorization_request
-    )
+      AccessControlComposition.owner_business_authorization.call(
+        context: current_authorization_context,
+        request: authorization_request
+      )
+    else
+      authorization_request = Identity::Application::Contracts::BrandAuthorizationRequest.new(
+        context: current_authorization_context,
+        capability:,
+        correlation_reference: Identity::Application::Contracts::SafeFailureReference.new(
+          catalog_correlation_reference
+        )
+      )
+      IdentityComposition.brand_authorization_use_case.call(
+        context: current_authorization_context,
+        request: authorization_request
+      )
+    end
     if result.allowed?
       @current_catalog_identity_authorization = result.authorization
       return true

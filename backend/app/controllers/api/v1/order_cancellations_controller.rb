@@ -13,8 +13,12 @@ module Api
       def show
         authorization = operational_authorization(:exception_read)
         return unless authorization
-        snapshot = service.show(authorization: authorization, order_id: params[:order_id])
-        render_api_success(data: OrderCancellationCasePresenter.render(snapshot))
+        state = service.show(
+          authorization: authorization,
+          order_id: params[:order_id],
+          session_secret: identity_session_database_secret
+        )
+        render_api_success(data: OrderCancellationCasePresenter.render_state(state))
       end
 
       def create
@@ -25,7 +29,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           reason: data.fetch("reason"),
-          idempotency_key: request.headers["Idempotency-Key"]
+          idempotency_key: request.headers["Idempotency-Key"],
+          session_secret: identity_session_database_secret
         )
         render_api_success(data: OrderCancellationCasePresenter.render(snapshot), status: :created)
       end
@@ -41,7 +46,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           case_id: params[:case_id],
-          idempotency_key: request.headers["Idempotency-Key"]
+          idempotency_key: request.headers["Idempotency-Key"],
+          session_secret: identity_session_database_secret
         )
         render_api_success(data: OrderCancellationCasePresenter.render(snapshot), status: :created)
       end
@@ -57,7 +63,8 @@ module Api
           authorization: authorization,
           order_id: params[:order_id],
           case_id: params[:case_id],
-          idempotency_key: request.headers["Idempotency-Key"]
+          idempotency_key: request.headers["Idempotency-Key"],
+          session_secret: identity_session_database_secret
         )
         render_api_success(data: OrderCancellationCasePresenter.render(snapshot), status: :created)
       end

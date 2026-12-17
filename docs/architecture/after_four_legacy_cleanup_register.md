@@ -15,7 +15,7 @@ compatibility layer is retained.
 | Owner admission voting | New `add` proposals and existing-Owner admission votes | Root-only `platform-root-owner-admission-v1` invitations; historical proposals/decisions/policies remain evidence |
 | Business WebAuthn/MFA | business/Owner WebAuthn ceremonies and credentials, Session MFA assurances, action assurance adapters/routes/UI/test helpers | Password credentials for ordinary accounts; isolated Root security only |
 | Role authorization | roles, Role Assignments, role-code policies/readers/mappers, title capability policy | Permission Profiles and exact grants pinned by workforce Branch membership |
-| Owner POS substitution | Owner authority branches, Owner-specific POS assurance, Owner-labelled operational approval states/copy | Workforce identity plus exact capability |
+| Owner POS substitution | Synthetic workforce membership/role, Owner-specific POS assurance, Owner-labelled operational approval states/copy | Active Brand ownership plus server-selected active same-Brand Branch and the exact operation capability; Manager/Staff continue through workforce membership and Permission Profile grants |
 | Organization audit | Organization event contracts/records/readers/export | Brand audit evidence and Brand-scoped event contracts |
 | Payment duplicate audit evidence | settlement completion references to both `audit_events` and Brand audit evidence | One canonical `brand_audit_event_id` settlement reference |
 | Stale tests/scripts | bridge/governance/MFA schema, migration, concurrency, browser, and seed helpers | Brand/permission-profile request, architecture, database, and browser coverage |

@@ -6,6 +6,9 @@ module IdentitySessionAuthentication
 
   included do
     attr_reader :current_authorization_context, :current_identity_session_transport
+    class_attribute :owner_brand_operational_session_enabled,
+      instance_writer: false,
+      default: false
   end
 
   private
@@ -28,6 +31,18 @@ module IdentitySessionAuthentication
       return
     end
 
+    if owner_brand_operational_session_enabled && credential&.transport == :cookie
+      owner_result = OwnerIdentityComposition.authentication_use_case.call(
+        operation: :authenticate_session,
+        cookie_value: credential.value
+      )
+      if owner_result.success?
+        @current_authorization_context = owner_result.payload.fetch(:context)
+        @current_identity_session_transport = :owner_cookie
+        return
+      end
+    end
+
     render_authentication_failure
   end
 
@@ -35,11 +50,21 @@ module IdentitySessionAuthentication
     return if current_authorization_context && bearer_identity_session?
 
     token = request.headers["X-CSRF-Token"]
-    valid = current_authorization_context && IdentityComposition.dependencies.session_store.verify_csrf(
-      actor: current_authorization_context,
-      cookie_value: identity_session_value,
-      token: token
-    )
+    valid = if owner_operational_session?
+      owner_token = request.headers["X-Owner-CSRF-Token"].presence || token
+      OwnerIdentityComposition.authentication_use_case.call(
+        operation: :verify_csrf,
+        context: current_authorization_context,
+        cookie_value: identity_session_value,
+        token: owner_token
+      ).success?
+    else
+      current_authorization_context && IdentityComposition.dependencies.session_store.verify_csrf(
+        actor: current_authorization_context,
+        cookie_value: identity_session_value,
+        token: token
+      )
+    end
     return if valid
 
     render_api_error(
@@ -82,6 +107,12 @@ module IdentitySessionAuthentication
     current_identity_session_transport == :bearer
   end
 
+  def owner_operational_session?
+    Identity::Application::Contracts::TrustedOwnerContext.trusted?(
+      current_authorization_context
+    )
+  end
+
   def identity_session_database_secret
     session_id, secret, extra = identity_session_value.to_s.split(".", 3)
     unless extra.nil? && session_id == current_authorization_context.session_id && !secret.to_s.empty?
@@ -100,11 +131,16 @@ module IdentitySessionAuthentication
       if extra.nil? && scheme&.casecmp?("Bearer") && value.present?
         SessionCredential.new(value:, transport: :bearer)
       end
-    elsif cookies[identity_session_cookie_name].present?
+    elsif brand_operational_cookie_value.present?
       SessionCredential.new(
-        value: cookies[identity_session_cookie_name],
+        value: brand_operational_cookie_value,
         transport: :cookie
       )
     end
+  end
+
+  def brand_operational_cookie_value
+    cookies[identity_session_cookie_name].presence ||
+      cookies[Rails.configuration.x.identity.legacy_workforce_session_cookie_name].presence
   end
 end

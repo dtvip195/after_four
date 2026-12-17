@@ -3,13 +3,14 @@ module Catalog
     module Contracts
       class AdministrationAuthorization
         OPERATIONS = [ :catalog_read, *Application::OperationRegistry.keys ].freeze
+        AUTHORITY_KINDS = %i[permission_profile brand_ownership].freeze
         UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
         ISSUANCE_MARKER = Object.new.freeze
         private_constant :ISSUANCE_MARKER
 
         attr_reader :operation, :brand_id, :actor_id, :session_id,
           :correlation_id, :assurance_reference, :membership_reference,
-          :authorized_at
+          :authority_kind, :authorized_at
 
         def self.trusted?(value, operation: nil)
           value.instance_of?(self) && value.frozen? && value.__send__(:issued_with?, ISSUANCE_MARKER) &&
@@ -30,7 +31,8 @@ module Catalog
 
         def initialize(
           operation:, brand_id:, actor_id:, session_id:, correlation_id:,
-          assurance_reference:, membership_reference:, authorized_at:, issuance_marker:
+          assurance_reference:, membership_reference:, authority_kind:, authorized_at:,
+          issuance_marker:
         )
           raise ArgumentError, "untrusted Catalog authorization" unless issuance_marker.equal?(ISSUANCE_MARKER)
           raise ArgumentError, "Catalog operation is not registered" unless OPERATIONS.include?(operation)
@@ -42,6 +44,9 @@ module Catalog
           unless authorized_at.instance_of?(Time) && authorized_at.utc?
             raise ArgumentError, "authorized_at must be UTC Time"
           end
+          unless AUTHORITY_KINDS.include?(authority_kind)
+            raise ArgumentError, "Catalog authority kind is invalid"
+          end
 
           @operation = operation
           @brand_id = brand_id.dup.freeze
@@ -50,6 +55,7 @@ module Catalog
           @correlation_id = correlation_id.dup.freeze
           @assurance_reference = assurance_reference.dup.freeze
           @membership_reference = membership_reference.dup.freeze
+          @authority_kind = authority_kind
           @authorized_at = authorized_at.dup.freeze
           @issuance_marker = issuance_marker
           freeze

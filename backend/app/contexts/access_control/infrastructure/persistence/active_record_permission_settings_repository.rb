@@ -9,19 +9,17 @@ module AccessControl
         Grant = PermissionGrantRecord
         ReportGrant = ReportPermissionGrantRecord
         Membership = WorkforceBranchMembershipRecord
-        OwnerAssignment = Identity::Infrastructure::Persistence::OwnerBrandAssignmentRecord
-        User = Identity::Infrastructure::Persistence::UserRecord
-        Branch = BrandManagement::Infrastructure::Persistence::BranchRecord
 
-        def initialize(audit_log:, branch_onboarding:, clock: -> { Time.current })
+        def initialize(audit_log:, branch_onboarding:, administration_directory:,
+          clock: -> { Time.current })
           @audit_log = audit_log
           @branch_onboarding = branch_onboarding
+          @administration_directory = administration_directory
           @clock = clock
         end
 
         def active_brand_for(owner_identity_id:)
-          assignment = OwnerAssignment.find_by(owner_identity_id:, status: "active")
-          assignment && { brand_id: assignment.brand_id, assignment_id: assignment.id }
+          administration_directory.active_brand_for(owner_identity_id:)
         end
 
         def call(operation:, owner_identity_id:, brand_id:, input:)
@@ -38,16 +36,21 @@ module AccessControl
         end
 
         def list_assignments(owner_identity_id:, brand_id:)
-          memberships = Membership.where(brand_id:).includes(
-            :user, :branch, permission_profile_revision: :permission_profile
-          ).order(:created_at)
-          { assignments: memberships.map { |membership| membership_snapshot(membership) } }
+          accounts = administration_directory.accounts(brand_id:).index_by { |item| item.fetch(:id) }
+          branches = administration_directory.branches(brand_id:).index_by { |item| item.fetch(:id) }
+          memberships = Membership.where(brand_id:)
+            .includes(permission_profile_revision: :permission_profile).order(:created_at)
+          { assignments: memberships.filter_map do |membership|
+            account = accounts[membership.user_id.to_s]
+            branch = branches[membership.branch_id.to_s]
+            membership_snapshot(membership, account:, branch:) if account && branch
+          end }
         end
 
         def directory(owner_identity_id:, brand_id:)
           {
-            accounts: User.where(brand_id:).order(:account_name).map { |user| user_snapshot(user) },
-            branches: Branch.where(brand_id:).order(:name).map { |branch| branch_snapshot(branch) },
+            accounts: administration_directory.accounts(brand_id:),
+            branches: administration_directory.branches(brand_id:),
             published_revisions: Revision.joins(:permission_profile).where(
               brand_id:,
               status: "published",
@@ -65,9 +68,9 @@ module AccessControl
               profiles: profile_scope.count,
               published_profiles: profile_scope.where(status: "published").count,
               assigned_memberships: membership_scope.where(status: "active").count,
-              unassigned_accounts: User.where(brand_id:).where.not(
-                id: membership_scope.where(status: "active").select(:user_id)
-              ).count
+              unassigned_accounts: administration_directory.accounts(brand_id:).count do |account|
+                !membership_scope.where(status: "active", user_id: account.fetch(:id)).exists?
+              end
             }
           }
         end
@@ -99,6 +102,7 @@ module AccessControl
           revision = Profile.transaction do
             profile = Profile.lock.find_by(id: profile_id, brand_id:)
             break nil unless profile && profile.status != "archived"
+            break nil if profile.system_role?
             break nil if profile.revisions.where(status: "draft").exists?
 
             profile.update!(name:, description:)
@@ -149,6 +153,7 @@ module AccessControl
           archived = Profile.transaction do
             profile = Profile.lock.find_by(id: profile_id, brand_id:)
             break false unless profile && profile.status != "archived"
+            break false if profile.system_role?
             revision_ids = profile.revisions.select(:id)
             break false if Membership.where(
               brand_id:,
@@ -172,16 +177,16 @@ module AccessControl
         def assign_account(owner_identity_id:, brand_id:, user_id:, branch_id:,
           permission_profile_revision_id:)
           membership = Membership.transaction do
-            user = User.find_by(id: user_id, brand_id:, status: "active")
-            branch = Branch.find_by(id: branch_id, brand_id:)
+            user = administration_directory.account(brand_id:, user_id:)
+            branch = administration_directory.branch(brand_id:, branch_id:)
             revision = Revision.find_by(
               id: permission_profile_revision_id,
               brand_id:,
               status: "published"
             )
             break nil unless user && branch && revision &&
-              assignment_branch_eligible?(user:, branch:)
-            break nil unless user.brand_id == branch.brand_id
+              user.fetch(:status) == "active" && assignment_branch_eligible?(user:, branch:)
+            break nil unless user.fetch(:brand_id) == branch.fetch(:brand_id)
             break nil unless revision.permission_profile.status == "active"
 
             current = Membership.lock.find_by(
@@ -224,7 +229,9 @@ module AccessControl
           end
           return unless membership
 
-          { assignment: membership_snapshot(membership) }
+          account = administration_directory.account(brand_id:, user_id: membership.user_id)
+          branch = administration_directory.branch(brand_id:, branch_id: membership.branch_id)
+          account && branch && { assignment: membership_snapshot(membership, account:, branch:) }
         end
 
         def end_assignment(owner_identity_id:, brand_id:, membership_id:, reason:)
@@ -246,21 +253,24 @@ module AccessControl
             )
             current
           end
-          membership && { assignment: membership_snapshot(membership) }
+          return unless membership
+          account = administration_directory.account(brand_id:, user_id: membership.user_id)
+          branch = administration_directory.branch(brand_id:, branch_id: membership.branch_id)
+          account && branch && { assignment: membership_snapshot(membership, account:, branch:) }
         end
 
         private
 
-        attr_reader :audit_log, :branch_onboarding, :clock
+        attr_reader :audit_log, :branch_onboarding, :administration_directory, :clock
 
         def assignment_branch_eligible?(user:, branch:)
-          return true if branch.platform_status == "active"
-          return false unless branch.platform_status == "suspended" &&
-            user.classification == "manager"
+          return true if branch.fetch(:status) == "active"
+          return false unless branch.fetch(:status) == "suspended" &&
+            user.fetch(:classification) == "manager"
 
           branch_onboarding.manager_assignment_allowed?(
-            branch_id: branch.id,
-            brand_id: branch.brand_id
+            branch_id: branch.fetch(:id),
+            brand_id: branch.fetch(:brand_id)
           )
         end
 
@@ -289,6 +299,7 @@ module AccessControl
           {
             id: profile.id,
             brand_id: profile.brand_id,
+            system_key: profile.system_key,
             name: profile.name,
             description: profile.description,
             status: profile.status,
@@ -302,6 +313,7 @@ module AccessControl
             permission_profile_id: revision.permission_profile_id,
             brand_id: revision.brand_id,
             profile_name: revision.permission_profile.name,
+            profile_system_key: revision.permission_profile.system_key,
             version: revision.version,
             status: revision.status,
             capability_codes: revision.permission_grants.order(:capability_code).pluck(:capability_code),
@@ -319,36 +331,23 @@ module AccessControl
           }
         end
 
-        def membership_snapshot(membership)
+        def membership_snapshot(membership, account:, branch:)
           {
             id: membership.id,
             user_id: membership.user_id,
-            account_name: membership.user.account_name,
-            classification: membership.user.classification,
+            account_name: account.fetch(:account_name),
+            classification: account.fetch(:classification),
             brand_id: membership.brand_id,
             branch_id: membership.branch_id,
-            branch_name: membership.branch.name,
+            branch_name: branch.fetch(:name),
             permission_profile_revision_id: membership.permission_profile_revision_id,
             permission_profile_name: membership.permission_profile_revision.permission_profile.name,
+            role_key: membership.permission_profile_revision.permission_profile.system_key,
             permission_profile_version: membership.permission_profile_revision.version,
             status: membership.status,
             assigned_at: membership.assigned_at,
             ended_at: membership.ended_at
           }
-        end
-
-        def user_snapshot(user)
-          {
-            id: user.id,
-            account_identifier: user.username,
-            account_name: user.account_name,
-            classification: user.classification,
-            status: user.status
-          }
-        end
-
-        def branch_snapshot(branch)
-          { id: branch.id, brand_id: branch.brand_id, name: branch.name, status: branch.platform_status }
         end
 
         def append_event!(owner_identity_id:, action:, target_type:, target_id:, metadata:)

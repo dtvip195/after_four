@@ -60,6 +60,7 @@ RSpec.describe "POS authorization dependency and activation boundaries" do
     authorization_consumer = /BusinessAuthorizationRequest|business_authorization_use_case|PosCapability/
     consumers = activation_files.select { |path| File.read(path).match?(authorization_consumer) }
     expected = %w[
+      app/controllers/concerns/catalog_administration_authorization.rb
       app/controllers/concerns/pos_business_authorization.rb
       app/controllers/api/v1/catalog_controller.rb
       app/controllers/api/v1/orders_controller.rb

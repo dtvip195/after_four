@@ -63,7 +63,7 @@ test("Root creates an independent Owner account without assigning Brand authorit
 
   await expect(page.getByRole("alert").filter({ hasText: messages.owner.success.created })).toBeVisible()
   await expect(page.getByText("Owner One", { exact: true })).toBeVisible()
-  await expect(page.getByText("unassigned", { exact: true })).toBeVisible()
+  await expect(page.getByText("Chưa phân công", { exact: true })).toBeVisible()
   await expect(page.getByText(/invitation token/i)).toHaveCount(0)
   expect(createRequests).toBe(1)
 })

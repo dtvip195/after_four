@@ -236,7 +236,8 @@ module Loyalty
         def decide_adjustment(brand_id:, actor_id:, authority_kind:, request_id:, decision:,
           expected_version:, idempotency_key:, now:)
           decision_text = decision.to_s
-          unless authority_kind == :permission_profile && %w[approve reject].include?(decision_text)
+          unless %i[permission_profile brand_ownership].include?(authority_kind) &&
+              %w[approve reject].include?(decision_text)
             raise Domain::Errors::RuleViolation.new(
               "forbidden", "An explicit Loyalty adjustment decision grant is required"
             )

@@ -3,6 +3,7 @@ import type { MouseEventHandler } from "react"
 import { navigationGroups } from "@/app/navigation/navigation-config"
 import { NavigationItem } from "@/app/navigation/navigation-item"
 import { cn } from "@/lib/utils"
+import { useBranchScope } from "@/features/pos/branch-scope-context"
 
 type ApplicationNavigationProps = {
   mode: "mobile" | "responsive"
@@ -10,9 +11,15 @@ type ApplicationNavigationProps = {
 }
 
 function ApplicationNavigation({ mode, onNavigate }: ApplicationNavigationProps) {
+  const { effectiveCapabilities } = useBranchScope()
+  const visibleGroups = navigationGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.requiredCapability || effectiveCapabilities.includes(item.requiredCapability)),
+  })).filter((group) => group.items.length > 0)
+
   return (
     <nav aria-label="Điều hướng ứng dụng" className="grid gap-4">
-      {navigationGroups.map((group, groupIndex) => (
+      {visibleGroups.map((group, groupIndex) => (
         <div
           key={group.label}
           className={cn(

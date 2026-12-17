@@ -12,6 +12,11 @@ module AccessControl
 
         validates :brand_id, :name, :description, :status, presence: true
         validates :status, inclusion: { in: %w[draft active archived] }
+        validates :system_key,
+          inclusion: { in: %w[staff manager], allow_nil: true },
+          uniqueness: { scope: :brand_id, allow_nil: true }
+
+        def system_role? = system_key.present?
       end
     end
   end

@@ -16,7 +16,7 @@ module Api
           resource_branch_reference: branch_reference
         )
 
-        result = PreparationComposition.preparation_status_query.call(
+        result = PreparationComposition.preparation_status_query(read_scope: current_order_read_scope).call(
           branch_reference: Preparation::Application::Contracts::BranchReference.new(branch_reference.value),
           order_reference: order_reference
         )

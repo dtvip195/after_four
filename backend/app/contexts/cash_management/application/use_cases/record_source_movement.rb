@@ -15,7 +15,8 @@ module CashManagement
         )
           unless MOVEMENT_TYPES.include?(movement_type) && SOURCE_TYPES.include?(source_type) &&
               amount.is_a?(Integer) && amount.positive? && currency_code == "VND" &&
-              occurred_at.is_a?(Time) && authority_kind == :permission_profile
+              occurred_at.is_a?(Time) &&
+              %i[permission_profile brand_ownership].include?(authority_kind)
             raise Domain::Errors::RuleViolation.new(
               "cash_movement_invalid", "Cash source movement is invalid"
             )

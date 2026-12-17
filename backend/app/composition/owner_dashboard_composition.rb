@@ -13,7 +13,8 @@ module OwnerDashboardComposition
       permission_directory:
         AccessControl::Infrastructure::Persistence::ActiveRecordPermissionSettingsRepository.new(
           audit_log: PlatformAdministrationAuditLog.new,
-          branch_onboarding: BranchOnboardingComposition.use_case
+          branch_onboarding: BranchOnboardingComposition.use_case,
+          administration_directory: AccessControlComposition.context_directory
         )
     )
   end

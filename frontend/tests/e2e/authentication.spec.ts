@@ -15,7 +15,7 @@ test("the internal Design System requires an authenticated session", async ({ pa
   await expect(page).toHaveURL(/\/sign-in$/)
   await signIn(page, fixture)
   await page.goto("/design-system")
-  await expect(page.getByRole("heading", { name: "Component Showcase" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bộ mẫu thành phần" })).toBeVisible()
 })
 
 test("real workforce sign-in uses password authentication and Permission Profile authority", async ({ page }) => {
@@ -32,10 +32,10 @@ test("real workforce sign-in uses password authentication and Permission Profile
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page).toHaveURL(/\/menu$/)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
   await expect(page.getByText("Cần xác thực tăng cường")).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Mở menu người dùng" }).click()
+  await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
   await expect(page).toHaveURL(/\/sign-in$/)
 })
@@ -44,7 +44,7 @@ test("a real authenticated session is rejected on its next protected request aft
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
 
   revokeCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -58,14 +58,14 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
 })
 
 test("a real authenticated session is rejected on its next protected request after expiry", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
 
   expireCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -79,5 +79,5 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Menu thương mại" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
 })

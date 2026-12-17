@@ -10,15 +10,17 @@ module Orders
           @reader = reader
         end
 
-        def call(branch_reference:, page_request:)
+        def call(branch_reference:, page_request:, read_scope:)
           return Result.invalid unless branch_reference.instance_of?(Contracts::BranchReference)
           return Result.invalid unless page_request.instance_of?(Contracts::OrderPageRequest)
+          return Result.invalid unless valid_read_scope?(read_scope, branch_reference)
 
           read_result = reader.list(
             branch_reference: branch_reference,
             status: page_request.status,
             cursor: page_request.cursor,
-            limit: page_request.limit + 1
+            limit: page_request.limit + 1,
+            read_scope:
           )
           map_result(read_result, branch_reference, page_request)
         rescue StandardError, NotImplementedError
@@ -28,6 +30,11 @@ module Orders
         private
 
         attr_reader :reader
+
+        def valid_read_scope?(scope, branch_reference)
+          Contracts::OrderReadScope.trusted?(scope) &&
+            scope.branch_id == branch_reference.value
+        end
 
         def map_result(read_result, branch_reference, request)
           return Result.inconsistent unless read_result.is_a?(Port::ListResult)

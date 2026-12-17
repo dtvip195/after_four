@@ -35,8 +35,13 @@ RSpec.describe "POS Order read API", type: :request do
     )
   end
   let(:now) { Time.now.utc.change(usec: 0) }
+  let(:permission_profile_system_key) { nil }
   let!(:workforce_membership) do
-    create_permission_profile_membership(user: owner, branch:)
+    create_permission_profile_membership(
+      user: owner,
+      branch:,
+      system_key: permission_profile_system_key
+    )
   end
   let!(:order) do
     Orders::Infrastructure::Persistence::OrderRecord.create!(
@@ -220,6 +225,63 @@ RSpec.describe "POS Order read API", type: :request do
     expect(response.parsed_body.dig("meta", "page", "has_more")).to be(false)
   end
 
+  it "limits Staff-compatible collection, direct Order, and Payment reads to the current Branch day" do
+    old_order = create_order(
+      id: "88888888-8888-4888-8888-888888888888",
+      order_number: "AF-READ-PREVIOUS-DAY",
+      updated_at: now - 2.days
+    )
+    Payments::Infrastructure::Persistence::PaymentRecord.create!(
+      order_id: old_order.id,
+      funding_status: "unpaid",
+      attempt_activity: "idle",
+      target_amount: 85_000,
+      successful_amount: 0,
+      refunded_amount: 0,
+      currency_code: "VND",
+      created_at: now - 2.days,
+      updated_at: now - 2.days
+    )
+    cookie = sign_in_owner
+    grant_workforce_capability("pos.orders.read")
+    grant_workforce_capability("pos.payments.read")
+
+    get "/api/v1/branches/#{branch.id}/orders", headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |item| item.fetch("id") }).to include(order.id)
+    expect(response.parsed_body.fetch("data").map { |item| item.fetch("id") }).not_to include(old_order.id)
+
+    get "/api/v1/branches/#{branch.id}/orders/#{old_order.id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+
+    get "/api/v1/branches/#{branch.id}/orders/#{old_order.id}/payment", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
+  context "with the exact Order history capability" do
+    it "allows collection and direct reads across prior Branch days without consulting a role key" do
+      old_order = create_order(
+        id: "99999999-9999-4999-8999-999999999999",
+        order_number: "AF-MANAGER-HISTORY",
+        updated_at: now - 2.days
+      )
+      cookie = sign_in_owner
+      grant_workforce_capability("pos.orders.read")
+      grant_workforce_capability("pos.orders.history.read")
+
+      get "/api/v1/branches/#{branch.id}/orders", headers: { "Cookie" => cookie }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.fetch("data").map { |item| item.fetch("id") }).to include(old_order.id)
+
+      get "/api/v1/branches/#{branch.id}/orders/#{old_order.id}", headers: { "Cookie" => cookie }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig("data", "id")).to eq(old_order.id)
+    end
+  end
+
   it "rejects tampered cursors and replay against another Branch or filter" do
     create_order(
       id: "44444444-4444-4444-8444-444444444444",
@@ -247,6 +309,7 @@ RSpec.describe "POS Order read API", type: :request do
       membership: other_membership,
       capability: "pos.orders.read"
     )
+    start_separate_brand_operational_browser
     other_cookie = sign_in_owner(membership: other_membership)
     get "/api/v1/branches/#{other_branch.id}/orders",
       params: { page: { limit: 1, after: cursor }, filter: { status: "confirmed" } },
@@ -627,6 +690,7 @@ RSpec.describe "POS Order read API", type: :request do
       membership: other_membership,
       capability: "pos.catalog.menu.read"
     )
+    start_separate_brand_operational_browser
     other_cookie = sign_in_owner(membership: other_membership)
     get "/api/v1/branches/#{other_branch.id}/catalog",
       params: { page: { limit: 2, after: cursor } },

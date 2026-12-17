@@ -35,6 +35,7 @@ module Identity
         CATALOG_AVAILABILITY_READ = new("pos.catalog.availability.read")
         CATALOG_AVAILABILITY_MANAGE = new("pos.catalog.availability.manage")
         ORDERS_READ = new("pos.orders.read")
+        ORDERS_HISTORY_READ = new("pos.orders.history.read")
         ORDERS_CREATE = new("pos.orders.create")
         ORDERS_UPDATE = new("pos.orders.update")
         ORDERS_CONFIRM = new("pos.orders.confirm")
@@ -97,6 +98,7 @@ module Identity
           CATALOG_AVAILABILITY_READ,
           CATALOG_AVAILABILITY_MANAGE,
           ORDERS_READ,
+          ORDERS_HISTORY_READ,
           ORDERS_CREATE,
           ORDERS_UPDATE,
           ORDERS_CONFIRM,

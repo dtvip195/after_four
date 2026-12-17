@@ -83,7 +83,8 @@ RSpec.describe "Stage B initial-branch peak-load rehearsal", :concurrency do
               raise "cash settlement did not succeed" unless result.payment_attempt.status == "succeeded"
             end
             measure_operation(latencies, failures, "payment_status_read") do
-              query = PaymentComposition.payment_status_query
+              read_scope = OrderingInternalOrderReadScopeAdapter.new.call(branch_id: branch.id.to_s)
+              query = PaymentComposition.payment_status_query(read_scope:)
               result = query.call(
                 branch_reference: Payments::Application::Contracts::BranchReference.new(branch.id.to_s),
                 order_reference: Payments::Application::Contracts::OrderReference.new(order.id.to_s)

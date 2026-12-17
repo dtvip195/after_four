@@ -10,7 +10,7 @@ module OwnerSessionAuthentication
   def authenticate_owner!
     result = owner_authentication.call(
       operation: :authenticate_session,
-      cookie_value: cookies[owner_cookie_name]
+      cookie_value: owner_cookie_value
     )
     @current_owner_context = result.payload[:context] if result.success?
     return if current_owner_context
@@ -22,7 +22,7 @@ module OwnerSessionAuthentication
     result = owner_authentication.call(
       operation: :verify_csrf,
       context: current_owner_context,
-      cookie_value: cookies[owner_cookie_name],
+      cookie_value: owner_cookie_value,
       token: request.headers["X-Owner-CSRF-Token"]
     )
     return if result.success?
@@ -42,6 +42,11 @@ module OwnerSessionAuthentication
 
   def owner_cookie_name
     Rails.configuration.x.platform_auth.owner_session_cookie_name
+  end
+
+  def owner_cookie_value
+    cookies[owner_cookie_name].presence ||
+      cookies[Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name].presence
   end
 
   def owner_cookie_options

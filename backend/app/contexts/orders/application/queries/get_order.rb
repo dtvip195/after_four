@@ -10,12 +10,17 @@ module Orders
           @reader = reader
         end
 
-        def call(branch_reference:, order_reference:)
+        def call(branch_reference:, order_reference:, read_scope:)
           return Result.invalid unless branch_reference.instance_of?(Contracts::BranchReference)
           return Result.invalid unless order_reference.instance_of?(Contracts::OrderReference)
+          return Result.invalid unless valid_read_scope?(read_scope, branch_reference)
 
           map_result(
-            reader.find(branch_reference: branch_reference, order_reference: order_reference),
+            reader.find(
+              branch_reference: branch_reference,
+              order_reference: order_reference,
+              read_scope:
+            ),
             branch_reference,
             order_reference
           )
@@ -26,6 +31,11 @@ module Orders
         private
 
         attr_reader :reader
+
+        def valid_read_scope?(scope, branch_reference)
+          Contracts::OrderReadScope.trusted?(scope) &&
+            scope.branch_id == branch_reference.value
+        end
 
         def map_result(read_result, branch_reference, order_reference)
           return Result.inconsistent unless read_result.is_a?(Port::FindResult)

@@ -46,7 +46,11 @@ function AuthProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       commandReady: hasCsrfToken(),
-      signIn: async (input) => setSession(await requestSignIn(input)),
+      signIn: async (input) => {
+        const authenticatedSession = await requestSignIn(input)
+        setSession(authenticatedSession)
+        return authenticatedSession
+      },
       signOut: async () => {
         await requestSignOut()
         setSession(null)
