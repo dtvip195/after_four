@@ -74,8 +74,31 @@ begin
     "PLAYWRIGHT_FRONTEND_PORT" => frontend_port.to_s,
     "VITE_BACKEND_ORIGIN" => backend_origin
   )
-  command = [ "npm", "exec", "--", "playwright", "test", *ARGV ]
-  success = system(playwright_environment, *command, chdir: frontend_root)
+  playwright_command = [ "npm", "exec", "--", "playwright", "test" ]
+  if ENV["PLATFORM_ADMIN_E2E"] == "1" && ARGV.empty?
+    platform_administration_spec = "tests/e2e/platform-administration-real-api.spec.ts"
+    remaining_specs = Dir.glob(File.join(frontend_root, "tests/e2e/**/*.spec.{ts,tsx}"))
+      .sort
+      .map { |path| path.delete_prefix("#{frontend_root}/") }
+      .reject { |path| path == platform_administration_spec }
+
+    # The Platform Root journey must own the pristine singleton state. Catalog
+    # fixtures can then reuse the activated Root as authorization provenance.
+    success = system(
+      playwright_environment,
+      *playwright_command,
+      platform_administration_spec,
+      chdir: frontend_root
+    )
+    success &&= system(
+      playwright_environment,
+      *playwright_command,
+      *remaining_specs,
+      chdir: frontend_root
+    )
+  else
+    success = system(playwright_environment, *playwright_command, *ARGV, chdir: frontend_root)
+  end
   exit(success ? 0 : 1)
 ensure
   terminate_process_group(backend_pid)
