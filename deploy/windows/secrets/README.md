@@ -18,7 +18,8 @@ the public `cloudflared` service.
 - `secret_key_base`;
 - `active_record_encryption_primary_key`, `active_record_encryption_deterministic_key`,
   and `active_record_encryption_key_derivation_salt`;
-- `platform_root_pin_pepper`, `platform_root_pin_reset_verifier_key`, and
+- `platform_root_ingress_signing_key`, `platform_root_pin_pepper`,
+  `platform_root_pin_reset_verifier_key`, and
   `platform_root_totp_recovery_verifier_key` (mounted only into the private
   Platform Root-capable backend);
 - `platform_notification_encryption_keys` and `platform_notification_digest_key`;

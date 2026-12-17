@@ -23,6 +23,11 @@ LAN membership is not device approval. Certificate enrollment, trusted-header st
 
 `private_root_edge` is the only service attached to the non-internal `private_ingress` Docker network used by its explicitly bound host TLS socket. It also joins the separate internal `private_root` upstream network shared only with runtime. No public edge, tunnel, authentication service or data service joins `private_ingress`.
 
+The checked-in Nginx baseline strips device-proof headers and intentionally leaves Root APIs
+unavailable with 404. An approved managed-device mTLS signer must be inserted on the private
+upstream path before Root operations are accepted; the static private shell being reachable is
+not evidence that device authorization is active.
+
 ## 2. Required private-LAN inputs
 
 Record approved values in the deployment change record, never in Git:

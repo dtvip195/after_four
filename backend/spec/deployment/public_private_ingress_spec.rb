@@ -69,6 +69,9 @@ RSpec.describe "public/private production ingress" do
     expect(private_nginx).to include("location ~ ^/platform/(?:bootstrap|recovery|sign-in|administration")
     expect(private_nginx).to include("location ~* ^/api/v1/platform(?:/|$)")
     expect(private_nginx).to include("proxy_set_header X-After-Four-Ingress-Plane private-root;")
+    %w[ID Timestamp Nonce Proof].each do |suffix|
+      expect(private_nginx).to include("proxy_set_header X-After-Four-Device-#{suffix} \"\";")
+    end
     expect(private_nginx).to include('Strict-Transport-Security "max-age=31536000" always')
     expect(private_nginx).to include("root /usr/share/nginx/private-root;")
     expect(private_nginx).to include("listen 8080 ssl;")
@@ -315,6 +318,7 @@ RSpec.describe "public/private production ingress" do
       end
     end
     platform_root_secret_names = %w[
+      platform_root_ingress_signing_key
       platform_root_pin_pepper
       platform_root_pin_reset_verifier_key
       platform_root_totp_recovery_verifier_key

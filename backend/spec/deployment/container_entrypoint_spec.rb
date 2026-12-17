@@ -23,6 +23,9 @@ RSpec.describe "production container entrypoint" do
       platform_root_pin_pepper = "proof-platform-root-pin-pepper"
       platform_root_pin_reset_key = "proof-platform-root-pin-reset-key"
       platform_root_totp_recovery_key = "proof-platform-root-totp-recovery-key"
+      platform_root_ingress_signing_key = "proof-platform-root-ingress-signing-key"
+      platform_root_ingress_signing_key_file =
+        write_secret(directory, "root-ingress-signing", platform_root_ingress_signing_key)
       platform_root_pin_pepper_file = write_secret(directory, "root-pin-pepper", platform_root_pin_pepper)
       platform_root_pin_reset_key_file =
         write_secret(directory, "root-pin-reset", platform_root_pin_reset_key)
@@ -43,6 +46,7 @@ RSpec.describe "production container entrypoint" do
         "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE" => active_record_primary_key_file,
         "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE" => active_record_deterministic_key_file,
         "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE" => active_record_key_derivation_salt_file,
+        "PLATFORM_ROOT_INGRESS_SIGNING_KEY_FILE" => platform_root_ingress_signing_key_file,
         "PLATFORM_ROOT_PIN_PEPPER_FILE" => platform_root_pin_pepper_file,
         "PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE" => platform_root_pin_reset_key_file,
         "PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE" => platform_root_totp_recovery_key_file,
@@ -56,6 +60,7 @@ RSpec.describe "production container entrypoint" do
         "EXPECTED_ACTIVE_RECORD_PRIMARY_KEY" => active_record_primary_key,
         "EXPECTED_ACTIVE_RECORD_DETERMINISTIC_KEY" => active_record_deterministic_key,
         "EXPECTED_ACTIVE_RECORD_KEY_DERIVATION_SALT" => active_record_key_derivation_salt,
+        "EXPECTED_PLATFORM_ROOT_INGRESS_SIGNING_KEY" => platform_root_ingress_signing_key,
         "EXPECTED_PLATFORM_ROOT_PIN_PEPPER" => platform_root_pin_pepper,
         "EXPECTED_PLATFORM_ROOT_PIN_RESET_KEY" => platform_root_pin_reset_key,
         "EXPECTED_PLATFORM_ROOT_TOTP_RECOVERY_KEY" => platform_root_totp_recovery_key,
@@ -76,6 +81,7 @@ RSpec.describe "production container entrypoint" do
           '[ "$ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY" = "$EXPECTED_ACTIVE_RECORD_PRIMARY_KEY" ] && ' \
           '[ "$ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY" = "$EXPECTED_ACTIVE_RECORD_DETERMINISTIC_KEY" ] && ' \
           '[ "$ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT" = "$EXPECTED_ACTIVE_RECORD_KEY_DERIVATION_SALT" ] && ' \
+          '[ "$PLATFORM_ROOT_INGRESS_SIGNING_KEY" = "$EXPECTED_PLATFORM_ROOT_INGRESS_SIGNING_KEY" ] && ' \
           '[ "$PLATFORM_ROOT_PIN_PEPPER" = "$EXPECTED_PLATFORM_ROOT_PIN_PEPPER" ] && ' \
           '[ "$PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY" = "$EXPECTED_PLATFORM_ROOT_PIN_RESET_KEY" ] && ' \
           '[ "$PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY" = "$EXPECTED_PLATFORM_ROOT_TOTP_RECOVERY_KEY" ] && ' \

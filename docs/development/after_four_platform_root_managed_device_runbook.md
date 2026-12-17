@@ -32,6 +32,12 @@ The private reverse proxy or equivalent mTLS edge must:
 
 `PLATFORM_ROOT_INGRESS_SIGNING_KEY` must contain at least 32 bytes and must match at the private edge and Rails. `PRIVATE_ROOT_PROXY_CIDRS` must contain only the immediate trusted edge network, not the entire LAN.
 
+The repository's baseline `private_root_edge` deliberately clears all browser-supplied
+`X-After-Four-Device-*` headers and does not synthesize a proof. Root API requests therefore
+remain fail-closed with a generic 404 until the separately approved mTLS signer is deployed on
+the private upstream path. Do not weaken the header clearing or copy the signing key into the
+browser-facing Nginx container as a shortcut.
+
 ## Initial enrollment
 
 Perform the following once for each approved device. Use the verified certificate identity emitted by the private edge; do not place it in tickets or shell history.
