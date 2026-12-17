@@ -30,6 +30,7 @@ module Api
         ensure_empty_data!
         ticket_reference = preparation_ticket_reference(params[:id])
         return render_resource_not_found unless ticket_reference
+        return unless visible_ticket?(ticket_reference)
 
         result = PreparationComposition.complete_preparation_ticket_use_case.call(
           authorization: authorization,
@@ -50,6 +51,7 @@ module Api
         ticket_reference = preparation_ticket_reference(params[:ticket_id])
         item_reference = preparation_item_reference(params[:id])
         return render_resource_not_found unless ticket_reference && item_reference
+        return unless visible_ticket?(ticket_reference)
 
         result = use_case.call(
           authorization: authorization,
@@ -68,7 +70,8 @@ module Api
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          require_order_read_scope: true
         )
 
         PreparationCommandAuthorizationAdapter.new.call(
@@ -78,6 +81,22 @@ module Api
       rescue ArgumentError, KeyError
         render_resource_not_found
         nil
+      end
+
+      def visible_ticket?(ticket_reference)
+        result = PreparationComposition.preparation_ticket_query.call(
+          branch_reference: Preparation::Application::Contracts::BranchReference.new(
+            current_business_authorization.branch_id
+          ),
+          ticket_reference:,
+          visibility_scope: PreparationOrderVisibilityScopeAdapter.new.call(
+            read_scope: current_order_read_scope
+          )
+        )
+        return true if result.found?
+
+        render_resource_not_found
+        false
       end
 
       def preparation_ticket_reference(value)

@@ -205,7 +205,9 @@ never authority; every request must match the current server selection.
 ### Order read scope
 
 Staff reads are Branch-wide to support handoff, but bounded to the current calendar day calculated in
-the selected Branch's IANA timezone. Manager and Owner may read all history in the selected Branch.
+the selected Branch's IANA timezone. Current ownership and workforce authority with effective
+`pos.orders.history.read` may read all history in the selected Branch; Manager classification alone
+never removes the day bound.
 The sealed `OrderReadScope` is applied to list, detail, search/export consumers and internal reads used
 by Payment, Preparation, printing and inventory projections, preventing a direct-ID bypass.
 

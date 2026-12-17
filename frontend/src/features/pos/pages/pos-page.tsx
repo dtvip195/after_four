@@ -147,7 +147,11 @@ function PosPage() {
           <Button
             className="min-h-target"
             disabled={!commandReady || Boolean(orderId) || busy !== null}
-            onClick={() => void runCommand("create", `${branch.id}:${channel}:${tableReference.trim()}`, (key) => createDraft(branch.id, channel, tableReference.trim() || null, { idempotencyKey: key }))
+            onClick={() => void runCommand("create", `${branch.id}:${channel}:${tableReference.trim()}`, (key) => createDraft(branch.id, channel, tableReference.trim() || null, { idempotencyKey: key }), {
+              commandLabel: "Tạo đơn nháp",
+              resourceReference: branch.name,
+              reconciliation: { operation: "order.create", target: { kind: "branch", branch_id: branch.id } },
+            })
               .then(selectOrder).catch(() => undefined)}
           >
             <ShoppingBag aria-hidden="true" />Tạo đơn nháp
@@ -205,19 +209,30 @@ function PosPage() {
                 const quoted = await quoteVariant(branch.id, selected.variant_id, selections)
                 if (!quoted.accepted || !quoted.selections_valid) throw new Error(quoted.selection_reasons.join(" · ") || messages.pos.errors.quote_rejected)
                 return addOrderItem(branch.id, order, { variantId: selected.variant_id, selections, quantity: 1, note: note.trim() || null }, { idempotencyKey: key })
-              }).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
+              }, commandEvidence("Thêm món vào đơn", order.orderNumber, "order.item.add", {
+                kind: "order", order_id: order.id,
+              })).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
           )}
           <OrderPanel key={`${order?.id ?? "none"}:${order?.tableReference ?? "none"}`} order={order} settlement={settlement} busy={busy} commandReady={commandReady}
-            onTableReference={(next, reason) => order && void runCommand("table-reference", `${order.id}:${order.version}:${next}:${reason}`, (key) => changeTableReference(branch.id, order, next, reason, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
-            onQuantity={(itemId, quantity) => order && void runCommand(`quantity:${itemId}`, `${order.id}:${itemId}:${quantity}`, (key) => changeItemQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
-            onRemove={(itemId) => order && void runCommand(`remove:${itemId}`, `${order.id}:${itemId}`, (key) => removeOrderItem(branch.id, order, itemId, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
-            onReprice={() => order && void runCommand("reprice", `${order.id}:${order.version}`, (key) => repriceOrder(branch.id, order, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
-            onConfirm={() => order && void runCommand("confirm", `${order.id}:${order.version}`, (key) => confirmOrder(branch.id, order, { idempotencyKey: key })).then(setOrder).catch(() => undefined)}
-            onCash={() => order && void runCommand("cash", order.id, (key) => confirmCash(branch.id, order.id, { idempotencyKey: key })).then(setSettlement).catch(() => undefined)} />
+            onTableReference={(next, reason) => order && void runCommand("table-reference", `${order.id}:${order.version}:${next}:${reason}`, (key) => changeTableReference(branch.id, order, next, reason, { idempotencyKey: key }), commandEvidence("Cập nhật bàn", order.orderNumber, "order.table_reference.change", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
+            onQuantity={(itemId, quantity) => order && void runCommand(`quantity:${itemId}`, `${order.id}:${itemId}:${quantity}`, (key) => changeItemQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key }), commandEvidence("Cập nhật số lượng món", order.orderNumber, "order.item.quantity.change", { kind: "order_item", order_id: order.id, item_id: itemId })).then(setOrder).catch(() => undefined)}
+            onRemove={(itemId) => order && void runCommand(`remove:${itemId}`, `${order.id}:${itemId}`, (key) => removeOrderItem(branch.id, order, itemId, { idempotencyKey: key }), commandEvidence("Xóa món khỏi đơn", order.orderNumber, "order.item.remove", { kind: "order_item", order_id: order.id, item_id: itemId })).then(setOrder).catch(() => undefined)}
+            onReprice={() => order && void runCommand("reprice", `${order.id}:${order.version}`, (key) => repriceOrder(branch.id, order, { idempotencyKey: key }), commandEvidence("Tính lại giá đơn", order.orderNumber, "order.reprice", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
+            onConfirm={() => order && void runCommand("confirm", `${order.id}:${order.version}`, (key) => confirmOrder(branch.id, order, { idempotencyKey: key }), commandEvidence("Xác nhận đơn", order.orderNumber, "order.confirm", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
+            onCash={() => order && void runCommand("cash", order.id, (key) => confirmCash(branch.id, order.id, { idempotencyKey: key }), commandEvidence("Xác nhận thanh toán tiền mặt", order.orderNumber, "payment.cash.confirm", { kind: "order", order_id: order.id })).then(setSettlement).catch(() => undefined)} />
         </aside>
       </div>
     </div>
   )
+}
+
+function commandEvidence(
+  commandLabel: string,
+  resourceReference: string,
+  operation: string,
+  target: Record<string, string>,
+) {
+  return { commandLabel, resourceReference, reconciliation: { operation, target } }
 }
 
 function ProductConfiguration({ item, selections, onSelections, note, onNote, onAdd, disabled }: {

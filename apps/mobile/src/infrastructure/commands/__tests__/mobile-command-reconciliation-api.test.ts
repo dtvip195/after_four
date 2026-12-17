@@ -2,7 +2,7 @@ import { decodeReconciliations, encodeTarget } from "@/infrastructure/commands/m
 import { ApiRepresentationError } from "@/infrastructure/api/errors"
 
 describe("mobile command reconciliation contract", () => {
-  it("decodes committed and unknown outcomes without exposing idempotency data", () => {
+  it("decodes committed, failed, and unknown outcomes without exposing idempotency data", () => {
     expect(decodeReconciliations({ data: [
       {
         type: "mobile_command_reconciliation",
@@ -13,12 +13,26 @@ describe("mobile command reconciliation contract", () => {
           committed_at: "2026-12-14T00:00:00.000000Z",
         },
       },
+      {
+        type: "mobile_command_reconciliation",
+        id: "intent-failed",
+        attributes: {
+          outcome: "failed",
+          resource: { type: "payment_refund", id: "refund-1", version: 3 },
+          committed_at: "2026-12-14T00:00:01.000000Z",
+        },
+      },
       { type: "mobile_command_reconciliation", id: "intent-2", attributes: { outcome: "unknown" } },
     ] })).toEqual([
       {
         intentId: "intent-1", outcome: "committed",
         resource: { type: "order", id: "order-1", version: 2 },
         committedAt: "2026-12-14T00:00:00.000000Z",
+      },
+      {
+        intentId: "intent-failed", outcome: "failed",
+        resource: { type: "payment_refund", id: "refund-1", version: 3 },
+        committedAt: "2026-12-14T00:00:01.000000Z",
       },
       { intentId: "intent-2", outcome: "unknown", resource: null, committedAt: null },
     ])
@@ -36,6 +50,10 @@ describe("mobile command reconciliation contract", () => {
     expect(() => decodeReconciliations({ data: [{
       type: "mobile_command_reconciliation", id: "intent-1",
       attributes: { outcome: "unknown", committed_at: "2026-12-14T00:00:00Z" },
+    }] })).toThrow(ApiRepresentationError)
+    expect(() => decodeReconciliations({ data: [{
+      type: "mobile_command_reconciliation", id: "intent-1",
+      attributes: { outcome: "failed", committed_at: "2026-12-14T00:00:00Z" },
     }] })).toThrow(ApiRepresentationError)
   })
 

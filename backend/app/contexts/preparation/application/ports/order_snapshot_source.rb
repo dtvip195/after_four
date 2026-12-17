@@ -10,7 +10,7 @@ module Preparation
         )
         Snapshot = Data.define(
           :order_id, :brand_id, :branch_id, :order_number, :channel, :table_reference,
-          :source_snapshot_fingerprint, :items
+          :order_created_at, :source_snapshot_fingerprint, :items
         ) do
           def initialize(channel: "takeaway", table_reference: nil, **attributes)
             super(channel: channel, table_reference: table_reference, **attributes)

@@ -8,13 +8,19 @@ module PlatformRootSessionAuthentication
 
   private
 
+  attr_reader :current_platform_managed_device
+
   def authenticate_platform_root!
     result = platform_root_authentication.call(
       operation: :authenticate_session,
-      cookie_value: cookies[platform_root_cookie_name]
+      cookie_value: cookies[platform_root_cookie_name],
+      managed_device_id: current_platform_managed_device&.id
     )
     @current_platform_context = result.payload[:context] if result.success?
-    return if current_platform_context
+    if current_platform_context
+      authorize_authenticated_api_context!
+      return
+    end
 
     render_platform_authentication_failure
   end
@@ -46,16 +52,11 @@ module PlatformRootSessionAuthentication
   end
 
   def require_private_platform_ingress!
-    return unless Rails.env.production?
-    marker_is_private = request.headers["X-After-Four-Ingress-Plane"] == "private-root"
-    immediate_peer = IPAddr.new(request.env.fetch("REMOTE_ADDR"))
-    peer_is_private = Rails.configuration.x.platform_auth.private_proxy_networks.any? do |network|
-      network.include?(immediate_peer)
-    end
-    return if marker_is_private && peer_is_private
+    verifier = PlatformRootIdentityComposition.managed_device_ingress
+    return unless verifier.enforced?
+    @current_platform_managed_device = verifier.verify(request)
+    return if current_platform_managed_device
 
-    head :not_found
-  rescue IPAddr::InvalidAddressError, KeyError
     head :not_found
   end
 

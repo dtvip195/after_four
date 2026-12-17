@@ -467,6 +467,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       brand_id: brand_id,
       branch_id: branch_id,
       order_number: "AF-PREP-001",
+      order_created_at: now - 5.minutes,
       source_snapshot_fingerprint: "d" * 64,
       items: [ item ].freeze
     )
@@ -482,6 +483,7 @@ RSpec.describe Preparation::Application::UseCases::AcceptDispatch do
       brand_id: snapshot.brand_id,
       branch_id: snapshot.branch_id,
       order_number: snapshot.order_number,
+      order_created_at: snapshot.order_created_at,
       source_snapshot_fingerprint: source_snapshot_fingerprint,
       accepted_at: now - 1.minute,
       items: [

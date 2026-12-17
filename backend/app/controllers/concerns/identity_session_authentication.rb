@@ -28,6 +28,7 @@ module IdentitySessionAuthentication
     )
     if current_authorization_context
       @current_identity_session_transport = credential.transport
+      authorize_authenticated_api_context!
       return
     end
 
@@ -39,6 +40,7 @@ module IdentitySessionAuthentication
       if owner_result.success?
         @current_authorization_context = owner_result.payload.fetch(:context)
         @current_identity_session_transport = :owner_cookie
+        authorize_authenticated_api_context!
         return
       end
     end

@@ -221,7 +221,7 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
   }
 })
 
-test("a connection failure preserves the create intent for a safe retry", async ({ context, page }) => {
+test("a connection failure preserves the create intent and blocks retry while its outcome is unknown", async ({ context, page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
@@ -236,14 +236,19 @@ test("a connection failure preserves the create intent for a safe retry", async 
     await context.setOffline(false)
   }
 
+  let retryRequests = 0
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith(`/api/v1/branches/${fixture.branch_id}/orders`)) {
+      retryRequests += 1
+    }
+  })
   await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
-  const orderTitle = page.getByText(/^Đơn AF-/)
-  await expect(orderTitle).toBeVisible()
-  const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
-  if (!orderNumber) throw new Error("Order number was not rendered after retry")
-
-  await page.goto("/orders")
-  await expect(page.getByRole("button").filter({ hasText: orderNumber })).toHaveCount(1)
+  await expect(page.getByText(
+    "Kết quả thao tác trước chưa được đối chiếu; không thể gửi lại lệnh.",
+    { exact: true },
+  )).toBeVisible()
+  await expect(page.getByText(/^Đơn AF-/)).toHaveCount(0)
+  expect(retryRequests).toBe(0)
 })
 
 test("a gateway timeout before request acceptance creates no Order and permits one clean retry", async ({ page }) => {

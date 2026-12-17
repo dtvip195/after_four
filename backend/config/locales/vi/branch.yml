@@ -3,6 +3,7 @@ vi:
   branch:
     errors:
       branch_context_required: Vui lòng chọn chi nhánh trước khi tiếp tục.
+      branch_context_stale: Chi nhánh vận hành đã thay đổi ở phiên khác. Trạng thái mới nhất đã được tải lại.
       branch_membership_required: Tài khoản này không có quyền truy cập chi nhánh đã chọn.
       branch_creation_failed: Không thể tạo chi nhánh. Vui lòng kiểm tra thông tin và thử lại.
       branch_name_required: Vui lòng nhập tên chi nhánh.

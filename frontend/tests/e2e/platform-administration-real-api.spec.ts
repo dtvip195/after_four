@@ -251,8 +251,20 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByLabel("Mã thương hiệu").fill(brandSlug)
   await page.getByLabel("Tên đăng nhập").fill("manager.e2e")
   await page.getByLabel("Mật khẩu").fill(workforcePassword)
+  const branchMembershipsResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/session/branches") && response.request().method() === "GET"
+  )
+  const branchSelectionResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/session/branch") && response.request().method() === "PATCH"
+  )
   await page.getByRole("button", { name: "Đăng nhập" }).click()
-  await expect(page).toHaveURL(/\/menu$/)
+  const branchMemberships = await branchMembershipsResponse
+  expect(branchMemberships.status(), await branchMemberships.text()).toBe(200)
+  const branchMembershipsPayload = await branchMemberships.json() as { memberships?: unknown[] }
+  expect(branchMembershipsPayload.memberships).toHaveLength(1)
+  const branchSelection = await branchSelectionResponse
+  expect(branchSelection.status(), await branchSelection.text()).toBe(200)
+  await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByText("E2E Branch", { exact: true }).first()).toBeVisible()
 
   const workforceRootImpersonationStatus = await page.evaluate(async () => {

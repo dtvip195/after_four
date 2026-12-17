@@ -129,7 +129,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
         "REMOTE_ADDR" => "172.28.3.10"
       },
       as: :json
-    expect(response).to have_http_status(:unauthorized)
+    expect(response).to have_http_status(:not_found)
 
     get "/health/live",
       headers: {

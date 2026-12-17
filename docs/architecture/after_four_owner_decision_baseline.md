@@ -91,8 +91,9 @@ authority sources.
 Manager and Staff may retain multiple same-Brand Branch memberships and explicitly switch among active
 assignments. Owner explicitly selects one active same-Brand Branch in server-side session state before
 Brand operational or POS access and may switch among all active Branches in the owned Brand. Staff
-Order reads are Branch-wide for the current calendar day in the Branch business timezone; Manager and
-Owner retain unrestricted selected-Branch history. Orders are never hard-deleted. Eligible unpaid
+Order reads are Branch-wide for the current calendar day in the Branch business timezone. Current
+ownership and workforce authority with effective `pos.orders.history.read` remove that day bound for
+the selected Branch; a Manager title alone never does. Orders are never hard-deleted. Eligible unpaid
 Draft, confirmed, held, or expired Orders without Preparation evidence may instead be cancelled with
 a required reason and immutable actor/time/state evidence; paid, financially unknown, Preparation-linked,
 empty-Draft, and other-state cancellations fail closed.

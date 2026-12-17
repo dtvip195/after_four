@@ -543,7 +543,8 @@ module Platform
           if Provisioner::IDENTITY_CREDENTIAL_FUNCTIONS.include?(name)
             return { manifest.fetch(:identity_authentication_executor) => %w[EXECUTE] }
           end
-          if Provisioner::IDENTITY_SESSION_FUNCTIONS.include?(name)
+          if Provisioner::IDENTITY_SESSION_FUNCTIONS.include?(name) &&
+              !Provisioner::LEGACY_BRAND_IDENTITY_SESSION_FUNCTIONS.include?(name)
             expected = { manifest.fetch(:runtime) => %w[EXECUTE] }
             if Provisioner::AUTHENTICATION_PROCESS_SESSION_FUNCTIONS.include?(name)
               expected[manifest.fetch(:identity_authentication_executor)] = %w[EXECUTE]
@@ -750,6 +751,9 @@ module Platform
           if migration_applied?(Provisioner::PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(Provisioner::PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
+          if migration_applied?(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_APPEND_ONLY_TABLES)
+          end
           if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_APPEND_ONLY_TABLES)
           end
@@ -793,6 +797,9 @@ module Platform
           end
           if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
+          end
+          if migration_applied?(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
+            tables.concat(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES)
           end
           tables
         end

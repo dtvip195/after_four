@@ -100,15 +100,17 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.fetch("memberships").pluck("id"))
       .to contain_exactly(first_membership.id, second_membership.id)
+    version = response.parsed_body.fetch("version")
 
     patch "/api/v1/auth/session/branch",
       params: { membership_id: second_membership.id },
       headers: {
         "Origin" => "http://localhost:5173",
-        "X-CSRF-Token" => csrf
+        "X-CSRF-Token" => csrf,
+        "If-Match" => %Q("v#{version}")
       },
       as: :json
-    expect(response).to have_http_status(:no_content), response.body
+    expect(response).to have_http_status(:ok), response.body
 
     get "/api/v1/auth/session", as: :json
     expect(response).to have_http_status(:ok), response.body
@@ -160,12 +162,15 @@ RSpec.describe "Brand-scoped workforce authentication", type: :request do
     )
     sign_in
     csrf = response.parsed_body.dig("session", "csrf_token")
+    get "/api/v1/auth/session/branches", as: :json
+    version = response.parsed_body.fetch("version")
 
     patch "/api/v1/auth/session/branch",
       params: { membership_id: foreign_membership.id },
       headers: {
         "Origin" => "http://localhost:5173",
-        "X-CSRF-Token" => csrf
+        "X-CSRF-Token" => csrf,
+        "If-Match" => %Q("v#{version}")
       },
       as: :json
 

@@ -5,11 +5,9 @@ module Preparation
         include Application::Ports::HandoffRepository
         Port = Application::Ports::HandoffRepository
 
-        def list(brand_id:, branch_id:)
-          tickets = PreparationTicketRecord
+        def list(brand_id:, branch_id:, visibility_scope: nil)
+          tickets = scoped_tickets(brand_id:, branch_id:, visibility_scope:)
             .includes(:preparation_item_records)
-            .where(brand_id: brand_id, branch_id: branch_id)
-            .where(ActiveRecordPreparationTicketReadModel::OPERATIONAL_VISIBILITY_SQL)
             .order(completed_at: :asc, id: :asc)
           handoffs = PreparationHandoffRecord.where(preparation_ticket_id: tickets.select(:id))
             .index_by { |record| record.preparation_ticket_id.to_s }
@@ -25,6 +23,27 @@ module Preparation
               preparing_snapshot(ticket)
             end
           end
+        end
+
+        def find(brand_id:, branch_id:, handoff_id:, visibility_scope:)
+          handoff = PreparationHandoffRecord.find_by(
+            id: handoff_id,
+            brand_id:,
+            branch_id:
+          )
+          raise Port::NotFound unless handoff
+
+          ticket = scoped_tickets(brand_id:, branch_id:, visibility_scope:)
+            .includes(:preparation_item_records)
+            .find_by(id: handoff.preparation_ticket_id)
+          raise Port::NotFound unless ticket
+
+          snapshot(
+            handoff,
+            ticket,
+            issue_counts([ handoff.id ]),
+            latest_issues([ handoff.id ])
+          )
         end
 
         def find_event(branch_id:, event_type:, idempotency_key:)
@@ -160,6 +179,25 @@ module Preparation
         end
 
         private
+
+        def scoped_tickets(brand_id:, branch_id:, visibility_scope:)
+          relation = PreparationTicketRecord
+            .where(brand_id:, branch_id:)
+            .where(ActiveRecordPreparationTicketReadModel::OPERATIONAL_VISIBILITY_SQL)
+          return relation unless visibility_scope
+
+          unless visibility_scope.instance_of?(Application::Contracts::OrderVisibilityScope) &&
+              visibility_scope.branch_id == branch_id.to_s
+            raise ArgumentError, "Preparation handoff visibility scope is invalid"
+          end
+          return relation if visibility_scope.mode == :all
+
+          relation.where(
+            "preparation_tickets.order_created_at >= ? AND preparation_tickets.order_created_at < ?",
+            visibility_scope.starts_at,
+            visibility_scope.ends_at
+          )
+        end
 
         def append_event(record:, type:, actor_id:, idempotency_key:, metadata:, reason:, occurred_at:)
           PreparationHandoffEventRecord.create!(

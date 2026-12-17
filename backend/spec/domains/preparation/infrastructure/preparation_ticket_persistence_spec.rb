@@ -12,6 +12,7 @@ RSpec.describe "Preparation Ticket persistence" do
       brand_id: source.fetch(:brand_id),
       branch_id: source.fetch(:order).branch_id,
       order_number: source.fetch(:order).order_number,
+      order_created_at: source.fetch(:order).created_at,
       source_snapshot_fingerprint: "c" * 64,
       items: [
         {

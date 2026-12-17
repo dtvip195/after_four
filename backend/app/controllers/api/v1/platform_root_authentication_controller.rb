@@ -138,7 +138,8 @@ module Api
           operation: :legacy_authentication_verify,
           ceremony_id: params[:ceremony_id],
           credential: credential_parameter,
-          client_label: request.user_agent
+          client_label: request.user_agent,
+          managed_device_id: current_platform_managed_device&.id
         )
         establish_platform_root_session(result)
       end
@@ -149,7 +150,8 @@ module Api
           account_identifier: params[:account_identifier],
           pin: params[:pin],
           totp_code: params[:totp_code],
-          client_label: request.user_agent
+          client_label: request.user_agent,
+          managed_device_id: current_platform_managed_device&.id
         )
         establish_platform_root_session(result)
       end

@@ -20,35 +20,64 @@ RSpec.describe Identity::Application::UseCases::ManageOwnerBranchContext do
 
   before do
     allow(directory).to receive(:active_for).with(brand_id:).and_return(branches)
-    allow(session_store).to receive(:select).and_return(true)
+    allow(session_store).to receive(:state).and_return(branch_id: nil, version: 0)
+    allow(session_store).to receive(:select).and_return(
+      status: :selected,
+      branch_id: other_branch_id,
+      version: 1
+    )
   end
 
   it "lists every active Branch in the Owner's Brand and preserves server selection" do
+    allow(session_store).to receive(:state).and_return(branch_id:, version: 3)
     snapshot = use_case.list(context: trusted_context(selected_branch_id: branch_id))
 
     expect(snapshot.selected_branch_id).to eq(branch_id)
+    expect(snapshot.version).to eq(3)
     expect(snapshot.branches.map(&:id)).to eq([ branch_id, other_branch_id ])
     expect(snapshot.branches).to be_frozen
   end
 
   it "selects only an active Branch returned for the exact owned Brand" do
-    snapshot = use_case.select(context:, branch_id: other_branch_id)
+    result = use_case.select(context:, branch_id: other_branch_id, expected_version: 0)
 
-    expect(session_store).to have_received(:select).with(context:, branch_id: other_branch_id)
-    expect(snapshot.selected_branch_id).to eq(other_branch_id)
+    expect(session_store).to have_received(:select).with(
+      context:,
+      branch_id: other_branch_id,
+      expected_version: 0
+    )
+    expect(result).to be_selected
+    expect(result.snapshot.selected_branch_id).to eq(other_branch_id)
+    expect(result.snapshot.version).to eq(1)
   end
 
   it "rejects absent, malformed, and cross-Brand Branch references without changing the session" do
-    expect(use_case.select(context:, branch_id: SecureRandom.uuid)).to be_nil
-    expect(use_case.select(context:, branch_id: "not-a-uuid")).to be_nil
+    expect(use_case.select(context:, branch_id: SecureRandom.uuid, expected_version: 0)).to be_denied
+    expect(use_case.select(context:, branch_id: "not-a-uuid", expected_version: 0)).to be_denied
     expect(use_case.list(context: Object.new)).to be_nil
     expect(session_store).not_to have_received(:select)
   end
 
   it "fails closed if the session store cannot persist the selected Branch" do
-    allow(session_store).to receive(:select).and_return(false)
+    allow(session_store).to receive(:select).and_return(status: :denied)
 
-    expect(use_case.select(context:, branch_id:)).to be_nil
+    expect(use_case.select(context:, branch_id:, expected_version: 0)).to be_denied
+  end
+
+  it "returns the server-authoritative Owner Branch when a selection loses the CAS race" do
+    allow(session_store).to receive(:select).and_return(
+      status: :stale,
+      branch_id: branch_id,
+      version: 4
+    )
+
+    result = use_case.select(context:, branch_id: other_branch_id, expected_version: 3)
+
+    expect(result).to be_stale
+    expect(result.snapshot).to have_attributes(
+      selected_branch_id: branch_id,
+      version: 4
+    )
   end
 
   def trusted_context(selected_branch_id: nil)

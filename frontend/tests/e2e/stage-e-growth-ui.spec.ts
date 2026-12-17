@@ -135,6 +135,7 @@ async function mockBusinessSession(page: Page) {
       capability_codes: effectiveCapabilities,
     }],
     selected_membership_id: membershipId,
+    version: 0,
   }))
   await page.route("**/api/v1/owner/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
   await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))

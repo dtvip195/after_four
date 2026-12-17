@@ -10,6 +10,10 @@ module Identity
         belongs_to :authenticated_credential,
           class_name: "Identity::Infrastructure::Persistence::PlatformRootWebauthnCredentialRecord",
           optional: true
+        belongs_to :platform_root_managed_device,
+          class_name: "Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord",
+          inverse_of: :authentication_sessions,
+          optional: true
 
         validates :secret_verifier_digest, :csrf_verifier_digest,
           format: { with: /\A[0-9a-f]{64}\z/ }

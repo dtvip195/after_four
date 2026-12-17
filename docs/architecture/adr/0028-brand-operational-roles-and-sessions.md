@@ -75,7 +75,9 @@ separate checks.
 - Owner must select an active same-Brand Branch in the server-side session before using Brand
   operational or POS paths. Owner may switch among every active Branch in the owned Brand.
 - Staff may read every Order in the selected Branch only for the current calendar day in that Branch's
-  configured business timezone. Manager and Owner may read Branch history without the Staff day bound.
+  configured business timezone. Current ownership and workforce authority with effective
+  `pos.orders.history.read` may read selected-Branch history without that day bound; a Manager title
+  alone never grants history.
   The same scope is applied to list, detail, search/export consumers and internal Order lookups.
 - Orders are never hard-deleted. PostgreSQL rejects deletion regardless of caller.
 - Cancellation is the only ordinary removal-like operation. It requires a trimmed nonempty reason and

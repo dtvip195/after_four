@@ -10,7 +10,7 @@ type ReconciliationCommand = Pick<CommandIntent, "intentId" | "operation" | "tar
 
 type ReconciliationResult = {
   intentId: string
-  outcome: "committed" | "unknown"
+  outcome: "committed" | "failed" | "unknown"
   resource: CommandResultReference | null
   committedAt: string | null
 }
@@ -86,6 +86,12 @@ class CommandRecoveryService {
               resultReference: result.resource,
             }, this.now())
             committed += 1
+          } else if (result.outcome === "failed") {
+            await this.journal.resolve(intent.intentId, {
+              kind: "rejected",
+              code: "authoritative_command_failed",
+              resultReference: result.resource,
+            }, this.now())
           } else {
             await this.journal.markUnknown(intent.intentId, this.now())
             stillUnknown += 1
@@ -114,8 +120,8 @@ function validateResults(commands: ReconciliationCommand[], results: Reconciliat
     if (!expected.has(result.intentId) || byIntent.has(result.intentId)) {
       throw new Error("Reconciliation response does not match requested intents")
     }
-    if (result.outcome === "committed" && !result.resource) {
-      throw new Error("Committed reconciliation is missing its resource reference")
+    if (["committed", "failed"].includes(result.outcome) && !result.resource) {
+      throw new Error("Authoritative reconciliation is missing its resource reference")
     }
     if (result.outcome === "unknown" && result.resource) {
       throw new Error("Kết quả đối soát chưa xác định chứa tham chiếu tài nguyên không an toàn")

@@ -10,10 +10,17 @@ module Orders
           "order.reprice" => "draft_reprice",
           "order.confirm" => "confirm"
         }.freeze
-        SUPPORTED_OPERATIONS = [ *OPERATION_TYPES.keys, "order.cancellation.request" ].freeze
+        SUPPORTED_OPERATIONS = [
+          *OPERATION_TYPES.keys,
+          "order.table_reference.change",
+          "order.cancellation.request"
+        ].freeze
 
         def call(operation:, brand_id:, branch_id:, actor_id:, target:, idempotency_key:)
           return cancellation(branch_id:, brand_id:, actor_id:, target:, idempotency_key:) if operation == "order.cancellation.request"
+          return table_reference_change(
+            branch_id:, brand_id:, actor_id:, target:, idempotency_key:
+          ) if operation == "order.table_reference.change"
 
           operation_type = OPERATION_TYPES.fetch(operation)
           receipt = OrderOperationReceiptRecord.find_by(
@@ -34,6 +41,15 @@ module Orders
         end
 
         private
+
+        def table_reference_change(branch_id:, brand_id:, actor_id:, target:, idempotency_key:)
+          record = OrderTableReferenceChangeRecord.find_by(
+            brand_id:, branch_id:, actor_id:, idempotency_key:, order_id: target["order_id"]
+          )
+          return unless record
+
+          { type: "order", id: record.order_id, version: nil, committed_at: record.occurred_at }
+        end
 
         def cancellation(branch_id:, brand_id:, actor_id:, target:, idempotency_key:)
           record = OrderCancellationCaseRecord.find_by(

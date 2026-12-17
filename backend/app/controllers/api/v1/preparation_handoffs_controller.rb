@@ -17,7 +17,8 @@ module Api
 
         snapshots = FrontlineOperationsComposition.handoff_repository.list(
           brand_id: current_business_authorization.brand_id,
-          branch_id: branch.value
+          branch_id: branch.value,
+          visibility_scope: preparation_order_visibility_scope
         )
         render_api_success(
           data: snapshots.map { |snapshot| PreparationHandoffPresenter.render(snapshot) }
@@ -27,6 +28,7 @@ module Api
       def mark_ready
         branch = authorize_branch(Identity::Domain::ValueObjects::PosCapability::PREPARATION_HANDOFF_EXECUTE)
         return unless branch
+        return unless visible_ticket?(branch, params[:ticket_id])
         ensure_empty_data!
 
         result = FrontlineOperationsComposition.mark_handoff_ready_use_case.call(
@@ -44,6 +46,7 @@ module Api
       def hand_over
         branch = authorize_branch(Identity::Domain::ValueObjects::PosCapability::PREPARATION_HANDOFF_EXECUTE)
         return unless branch
+        return unless visible_handoff?(branch, params[:handoff_id])
         data = exact_data(%w[linkage_basis confirmation_method])
         return unless data
 
@@ -74,6 +77,7 @@ module Api
       def report_issue
         branch = authorize_branch(Identity::Domain::ValueObjects::PosCapability::PREPARATION_HANDOFF_EXECUTE)
         return unless branch
+        return unless visible_handoff?(branch, params[:handoff_id])
         data = exact_data(%w[reason])
         return unless data
 
@@ -97,13 +101,46 @@ module Api
         return branch if authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
-          resource_branch_reference: branch
+          resource_branch_reference: branch,
+          require_order_read_scope: true
         )
 
         nil
       rescue ArgumentError
         render_resource_not_found
         nil
+      end
+
+      def preparation_order_visibility_scope
+        PreparationOrderVisibilityScopeAdapter.new.call(read_scope: current_order_read_scope)
+      end
+
+      def visible_ticket?(branch, ticket_id)
+        result = PreparationComposition.preparation_ticket_query.call(
+          branch_reference: Preparation::Application::Contracts::BranchReference.new(branch.value),
+          ticket_reference: Preparation::Application::Contracts::PreparationTicketReference.new(ticket_id),
+          visibility_scope: preparation_order_visibility_scope
+        )
+        return true if result.found?
+
+        render_resource_not_found
+        false
+      rescue ArgumentError
+        render_resource_not_found
+        false
+      end
+
+      def visible_handoff?(branch, handoff_id)
+        FrontlineOperationsComposition.handoff_repository.find(
+          brand_id: current_business_authorization.brand_id,
+          branch_id: branch.value,
+          handoff_id:,
+          visibility_scope: preparation_order_visibility_scope
+        )
+        true
+      rescue Preparation::Application::Ports::HandoffRepository::NotFound, ArgumentError
+        render_resource_not_found
+        false
       end
 
       def exact_data(keys)

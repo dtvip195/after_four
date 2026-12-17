@@ -52,31 +52,40 @@ module Preparation
           @failure_reference_generator = failure_reference_generator
         end
 
-        def list(branch_reference:, status:, cursor:, limit:)
-          validate_list_input!(branch_reference, status, cursor, limit)
-          relation = visible_operational_scope.where(branch_id: branch_reference.value)
-          relation = relation.where(status: status) if status
+        def list(branch_reference:, status:, cursor:, limit:, visibility_scope:)
+          validate_list_input!(branch_reference, status, cursor, limit, visibility_scope)
+          relation = apply_visibility_scope(visible_operational_scope, visibility_scope)
+            .where(preparation_tickets: { branch_id: branch_reference.value })
+          relation = relation.where(preparation_tickets: { status: status }) if status
           if cursor
             relation = relation.where(
-              "created_at > :created_at OR (created_at = :created_at AND id > :id)",
+              "preparation_tickets.created_at > :created_at OR " \
+                "(preparation_tickets.created_at = :created_at AND preparation_tickets.id > :id)",
               created_at: cursor.created_at,
               id: cursor.id
             )
           end
           rows = relation
-            .order(created_at: :asc, id: :asc)
+            .order("preparation_tickets.created_at ASC, preparation_tickets.id ASC")
             .limit(limit)
-            .pluck(*TICKET_COLUMNS, ITEM_COUNT_SQL, COMPLETED_ITEM_COUNT_SQL)
+            .pluck(
+              *TICKET_COLUMNS.map { |column| "preparation_tickets.#{column}" },
+              ITEM_COUNT_SQL,
+              COMPLETED_ITEM_COUNT_SQL
+            )
 
           ListResult.found(facts: rows.map { |row| ticket_fact(row) }.freeze)
         rescue *transient_database_errors
           ListResult.unavailable(SafeFailureReference.new(failure_reference_generator.call))
         end
 
-        def find(branch_reference:, ticket_reference:)
-          validate_find_input!(branch_reference, ticket_reference)
-          rows = visible_operational_scope
-            .where(id: ticket_reference.value, branch_id: branch_reference.value)
+        def find(branch_reference:, ticket_reference:, visibility_scope:)
+          validate_find_input!(branch_reference, ticket_reference, visibility_scope)
+          rows = apply_visibility_scope(visible_operational_scope, visibility_scope)
+            .where(preparation_tickets: {
+              id: ticket_reference.value,
+              branch_id: branch_reference.value
+            })
             .joins(:preparation_item_records)
             .merge(item_record_class.order(created_at: :asc, id: :asc))
             .pluck(
@@ -119,6 +128,16 @@ module Preparation
           record_class.where(OPERATIONAL_VISIBILITY_SQL)
         end
 
+        def apply_visibility_scope(relation, scope)
+          return relation if scope.mode == :all
+
+          relation.where(
+            "preparation_tickets.order_created_at >= ? AND preparation_tickets.order_created_at < ?",
+            scope.starts_at,
+            scope.ends_at
+          )
+        end
+
         def ticket_fact(row)
           TicketFact.new(
             id: row[0],
@@ -139,8 +158,9 @@ module Preparation
           )
         end
 
-        def validate_list_input!(branch_reference, status, cursor, limit)
+        def validate_list_input!(branch_reference, status, cursor, limit, visibility_scope)
           raise ArgumentError, "branch_reference must be typed" unless branch_reference.instance_of?(BranchReference)
+          validate_visibility_scope!(visibility_scope, branch_reference)
           unless status.nil? || Domain::Aggregates::PreparationTicket::STATUSES.include?(status)
             raise ArgumentError, "status is invalid"
           end
@@ -153,9 +173,17 @@ module Preparation
           end
         end
 
-        def validate_find_input!(branch_reference, ticket_reference)
+        def validate_find_input!(branch_reference, ticket_reference, visibility_scope)
           raise ArgumentError, "branch_reference must be typed" unless branch_reference.instance_of?(BranchReference)
           raise ArgumentError, "ticket_reference must be typed" unless ticket_reference.instance_of?(TicketReference)
+          validate_visibility_scope!(visibility_scope, branch_reference)
+        end
+
+        def validate_visibility_scope!(scope, branch_reference)
+          unless scope.instance_of?(Application::Contracts::OrderVisibilityScope) &&
+              scope.branch_id == branch_reference.value
+            raise ArgumentError, "Order visibility scope is invalid"
+          end
         end
 
         def transient_database_errors

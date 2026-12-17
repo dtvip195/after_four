@@ -13,24 +13,51 @@ module Identity
           branches = branch_options(context.brand_id)
           return unless branches
 
-          selected_branch_id = context.selected_branch_id
+          state = session_store.state(context:)
+          return unless state
+          selected_branch_id = state.fetch(:branch_id)
           unless branches.any? { |branch| branch.id == selected_branch_id }
             selected_branch_id = nil
           end
-          Contracts::OwnerBranchContextSnapshot.new(branches:, selected_branch_id:)
+          Contracts::OwnerBranchContextSnapshot.new(
+            branches:,
+            selected_branch_id:,
+            version: state.fetch(:version)
+          )
         end
 
-        def select(context:, branch_id:)
-          return unless trusted_brand_context?(context)
-          return unless Contracts::SafeFailureReference.valid_value?(branch_id)
+        def select(context:, branch_id:, expected_version:)
+          return Contracts::BranchContextSelectionResult.new(status: :denied) unless trusted_brand_context?(context)
+          unless Contracts::SafeFailureReference.valid_value?(branch_id) &&
+              expected_version.is_a?(Integer) && expected_version >= 0
+            return Contracts::BranchContextSelectionResult.new(status: :denied)
+          end
 
           snapshot = list(context:)
-          return unless snapshot&.branches&.any? { |branch| branch.id == branch_id }
-          return unless session_store.select(context:, branch_id:)
+          unless snapshot&.branches&.any? { |branch| branch.id == branch_id }
+            return Contracts::BranchContextSelectionResult.new(status: :denied)
+          end
+          result = session_store.select(context:, branch_id:, expected_version:)
+          if result[:status] == :stale
+            stale_snapshot = snapshot.with(
+              selected_branch_id: result[:branch_id],
+              version: result[:version]
+            )
+            return Contracts::BranchContextSelectionResult.new(
+              status: :stale,
+              snapshot: stale_snapshot
+            )
+          end
+          unless result[:status] == :selected
+            return Contracts::BranchContextSelectionResult.new(status: :denied)
+          end
 
-          Contracts::OwnerBranchContextSnapshot.new(
-            branches: snapshot.branches,
-            selected_branch_id: branch_id
+          Contracts::BranchContextSelectionResult.new(
+            status: :selected,
+            snapshot: snapshot.with(
+              selected_branch_id: branch_id,
+              version: result.fetch(:version)
+            )
           )
         end
 

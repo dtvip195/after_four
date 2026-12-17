@@ -220,7 +220,8 @@ module Preparation
         def validate_snapshot!(snapshot, dispatch)
           unless snapshot.is_a?(Ports::OrderSnapshotSource::Snapshot) &&
               snapshot.order_id == dispatch.order_id && snapshot.branch_id == dispatch.branch_id &&
-              canonical_uuid(snapshot.brand_id) && !snapshot.items.empty?
+              canonical_uuid(snapshot.brand_id) && snapshot.order_created_at.is_a?(Time) &&
+              !snapshot.items.empty?
             fail_intake!("order_snapshot_scope_inconsistent", :evidence_integrity)
           end
         end
@@ -232,6 +233,7 @@ module Preparation
               ticket.order_number == snapshot.order_number &&
               ticket.service_channel == snapshot.channel &&
               ticket.table_reference == snapshot.table_reference &&
+              ticket.order_created_at == snapshot.order_created_at &&
               ticket.source_snapshot_fingerprint == snapshot.source_snapshot_fingerprint &&
               exact_items?(ticket.items, snapshot.items)
             fail_intake!("existing_ticket_inconsistent", :evidence_integrity)
@@ -270,6 +272,7 @@ module Preparation
             order_number: snapshot.order_number,
             service_channel: snapshot.channel,
             table_reference: snapshot.table_reference,
+            order_created_at: snapshot.order_created_at,
             source_snapshot_fingerprint: snapshot.source_snapshot_fingerprint,
             items: snapshot.items.map do |item|
               {

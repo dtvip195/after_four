@@ -214,6 +214,28 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(response.parsed_body.dig("data", 0, "attributes", "outcome")).to eq("unknown")
   end
 
+  it "does not let menu-read authority reconcile an Order command" do
+    post "/api/v1/mobile/session",
+      params: { brand_id: brand.id, username: owner.username, password: password },
+      as: :json
+    token = response.parsed_body.dig("session", "token")
+    select_permission_profile_branch_with_bearer(membership: workforce_membership, token:)
+    grant_workforce_capability("pos.catalog.menu.read")
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-menu-authority-denied",
+        operation: "order.create",
+        target: { kind: "branch", branch_id: branch.id },
+        idempotency_key: "mobile-order-menu-authority-denied"
+      } ] } },
+      headers: { "Authorization" => "Bearer #{token}" },
+      as: :json
+
+    expect(response).to have_http_status(:not_found), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+  end
+
   it "rejects client prices, missing mutation proofs, and another Brand Branch" do
     cookie, csrf = sign_in_owner
     grant_workforce_capability("pos.orders.create")

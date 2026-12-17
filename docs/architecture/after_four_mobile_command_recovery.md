@@ -4,7 +4,7 @@
 
 **Implementation state:** Repository implementation complete; native process-death acceptance remains external
 
-**Last reviewed:** 2026-12-14 (Asia/Tokyo)
+**Last reviewed:** 2026-12-18 (Asia/Tokyo)
 
 ## 1. Authority and boundary
 
@@ -20,7 +20,7 @@ Recovery has one purpose: correlate an exact durable mobile command with context
 | Mobile Presentation | Branch-scoped recovery provider, Vietnamese banner/status screen, manual refresh and safe navigation |
 | Mobile Infrastructure | SHA-256 fingerprinting, Expo SQLite journal, HTTP lifecycle callbacks, strict reconciliation decoder and Rails gateway |
 | Rails Presentation | Authenticated Branch-scoped batch endpoint and response presenter |
-| Rails Application | Exact request/target validation, operation-to-context routing and committed/unknown result contract |
+| Rails Application | Exact request/target validation, operation-to-context routing and committed/failed/unknown result contract |
 | Rails context Infrastructure | Read-only lookups over each context's existing transactionally written receipt/event evidence |
 
 The Rails recovery use case depends on a `CommittedCommandLookup` port. Context-owned adapters satisfy that explicit call contract without allowing the Platform use case to manipulate another context's Active Record records directly. The composition root provides the adapters.
@@ -31,7 +31,7 @@ Every new operator intention receives:
 
 - a new local `intent_id`;
 - a new opaque `Idempotency-Key`;
-- authenticated actor, Organization and Branch scope;
+- authenticated actor, Brand and Branch scope;
 - one member of the closed `CommandOperation` union;
 - an exact operation-specific typed target;
 - a SHA-256 fingerprint of canonical operation, target and full payload; and
@@ -56,7 +56,7 @@ The journal stores neither the Bearer credential nor raw request/business payloa
 | `resolved` / `not_dispatched` | Local execution proves the request never started | A new intention may be created |
 | `resolved` / `manual_review` | Automation cannot safely decide | Operator reconciliation required |
 
-SQLite schema version 2 uses `intent_id` as the primary key and a unique `idempotency_key`. It has no operation/target uniqueness constraint because an explicitly acknowledged new business intention must receive an independent identity. Scope/state indexes support production `unresolved()` and recent-history reads. Presentation always unions the complete unresolved set with the bounded recent resolved history, so an old unresolved command cannot age out of the warning banner. Resolved rows are retained as evidence. Version 1 rows migrate conservatively to `unknown/request_started`; the legacy schema lacked enough target dimensions for safe authoritative lookup, so migrated targets are marked `legacy`, remain visible for manual verification and are never sent to the reconciliation API. A same-operation legacy row blocks a new typed command until the operator acknowledges that exact legacy intent; acknowledgement permits one distinct new intent and never an exact-key retry. Migration never assumes the prior `prepared` label proves a command was not sent.
+SQLite schema version 3 uses `intent_id` as the primary key and a unique `idempotency_key`. It has no operation/target uniqueness constraint because an explicitly acknowledged new business intention must receive an independent identity. Scope/state indexes support production `unresolved()` and recent-history reads. Presentation always unions the complete unresolved set with the bounded recent resolved history, so an old unresolved command cannot age out of the warning banner. Resolved rows are retained as evidence. Version 1 rows migrate conservatively to `unknown/request_started`; the legacy schema lacked enough target dimensions for safe authoritative lookup, so migrated targets are marked `legacy`, remain visible for manual verification and are never sent to the reconciliation API. A same-operation legacy row blocks a new typed command until the operator acknowledges that exact legacy intent; acknowledgement permits one distinct new intent and never an exact-key retry. Migration never assumes the prior `prepared` label proves a command was not sent.
 
 Journal creation and dispatch-phase writes are awaited before transport. If persistence, schema validation or integrity checking fails, dispatch stops. A Rails success followed by a local resolution-write failure remains conservatively recoverable from the durable dispatch row.
 
@@ -93,7 +93,8 @@ The endpoint:
 - authenticates through the existing cookie/Bearer compatibility concern;
 - authorizes the exact Branch and derives Organization/actor from the authenticated business context;
 - rejects unknown operations, extra/missing fields, wrong target kinds, non-UUID resource targets, out-of-scope Branch targets and oversized batches;
-- returns only `committed` with a safe resource type/ID/version/time, or `unknown`;
+- returns `committed` or `failed` only with a safe resource type/ID/version/time,
+  and returns `unknown` without fabricated resource evidence;
 - never returns an idempotency key or stored request/response payload; and
 - treats a missing receipt as `unknown`, never proof of non-commit.
 
@@ -118,11 +119,11 @@ Cash closing, refunds, inventory movements, Loyalty mutations and privileged can
 
 ## 8. Production recovery and operator UX
 
-Recovery mounts only after Session authentication/reauthentication and authorized Branch selection. The provider scopes every query by actor, Organization and Branch, calls production `unresolved()`, runs once per mount, runs again only from the Session provider's post-lock-decision foreground signal, and exposes manual pull-to-refresh. A long-background transition locks and unmounts recovery before any resume query; a short authenticated resume increments that signal. Per-scope workers coalesce concurrent recovery calls.
+Recovery mounts only after Session authentication/reauthentication and authorized Branch selection. The provider scopes every query by actor, Brand and Branch, calls production `unresolved()`, runs once per mount, runs again only from the Session provider's post-lock-decision foreground signal, and exposes manual pull-to-refresh. A long-background transition locks and unmounts recovery before any resume query; a short authenticated resume increments that signal. Per-scope workers coalesce concurrent recovery calls.
 
-Recovery never calls a mutation dispatcher. It submits only receipt lookups, writes the returned resolution locally and leaves `unknown` rows visible. Reconciliation changes only the current batch to `reconciling`; a failed batch returns those rows to `unknown` without stranding later batches in an in-progress state. Legacy v1 rows and locally invalid/non-UUID targets remain local and visible because their exact authoritative dimensions cannot be reconstructed; they cannot poison valid reconciliation batches. A Branch switch destroys the old provider/navigation scope. A different actor cannot query another actor's local rows through the provider or another actor's Rails receipts through the endpoint.
+Recovery never calls a mutation dispatcher. It submits only receipt lookups, writes the returned resolution locally and leaves `unknown` rows visible. A server-confirmed `failed` outcome is terminal, retains its safe evidence reference and is stored as `rejected` with the stable `authoritative_command_failed` code; it is never collapsed into `unknown`. Reconciliation changes only the current batch to `reconciling`; a transport or contract failure returns those rows to `unknown` without stranding later batches in an in-progress state. Legacy v1 rows and locally invalid/non-UUID targets remain local and visible because their exact authoritative dimensions cannot be reconstructed; they cannot poison valid reconciliation batches. A Branch switch destroys the old provider/navigation scope. A different actor cannot query another actor's local rows through the provider or another actor's Rails receipts through the endpoint.
 
-The global Vietnamese warning banner does not block unrelated POS work. The recovery screen distinguishes reconciling, unresolved, confirmed, rejected, not-dispatched and manual-review states; explains the safe next action; provides the explicit one-time new-intention acknowledgement; and links to the related feature without rendering raw keys or UUIDs. Cards are single-column on phones and two-column on wider tablet layouts. Print recovery remains a separate audited business action: an interrupted `submitted_to_browser` job is changed to `unknown` before reprint, and system-dialog completion never fabricates physical output.
+The global Vietnamese warning banner does not block unrelated POS work. The recovery screen distinguishes reconciling, unresolved, confirmed, server-confirmed failure, rejected, not-dispatched and manual-review states; explains the safe next action; provides the explicit one-time new-intention acknowledgement; and links to the related feature without rendering raw keys or UUIDs. Cards are single-column on phones and two-column on wider tablet layouts. Print recovery remains a separate audited business action: an interrupted `submitted_to_browser` job is changed to `unknown` before reprint, and system-dialog completion never fabricates physical output.
 
 ## 9. Session predicate consistency
 

@@ -46,6 +46,7 @@ test("Owner selects any active Brand Branch and the POS reads only the server-se
   await expect(page.getByText("AF-HANOI", { exact: true })).toHaveCount(0)
   expect(selectedBranchId).toBe(branchB)
   expect(ownerSelectionHeaders?.["x-owner-csrf-token"]).toBe("owner-browser-csrf")
+  expect(ownerSelectionHeaders?.["if-match"]).toBe('"v0"')
   expect(workforceBranchReads).toBe(0)
 })
 
@@ -136,7 +137,69 @@ for (const outcome of ["success", "failure", "unknown"] as const) {
     await expect(page).not.toHaveURL(/\?order=/)
     await expect(page.getByText("POS · Đà Nẵng", { exact: true })).toBeVisible()
     await expect(page.getByText("Old Branch failure", { exact: true })).toHaveCount(0)
-    await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toHaveCount(0)
+    const expectedOutcome = outcome === "success"
+      ? "Máy chủ đã ghi nhận thành công"
+      : outcome === "failure"
+        ? "Máy chủ đã từ chối thao tác"
+        : "Chưa xác định kết quả; không gửi lại lệnh"
+    await expect(page.getByText(new RegExp(expectedOutcome))).toBeVisible()
+    await expect(page.getByText(/Chi nhánh: Hà Nội/)).toBeVisible()
+    if (outcome === "unknown") {
+      await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toHaveCount(0)
+    }
+  })
+}
+
+for (const reconciliationOutcome of ["committed", "failed", "unknown"] as const) {
+  test(`reconciles a lost same-Branch response as ${reconciliationOutcome}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem("after-four.owner-csrf-token", "owner-browser-csrf")
+    })
+    await page.route("**/api/v1/**", async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path === "/api/v1/auth/session") return json(route, { error: { code: "authentication_required" } }, 401)
+      if (path === "/api/v1/owner/session") return json(route, {
+        session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: branchA },
+      })
+      if (path === "/api/v1/auth/session/branches") return json(route, { error: { code: "authentication_required" } }, 401)
+      if (path === "/api/v1/owner/session/branches") return json(route, ownerBranchContext(branchA))
+      if (path === `/api/v1/branches/${branchA}/menu`) return json(route, branchMenu(branchA))
+      if (path === `/api/v1/branches/${branchA}/orders` && request.method() === "POST") {
+        return route.abort("failed")
+      }
+      if (path === `/api/v1/branches/${branchA}/mobile-command-reconciliations`) {
+        const body = request.postDataJSON() as {
+          data: { commands: Array<{ intent_id: string }> }
+        }
+        const intentId = body.data.commands[0].intent_id
+        const attributes = reconciliationOutcome === "unknown"
+          ? { outcome: "unknown" }
+          : {
+              outcome: reconciliationOutcome,
+              resource: { type: "order", id: "50000000-0000-4000-8000-000000000099", version: 0 },
+              committed_at: "2026-12-17T08:00:00Z",
+            }
+        return json(route, {
+          data: [{ type: "mobile_command_reconciliation", id: intentId, attributes }],
+        })
+      }
+      return json(route, { error: { code: "resource_not_found" } }, 404)
+    })
+
+    await page.goto("/pos")
+    await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+
+    if (reconciliationOutcome === "unknown") {
+      await expect(page.getByText(/Kết quả vẫn chưa xác định/)).toBeVisible()
+      await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+      await expect(page.getByRole("button", { name: "Tạo đơn nháp" })).toBeEnabled()
+      await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+      await expect(page.getByText(/Kết quả thao tác trước chưa được đối chiếu/)).toBeVisible()
+    } else {
+      await expect(page.getByText(/Đã đối chiếu với máy chủ/)).toBeVisible()
+      await expect(page.getByText(new RegExp(`Bằng chứng máy chủ: 50000000-0000-4000-8000-000000000099`))).toBeVisible()
+    }
   })
 }
 
@@ -204,6 +267,7 @@ function ownerBranchContext(selectedBranchId: string) {
       id: "40000000-0000-4000-8000-000000000001",
       attributes: {
         selected_branch_id: selectedBranchId,
+        version: 0,
         role_key: "owner",
         capability_codes: ["pos.orders.read", "pos.orders.create"],
         branches: [

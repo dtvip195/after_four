@@ -51,6 +51,7 @@ module Orders
               table_reference: record.table_reference,
               status: record.status,
               commercial_schema_version: record.commercial_schema_version,
+              created_at: record.created_at,
               confirmed_at: record.confirmed_at,
               lock_version: record.lock_version,
               items: items.freeze

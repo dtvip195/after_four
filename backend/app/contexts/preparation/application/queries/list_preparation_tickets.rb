@@ -10,15 +10,18 @@ module Preparation
           @reader = reader
         end
 
-        def call(branch_reference:, page_request:)
+        def call(branch_reference:, page_request:, visibility_scope:)
           return Result.invalid unless branch_reference.instance_of?(Contracts::BranchReference)
           return Result.invalid unless page_request.instance_of?(Contracts::PreparationTicketPageRequest)
+          return Result.invalid unless visibility_scope.instance_of?(Contracts::OrderVisibilityScope)
+          return Result.invalid unless visibility_scope.branch_id == branch_reference.value
 
           read_result = reader.list(
             branch_reference: branch_reference,
             status: page_request.status,
             cursor: page_request.cursor,
-            limit: page_request.limit + 1
+            limit: page_request.limit + 1,
+            visibility_scope:
           )
           map_result(read_result, branch_reference, page_request)
         rescue StandardError, NotImplementedError

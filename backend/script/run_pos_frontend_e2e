@@ -2,7 +2,6 @@
 # frozen_string_literal: true
 
 require "net/http"
-require "open3"
 require "socket"
 require "timeout"
 require_relative "../lib/after_four/test_database_safety"
@@ -49,17 +48,6 @@ AfterFour::TestDatabaseSafety.verify_boot!(arguments: [])
 backend_root = File.expand_path("..", __dir__)
 frontend_root = File.expand_path("../../frontend", __dir__)
 test_beneficiary_key = "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
-seed_output, seed_error, seed_status = Open3.capture3(
-  ENV.to_h.merge("AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key),
-  File.join(backend_root, "bin/rails"),
-  "runner",
-  "script/catalog_e2e_seed.rb",
-  chdir: backend_root
-)
-raise "POS E2E seed failed: #{seed_error}" unless seed_status.success?
-
-fixture_line = seed_output.lines.find { |line| line.start_with?("E2E_FIXTURE=") }
-raise "POS E2E seed did not provide fixture evidence" unless fixture_line
 
 backend_port = configured_loopback_port("PLAYWRIGHT_BACKEND_PORT")
 frontend_port = configured_loopback_port("PLAYWRIGHT_FRONTEND_PORT")

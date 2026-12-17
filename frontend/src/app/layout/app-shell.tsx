@@ -5,6 +5,7 @@ import { AppSidebar } from "@/app/layout/app-sidebar"
 import { ApplicationErrorBoundary } from "@/app/components/application-error-boundary"
 import { findNavigationItem } from "@/app/navigation/navigation-config"
 import { PosBranchScopeProvider } from "@/features/pos/pos-branch-scope-provider"
+import { CommandOutcomeNotice } from "@/features/pos/components/command-outcome-notice"
 
 function AppShell() {
   const location = useLocation()
@@ -25,6 +26,7 @@ function AppShell() {
         <AppHeader pageTitle={pageTitle} />
         <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-5 md:py-8 lg:px-8">
           <div className="mx-auto w-full max-w-[96rem]">
+            <CommandOutcomeNotice />
             <ApplicationErrorBoundary key={location.pathname}><Outlet /></ApplicationErrorBoundary>
           </div>
         </main>

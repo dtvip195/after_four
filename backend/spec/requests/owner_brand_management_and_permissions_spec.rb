@@ -82,10 +82,11 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
         "timezone_name" => "Asia/Ho_Chi_Minh"
       }
     ])
+    version = attributes.fetch("version")
 
     patch "/api/v1/owner/session/branch",
       params: { branch_id: active_branch.id },
-      headers: owner_headers,
+      headers: owner_headers.merge("If-Match" => %Q("v#{version}")),
       as: :json
 
     expect(response).to have_http_status(:ok), response.body
@@ -213,15 +214,18 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
     workforce_csrf = response.parsed_body.dig("session", "csrf_token")
     membership_id = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord
       .find_by!(user_id:, branch_id:).id
+    get "/api/v1/auth/session/branches", as: :json
+    branch_context_version = response.parsed_body.fetch("version")
 
     patch "/api/v1/auth/session/branch",
       params: { membership_id: },
       headers: {
         "Origin" => "http://localhost:5173",
-        "X-CSRF-Token" => workforce_csrf
+        "X-CSRF-Token" => workforce_csrf,
+        "If-Match" => %Q("v#{branch_context_version}")
       },
       as: :json
-    expect(response).to have_http_status(:no_content), response.body
+    expect(response).to have_http_status(:ok), response.body
 
     get "/api/v1/branches/#{branch_id}/orders", as: :json
     expect(response).to have_http_status(:ok), response.body

@@ -230,6 +230,7 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       brand_id: brand.id,
       branch_id: branch.id,
       order_number: order.order_number,
+      order_created_at: order.created_at,
       source_snapshot_fingerprint: "c" * 64,
       items: items.map { |item| preparation_item_attributes(item) },
       accepted_at: now - 270

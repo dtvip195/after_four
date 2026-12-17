@@ -55,9 +55,9 @@ module Identity
           ) AS verified
         SQL
         SELECT_BRANCH_SQL = <<~SQL.freeze
-          SELECT public.identity_select_workforce_branch(
-            $1::uuid, $2::varchar, $3::uuid
-          ) AS selected
+          SELECT * FROM public.identity_compare_and_select_workforce_branch(
+            $1::uuid, $2::varchar, $3::uuid, $4::integer
+          )
         SQL
 
         def initialize(credential_connection_class: nil, session_connection_class: ApplicationRecord)
@@ -106,13 +106,19 @@ module Identity
           ActiveModel::Type::Boolean.new.cast(row&.fetch("verified", false))
         end
 
-        def select_branch(session_id:, session_secret:, membership_id:)
+        def select_branch(session_id:, session_secret:, membership_id:, expected_version:)
           row = execute(
             session_connection_class,
             SELECT_BRANCH_SQL,
-            [ session_id, session_secret, membership_id ]
+            [ session_id, session_secret, membership_id, expected_version ]
           ).first
-          ActiveModel::Type::Boolean.new.cast(row&.fetch("selected", false))
+          return { status: :denied } unless row
+
+          {
+            status: row.fetch("selection_status").to_sym,
+            version: row["branch_context_version"]&.to_i,
+            membership_id: row["selected_membership_id"]
+          }
         end
 
         def authenticate(session_id:, session_secret:)

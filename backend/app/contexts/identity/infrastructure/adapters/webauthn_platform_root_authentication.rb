@@ -427,7 +427,9 @@ module Identity
           Result.success(ceremony_id: ceremony.id, public_key: options.as_json)
         end
 
-        def authentication_verify(ceremony_id:, credential:, client_label: nil)
+        def authentication_verify(
+          ceremony_id:, credential:, client_label: nil, managed_device_id: nil
+        )
           raw_secret = nil
           raw_csrf = nil
           root = RootRecord.find_by(singleton_key: 1, status: "active")
@@ -458,6 +460,7 @@ module Identity
               idle_expires_at: now + idle_seconds,
               absolute_expires_at: now + absolute_seconds,
               client_label: client_label.to_s.first(120).presence,
+              platform_root_managed_device_id: managed_device_id,
               security_version: root.security_version
             )
             stored.update!(sign_count: verified.sign_count, last_used_at: now)
@@ -483,12 +486,14 @@ module Identity
           )
         end
 
-        def authenticate_session(cookie_value:)
+        def authenticate_session(cookie_value:, managed_device_id: nil)
           session_id, secret = split_cookie(cookie_value)
           return Result.failure unless session_id && secret
 
           session = SessionRecord.includes(:platform_root_identity).find_by(id: session_id)
           return Result.failure unless active_session?(session, secret)
+          return Result.failure if managed_device_id &&
+            session.platform_root_managed_device_id.to_s != managed_device_id.to_s
 
           next_idle = [ now + idle_seconds, session.absolute_expires_at ].min
           session.update_columns(last_seen_at: now, idle_expires_at: next_idle, updated_at: now)

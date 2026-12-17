@@ -4,7 +4,7 @@
 
 **Operational state:** Repository controls implemented; physical Windows/LAN enforcement **NOT VERIFIED**
 
-**Last updated:** 2026-12-16 (Asia/Tokyo)
+**Last updated:** 2026-12-18 (Asia/Tokyo)
 
 > The filename is retained for stable links. VPN/Tailscale access is not authorized. An earlier version of this runbook described a Tailscale path; [ADR-0023](../architecture/adr/0023-public-private-ingress-and-cafe-server-runtime.md) supersedes it with same-internal-LAN-only Root access.
 
@@ -13,11 +13,13 @@
 | Surface | Reachability | Required controls |
 |---|---|---|
 | POS, business API, Owner and workforce administration | Public Cloudflare Tunnel → `public_edge` | Existing authentication, Brand/Branch scope, CSRF, step-up and authorization |
-| Platform Root UI/API/bootstrap/recovery | Trusted HTTPS → static Windows server LAN address → `private_root_edge` | Same internal LAN, exact Windows Firewall source rule, exact Host/origin/RP ID, Root authentication and step-up |
+| Platform Root UI/API/bootstrap/recovery | Trusted HTTPS → static Windows server LAN address → mTLS `private_root_edge` | Exact firewall source rule, verified approved-device certificate, signed one-time edge proof, exact Host/origin/RP ID, Root authentication and step-up |
 | PostgreSQL, Redis, Rails origins | Docker internal networks only | Process-specific credentials and unpublished ports |
 | Docker, RDP, SSH, metrics, host administration | On-site Windows console only | No remote listener |
 
 There is no public Root mapping and no remote-access exception. Do not add Root to Cloudflare, create router forwarding, enable Tailscale/VPN, bridge another network into the LAN, or expose RDP/SSH/Docker/metrics. Any future remote access requires a separate explicit Owner decision and a new threat review.
+
+LAN membership is not device approval. Certificate enrollment, trusted-header stripping, proof signing, Rails registration/approval and revocation are mandatory and are defined in the [Platform Root managed-device runbook](after_four_platform_root_managed_device_runbook.md).
 
 `private_root_edge` is the only service attached to the non-internal `private_ingress` Docker network used by its explicitly bound host TLS socket. It also joins the separate internal `private_root` upstream network shared only with runtime. No public edge, tunnel, authentication service or data service joins `private_ingress`.
 

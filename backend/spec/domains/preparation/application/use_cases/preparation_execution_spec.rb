@@ -225,6 +225,7 @@ RSpec.describe "Preparation execution commands" do
       brand_id: "40000000-0000-4000-8000-000000000001",
       branch_id: "50000000-0000-4000-8000-000000000001",
       order_number: "AF-PREP-COMMAND",
+      order_created_at: now - 900,
       source_snapshot_fingerprint: "a" * 64,
       items: [ item_attributes(1), item_attributes(2) ],
       accepted_at: now - 600

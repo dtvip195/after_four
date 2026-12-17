@@ -65,6 +65,7 @@ module Orders
               table_reference: read_result.fact.table_reference,
               status: read_result.fact.status,
               commercial_schema_version: read_result.fact.commercial_schema_version,
+              created_at: read_result.fact.created_at,
               confirmed_at: read_result.fact.confirmed_at,
               lock_version: read_result.fact.lock_version,
               items: items,
@@ -89,7 +90,8 @@ module Orders
             Domain::ValueObjects::ServiceChannel::VALUES.include?(fact.channel) &&
             valid_table_reference?(fact) &&
             fact.order_number.is_a?(String) && !fact.order_number.strip.empty? &&
-            fact.confirmed_at.is_a?(Time) && fact.lock_version.is_a?(Integer) &&
+            fact.created_at.respond_to?(:to_time) && fact.confirmed_at.is_a?(Time) &&
+            fact.created_at.to_time <= fact.confirmed_at && fact.lock_version.is_a?(Integer) &&
             fact.lock_version >= 0 && fact.items.all? { |item| item.is_a?(Port::ItemFact) }
         end
 

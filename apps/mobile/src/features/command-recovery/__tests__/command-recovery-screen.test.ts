@@ -51,6 +51,12 @@ describe("command recovery presentation", () => {
   it("distinguishes committed, rejected, not-dispatched and manual-review states", () => {
     expect(intentPresentation({ ...intent, state: "resolved", resolutionKind: "committed" }).label).toBe("Đã xác nhận")
     expect(intentPresentation({ ...intent, state: "resolved", resolutionKind: "rejected" }).label).toBe("Đã từ chối")
+    expect(intentPresentation({
+      ...intent,
+      state: "resolved",
+      resolutionKind: "rejected",
+      resolutionCode: "authoritative_command_failed",
+    }).label).toBe("Đã xác nhận thất bại")
     expect(intentPresentation({ ...intent, state: "resolved", resolutionKind: "not_dispatched" }).label).toBe("Chưa gửi")
     expect(intentPresentation({ ...intent, state: "resolved", resolutionKind: "manual_review" }).label)
       .toBe("Cần kiểm tra thủ công")

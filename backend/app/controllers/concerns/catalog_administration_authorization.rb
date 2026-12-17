@@ -17,6 +17,7 @@ module CatalogAdministrationAuthorization
     end
     resource_branch = params[:branch_id].presence || selected_branch
     unless selected_branch && resource_branch == selected_branch
+      deny_current_api_request!
       render_resource_not_found
       return false
     end
@@ -51,9 +52,14 @@ module CatalogAdministrationAuthorization
     end
     if result.allowed?
       @current_catalog_identity_authorization = result.authorization
+      @current_api_authorization_scope = authorize_current_api_request!(
+        authorization: current_catalog_identity_authorization
+      )
+      @current_catalog_identity_authorization = current_api_authorization_scope.authorization
       return true
     end
 
+    deny_current_api_request!
     if result.dependency_unavailable?
       render_api_error(
         code: "service_unavailable",

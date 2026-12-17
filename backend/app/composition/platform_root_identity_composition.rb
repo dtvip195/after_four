@@ -15,4 +15,8 @@ module PlatformRootIdentityComposition
       )
     )
   end
+
+  def managed_device_ingress
+    Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress.new
+  end
 end

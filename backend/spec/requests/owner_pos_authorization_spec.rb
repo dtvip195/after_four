@@ -146,9 +146,11 @@ RSpec.describe "Owner POS authorization", type: :request do
   private
 
   def select_branch(target)
+    get "/api/v1/owner/session/branches", as: :json
+    version = response.parsed_body.dig("data", "attributes", "version")
     patch "/api/v1/owner/session/branch",
       params: { branch_id: target.id },
-      headers: owner_headers,
+      headers: owner_headers.merge("If-Match" => %Q("v#{version}")),
       as: :json
     expect(response).to have_http_status(:ok), response.body
   end

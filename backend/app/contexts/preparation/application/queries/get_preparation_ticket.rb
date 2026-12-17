@@ -10,12 +10,18 @@ module Preparation
           @reader = reader
         end
 
-        def call(branch_reference:, ticket_reference:)
+        def call(branch_reference:, ticket_reference:, visibility_scope:)
           return Result.invalid unless branch_reference.instance_of?(Contracts::BranchReference)
           return Result.invalid unless ticket_reference.instance_of?(Contracts::PreparationTicketReference)
+          return Result.invalid unless visibility_scope.instance_of?(Contracts::OrderVisibilityScope)
+          return Result.invalid unless visibility_scope.branch_id == branch_reference.value
 
           map_result(
-            reader.find(branch_reference: branch_reference, ticket_reference: ticket_reference),
+            reader.find(
+              branch_reference: branch_reference,
+              ticket_reference: ticket_reference,
+              visibility_scope:
+            ),
             branch_reference,
             ticket_reference
           )

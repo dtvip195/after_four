@@ -128,7 +128,7 @@ Unknown internal errors use `internal_error` with a generic message and request 
 | 409 | `order_not_payable` | No | Đơn chưa sẵn sàng để thanh toán. | Not Confirmed/cancelled/closed/etc. |
 | 409 | `order_not_dispatchable` | No | Đơn đã hết hạn, bị tạm giữ hoặc không thể chuyển sang pha chế. | Dispatch requires a Confirmed Order strictly inside its payment window. |
 | 409 | `invalid_table_session` | No | Phiên bàn không hợp lệ cho đơn này. | Branch/session guard. |
-| 409 | `cancellation_policy_unresolved` | No | Quy trình ngoại lệ hủy cho trường hợp này chưa hoàn tất. | Used only for completed-Order or compensation details that remain unresolved. Before preparation starts Staff may cancel with reason/audit; after preparation starts Owner approval is required. |
+| 409 | `cancellation_policy_unresolved` | No | Quy trình ngoại lệ hủy cho trường hợp này chưa hoàn tất. | Reserved for legacy completed-Order or compensation cases. It never authorizes ordinary cancellation: paid, financially unknown, or Preparation-linked Orders fail closed and use separate recovery/Refund/exception workflows. |
 | 404 | `preparation_not_dispatched` | No | Đơn chưa được chuyển sang khu vực pha chế. | No Dispatch exists. |
 | 409 | `payment_not_fully_settled` | No | Đơn chưa được thanh toán đầy đủ. | Dispatch requires `funding_status=fully_paid` and `attempt_activity=idle` (`OWNER_CONFIRMED` boundary). |
 | 409 | `dispatch_already_completed` | No | Đơn đã được chuyển sang pha chế. | Idempotent replay should return original ticket instead where same key. |

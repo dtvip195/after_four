@@ -17,13 +17,22 @@ module Api
       end
 
       def update
-        snapshot = IdentityComposition.owner_branch_context_use_case.select(
+        result = IdentityComposition.owner_branch_context_use_case.select(
           context: current_owner_context,
-          branch_id: params[:branch_id]
+          branch_id: params[:branch_id],
+          expected_version: expected_branch_context_version
         )
-        return render_resource_not_found unless snapshot
+        return render_api_success(data: render_snapshot(result.snapshot)) if result.selected?
+        if result.stale?
+          return render_api_error(
+            code: "branch_context_stale",
+            message: "Chi nhánh của phiên đã thay đổi. Dữ liệu máy chủ đã được trả về để đồng bộ.",
+            status: :conflict,
+            details: render_snapshot(result.snapshot)
+          )
+        end
 
-        render_api_success(data: render_snapshot(snapshot))
+        render_resource_not_found
       end
 
       private
@@ -34,6 +43,7 @@ module Api
           id: current_owner_context.session_id,
           attributes: {
             selected_branch_id: snapshot.selected_branch_id,
+            version: snapshot.version,
             role_key: "owner",
             capability_codes: AccessControl::Domain::PermissionCatalogue.identifiers,
             branches: snapshot.branches.map do |branch|
@@ -45,6 +55,13 @@ module Api
             end
           }
         }
+      end
+
+      def expected_branch_context_version
+        match = request.headers["If-Match"]&.match(/\A"v(0|[1-9]\d*)"\z/)
+        return match[1].to_i if match
+
+        -1
       end
 
       def require_owner_same_origin!

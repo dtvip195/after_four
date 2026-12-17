@@ -8,6 +8,12 @@ RSpec.describe Preparation::Application::Queries::ListPreparationTickets do
   let(:first_id) { "22222222-2222-4222-8222-222222222222" }
   let(:second_id) { "33333333-3333-4333-8333-333333333333" }
   let(:reader) { instance_double(Preparation::Application::Ports::PreparationTicketReadModel) }
+  let(:visibility_scope) do
+    Preparation::Application::Contracts::OrderVisibilityScope.new(
+      mode: :all,
+      branch_id: branch_reference.value
+    )
+  end
   subject(:query) { described_class.new(reader: reader) }
 
   it "returns an oldest-first page and derives the next keyset cursor from the last visible Ticket" do
@@ -22,13 +28,18 @@ RSpec.describe Preparation::Application::Queries::ListPreparationTickets do
       )
     )
 
-    result = query.call(branch_reference: branch_reference, page_request: request)
+    result = query.call(
+      branch_reference: branch_reference,
+      page_request: request,
+      visibility_scope:
+    )
 
     expect(reader).to have_received(:list).with(
       branch_reference: branch_reference,
       status: "queued",
       cursor: nil,
-      limit: 2
+      limit: 2,
+      visibility_scope:
     )
     expect(result).to be_found
     expect(result.page.tickets.map(&:id)).to eq([ first_id ])
@@ -54,7 +65,11 @@ RSpec.describe Preparation::Application::Queries::ListPreparationTickets do
         Preparation::Application::Ports::PreparationTicketReadModel::ListResult.found(facts: facts)
       )
 
-      expect(query.call(branch_reference: branch_reference, page_request: request)).to be_inconsistent
+      expect(query.call(
+        branch_reference: branch_reference,
+        page_request: request,
+        visibility_scope:
+      )).to be_inconsistent
     end
   end
 
@@ -68,10 +83,16 @@ RSpec.describe Preparation::Application::Queries::ListPreparationTickets do
     allow(reader).to receive(:list).and_return(
       Preparation::Application::Ports::PreparationTicketReadModel::ListResult.unavailable(reference)
     )
-    expect(query.call(branch_reference: branch_reference, page_request: request)).to be_unavailable
+    expect(query.call(
+      branch_reference: branch_reference,
+      page_request: request,
+      visibility_scope:
+    )).to be_unavailable
 
     allow(reader).to receive(:list).and_raise(StandardError, "secret persistence failure")
-    expect { query.call(branch_reference: branch_reference, page_request: request) }
+    expect do
+      query.call(branch_reference: branch_reference, page_request: request, visibility_scope:)
+    end
       .to raise_error(Preparation::Application::Errors::UnexpectedFailure)
   end
 

@@ -28,6 +28,7 @@ import type {
   PaymentStatus,
   PreparationDispatch,
 } from "@/features/pos/types/operations"
+import type { CommandReconciliationDescriptor } from "@/features/pos/lib/command-outcome-store"
 
 type EvidenceSource = "customer-claims" | "bank-observations"
 type ReconciliationDecision = "approvals" | "rejections" | "reopenings"
@@ -152,17 +153,31 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     queueMicrotask(() => { void reload() })
   }, [reload])
 
-  const command = useCallback(async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
+  const command = useCallback(async <T,>(
+    slot: string,
+    fingerprint: string,
+    reconciliation: CommandReconciliationDescriptor,
+    operation: (key: string) => Promise<T>,
+  ) => {
     try {
-      return await runCommand(slot, fingerprint, operation)
+      return await runCommand(slot, fingerprint, operation, {
+        commandLabel: paymentCommandLabel(slot),
+        resourceReference: order.orderNumber,
+        reconciliation,
+      })
     } finally {
       await reload()
     }
-  }, [reload, runCommand])
+  }, [order.orderNumber, reload, runCommand])
 
   async function confirmCashPayment() {
     try {
-      await command("cash", order.id, (key) => confirmCash(branchId, order.id, { idempotencyKey: key }))
+      await command(
+        "cash",
+        order.id,
+        paymentReconciliation("payment.cash.confirm", order.id),
+        (key) => confirmCash(branchId, order.id, { idempotencyKey: key }),
+      )
     } catch { return }
   }
 
@@ -171,6 +186,12 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       const next = await command(
         "evidence",
         JSON.stringify({ evidenceSource, amount, externalReference, evidenceDigest, observedAt }),
+        paymentReconciliation(
+          evidenceSource === "customer-claims"
+            ? "payment.evidence.customer_claim"
+            : "payment.evidence.bank_observation",
+          order.id,
+        ),
         (key) => recordPaymentEvidence(evidenceSource, branchId, order.id, {
           amount,
           currencyCode: "VND",
@@ -191,6 +212,14 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       await command(
         `reconcile-${decision}:${reconciliation.id}`,
         `${reconciliation.id}:${reason ?? "approved"}`,
+        {
+          operation: reconciliationOperation(decision),
+          target: {
+            kind: "payment_reconciliation_case",
+            order_id: order.id,
+            case_id: reconciliation.id,
+          },
+        },
         (key) => decideReconciliation(decision, branchId, order.id, reconciliation.id, reason, { idempotencyKey: key })
       )
     } catch { return }
@@ -201,6 +230,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       const next = await command(
         "refund-request",
         `${order.id}:${refundAmount}`,
+        paymentReconciliation("payment.refund.request", order.id),
         (key) => requestRefundCommand(branchId, order.id, refundAmount, { idempotencyKey: key })
       )
       setRefundEvidenceReference("")
@@ -215,6 +245,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       await command(
         `refund-approve:${selectedRefundId}`,
         selectedRefundId,
+        refundReconciliation("payment.refund.approve", order.id, selectedRefundId),
         (key) => approveRefundCommand(branchId, order.id, selectedRefundId, { idempotencyKey: key })
       )
     } catch { return }
@@ -228,6 +259,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       await command(
         `refund-execute:${selectedRefundId}`,
         `${selectedRefundId}:${evidenceDigest}:${canonicalExternalReference}`,
+        refundReconciliation("payment.refund.execute", order.id, selectedRefundId),
         (key) => executeRefundCommand(branchId, order.id, selectedRefundId, {
           evidenceDigest,
           externalReference: canonicalExternalReference || undefined,
@@ -252,6 +284,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       await command(
         `refund-execution-intent:${selectedRefundId}`,
         selectedRefundId,
+        refundReconciliation("payment.refund.execute", order.id, selectedRefundId),
         (key) => beginRefundExecutionCommand(
           branchId, order.id, selectedRefundId, { idempotencyKey: key }
         )
@@ -265,6 +298,7 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
       await command(
         `refund-fail:${selectedRefundId}`,
         `${selectedRefundId}:${failureReason}`,
+        refundReconciliation("payment.refund.fail", order.id, selectedRefundId),
         (key) => failRefundCommand(
           branchId, order.id, selectedRefundId, failureReason, { idempotencyKey: key }
         )
@@ -337,6 +371,39 @@ function selectCurrent(
 function localDateTimeValue(date: Date) {
   const offset = date.getTimezoneOffset() * 60_000
   return new Date(date.getTime() - offset).toISOString().slice(0, 16)
+}
+
+function paymentCommandLabel(slot: string) {
+  if (slot === "cash") return "Xác nhận thanh toán tiền mặt"
+  if (slot === "evidence") return "Ghi nhận bằng chứng thanh toán"
+  if (slot === "refund-request") return "Yêu cầu hoàn tiền"
+  if (slot.startsWith("reconcile-")) return "Quyết định đối chiếu thanh toán"
+  if (slot.startsWith("refund-approve:")) return "Phê duyệt hoàn tiền"
+  if (slot.startsWith("refund-execute:")) return "Thực hiện hoàn tiền"
+  if (slot.startsWith("refund-fail:")) return "Ghi nhận hoàn tiền thất bại"
+  if (slot.startsWith("refund-begin:")) return "Bắt đầu thực hiện hoàn tiền"
+  return "Thao tác thanh toán"
+}
+
+function paymentReconciliation(operation: string, orderId: string): CommandReconciliationDescriptor {
+  return { operation, target: { kind: "order", order_id: orderId } }
+}
+
+function refundReconciliation(
+  operation: string,
+  orderId: string,
+  refundId: string,
+): CommandReconciliationDescriptor {
+  return {
+    operation,
+    target: { kind: "payment_refund", order_id: orderId, refund_id: refundId },
+  }
+}
+
+function reconciliationOperation(decision: ReconciliationDecision) {
+  if (decision === "approvals") return "payment.reconciliation.approve"
+  if (decision === "rejections") return "payment.reconciliation.reject"
+  return "payment.reconciliation.reopen"
 }
 
 export { usePaymentWorkspace }

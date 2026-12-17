@@ -1,10 +1,17 @@
 module Api
   module V1
     class BaseController < ApplicationController
+      include Pundit::Authorization
       include ApiErrorRendering
+      include ApiAuthorizationEnforcement
       rescue_from StandardError, with: :render_unexpected_error
+      rescue_from Pundit::NotAuthorizedError, with: :render_pundit_denial
 
       private
+
+      def pundit_user
+        api_authorization_principal
+      end
 
       def render_api_success(data:, meta: {}, status: :ok)
         render json: {

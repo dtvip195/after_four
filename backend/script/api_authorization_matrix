@@ -1,0 +1,158 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "pathname"
+require_relative "../config/environment"
+
+output_path = nil
+check_path = nil
+OptionParser.new do |options|
+  options.banner = "Usage: script/api_authorization_matrix [--write PATH | --check PATH]"
+  options.on("--write PATH", "Write generated Markdown") { |path| output_path = path }
+  options.on("--check PATH", "Fail unless PATH is byte-for-byte current") { |path| check_path = path }
+end.parse!(ARGV)
+abort "Choose either --write or --check" if output_path && check_path
+
+def markdown(value)
+  value.to_s.gsub("|", "\\|").gsub(/\s+/, " ").strip
+end
+
+def validate_test_reference!(root, id, definition)
+  path = root.join(definition.fetch("spec"))
+  raise KeyError, "test evidence #{id} file is missing: #{path}" unless path.file?
+  identifier = definition.fetch("identifier").to_s
+  raise KeyError, "test evidence #{id} identifier is blank" if identifier.empty?
+  unless path.read.include?(identifier)
+    raise KeyError, "test evidence #{id} identifier is absent from #{path}: #{identifier}"
+  end
+end
+
+evidence_document = YAML.safe_load_file(
+  Rails.root.join("config/api_authorization_test_evidence.yml")
+)
+raise KeyError, "authorization test evidence version is unsupported" unless evidence_document["version"] == 1
+evidence = evidence_document.fetch("evidence")
+controller_suites = evidence_document.fetch("controller_suites")
+public_security_models = evidence_document.fetch("public_security_models")
+
+evidence.each { |id, definition| validate_test_reference!(Rails.root, id, definition) }
+controller_suites.each do |controller, definition|
+  validate_test_reference!(Rails.root, "suite:#{controller}", definition)
+end
+public_security_models.each do |authentication, definition|
+  definition.fetch("evidence").each do |id|
+    raise KeyError, "public model #{authentication} cites unknown evidence #{id}" unless evidence.key?(id)
+  end
+end
+
+routes = Rails.application.routes.routes.filter_map do |route|
+  controller = route.defaults[:controller].to_s
+  next unless controller.start_with?("api/v1/")
+
+  entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
+  [ route, entry ]
+end
+manifest_controllers = Api::V1::ApiAuthorizationRegistry.entries.values.map(&:controller_path).uniq.sort
+unless controller_suites.keys.sort == manifest_controllers
+  missing = manifest_controllers - controller_suites.keys
+  stale = controller_suites.keys - manifest_controllers
+  raise KeyError, "controller evidence mismatch; missing=#{missing.inspect}; stale=#{stale.inspect}"
+end
+
+routes.each do |_, entry|
+  next if entry.protected?
+
+  unless public_security_models.key?(entry.authentication)
+    raise KeyError, "#{entry.controller_path}##{entry.action} has no public security evidence model"
+  end
+end
+
+protected_count = routes.count { |(_, entry)| entry.protected? }
+public_count = routes.length - protected_count
+lines = [
+  "# Generated AFTER FOUR API authorization route matrix",
+  "",
+  "> Generated from the live Rails router, `backend/config/api_authorization.yml`, and",
+  "> `backend/config/api_authorization_test_evidence.yml`. Do not edit by hand.",
+  "",
+  "Routes: **#{routes.length}**; Pundit-protected: **#{protected_count}**; explicit ingress exceptions: **#{public_count}**.",
+  "",
+  "Evidence IDs below are validated against literal RSpec identifiers. A request-suite reference",
+  "does not claim every scenario in that suite applies to every route; it identifies the concrete",
+  "resource-level suite that must be inspected together with the shared action matrix.",
+  "",
+  "| # | Method | Route | Controller#action | Authentication | Resource | Policy/action | Capability contract | Query/visibility scope | Authority and isolation | Concrete evidence |",
+  "|---:|---|---|---|---|---|---|---|---|---|---|"
+]
+
+freshness_evidence = {
+  "business_authorization" => "business_authority_freshness",
+  "brand_authorization" => "business_authority_freshness",
+  "owner_session" => "owner_authority_revocation",
+  "identity_session" => "identity_session_revocation",
+  "platform_root_session" => "root_device_and_session"
+}.freeze
+
+routes.each_with_index do |(route, entry), index|
+  suite = controller_suites.fetch(entry.controller_path)
+  suite_reference = "suite:#{entry.controller_path} (`#{suite.fetch('spec')}`; #{suite.fetch('identifier')})"
+  if entry.protected?
+    policy = "#{entry.policy_name}##{entry.action}?"
+    capability = if entry.capabilities_by_discriminator
+      entry.capabilities_by_discriminator.sort.map { |operation, value| "#{operation}=#{value}" }.join("; ")
+    else
+      entry.expected_capability || "N/A — exact #{entry.authority_contract}"
+    end
+    scopes = []
+    scopes << "Pundit collection scope" if entry.scope_required
+    scopes << "trusted #{entry.visibility_scope}" if entry.visibility_scope
+    scopes << "N/A — non-collection/no visibility scope" if scopes.empty?
+    references = [
+      "policy_action_matrix (+/missing/wrong principal/wrong capability/cross-tenant where applicable)",
+      "unauthenticated_route_matrix",
+      freshness_evidence.fetch(entry.authentication),
+      suite_reference
+    ]
+    references << "policy_scope_matrix" if entry.scope_required
+    evidence_text = references.join("; ")
+  else
+    security_model = public_security_models.fetch(entry.authentication)
+    policy = "Explicit ingress exception — #{entry.public_reason}"
+    capability = "N/A — no authenticated business authority"
+    scopes = [ "N/A — ingress contract, not a resource collection" ]
+    references = security_model.fetch("evidence") + [ suite_reference ]
+    evidence_text = "controls: #{security_model.fetch('controls')}; evidence: #{references.join('; ')}"
+  end
+
+  values = [
+    index + 1,
+    route.verb,
+    route.path.spec.to_s,
+    "#{entry.controller_path}##{entry.action}",
+    entry.authentication,
+    entry.resource,
+    policy,
+    capability,
+    scopes.join("; "),
+    "#{entry.authority}; #{entry.isolation}",
+    evidence_text
+  ]
+  lines << "| #{values.map { |value| markdown(value) }.join(' | ')} |"
+end
+
+document = "#{lines.join("\n")}\n"
+target = output_path || check_path
+if target
+  path = Pathname(target).expand_path
+  if check_path
+    abort "Authorization matrix is stale: #{path}" unless path.file? && path.binread == document.b
+    warn "Authorization matrix is current (#{routes.length} routes): #{path}"
+  else
+    path.dirname.mkpath
+    path.binwrite(document)
+    warn "Wrote #{routes.length} routes to #{path}"
+  end
+else
+  puts document
+end

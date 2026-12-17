@@ -69,12 +69,15 @@ RSpec.describe "Catalog administration API", type: :request do
       as: :json
     expect(response).to have_http_status(:created), response.body
     owner_csrf = response.parsed_body.dig("session", "csrf_token")
+    get "/api/v1/owner/session/branches", as: :json
+    branch_context_version = response.parsed_body.dig("data", "attributes", "version")
 
     patch "/api/v1/owner/session/branch",
       params: { branch_id: @branch.id },
       headers: {
         "Origin" => "http://localhost:5173",
-        "X-Owner-CSRF-Token" => owner_csrf
+        "X-Owner-CSRF-Token" => owner_csrf,
+        "If-Match" => %Q("v#{branch_context_version}")
       },
       as: :json
     expect(response).to have_http_status(:ok), response.body
@@ -551,7 +554,7 @@ RSpec.describe "Catalog administration API", type: :request do
       %w[product_variants product_variants_purge_forbidden],
       %w[products products_purge_forbidden],
       %w[categories categories_purge_forbidden],
-      %w[brands ALL]
+      %w[brands USER]
     ]
   end
 end

@@ -8,9 +8,17 @@ module Platform
           end
 
           def self.committed(intent_id, receipt)
+            from_receipt(intent_id, "committed", receipt)
+          end
+
+          def self.failed(intent_id, receipt)
+            from_receipt(intent_id, "failed", receipt)
+          end
+
+          def self.from_receipt(intent_id, outcome, receipt)
             new(
               intent_id:,
-              outcome: "committed",
+              outcome:,
               resource: {
                 type: receipt.fetch(:type),
                 id: receipt.fetch(:id),

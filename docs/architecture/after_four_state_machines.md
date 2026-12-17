@@ -163,8 +163,8 @@ stateDiagram-v2
 | Confirmed → Held | Hold | Authorized trusted actor; reason; unpaid | Hold timestamp/reason/audit; block automatic dispatch | Required |
 | Confirmed → Expired | Expire pending payment | Payment remains unpaid at or after configured deadline | Expiration timestamp/system audit; block automatic dispatch | Deterministic boundary; repeated scans no-op |
 | Draft → Cancelled | Cancel draft | Authorized; no successful Payment | Reason/audit | Required |
-| Confirmed → Cancelled before Preparation starts | Staff cancellation | Reason/audit; authoritative Preparation state proves work has not started under an atomic race fence | Preserve all history; create required Refund/correction intents | Required; authority `OWNER_CONFIRMED`; outcomes may remain open |
-| Confirmed → Cancelled after Preparation starts | Owner-approved cancellation | Owner approval; reason/audit; authoritative Preparation state | Preserve prepared work; create deviation and required Refund/stock/compensation intents | Required; authority `OWNER_CONFIRMED`; outcomes remain open |
+| Confirmed → Cancelled before Preparation starts | Eligible cancellation | Required reason/audit; authoritative financial state is unpaid; no Preparation evidence; atomic race fence | Preserve all history and cancellation provenance | Required; exact effective cancellation capability or current ownership |
+| Confirmed → Cancelled after Preparation starts | Forbidden ordinary transition | Any queued, in-progress, completed, handoff, or other Preparation evidence fails closed | Recovery/remake/waste/customer-exception facts remain separate; never rewrite the Order as an ordinary cancellation | Not applicable |
 | Confirmed → Closed | Close | Approved fulfillment/settlement conditions | OrderClosed | Required; closure rule `OPEN_DECISION` |
 
 Forbidden: editing items after Confirmed; changing Order to “paid” or “in preparation”; deleting confirmed/held/expired/cancelled/closed Orders; closing because Payment alone succeeded; dispatching or automatically reactivating Held/Expired Orders after late settlement.
@@ -485,7 +485,11 @@ Guards: Branch scope, privacy-limited Customer/Order access, assigned owner for 
 
 1. Payment uses accepted funding and attempt-activity axes; implementations must not reintroduce an aggregate `status` alias.
 2. Payment allocation data remains absent until split/check policy is approved; MVP is exact-balance-only.
-3. Cancellation execution and post-preparation approval require exact effective authority: a current workforce Permission Profile capability or current same-Brand ownership. Completed-order, Refund, stock, remake, compensation, and table-release outcomes remain governed by their implemented use cases.
+3. Cancellation execution requires exact effective authority: a current workforce Permission Profile
+   capability or current same-Brand ownership. Paid, financially unknown, or Preparation-linked Orders
+   fail closed regardless of actor. Completed-order, Refund, stock, remake, compensation, and
+   table-release outcomes remain separate use cases and cannot approve an otherwise forbidden ordinary
+   cancellation.
 4. Expense thresholds and no-self-approval remain business controls. Refund request, approval, and execution use distinct exact capabilities. Owner may exercise registered Refund capabilities through current ownership, but every separation-of-duty, lifecycle, evidence, and no-self-approval guard remains independently enforced.
 5. The initial one-shared-drawer rule is confirmed; Cash Session uniqueness representation and any future multi-drawer expansion still require physical design.
 6. Transfer valuation needs an accepted cost snapshot event.

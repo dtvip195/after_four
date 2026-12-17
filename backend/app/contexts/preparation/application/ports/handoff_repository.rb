@@ -24,6 +24,7 @@ module Preparation
         end
 
         def list(**) = raise NotImplementedError
+        def find(**) = raise NotImplementedError
         def find_event(**) = raise NotImplementedError
         def mark_ready(**) = raise NotImplementedError
         def hand_over(**) = raise NotImplementedError
