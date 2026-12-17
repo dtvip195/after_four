@@ -95,7 +95,8 @@ describe("CommandRecoveryService", () => {
     await store.markDispatchPhase("intent-1", "request_started", "2026-12-14T00:00:01.000Z")
     const gateway: CommandReconciliationGateway = { reconcile: jest.fn(async () => []) }
 
-    await expect(new CommandRecoveryService(store, gateway).recover(scope)).rejects.toThrow("incomplete")
+    await expect(new CommandRecoveryService(store, gateway).recover(scope))
+      .rejects.toThrow("Phản hồi đối soát không đầy đủ")
     await expect(store.find("intent-1")).resolves.toMatchObject({ state: "unknown" })
   })
 

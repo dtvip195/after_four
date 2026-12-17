@@ -1,5 +1,9 @@
 # Generated AFTER FOUR API authorization route matrix
 
+**Document status:** ACTIVE
+
+**Generation state:** Deterministic output; do not edit by hand
+
 > Generated from the live Rails router, `backend/config/api_authorization.yml`, and
 > `backend/config/api_authorization_test_evidence.yml`. Do not edit by hand.
 

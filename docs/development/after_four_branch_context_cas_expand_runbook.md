@@ -1,7 +1,10 @@
 # AFTER FOUR Branch Context CAS Expand/Contract Runbook
 
-Status: Required deployment procedure for migration `20261217137000`
-Purpose: add compare-and-set Branch selection without breaking old application instances
+**Document status:** ACTIVE
+
+**Operational state:** Required deployment procedure for migration `20261217137000`
+
+**Purpose:** Add compare-and-set Branch selection without breaking old application instances
 
 ## Compatibility contract
 

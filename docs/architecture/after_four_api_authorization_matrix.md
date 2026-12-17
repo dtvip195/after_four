@@ -1,7 +1,10 @@
 # AFTER FOUR API Authorization Matrix
 
-Status: Implemented and evidence-validated Pundit HTTP-boundary contract
-Inventory base: `development` at `99c43dbd677ab4bcd5e300967884affe2017f870`
+**Document status:** ACTIVE
+
+**Implementation state:** Implemented and evidence-validated Pundit HTTP-boundary contract
+
+**Inventory base:** `development` at `99c43dbd677ab4bcd5e300967884affe2017f870`
 Canonical machine-readable sources: `backend/config/api_authorization.yml` and
 `backend/config/api_authorization_test_evidence.yml`
 

@@ -1,7 +1,10 @@
 # AFTER FOUR Inherited Permission Authority Migration Runbook
 
-Status: Required procedure for irreversible migration `20261217137100`
-Purpose: make runtime authority honor grants inherited by the membership's pinned Permission Profile revision
+**Document status:** ACTIVE
+
+**Operational state:** Required procedure for irreversible migration `20261217137100`
+
+**Purpose:** Make runtime authority honor grants inherited by the membership's pinned Permission Profile revision
 
 ## Why the migration is irreversible
 

@@ -1,7 +1,10 @@
 # AFTER FOUR Platform Root Managed-Device Runbook
 
-Status: Required production prerequisite for Platform Root ingress
-Scope: designated Windows 11 production server, designated MacBook, and future explicitly approved devices
+**Document status:** ACTIVE
+
+**Operational state:** Required production prerequisite for Platform Root ingress
+
+**Scope:** Designated Windows 11 production server, designated MacBook, and future explicitly approved devices
 
 ## Security boundary
 

@@ -113,15 +113,15 @@ class CommandRecoveryService {
 }
 
 function validateResults(commands: ReconciliationCommand[], results: ReconciliationResult[]) {
-  if (results.length !== commands.length) throw new Error("Reconciliation response is incomplete")
+  if (results.length !== commands.length) throw new Error("Phản hồi đối soát không đầy đủ")
   const expected = new Set(commands.map((command) => command.intentId))
   const byIntent = new Map<string, ReconciliationResult>()
   for (const result of results) {
     if (!expected.has(result.intentId) || byIntent.has(result.intentId)) {
-      throw new Error("Reconciliation response does not match requested intents")
+      throw new Error("Phản hồi đối soát không khớp với các lệnh đã yêu cầu")
     }
     if (["committed", "failed"].includes(result.outcome) && !result.resource) {
-      throw new Error("Authoritative reconciliation is missing its resource reference")
+      throw new Error("Kết quả đối soát xác thực thiếu tham chiếu tài nguyên")
     }
     if (result.outcome === "unknown" && result.resource) {
       throw new Error("Kết quả đối soát chưa xác định chứa tham chiếu tài nguyên không an toàn")
