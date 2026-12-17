@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
-import { operationalStatusLabel } from "@/features/pos/lib/operational-status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { PaymentWorkspace } from "@/features/pos/components/payment-workspace"
 import { OperationalRecoveryCard } from "@/features/pos/components/operational-recovery-card"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
@@ -92,12 +92,12 @@ function OrdersPage() {
     return () => controller.abort()
   }, [branch, selectedOrderId])
 
-  if (branchLoading) return <p role="status">Đang xác minh Branch…</p>
-  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+  if (branchLoading) return <p role="status">Đang xác minh Chi nhánh…</p>
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">ORDERS · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đơn hàng & tài chính</h1><p className="mt-1 text-sm text-muted-foreground">Danh sách server-side; mở một đơn để kiểm tra payment, settlement và audit activity.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-brand-clay">ĐƠN HÀNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đơn hàng và tài chính</h1><p className="mt-1 text-sm text-muted-foreground">Danh sách từ máy chủ; mở một đơn để kiểm tra thanh toán, quyết toán và hoạt động kiểm toán.</p></div>
       <div className="flex flex-wrap gap-2">
         <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}><SelectTrigger className="min-h-target w-44" aria-label="Lọc trạng thái"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value === "all" ? "Tất cả trạng thái" : operationalStatusLabel(value)}</SelectItem>)}</SelectContent></Select>
         <Button variant="outline" className="min-h-target" disabled={loading} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
@@ -116,12 +116,12 @@ function OrdersPage() {
         {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} aria-busy={loading} onClick={() => void loadMore()}>Tải thêm đơn</Button>}
       </section>
       <section aria-label="Chi tiết đơn và tài chính" className="space-y-4">
-        {detailLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang tải chi tiết đơn authoritative…</p> : selected ? <>
+        {detailLoading ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang tải chi tiết đơn chính thức…</p> : selected ? <>
           <OrderDetailCard order={selected} />
-          {selected.status !== "draft" && <Link className="inline-flex min-h-target items-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" to={`/service?source_kind=customer_receipt&source_id=${selected.id}`}><Printer className="size-4" />Mở preview biên nhận</Link>}
+          {selected.status !== "draft" && <Link className="inline-flex min-h-target items-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" to={`/service?source_kind=customer_receipt&source_id=${selected.id}`}><Printer className="size-4" />Mở bản xem trước biên nhận</Link>}
           {selected.status === "draft" ? <Link className="inline-flex min-h-target items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/pos?order=${selected.id}`}>Tiếp tục trong POS</Link> : <PaymentWorkspace key={`${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />}
           <OperationalRecoveryCard key={`recovery:${branch.id}:${selected.id}`} branchId={branch.id} order={selected} />
-        </> : !detailError && <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ClipboardList className="mx-auto mb-3 size-8" /><p>Chọn một đơn để xem chi tiết authoritative.</p><p className="mt-1 text-xs">URL của đơn có thể được lưu và mở lại sau.</p></div></CardContent></Card>}
+        </> : !detailError && <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ClipboardList className="mx-auto mb-3 size-8" /><p>Chọn một đơn để xem chi tiết chính thức.</p><p className="mt-1 text-xs">URL của đơn có thể được lưu và mở lại sau.</p></div></CardContent></Card>}
       </section>
     </div>
   </div>
@@ -134,8 +134,8 @@ function OrderDetailCard({ order }: { order: OrderOperation }) {
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y" aria-label="Món trong đơn">
         {order.items.map((item) => <li key={item.id} className="flex justify-between gap-3 py-3 first:pt-0"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></li>)}
       </ul>}
-      <div className="flex items-center justify-between border-t pt-3"><span>Tổng authoritative</span><strong className="numeric-data text-lg">{formatVnd(order.total.amount)}</strong></div>
-      <p className="font-mono text-xs text-muted-foreground">Order ID: {order.id}</p>
+      <div className="flex items-center justify-between border-t pt-3"><span>Tổng chính thức</span><strong className="numeric-data text-lg">{formatVnd(order.total.amount)}</strong></div>
+      <p className="font-mono text-xs text-muted-foreground">Mã đơn hàng: {order.id}</p>
     </CardContent>
   </Card>
 }

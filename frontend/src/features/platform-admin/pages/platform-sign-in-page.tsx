@@ -41,19 +41,19 @@ function PlatformSignInPage() {
     <Card className="relative w-full max-w-md border border-white/10 bg-[#172024] text-slate-100 shadow-2xl ring-0">
       <CardHeader className="gap-4">
         <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300"><ShieldCheck className="size-6" /></div>
-        <div><p className="mb-2 font-mono text-xs tracking-[0.2em] text-emerald-300 uppercase">AFTER FOUR / Control plane</p><CardTitle className="text-2xl font-semibold">Platform Root</CardTitle></div>
-        <CardDescription className="text-slate-400">Sign in with the singleton Root Account, Root PIN, and a current Google Authenticator code.</CardDescription>
+        <div><p className="mb-2 font-mono text-xs tracking-[0.2em] text-emerald-300 uppercase">AFTER FOUR / QUẢN TRỊ NỀN TẢNG</p><CardTitle className="text-2xl font-semibold">Quản trị nền tảng</CardTitle></div>
+        <CardDescription className="text-slate-400">Đăng nhập bằng tài khoản quản trị duy nhất, PIN quản trị và mã Google Authenticator hiện tại.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {error && <Alert variant="destructive"><KeyRound /><AlertTitle>{messages.authentication.errors.verification_failed_title}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void authenticate() }}>
-          <div className="space-y-2"><Label htmlFor="root-account">Root Account</Label><Input id="root-account" autoComplete="username" value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
-          <div className="space-y-2"><Label htmlFor="root-pin">Root PIN</Label><Input id="root-pin" type="password" inputMode="numeric" autoComplete="current-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pin} onChange={(event) => setPin(event.target.value)} required /></div>
-          <div className="space-y-2"><Label htmlFor="root-totp">Google Authenticator code</Label><Input id="root-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} required /></div>
-          <div className="rounded-lg border border-white/10 bg-black/10 p-4 text-sm text-slate-300"><div className="flex gap-3"><Smartphone className="mt-0.5 size-5 shrink-0 text-emerald-300" /><p>Authenticator codes are single-use. Sensitive changes request a fresh code.</p></div></div>
-          <Button size="lg" className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={submitting}>{submitting ? "Verifying…" : "Sign in to Platform Root"}</Button>
+          <div className="space-y-2"><Label htmlFor="root-account">Tài khoản quản trị</Label><Input id="root-account" autoComplete="username" value={accountIdentifier} onChange={(event) => setAccountIdentifier(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="root-pin">PIN quản trị</Label><Input id="root-pin" type="password" inputMode="numeric" autoComplete="current-password" minLength={8} maxLength={32} pattern="[0-9]+" value={pin} onChange={(event) => setPin(event.target.value)} required /></div>
+          <div className="space-y-2"><Label htmlFor="root-totp">Mã Google Authenticator</Label><Input id="root-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={totpCode} onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))} required /></div>
+          <div className="rounded-lg border border-white/10 bg-black/10 p-4 text-sm text-slate-300"><div className="flex gap-3"><Smartphone className="mt-0.5 size-5 shrink-0 text-emerald-300" /><p>Mỗi mã xác thực chỉ dùng một lần. Thay đổi nhạy cảm sẽ yêu cầu mã mới.</p></div></div>
+          <Button size="lg" className="h-11 w-full bg-emerald-400 text-[#102019] hover:bg-emerald-300" disabled={submitting}>{submitting ? "Đang xác minh…" : "Đăng nhập quản trị nền tảng"}</Button>
         </form>
-        <div className="flex flex-wrap justify-between gap-3 text-sm"><Link className="text-emerald-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=pin">Forgot Root PIN?</Link><Link className="text-slate-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=totp">Lost Google Authenticator?</Link></div>
+        <div className="flex flex-wrap justify-between gap-3 text-sm"><Link className="text-emerald-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=pin">Quên PIN quản trị?</Link><Link className="text-slate-300 underline-offset-4 hover:underline" to="/platform/recovery?mode=totp">Mất Google Authenticator?</Link></div>
       </CardContent>
     </Card>
   </main>

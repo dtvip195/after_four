@@ -42,7 +42,7 @@ module Api
       def render_resource_not_found(_error = nil)
         render_api_error(
           code: "resource_not_found",
-          message: "Không tìm thấy Branch POS được ủy quyền.",
+          message: "Không tìm thấy chi nhánh POS được ủy quyền.",
           status: :not_found
         )
       end

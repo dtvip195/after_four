@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge"
-import { operationalStatusLabel, statusPresentation } from "@/features/pos/lib/operational-status"
+import { operationalStatusLabel, statusPresentation } from "@/lib/operational-status"
 
 function OperationalStatusBadge({ status, className = "" }: { status: string; className?: string }) {
   const presentation = statusPresentation[status]

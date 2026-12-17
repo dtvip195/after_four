@@ -29,18 +29,18 @@ function PrimitivesSection() {
   return (
     <ShowcaseSection
       id="primitives"
-      eyebrow="F · Containers & navigation primitives"
-      title="Primitive thật, không sao chép component"
-      description="Các component dưới đây là source shadcn/ui có thể chỉnh sửa trực tiếp. Interaction được giữ nhỏ và chỉ phục vụ kiểm tra design system."
+      eyebrow="F · Khung chứa và điều hướng cơ sở"
+      title="Thành phần cơ sở thật, không sao chép thành phần"
+      description="Các thành phần dưới đây là mã nguồn shadcn/ui có thể chỉnh sửa trực tiếp. Tương tác được giữ gọn và chỉ phục vụ kiểm tra hệ thống thiết kế."
     >
       <div className="grid gap-10">
         <div className="grid gap-10 xl:grid-cols-2">
-          <Specimen title="Card">
+          <Specimen title="Thẻ">
             <Card>
               <CardHeader>
-                <CardTitle>Card có boundary rõ</CardTitle>
+                <CardTitle>Thẻ có ranh giới rõ</CardTitle>
                 <CardDescription>
-                  Chỉ dùng Card khi một khối thật sự độc lập về nội dung hoặc hành vi.
+                  Chỉ dùng thẻ khi một khối thật sự độc lập về nội dung hoặc hành vi.
                 </CardDescription>
                 <CardAction>
                   <Button variant="ghost" size="sm" className="min-h-target">
@@ -50,19 +50,19 @@ function PrimitivesSection() {
               </CardHeader>
               <CardContent>
                 <p className="text-sm leading-6 text-muted-foreground">
-                  Phần lớn layout nên dùng alignment, spacing và divider trước khi
-                  thêm card hoặc shadow.
+                  Phần lớn bố cục nên dùng căn chỉnh, khoảng cách và đường phân cách trước khi
+                  thêm thẻ hoặc bóng đổ.
                 </p>
               </CardContent>
               <CardFooter className="border-t">
                 <span className="text-xs text-muted-foreground">
-                  Component specimen
+                  Mẫu thành phần
                 </span>
               </CardFooter>
             </Card>
           </Specimen>
 
-          <Specimen title="Tabs">
+          <Specimen title="Thẻ chuyển nội dung">
             <Tabs defaultValue="overview">
               <TabsList className="min-h-target">
                 <TabsTrigger className="min-h-target px-3" value="overview">
@@ -76,7 +76,7 @@ function PrimitivesSection() {
                   value="disabled"
                   disabled
                 >
-                  Disabled
+                  Đã vô hiệu hóa
                 </TabsTrigger>
               </TabsList>
               <TabsContent
@@ -85,7 +85,7 @@ function PrimitivesSection() {
               >
                 <p className="font-semibold">Nội dung tổng quan</p>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Tabs giữ context và không dùng màu đơn độc để biểu thị selected.
+                  Thẻ giữ ngữ cảnh và không dùng riêng màu sắc để biểu thị mục đang chọn.
                 </p>
               </TabsContent>
               <TabsContent
@@ -94,7 +94,7 @@ function PrimitivesSection() {
               >
                 <p className="font-semibold">Nội dung chi tiết</p>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Keyboard navigation do Radix primitive quản lý.
+                  Thành phần Radix quản lý điều hướng bằng bàn phím.
                 </p>
               </TabsContent>
             </Tabs>
@@ -102,8 +102,8 @@ function PrimitivesSection() {
         </div>
 
         <Specimen
-          title="Table"
-          description="Wrapper của Table cho phép horizontal scroll có chủ đích trên màn hình hẹp."
+          title="Bảng"
+          description="Khung của bảng cho phép cuộn ngang có chủ đích trên màn hình hẹp."
           className="min-w-0"
         >
           <ShowcaseTable />
@@ -111,22 +111,22 @@ function PrimitivesSection() {
 
         <div className="grid gap-10 xl:grid-cols-[0.8fr_1.2fr]">
           <Specimen
-            title="Command"
-            description="Quick find có empty state và keyboard-friendly items."
+            title="Bảng lệnh"
+            description="Tìm nhanh có trạng thái trống và các mục thuận tiện cho bàn phím."
           >
             <Command className="min-h-72 rounded-xl border bg-card shadow-sm">
-              <CommandInput placeholder="Tìm component…" />
+              <CommandInput placeholder="Tìm thành phần…" />
               <CommandList>
-                <CommandEmpty>Không tìm thấy component.</CommandEmpty>
-                <CommandGroup heading="Showcase">
+                <CommandEmpty>Không tìm thấy thành phần.</CommandEmpty>
+                <CommandGroup heading="Mẫu trình bày">
                   <CommandItem className="min-h-target">
                     <Coffee aria-hidden="true" />
-                    Brand tokens
+                    Biến thương hiệu
                     <CommandShortcut>⌘1</CommandShortcut>
                   </CommandItem>
                   <CommandItem className="min-h-target">
                     <FileSearch aria-hidden="true" />
-                    Table specimen
+                    Mẫu bảng
                     <CommandShortcut>⌘2</CommandShortcut>
                   </CommandItem>
                 </CommandGroup>
@@ -142,8 +142,8 @@ function PrimitivesSection() {
           </Specimen>
 
           <Specimen
-            title="Dialog, Sheet, Drawer & Dropdown"
-            description="Mở từng overlay để kiểm tra focus management, close behavior và responsive sizing."
+            title="Hộp thoại, bảng bên, ngăn kéo và danh sách thả xuống"
+            description="Mở từng lớp phủ để kiểm tra quản lý lấy nét, hành vi đóng và kích thước thích ứng."
           >
             <div className="rounded-xl border bg-card p-5">
               <OverlayDemos />

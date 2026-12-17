@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/async-state"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { readTickets } from "@/features/preparation/preparation-api"
 import { spacing } from "@/theme/tokens"
@@ -36,7 +37,7 @@ function PreparationScreen() {
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
   return (
-    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Thực thi theo version và quyền Branch." title="Pha chế">
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Thực thi theo phiên bản và quyền tại chi nhánh." title="Pha chế">
       {loading && tickets.length === 0 ? <LoadingState /> : null}
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!loading && !error && tickets.length === 0 ? <EmptyState title="Không có phiếu pha chế" /> : null}
@@ -54,7 +55,7 @@ function PreparationScreen() {
                   <AppText variant="section" weight="semibold">{ticket.orderNumber}</AppText>
                   <AppText tone="muted">{ticket.completedItemCount}/{ticket.itemCount} món · {ticket.serviceChannel}</AppText>
                 </View>
-                <StatusBadge>{ticket.status}</StatusBadge>
+                <StatusBadge>{operationalStatusLabel(ticket.status)}</StatusBadge>
               </View>
             </Card>
           </Pressable>

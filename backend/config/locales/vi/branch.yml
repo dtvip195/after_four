@@ -2,16 +2,16 @@
 vi:
   branch:
     errors:
-      branch_context_required: Vui lòng chọn Branch trước khi tiếp tục.
-      branch_membership_required: Tài khoản này không có quyền truy cập Branch đã chọn.
-      branch_creation_failed: Không thể tạo Branch. Vui lòng kiểm tra thông tin và thử lại.
-      branch_name_required: Vui lòng nhập tên Branch.
-      branch_name_invalid: Tên Branch không được vượt quá 200 ký tự.
+      branch_context_required: Vui lòng chọn chi nhánh trước khi tiếp tục.
+      branch_membership_required: Tài khoản này không có quyền truy cập chi nhánh đã chọn.
+      branch_creation_failed: Không thể tạo chi nhánh. Vui lòng kiểm tra thông tin và thử lại.
+      branch_name_required: Vui lòng nhập tên chi nhánh.
+      branch_name_invalid: Tên chi nhánh không được vượt quá 200 ký tự.
       timezone_required: Vui lòng nhập múi giờ IANA.
       timezone_invalid: Múi giờ không được vượt quá 100 ký tự.
-      branch_load_failed: Không thể tải Branch được ủy quyền.
-      branch_selection_failed: Không thể chọn Branch.
-      no_authorized_pos_branch: Tài khoản không có Branch POS được ủy quyền.
-      branch_not_selected: Chưa chọn Branch.
+      branch_load_failed: Không thể tải chi nhánh được ủy quyền.
+      branch_selection_failed: Không thể chọn chi nhánh.
+      no_authorized_pos_branch: Tài khoản không có chi nhánh POS được ủy quyền.
+      branch_not_selected: Chưa chọn chi nhánh.
     success:
-      created: Tạo Branch trực tiếp thuộc Brand thành công.
+      created: Tạo chi nhánh trực tiếp thuộc thương hiệu thành công.

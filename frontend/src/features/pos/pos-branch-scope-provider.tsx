@@ -55,7 +55,7 @@ function PosBranchScopeProvider({ children }: { children: ReactNode }) {
       groups.set(membership.brandId, current)
     })
     return {
-      scopeName: "Authorized Branches",
+      scopeName: "Các chi nhánh được phép",
       brands: Array.from(groups, ([brandId, items]) => ({
         id: brandId,
         name: items[0]?.brandName ?? brandId,

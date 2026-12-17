@@ -50,7 +50,7 @@ async function readStoredSession(): Promise<StoredMobileSession | null> {
 }
 
 async function writeStoredSession(session: StoredMobileSession) {
-  if (!validSession(session)) throw new Error("Refusing to store invalid mobile Session evidence")
+  if (!validSession(session)) throw new Error("Không thể lưu bằng chứng phiên di động không hợp lệ")
   try {
     await SecureStore.setItemAsync(storageKey, JSON.stringify(session), {
       keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,

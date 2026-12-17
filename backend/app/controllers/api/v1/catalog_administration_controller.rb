@@ -397,7 +397,7 @@ module Api
       def render_policy_decision_required(error)
         render_api_error(
           code: "policy_decision_required",
-          message: "Thao tác đang chờ quyết định của Owner.",
+          message: "Thao tác đang chờ quyết định của chủ sở hữu.",
           status: :unprocessable_content,
           details: { decision_reference: error.decision_reference }
         )

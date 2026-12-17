@@ -62,7 +62,7 @@ module PlatformRootSessionAuthentication
   def render_platform_authentication_failure
     render_api_error(
       code: "authentication_required",
-      message: "Bạn cần đăng nhập Platform Root để tiếp tục.",
+      message: "Bạn cần đăng nhập Gốc Nền tảng để tiếp tục.",
       status: :unauthorized
     )
   end

@@ -22,7 +22,7 @@ function AppSidebar() {
             AFTER FOUR
           </span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-            Cafe management
+            Quản lý quán cà phê
           </span>
         </span>
       </Link>
@@ -34,11 +34,11 @@ function AppSidebar() {
       <div className="border-t border-sidebar-border p-2 lg:p-3">
         <Link
           to="/design-system"
-          aria-label="Design system"
+          aria-label="Hệ thống thiết kế"
           className="flex min-h-target items-center justify-center gap-3 rounded-lg px-2 text-sm font-medium text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar lg:justify-start lg:px-3"
         >
           <Palette aria-hidden="true" className="size-5 shrink-0" />
-          <span className="sr-only lg:not-sr-only">Design system</span>
+          <span className="sr-only lg:not-sr-only">Hệ thống thiết kế</span>
         </Link>
       </div>
     </aside>

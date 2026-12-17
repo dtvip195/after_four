@@ -60,7 +60,7 @@ async function ownerStepUp(actionCode: string, targetId?: string, intent?: Busin
     method: "POST", csrf: true,
     body: { action_code: actionCode, target_id: targetId, ...(intent ? { intent } : {}) },
   })
-  const password = window.prompt("Enter your Owner password to authorize this sensitive change.")
+  const password = window.prompt("Nhập mật khẩu chủ sở hữu để cho phép thay đổi nhạy cảm này.")
   if (!password) throw new PlatformApiError(422, "reauthentication_cancelled", messages.owner.errors.owner_reauthentication_cancelled)
   await ownerRequest("/api/v1/owner/step-up/verification", {
     method: "POST", csrf: true,

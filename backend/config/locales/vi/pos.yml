@@ -4,20 +4,20 @@ vi:
     errors:
       cancellation_approval_not_allowed: Yêu cầu hủy không thể được phê duyệt ở trạng thái hiện tại.
       cancellation_not_executed: Yêu cầu hủy chưa được thực hiện.
-      empty_order: Order phải có ít nhất một món trước khi xác nhận.
+      empty_order: Đơn hàng phải có ít nhất một món trước khi xác nhận.
       invalid_table_reference: Thông tin bàn không hợp lệ.
       menu_load_failed: Không thể tải thực đơn.
       orders_load_failed: Không thể tải danh sách đơn.
       order_detail_load_failed: Không thể tải chi tiết đơn.
       pos_command_failed: Không thể hoàn tất lệnh.
-      quote_rejected: Commercial Quote không được chấp nhận.
+      quote_rejected: Báo giá thương mại không được chấp nhận.
       invalid_quote: Yêu cầu báo giá thương mại không hợp lệ.
       menu_snapshot_changed: Thực đơn đã thay đổi. Vui lòng tải lại từ trang đầu tiên.
       scan_duplicate_ignored: Mã trùng vừa được quét; ứng dụng đã bỏ qua để tránh thêm lặp.
-      scan_invalid_variant: QR không chứa Variant UUID hợp lệ của AFTER FOUR.
+      scan_invalid_variant: Mã QR không chứa UUID biến thể hợp lệ của AFTER FOUR.
       camera_unavailable: Camera không khả dụng trên thiết bị này.
-      order_item_not_found: Không tìm thấy món trong Order.
+      order_item_not_found: Không tìm thấy món trong đơn hàng.
       order_not_found: Không tìm thấy đơn.
-      order_not_editable: Order không thể chỉnh sửa ở trạng thái hiện tại.
+      order_not_editable: Đơn hàng không thể chỉnh sửa ở trạng thái hiện tại.
       price_version_conflict: Giá đã thay đổi. Vui lòng tải lại thông tin.
       product_unavailable: Sản phẩm hiện không khả dụng.

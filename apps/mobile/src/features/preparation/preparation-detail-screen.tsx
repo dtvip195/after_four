@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { ErrorState, LoadingState } from "@/components/ui/async-state"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { completeItem, completeTicket, readTicket, startItem } from "@/features/preparation/preparation-api"
 import { isCommandOutcomeUnknown } from "@/features/command-recovery/application/command-coordinator"
@@ -66,7 +67,7 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
       <Card>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
           <AppText variant="section" weight="semibold">Phiếu</AppText>
-          <StatusBadge>{ticket.status}</StatusBadge>
+          <StatusBadge>{operationalStatusLabel(ticket.status)}</StatusBadge>
         </View>
         {ticket.items.map((item) => (
           <View key={item.id} style={{ gap: spacing.xs }}>
@@ -75,7 +76,7 @@ function PreparationDetailScreen({ ticketId }: { ticketId: string }) {
                 <AppText weight="semibold">{item.quantity} × {item.productName} · {item.variantName}</AppText>
                 {item.note ? <AppText tone="muted">{item.note}</AppText> : null}
               </View>
-              <StatusBadge>{item.status}</StatusBadge>
+              <StatusBadge>{operationalStatusLabel(item.status)}</StatusBadge>
             </View>
             {item.status === "queued" && hasCapability("pos.preparation.work.execute") ? (
               <Button disabled={busy} variant="outline" onPress={() => void execute("preparation.item.start", { kind: "preparation_item", ticketId: ticket.id, itemId: item.id }, (context) => startItem(branch.id, ticket, item.id, context))}>

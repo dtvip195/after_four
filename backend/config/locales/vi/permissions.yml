@@ -1,20 +1,20 @@
 vi:
   permissions:
     errors:
-      permission_settings_load_failed: Không thể tải Permission Settings. Vui lòng thử lại.
-      permission_settings_update_failed: Không thể hoàn tất thay đổi Permission Settings. Vui lòng thử lại.
-      policy_decision_required: Thao tác đang chờ quyết định của Owner.
-      profile_name_required: Vui lòng nhập tên Permission Profile.
-      profile_description_required: Vui lòng nhập mô tả Permission Profile.
-      capability_required: Vui lòng chọn ít nhất một capability.
+      permission_settings_load_failed: Không thể tải cài đặt quyền. Vui lòng thử lại.
+      permission_settings_update_failed: Không thể hoàn tất thay đổi cài đặt quyền. Vui lòng thử lại.
+      policy_decision_required: Thao tác đang chờ quyết định của chủ sở hữu.
+      profile_name_required: Vui lòng nhập tên Hồ sơ quyền.
+      profile_description_required: Vui lòng nhập mô tả Hồ sơ quyền.
+      capability_required: Vui lòng chọn ít nhất một quyền hạn.
       assignment_account_required: Vui lòng chọn tài khoản.
-      assignment_branch_required: Vui lòng chọn Branch.
-      assignment_revision_required: Vui lòng chọn Permission Profile đã xuất bản.
+      assignment_branch_required: Vui lòng chọn chi nhánh.
+      assignment_revision_required: Vui lòng chọn Hồ sơ quyền đã xuất bản.
     success:
-      profile_created: Tạo Permission Profile thành công.
-      profile_updated: Cập nhật Permission Profile thành công.
-      assignment_updated: Cập nhật phân công Branch thành công.
-      draft_created: Tạo bản nháp Permission Profile thành công.
-      revision_published: Xuất bản Revision thành công.
-      account_assigned: Gán tài khoản vào Branch thành công.
-      assignment_ended: Kết thúc quyền truy cập Branch thành công; các quyền truy cập Branch khác vẫn hoạt động.
+      profile_created: Tạo Hồ sơ quyền thành công.
+      profile_updated: Cập nhật Hồ sơ quyền thành công.
+      assignment_updated: Cập nhật phân công chi nhánh thành công.
+      draft_created: Tạo bản nháp Hồ sơ quyền thành công.
+      revision_published: Xuất bản phiên bản thành công.
+      account_assigned: Gán tài khoản vào chi nhánh thành công.
+      assignment_ended: Kết thúc quyền truy cập chi nhánh thành công; các quyền truy cập chi nhánh khác vẫn hoạt động.

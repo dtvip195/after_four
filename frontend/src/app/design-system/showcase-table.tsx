@@ -67,7 +67,7 @@ function ShowcaseTable() {
                 <TableCell colSpan={4} className="h-28 text-center">
                   <p className="font-medium">Chưa có dữ liệu mẫu</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Empty state nằm trong cấu trúc bảng và không dùng màu làm tín hiệu.
+                    Trạng thái trống nằm trong cấu trúc bảng và không dùng màu làm tín hiệu.
                   </p>
                 </TableCell>
               </TableRow>

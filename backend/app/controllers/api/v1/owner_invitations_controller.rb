@@ -16,7 +16,7 @@ module Api
 
         render_api_error(
           code: result.error_code,
-          message: "Lời mời Owner không hợp lệ hoặc đã hết hạn.",
+          message: "Lời mời chủ sở hữu không hợp lệ hoặc đã hết hạn.",
           status: result.error_code == "invitation_conflict" ? :conflict : :unprocessable_content
         )
       end
@@ -28,7 +28,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "Không thể xác minh yêu cầu chấp nhận lời mời Owner.",
+          message: "Không thể xác minh yêu cầu chấp nhận lời mời chủ sở hữu.",
           status: :unprocessable_content
         )
       end

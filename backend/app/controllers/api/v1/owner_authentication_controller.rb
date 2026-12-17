@@ -105,7 +105,7 @@ module Api
       def render_invalid_command_intent
         render_api_error(
           code: "invalid_action_intent",
-          message: "Yêu cầu xác thực lệnh của Owner không hợp lệ.",
+          message: "Yêu cầu xác thực lệnh của chủ sở hữu không hợp lệ.",
           status: :unprocessable_content
         )
       end
@@ -121,7 +121,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "Không thể xác minh yêu cầu của Owner.",
+          message: "Không thể xác minh yêu cầu của chủ sở hữu.",
           status: :unprocessable_content
         )
       end
@@ -131,7 +131,7 @@ module Api
 
         render_api_error(
           code: result.error_code || "owner_authentication_failed",
-          message: "Không thể hoàn tất yêu cầu xác thực Owner.",
+          message: "Không thể hoàn tất yêu cầu xác thực chủ sở hữu.",
           status: :unauthorized
         )
       end
@@ -139,7 +139,7 @@ module Api
       def render_rate_limit_failure
         render_api_error(
           code: "rate_limited",
-          message: "Quá nhiều yêu cầu xác thực Owner. Vui lòng thử lại sau.",
+          message: "Quá nhiều yêu cầu xác thực chủ sở hữu. Vui lòng thử lại sau.",
           status: :too_many_requests,
           retryable: true
         )

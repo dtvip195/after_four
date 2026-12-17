@@ -39,13 +39,13 @@ function FormsSection() {
   return (
     <ShowcaseSection
       id="forms"
-      eyebrow="D · Form controls"
-      title="Label thật, lỗi gần field, touch area đủ rộng"
-      description="Các ví dụ dùng nội dung gần nghiệp vụ cafe nhưng chỉ để kiểm tra UI. Tab qua từng control để đánh giá focus ring thật."
+      eyebrow="D · Điều khiển biểu mẫu"
+      title="Nhãn rõ ràng, lỗi gần trường, vùng chạm đủ rộng"
+      description="Các ví dụ dùng nội dung gần nghiệp vụ quán cà phê nhưng chỉ để kiểm tra giao diện. Dùng phím Tab qua từng điều khiển để đánh giá viền lấy nét thật."
     >
       <div className="grid gap-10">
         <div className="grid gap-10 xl:grid-cols-2">
-          <Specimen title="Input states">
+          <Specimen title="Trạng thái ô nhập">
             <div className="grid gap-5">
               <div className="grid gap-2">
                 <Label htmlFor="showcase-default-input">Tên hiển thị</Label>
@@ -56,12 +56,12 @@ function FormsSection() {
                   aria-describedby="default-input-help"
                 />
                 <FieldMessage id="default-input-help">
-                  Label không được thay bằng placeholder.
+                  Không thay nhãn bằng văn bản gợi ý.
                 </FieldMessage>
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="showcase-focus-input">Focus preview</Label>
+                <Label htmlFor="showcase-focus-input">Xem trước trạng thái lấy nét</Label>
                 <Input
                   id="showcase-focus-input"
                   defaultValue="AFTER FOUR"
@@ -69,7 +69,7 @@ function FormsSection() {
                   aria-describedby="focus-input-help"
                 />
                 <FieldMessage id="focus-input-help">
-                  Preview trực quan; focus thật vẫn hoạt động bằng bàn phím.
+                  Đây là bản xem trước trực quan; lấy nét thật vẫn hoạt động bằng bàn phím.
                 </FieldMessage>
               </div>
 
@@ -88,7 +88,7 @@ function FormsSection() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="showcase-disabled-input">Disabled</Label>
+                <Label htmlFor="showcase-disabled-input">Đã vô hiệu hóa</Label>
                 <Input
                   id="showcase-disabled-input"
                   defaultValue="Không thể chỉnh sửa"
@@ -99,7 +99,7 @@ function FormsSection() {
             </div>
           </Specimen>
 
-          <Specimen title="Textarea & Select">
+          <Specimen title="Vùng nhập và danh sách chọn">
             <div className="grid gap-5">
               <div className="grid gap-2">
                 <Label htmlFor="showcase-textarea">Ghi chú minh họa</Label>
@@ -134,7 +134,7 @@ function FormsSection() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="showcase-select-disabled">Disabled Select</Label>
+                <Label htmlFor="showcase-select-disabled">Danh sách đã vô hiệu hóa</Label>
                 <Select disabled>
                   <SelectTrigger
                     id="showcase-select-disabled"
@@ -149,14 +149,14 @@ function FormsSection() {
         </div>
 
         <div className="grid gap-10 xl:grid-cols-3">
-          <Specimen title="Checkbox">
+          <Specimen title="Hộp kiểm">
             <div className="grid gap-3">
               <label className="flex min-h-target cursor-pointer items-center gap-3 rounded-lg border bg-card px-3">
                 <Checkbox defaultChecked aria-describedby="checkbox-help" />
                 <span className="text-sm font-medium">In biên nhận mẫu</span>
               </label>
               <FieldMessage id="checkbox-help">
-                Label mở rộng vùng chạm của checkbox.
+                Nhãn mở rộng vùng chạm của hộp kiểm.
               </FieldMessage>
               <label className="flex min-h-target items-center gap-3 rounded-lg border bg-muted px-3 opacity-60">
                 <Checkbox disabled />
@@ -165,7 +165,7 @@ function FormsSection() {
             </div>
           </Specimen>
 
-          <Specimen title="Radio Group">
+          <Specimen title="Nhóm nút chọn">
             <RadioGroup
               defaultValue="comfortable"
               aria-label="Mật độ giao diện minh họa"
@@ -192,7 +192,7 @@ function FormsSection() {
             </RadioGroup>
           </Specimen>
 
-          <Specimen title="Switch">
+          <Specimen title="Công tắc">
             <div className="grid gap-3">
               <label className="flex min-h-target cursor-pointer items-center justify-between gap-4 rounded-lg border bg-card px-3">
                 <span className="text-sm font-medium">Âm thanh minh họa</span>

@@ -25,19 +25,19 @@ function PosPreviewSection() {
   return (
     <ShowcaseSection
       id="preview"
-      eyebrow="G · POS UI preview"
-      title="Một lát cắt nhỏ, không phải POS Application Shell"
-      description="Khu vực này chỉ ghép component với static data để owner đánh giá density, hierarchy và touch sizing. Không có workflow gọi món, thanh toán hoặc mapping trạng thái nghiệp vụ."
+      eyebrow="G · Xem trước giao diện POS"
+      title="Một lát cắt nhỏ, không phải khung ứng dụng POS"
+      description="Khu vực này chỉ ghép thành phần với dữ liệu tĩnh để chủ sở hữu đánh giá mật độ, phân cấp và kích thước vùng chạm. Không có quy trình gọi món, thanh toán hoặc ánh xạ trạng thái nghiệp vụ."
     >
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
         <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
               <Coffee aria-hidden="true" className="size-5 text-primary" />
-              <h3 className="font-semibold">POS composition preview</h3>
+              <h3 className="font-semibold">Xem trước bố cục POS</h3>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Static specimen · vocabulary chưa được phê duyệt
+              Mẫu tĩnh · thuật ngữ chưa được phê duyệt
             </p>
           </div>
           <Badge variant="outline">Không phải màn hình vận hành</Badge>
@@ -62,7 +62,7 @@ function PosPreviewSection() {
                     {detail}
                   </span>
                   <span className="mt-3 block text-xs font-medium">
-                    {index === 0 ? "Đang chọn · UI state" : "Static preview"}
+                    {index === 0 ? "Đang chọn · trạng thái giao diện" : "Bản xem trước tĩnh"}
                   </span>
                 </button>
               ))}
@@ -149,7 +149,7 @@ function PosPreviewSection() {
                   </p>
                 </div>
                 <Button disabled className="min-h-touch px-5">
-                  Chỉ preview
+                  Chỉ xem trước
                 </Button>
               </div>
             </div>

@@ -55,9 +55,9 @@ test("Platform Brand administration creates Brands and exposes Root Owner admiss
   })
 
   await page.goto("/platform/administration/brands")
-  await expect(page.getByText("A Brand is created independently, without an Owner assignment or Branch.")).toBeVisible()
-  await expect(page.getByText("Create Brand", { exact: true })).toBeVisible()
-  await expect(page.getByText("Brand Detail → Owner assignment invitation", { exact: true })).toBeVisible()
+  await expect(page.getByText("Thương hiệu được tạo độc lập, chưa phân công Chủ sở hữu hoặc tạo Chi nhánh.")).toBeVisible()
+  await expect(page.getByText("Tạo Thương hiệu", { exact: true })).toBeVisible()
+  await expect(page.getByText("Chi tiết Thương hiệu → lời mời phân công Chủ sở hữu", { exact: true })).toBeVisible()
 })
 
 test("Platform administration outline actions keep readable contrast on the dark shell", async ({ page }) => {
@@ -83,7 +83,7 @@ test("Platform administration outline actions keep readable contrast on the dark
   })
 
   await page.goto("/platform/administration/owners")
-  const refresh = page.getByRole("button", { name: "Refresh" })
+  const refresh = page.getByRole("button", { name: "Làm mới" })
   await expect(refresh).toBeVisible()
   await expect(refresh).toBeEnabled()
 
@@ -105,10 +105,10 @@ test("Platform administration outline actions keep readable contrast on the dark
 
   const bounds = await refresh.boundingBox()
   expect(bounds?.height).toBeGreaterThanOrEqual(44)
-  for (const label of ["Owner ID", "Owner name", "Owner email", "Initial password", "Confirm password"]) {
+  for (const label of ["Mã Chủ sở hữu", "Tên Chủ sở hữu", "Email Chủ sở hữu", "Mật khẩu ban đầu", "Xác nhận mật khẩu"]) {
     expect((await page.getByLabel(label).boundingBox())?.height).toBeGreaterThanOrEqual(40)
   }
-  expect((await page.getByRole("button", { name: "Create Owner with TOTP step-up" }).boundingBox())?.height)
+  expect((await page.getByRole("button", { name: "Tạo Chủ sở hữu với xác minh TOTP" }).boundingBox())?.height)
     .toBeGreaterThanOrEqual(44)
   await refresh.focus()
   await expect(refresh).toBeFocused()

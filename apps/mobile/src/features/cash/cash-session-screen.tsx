@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from "@/components/ui/async-state"
 import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
 import { StatusBadge, StatusBanner } from "@/components/ui/status"
+import { operationalStatusLabel } from "@/lib/operational-status"
 import { useBranch } from "@/features/branch/branch-context"
 import { countCashSession, openCashSession, readCashSession, type CashSession } from "@/features/cash/cash-api"
 import { useCommandExecutor } from "@/hooks/use-command-executor"
@@ -77,7 +78,7 @@ function CashSessionScreen() {
       {session ? (
         <Card>
           <AppText variant="section" weight="semibold">Ngày vận hành {session.operatingDay}</AppText>
-          <StatusBadge>{session.status}</StatusBadge>
+          <StatusBadge>{operationalStatusLabel(session.status)}</StatusBadge>
           <AppText>Dự kiến: {formatVnd(session.expectedCash.amount)}</AppText>
           <AppText>Mở ca: {formatVnd(session.openingCounted.amount)}</AppText>
           {session.closingCounted ? <AppText>Đã đếm: {formatVnd(session.closingCounted.amount)}</AppText> : null}
@@ -97,7 +98,7 @@ function CashSessionScreen() {
         </Card>
       ) : null}
       <StatusBanner>
-        Đóng cưỡng bức, xử lý discrepancy và chốt ngày chỉ khả dụng khi Permission Profile tại Branch cấp đúng capability.
+        Đóng cưỡng bức, xử lý chênh lệch và chốt ngày chỉ khả dụng khi Hồ sơ quyền tại chi nhánh cấp đúng quyền hạn.
       </StatusBanner>
       {error && !session ? <ErrorState message={error} onRetry={() => void load()} /> : null}
     </Screen>

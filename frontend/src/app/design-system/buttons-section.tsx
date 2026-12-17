@@ -7,46 +7,46 @@ function ButtonsSection() {
   return (
     <ShowcaseSection
       id="buttons"
-      eyebrow="C · Buttons"
+      eyebrow="C · Nút bấm"
       title="Hành động rõ, emphasis có giới hạn"
-      description="Mỗi vùng chỉ nên có một primary action nổi bật. Các trạng thái hover và focus có thể kiểm tra trực tiếp bằng pointer hoặc bàn phím."
+      description="Mỗi vùng chỉ nên có một hành động chính nổi bật. Có thể kiểm tra trực tiếp trạng thái rê chuột và lấy nét bằng chuột hoặc bàn phím."
     >
       <div className="grid gap-10">
-        <Specimen title="Variants">
+        <Specimen title="Biến thể">
           <div className="flex flex-wrap items-center gap-3">
-            <Button className="min-h-target px-4">Primary</Button>
+            <Button className="min-h-target px-4">Chính</Button>
             <Button variant="secondary" className="min-h-target px-4">
-              Secondary
+              Phụ
             </Button>
             <Button variant="outline" className="min-h-target px-4">
-              Outline
+              Có viền
             </Button>
             <Button variant="ghost" className="min-h-target px-4">
-              Ghost
+              Trong suốt
             </Button>
             <Button variant="destructive" className="min-h-target px-4">
               <Trash2 aria-hidden="true" />
-              Destructive
+              Nguy hiểm
             </Button>
           </div>
         </Specimen>
 
         <div className="grid gap-10 xl:grid-cols-2">
           <Specimen
-            title="Sizes"
+            title="Kích thước"
             description="xs/sm dành cho desktop density; touch contexts dùng target 44–48px."
           >
             <div className="flex flex-wrap items-end gap-3">
-              <Button size="xs">Extra small</Button>
-              <Button size="sm">Small</Button>
-              <Button size="default">Default</Button>
+              <Button size="xs">Rất nhỏ</Button>
+              <Button size="sm">Nhỏ</Button>
+              <Button size="default">Mặc định</Button>
               <Button size="lg" className="min-h-touch px-5">
-                Touch
+                Cảm ứng
               </Button>
             </div>
           </Specimen>
 
-          <Specimen title="Icon actions">
+          <Specimen title="Hành động có biểu tượng">
             <div className="flex flex-wrap items-center gap-3">
               <Button size="icon" className="size-target" aria-label="Thêm mục">
                 <Plus aria-hidden="true" />
@@ -67,10 +67,10 @@ function ButtonsSection() {
           </Specimen>
         </div>
 
-        <Specimen title="Disabled & loading">
+        <Specimen title="Vô hiệu hóa và đang tải">
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled className="min-h-target px-4">
-              Disabled
+              Đã vô hiệu hóa
             </Button>
             <Button
               disabled
@@ -81,7 +81,7 @@ function ButtonsSection() {
               Đang xử lý
             </Button>
             <p className="w-full text-sm text-muted-foreground">
-              Loading giữ nguyên kích thước control và khóa thao tác lặp.
+              Trạng thái đang tải giữ nguyên kích thước điều khiển và khóa thao tác lặp.
             </p>
           </div>
         </Specimen>

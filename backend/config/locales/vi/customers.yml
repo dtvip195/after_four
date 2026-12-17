@@ -3,23 +3,23 @@ vi:
     errors:
       customer_search_failed: Không thể tìm khách hàng.
       customer_registration_failed: Không thể đăng ký khách hàng.
-      customer_search_required: Vui lòng nhập UUID hoặc số điện thoại Customer.
-      customer_search_invalid: UUID hoặc số điện thoại Customer không hợp lệ.
-      customer_name_required: Vui lòng nhập tên hiển thị Customer.
-      customer_name_invalid: Tên hiển thị Customer không được vượt quá 120 ký tự.
-      customer_phone_required: Vui lòng nhập số di động Customer.
+      customer_search_required: Vui lòng nhập UUID hoặc số điện thoại khách hàng.
+      customer_search_invalid: UUID hoặc số điện thoại khách hàng không hợp lệ.
+      customer_name_required: Vui lòng nhập tên hiển thị khách hàng.
+      customer_name_invalid: Tên hiển thị khách hàng không được vượt quá 120 ký tự.
+      customer_phone_required: Vui lòng nhập số di động khách hàng.
       customer_phone_invalid: Số di động phải gồm đúng 10 chữ số.
-      customer_email_invalid: Email Customer không hợp lệ.
-      service_note_required: Vui lòng nhập nội dung service note.
+      customer_email_invalid: Email khách hàng không hợp lệ.
+      service_note_required: Vui lòng nhập nội dung ghi chú phục vụ.
       privacy_reason_required: Vui lòng nhập lý do và bằng chứng cho quyết định quyền dữ liệu.
-      privacy_verification_required: Phải xác minh Customer trước khi phê duyệt yêu cầu.
+      privacy_verification_required: Phải xác minh khách hàng trước khi phê duyệt yêu cầu.
       anonymization_reason_required: Vui lòng nhập lý do thực thi ẩn danh hóa.
       loyalty_points_invalid: Số điểm phải là số nguyên từ 10 đến số dư hiện có.
     success:
-      profile_created: Customer Profile đã được tạo đúng một lần.
-      consent_recorded: Quyết định consent mới đã được nối vào timeline; bằng chứng cũ được giữ nguyên.
-      privacy_case_opened: "Đã mở case %{case_id}; phản hồi đầu tiên hạn %{due_at}."
-      profile_updated: Profile đã được sửa; lịch sử Order không thay đổi.
-      service_note_saved: Service note đã được mã hóa và nối append-only.
-      privacy_case_decided: Privacy case đã được quyết định với bằng chứng xác minh.
-      profile_anonymized: Profile đã anonymize; financial/audit evidence được giữ nguyên và Loyalty đã frozen.
+      profile_created: Hồ sơ khách hàng đã được tạo đúng một lần.
+      consent_recorded: Quyết định đồng ý mới đã được nối vào dòng thời gian; bằng chứng cũ được giữ nguyên.
+      privacy_case_opened: "Đã mở hồ sơ %{case_id}; phản hồi đầu tiên đến hạn lúc %{due_at}."
+      profile_updated: Hồ sơ đã được sửa; lịch sử đơn hàng không thay đổi.
+      service_note_saved: Ghi chú phục vụ đã được mã hóa và chỉ ghi thêm.
+      privacy_case_decided: Hồ sơ quyền riêng tư đã được quyết định với bằng chứng xác minh.
+      profile_anonymized: Hồ sơ đã được ẩn danh; bằng chứng tài chính và kiểm toán được giữ nguyên, còn điểm thân thiết đã bị đóng băng.

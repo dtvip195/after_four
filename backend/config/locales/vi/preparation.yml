@@ -2,7 +2,7 @@
 vi:
   preparation:
     errors:
-      dispatch_already_completed: Preparation Dispatch đã hoàn tất.
+      dispatch_already_completed: Điều phối pha chế đã hoàn tất.
       handoff_evidence_invalid: Bằng chứng bàn giao không hợp lệ.
       handoff_issue_reason_required: Vui lòng nhập lý do sự cố bàn giao.
       print_source_required: Vui lòng nhập mã chứng từ cần in.
@@ -10,9 +10,9 @@ vi:
       print_outcome_reason_required: Vui lòng nhập lý do cho kết quả in này.
       reprint_reason_required: Vui lòng nhập lý do in lại.
       remake_item_required: Vui lòng nhập mã món gốc cần làm lại.
-      preparation_items_incomplete: Vẫn còn món chưa hoàn tất Preparation.
-      remake_not_allowed: Không thể tạo remake ở trạng thái hiện tại.
-      remake_transition_not_allowed: Không thể chuyển remake sang trạng thái yêu cầu.
+      preparation_items_incomplete: Vẫn còn món chưa hoàn tất pha chế.
+      remake_not_allowed: Không thể tạo yêu cầu làm lại món ở trạng thái hiện tại.
+      remake_transition_not_allowed: Không thể chuyển yêu cầu làm lại món sang trạng thái yêu cầu.
       ticket_load_failed: Không thể tải phiếu pha chế.
       ticket_detail_load_failed: Không thể tải phiếu.
       ticket_update_failed: Không thể cập nhật phiếu.

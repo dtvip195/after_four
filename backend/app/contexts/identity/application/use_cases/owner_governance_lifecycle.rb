@@ -170,7 +170,10 @@ module Identity
             transition:,
             outcome: "approved",
             title: I18n.t("notifications.success.governance_action_executed_title"),
-            body: I18n.t("notifications.success.governance_action_executed_body", action: proposal.action.tr("_", " "))
+            body: I18n.t(
+              "notifications.success.governance_action_executed_body",
+              action: I18n.t!("notifications.governance_actions.#{proposal.action}")
+            )
           )
         end
 
@@ -293,8 +296,14 @@ module Identity
             proposal,
             now:,
             outcome: status == "rejected" ? "denied" : "failed",
-            title: I18n.t("notifications.success.governance_terminal_title", status: status.tr("_", " ")),
-            body: I18n.t("notifications.success.governance_terminal_body", status: status.tr("_", " "))
+            title: I18n.t(
+              "notifications.success.governance_terminal_title",
+              status: I18n.t!("notifications.governance_statuses.#{status}")
+            ),
+            body: I18n.t(
+              "notifications.success.governance_terminal_body",
+              status: I18n.t!("notifications.governance_statuses.#{status}")
+            )
           )
         end
 

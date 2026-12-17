@@ -3,14 +3,14 @@ vi:
   authentication:
     errors:
       authentication_required: Bạn cần đăng nhập để tiếp tục.
-      platform_root_authentication_required: Bạn cần đăng nhập Platform Root để tiếp tục.
+      platform_root_authentication_required: Bạn cần đăng nhập Gốc Nền tảng để tiếp tục.
       csrf_invalid: Không thể xác minh yêu cầu. Vui lòng đăng nhập lại.
       csrf_unavailable: Phiên đăng nhập không còn bằng chứng bảo mật. Vui lòng đăng nhập lại.
       forbidden: Bạn không có quyền thực hiện thao tác này.
       invalid_code: Mã xác thực không chính xác. Vui lòng thử lại.
       rate_limited: Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.
-      credentials_required: Nhập đầy đủ Brand ID, mã tài khoản và mật khẩu.
-      sign_in_brand_required: Vui lòng nhập Brand ID.
+      credentials_required: Nhập đầy đủ mã thương hiệu, mã tài khoản và mật khẩu.
+      sign_in_brand_required: Vui lòng nhập mã thương hiệu.
       sign_in_account_required: Vui lòng nhập tên đăng nhập.
       sign_in_password_required: Vui lòng nhập mật khẩu đăng nhập.
       reauthentication_identity_mismatch: Tài khoản xác thực lại không khớp với phiên đang khóa.

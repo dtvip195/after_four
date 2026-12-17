@@ -52,7 +52,7 @@ vi:
       invalid: Thông tin này không hợp lệ.
       positive: Giá trị phải lớn hơn 0.
       integer: Giá trị phải là số nguyên.
-      boolean: Giá trị phải là true hoặc false.
+      boolean: Giá trị phải là đúng hoặc sai.
       iso8601: Thời gian phải đúng định dạng ISO 8601.
       unsupported_fields: Yêu cầu chứa trường không được hỗ trợ.
       taken: Thông tin này đã tồn tại trong hệ thống.

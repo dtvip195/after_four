@@ -19,6 +19,23 @@ import { spacing } from "@/theme/tokens"
 
 const printer = new SystemPrintAdapter()
 const interruptedPrintReason = messages.files.errors.interrupted_print_outcome_unknown
+const sourceKindLabels: Readonly<Record<string, string>> = {
+  customer_receipt: "Biên nhận khách hàng",
+  preparation_ticket: "Phiếu pha chế",
+}
+const destinationLabels: Readonly<Record<string, string>> = {
+  receipt_counter: "Quầy nhận biên nhận",
+  preparation_station: "Khu vực pha chế",
+  kitchen: "Bếp",
+}
+const printStatusLabels: Readonly<Record<string, string>> = {
+  requested: "Đã yêu cầu",
+  submitted_to_browser: "Đã gửi đến hộp thoại hệ thống",
+  operator_confirmed: "Nhân viên đã xác nhận",
+  failed: "In thất bại",
+  unknown: "Kết quả chưa xác định",
+  fallback_used: "Đã dùng phương án dự phòng",
+}
 
 function PrintJobsScreen() {
   const { branch, hasCapability } = useBranch()
@@ -145,31 +162,31 @@ function PrintJobsScreen() {
   }
 
   return (
-    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="System dialog chỉ là fallback; không phải bằng chứng giấy đã in." title="Print Jobs">
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Hộp thoại hệ thống chỉ là phương án dự phòng, không phải bằng chứng đã in giấy." title="Lệnh in">
       <StatusBanner tone="warning">
-        Chưa có model/protocol máy in. expo-print luôn ghi kết quả physical là unknown; ứng dụng không tự đánh dấu operator_confirmed.
+        Chưa có mẫu hoặc giao thức máy in. Hộp thoại in hệ thống luôn ghi kết quả vật lý là chưa xác định; ứng dụng không tự đánh dấu nhân viên đã xác nhận.
       </StatusBanner>
       <Card>
-        <AppText variant="section" weight="semibold">Tạo chứng từ từ nguồn backend</AppText>
+        <AppText variant="section" weight="semibold">Tạo chứng từ từ nguồn máy chủ</AppText>
         <View style={{ flexDirection: "row", gap: spacing.sm }}>
           <Button style={{ flex: 1 }} variant={sourceKind === "customer_receipt" ? "secondary" : "outline"} onPress={() => setSourceKind("customer_receipt")}>Biên nhận</Button>
           <Button style={{ flex: 1 }} variant={sourceKind === "preparation_ticket" ? "secondary" : "outline"} onPress={() => setSourceKind("preparation_ticket")}>Phiếu pha chế</Button>
         </View>
-        <FormField error={sourceIdError} label="Source UUID" autoCapitalize="none" autoCorrect={false} onChangeText={(value) => { setSourceId(value); setSourceIdError(null) }} value={sourceId} />
-        <Button disabled={!hasCapability("pos.print_jobs.execute")} loading={busy === "create-print"} onPress={() => void create()}>Tạo Print Job</Button>
+        <FormField error={sourceIdError} label="UUID nguồn" autoCapitalize="none" autoCorrect={false} onChangeText={(value) => { setSourceId(value); setSourceIdError(null) }} value={sourceId} />
+        <Button disabled={!hasCapability("pos.print_jobs.execute")} loading={busy === "create-print"} onPress={() => void create()}>Tạo lệnh in</Button>
       </Card>
       {loading && jobs.length === 0 ? <LoadingState /> : null}
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
-      {!loading && !error && jobs.length === 0 ? <EmptyState title="Chưa có Print Job" /> : null}
+      {!loading && !error && jobs.length === 0 ? <EmptyState title="Chưa có lệnh in" /> : null}
       <View style={{ gap: spacing.sm }}>
         {jobs.map((job) => (
           <Card key={job.id}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: spacing.sm }}>
               <View style={{ flex: 1 }}>
                 <AppText weight="semibold">{job.sourceNumber}</AppText>
-                <AppText variant="meta" tone="muted">{job.sourceKind} · {job.intendedDestination}</AppText>
+                <AppText variant="meta" tone="muted">{sourceKindLabels[job.sourceKind] ?? "Nguồn in chưa xác định"} · {destinationLabels[job.intendedDestination] ?? "Điểm in chưa xác định"}</AppText>
               </View>
-              <StatusBadge tone={job.status === "operator_confirmed" ? "success" : job.status === "failed" || job.status === "unknown" ? "warning" : "neutral"}>{job.status}</StatusBadge>
+              <StatusBadge tone={job.status === "operator_confirmed" ? "success" : job.status === "failed" || job.status === "unknown" ? "warning" : "neutral"}>{printStatusLabels[job.status] ?? "Trạng thái in chưa xác định"}</StatusBadge>
             </View>
             {job.latestReason ? <AppText tone="muted">{job.latestReason}</AppText> : null}
             {job.status === "requested" && hasCapability("pos.print_jobs.execute") ? <Button disabled={busy !== null} onPress={() => void print(job)}>Mở hộp thoại in hệ thống</Button> : null}

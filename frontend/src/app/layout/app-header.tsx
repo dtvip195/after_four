@@ -43,7 +43,7 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
               type="button"
               variant="ghost"
               className="min-h-target gap-2 px-1.5 sm:px-2"
-              aria-label="Mở menu người dùng"
+              aria-label="Mở danh sách người dùng"
             >
               <span className="flex size-8 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
                 <UserRound aria-hidden="true" className="size-4" />

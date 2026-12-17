@@ -72,6 +72,18 @@ Before implementing a source change:
 
 ## React and UI
 
+Vietnamese (`vi-VN`) is the default and required language for every user-facing interface. This rule applies to web, mobile, and backend-generated messages shown to users across all roles and flows, including Platform Root, Owner, Manager, Staff, authentication, onboarding, POS, catalog, workforce, audit, settings, and future user-facing areas.
+
+- Write natural, professional Vietnamese with correct diacritics and consistent product terminology.
+- Never expose permission keys, translation keys, internal enum values, exception class names, or internal error codes as visible labels. Finite machine values require complete Vietnamese presentation mappings and a safe Vietnamese fallback.
+- Keep source code identifiers, database values, API field names, stable error codes, permission keys, audit identifiers, logs, and developer documentation in their established technical language, generally English.
+- Do not add an English locale, language selector, or fallback that can silently appear on screen.
+- Proper names, user-entered content, brand names, URLs, email addresses, and necessary established abbreviations such as AFTER FOUR, POS, QR, PIN, TOTP, UUID, VND, and Passkey remain unchanged where appropriate.
+- New or modified UI and backend user messages must include regression coverage for Vietnamese presentation and must preserve machine-readable contracts.
+- Format user-visible dates, times, numbers, currency, and units for `vi-VN` without changing stored values, time zones, currency codes, or business calculations.
+
+The UI language is Vietnamese. Technical implementation and machine contracts retain existing conventions; translating the interface never authorizes renaming persisted identifiers or changing business behavior.
+
 - Prefer shadcn/ui when a suitable primitive exists; extend its source rather than recreating an equivalent component.
 - Keep components focused. Split orchestration, data access, and complex state away from rendered UI.
 - Use semantic HTML, visible focus states, keyboard access, and accessible names. Verify desktop and tablet layouts.

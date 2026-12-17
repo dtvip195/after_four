@@ -2,31 +2,31 @@
 vi:
   owner:
     errors:
-      owner_email_required: Vui lòng nhập email Owner.
-      owner_email_invalid: Email Owner không hợp lệ.
-      id_required: Vui lòng nhập mã Owner.
-      id_invalid: Mã Owner không hợp lệ.
-      id_taken: Mã Owner đã tồn tại. Vui lòng sử dụng mã khác.
-      name_required: Vui lòng nhập tên Owner.
-      name_invalid: Tên Owner không được vượt quá 120 ký tự.
+      owner_email_required: Vui lòng nhập email chủ sở hữu.
+      owner_email_invalid: Email chủ sở hữu không hợp lệ.
+      id_required: Vui lòng nhập mã chủ sở hữu.
+      id_invalid: Mã chủ sở hữu không hợp lệ.
+      id_taken: Mã chủ sở hữu đã tồn tại. Vui lòng sử dụng mã khác.
+      name_required: Vui lòng nhập tên chủ sở hữu.
+      name_invalid: Tên chủ sở hữu không được vượt quá 120 ký tự.
       password_required: Vui lòng nhập mật khẩu.
       password_invalid: Mật khẩu phải có từ 12 đến 128 ký tự.
       password_confirmation_required: Vui lòng nhập lại mật khẩu.
       password_confirmation_mismatch: Hai lần nhập mật khẩu không khớp.
-      owner_invitation_token_required: Vui lòng nhập mã lời mời Owner.
-      owner_recovery_token_required: Vui lòng nhập mã khôi phục Owner.
+      owner_invitation_token_required: Vui lòng nhập mã lời mời chủ sở hữu.
+      owner_recovery_token_required: Vui lòng nhập mã khôi phục chủ sở hữu.
       passkey_label_required: Vui lòng nhập tên gợi nhớ cho Passkey.
-      owner_creation_failed: Không thể tạo tài khoản Owner. Vui lòng kiểm tra thông tin và thử lại.
-      owner_invitation_acceptance_failed: Không thể chấp nhận lời mời Owner. Vui lòng thử lại.
-      owner_recovery_failed: Không thể khôi phục tài khoản Owner. Vui lòng thử lại.
-      owner_session_invalid: Phiên Owner không hợp lệ.
-      owner_reauthentication_cancelled: Đã hủy xác thực lại bằng mật khẩu Owner.
+      owner_creation_failed: Không thể tạo tài khoản chủ sở hữu. Vui lòng kiểm tra thông tin và thử lại.
+      owner_invitation_acceptance_failed: Không thể chấp nhận lời mời chủ sở hữu. Vui lòng thử lại.
+      owner_recovery_failed: Không thể khôi phục tài khoản chủ sở hữu. Vui lòng thử lại.
+      owner_session_invalid: Phiên chủ sở hữu không hợp lệ.
+      owner_reauthentication_cancelled: Đã hủy xác thực lại bằng mật khẩu chủ sở hữu.
       owner_recovery_failed_title: Khôi phục không thành công
     success:
-      created: Tạo tài khoản Owner thành công. Tài khoản chưa được gán vào Brand.
-      assigned_to_brand: Gán Owner vào Brand thành công.
-      admission_invitation_issued: Đã cấp lời mời gán Owner vào Brand. Quyền Owner chỉ được tạo sau khi lời mời được chấp nhận.
+      created: Tạo tài khoản chủ sở hữu thành công. Tài khoản chưa được gán vào thương hiệu.
+      assigned_to_brand: Gán chủ sở hữu vào thương hiệu thành công.
+      admission_invitation_issued: Đã cấp lời mời gán chủ sở hữu vào thương hiệu. Quyền chủ sở hữu chỉ được tạo sau khi lời mời được chấp nhận.
       passkey_enrolled: Đăng ký Passkey thành công
-      appointment_activated: Quyền Owner đã được kích hoạt.
-      recovery_completed: Khôi phục tài khoản Owner thành công
+      appointment_activated: Quyền chủ sở hữu đã được kích hoạt.
+      recovery_completed: Khôi phục tài khoản chủ sở hữu thành công
       old_security_factors_revoked: Các yếu tố bảo mật và phiên cũ đã bị thu hồi.

@@ -23,11 +23,11 @@ function PaymentWorkspace({ branchId, order }: { branchId: string; order: OrderS
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="text-lg font-semibold">Thanh toán & quyết toán</h2><p className="text-sm text-muted-foreground">Đơn {order.orderNumber}</p></div>
-      <Button variant="outline" className="min-h-target" disabled={model.loading} onClick={() => void model.reload()}><RefreshCw className={model.loading ? "animate-spin" : ""} />Làm mới authoritative</Button>
+      <Button variant="outline" className="min-h-target" disabled={model.loading} onClick={() => void model.reload()}><RefreshCw className={model.loading ? "animate-spin" : ""} />Làm mới dữ liệu chính thức</Button>
     </div>
     <OperationFeedback error={model.readError} />
     <OperationFeedback error={model.commandError} unknownOutcome={model.unknownOutcome} />
-    {model.unknownOutcome && <Alert><AlertTitle>Không gửi một ý định mới</AlertTitle><AlertDescription>Hệ thống đã thử đọc lại trạng thái authoritative. Chỉ thử lại đúng nút với cùng Idempotency-Key nếu trạng thái vẫn chưa thay đổi; nếu Case hoặc Refund đã xuất hiện, hãy tiếp tục từ trạng thái đó.</AlertDescription></Alert>}
+    {model.unknownOutcome && <Alert><AlertTitle>Không gửi một ý định mới</AlertTitle><AlertDescription>Hệ thống đã thử đọc lại trạng thái chính thức. Chỉ thử lại đúng nút với cùng khóa chống trùng lặp nếu trạng thái vẫn chưa thay đổi; nếu Hồ sơ hoặc Hoàn tiền đã xuất hiện, hãy tiếp tục từ trạng thái đó.</AlertDescription></Alert>}
 
     {model.payment && <div className="grid gap-3 sm:grid-cols-3">
       <Metric label="Trạng thái" value={<OperationalStatusBadge status={model.payment.fundingStatus} />} />

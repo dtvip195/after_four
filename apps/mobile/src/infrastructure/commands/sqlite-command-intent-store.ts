@@ -78,7 +78,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
       now,
     )
     const intent = await this.find(candidate.intentId)
-    if (!intent) throw new Error("Command journal insert did not persist")
+    if (!intent) throw new Error("Không thể lưu mục mới vào nhật ký thao tác")
     return intent
   }
 
@@ -97,7 +97,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
        WHERE intent_id = ? AND state IN ('prepared', 'unknown')`,
       occurredAt, occurredAt, occurredAt, intentId,
     )
-    if (result.changes !== 1) throw new Error("Command intent is not dispatchable")
+    if (result.changes !== 1) throw new Error("Ý định thao tác chưa thể được gửi đi")
   }
 
   async markDispatchPhase(intentId: string, phase: CommandDispatchPhase, occurredAt: string) {
@@ -106,7 +106,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
       "UPDATE command_intents SET dispatch_phase = ?, updated_at = ? WHERE intent_id = ? AND state = 'dispatching'",
       phase, occurredAt, intentId,
     )
-    if (result.changes !== 1) throw new Error("Command intent dispatch phase cannot be updated")
+    if (result.changes !== 1) throw new Error("Không thể cập nhật giai đoạn gửi ý định thao tác")
   }
 
   async markUnknown(intentId: string, occurredAt: string) {
@@ -115,7 +115,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
       "UPDATE command_intents SET state = 'unknown', updated_at = ? WHERE intent_id = ? AND state IN ('dispatching', 'reconciling')",
       occurredAt, intentId,
     )
-    if (result.changes !== 1) throw new Error("Command intent cannot be marked unknown")
+    if (result.changes !== 1) throw new Error("Không thể đánh dấu ý định thao tác là chưa xác định")
   }
 
   async markReconciling(intentId: string, occurredAt: string) {
@@ -125,7 +125,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
        WHERE intent_id = ? AND state IN ('dispatching', 'unknown', 'reconciling')`,
       occurredAt, occurredAt, intentId,
     )
-    if (result.changes !== 1) throw new Error("Command intent cannot be reconciled")
+    if (result.changes !== 1) throw new Error("Không thể đối soát ý định thao tác")
   }
 
   async resolve(intentId: string, resolution: CommandResolution, occurredAt: string) {
@@ -146,7 +146,7 @@ class SQLiteCommandIntentStore implements CommandJournal {
       occurredAt,
       intentId,
     )
-    if (result.changes !== 1) throw new Error("Command intent cannot be resolved")
+    if (result.changes !== 1) throw new Error("Không thể kết thúc ý định thao tác")
   }
 
   async unresolved(scope: CommandScope) {
@@ -200,13 +200,13 @@ async function initializeDatabase(
     const versionRow = await database.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
     const version = versionRow?.user_version ?? 0
     if (![0, schemaVersion].includes(version)) {
-      throw new Error("Command journal uses an obsolete tenant schema")
+      throw new Error("Nhật ký thao tác đang dùng cấu trúc dữ liệu phạm vi cũ")
     }
     if (version === 0) {
       await database.execAsync(`PRAGMA journal_mode = WAL; ${createTableSql} PRAGMA user_version = ${schemaVersion};`)
     }
     const integrity = await database.getFirstAsync<{ quick_check: string }>("PRAGMA quick_check")
-    if (integrity?.quick_check !== "ok") throw new Error("Command journal integrity check failed")
+    if (integrity?.quick_check !== "ok") throw new Error("Kiểm tra tính toàn vẹn của nhật ký thao tác không thành công")
     return database
   } catch (error: unknown) {
     await database.closeAsync().catch(() => undefined)
@@ -247,7 +247,7 @@ const createTableSql = `
 `
 
 function decodeRow(row: CommandIntentRow): CommandIntent {
-  if (!isCommandOperation(row.operation_name)) throw new Error("Command journal operation is invalid")
+  if (!isCommandOperation(row.operation_name)) throw new Error("Thao tác trong nhật ký không hợp lệ")
   const target = parseCommandTarget(row.operation_name, parseTargetJson(row.target_json))
   if (
     !row.intent_id || !row.actor_id || !row.brand_id || !row.branch_id ||
@@ -258,7 +258,7 @@ function decodeRow(row: CommandIntentRow): CommandIntent {
     !nullableTime(row.first_dispatch_at) || !nullableTime(row.last_dispatch_at) ||
     !nullableTime(row.last_reconciled_at) || !nullableTime(row.resolved_at) ||
     !isResolutionKind(row.resolution_kind)
-  ) throw new Error("Command journal row is invalid")
+  ) throw new Error("Mục nhật ký thao tác không hợp lệ")
 
   return {
     intentId: row.intent_id,
@@ -287,7 +287,7 @@ function decodeRow(row: CommandIntentRow): CommandIntent {
 }
 
 function parseTargetJson(value: string): unknown {
-  try { return JSON.parse(value) } catch { throw new Error("Command journal target is invalid") }
+  try { return JSON.parse(value) } catch { throw new Error("Đối tượng của nhật ký thao tác không hợp lệ") }
 }
 
 function isIntentState(value: string): value is CommandIntentState {

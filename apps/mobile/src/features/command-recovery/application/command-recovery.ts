@@ -118,7 +118,7 @@ function validateResults(commands: ReconciliationCommand[], results: Reconciliat
       throw new Error("Committed reconciliation is missing its resource reference")
     }
     if (result.outcome === "unknown" && result.resource) {
-      throw new Error("Unknown reconciliation contains an unsafe resource reference")
+      throw new Error("Kết quả đối soát chưa xác định chứa tham chiếu tài nguyên không an toàn")
     }
     byIntent.set(result.intentId, result)
   }

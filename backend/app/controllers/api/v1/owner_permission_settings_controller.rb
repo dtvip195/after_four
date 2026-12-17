@@ -85,13 +85,16 @@ module Api
           context: current_owner_context,
           **input.merge(keyword_input)
         )
-        return render(json: result.payload, status:) if result.success?
+        if result.success?
+          payload = operation == :catalogue ? PermissionCataloguePresenter.render(result.payload) : result.payload
+          return render(json: payload, status:)
+        end
 
         status_code = result.error_code == "invalid_permission_settings_input" ?
           :unprocessable_content : :forbidden
         render_api_error(
           code: result.error_code,
-          message: "Không thể hoàn tất yêu cầu Permission Settings.",
+          message: "Không thể hoàn tất yêu cầu cài đặt quyền.",
           status: status_code
         )
       end
@@ -110,7 +113,7 @@ module Api
 
         render_api_error(
           code: "invalid_request",
-          message: "Không thể xác minh yêu cầu của Owner.",
+          message: "Không thể xác minh yêu cầu của chủ sở hữu.",
           status: :unprocessable_content
         )
       end

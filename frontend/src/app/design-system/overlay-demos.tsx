@@ -66,7 +66,7 @@ function OverlayDemos() {
           <DialogHeader>
             <DialogTitle>Chỉnh nội dung mẫu</DialogTitle>
             <DialogDescription>
-              Dialog kiểm tra focus trap, hierarchy và action alignment.
+              Hộp thoại kiểm tra bẫy lấy nét, phân cấp và căn chỉnh hành động.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
@@ -178,7 +178,7 @@ function OverlayDemos() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-56">
-          <DropdownMenuLabel>Minh họa menu</DropdownMenuLabel>
+          <DropdownMenuLabel>Thực đơn minh họa</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem>
             <Coffee aria-hidden="true" />

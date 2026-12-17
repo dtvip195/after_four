@@ -52,10 +52,10 @@ module Backend
         "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT", "after-four-development-key-derivation-salt-2026"
       )
     end
-    config.i18n.available_locales = %i[en vi]
+    config.i18n.available_locales = %i[vi]
     config.i18n.default_locale = :vi
     config.i18n.enforce_available_locales = true
-    config.i18n.fallbacks = { vi: :en }
+    config.i18n.fallbacks = false
 
     config.generators do |generators|
       generators.orm :active_record, primary_key_type: :uuid

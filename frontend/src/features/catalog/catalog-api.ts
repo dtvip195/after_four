@@ -91,11 +91,11 @@ async function collectBranchMenuPages(
   for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
     const page = await readPage(branchId, after)
     if (page.branchId !== branchId) {
-      throw new Error("Branch menu scope changed during pagination")
+      throw new Error("Phạm vi thực đơn chi nhánh đã thay đổi trong khi phân trang")
     }
     for (const item of page.items) {
       if (seenVariantIds.has(item.variant_id)) {
-        throw new Error("Branch menu pagination returned a duplicate variant")
+        throw new Error("Phân trang thực đơn chi nhánh trả về biến thể trùng lặp")
       }
       seenVariantIds.add(item.variant_id)
       items.push(item)
@@ -103,19 +103,19 @@ async function collectBranchMenuPages(
     const next = page.nextCursor
     if (!page.hasMore) {
       if (next !== null) {
-        throw new Error("Branch menu pagination completeness metadata is inconsistent")
+        throw new Error("Siêu dữ liệu hoàn chỉnh của phân trang thực đơn chi nhánh không nhất quán")
       }
       return { branchId, items }
     }
     if (next === null) {
-      throw new Error("Branch menu pagination completeness metadata is inconsistent")
+      throw new Error("Siêu dữ liệu hoàn chỉnh của phân trang thực đơn chi nhánh không nhất quán")
     }
-    if (seenCursors.has(next)) throw new Error("Branch menu pagination cursor repeated")
+    if (seenCursors.has(next)) throw new Error("Vị trí phân trang thực đơn chi nhánh bị lặp lại")
     seenCursors.add(next)
     after = next
   }
 
-  throw new Error("Branch menu pagination exceeded its safety bound")
+  throw new Error("Phân trang thực đơn chi nhánh vượt quá giới hạn an toàn")
 }
 
 async function readBranchMenuPage(branchId: string, after: string | null): Promise<BranchMenuPage> {

@@ -111,8 +111,8 @@ function PosPage() {
       `${item.product.name} ${item.variant_name} ${item.category.name}`.toLocaleLowerCase("vi").includes(normalized))
   }, [menu, query])
 
-  if (branchLoading) return <PageStatus label="Đang xác minh phạm vi Branch…" />
-  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Branch được cấp quyền.")} />
+  if (branchLoading) return <PageStatus label="Đang xác minh phạm vi Chi nhánh…" />
+  if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   const editable = order?.status === "draft"
 
@@ -122,7 +122,7 @@ function PosPage() {
         <div>
           <p className="text-meta font-bold tracking-label text-brand-clay">POS · {branch.name}</p>
           <h1 className="mt-1 text-page font-bold tracking-heading">Bán hàng tại quầy</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Menu published, đơn nháp và thanh toán authoritative theo Branch.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Thực đơn đã công bố, đơn nháp và thanh toán chính thức theo Chi nhánh.</p>
         </div>
         <div className="flex items-center gap-2">
           <Select value={channel} onValueChange={(value) => { setChannel(value); if (value !== "dine_in") setTableReference("") }} disabled={Boolean(orderId)}>
@@ -149,21 +149,21 @@ function PosPage() {
         <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
       )}
       <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
-      {unknownOutcome && <p className="text-sm text-muted-foreground">Làm mới đơn authoritative trước. Chỉ thử lại đúng nút nếu trạng thái chưa thay đổi; hệ thống sẽ giữ cùng Idempotency-Key cho ý định này.</p>}
-      {orderLoading && <PageStatus label="Đang khôi phục đơn authoritative…" />}
+      {unknownOutcome && <p className="text-sm text-muted-foreground">Làm mới đơn chính thức trước. Chỉ thử lại đúng nút nếu trạng thái chưa thay đổi; hệ thống sẽ giữ cùng mã chống trùng lặp cho ý định này.</p>}
+      {orderLoading && <PageStatus label="Đang khôi phục đơn chính thức…" />}
       <OperationFeedback error={orderError} />
       {Boolean(orderError) && <Button variant="outline" className="min-h-target" onClick={() => setSearchParams({}, { replace: true })}>Bỏ liên kết đơn lỗi</Button>}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <section className="space-y-4" aria-label="Menu thương mại">
+        <section className="space-y-4" aria-label="Thực đơn thương mại">
           <div className="relative max-w-lg">
             <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Label htmlFor="pos-menu-search" className="sr-only">Tìm món</Label>
             <Input id="pos-menu-search" className="min-h-target pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sản phẩm, biến thể hoặc danh mục" />
           </div>
-          {menuLoading && <PageStatus label="Đang tải menu published…" />}
+          {menuLoading && <PageStatus label="Đang tải thực đơn đã công bố…" />}
           <OperationFeedback error={menuError} />
-          {!menuLoading && items.length === 0 && !menuError && <EmptyState label="Không có món phù hợp trong menu Branch." />}
+          {!menuLoading && items.length === 0 && !menuError && <EmptyState label="Không có món phù hợp trong thực đơn Chi nhánh." />}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => (
               <button
@@ -285,14 +285,14 @@ function OrderPanel({ order, settlement, busy, commandReady, onTableReference, o
           </div>}
         </li>)}
       </ul>}
-      <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Gross</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-brand-clay"><span>Loyalty</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng authoritative</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div></div>
+      <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-brand-clay"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-xl">{formatVnd(order.total.amount)}</strong></div></div>
       {editable && <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
         <ConfirmCommandButton
           className="min-h-target"
           disabled={!commandReady || busy !== null || order.items.length === 0}
           title="Xác nhận đơn và khóa điều khoản?"
-          description={`Đơn ${order.orderNumber} sẽ được backend xác nhận với version ${order.version}. Sau bước này không thể sửa món trong giao diện hiện tại.`}
+          description={`Đơn ${order.orderNumber} sẽ được máy chủ xác nhận với phiên bản ${order.version}. Sau bước này không thể sửa món trong giao diện hiện tại.`}
           confirmLabel="Xác nhận đơn"
           onConfirm={onConfirm}
         ><Check />Xác nhận đơn</ConfirmCommandButton>
@@ -305,12 +305,16 @@ function OrderPanel({ order, settlement, busy, commandReady, onTableReference, o
         confirmLabel="Xác nhận đã thu tiền"
         onConfirm={onCash}
       ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>}
-      {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlement.method} · {formatVnd(settlement.amount.amount)} · Preparation {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
+      {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlementMethodLabel(settlement.method)} · {formatVnd(settlement.amount.amount)} · Pha chế {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
     </CardContent>
   </Card>
 }
 
 function PageStatus({ label }: { label: string }) { return <div role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin" />{label}</div> }
 function EmptyState({ label }: { label: string }) { return <Card><CardContent className="py-10 text-center text-muted-foreground">{label}</CardContent></Card> }
+
+function settlementMethodLabel(method: string) {
+  return method === "cash_manual" ? "Tiền mặt" : method === "bank_transfer_manual" ? "Chuyển khoản ngân hàng" : "Phương thức không xác định"
+}
 
 export { PosPage }

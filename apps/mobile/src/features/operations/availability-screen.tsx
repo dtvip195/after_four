@@ -69,10 +69,10 @@ function AvailabilityScreen() {
   }
 
   return (
-    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Thay đổi chỉ ảnh hưởng Branch hiện tại và được máy chủ xác minh version." title="Khả dụng món">
+    <Screen onRefresh={() => void load()} refreshing={loading} subtitle="Thay đổi chỉ ảnh hưởng chi nhánh hiện tại và được máy chủ xác minh phiên bản." title="Khả dụng món">
       {loading && items.length === 0 ? <LoadingState /> : null}
       {error ? <StatusBanner tone="error">{error}</StatusBanner> : null}
-      {!loading && !error && items.length === 0 ? <EmptyState title="Không có Variant" /> : null}
+      {!loading && !error && items.length === 0 ? <EmptyState title="Không có biến thể" /> : null}
       {selected ? (
         <Card>
           <AppText variant="section" weight="semibold">{selected.productName} · {selected.variantName}</AppText>
@@ -92,7 +92,7 @@ function AvailabilityScreen() {
                 <AppText weight="semibold">{item.productName} · {item.variantName}</AppText>
                 {item.reason ? <AppText tone="muted">{item.reason}</AppText> : null}
               </View>
-              <StatusBadge tone={item.available ? "success" : "warning"}>{item.available ? "Có thể bán" : "Stockout"}</StatusBadge>
+              <StatusBadge tone={item.available ? "success" : "warning"}>{item.available ? "Có thể bán" : "Tạm hết"}</StatusBadge>
             </View>
             {hasCapability("pos.catalog.availability.manage") ? (
               <Button disabled={busy} variant="outline" onPress={() => setSelected(item)}>Thay đổi</Button>

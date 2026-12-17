@@ -1,30 +1,50 @@
 const statusPresentation: Record<string, { label: string; className: string }> = {
+  active: { label: "Đang hoạt động", className: "border-success-foreground/20 bg-success text-success-foreground" },
   approved: { label: "Đã phê duyệt", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  awaiting_approval: { label: "Đang chờ phê duyệt", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  archived: { label: "Đã lưu trữ", className: "border-border bg-muted text-muted-foreground" },
   cancelled: { label: "Đã hủy", className: "border-error-foreground/20 bg-error text-error-foreground" },
   closed: { label: "Đã đóng", className: "border-success-foreground/20 bg-success text-success-foreground" },
   completed: { label: "Hoàn tất", className: "border-success-foreground/20 bg-success text-success-foreground" },
   confirmed: { label: "Đã xác nhận", className: "border-information-foreground/20 bg-information text-information-foreground" },
+  configuring: { label: "Đang cấu hình", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  configuration_required: { label: "Cần cấu hình", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   draft: { label: "Nháp", className: "border-border bg-muted text-muted-foreground" },
   dispatched: { label: "Đã chuyển pha chế", className: "border-information-foreground/20 bg-information text-information-foreground" },
   expired: { label: "Hết hạn", className: "border-error-foreground/20 bg-error text-error-foreground" },
   execution_pending: { label: "Chờ thực thi", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  executed: { label: "Đã thực thi", className: "border-success-foreground/20 bg-success text-success-foreground" },
   failed: { label: "Thất bại", className: "border-error-foreground/20 bg-error text-error-foreground" },
+  gated: { label: "Đang bị khóa", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   fully_paid: { label: "Đã thanh toán", className: "border-success-foreground/20 bg-success text-success-foreground" },
   fully_refunded: { label: "Đã hoàn tiền", className: "border-information-foreground/20 bg-information text-information-foreground" },
   held: { label: "Tạm giữ", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  handed_off: { label: "Đã bàn giao", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  inactive: { label: "Không hoạt động", className: "border-border bg-muted text-muted-foreground" },
   in_progress: { label: "Đang thực hiện", className: "border-information-foreground/20 bg-information text-information-foreground" },
   open: { label: "Đang mở", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  operator_confirmed: { label: "Nhân viên đã xác nhận", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  partially_settled: { label: "Đã quyết toán một phần", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   partially_refunded: { label: "Hoàn một phần", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   pending: { label: "Đang chờ", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   queued: { label: "Đang chờ", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   rejected: { label: "Đã từ chối", className: "border-error-foreground/20 bg-error text-error-foreground" },
+  ready: { label: "Sẵn sàng", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  received: { label: "Đã tiếp nhận", className: "border-information-foreground/20 bg-information text-information-foreground" },
   requested: { label: "Đã yêu cầu", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   succeeded: { label: "Thành công", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  settled: { label: "Đã quyết toán", className: "border-success-foreground/20 bg-success text-success-foreground" },
+  submitted: { label: "Đã gửi", className: "border-information-foreground/20 bg-information text-information-foreground" },
+  suspended: { label: "Tạm ngưng", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  superseded: { label: "Đã được thay thế", className: "border-border bg-muted text-muted-foreground" },
+  verifying: { label: "Đang xác minh", className: "border-information-foreground/20 bg-information text-information-foreground" },
+  withdrawn: { label: "Đã rút lại", className: "border-border bg-muted text-muted-foreground" },
   unpaid: { label: "Chưa thanh toán", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
 }
 
 function operationalStatusLabel(status: string) {
-  return statusPresentation[status]?.label ?? status.replaceAll("_", " ")
+  return statusPresentation[status]?.label ?? "Trạng thái không xác định"
 }
 
 export { operationalStatusLabel, statusPresentation }
+
