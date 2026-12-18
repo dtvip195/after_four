@@ -9324,18 +9324,54 @@ CREATE FUNCTION public.protect_preparation_ticket_source_evidence() RETURNS trig
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
+DECLARE
+  canonical_order_created_at timestamptz;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'preparation_ticket_evidence_immutable'
       USING ERRCODE = '23514', CONSTRAINT = 'preparation_ticket_evidence_immutable';
   END IF;
+
+  SELECT orders.created_at
+    INTO canonical_order_created_at
+    FROM public.orders AS orders
+   WHERE orders.id = NEW.order_id
+     AND orders.branch_id = NEW.branch_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'preparation_ticket_order_source_missing'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'preparation_ticket_order_created_at_source';
+  END IF;
+  IF NEW.order_created_at IS NULL THEN
+    NEW.order_created_at := canonical_order_created_at;
+  ELSIF NEW.order_created_at IS DISTINCT FROM canonical_order_created_at THEN
+    RAISE EXCEPTION 'preparation_ticket_order_created_at_source_mismatch'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'preparation_ticket_order_created_at_source';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    RETURN NEW;
+  END IF;
+
   IF NEW.preparation_dispatch_id IS DISTINCT FROM OLD.preparation_dispatch_id
      OR NEW.order_id IS DISTINCT FROM OLD.order_id
      OR NEW.brand_id IS DISTINCT FROM OLD.brand_id
      OR NEW.branch_id IS DISTINCT FROM OLD.branch_id
      OR NEW.order_number_snapshot IS DISTINCT FROM OLD.order_number_snapshot
      OR NEW.source_snapshot_fingerprint IS DISTINCT FROM OLD.source_snapshot_fingerprint
-     OR NEW.order_created_at IS DISTINCT FROM OLD.order_created_at
+     OR (
+       NEW.order_created_at IS DISTINCT FROM OLD.order_created_at
+       AND NOT (
+         OLD.order_created_at IS NULL
+         AND EXISTS (
+           SELECT 1
+             FROM public.orders AS orders
+            WHERE orders.id = OLD.order_id
+              AND orders.branch_id = OLD.branch_id
+              AND orders.created_at = NEW.order_created_at
+         )
+       )
+     )
      OR NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
      OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'preparation_ticket_source_evidence_immutable'
@@ -13927,7 +13963,7 @@ CREATE TABLE public.preparation_tickets (
     updated_at timestamp(6) with time zone NOT NULL,
     service_channel character varying(16) NOT NULL,
     table_reference_snapshot character varying(32),
-    order_created_at timestamp with time zone NOT NULL,
+    order_created_at timestamp with time zone,
     CONSTRAINT preparation_tickets_lifecycle_shape CHECK (((((status)::text = 'queued'::text) AND (started_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'in_progress'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completed_at IS NOT NULL)))),
     CONSTRAINT preparation_tickets_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
@@ -15864,6 +15900,14 @@ ALTER TABLE ONLY public.preparation_remakes
 
 ALTER TABLE ONLY public.preparation_settlement_contexts
     ADD CONSTRAINT preparation_settlement_contexts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: preparation_tickets preparation_tickets_order_created_at_present; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.preparation_tickets
+    ADD CONSTRAINT preparation_tickets_order_created_at_present CHECK ((order_created_at IS NOT NULL)) NOT VALID;
 
 
 --
@@ -20414,7 +20458,7 @@ CREATE CONSTRAINT TRIGGER preparation_settlement_contexts_require_completion AFT
 -- Name: preparation_tickets preparation_tickets_protect_source_evidence; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER preparation_tickets_protect_source_evidence BEFORE DELETE OR UPDATE ON public.preparation_tickets FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_ticket_source_evidence();
+CREATE TRIGGER preparation_tickets_protect_source_evidence BEFORE INSERT OR DELETE OR UPDATE ON public.preparation_tickets FOR EACH ROW EXECUTE FUNCTION public.protect_preparation_ticket_source_evidence();
 
 
 --

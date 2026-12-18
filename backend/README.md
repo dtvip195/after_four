@@ -150,6 +150,8 @@ bin/ci
 
 `script/run_disposable_tests` is the only supported local and Codex Rails-test entry point. It creates an invocation-owned PostgreSQL 18.7 container with tmpfs storage, or an invocation-private local PostgreSQL 18 cluster when the Docker daemon is unavailable. Both use a loopback-only ephemeral port, generated credentials, and a unique database; neither reuses a service or data directory. Cleanup requires matching resource identity, PostgreSQL system identifier, database OID, owner, and invocation marker. Pass spec paths after the command for a focused run.
 
+The expand/backfill deployment procedure for Preparation Order visibility snapshots is documented in the [Preparation Order Visibility Migration Runbook](../docs/development/after_four_preparation_order_visibility_migration_runbook.md). Merge does not authorize executing that runbook in Production.
+
 The preserved `after_four_test` database is forensic evidence, not a normal test database. Direct `bundle exec rspec`, `RAILS_ENV=test bin/rails db:*`, Rails runner, and test-environment server commands fail closed unless invoked by the isolated runner or explicit job-local CI mode. `rails_helper` alone cannot protect database tasks because those tasks do not load it. If interruption leaves a private recovery manifest, run `script/recover_disposable_test_environment /absolute/path/to/recovery.json`. That command verifies resource and cluster identity, stops the owned isolated resource if necessary, retains the manifest, and never deletes anything. Do not delete a resource by name. `SIGKILL` cannot run cleanup, so safe orphaning is intentional.
 
 `bundler-audit --update` requires network access to refresh the advisory database.

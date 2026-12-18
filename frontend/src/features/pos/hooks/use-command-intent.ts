@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
 import {
-  CommandRetryBlockedError,
+  CommandIntentRegistry,
+  isUnknownCommandOutcome,
+} from "@/features/pos/lib/command-intent"
+import {
   commandOutcomeStore,
 } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
-import { ApiTransportError } from "@/lib/api-client"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 
 import type { CommandReconciliationDescriptor } from "@/features/pos/lib/command-outcome-store"
@@ -56,50 +57,56 @@ function useCommandIntent() {
     try {
       commandOutcomeStore.assertRetryAllowed(slot, fingerprint, scope.branchId)
     } catch (caught: unknown) {
-      if (caught instanceof CommandRetryBlockedError) setCommandError(caught)
+      setCommandError(caught)
       throw caught
     }
     const run = ++activeRun.current
     const key = intents.current.key(slot, fingerprint)
-    commandOutcomeStore.pending({
-      idempotencyKey: key,
-      slot,
-      fingerprint,
-      branchId: scope.branchId,
-      branchName: branch?.name ?? "Chi nhánh chưa xác định",
-      commandLabel: options.commandLabel ?? "Thao tác POS",
-      resourceReference: options.resourceReference ?? "Đang chờ dữ liệu đối chiếu",
-      reconciliation: options.reconciliation ?? null,
-    })
+    try {
+      await commandOutcomeStore.pending({
+        idempotencyKey: key,
+        slot,
+        fingerprint,
+        branchId: scope.branchId,
+        branchName: branch?.name ?? "Chi nhánh chưa xác định",
+        commandLabel: options.commandLabel ?? "Thao tác POS",
+        resourceReference: options.resourceReference ?? "Đang chờ dữ liệu đối chiếu",
+        reconciliation: options.reconciliation ?? null,
+      })
+    } catch (caught: unknown) {
+      intents.current.resolved(slot)
+      setCommandError(caught)
+      throw caught
+    }
     setBusySlot(slot)
     setCommandError(null)
     setUnknownOutcome(false)
     try {
       const result = await operation(key)
-      commandOutcomeStore.committed(key, resultReference(result))
+      await commandOutcomeStore.committed(key, resultReference(result))
       intents.current.resolved(slot)
       if (!isBranchScopeCurrent(scope)) throw new StaleBranchCommandResponseError()
       return result
     } catch (caught: unknown) {
       if (caught instanceof StaleBranchCommandResponseError) throw caught
       intents.current.failed(slot, caught)
-      if (caught instanceof ApiTransportError) {
-        commandOutcomeStore.unknown(key)
+      if (isUnknownCommandOutcome(caught)) {
+        await commandOutcomeStore.unknown(key)
         if (options.reconciliation && isBranchScopeCurrent(scope)) {
           await reconcileUnknownCommand(
             scope.branchId, key, slot, options.reconciliation, intents.current
           )
         }
-      } else commandOutcomeStore.failed(key)
+      } else await commandOutcomeStore.failed(key)
       if (run === activeRun.current && isBranchScopeCurrent(scope)) {
         setCommandError(caught)
-        setUnknownOutcome(caught instanceof ApiTransportError)
+        setUnknownOutcome(isUnknownCommandOutcome(caught))
       }
       throw caught
     } finally {
       if (run === activeRun.current && isBranchScopeCurrent(scope)) setBusySlot(null)
     }
-  }, [branch?.name, captureBranchScope, isBranchScopeCurrent])
+  }, [branch, captureBranchScope, isBranchScopeCurrent])
 
   return { busySlot, clearCommandState, commandError, runCommand, unknownOutcome }
 }
@@ -111,13 +118,13 @@ async function reconcileUnknownCommand(
   descriptor: CommandReconciliationDescriptor,
   intents: CommandIntentRegistry,
 ) {
-  commandOutcomeStore.reconciling(idempotencyKey)
+  await commandOutcomeStore.reconciling(idempotencyKey)
   try {
     const result = await reconcileCommand(branchId, idempotencyKey, descriptor)
-    commandOutcomeStore.reconciled(idempotencyKey, result.outcome, result.resultReference)
+    await commandOutcomeStore.reconciled(idempotencyKey, result.outcome, result.resultReference)
     if (result.outcome !== "unknown") intents.resolved(slot)
   } catch {
-    commandOutcomeStore.unknown(idempotencyKey)
+    await commandOutcomeStore.unknown(idempotencyKey)
   }
 }
 

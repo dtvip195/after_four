@@ -25,12 +25,14 @@ function CommandOutcomeNotice() {
     commandOutcomeStore.snapshot,
     commandOutcomeStore.snapshot,
   )
-  if (outcomes.length === 0) return null
+  const visibleOutcomes = outcomes.filter((outcome) => outcome.acknowledgedAt === null)
+  if (visibleOutcomes.length === 0) return null
 
   return (
     <section className="mb-4 space-y-2" aria-label="Kết quả thao tác đang theo dõi">
-      {outcomes.slice(-5).map((outcome) => {
-        const unresolved = ["pending", "unknown", "reconciling"].includes(outcome.status)
+      {visibleOutcomes.slice(-5).map((outcome) => {
+        const unresolved = ["pending", "unknown", "reconciling"].includes(outcome.status) ||
+          (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown")
         const Icon = outcome.status === "committed" || outcome.reconciledOutcome === "committed"
           ? CheckCircle2
           : unresolved ? LoaderCircle : AlertTriangle
@@ -65,7 +67,7 @@ function CommandOutcomeNotice() {
                 size="sm"
                 variant="ghost"
                 className="mt-2"
-                onClick={() => commandOutcomeStore.acknowledge(outcome.idempotencyKey)}
+                onClick={() => { void commandOutcomeStore.acknowledge(outcome.idempotencyKey) }}
               >
                 <X /> Đã xem
               </Button>
@@ -79,16 +81,16 @@ function CommandOutcomeNotice() {
 
 async function reconcileOutcome(outcome: CommandOutcome) {
   if (!outcome.reconciliation) return
-  commandOutcomeStore.reconciling(outcome.idempotencyKey)
+  await commandOutcomeStore.reconciling(outcome.idempotencyKey)
   try {
     const result = await reconcileCommand(
       outcome.branchId, outcome.idempotencyKey, outcome.reconciliation
     )
-    commandOutcomeStore.reconciled(
+    await commandOutcomeStore.reconciled(
       outcome.idempotencyKey, result.outcome, result.resultReference
     )
   } catch {
-    commandOutcomeStore.unknown(outcome.idempotencyKey)
+    await commandOutcomeStore.unknown(outcome.idempotencyKey)
   }
 }
 
