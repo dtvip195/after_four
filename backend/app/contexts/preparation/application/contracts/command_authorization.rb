@@ -10,7 +10,7 @@ module Preparation
 
         attr_reader :operation, :actor_id, :brand_id, :branch_id, :session_id,
           :correlation_id, :capability, :authority_kind, :membership_reference,
-          :employee_reference, :assurance_reference, :authorized_at
+          :employee_reference, :assurance_reference, :authorized_at, :visibility_scope
 
         def self.trusted?(value, operation: nil)
           value.instance_of?(self) && value.frozen? &&
@@ -33,7 +33,7 @@ module Preparation
         def initialize(
           operation:, actor_id:, brand_id:, branch_id:, session_id:,
           correlation_id:, capability:, authority_kind:, membership_reference:,
-          employee_reference:, assurance_reference:, authorized_at:, issuance_marker:
+          employee_reference:, assurance_reference:, authorized_at:, visibility_scope:, issuance_marker:
         )
           unless issuance_marker.equal?(ISSUANCE_MARKER)
             raise ArgumentError, "untrusted Preparation command authorization"
@@ -61,6 +61,10 @@ module Preparation
             raise ArgumentError, "Preparation command authorization time is required"
           end
           @authorized_at = authorized_at.to_time.utc.freeze
+          unless visibility_scope.instance_of?(OrderVisibilityScope) && visibility_scope.branch_id == @branch_id
+            raise ArgumentError, "Preparation visibility scope is invalid"
+          end
+          @visibility_scope = visibility_scope
           @issuance_marker = issuance_marker
           freeze
         end

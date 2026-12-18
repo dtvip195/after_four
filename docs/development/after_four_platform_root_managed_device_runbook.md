@@ -38,6 +38,24 @@ remain fail-closed with a generic 404 until the separately approved mTLS signer 
 the private upstream path. Do not weaken the header clearing or copy the signing key into the
 browser-facing Nginx container as a shortcut.
 
+Database security provisioning is mandatory after any raw `structure.sql` load. The structure dump contains the binding constraint, while provisioning must reconcile function/table ownership and privileges before Root traffic is enabled.
+
+## Migration and mixed-version cutover
+
+Migration `20261218100000` is forward-only. Before adding the binding constraint it revokes
+any still-active Root session whose managed-device reference is null, preserving the
+revocation reason `managed_device_binding_required`. This is intentional session invalidation,
+not a device enrollment shortcut. The migration must be rehearsed against a populated copy
+of the prior schema and the revoked-session count recorded before enabling Root traffic.
+
+After this migration, every application version that can create or restore a Root session must
+provide an approved managed-device UUID. An older application path that omits the binding
+fails closed and cannot create or hydrate an active session. The exact cutover prerequisites
+are: the migration has completed, database-security provisioning has completed, the private
+mTLS signer is deployed, each required device is independently approved, and the application
+version that passes the binding is serving all Root requests. Keep Root disabled until all
+five conditions are verified; do not rely on an old session cookie during a rolling deploy.
+
 ## Initial enrollment
 
 Perform the following once for each approved device. Use the verified certificate identity emitted by the private edge; do not place it in tickets or shell history.

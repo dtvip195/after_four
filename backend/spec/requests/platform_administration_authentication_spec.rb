@@ -1,6 +1,28 @@
 require "rails_helper"
 
 RSpec.describe "Platform Administration authentication boundaries", type: :request do
+  before do
+    device = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.create!(
+      identity_digest: Digest::SHA256.hexdigest("administration-request-spec-managed-device"),
+      label: "Thiết bị kiểm thử Root",
+      platform: "macos",
+      status: "active",
+      registered_at: Time.current - 1.hour,
+      approved_at: Time.current - 30.minutes
+    )
+    context = Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress::DeviceContext.new(
+      id: device.id.to_s, label: device.label, platform: device.platform
+    )
+    verifier = instance_double(
+      Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress,
+      enforced?: true,
+      verify: context
+    )
+    allow(PlatformRootIdentityComposition).to receive(:managed_device_ingress).and_wrap_original do |original|
+      Rails.env.production? ? original.call : verifier
+    end
+  end
+
   it "hydrates legacy bootstrap progress only through the migration namespace" do
     issued = legacy_platform_root_authentication.call(
       operation: :issue_bootstrap,
@@ -302,6 +324,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     secret = SecureRandom.urlsafe_base64(32)
     session = Identity::Infrastructure::Persistence::PlatformRootAuthenticationSessionRecord.create!(
       platform_root_identity_id: root.id,
+      platform_root_managed_device_id: current_platform_managed_device_id,
       authenticated_credential_id: credential.id,
       secret_verifier_digest: Digest::SHA256.hexdigest(secret),
       csrf_verifier_digest: Digest::SHA256.hexdigest("csrf"),
@@ -404,6 +427,7 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     csrf = SecureRandom.urlsafe_base64(32)
     session = Identity::Infrastructure::Persistence::PlatformRootAuthenticationSessionRecord.create!(
       platform_root_identity_id: root.id,
+      platform_root_managed_device_id: current_platform_managed_device_id,
       authenticated_credential_id: credential.id,
       secret_verifier_digest: Digest::SHA256.hexdigest(secret),
       csrf_verifier_digest: Digest::SHA256.hexdigest(csrf),
@@ -414,6 +438,10 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       security_version: root.security_version
     )
     { session:, secret:, csrf: }
+  end
+
+  def current_platform_managed_device_id
+    Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.order(:created_at).last.id
   end
 
   def root_step_up_headers(evidence, ip:)

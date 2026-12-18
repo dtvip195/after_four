@@ -321,6 +321,8 @@ module Identity
         def authentication_verify(
           account_identifier:, pin:, totp_code:, client_label: nil, managed_device_id: nil
         )
+          return Result.failure unless managed_device_id.present? && active_managed_device?(managed_device_id)
+
           raw_secret = nil
           raw_csrf = nil
           payload = RootRecord.transaction do
@@ -400,8 +402,8 @@ module Identity
 
           session = SessionRecord.includes(:platform_root_identity).find_by(id: session_id)
           return Result.failure unless active_session?(session, secret)
-          return Result.failure if managed_device_id &&
-            session.platform_root_managed_device_id.to_s != managed_device_id.to_s
+          return Result.failure unless managed_device_id.present? && active_managed_device?(managed_device_id) &&
+            session.platform_root_managed_device_id.to_s == managed_device_id.to_s
 
           next_idle = [ now + idle_seconds, session.absolute_expires_at ].min
           session.update_columns(last_seen_at: now, idle_expires_at: next_idle, updated_at: now)
@@ -412,6 +414,12 @@ module Identity
             security_version: session.security_version
           )
           Result.success(context: context)
+        end
+
+        def active_managed_device?(managed_device_id)
+          Persistence::PlatformRootManagedDeviceRecord.where(
+            id: managed_device_id, status: "active"
+          ).where.not(approved_at: nil).where(revoked_at: nil).exists?
         end
 
         def verify_csrf(context:, cookie_value:, token:)

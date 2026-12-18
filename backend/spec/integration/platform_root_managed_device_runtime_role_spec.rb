@@ -41,6 +41,13 @@ RSpec.describe "Platform Root managed-device runtime database privileges", :b2_d
           "uuid, character varying, uuid, integer)",
         "EXECUTE"
       )).to eq("t")
+      expect(database.query_value(<<~SQL)).to eq("t")
+        SELECT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'platform_root_sessions_require_managed_device'
+            AND conrelid = 'public.platform_root_authentication_sessions'::regclass
+        )
+      SQL
     end
   end
 

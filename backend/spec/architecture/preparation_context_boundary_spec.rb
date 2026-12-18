@@ -12,6 +12,8 @@ RSpec.describe "Preparation context boundary" do
       source = File.read(path)
       expect(source).not_to match(forbidden_sql), path
       expect(source).not_to match(/\bOrders::Infrastructure\b/), path
+      expect(source).not_to include("orders_preparation_visibility_sources"), path
+      expect(source).not_to include("orders_preparation_visibility_backfill_runs"), path
     end
   end
 

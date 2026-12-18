@@ -10,7 +10,12 @@ RSpec.describe "Owner operational authorization adapters" do
       capability: Capability::PAYMENTS_REFUND_REQUEST
     ) }, Capability::PAYMENTS_REFUND_REQUEST, {} ],
     [ "Preparation execution", -> { PreparationCommandAuthorizationAdapter.new },
-      Capability::PREPARATION_WORK_EXECUTE, { operation: :item_start } ],
+      Capability::PREPARATION_WORK_EXECUTE, {
+        operation: :item_start,
+        visibility_scope: Preparation::Application::Contracts::OrderVisibilityScope.new(
+          mode: :all, branch_id: "40000000-0000-4000-8000-000000000001"
+        )
+      } ],
     [ "Preparation remake", -> { RemakeAuthorizationAdapter.new },
       Capability::PREPARATION_REMAKES_REQUEST, { operation: :request } ],
     [ "Cash", -> { CashOperationAuthorizationAdapter.new },

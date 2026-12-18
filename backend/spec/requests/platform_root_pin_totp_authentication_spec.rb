@@ -5,6 +5,26 @@ RSpec.describe "Platform Root PIN and TOTP authentication", type: :request do
 
   let(:origin_headers) { { "Origin" => "http://localhost:5173" } }
 
+  before do
+    device = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.create!(
+      identity_digest: Digest::SHA256.hexdigest("pin-request-spec-managed-device"),
+      label: "Thiết bị kiểm thử Root",
+      platform: "macos",
+      status: "active",
+      registered_at: Time.current - 1.hour,
+      approved_at: Time.current - 30.minutes
+    )
+    context = Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress::DeviceContext.new(
+      id: device.id.to_s, label: device.label, platform: device.platform
+    )
+    verifier = instance_double(
+      Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress,
+      enforced?: true,
+      verify: context
+    )
+    allow(PlatformRootIdentityComposition).to receive(:managed_device_ingress).and_return(verifier)
+  end
+
   def issue_bootstrap
     PlatformRootIdentityComposition.authentication_use_case.call(
       operation: :issue_bootstrap,

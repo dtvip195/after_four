@@ -150,7 +150,10 @@ module Preparation
         end
 
         def ensure_scope!(authorization, ticket)
-          return if authorization.brand_id == ticket.brand_id &&
+          scope = authorization.visibility_scope
+          visible = scope.mode == :all ||
+            (ticket.order_created_at >= scope.starts_at && ticket.order_created_at < scope.ends_at)
+          return if visible && authorization.brand_id == ticket.brand_id &&
             authorization.branch_id == ticket.branch_id
 
           raise Domain::Errors::RuleViolation.new(

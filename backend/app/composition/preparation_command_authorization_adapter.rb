@@ -6,7 +6,7 @@ class PreparationCommandAuthorizationAdapter
     ticket_complete: Capability::PREPARATION_WORK_EXECUTE
   }.freeze
 
-  def call(identity_authorization:, operation:)
+  def call(identity_authorization:, operation:, visibility_scope:)
     capability = CAPABILITIES.fetch(operation)
     unless Identity::Application::Contracts::BusinessAuthorization.trusted?(identity_authorization) &&
         identity_authorization.capability.equal?(capability)
@@ -29,7 +29,8 @@ class PreparationCommandAuthorizationAdapter
       membership_reference: identity_authorization.membership_id,
       employee_reference: identity_authorization.employee_id,
       assurance_reference: identity_authorization.assurance_reference&.to_s,
-      authorized_at: identity_authorization.evaluated_at
+      authorized_at: identity_authorization.evaluated_at,
+      visibility_scope:,
     )
   rescue KeyError, ArgumentError
     raise Preparation::Domain::Errors::RuleViolation.new(

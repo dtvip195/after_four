@@ -263,6 +263,15 @@ module Platform
               unless fixed_search_path?(rows.first)
                 violations << "#{name} search_path differs"
               end
+            elsif schema == "public" &&
+                Provisioner::PREPARATION_VISIBILITY_APPLICATION_OWNER_FUNCTIONS.include?(name) &&
+                migration_applied?(Provisioner::PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+              unless rows.first.fetch("security_definer") == "true"
+                violations << "#{name} is not SECURITY DEFINER"
+              end
+              unless rows.first.fetch("settings").split(",").map(&:strip) == %w[search_path=pg_catalog public]
+                violations << "#{name} search_path differs"
+              end
             elsif schema == "restore_control" && Provisioner::RESTORE_FUNCTIONS.include?(name)
               expected_definer = Provisioner::RESTORE_CONTROLLER_FUNCTIONS.include?(name)
               actual_definer = rows.first.fetch("security_definer") == "true"
@@ -498,6 +507,9 @@ module Platform
           return manifest.fetch(:audit_owner) if Provisioner::AUDIT_OWNER_FUNCTIONS.include?(name)
           application_functions = Provisioner::APPLICATION_OWNER_FUNCTIONS +
             Provisioner::POS2D_APPLICATION_OWNER_FUNCTIONS
+          if migration_applied?(Provisioner::PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+            application_functions += Provisioner::PREPARATION_VISIBILITY_APPLICATION_OWNER_FUNCTIONS
+          end
           if migration_applied?(Provisioner::STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION)
             application_functions += Provisioner::STAGE_C_APPLICATION_OWNER_FUNCTIONS
           end
@@ -805,6 +817,9 @@ module Platform
 
         def application_private_tables
           tables = Provisioner::BASE_APPLICATION_PRIVATE_TABLES.dup
+          if migration_applied?(Provisioner::PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+            tables.concat(Provisioner::PREPARATION_VISIBILITY_APPLICATION_PRIVATE_TABLES)
+          end
           if migration_applied?(Provisioner::POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION)
             tables << "order_item_ownerships"
           end
