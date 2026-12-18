@@ -1,6 +1,8 @@
 # AFTER FOUR Preparation Order Visibility Migration Runbook
 
-**Status:** Required deployment procedure for migration `20261217137200`
+**Document status:** ACTIVE
+
+**Procedure state:** Required deployment procedure for migration `20261217137200`
 
 **Scope:** Preparation-owned immutable `order_created_at` snapshots
 **Production authorization:** This document does not authorize deployment or Production access.
