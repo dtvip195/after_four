@@ -18,7 +18,7 @@ move an item to `INDEPENDENTLY_VERIFIED` or `CLOSED`.
 |---|---|
 | PR #229 | `fix/pundit-authorization-security-hardening`, base `99c43dbd677ab4bcd5e300967884affe2017f870`, head `ad2d1e7fa9cc8513e69edc29e826505213fd4d46` |
 | PR #230 baseline | `fix/pr229-non-security-remediation`, base `ad2d1e7fa9cc8513e69edc29e826505213fd4d46`, previous head `8005566ba05f6271a339d93d023a83331026e17a` |
-| New implementation evidence | POS `59d7bc7d45b532104b85064ab65b537fb99efb6c`; Preparation timeout `c43bbb9a7be1ad36c327ac77ad2911ff86f21c55` |
+| New implementation evidence | POS `59d7bc7d45b532104b85064ab65b537fb99efb6c` and review remediation `e4ce0934`; Preparation timeout `c43bbb9a7be1ad36c327ac77ad2911ff86f21c55` |
 | Implementation worktree | `/private/tmp/after-four-pr229-non-security-remediation` |
 | Source state before commits | Clean at `8005566b`; eight intended files changed; unrelated dirty worktrees left untouched |
 | Operational decision | Merge, deployment, real transactions and Platform Root activation remain separate and unauthorized |
@@ -28,13 +28,13 @@ move an item to `INDEPENDENTLY_VERIFIED` or `CLOSED`.
 | ID | Severity / finding | Accountable owner | PR | Evidence and acceptance gate | Independent reviewer | Status |
 |---|---|---|---|---|---|---|
 | H1 | High — Branch Context CAS mixed-version concurrency | Identity/PostgreSQL specialist | #229 | `20261217137000_add_branch_context_compare_and_set.rb`, both session context adapters, and `branch_context_selection_concurrency_spec.rb`; every old/new writer must increment one version and interleavings must reject stale writes | Unassigned | `OPEN` |
-| H2 | High — POS command recovery after lost/malformed response and reload | POS frontend owner | #230 | `59d7bc7d`; durable evidence, original key reconciliation, malformed-success and two-tab reservation real-Rails tests; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
+| H2 | High — POS command recovery after lost/malformed response and reload | POS frontend owner | #230 | `59d7bc7d`, `e4ce0934`; durable evidence, original key reconciliation, no unlocked reload write, malformed-success and two-tab reservation real-Rails tests; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
 | H3 | High — Preparation visibility enforcement is not owned by the locked Application transaction | Preparation/Orders security specialist | #229 | `preparation_execution_controller.rb` preflight and Preparation execution use case; authorization must be revalidated in the transaction against the locked resource, including revocation races | Unassigned | `OPEN` |
 | H4 | High — Preparation expand/backfill/contract deployment safety | Database migration and DDD specialist | #230 | `c43bbb9`; real PostgreSQL prior-schema test passes and all scans are timeout-bound. Still requires production-scale timing/lock/recovery evidence and removal/approval of Preparation Infrastructure's direct `public.orders` dependency | Unassigned | `BLOCKED` |
 | H5 | High — managed-device Root session rolling compatibility | Identity/security specialist | #229 | migration `20261217137300`, both Root authentication adapters and ingress; old/new caller compatibility, nullable transition and fail-closed revocation must be demonstrated | Unassigned | `OPEN` |
 | M1 | Medium — route-level authorization evidence is too generic | Authorization assurance owner | #229 | `config/api_authorization_test_evidence.yml` and generator; each claimed evidence ID must execute the route/capability/tenant case it names | Unassigned | `OPEN` |
 | M2 | Medium — public ingress authentication evidence is incomplete | Authentication/ingress security owner | #229 | public ingress suites must prove spoof, replay, revocation, missing signer and public-path fail-closed behavior without stub-only claims | Unassigned | `OPEN` |
-| M3 | Medium — command outcomes incorrectly block later distinct intents | POS frontend owner | #230 | `59d7bc7d`; definitive history is bounded but unresolved evidence retained; real Rails proves two distinct Orders/payments; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
+| M3 | Medium — command outcomes incorrectly block later distinct intents | POS frontend owner | #230 | `59d7bc7d`, `e4ce0934`; definitive history is retained by update time while unresolved evidence is never pruned; real Rails proves two distinct Orders/payments; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
 | M4 | Medium — Root device enrollment bypasses governance/audit use case | Platform/Identity governance specialist | #229 | enrollment rake and Infrastructure path must route through an auditable Application use case with authority/governance acceptance evidence | Unassigned | `OPEN` |
 | L1 | Low — real-Rails Playwright instability | Test infrastructure owner | #230 | readiness assertion added in `59d7bc7d`; three clean retry-disabled runs passed after one pre-fix failure; independent exact-head run required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
 
@@ -105,20 +105,27 @@ move an item to `INDEPENDENTLY_VERIFIED` or `CLOSED`.
 All disposable database commands used PostgreSQL 18 and repository-owned isolated
 containers. Browser tests used `retries: 0`.
 
-| Gate | Result | Retry / qualification |
+| Gate / command | Result | Retry / qualification |
 |---|---|---|
-| Backend full RSpec | exit 0; 1,386 examples, 0 failures; seed 55054 | Clean rerun after an earlier environment-only PostgreSQL 14/18 client mismatch and removal of an out-of-scope verifier experiment |
-| B2 real-PostgreSQL migration specs | exit 0; 5 examples, 0 failures; seed 61606 | First invocation used unsupported `--tag` and ran no tests; corrected runner invocation passed |
-| POS critical invariants | exit 0; 12/12 | Retention test first exposed excessive fixture writes; fixture was made deterministic, not retried unchanged |
-| Real-Rails Playwright | Platform 1/1 plus remaining 97/97, three consecutive runs | A pre-fix run failed 1/97 because the helper returned before confirmation committed; failure was fixed with an observable readiness assertion; no retries in the three acceptance runs |
-| Frontend quality | typecheck, lint and production build exit 0 | No retry |
-| Mobile | typecheck/lint exit 0; 22/22 suites, 88/88 tests; Android and iOS exports succeed | No retry; 22 moderate build/test-tool advisories remain, no high/critical advisory |
-| Architecture/security | Packwerk validate/check, RuboCop (1,617 files), Brakeman (0 warnings), Bundler Audit pass | Packwerk ran through the required disposable Rails environment |
-| Repository | documentation 401/56, Vietnamese literal guard, CI pin guard (12 actions), authorization matrix (241 routes), `git diff --check` pass | Initial Vietnamese invocation outside Bundler failed on Psych API; canonical Bundler invocation passed |
+| `backend/script/run_disposable_tests` | exit 0; 1,386 examples, 0 failures; seed 55054 | Clean rerun after an earlier environment-only PostgreSQL 14/18 client mismatch and removal of an out-of-scope verifier experiment |
+| `B2_DATABASE_PROOF_AUTHORIZED=1 backend/script/run_disposable_tests` with the five tagged spec paths | exit 0; 5 examples, 0 failures; seed 61606 | First invocation used unsupported `--tag` and ran no tests; corrected runner invocation passed |
+| `PLAYWRIGHT_EXTERNAL_BACKEND_URL=http://127.0.0.1:1 npx playwright test tests/e2e/pos-critical-invariants.spec.ts` | exit 0; 13/13 at code SHA `e4ce0934` | New review regressions first produced 2 assertion failures; environment-only invocations before that did not execute tests |
+| Disposable `script/run_pos_frontend_e2e ... --grep` for two-tab, malformed-success and consecutive-Order cases | exit 0; 3/3 at code SHA `e4ce0934` | No retry |
+| Full real-Rails Playwright | Platform 1/1 plus remaining 97/97, three consecutive runs at pre-review implementation SHA | A pre-fix run failed 1/97 because the helper returned before confirmation committed; failure was fixed with an observable readiness assertion; no retries in the three acceptance runs. L1 still needs independent artifact-backed final-head replay |
+| `npm run typecheck`, `npm run lint`, `npm run build` | exit 0 at code SHA `e4ce0934` | No retry |
+| Mobile typecheck/lint/test and Expo export | exit 0; 22/22 suites, 88/88 tests; Android and iOS exports succeed | No retry; 22 moderate build/test-tool advisories remain, no high/critical advisory |
+| Packwerk, RuboCop, Brakeman, Bundler Audit | exit 0; RuboCop 1,617 files; Brakeman 0 warnings | Packwerk ran through the required disposable Rails environment |
+| Repository validators | documentation 402/56, Vietnamese literal guard, CI pin guard (12 actions), authorization matrix (241 routes), full-range `git diff --check` pass | Initial Vietnamese invocation outside Bundler failed on Psych API; canonical Bundler invocation passed |
 
 Generated browser artifacts are ephemeral and are not committed. The pre-fix
 Playwright failure was recorded before the subsequent three clean acceptance runs;
 it must not be represented as an initially clean pass.
+
+Independent review of head `7f15db9ab455df4db7645225e80f1833dabea949`
+found an unlocked reload normalization write and insertion-ordered history pruning.
+Both findings have regression tests and implementation in `e4ce0934`; they remain
+open until independent re-review on the next exact PR head. The same review confirmed
+H4 remains blocked and L1 lacks retained artifact-backed final-head evidence.
 
 ## Release decision
 
